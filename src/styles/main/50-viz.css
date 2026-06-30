@@ -24,7 +24,9 @@
   justify-content: center;
   line-height: 1;
 }
-.ring-center .pct { font-weight: 750; letter-spacing: -0.02em; }
+/* Optical centering: digits sit slightly high in the line box, so nudge the
+   ring number down a hair to look centered in the circle. */
+.ring-center .pct { font-weight: 750; letter-spacing: -0.02em; transform: translateY(0.06em); }
 
 .spark { display: block; width: 100%; height: auto; overflow: visible; }
 .spark-line { fill: none; stroke: var(--k, var(--color-accent)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
