@@ -1,0 +1,36 @@
+{
+  "name": "tracker-backend",
+  "version": "1.0.0",
+  "description": "Confidential-OAuth BFF backend (ATProto) for the tracker app",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vercel dev",
+    "keys": "node scripts/generate-oauth-keys.js"
+  },
+  "keywords": [
+    "atproto",
+    "bluesky",
+    "oauth",
+    "bff",
+    "vercel"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@atproto-labs/handle-resolver": "^0.3.3",
+    "@atproto/api": "^0.18.0",
+    "@atproto/identity": "^0.4.0",
+    "@atproto/jwk-jose": "^0.1.0",
+    "@atproto/oauth-client-node": "^0.3.16",
+    "@supabase/supabase-js": "^2.39.0",
+    "jose": "^5.2.0",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vercel/node": "^3.0.0",
+    "vercel": "^33.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

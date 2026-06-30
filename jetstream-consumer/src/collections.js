@@ -1,0 +1,174 @@
+// collections.js
+// =============================================================================
+// THE REGISTRY — this is the only file you edit to monitor a new lexicon NSID.
+// =============================================================================
+//
+// Each entry maps an ATProto collection (NSID) to a Supabase table and describes
+// how to turn a record into a row.
+//
+//   nsid        The collection / lexicon NSID to subscribe to.
+//   table       Supabase table to write rows into.
+//   conflictKey The unique column used as the upsert conflict target AND as the
+//               per-flush de-dup key. 'uri' for almost everything; 'did' for
+//               singletons (one row per user).
+//   fields      Map of { recordField: dbColumn }. The record field is read from
+//               the lexicon record; the dbColumn is where it lands. Use `same()`
+//               for fields whose column name matches the record field.
+//   filter      (optional) (record) => boolean. Return false to skip the record.
+//   derive      (optional) (ctx) => object. Extra columns computed from context
+//               { record, did, collection, rkey }. Merged last, can override.
+//
+// Every row also gets these BASE columns automatically (present on all tables),
+// written by mapper.buildRow():
+//   did, collection, type, created_at, cid, uri, indexed_at, handle
+//
+// To add a collection: copy an entry, set nsid/table/fields, done. If the new
+// table uses snake_case or lowercase columns, spell the mapping out explicitly
+// (Postgres folds unquoted identifiers to lowercase — camelCase columns only
+// work if the table was created with quoted identifiers).
+//
+// JSONB NOTE: mapper.js writes objects/arrays as NATIVE jsonb (no stringify),
+// so `record` and any jsonb column are real objects — query with `col->>'key'`
+// directly, no decode helper. See sql/010_appview_tables.sql.
+
+/** Identity mapping helper: same('a','b') -> { a:'a', b:'b' }. */
+const same = (...names) => Object.fromEntries(names.map((n) => [n, n]));
+
+/** Whether a record opted into public AppView indexing. */
+const isPublic = (r) => r?.visibility === 'public';
+
+export const COLLECTIONS = [
+  // ---------------------------------------------------------------------------
+  // Trackers (4 types) -> tracker_records  [one table, filter by `collection`]
+  // Only public records are indexed (unlisted/private are skipped by the filter).
+  // Promoted scalar columns power feed cards; the full record is kept in `record`
+  // (native jsonb) via each entry's derive, and `kind` tags the tracker type.
+  // ---------------------------------------------------------------------------
+
+  // to.atpota.tracker.habit — good/bad daily habit.
+  {
+    nsid: 'to.atpota.tracker.habit',
+    table: 'tracker_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'color', 'icon', 'visibility'),
+      archivedAt: 'archived_at',
+    },
+    filter: isPublic,
+    derive: ({ record }) => ({ kind: 'habit', record }),
+  },
+
+  // to.atpota.tracker.target — reach a value by a date.
+  {
+    nsid: 'to.atpota.tracker.target',
+    table: 'tracker_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'unit', 'direction', 'aggregation', 'scale', 'color', 'icon', 'visibility'),
+      targetValue: 'target_value',
+      startDate: 'start_date',
+      targetDate: 'target_date',
+      archivedAt: 'archived_at',
+    },
+    filter: isPublic,
+    derive: ({ record }) => ({ kind: 'target', record }),
+  },
+
+  // to.atpota.tracker.average — average over a period / rolling window.
+  {
+    nsid: 'to.atpota.tracker.average',
+    table: 'tracker_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'unit', 'period', 'scope', 'scale', 'color', 'icon', 'visibility'),
+      target: 'target_value',
+      archivedAt: 'archived_at',
+    },
+    filter: isPublic,
+    derive: ({ record }) => ({ kind: 'average', record }),
+  },
+
+  // to.atpota.tracker.project — milestones with a pace line. Milestones are an
+  // embedded array, promoted to its own jsonb column for cheap checklist reads.
+  {
+    nsid: 'to.atpota.tracker.project',
+    table: 'tracker_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'color', 'icon', 'visibility'),
+      startDate: 'start_date',
+      targetDate: 'target_date',
+      archivedAt: 'archived_at',
+    },
+    filter: isPublic,
+    derive: ({ record }) => ({ kind: 'project', milestones: record?.milestones ?? null, record }),
+  },
+
+  // ---------------------------------------------------------------------------
+  // Entries -> entry_records
+  // A datapoint on a date for a habit/target/average. `tracker` is a durable
+  // at-uri STRING (not a strongRef), but we handle both shapes defensively.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.entry',
+    table: 'entry_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('value', 'note', 'visibility'),
+      trackerKind: 'tracker_kind',
+      date: 'entry_date',
+    },
+    filter: isPublic,
+    derive: ({ record }) => ({
+      tracker_uri: (typeof record?.tracker === 'string' ? record.tracker : record?.tracker?.uri) ?? null,
+      record,
+    }),
+  },
+
+  // ---------------------------------------------------------------------------
+  // Challenges -> challenge_records  (phase-2 social; indexed now for completeness)
+  // The metric's unit is nested under `metric`; promote it.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.challenge',
+    table: 'challenge_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'rule'),
+      targetValue: 'target_value',
+      startDate: 'start_date',
+      endDate: 'end_date',
+    },
+    derive: ({ record }) => ({ unit: record?.metric?.unit ?? null, record }),
+  },
+
+  // ---------------------------------------------------------------------------
+  // Challenge participants -> challenge_participant_records  (phase-2 social)
+  // Written to the joiner's repo. `challenge` and `tracker` are durable at-uri
+  // strings (handle both shapes defensively).
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.challengeParticipant',
+    table: 'challenge_participant_records',
+    conflictKey: 'uri',
+    fields: {
+      trackerKind: 'tracker_kind',
+    },
+    derive: ({ record }) => ({
+      challenge_uri: (typeof record?.challenge === 'string' ? record.challenge : record?.challenge?.uri) ?? null,
+      tracker_uri: (typeof record?.tracker === 'string' ? record.tracker : record?.tracker?.uri) ?? null,
+      record,
+    }),
+  },
+];
+
+// ---- Derived lookups (don't edit) ------------------------------------------
+
+/** Map of nsid -> collection definition. */
+export const BY_NSID = new Map(COLLECTIONS.map((c) => [c.nsid, c]));
+
+/** Unique list of NSIDs to subscribe to on the firehose. */
+export const WANTED_COLLECTIONS = [...BY_NSID.keys()];
+
+/** Unique list of tables we write to (used for handle backfill, etc.). */
+export const ALL_TABLES = [...new Set(COLLECTIONS.map((c) => c.table))];

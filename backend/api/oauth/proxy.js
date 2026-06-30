@@ -1,0 +1,283 @@
+/**
+ * OAuth Proxy Endpoint
+ * Forwards authenticated XRPC requests to the user's PDS.
+ *
+ * This is the core of the BFF (Backend For Frontend) pattern.
+ * The frontend sends requests here with a frontend session token (Bearer) and
+ * the target XRPC method in the `X-XRPC-Method` header; we restore the user's
+ * OAuth session and execute the call against their PDS, optionally routed to a
+ * specific AppView via the `X-Atproto-Proxy` header.
+ */
+
+const oauthClient = require('../../lib/oauth-client');
+const { frontendSessionStore } = require('../../lib/oauth-storage');
+const { Agent } = require('@atproto/api');
+
+module.exports = async (req, res) => {
+  // Handle CORS preflight
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-XRPC-Method, X-PDS-URL, X-Atproto-Proxy');
+    res.status(200).end();
+    return;
+  }
+
+  // Set CORS headers for actual request
+  res.setHeader('Access-Control-Allow-Origin', '*');
+
+  try {
+    // Get session token from Authorization header
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({
+        success: false,
+        error: 'Missing or invalid authorization header'
+      });
+    }
+
+    const sessionToken = authHeader.substring(7);
+
+    // Validate frontend session with detailed result
+    const validation = await frontendSessionStore.validateWithDetails(sessionToken);
+    if (!validation.userDid) {
+      if (validation.error) {
+        console.warn(`⚠️ [Proxy] Transient validation failure: ${validation.error}`);
+        return res.status(503).json({
+          success: false,
+          error: 'Session validation temporarily unavailable, please retry',
+          code: 'VALIDATION_TRANSIENT_ERROR'
+        });
+      }
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid or expired session',
+        code: 'FRONTEND_SESSION_INVALID'
+      });
+    }
+
+    const userDid = validation.userDid;
+
+    // Get the XRPC method from header or query
+    const xrpcMethod = req.headers['x-xrpc-method'] || req.query.method;
+
+    if (!xrpcMethod) {
+      return res.status(400).json({
+        success: false,
+        error: 'Missing X-XRPC-Method header or method query parameter'
+      });
+    }
+
+    // Restore the OAuth session with retry.
+    // Multiple concurrent requests can cause refresh token rotation races:
+    // all load the same stale token, one wins the refresh, the rest fail.
+    // A retry after a delay lets us read the winner's fresh tokens from Supabase.
+    const MAX_RESTORE_ATTEMPTS = 3;
+    let oauthSession = null;
+    for (let attempt = 0; attempt < MAX_RESTORE_ATTEMPTS; attempt++) {
+      try {
+        oauthSession = await oauthClient.restoreSession(userDid);
+        if (oauthSession) break;
+        if (attempt < MAX_RESTORE_ATTEMPTS - 1) {
+          const delay = 800 * (attempt + 1);
+          console.log(`🔄 [Proxy] restoreSession returned null (attempt ${attempt + 1}) — retrying in ${delay}ms...`);
+          await new Promise(r => setTimeout(r, delay));
+        }
+      } catch (restoreError) {
+        if (attempt < MAX_RESTORE_ATTEMPTS - 1) {
+          const delay = 800 * (attempt + 1);
+          console.warn(`⚠️ [Proxy] OAuth restore error (attempt ${attempt + 1}): ${restoreError.message} — retrying in ${delay}ms...`);
+          await new Promise(r => setTimeout(r, delay));
+        } else {
+          console.warn(`⚠️ [Proxy] OAuth restore error (final attempt): ${restoreError.message}`);
+        }
+      }
+    }
+
+    if (!oauthSession) {
+      console.warn(`⚠️ [Proxy] OAuth session missing for ${userDid} after ${MAX_RESTORE_ATTEMPTS} attempts`);
+      return res.status(401).json({
+        success: false,
+        error: 'OAuth session missing. Automatic re-authentication required.',
+        code: 'OAUTH_SESSION_MISSING'
+      });
+    }
+
+    // Build query parameters from the request.
+    // URL query params arrive as strings — coerce known types for the ATProto SDK.
+    const queryParams = { ...req.query };
+
+    const booleanParams = ['reverse', 'validate', 'includeTakedowns', 'includeItemCount', 'includePins'];
+    for (const param of booleanParams) {
+      if (queryParams[param] !== undefined) {
+        queryParams[param] = queryParams[param] === 'true';
+      }
+    }
+
+    const numericParams = ['limit', 'depth', 'parentHeight'];
+    for (const param of numericParams) {
+      if (queryParams[param] !== undefined) {
+        queryParams[param] = Number(queryParams[param]);
+      }
+    }
+
+    const arrayParams = ['feeds', 'uris', 'actors', 'dids', 'handles', 'members', 'labelers'];
+    for (const param of arrayParams) {
+      if (queryParams[param] && typeof queryParams[param] === 'string') {
+        queryParams[param] = queryParams[param].split(',').map(s => s.trim()).filter(Boolean);
+      }
+    }
+
+    let requestBody = null;
+    if (req.method === 'POST' && req.body) {
+      requestBody = req.body;
+    }
+
+    const customProxyHeader = req.headers['x-atproto-proxy'];
+
+    // Bluesky's official AppView proxy DID — the fallback target when a user's
+    // chosen AppView (custom) is down or erroring on a read.
+    const BLUESKY_APPVIEW_PROXY = 'did:web:api.bsky.app#bsky_appview';
+    const isReadRequest = req.method !== 'POST';
+    const usingCustomAppView = !!customProxyHeader && customProxyHeader !== BLUESKY_APPVIEW_PROXY;
+
+    // Helper: create an Agent (optionally pointed at a specific AppView via the
+    // atproto-proxy header) and make the XRPC call. The proxy header is a
+    // parameter so we can retry against a different AppView on failure.
+    async function executeXrpcCall(session, proxyHeader) {
+      const agent = new Agent(session);
+      let targetAgent = agent;
+
+      if (proxyHeader) {
+        const [proxyDid, serviceType] = proxyHeader.includes('#')
+          ? [proxyHeader.split('#')[0], proxyHeader.split('#')[1]]
+          : [proxyHeader, 'bsky_fg'];
+        targetAgent = agent.withProxy(serviceType, proxyDid);
+      }
+
+      const methodParts = xrpcMethod.split('.');
+      let parent = null;
+      let current = targetAgent;
+      for (const part of methodParts) {
+        if (current && current[part] !== undefined) {
+          parent = current;
+          current = current[part];
+        } else {
+          throw new Error(`Unknown XRPC method: ${xrpcMethod}`);
+        }
+      }
+
+      if (typeof current !== 'function') {
+        throw new Error(`${xrpcMethod} is not a callable method`);
+      }
+
+      const boundMethod = current.bind(parent);
+      if (req.method === 'POST' && requestBody) {
+        return boundMethod(requestBody);
+      } else if (Object.keys(queryParams).length > 0) {
+        return boundMethod(queryParams);
+      }
+      return boundMethod();
+    }
+
+    // Run the call against a given AppView proxy, with one retry on "Invalid
+    // token". The first failure could be a token rotation race (a concurrent
+    // request just refreshed, invalidating our copy); re-restore reads the
+    // winner's fresh tokens from Supabase. If the retry ALSO fails on the token,
+    // the session is genuinely dead (refresh token permanently revoked) — throw
+    // a tagged error so the caller maps it to a 401 re-auth and never falls back.
+    async function callWithTokenRetry(proxyHeader) {
+      const MAX_XRPC_ATTEMPTS = 2;
+      for (let xrpcAttempt = 0; xrpcAttempt < MAX_XRPC_ATTEMPTS; xrpcAttempt++) {
+        try {
+          const result = await executeXrpcCall(oauthSession, proxyHeader);
+          return result.data;
+        } catch (xrpcError) {
+          const isInvalidToken = xrpcError.message === 'Invalid token' ||
+            xrpcError.message?.includes('Invalid token') ||
+            xrpcError.error === 'InvalidToken';
+
+          if (isInvalidToken && xrpcAttempt < MAX_XRPC_ATTEMPTS - 1) {
+            console.warn(`⚠️ [Proxy] "Invalid token" for ${xrpcMethod} — likely token rotation race, re-restoring session...`);
+            await new Promise(r => setTimeout(r, 1200));
+            try {
+              const freshSession = await oauthClient.restoreSession(userDid, { fresh: true });
+              if (freshSession) {
+                oauthSession = freshSession;
+                console.log(`🔄 [Proxy] Got fresh session for retry`);
+                continue;
+              }
+            } catch (retryRestoreError) {
+              console.warn(`⚠️ [Proxy] Re-restore failed: ${retryRestoreError.message}`);
+            }
+          }
+
+          // "Invalid token" after retry means the refresh token in Supabase is
+          // permanently dead (PDS revoked the grant, likely after detecting a
+          // replayed refresh token from a previous race). The frontend needs to
+          // re-authenticate to get fresh tokens.
+          if (isInvalidToken) {
+            console.warn(`⚠️ [Proxy] OAuth session dead for ${userDid} — needs re-authentication`);
+            oauthClient.evictSession(userDid);
+            const deadTokenError = new Error('OAuth session expired. Automatic re-authentication required.');
+            deadTokenError.reauth = true;
+            throw deadTokenError;
+          }
+
+          throw xrpcError;
+        }
+      }
+    }
+
+    // Send an XRPC failure to the frontend in the established response shape.
+    function sendXrpcError(xrpcError) {
+      if (xrpcError.reauth) {
+        return res.status(401).json({
+          success: false,
+          error: xrpcError.message,
+          code: 'OAUTH_SESSION_MISSING'
+        });
+      }
+      const errorStatus = xrpcError.status || xrpcError.statusCode;
+      return res.status(errorStatus || 500).json({
+        success: false,
+        error: xrpcError.message,
+        code: xrpcError.error
+      });
+    }
+
+    try {
+      const data = await callWithTokenRetry(customProxyHeader);
+      return res.json({ success: true, data });
+    } catch (xrpcError) {
+      // AppView fallback: a READ whose chosen (non-Bluesky) AppView is down or
+      // erroring — a network failure or a 5xx — retries once against Bluesky's
+      // official AppView. Excluded: writes (avoid double-effect), dead-token
+      // re-auth, and clean 4xx (a real not-found/bad-request just repeats on
+      // Bluesky). The retry reuses the same PDS session, only swapping which
+      // AppView the PDS forwards to.
+      const status = xrpcError.status || xrpcError.statusCode;
+      const isUpstreamFailure = !status || status >= 500;
+      if (isReadRequest && usingCustomAppView && !xrpcError.reauth && isUpstreamFailure) {
+        console.warn(`⚠️ [Proxy] AppView failed for ${xrpcMethod} (${status || 'network error'}); falling back to Bluesky AppView`);
+        try {
+          const data = await callWithTokenRetry(BLUESKY_APPVIEW_PROXY);
+          return res.json({ success: true, data });
+        } catch (fallbackError) {
+          console.error(`❌ [Proxy] Bluesky AppView fallback also failed for ${xrpcMethod}:`, fallbackError.message);
+          return sendXrpcError(fallbackError);
+        }
+      }
+
+      console.error(`❌ [Proxy] XRPC error for ${xrpcMethod}:`, xrpcError.message);
+      return sendXrpcError(xrpcError);
+    }
+
+  } catch (error) {
+    console.error('❌ [Proxy] Error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+};

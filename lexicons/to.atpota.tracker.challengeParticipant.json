@@ -1,0 +1,30 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.challengeParticipant",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Joins a challenge by referencing it, and binds the participant's own tracker whose public entries are scored. Written to the joiner's own repo, so the joiner controls participation (delete to leave). (Authored now; social wiring is a later phase.)",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["challenge", "tracker", "createdAt"],
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the challenge record being joined"
+          },
+          "tracker": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the participant's own tracker supplying entries"
+          },
+          "trackerKind": { "type": "string", "enum": ["habit", "target", "average"] },
+          "displayName": { "type": "string", "maxLength": 100 },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

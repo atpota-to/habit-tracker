@@ -1,0 +1,20 @@
+{
+  "name": "tracker-jetstream-consumer",
+  "version": "1.0.0",
+  "description": "Consumes the Bluesky/ATProto firehose via Jetstream and saves public to.atpota.tracker.* records to Supabase (native JSONB). Registry-driven: add a new lexicon NSID in src/collections.js.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dry-run": "DRY_RUN=true LOG_LEVEL=debug node src/index.js",
+    "dev": "LOG_LEVEL=debug node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0",
+    "dotenv": "^16.3.1",
+    "ws": "^8.14.2"
+  }
+}

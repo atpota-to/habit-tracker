@@ -1,0 +1,53 @@
+// Record key helpers.
+// - generateTid/generateRkey: a TID (13-char base32-sortable) for tracker rkeys.
+// - deterministicEntryRkey: a stable rkey derived from (trackerUri, date) so
+//   re-logging the same day upserts the same entry record instead of duplicating.
+
+const B32_SORTABLE = '234567abcdefghijklmnopqrstuvwxyz'
+
+let _lastMicros = 0
+const _clockId = Math.floor(Math.random() * 1024)
+
+// Monotonic TID. Encodes (microsecond timestamp << 10 | clockId) as 13 chars.
+export function generateTid() {
+  let micros = Date.now() * 1000
+  if (micros <= _lastMicros) micros = _lastMicros + 1
+  _lastMicros = micros
+  let n = (BigInt(micros) << 10n) | BigInt(_clockId & 0x3ff)
+  let s = ''
+  for (let i = 0; i < 13; i++) {
+    s = B32_SORTABLE[Number(n & 31n)] + s
+    n >>= 5n
+  }
+  return s
+}
+
+// Alias matching anisota's helper name.
+export const generateRkey = generateTid
+
+const B32_LOWER = 'abcdefghijklmnopqrstuvwxyz234567'
+
+function base32FromBytes(bytes) {
+  let bits = 0
+  let value = 0
+  let out = ''
+  for (const b of bytes) {
+    value = (value << 8) | b
+    bits += 8
+    while (bits >= 5) {
+      out += B32_LOWER[(value >>> (bits - 5)) & 31]
+      bits -= 5
+    }
+  }
+  if (bits > 0) out += B32_LOWER[(value << (5 - bits)) & 31]
+  return out
+}
+
+// Deterministic 13-char rkey for an entry: base32(sha256(trackerUri|date)).
+// One datapoint per (tracker, date); fold a time/sequence into the input later
+// if sub-day granularity is ever needed.
+export async function deterministicEntryRkey(trackerUri, date) {
+  const data = new TextEncoder().encode(`${trackerUri}|${date}`)
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
+  return base32FromBytes(digest).slice(0, 13)
+}

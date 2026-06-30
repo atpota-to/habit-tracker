@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-theme-mode="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Track habits, goals, and data on the AT Protocol." />
+    <meta name="theme-color" content="#0e0e10" />
+    <title>tracker</title>
+
+    <!--
+      Pre-paint theme script: set the color mode before first paint to avoid a
+      flash. Reads the user's saved preference, else the OS preference. The full
+      theme system (src/utils/theme.js) takes over once JS loads.
+    -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('tracker-color-mode');
+          var mode = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+          document.documentElement.setAttribute('data-theme-mode', mode);
+          document.documentElement.style.background = mode === 'light' ? '#fafafa' : '#0e0e10';
+        } catch (e) {}
+      })();
+    </script>
+
+    <link rel="stylesheet" href="/theme.css" />
+    <link rel="stylesheet" href="/main.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

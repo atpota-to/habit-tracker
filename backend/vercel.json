@@ -1,0 +1,78 @@
+{
+  "version": 2,
+  "functions": {
+    "api/**/*.js": {
+      "maxDuration": 30
+    }
+  },
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, PUT, DELETE, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "X-Requested-With, Content-Type, Authorization, X-XRPC-Method, X-Atproto-Proxy"
+        }
+      ]
+    },
+    {
+      "source": "/oauth/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, PUT, DELETE, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "X-Requested-With, Content-Type, Authorization, X-XRPC-Method, X-Atproto-Proxy"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/oauth/login",
+      "destination": "/api/oauth/login"
+    },
+    {
+      "source": "/oauth/callback",
+      "destination": "/api/oauth/callback"
+    },
+    {
+      "source": "/oauth/session",
+      "destination": "/api/oauth/session"
+    },
+    {
+      "source": "/oauth/logout",
+      "destination": "/api/oauth/logout"
+    },
+    {
+      "source": "/oauth/proxy",
+      "destination": "/api/oauth/proxy"
+    },
+    {
+      "source": "/oauth/upload-blob",
+      "destination": "/api/oauth/upload-blob"
+    },
+    {
+      "source": "/oauth-client-metadata.json",
+      "destination": "/api/client-metadata"
+    },
+    {
+      "source": "/jwks.json",
+      "destination": "/api/jwks"
+    }
+  ]
+}

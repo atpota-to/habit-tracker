@@ -1,0 +1,54 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.project",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A project tracked by milestones / a checklist. Percent complete = done/total (optionally weighted). Optional pace line from startDate/targetDate. Milestones are embedded; toggling one is a putRecord of the whole record (client serializes read-merge-write).",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["name", "milestones", "visibility", "createdAt"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 200, "maxGraphemes": 100 },
+          "description": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
+          "milestones": {
+            "type": "array",
+            "maxLength": 256,
+            "items": { "type": "ref", "ref": "#milestone" }
+          },
+          "startDate": { "type": "string", "format": "datetime" },
+          "targetDate": { "type": "string", "format": "datetime" },
+          "color": { "type": "string", "maxLength": 32 },
+          "icon": { "type": "string", "maxLength": 64 },
+          "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
+          "archivedAt": { "type": "string", "format": "datetime" },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "milestone": {
+      "type": "object",
+      "required": ["id", "title", "done"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable client-generated id (TID-like) so reorders/edits keep identity"
+        },
+        "title": { "type": "string", "maxLength": 400, "maxGraphemes": 200 },
+        "done": { "type": "boolean" },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "optional weighting for percent-complete"
+        },
+        "dueDate": { "type": "string", "format": "datetime" },
+        "doneAt": { "type": "string", "format": "datetime" },
+        "order": { "type": "integer", "description": "display order" }
+      }
+    }
+  }
+}

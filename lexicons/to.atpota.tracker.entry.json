@@ -1,0 +1,39 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.entry",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A single datapoint for a habit/target/average tracker. The norm is one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. Habit: value 1=yes, 0=no. Numeric trackers: value is a scaled integer (realValue*10^scale, where scale lives on the tracker). visibility is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["tracker", "date", "value", "visibility", "createdAt"],
+        "properties": {
+          "tracker": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the parent habit/target/average record. A durable URI (not a strongRef) because trackers are mutable and a pinned CID would go stale."
+          },
+          "trackerKind": {
+            "type": "string",
+            "enum": ["habit", "target", "average"],
+            "description": "denormalized parent kind for cheap consumer routing / queries"
+          },
+          "date": {
+            "type": "string",
+            "maxLength": 10,
+            "description": "YYYY-MM-DD, the local civil date of the datapoint"
+          },
+          "value": {
+            "type": "integer",
+            "description": "scaled integer; habit uses 1/0; numeric trackers use realValue*10^scale"
+          },
+          "note": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
+          "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

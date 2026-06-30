@@ -1,0 +1,33 @@
+[Unit]
+Description=Tracker Jetstream Consumer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/jetstream-consumer
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=10
+
+# Secrets / config live in an env file (SUPABASE_URL, SUPABASE_KEY, etc.).
+# Copy .env.template -> .env in WorkingDirectory and fill it in.
+EnvironmentFile=/root/jetstream-consumer/.env
+
+# Keep logs sane: a consumer that logs every event can fill the disk. We default
+# to info-level; cap journal usage as a second line of defense.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=tracker-jetstream
+Environment=NODE_ENV=production
+Environment=LOG_LEVEL=info
+Environment=NODE_OPTIONS=--max-old-space-size=256
+
+# Resource limits
+MemoryMax=300M
+MemoryHigh=250M
+CPUQuota=80%
+
+[Install]
+WantedBy=multi-user.target

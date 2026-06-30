@@ -1,0 +1,170 @@
+/**
+ * Configuration management for the tracker BFF backend.
+ *
+ * This is a stripped-down adaptation of anisota-cocoon's config: only the
+ * OAuth + Supabase essentials remain (no harvest / AI gateway / Stripe /
+ * record-signing / scheduled-post config, and no granular-scope rollout).
+ */
+
+// ─── OAuth scope ────────────────────────────────────────────────────────────
+// A single scope value is used for BOTH the client metadata declaration (the
+// union the AS validates requests against) and the default scope requested at
+// login. `atproto` is required; `transition:generic` grants legacy-style broad
+// access that covers reads/writes to the user's own collections — broad enough
+// to work everywhere while the lexicons are still being finalized. Tighten to
+// granular `repo:<nsid> ... blob:*/*` scopes before launch.
+const OAUTH_SCOPE = 'atproto transition:generic';
+
+class Config {
+  constructor() {
+    this.nodeEnv = process.env.NODE_ENV || 'development';
+    this.vercelUrl = process.env.VERCEL_URL || 'localhost:3000';
+    this.frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    this.userAgent = process.env.USER_AGENT || 'tracker-backend/1.0.0';
+
+    // OAuth configuration
+    this.oauthClientId = process.env.OAUTH_CLIENT_ID || `https://${this.vercelUrl}/oauth-client-metadata.json`;
+    this.oauthRedirectUri = process.env.OAUTH_REDIRECT_URI || `https://${this.vercelUrl}/oauth/callback`;
+
+    // OAuth private keys for JWT signing (private_key_jwt client auth)
+    this.oauthPrivateKeys = this.loadOAuthPrivateKeys();
+
+    // Supabase configuration
+    this.supabaseUrl = process.env.SUPABASE_URL;
+    this.supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
+
+    // Validate configuration
+    this.validate();
+  }
+
+  requireEnv(name) {
+    const value = process.env[name];
+    if (!value) {
+      throw new Error(`Required environment variable ${name} is not set`);
+    }
+    return value;
+  }
+
+  validate() {
+    console.log('✅ Configuration validated successfully');
+    console.log(`🔗 Frontend URL: ${this.frontendUrl}`);
+    console.log(`🌐 Vercel URL: ${this.vercelUrl}`);
+    console.log(`🔧 Environment: ${this.nodeEnv}`);
+
+    // Warn if Supabase is not configured
+    if (!this.supabaseUrl || !this.supabaseServiceKey) {
+      console.warn('⚠️ Supabase not configured. OAuth session storage will be unavailable.');
+    } else {
+      console.log('✅ Supabase configured');
+    }
+  }
+
+  get baseUrl() {
+    // Use custom base URL if provided, otherwise fall back to vercelUrl
+    const customBaseUrl = process.env.BASE_URL;
+    if (customBaseUrl) {
+      return customBaseUrl;
+    }
+
+    return this.nodeEnv === 'development'
+      ? `http://${this.vercelUrl}`
+      : `https://${this.vercelUrl}`;
+  }
+
+  get isDevelopment() {
+    return this.nodeEnv === 'development';
+  }
+
+  get isProduction() {
+    return this.nodeEnv === 'production';
+  }
+
+  loadOAuthPrivateKeys() {
+    const keys = [];
+
+    // Load up to 3 private keys from environment
+    for (let i = 1; i <= 3; i++) {
+      const keyEnvVar = `OAUTH_PRIVATE_KEY_${i}`;
+      const keyValue = process.env[keyEnvVar];
+
+      if (keyValue) {
+        try {
+          const jwk = JSON.parse(keyValue);
+          keys.push({
+            ...jwk,
+            kid: jwk.kid || `key${i}`
+          });
+        } catch (error) {
+          console.warn(`⚠️ Invalid JWK format in ${keyEnvVar}:`, error.message);
+        }
+      }
+    }
+
+    // If no keys provided, create a warning (development mode)
+    if (keys.length === 0 && this.isDevelopment) {
+      console.warn('⚠️ No OAuth private keys configured. Using development mode without JWT signing.');
+      console.warn('   For production, set OAUTH_PRIVATE_KEY_1 environment variable.');
+      console.warn('   Generate one with: npm run keys');
+    } else if (keys.length === 0 && this.isProduction) {
+      throw new Error('At least one OAuth private key (OAUTH_PRIVATE_KEY_1) is required for production');
+    }
+
+    return keys;
+  }
+
+  /**
+   * Get list of allowed frontend URLs for OAuth redirects
+   */
+  get allowedFrontendUrls() {
+    return [this.frontendUrl].filter(Boolean);
+  }
+
+  /**
+   * Check if a URL is an allowed frontend
+   * @param {string} url - URL to check
+   * @returns {boolean}
+   */
+  isAllowedFrontend(url) {
+    if (!url) return false;
+    try {
+      const parsed = new URL(url);
+      const origin = parsed.origin;
+      return this.allowedFrontendUrls.some(allowed => {
+        const allowedOrigin = new URL(allowed).origin;
+        return origin === allowedOrigin;
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  get clientMetadata() {
+    const hasPrivateKeys = this.oauthPrivateKeys.length > 0;
+    const metadata = {
+      client_id: this.oauthClientId,
+      client_name: 'tracker',
+      client_uri: this.baseUrl,
+      redirect_uris: [this.oauthRedirectUri],
+      grant_types: ['authorization_code', 'refresh_token'],
+      scope: OAUTH_SCOPE,
+      response_types: ['code'],
+      application_type: 'web',
+      token_endpoint_auth_method: hasPrivateKeys ? 'private_key_jwt' : 'none',
+      dpop_bound_access_tokens: true,
+    };
+
+    // Only include these fields when using private_key_jwt auth
+    if (hasPrivateKeys) {
+      // ES256 is required by @atproto/oauth-client-node v0.3+
+      metadata.token_endpoint_auth_signing_alg = 'ES256';
+      metadata.jwks_uri = `${this.baseUrl}/jwks.json`;
+    }
+
+    return metadata;
+  }
+}
+
+// Export singleton instance
+const config = new Config();
+module.exports = config;
+module.exports.OAUTH_SCOPE = OAUTH_SCOPE;

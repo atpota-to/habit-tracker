@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## Project overview
+
+A social habit / goal / general-data tracker on the **AT Protocol** (working
+title — no final name/theme yet). Users track data saved to their own PDS as
+custom `to.atpota.tracker.*` lexicon records; an AppView (Supabase + a firehose
+consumer) will power social features (follow, challenges, public accountability).
+
+Tech: React 18 + Vite PWA frontend (this repo root), a confidential-OAuth **BFF
+backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`), and
+Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
+`anisota-cocoon` (BFF backend).
+
+## Repository layout
+
+- `lexicons/` — `to.atpota.tracker.*` record schemas (the data model; source of truth).
+- `src/` — React app: `components/`, `hooks/useAuth.js`, `services/`, `utils/`, `styles/main/*.css`.
+- `oauth-client-backend.js` — frontend BFF OAuth client (routes XRPC through `backend/`).
+- `backend/` — confidential OAuth client (`@atproto/oauth-client-node`): `api/oauth/*`, `lib/`. Its own Vercel project.
+- `jetstream-consumer/` — firehose → Supabase worker (registry-driven). Not Vercel; long-running host. Deploy in the social phase.
+- `sql/` — Supabase migrations: `001`/`002` (BFF session tables, required for auth), `010` (AppView tables).
+- `scripts/` — `build-main-css.js` (concat `src/styles/main/*.css` → `public/main.css`), `validate-lexicons.js`.
+- `public/theme.css` — `--color-*` tokens. `docs/SETUP.md` — deploy/config.
+
+## Commands
+
+- `npm run dev` — build CSS then start Vite (:3000).
+- `npm run build` — build CSS then `vite build`.
+- `npm run lint:lexicons` — sanity-check the lexicon JSON.
+- Backend: `cd backend && npm install`; deploy as a separate Vercel project (Root Directory = `backend/`).
+
+There is no test suite or linter configured.
+
+## AT Protocol model (read before touching auth/data code)
+
+handle → DID (`com.atproto.identity.resolveHandle`) → DID doc (did:plc via the
+PLC directory; did:web via `.well-known/did.json`) → PDS endpoint (`#atproto_pds`).
+Writes go to the user's PDS via `com.atproto.repo.*`. Personal reads come from the
+PDS; aggregated social reads will come from the Supabase AppView.
+
+- **Auth = BFF.** The browser never holds OAuth tokens. `oauth-client-backend.js`
+  talks to `backend/` (`/oauth/login`, `/oauth/callback`, `/oauth/session`,
+  `/oauth/proxy` with `X-XRPC-Method`, `/oauth/upload-blob`). All feature code uses
+  `oauthClient.agent.com.atproto.repo.*` so the auth backend is swappable.
+- **Identity** is user-configurable — never hardcode `plc.directory` or the AppView;
+  go through `src/utils/plcDirectoryService.js` / `appViewService.js`.
+
+## Conventions
+
+- **Colors:** only use the `--color-*` tokens from `public/theme.css`. Never
+  hardcode a hex in component CSS — there's no brand yet, and a real theme will
+  drop in later.
+- **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`),
+  the consumer registry (`jetstream-consumer/src/collections.js`), the backend OAuth
+  scope, and the SQL `collection` filters. Renaming `to.atpota.tracker.*` later
+  touches only those places.
+- **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
+- **Entries** upsert via a deterministic rkey (`utils/tid.js#deterministicEntryRkey`).
+- **Project milestone edits** go through the serialized write-chain in
+  `trackerService.mutateProject` (read-merge-write `putRecord`).
+
+## Privacy
+
+All PDS records are world-readable and on the firehose. `visibility:'unlisted'` only
+keeps a tracker out of this app's social features (the consumer skips it) — it is
+**not** encryption. Surface this honestly in any user-facing copy.
+
+## Status
+
+Foundation pass: lexicons + scaffold + BFF auth + Supabase schema + Jetstream
+consumer (authored) + minimal placeholder UI. Deferred: polished tracker UIs,
+social features, consumer deployment, reminders/web-push, final name/theme/brand.
+Put planning docs in `docs/`, not the repo root.

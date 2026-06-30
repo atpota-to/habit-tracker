@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.challenge",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A public accountability challenge others can join. Defines the metric and window; the leaderboard is computed by the AppView from participants' public entries. (Authored now; social wiring is a later phase.)",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["name", "metric", "startDate", "endDate", "createdAt"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 200, "maxGraphemes": 100 },
+          "description": { "type": "string", "maxLength": 3000, "maxGraphemes": 1500 },
+          "metric": { "type": "ref", "ref": "#metric" },
+          "startDate": { "type": "string", "format": "datetime" },
+          "endDate": { "type": "string", "format": "datetime" },
+          "rule": {
+            "type": "string",
+            "enum": ["mostTotal", "mostDaysLogged", "longestStreak", "firstToTarget"],
+            "description": "how the leaderboard ranks participants"
+          },
+          "targetValue": { "type": "integer", "description": "for rule=firstToTarget. Scaled integer." },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "description": "What participants must track. Each joins with their own tracker matching this unit/kind.",
+      "required": ["unit"],
+      "properties": {
+        "unit": { "type": "string", "maxLength": 32 },
+        "kind": { "type": "string", "enum": ["habit", "target", "average"] },
+        "scale": { "type": "integer", "minimum": 0, "maximum": 6, "default": 0 }
+      }
+    }
+  }
+}

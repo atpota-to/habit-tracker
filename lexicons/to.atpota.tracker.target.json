@@ -1,0 +1,47 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.target",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Reach a goal value by a date. Datapoints are to.atpota.tracker.entry records. Current value = latest entry (aggregation=latest) or sum of entries (aggregation=sum). The pace line is computed client-side from startValue/targetValue/startDate/targetDate.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["name", "targetValue", "direction", "aggregation", "visibility", "createdAt"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 200, "maxGraphemes": 100 },
+          "description": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
+          "unit": { "type": "string", "maxLength": 32, "description": "e.g. kg, km, $, words" },
+          "startValue": { "type": "integer", "description": "baseline; default 0. Scaled integer (value*10^scale)." },
+          "targetValue": { "type": "integer", "description": "goal value. Scaled integer (value*10^scale)." },
+          "direction": {
+            "type": "string",
+            "enum": ["increase", "decrease"],
+            "description": "increase = climbing up to target; decrease = bringing a value down to target"
+          },
+          "aggregation": {
+            "type": "string",
+            "enum": ["latest", "sum"],
+            "description": "latest = most recent entry is the current value (e.g. weight); sum = entries add up (e.g. total km)"
+          },
+          "startDate": { "type": "string", "format": "datetime" },
+          "targetDate": { "type": "string", "format": "datetime" },
+          "scale": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6,
+            "default": 0,
+            "description": "decimal places: stored integers are realValue*10^scale"
+          },
+          "color": { "type": "string", "maxLength": 32 },
+          "icon": { "type": "string", "maxLength": 64 },
+          "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
+          "archivedAt": { "type": "string", "format": "datetime" },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

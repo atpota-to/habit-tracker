@@ -1,0 +1,72 @@
+/*
+ * Theme tokens. ALL app colors must reference these --color-* variables; never
+ * hardcode a hex in component CSS. This is a single neutral placeholder palette
+ * (dark default + light) until the app gets a real name/brand/theme — at which
+ * point more themes can be added the way anisota layers data-theme families.
+ */
+
+:root,
+:root[data-theme-mode='dark'] {
+  --color-background: #0e0e10;
+  --color-surface: #17171b;
+  --color-surface-2: #1f1f25;
+  --color-border: #2a2a31;
+
+  --color-text: #f2f2f3;
+  --color-text-secondary: #a9a9b2;
+  --color-text-muted: #6e6e78;
+
+  --color-accent: #5b8cff;
+  --color-accent-hover: #7aa2ff;
+  --color-on-accent: #0b0b0c;
+
+  --color-success: #46c98b;
+  --color-error: #e5544b;
+  --color-warning: #d9a441;
+  --color-info: #5b8cff;
+
+  --color-overlay: rgba(0, 0, 0, 0.6);
+  --color-input-bg: #17171b;
+  --color-input-border: #2a2a31;
+  --color-skeleton: #1f1f25;
+  --color-skeleton-highlight: #2a2a31;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'IBM Plex Mono', Menlo, Consolas, monospace;
+  --radius: 8px;
+}
+
+:root[data-theme-mode='light'] {
+  --color-background: #fafafa;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f1f3;
+  --color-border: #e2e2e6;
+
+  --color-text: #1a1a1e;
+  --color-text-secondary: #55555f;
+  --color-text-muted: #8a8a94;
+
+  --color-accent: #3a6dff;
+  --color-accent-hover: #2b5be0;
+  --color-on-accent: #ffffff;
+
+  --color-success: #1f9d63;
+  --color-error: #cc3b32;
+  --color-warning: #b9821f;
+  --color-info: #3a6dff;
+
+  --color-overlay: rgba(0, 0, 0, 0.4);
+  --color-input-bg: #ffffff;
+  --color-input-border: #d8d8de;
+  --color-skeleton: #ececef;
+  --color-skeleton-highlight: #f6f6f8;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}

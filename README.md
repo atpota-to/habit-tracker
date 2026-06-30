@@ -1,0 +1,88 @@
+# tracker (working title)
+
+A social habit, goal, and general-data tracker built on the **AT Protocol** — a
+mix of quantified-self, habit tracking, and Strava-like public accountability,
+for *arbitrary* data. You track things; the records live in **your own PDS** as
+custom lexicons; later you'll be able to follow others, join challenges, and hold
+yourself publicly accountable.
+
+> **No final name/theme yet.** Everything is intentionally generic. The lexicon
+> namespace is a placeholder, `to.atpota.tracker.*`, chosen so it can be renamed
+> before launch (no real records exist yet).
+
+## The four tracker types
+
+| Type | What it is |
+|------|-----------|
+| **habit** | Good/bad habit, logged Yes/No each day. Flexible schedule + reminders. |
+| **target** | Reach a goal value by a date. Log any number. Pace line. |
+| **average** | Track an average over a period or a rolling window. Current or overall. |
+| **project** | Milestones / checklist. Percent complete. Dates with a pace line. |
+
+habit/target/average store daily datapoints as shared `to.atpota.tracker.entry`
+records; project milestones are embedded in the project record.
+
+## Architecture
+
+```
+.                      Vite + React PWA frontend (this repo root)        → Vercel
+backend/               BFF: confidential OAuth client (@atproto/oauth-client-node) → Vercel
+jetstream-consumer/    firehose → Supabase AppView worker (social; deploy later)   → long-running host
+lexicons/              to.atpota.tracker.* record schemas (source of truth)
+sql/                   Supabase migrations (BFF session tables + AppView tables)
+docs/SETUP.md          how to deploy + configure everything
+```
+
+- **Auth** uses the **BFF (Backend-for-Frontend)** pattern: the browser never
+  holds OAuth tokens. It talks to `backend/`, a confidential OAuth client that
+  stores sessions in Supabase and proxies authenticated XRPC. (Modeled on the
+  `anisota` + `anisota-cocoon` pair.)
+- **Writes** go to the signed-in user's PDS via `com.atproto.repo.*`.
+- **Personal reads** come straight from the user's PDS. The Supabase **AppView**
+  (firehose consumer) only powers *social* reads of other people's public data.
+
+## Data-model notes
+
+- **Numbers are scaled integers.** ATProto has no float type, so a value is stored
+  as `round(real * 10^scale)` with `scale` on the tracker (`utils/scale.js`).
+- **Entries upsert per day.** An entry's rkey is derived deterministically from
+  `(trackerUri, date)`, so re-logging a day overwrites instead of duplicating.
+- **Tracker references are durable `at-uri` strings**, not version-pinned
+  strongRefs (trackers are mutable).
+
+## Privacy — read this
+
+**Anything you track is stored in your public AT Protocol repo and is technically
+world-readable.** Every record on a PDS can be fetched unauthenticated and is
+broadcast on the firehose the moment it's written. A tracker's `visibility` can be
+`public` or `unlisted`: `unlisted` keeps it out of *this app's* social features
+(the AppView consumer skips it), **but it is not encryption and not hidden from
+someone determined to read your repo. Do not track anything you'd consider a
+secret.** (Truly-private tracking would require client-side encryption — a
+possible far-future feature.)
+
+## Quick start
+
+```bash
+npm install
+npm run dev      # builds CSS, starts Vite on :3000
+```
+
+Auth needs the backend deployed (or tunneled) so the PDS can fetch the client
+metadata over HTTPS — see **[docs/SETUP.md](docs/SETUP.md)** for the full setup
+(Supabase tables, OAuth keys, the two Vercel projects, env vars).
+
+```bash
+npm run lint:lexicons   # sanity-check the lexicon JSON
+```
+
+## Status — foundation pass
+
+**Done:** lexicons (data model), frontend scaffold + theme, BFF OAuth backend,
+Supabase schema (session + AppView), Jetstream consumer (authored), and a minimal
+placeholder UI that creates/logs/lists each tracker type end-to-end.
+
+**Deferred to later passes:** polished tracker UIs (swipe, charts, pace-line
+visuals, calendar heatmaps); social (follow, activity feed, challenges,
+leaderboards); deploying the consumer; reminders / web-push; final name, theme,
+and brand.

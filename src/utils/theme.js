@@ -1,0 +1,56 @@
+// Minimal theme/color-mode controller. Sets data-theme-mode on <html>, persists
+// the choice, and follows the OS preference until the user overrides it.
+// Components must read colors via the --color-* tokens in public/theme.css.
+
+const MODE_KEY = 'tracker-color-mode'
+const VALID = ['light', 'dark']
+
+export function getMode() {
+  const el = document.documentElement
+  const current = el.getAttribute('data-theme-mode')
+  if (VALID.includes(current)) return current
+  return prefersLight() ? 'light' : 'dark'
+}
+
+export function setMode(mode) {
+  if (!VALID.includes(mode)) return
+  document.documentElement.setAttribute('data-theme-mode', mode)
+  try {
+    localStorage.setItem(MODE_KEY, mode)
+  } catch {}
+}
+
+export function toggleMode() {
+  setMode(getMode() === 'light' ? 'dark' : 'light')
+}
+
+function prefersLight() {
+  return typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-color-scheme: light)').matches
+    : false
+}
+
+// Apply the saved/OS mode on boot and keep following the OS until the user picks.
+export function initTheme() {
+  let saved = null
+  try {
+    saved = localStorage.getItem(MODE_KEY)
+  } catch {}
+  setMode(saved || (prefersLight() ? 'light' : 'dark'))
+
+  if (!saved && window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: light)')
+    const onChange = (e) => {
+      let stillUnset = null
+      try {
+        stillUnset = localStorage.getItem(MODE_KEY)
+      } catch {}
+      if (!stillUnset) document.documentElement.setAttribute('data-theme-mode', e.matches ? 'light' : 'dark')
+    }
+    try {
+      mq.addEventListener('change', onChange)
+    } catch {
+      mq.addListener?.(onChange)
+    }
+  }
+}
