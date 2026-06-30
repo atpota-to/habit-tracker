@@ -2,23 +2,50 @@
 
 This app has three runtimes — the **frontend** (this repo root), the **BFF
 backend** (`backend/`), and the **Jetstream consumer** (`jetstream-consumer/`,
-deferred to the social phase) — plus **Supabase**. The BFF needs Supabase tables
-and OAuth keys before login works.
+deferred to the social phase) — plus **Supabase**.
 
-## 1. Supabase
+## Status — what's done, what's left
 
-Create (or pick) a Supabase project. In the SQL editor, run, in order:
+- ✅ **Supabase schema is applied** to the shared **atpota.to** project
+  (ref `zdzjtziydmwkxbzlkwxv`). Every object is `trackerapp_`-prefixed so it
+  coexists with the Anisota tables already in that project. Nothing more to run
+  there for auth. (Details in §1.)
+- ▢ **Generate the backend OAuth signing key** (§2).
+- ▢ **Grab the Supabase `service_role` key** from the dashboard for the backend (§1).
+- ▢ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
+- ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
+- ▢ **Verify** login + a write reaching your PDS (§5).
 
-- `sql/001_oauth_tables.sql` — **required for auth** (`oauth_sessions`, `oauth_state`, `frontend_sessions`).
-- `sql/002_oauth_locks.sql` — **required for auth** (cross-instance token-refresh lock).
-- `sql/010_appview_tables.sql` — the AppView tables. Optional until you run the consumer (social phase).
+The consumer / AppView (§6) stays deferred until the social phase.
 
-Note these from Project Settings → API:
-- `SUPABASE_URL` (project URL)
-- service-role key → backend `SUPABASE_SERVICE_KEY` (secret; server-only)
-- anon key → frontend `VITE_SUPABASE_ANON_KEY` (public)
+## 1. Supabase — ✅ done (shared `atpota.to` project)
 
-## 2. OAuth keys (backend)
+Already applied by migration to project `zdzjtziydmwkxbzlkwxv`. All objects are
+`trackerapp_`-prefixed; RLS verified on every table.
+
+| Migration | Objects (`trackerapp_`-prefixed) | RLS |
+|-----------|----------------------------------|-----|
+| `sql/001_oauth_tables.sql` | `oauth_sessions`, `oauth_state`, `frontend_sessions` (+ `update_updated_at_column` trigger fn) | on, **no policies** → service-role only (these hold OAuth tokens) |
+| `sql/002_oauth_locks.sql` | `oauth_locks` (+ `acquire_oauth_lock` / `release_oauth_lock` fns) | on, no policies → service-role only |
+| `sql/010_appview_tables.sql` | `tracker_records`, `entry_records`, `challenge_records`, `challenge_participant_records`, `challenge_leaderboard` (matview) | on + **public SELECT** (AppView is world-readable) |
+
+Connection values (from Project Settings → API):
+
+- `SUPABASE_URL` = `https://zdzjtziydmwkxbzlkwxv.supabase.co`
+- **anon key** (public) → frontend `VITE_SUPABASE_ANON_KEY`. Safe to expose; it's
+  embedded in the frontend bundle. Only needed once the AppView/consumer is live
+  (social phase) — the frontend reads personal data through the BFF, not Supabase.
+- **`service_role` key** (secret) → backend `SUPABASE_SERVICE_KEY`. Copy it from
+  the dashboard; the backend uses it to read/write the session + lock tables
+  (it bypasses RLS). **Never commit it or expose it client-side.**
+
+> **Starting a fresh, dedicated project instead?** Run `sql/001` + `sql/002`
+> (required for auth) and `sql/010` (AppView; optional until the consumer runs) in
+> the SQL editor, in order. The files create `trackerapp_`-prefixed objects so they
+> can share a project; rename them if you'd rather have unprefixed tables in a
+> project of your own.
+
+## 2. OAuth signing key (backend) — ▢ remaining
 
 The confidential client signs with a private JWK. Generate one:
 
@@ -28,18 +55,26 @@ npm install
 npm run keys      # prints OAUTH_PRIVATE_KEY_1=... — copy it into the backend env
 ```
 
-## 3. Deploy — two Vercel projects from this one repo
+## 3. Deploy — two Vercel projects from this one repo — ▢ remaining
 
 **Backend** (Vercel project, **Root Directory = `backend/`**). Env:
 
 | Var | Value |
 |-----|-------|
-| `SUPABASE_URL` | your project URL |
-| `SUPABASE_SERVICE_KEY` | service-role key |
+| `SUPABASE_URL` | `https://zdzjtziydmwkxbzlkwxv.supabase.co` |
+| `SUPABASE_SERVICE_KEY` | `service_role` key (from §1) |
 | `OAUTH_PRIVATE_KEY_1` | from `npm run keys` |
+| `BASE_URL` | `https://<backend-domain>` — your **stable** backend domain |
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
+
+> **Set `BASE_URL`, `OAUTH_CLIENT_ID`, and `OAUTH_REDIRECT_URI` explicitly** to your
+> stable backend domain. If you don't, they fall back to Vercel's per-deployment
+> `VERCEL_URL` (e.g. `tracker-backend-abc123.vercel.app`), which changes on every
+> deploy — that would make `client_uri` and `jwks_uri` (derived from `BASE_URL`)
+> point at a dead URL and break OAuth. `NODE_ENV=production` is set by Vercel
+> automatically (it's also what enforces "a private key is required").
 
 **Frontend** (Vercel project, Root Directory = repo root). Env:
 
@@ -47,10 +82,15 @@ npm run keys      # prints OAUTH_PRIVATE_KEY_1=... — copy it into the backend 
 |-----|-------|
 | `VITE_USE_BACKEND_OAUTH` | `true` |
 | `VITE_BACKEND_URL` | `https://<backend-domain>` |
-| `VITE_SUPABASE_URL` | your project URL |
-| `VITE_SUPABASE_ANON_KEY` | anon key |
+| `VITE_SUPABASE_URL` | `https://zdzjtziydmwkxbzlkwxv.supabase.co` (optional until social) |
+| `VITE_SUPABASE_ANON_KEY` | anon key (optional until social) |
 
-Deploy the backend first so `OAUTH_CLIENT_ID` resolves, then the frontend.
+**Order (resolves the chicken-and-egg):**
+
+1. Deploy the **backend** first so `OAUTH_CLIENT_ID` resolves to a live metadata URL.
+2. Deploy the **frontend**, pointing `VITE_BACKEND_URL` at the backend.
+3. Set the backend's `FRONTEND_URL` to the real frontend domain and **redeploy the
+   backend** (the callback only redirects back to an allowed origin).
 
 ## 4. Local development
 
@@ -64,12 +104,12 @@ OAuth needs the client metadata served over HTTPS at a URL the PDS can fetch, so
 
 - **Easiest:** deploy the backend once and point the local frontend at it
   (`VITE_BACKEND_URL=https://<backend-domain>`, `VITE_USE_BACKEND_OAUTH=true`).
-  Add your local `http://localhost:3000` to the backend's allowed `FRONTEND_URL`
-  handling so the callback can return to it.
+  Add your local `http://localhost:3000` to the backend's `FRONTEND_URL` so the
+  callback can return to it.
 - Or run the backend locally behind an HTTPS tunnel (e.g. `cloudflared`/`ngrok`)
-  and set `OAUTH_CLIENT_ID`/`OAUTH_REDIRECT_URI` to the tunnel URL.
+  and set `BASE_URL`/`OAUTH_CLIENT_ID`/`OAUTH_REDIRECT_URI` to the tunnel URL.
 
-## 5. Verify the pipeline
+## 5. Verify the pipeline — ▢ remaining
 
 1. Sign in with a real Bluesky handle. Confirm the header shows your handle.
 2. Create a **habit**, click **Yes**. Then confirm the record is really on your PDS
@@ -85,15 +125,22 @@ OAuth needs the client metadata served over HTTPS at a URL the PDS can fetch, so
    → that record's `milestones[i].done` is `true` with a `doneAt` (read-merge-write).
 6. Delete a tracker → it disappears from `listRecords`.
 
+After login works, sanity-check the backend wrote a session row (service-role only):
+`select sub, updated_at from trackerapp_oauth_sessions order by updated_at desc limit 5;`
+(run it in the Supabase SQL editor — the anon key can't read this table).
+
 ## 6. AppView / consumer (social phase — later)
 
-The `jetstream-consumer/` is authored but not deployed. When social lands:
+The `jetstream-consumer/` is authored (registry points at the `trackerapp_` tables)
+but not deployed. The AppView tables already exist (§1), so when social lands:
 
-1. Run `sql/010_appview_tables.sql`.
-2. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
+1. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
    WebSocket), set `SUPABASE_URL` + `SUPABASE_KEY` (service role) and run it with
    `DRY_RUN=true` first to validate column mappings, then for real.
-3. Sanity check native JSONB: `select record->>'name' from tracker_records` returns
-   the bare name (not a quoted string).
+2. Sanity check native JSONB:
+   `select record->>'name' from trackerapp_tracker_records` returns the bare name
+   (not a quoted string).
+3. Backfill pre-existing public records by replaying `listRecords` through the same
+   row mapper (one-shot), then leave the consumer running on the firehose.
 
 See `jetstream-consumer/README.md` for the systemd unit and details.
