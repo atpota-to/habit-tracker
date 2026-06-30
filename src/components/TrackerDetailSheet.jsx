@@ -98,19 +98,21 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
     if (kind === 'habit') {
       const st = todayState(entries)
       const hit = st === 'hit'
+      // Primary action (Done) is LAST so it sits on the right for right-handers
+      // (and mirrors to the left via [data-hand=left] .sheet-foot row-reverse).
       footer = (
         <>
-          <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1))}>
-            {hit ? 'Done today ✓' : 'Mark done'}
-          </button>
-          <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
-            Missed
-          </button>
           {st !== 'none' && (
             <button className="btn btn-lg btn-ghost" onClick={() => clearDay(tracker)}>
               Clear
             </button>
           )}
+          <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
+            Missed
+          </button>
+          <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1))}>
+            {hit ? 'Done today ✓' : 'Mark done'}
+          </button>
         </>
       )
     } else if (kind === 'target' || kind === 'average') {

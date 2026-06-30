@@ -1,0 +1,24 @@
+/*
+ * Handedness. The BASE layout is right-hand optimized: the primary log/save
+ * controls and the FAB sit on the right, under the right thumb. [data-hand=left]
+ * mirrors the thumb-zone controls to the left. Controls are authored with the
+ * primary action LAST in the DOM, so "right" is the natural flex order and
+ * "left" is a simple row-reverse.
+ */
+
+/* base = right-hand */
+.habit-row { flex-direction: row-reverse; } /* the big check on the right */
+.quick-chips { justify-content: flex-end; }
+.habit-mini-actions { justify-content: flex-end; }
+
+/* left-hand mirror */
+[data-hand='left'] .habit-row { flex-direction: row; }
+[data-hand='left'] .proj-row { flex-direction: row-reverse; }
+[data-hand='left'] .quick-log { flex-direction: row-reverse; }
+[data-hand='left'] .sheet-foot { flex-direction: row-reverse; }
+[data-hand='left'] .quick-chips { justify-content: flex-start; }
+[data-hand='left'] .habit-mini-actions { justify-content: flex-start; }
+[data-hand='left'] .fab {
+  right: auto;
+  left: max(18px, calc(50% - 340px + 18px));
+}

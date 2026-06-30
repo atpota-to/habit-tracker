@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme-mode="dark">
+<html lang="en" data-theme-mode="dark" data-hand="right">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
@@ -29,6 +29,8 @@
           var mode = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
           document.documentElement.setAttribute('data-theme-mode', mode);
           document.documentElement.style.background = mode === 'light' ? '#f6f6f8' : '#0a0a0c';
+          var hand = localStorage.getItem('tracker-hand');
+          document.documentElement.setAttribute('data-hand', hand === 'left' ? 'left' : 'right');
         } catch (e) {}
       })();
     </script>

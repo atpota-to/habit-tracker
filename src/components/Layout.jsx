@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { NavLink } from 'react-router-dom'
-import { LayoutGrid, Activity, Plus, SunMoon, LogOut, CloudOff, RefreshCw } from 'lucide-react'
+import { NavLink, Link, useLocation } from 'react-router-dom'
+import { LayoutGrid, Activity, Plus, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { toggleMode } from '../utils/theme.js'
 import { initTrackers } from '../state/trackerStore.js'
@@ -12,7 +12,9 @@ import CreateTrackerSheet from './CreateTrackerSheet.jsx'
 import TrackerDetailSheet from './TrackerDetailSheet.jsx'
 
 export default function Layout({ children }) {
-  const { isReady, isAuthenticated, session, oauthClient, logout } = useAuth()
+  const { isReady, isAuthenticated, session, oauthClient } = useAuth()
+  const location = useLocation()
+  const onSettings = location.pathname === '/settings'
 
   useEffect(() => {
     if (isAuthenticated && oauthClient?.agent && session?.did) {
@@ -35,19 +37,25 @@ export default function Layout({ children }) {
             <button className="btn btn-icon btn-ghost" onClick={toggleMode} title="Toggle theme" aria-label="Toggle theme">
               <SunMoon size={18} />
             </button>
-            {session?.avatar ? <img className="avatar" src={session.avatar} alt={session.handle || ''} /> : null}
-            <button className="btn btn-icon btn-ghost" onClick={logout} title="Log out" aria-label="Log out">
-              <LogOut size={17} />
-            </button>
+            <Link
+              className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
+              to={onSettings ? '/' : '/settings'}
+              title="Settings"
+              aria-label="Settings"
+            >
+              <Settings size={18} />
+            </Link>
           </div>
         </div>
       </header>
 
       <main className="page">{children}</main>
 
-      <button className="fab" onClick={openCreate} aria-label="New tracker">
-        <Plus size={26} />
-      </button>
+      {!onSettings && (
+        <button className="fab" onClick={openCreate} aria-label="New tracker">
+          <Plus size={26} />
+        </button>
+      )}
 
       <nav className="bottom-nav">
         <div className="bottom-nav-inner">

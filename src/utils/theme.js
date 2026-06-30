@@ -24,6 +24,26 @@ export function toggleMode() {
   setMode(getMode() === 'light' ? 'dark' : 'light')
 }
 
+// 3-way choice for Settings: 'system' follows the OS (no stored override).
+export function getThemeChoice() {
+  try {
+    const s = localStorage.getItem(MODE_KEY)
+    return s === 'light' || s === 'dark' ? s : 'system'
+  } catch {
+    return 'system'
+  }
+}
+export function setThemeChoice(choice) {
+  if (choice === 'system') {
+    try {
+      localStorage.removeItem(MODE_KEY)
+    } catch {}
+    document.documentElement.setAttribute('data-theme-mode', prefersLight() ? 'light' : 'dark')
+  } else {
+    setMode(choice)
+  }
+}
+
 function prefersLight() {
   return typeof window !== 'undefined' && window.matchMedia
     ? window.matchMedia('(prefers-color-scheme: light)').matches
