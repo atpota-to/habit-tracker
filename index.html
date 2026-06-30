@@ -2,15 +2,25 @@
 <html lang="en" data-theme-mode="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Track habits, goals, and data on the AT Protocol." />
-    <meta name="theme-color" content="#0e0e10" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="description" content="Track habits, goals, and data on the AT Protocol. Works offline." />
+    <meta name="theme-color" content="#0a0a0c" />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- installable PWA / iOS standalone -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="tracker" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
     <title>tracker</title>
 
     <!--
       Pre-paint theme script: set the color mode before first paint to avoid a
-      flash. Reads the user's saved preference, else the OS preference. The full
-      theme system (src/utils/theme.js) takes over once JS loads.
+      flash. Reads the saved preference, else the OS preference. The full theme
+      system (src/utils/theme.js) takes over once JS loads.
     -->
     <script>
       (function () {
@@ -18,7 +28,7 @@
           var saved = localStorage.getItem('tracker-color-mode');
           var mode = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
           document.documentElement.setAttribute('data-theme-mode', mode);
-          document.documentElement.style.background = mode === 'light' ? '#fafafa' : '#0e0e10';
+          document.documentElement.style.background = mode === 'light' ? '#f6f6f8' : '#0a0a0c';
         } catch (e) {}
       })();
     </script>

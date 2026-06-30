@@ -129,6 +129,39 @@
 .fab:hover { background: var(--color-accent); }
 .fab:active { transform: scale(0.92); }
 
+/* sync / offline indicator */
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  margin-right: 4px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 650;
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+}
+.sync-chip.offline {
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+  border-color: transparent;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 380px) {
+  .sync-chip-label {
+    display: none;
+  }
+}
+
 /* empty + error states */
 .empty {
   text-align: center;

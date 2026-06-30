@@ -14,19 +14,31 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      // Icons are intentionally omitted until the app has a name/brand.
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'tracker (working title)',
+        name: 'tracker — habits, goals & data',
         short_name: 'tracker',
-        description: 'Track habits, goals, and data on the AT Protocol.',
-        theme_color: '#0e0e10',
-        background_color: '#0e0e10',
+        description: 'Track habits, goals, and data on the AT Protocol. Works offline.',
+        theme_color: '#0a0a0c',
+        background_color: '#0a0a0c',
         display: 'standalone',
+        orientation: 'portrait',
         start_url: '/',
-        icons: [],
+        scope: '/',
+        categories: ['productivity', 'lifestyle', 'health'],
+        icons: [
+          { src: '/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
       workbox: {
+        // Precache the app shell and serve index.html for offline navigations
+        // (SPA). The app itself reads cached data from IndexedDB/localStorage.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        navigateFallback: '/index.html',
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),

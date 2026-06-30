@@ -1,14 +1,22 @@
-// Shared, optimistic tracker store. The UI mutates local state instantly, the
-// write goes to the PDS in the background, and on failure we roll back + toast.
-// A localStorage snapshot (per DID) gives an instant paint on cold start.
+// Shared, optimistic, OFFLINE-FIRST tracker store.
+//
+// Every mutation: (1) updates local state instantly, (2) persists a localStorage
+// snapshot for instant cold paint, (3) enqueues a durable op in the IndexedDB
+// outbox. A background flush drains the outbox to the PDS whenever we're online;
+// offline changes simply wait in the outbox and sync on reconnect. We never roll
+// back on transient/offline failures — only a permanent (4xx) write is dropped,
+// after which we reload from the PDS to reconcile.
 import { useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
-import { generateRkey } from '../utils/tid.js'
+import { generateRkey, deterministicEntryRkey } from '../utils/tid.js'
 import { pushToast } from './toastStore.js'
+import * as outbox from './outbox.js'
+import { setSync, getSync } from './syncStore.js'
 
 let agent = null
 let did = null
 let loadedFor = null
+let _listenersAttached = false
 
 let state = { status: 'idle', trackers: [], entriesByTracker: {}, error: null }
 const listeners = new Set()
@@ -22,6 +30,7 @@ function subscribe(l) {
   return () => listeners.delete(l)
 }
 const nowIso = () => new Date().toISOString()
+const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine)
 
 // ---- cache ----
 const cacheKey = (d) => `tracker-cache-${d}`
@@ -46,223 +55,232 @@ export function initTrackers(agentArg, didArg) {
   did = didArg
   if (loadedFor === did) return
   loadedFor = did
+
   const cached = readCache(did)
   if (cached && cached.trackers) {
     set({ status: 'ready', trackers: cached.trackers, entriesByTracker: cached.entriesByTracker || {}, error: null })
   } else {
     set({ status: 'loading', trackers: [], entriesByTracker: {}, error: null })
   }
-  load()
+
+  attachConnectivityListeners()
+  outbox.countOps(did).then((n) => setSync({ pending: n, online: isOnline() })).catch(() => {})
+  resync()
+}
+
+function attachConnectivityListeners() {
+  if (_listenersAttached || typeof window === 'undefined') return
+  _listenersAttached = true
+  window.addEventListener('online', () => {
+    setSync({ online: true })
+    resync()
+  })
+  window.addEventListener('offline', () => setSync({ online: false }))
+}
+
+// Push pending writes, then pull fresh truth (order matters so a refresh can't
+// clobber not-yet-synced local changes).
+async function resync() {
+  await flush()
+  await load()
 }
 
 export async function load() {
   if (!agent || !did) return
+  if (!isOnline()) {
+    if (state.status !== 'ready') set({ status: 'ready' })
+    return
+  }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker] = await Promise.all([
-      svc.loadAllTrackers(agent, did),
-      svc.loadEntriesByTracker(agent, did),
-    ])
+    const [trackers, entriesByTracker] = await Promise.all([svc.loadAllTrackers(agent, did), svc.loadEntriesByTracker(agent, did)])
     set({ status: 'ready', trackers, entriesByTracker, error: null })
     persist()
   } catch (e) {
     if (state.status !== 'ready') set({ status: 'error', error: e.message })
-    else pushToast(`Couldn't refresh: ${e.message}`)
   }
 }
+export const refresh = resync
+
+// ---- outbox flush ----
+function retryable(e) {
+  if (!isOnline()) return true
+  if (!e) return true
+  if (e.code === 'OAUTH_SESSION_MISSING' || e.code === 'VALIDATION_TRANSIENT_ERROR') return true
+  if (e.status == null) return true // fetch threw (offline / network)
+  if (e.status >= 500 || e.status === 429 || e.status === 408) return true
+  return false
+}
+
+let _flushing = false
+let _flushTimer = null
+function scheduleFlush() {
+  if (_flushTimer) return
+  _flushTimer = setTimeout(() => {
+    _flushTimer = null
+    flush()
+  }, 200)
+}
+
+export async function flush() {
+  if (_flushing || !agent || !did) return
+  if (!isOnline()) {
+    setSync({ online: false })
+    return
+  }
+  _flushing = true
+  try {
+    const ops = await outbox.getOps(did)
+    setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
+    let reload = false
+    for (const op of ops) {
+      try {
+        if (op.type === 'put') {
+          await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
+        } else {
+          await agent.com.atproto.repo.deleteRecord({ repo: did, collection: op.collection, rkey: op.rkey })
+        }
+        await outbox.deleteOp(op.key)
+        setSync({ pending: await outbox.countOps(did) })
+      } catch (e) {
+        if (retryable(e)) {
+          setSync({ online: isOnline(), syncing: false })
+          return // leave this and the rest queued; we'll retry on reconnect
+        }
+        await outbox.deleteOp(op.key) // permanent: drop
+        if (op.type === 'put') {
+          reload = true
+          pushToast('A change couldn’t be saved and was reverted.')
+        }
+      }
+    }
+    setSync({ pending: await outbox.countOps(did), syncing: false, online: true })
+    if (reload) load()
+  } finally {
+    _flushing = false
+  }
+}
+
+async function bumpPending() {
+  try {
+    setSync({ pending: await outbox.countOps(did) })
+  } catch {
+    setSync({ pending: getSync().pending })
+  }
+}
+async function enqueue(op) {
+  try {
+    await outbox.addOp(op)
+  } catch {
+    pushToast('Couldn’t queue an offline change.')
+    return
+  }
+  await bumpPending()
+  scheduleFlush()
+}
+const enqueuePut = (collection, rkey, record) =>
+  enqueue({ key: outbox.opKey(did, collection, rkey), did, type: 'put', collection, rkey, record, ts: Date.now() })
+const enqueueDelete = (collection, rkey) =>
+  enqueue({ key: outbox.opKey(did, collection, rkey), did, type: 'delete', collection, rkey, ts: Date.now() })
 
 // ---- helpers ----
 function upsertEntryByDate(list, entry, date) {
   const others = (list || []).filter((x) => x.value?.date !== date)
   return [...others, entry].sort((a, b) => String(a.value?.date).localeCompare(String(b.value?.date)))
 }
-function patchTracker(uri, fn) {
-  return state.trackers.map((t) => (t.uri === uri ? fn(t) : t))
+function currentTracker(uri) {
+  return state.trackers.find((t) => t.uri === uri)
 }
 
-// ---- entry mutations (habit / target / average) ----
+// ---- entry mutations ----
 export async function logValue(tracker, value, opts = {}) {
   const date = opts.date || svc.todayLocalDate()
-  const note = opts.note
-  const snap = state.entriesByTracker
-  const optimistic = {
-    rkey: 'optimistic',
-    value: {
-      tracker: tracker.uri,
-      trackerKind: tracker.kind,
-      date,
-      value,
-      note,
-      visibility: tracker.value?.visibility || 'unlisted',
-      createdAt: nowIso(),
-    },
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = await deterministicEntryRkey(tracker.uri, date)
+  const record = {
+    $type: collection,
+    tracker: tracker.uri,
+    trackerKind: tracker.kind,
+    date,
+    value,
+    visibility: tracker.value?.visibility || 'unlisted',
+    createdAt: nowIso(),
   }
-  set({ entriesByTracker: { ...snap, [tracker.uri]: upsertEntryByDate(snap[tracker.uri], optimistic, date) } })
+  if (opts.note) record.note = opts.note
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
   persist()
-  try {
-    await svc.logEntry(agent, did, {
-      trackerUri: tracker.uri,
-      trackerKind: tracker.kind,
-      date,
-      value,
-      note,
-      visibility: tracker.value?.visibility || 'unlisted',
-    })
-    persist()
-  } catch (e) {
-    set({ entriesByTracker: snap })
-    persist()
-    pushToast(`Log failed: ${e.message}`)
-  }
+  await enqueuePut(collection, rkey, record)
 }
 
 export async function clearDay(tracker, date) {
   const d = date || svc.todayLocalDate()
-  const snap = state.entriesByTracker
-  set({ entriesByTracker: { ...snap, [tracker.uri]: (snap[tracker.uri] || []).filter((x) => x.value?.date !== d) } })
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = await deterministicEntryRkey(tracker.uri, d)
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((x) => x.value?.date !== d) } })
   persist()
-  try {
-    await svc.deleteEntryForDate(agent, did, tracker.uri, d)
-    persist()
-  } catch (e) {
-    set({ entriesByTracker: snap })
-    persist()
-    pushToast(`Couldn't clear: ${e.message}`)
-  }
+  await enqueueDelete(collection, rkey)
 }
 
-// ---- project milestone mutations ----
-export async function toggleMilestone(tracker, milestoneId) {
-  const snap = state.trackers
-  set({
-    trackers: patchTracker(tracker.uri, (t) => ({
-      ...t,
-      value: {
-        ...t.value,
-        updatedAt: nowIso(),
-        milestones: (t.value.milestones || []).map((m) =>
-          m.id === milestoneId ? { ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined } : m,
-        ),
-      },
-    })),
-  })
+// ---- project milestone mutations (last-write-wins on the whole record) ----
+function putProject(tracker, milestones) {
+  const collection = svc.TRACKER_COLLECTIONS.project
+  const record = { ...tracker.value, milestones, $type: collection, updatedAt: nowIso() }
+  set({ trackers: state.trackers.map((t) => (t.uri === tracker.uri ? { ...t, value: record } : t)) })
   persist()
-  try {
-    await svc.toggleMilestone(agent, did, tracker.rkey, milestoneId)
-    persist()
-  } catch (e) {
-    set({ trackers: snap })
-    persist()
-    pushToast(`Update failed: ${e.message}`)
-  }
+  return enqueuePut(collection, tracker.rkey, record)
 }
-
-export async function addMilestone(tracker, title) {
-  const ms = { id: generateRkey(), title, done: false, order: (tracker.value.milestones || []).length }
-  const snap = state.trackers
-  set({
-    trackers: patchTracker(tracker.uri, (t) => ({
-      ...t,
-      value: { ...t.value, updatedAt: nowIso(), milestones: [...(t.value.milestones || []), ms] },
-    })),
-  })
-  persist()
-  try {
-    await svc.mutateProject(agent, did, tracker.rkey, (p) => ({ ...p, milestones: [...(p.milestones || []), ms] }))
-    persist()
-  } catch (e) {
-    set({ trackers: snap })
-    persist()
-    pushToast(`Add failed: ${e.message}`)
-  }
+export function toggleMilestone(tracker, milestoneId) {
+  const cur = currentTracker(tracker.uri) || tracker
+  const ms = (cur.value.milestones || []).map((m) =>
+    m.id === milestoneId ? { ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined } : m,
+  )
+  return putProject(cur, ms)
 }
-
-export async function removeMilestone(tracker, milestoneId) {
-  const snap = state.trackers
-  set({
-    trackers: patchTracker(tracker.uri, (t) => ({
-      ...t,
-      value: { ...t.value, updatedAt: nowIso(), milestones: (t.value.milestones || []).filter((m) => m.id !== milestoneId) },
-    })),
-  })
-  persist()
-  try {
-    await svc.mutateProject(agent, did, tracker.rkey, (p) => ({
-      ...p,
-      milestones: (p.milestones || []).filter((m) => m.id !== milestoneId),
-    }))
-    persist()
-  } catch (e) {
-    set({ trackers: snap })
-    persist()
-    pushToast(`Remove failed: ${e.message}`)
-  }
+export function addMilestone(tracker, title) {
+  const cur = currentTracker(tracker.uri) || tracker
+  const ms = [...(cur.value.milestones || []), { id: generateRkey(), title, done: false, order: (cur.value.milestones || []).length }]
+  return putProject(cur, ms)
+}
+export function removeMilestone(tracker, milestoneId) {
+  const cur = currentTracker(tracker.uri) || tracker
+  return putProject(cur, (cur.value.milestones || []).filter((m) => m.id !== milestoneId))
 }
 
 // ---- tracker mutations ----
 export async function createTracker(kind, fields) {
-  const tempUri = `temp:${generateRkey()}`
+  const collection = svc.TRACKER_COLLECTIONS[kind]
+  const rkey = generateRkey()
   const t0 = nowIso()
-  const temp = {
-    kind,
-    uri: tempUri,
-    rkey: 'temp',
-    cid: null,
-    _pending: true,
-    value: { $type: `to.atpota.tracker.${kind}`, visibility: 'unlisted', ...fields, createdAt: t0, updatedAt: t0 },
-  }
-  set({ trackers: [temp, ...state.trackers] })
+  const record = { $type: collection, visibility: 'unlisted', ...fields, createdAt: t0, updatedAt: t0 }
+  const tracker = { kind, uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  set({ trackers: [tracker, ...state.trackers] })
   persist()
-  try {
-    const real = await svc.createTracker(agent, did, kind, fields)
-    set({ trackers: state.trackers.map((t) => (t.uri === tempUri ? { ...real, kind } : t)) })
-    persist()
-    return real
-  } catch (e) {
-    set({ trackers: state.trackers.filter((t) => t.uri !== tempUri) })
-    persist()
-    pushToast(`Create failed: ${e.message}`)
-    throw e
-  }
+  await enqueuePut(collection, rkey, record)
+  return tracker
 }
 
 export async function updateTracker(tracker, fields) {
-  const snap = state.trackers
-  set({ trackers: patchTracker(tracker.uri, (t) => ({ ...t, value: { ...t.value, ...fields, updatedAt: nowIso() } })) })
+  const collection = svc.TRACKER_COLLECTIONS[tracker.kind]
+  const cur = currentTracker(tracker.uri) || tracker
+  const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
+  set({ trackers: state.trackers.map((t) => (t.uri === tracker.uri ? { ...t, value: record } : t)) })
   persist()
-  try {
-    await svc.updateTracker(agent, did, tracker.kind, tracker.rkey, fields)
-    persist()
-  } catch (e) {
-    set({ trackers: snap })
-    persist()
-    pushToast(`Update failed: ${e.message}`)
-  }
+  await enqueuePut(collection, tracker.rkey, record)
 }
-
 export function toggleArchive(tracker) {
-  const archived = !!tracker.value?.archivedAt
-  return updateTracker(tracker, { archivedAt: archived ? undefined : nowIso() })
+  return updateTracker(tracker, { archivedAt: tracker.value?.archivedAt ? undefined : nowIso() })
 }
 export function setVisibility(tracker, visibility) {
   return updateTracker(tracker, { visibility })
 }
 
 export async function deleteTracker(tracker) {
-  const snapT = state.trackers
-  const snapE = state.entriesByTracker
-  const nextE = { ...snapE }
+  const collection = svc.TRACKER_COLLECTIONS[tracker.kind]
+  const nextE = { ...state.entriesByTracker }
   delete nextE[tracker.uri]
-  set({ trackers: snapT.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
+  set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
   persist()
-  try {
-    await svc.deleteTracker(agent, did, tracker.kind, tracker.rkey)
-    persist()
-  } catch (e) {
-    set({ trackers: snapT, entriesByTracker: snapE })
-    persist()
-    pushToast(`Delete failed: ${e.message}`)
-  }
+  await enqueueDelete(collection, tracker.rkey)
 }
 
 // ---- hooks / selectors ----
@@ -272,4 +290,3 @@ export function useTrackers() {
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []
 }
-export const refresh = load

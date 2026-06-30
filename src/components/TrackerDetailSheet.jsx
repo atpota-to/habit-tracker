@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Check, X, Plus, Trash2, Archive } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
@@ -7,8 +7,8 @@ import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import Heatmap from './Heatmap.jsx'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
-import { useTrackers } from '../state/trackerStore.js'
 import {
+  useTrackers,
   logValue,
   clearDay,
   toggleMilestone,
@@ -24,13 +24,13 @@ import { targetPace, projectPace } from '../utils/pace.js'
 import { formatNum, dayLabel } from '../utils/format.js'
 import {
   todayState,
+  todayValueScaled,
   habitStreak,
   successCount,
   heatmapDays,
   targetCurrentScaled,
   meanScaled,
   recentValues,
-  todayValueScaled,
   entriesInScope,
 } from '../utils/metrics.js'
 
@@ -53,6 +53,7 @@ function Stat({ val, label }) {
 }
 
 function RecentList({ entries, scale, unit }) {
+  if (!entries.length) return null
   return (
     <div>
       <div className="small muted" style={{ marginBottom: 6 }}>
@@ -78,8 +79,92 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const entries = tracker ? entriesByTracker[tracker.uri] || [] : []
 
+  // Lifted so the bottom action bar shares state with the sheet; reset per uri.
+  const [numInput, setNumInput] = useState('')
+  const [msInput, setMsInput] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  useEffect(() => {
+    setNumInput('')
+    setMsInput('')
+    setConfirm(false)
+  }, [uri])
+
+  // ---- thumb-first bottom action bar (primary data entry) ----
+  let footer = null
+  if (tracker) {
+    const kind = tracker.kind
+    const v = tracker.value || {}
+    const scale = v.scale || 0
+    if (kind === 'habit') {
+      const st = todayState(entries)
+      const hit = st === 'hit'
+      footer = (
+        <>
+          <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1))}>
+            {hit ? 'Done today ✓' : 'Mark done'}
+          </button>
+          <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
+            Missed
+          </button>
+          {st !== 'none' && (
+            <button className="btn btn-lg btn-ghost" onClick={() => clearDay(tracker)}>
+              Clear
+            </button>
+          )}
+        </>
+      )
+    } else if (kind === 'target' || kind === 'average') {
+      const isSum = kind === 'target' && v.aggregation === 'sum'
+      const todayS = todayValueScaled(entries) || 0
+      const submit = () => {
+        if (numInput === '') return
+        const n = Number(numInput)
+        if (Number.isNaN(n)) return
+        logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
+        setNumInput('')
+      }
+      footer = (
+        <>
+          <input
+            className="log-input tnum grow"
+            type="number"
+            inputMode="decimal"
+            placeholder={isSum ? 'add amount' : "today's value"}
+            value={numInput}
+            onChange={(e) => setNumInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
+          />
+          <button className="btn btn-primary btn-lg" onClick={submit} disabled={numInput === ''}>
+            {isSum ? 'Add' : 'Log'}
+          </button>
+        </>
+      )
+    } else if (kind === 'project') {
+      const add = () => {
+        const t = msInput.trim()
+        if (!t) return
+        addMilestone(tracker, t)
+        setMsInput('')
+      }
+      footer = (
+        <>
+          <input
+            className="input grow"
+            placeholder="Add a milestone"
+            value={msInput}
+            onChange={(e) => setMsInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
+          />
+          <button className="btn btn-primary btn-lg" onClick={add} disabled={!msInput.trim()} aria-label="Add milestone">
+            <Plus size={18} />
+          </button>
+        </>
+      )
+    }
+  }
+
   return (
-    <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'Tracker'}>
+    <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'Tracker'} footer={footer}>
       {tracker && (
         <div className="stack gap-16" style={kindStyle(tracker.kind)}>
           <div className="detail-hero">
@@ -93,21 +178,19 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             <span className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`} />
           </div>
 
-          {tracker.kind === 'habit' && <HabitDetail tracker={tracker} entries={entries} />}
+          {tracker.kind === 'habit' && <HabitDetail entries={entries} />}
           {tracker.kind === 'target' && <TargetDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'average' && <AverageDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'project' && <ProjectDetail tracker={tracker} />}
 
-          <Settings tracker={tracker} onClose={onClose} />
+          <Settings tracker={tracker} onClose={onClose} confirm={confirm} setConfirm={setConfirm} />
         </div>
       )}
     </Sheet>
   )
 }
 
-function HabitDetail({ tracker, entries }) {
-  const st = todayState(entries)
-  const hit = st === 'hit'
+function HabitDetail({ entries }) {
   const streak = habitStreak(entries)
   const done = successCount(entries)
   const total = entries.length
@@ -118,19 +201,6 @@ function HabitDetail({ tracker, entries }) {
         <Stat val={streak} label="day streak" />
         <Stat val={done} label="days done" />
         <Stat val={`${rate}%`} label="success" />
-      </div>
-      <div className="row gap-6 wrap">
-        <button className={`btn grow${hit ? ' btn-primary' : ''}`} onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1))}>
-          {hit ? 'Done today ✓' : 'Mark done'}
-        </button>
-        <button className="btn" onClick={() => logValue(tracker, 0)}>
-          Missed
-        </button>
-        {st !== 'none' && (
-          <button className="btn btn-ghost" onClick={() => clearDay(tracker)}>
-            Clear
-          </button>
-        )}
       </div>
       <div>
         <div className="row spread" style={{ marginBottom: 8 }}>
@@ -148,9 +218,6 @@ function HabitDetail({ tracker, entries }) {
 function TargetDetail({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const isSum = v.aggregation === 'sum'
-  const [input, setInput] = useState('')
-
   const cur = fromStored(targetCurrentScaled(entries, v.aggregation, v.startValue || 0), scale)
   const target = fromStored(v.targetValue || 0, scale)
   const start = fromStored(v.startValue || 0, scale)
@@ -163,16 +230,7 @@ function TargetDetail({ tracker, entries }) {
     direction: v.direction || 'increase',
     current: cur,
   })
-  const todayS = todayValueScaled(entries) || 0
-  const submit = () => {
-    if (input === '') return
-    const n = Number(input)
-    if (Number.isNaN(n)) return
-    logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
-    setInput('')
-  }
   const recent = [...entries].slice(-8).reverse()
-
   return (
     <div className="stack">
       <div className="row spread" style={{ alignItems: 'flex-end' }}>
@@ -193,21 +251,7 @@ function TargetDetail({ tracker, entries }) {
           {formatNum(round2(pace.projectedFinishValue))} {v.unit || ''}
         </div>
       )}
-      <div className="quick-log">
-        <input
-          className="log-input tnum"
-          type="number"
-          inputMode="decimal"
-          placeholder={isSum ? 'add amount' : "today's value"}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-        />
-        <button className="log-btn" onClick={submit} disabled={input === ''}>
-          {isSum ? 'Add' : 'Log'}
-        </button>
-      </div>
-      {recent.length > 0 && <RecentList entries={recent} scale={scale} unit={v.unit} />}
+      <RecentList entries={recent} scale={scale} unit={v.unit} />
     </div>
   )
 }
@@ -215,21 +259,11 @@ function TargetDetail({ tracker, entries }) {
 function AverageDetail({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const [input, setInput] = useState('')
-
   const current = fromStored(meanScaled(entriesInScope(entries, v)), scale)
   const overall = fromStored(meanScaled(entries), scale)
   const target = v.target != null ? fromStored(v.target, scale) : null
   const pts = recentValues(entries, 30).map((s) => fromStored(s, scale))
-  const submit = () => {
-    if (input === '') return
-    const n = Number(input)
-    if (Number.isNaN(n)) return
-    logValue(tracker, toStored(n, scale))
-    setInput('')
-  }
   const recent = [...entries].slice(-8).reverse()
-
   return (
     <div className="stack">
       <div className="detail-stats">
@@ -238,21 +272,7 @@ function AverageDetail({ tracker, entries }) {
         <Stat val={target != null ? formatNum(target) : '—'} label="goal" />
       </div>
       {pts.length > 1 && <Sparkline points={pts} goal={target != null ? target : undefined} height={64} />}
-      <div className="quick-log">
-        <input
-          className="log-input tnum"
-          type="number"
-          inputMode="decimal"
-          placeholder="today's value"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-        />
-        <button className="log-btn" onClick={submit} disabled={input === ''}>
-          Log
-        </button>
-      </div>
-      {recent.length > 0 && <RecentList entries={recent} scale={scale} unit={v.unit} />}
+      <RecentList entries={recent} scale={scale} unit={v.unit} />
     </div>
   )
 }
@@ -260,15 +280,8 @@ function AverageDetail({ tracker, entries }) {
 function ProjectDetail({ tracker }) {
   const v = tracker.value || {}
   const ms = v.milestones || []
-  const [msInput, setMsInput] = useState('')
   const pct = projectPercent(v)
   const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: pct })
-  const add = () => {
-    const t = msInput.trim()
-    if (!t) return
-    addMilestone(tracker, t)
-    setMsInput('')
-  }
   return (
     <div className="stack">
       <div className="row" style={{ gap: 14 }}>
@@ -298,26 +311,13 @@ function ProjectDetail({ tracker }) {
             </button>
           </div>
         ))}
-        {ms.length === 0 && <div className="muted small">No milestones yet.</div>}
-      </div>
-      <div className="row" style={{ gap: 8 }}>
-        <input
-          className="input"
-          value={msInput}
-          onChange={(e) => setMsInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
-          placeholder="Add a milestone"
-        />
-        <button className="btn" onClick={add} disabled={!msInput.trim()}>
-          <Plus size={16} />
-        </button>
+        {ms.length === 0 && <div className="muted small">No milestones yet — add one below.</div>}
       </div>
     </div>
   )
 }
 
-function Settings({ tracker, onClose }) {
-  const [confirm, setConfirm] = useState(false)
+function Settings({ tracker, onClose, confirm, setConfirm }) {
   const v = tracker.value || {}
   const archived = !!v.archivedAt
   return (

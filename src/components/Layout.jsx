@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
-import { LayoutGrid, Activity, Plus, SunMoon, LogOut } from 'lucide-react'
+import { LayoutGrid, Activity, Plus, SunMoon, LogOut, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { toggleMode } from '../utils/theme.js'
 import { initTrackers } from '../state/trackerStore.js'
+import { useSync } from '../state/syncStore.js'
 import { openCreate, useUI, closeSheet } from '../state/uiStore.js'
 import Login from './Login.jsx'
 import Toaster from './Toaster.jsx'
@@ -30,6 +31,7 @@ export default function Layout({ children }) {
             <span className="wordmark-dot" /> tracker
           </span>
           <div className="row" style={{ gap: 2 }}>
+            <SyncChip />
             <button className="btn btn-icon btn-ghost" onClick={toggleMode} title="Toggle theme" aria-label="Toggle theme">
               <SunMoon size={18} />
             </button>
@@ -63,6 +65,23 @@ export default function Layout({ children }) {
       <Sheets />
       <Toaster />
     </div>
+  )
+}
+
+function SyncChip() {
+  const { online, pending, syncing } = useSync()
+  if (online && !pending && !syncing) return null
+  const offline = !online
+  return (
+    <span
+      className={`sync-chip${offline ? ' offline' : ''}`}
+      title={offline ? 'Offline — changes are saved and will sync when you reconnect' : 'Syncing changes'}
+    >
+      {offline ? <CloudOff size={13} /> : <RefreshCw size={13} className="spin" />}
+      <span className="sync-chip-label">
+        {offline ? (pending ? `Offline · ${pending}` : 'Offline') : `Syncing${pending ? ` · ${pending}` : ''}`}
+      </span>
+    </span>
   )
 }
 

@@ -76,6 +76,22 @@ metadata over HTTPS — see **[docs/SETUP.md](docs/SETUP.md)** for the full setu
 npm run lint:lexicons   # sanity-check the lexicon JSON
 ```
 
+## Install & offline
+
+It's an installable PWA (manifest + icons + service worker). On mobile, "Add to
+Home Screen" gives a standalone app; on desktop Chrome/Edge, use the install icon
+in the address bar.
+
+**Offline-first.** Tracking works with no connection: every change applies
+instantly, is saved to a durable IndexedDB outbox, and **syncs to your PDS
+automatically when you're back online**. A header chip shows `Offline · N` while
+changes are queued and `Syncing` while they flush. The app shell is precached so
+it launches offline, and your data is read from a local cache.
+
+**Thumb-first.** The controls you use to enter and save data sit in sticky
+**bottom** bars (the detail sheet's per-kind log bar, the create sheet's save
+button, the + button) so they're easy to reach one-handed on a phone.
+
 ## Status — foundation pass
 
 **Done:** lexicons (data model), frontend scaffold + theme, BFF OAuth backend,

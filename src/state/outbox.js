@@ -1,0 +1,59 @@
+// Durable offline write queue (IndexedDB). Each op is a pending PDS write
+// (put or delete of one record). The key is did::collection::rkey, so a newer
+// op on the same record overwrites the older one — automatic coalescing with
+// last-write-wins semantics (e.g. ten rapid milestone toggles → one op).
+
+const DB_NAME = 'tracker-outbox'
+const STORE = 'ops'
+const VERSION = 1
+
+let _dbp = null
+function db() {
+  if (_dbp) return _dbp
+  _dbp = new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('no indexedDB'))
+    const req = indexedDB.open(DB_NAME, VERSION)
+    req.onupgradeneeded = () => {
+      const d = req.result
+      if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'key' })
+    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+  return _dbp
+}
+
+function withStore(mode, fn) {
+  return db().then(
+    (d) =>
+      new Promise((resolve, reject) => {
+        const tx = d.transaction(STORE, mode)
+        const store = tx.objectStore(STORE)
+        const out = fn(store)
+        tx.oncomplete = () => resolve(out && out.result !== undefined ? out.result : undefined)
+        tx.onerror = () => reject(tx.error)
+        tx.onabort = () => reject(tx.error)
+      }),
+  )
+}
+
+export function opKey(did, collection, rkey) {
+  return `${did}::${collection}::${rkey}`
+}
+
+export async function addOp(op) {
+  await withStore('readwrite', (s) => s.put(op))
+}
+
+export async function deleteOp(key) {
+  await withStore('readwrite', (s) => s.delete(key))
+}
+
+export async function getOps(did) {
+  const all = await withStore('readonly', (s) => s.getAll())
+  return (all || []).filter((o) => o.did === did).sort((a, b) => a.ts - b.ts)
+}
+
+export async function countOps(did) {
+  return (await getOps(did)).length
+}

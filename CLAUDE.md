@@ -68,9 +68,27 @@ All PDS records are world-readable and on the firehose. `visibility:'unlisted'` 
 keeps a tracker out of this app's social features (the consumer skips it) — it is
 **not** encryption. Surface this honestly in any user-facing copy.
 
+## Frontend state & offline
+
+- `src/state/trackerStore.js` is the optimistic, **offline-first** store: mutations
+  update local state instantly, persist a localStorage snapshot (instant cold
+  paint), and enqueue a durable op in the IndexedDB **outbox** (`src/state/outbox.js`).
+  A background flush drains the outbox to the PDS when online; offline changes
+  sync on reconnect (`resync` = flush then load). Only permanent (4xx) writes are
+  dropped (then we reload to reconcile) — transient/offline failures stay queued.
+- Outbox ops are keyed `did::collection::rkey`, so repeated edits to one record
+  coalesce (last-write-wins). `src/state/syncStore.js` drives the header offline/
+  syncing chip.
+- **Installable PWA:** `vite-plugin-pwa` (manifest + icons in `public/pwa-*.png`,
+  Workbox SW with `navigateFallback` for offline launch). The app shell is
+  precached; data comes from the IndexedDB/localStorage caches offline.
+- **Thumb-first:** primary data-entry/save controls live in sticky **bottom**
+  bars (the detail sheet's per-kind log bar, the create sheet's footer, the FAB).
+
 ## Status
 
-Foundation pass: lexicons + scaffold + BFF auth + Supabase schema + Jetstream
-consumer (authored) + minimal placeholder UI. Deferred: polished tracker UIs,
-social features, consumer deployment, reminders/web-push, final name/theme/brand.
-Put planning docs in `docs/`, not the repo root.
+Done: lexicons + scaffold + BFF auth + Supabase schema + Jetstream consumer
+(authored) + a polished, optimistic, offline-first PWA UI (Trackers grid, Feed
+timeline, create/detail sheets). Deferred: social features (feed of follows,
+challenges/leaderboards — consumer is authored, not deployed), reminders/web-push
+delivery, final name/theme/brand. Put planning docs in `docs/`, not the repo root.
