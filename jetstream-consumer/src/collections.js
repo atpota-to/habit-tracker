@@ -48,7 +48,7 @@ export const COLLECTIONS = [
   // to.atpota.tracker.habit — good/bad daily habit.
   {
     nsid: 'to.atpota.tracker.habit',
-    table: 'tracker_records',
+    table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
       ...same('name', 'description', 'color', 'icon', 'visibility'),
@@ -61,7 +61,7 @@ export const COLLECTIONS = [
   // to.atpota.tracker.target — reach a value by a date.
   {
     nsid: 'to.atpota.tracker.target',
-    table: 'tracker_records',
+    table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
       ...same('name', 'description', 'unit', 'direction', 'aggregation', 'scale', 'color', 'icon', 'visibility'),
@@ -77,7 +77,7 @@ export const COLLECTIONS = [
   // to.atpota.tracker.average — average over a period / rolling window.
   {
     nsid: 'to.atpota.tracker.average',
-    table: 'tracker_records',
+    table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
       ...same('name', 'description', 'unit', 'period', 'scope', 'scale', 'color', 'icon', 'visibility'),
@@ -92,7 +92,7 @@ export const COLLECTIONS = [
   // embedded array, promoted to its own jsonb column for cheap checklist reads.
   {
     nsid: 'to.atpota.tracker.project',
-    table: 'tracker_records',
+    table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
       ...same('name', 'description', 'color', 'icon', 'visibility'),
@@ -111,7 +111,7 @@ export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.entry',
-    table: 'entry_records',
+    table: 'trackerapp_entry_records',
     conflictKey: 'uri',
     fields: {
       ...same('value', 'note', 'visibility'),
@@ -131,7 +131,7 @@ export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.challenge',
-    table: 'challenge_records',
+    table: 'trackerapp_challenge_records',
     conflictKey: 'uri',
     fields: {
       ...same('name', 'description', 'rule'),
@@ -149,7 +149,7 @@ export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.challengeParticipant',
-    table: 'challenge_participant_records',
+    table: 'trackerapp_challenge_participant_records',
     conflictKey: 'uri',
     fields: {
       trackerKind: 'tracker_kind',

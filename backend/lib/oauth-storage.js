@@ -35,7 +35,7 @@ class SupabaseSessionStore {
       }
 
       const { error } = await supabase
-        .from('oauth_sessions')
+        .from('trackerapp_oauth_sessions')
         .upsert({
           sub,
           session_data: session,
@@ -67,7 +67,7 @@ class SupabaseSessionStore {
       }
 
       const { data, error } = await supabase
-        .from('oauth_sessions')
+        .from('trackerapp_oauth_sessions')
         .select('session_data')
         .eq('sub', sub)
         .single();
@@ -125,7 +125,7 @@ class SupabaseSessionStore {
       }
 
       const { error } = await supabase
-        .from('oauth_sessions')
+        .from('trackerapp_oauth_sessions')
         .delete()
         .eq('sub', sub);
 
@@ -162,7 +162,7 @@ class SupabaseStateStore {
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
       const { error } = await supabase
-        .from('oauth_state')
+        .from('trackerapp_oauth_state')
         .upsert({
           key,
           state_data: state,
@@ -194,7 +194,7 @@ class SupabaseStateStore {
       }
 
       const { data, error } = await supabase
-        .from('oauth_state')
+        .from('trackerapp_oauth_state')
         .select('state_data, expires_at')
         .eq('key', key)
         .single();
@@ -235,7 +235,7 @@ class SupabaseStateStore {
       }
 
       const { error } = await supabase
-        .from('oauth_state')
+        .from('trackerapp_oauth_state')
         .delete()
         .eq('key', key);
 
@@ -286,7 +286,7 @@ class FrontendSessionStore {
       const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
 
       const { error } = await supabase
-        .from('frontend_sessions')
+        .from('trackerapp_frontend_sessions')
         .insert({
           token,
           user_did: userDid,
@@ -345,7 +345,7 @@ class FrontendSessionStore {
         }
 
         const { data, error } = await supabase
-          .from('frontend_sessions')
+          .from('trackerapp_frontend_sessions')
           .select('user_did, expires_at')
           .eq('token', token)
           .single();
@@ -407,7 +407,7 @@ class FrontendSessionStore {
       }
 
       const { error } = await supabase
-        .from('frontend_sessions')
+        .from('trackerapp_frontend_sessions')
         .delete()
         .eq('token', token);
 
@@ -438,7 +438,7 @@ class FrontendSessionStore {
 
       // First, let's see how many sessions exist for this user
       const { data: existingSessions, error: selectError } = await supabase
-        .from('frontend_sessions')
+        .from('trackerapp_frontend_sessions')
         .select('token')
         .eq('user_did', userDid);
 
@@ -449,7 +449,7 @@ class FrontendSessionStore {
       }
 
       const { error } = await supabase
-        .from('frontend_sessions')
+        .from('trackerapp_frontend_sessions')
         .delete()
         .eq('user_did', userDid)
         .select();
@@ -463,7 +463,7 @@ class FrontendSessionStore {
 
       // Verify deletion
       const { data: remainingSessions } = await supabase
-        .from('frontend_sessions')
+        .from('trackerapp_frontend_sessions')
         .select('token')
         .eq('user_did', userDid);
 
@@ -546,7 +546,7 @@ class SupabaseLock {
 
     while (Date.now() < deadline) {
       try {
-        const { data, error } = await supabase.rpc('acquire_oauth_lock', {
+        const { data, error } = await supabase.rpc('trackerapp_acquire_oauth_lock', {
           p_key: key,
           p_holder: holder,
           p_ttl_seconds: this.ttlSeconds
@@ -573,7 +573,7 @@ class SupabaseLock {
     } finally {
       if (acquired) {
         try {
-          await supabase.rpc('release_oauth_lock', { p_key: key, p_holder: holder });
+          await supabase.rpc('trackerapp_release_oauth_lock', { p_key: key, p_holder: holder });
         } catch (e) {
           // TTL will expire the lock anyway; don't surface release failures.
           console.warn(`⚠️ [OAuthLock] release failed for ${key}: ${e.message} (will expire via TTL)`);
