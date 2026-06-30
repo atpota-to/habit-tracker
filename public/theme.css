@@ -1,72 +1,137 @@
 /*
- * Theme tokens. ALL app colors must reference these --color-* variables; never
- * hardcode a hex in component CSS. This is a single neutral placeholder palette
- * (dark default + light) until the app gets a real name/brand/theme — at which
- * point more themes can be added the way anisota layers data-theme families.
+ * Design tokens. ALL app colors reference these --color-* / --kind-* variables;
+ * never hardcode a hex in component CSS. One neutral, modern placeholder palette
+ * (dark default + light) until the app gets a real brand — more themes can layer
+ * in later via additional [data-theme] selectors.
  */
 
 :root,
 :root[data-theme-mode='dark'] {
-  --color-background: #0e0e10;
-  --color-surface: #17171b;
-  --color-surface-2: #1f1f25;
-  --color-border: #2a2a31;
+  /* surfaces */
+  --color-bg: #0a0a0c;
+  --color-bg-elevated: #141418;
+  --color-surface: #16161c;
+  --color-surface-2: #1d1d25;
+  --color-surface-3: #26262f;
+  --color-border: #262630;
+  --color-border-strong: #353541;
 
-  --color-text: #f2f2f3;
-  --color-text-secondary: #a9a9b2;
-  --color-text-muted: #6e6e78;
+  /* text */
+  --color-text: #f5f5f7;
+  --color-text-secondary: #b3b3be;
+  --color-text-muted: #76767f;
 
-  --color-accent: #5b8cff;
-  --color-accent-hover: #7aa2ff;
-  --color-on-accent: #0b0b0c;
+  /* accent (primary action) */
+  --color-accent: #7c8cff;
+  --color-accent-strong: #6366f1;
+  --color-accent-soft: rgba(124, 140, 255, 0.15);
+  --color-on-accent: #ffffff;
 
-  --color-success: #46c98b;
-  --color-error: #e5544b;
-  --color-warning: #d9a441;
-  --color-info: #5b8cff;
+  /* semantics */
+  --color-positive: #34d399;
+  --color-positive-soft: rgba(52, 211, 153, 0.15);
+  --color-negative: #fb7185;
+  --color-negative-soft: rgba(251, 113, 133, 0.15);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgba(251, 191, 36, 0.16);
+  /* aliases kept for existing code */
+  --color-success: var(--color-positive);
+  --color-error: var(--color-negative);
 
-  --color-overlay: rgba(0, 0, 0, 0.6);
-  --color-input-bg: #17171b;
-  --color-input-border: #2a2a31;
-  --color-skeleton: #1f1f25;
-  --color-skeleton-highlight: #2a2a31;
+  /* per-tracker-kind colors (scannability) */
+  --kind-habit: #34d399;
+  --kind-habit-soft: rgba(52, 211, 153, 0.15);
+  --kind-target: #60a5fa;
+  --kind-target-soft: rgba(96, 165, 250, 0.15);
+  --kind-average: #c084fc;
+  --kind-average-soft: rgba(192, 132, 252, 0.15);
+  --kind-project: #fbbf24;
+  --kind-project-soft: rgba(251, 191, 36, 0.15);
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  /* forms */
+  --color-input-bg: #14141a;
+  --color-input-border: #2c2c37;
+
+  /* misc */
+  --color-ring-track: rgba(255, 255, 255, 0.08);
+  --color-skeleton: #1b1b22;
+  --color-skeleton-highlight: #2a2a34;
+  --color-overlay: rgba(0, 0, 0, 0.58);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+
+  --radius-sm: 10px;
+  --radius: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'IBM Plex Mono', Menlo, Consolas, monospace;
-  --radius: 8px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --tap: 44px;
+
+  color-scheme: dark;
 }
 
 :root[data-theme-mode='light'] {
-  --color-background: #fafafa;
+  --color-bg: #f6f6f8;
+  --color-bg-elevated: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-2: #f1f1f3;
-  --color-border: #e2e2e6;
+  --color-surface-2: #f1f1f4;
+  --color-surface-3: #e8e8ee;
+  --color-border: #e7e7ec;
+  --color-border-strong: #d7d7df;
 
-  --color-text: #1a1a1e;
-  --color-text-secondary: #55555f;
-  --color-text-muted: #8a8a94;
+  --color-text: #18181b;
+  --color-text-secondary: #52525b;
+  --color-text-muted: #8a8a93;
 
-  --color-accent: #3a6dff;
-  --color-accent-hover: #2b5be0;
+  --color-accent: #5b5bd6;
+  --color-accent-strong: #4f46e5;
+  --color-accent-soft: rgba(91, 91, 214, 0.1);
   --color-on-accent: #ffffff;
 
-  --color-success: #1f9d63;
-  --color-error: #cc3b32;
-  --color-warning: #b9821f;
-  --color-info: #3a6dff;
+  --color-positive: #10b981;
+  --color-positive-soft: rgba(16, 185, 129, 0.12);
+  --color-negative: #ef4444;
+  --color-negative-soft: rgba(239, 68, 68, 0.12);
+  --color-warning: #d97706;
+  --color-warning-soft: rgba(217, 119, 6, 0.13);
+  --color-success: var(--color-positive);
+  --color-error: var(--color-negative);
 
-  --color-overlay: rgba(0, 0, 0, 0.4);
+  --kind-habit: #10b981;
+  --kind-habit-soft: rgba(16, 185, 129, 0.12);
+  --kind-target: #3b82f6;
+  --kind-target-soft: rgba(59, 130, 246, 0.12);
+  --kind-average: #8b5cf6;
+  --kind-average-soft: rgba(139, 92, 246, 0.12);
+  --kind-project: #d97706;
+  --kind-project-soft: rgba(217, 119, 6, 0.12);
+
   --color-input-bg: #ffffff;
-  --color-input-border: #d8d8de;
+  --color-input-border: #d8d8df;
+
+  --color-ring-track: rgba(0, 0, 0, 0.08);
   --color-skeleton: #ececef;
-  --color-skeleton-highlight: #f6f6f8;
+  --color-skeleton-highlight: #f5f5f7;
+  --color-overlay: rgba(18, 18, 23, 0.35);
+
+  --shadow-sm: 0 1px 2px rgba(20, 20, 40, 0.06);
+  --shadow: 0 8px 24px rgba(20, 20, 40, 0.09);
+  --shadow-lg: 0 24px 60px rgba(20, 20, 40, 0.15);
+
+  color-scheme: light;
 }
 
 html,
 body {
   margin: 0;
   padding: 0;
-  background: var(--color-background);
+  background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
 }

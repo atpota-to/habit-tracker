@@ -1,0 +1,32 @@
+/* Toasts: transient feedback (mainly optimistic-write failures). */
+
+.toasts {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(80px + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  padding: 0 16px;
+}
+.toast {
+  pointer-events: auto;
+  max-width: 460px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text);
+  box-shadow: var(--shadow);
+  font-size: 0.86rem;
+  font-weight: 550;
+}
+.toast.error { border-color: var(--color-negative); color: var(--color-negative); background: var(--color-negative-soft); }
+.toast.success { border-color: var(--color-positive); color: var(--color-positive); background: var(--color-positive-soft); }

@@ -1,0 +1,369 @@
+import { useState, useEffect } from 'react'
+import { Plus, X } from 'lucide-react'
+import Sheet from './Sheet.jsx'
+import Segmented from './Segmented.jsx'
+import KindIcon from './KindIcon.jsx'
+import { KIND_ORDER, KIND_META, kindStyle } from '../constants/kinds.js'
+import { createTracker } from '../state/trackerStore.js'
+import { generateRkey } from '../utils/tid.js'
+import { toStored } from '../utils/scale.js'
+
+const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
+
+export default function CreateTrackerSheet({ open, onClose }) {
+  const [kind, setKind] = useState('habit')
+  const [name, setName] = useState('')
+  const [visibility, setVisibility] = useState('unlisted')
+  const [submitting, setSubmitting] = useState(false)
+
+  // habit
+  const [polarity, setPolarity] = useState('good')
+  const [scheduleType, setScheduleType] = useState('daily')
+  const [timesPerWeek, setTimesPerWeek] = useState(3)
+  // shared numeric
+  const [unit, setUnit] = useState('')
+  const [scale, setScale] = useState(0)
+  // target
+  const [targetValue, setTargetValue] = useState('')
+  const [startValue, setStartValue] = useState('')
+  const [direction, setDirection] = useState('increase')
+  const [aggregation, setAggregation] = useState('latest')
+  const [targetDate, setTargetDate] = useState('')
+  // average
+  const [period, setPeriod] = useState('week')
+  const [rollingWindowDays, setRollingWindowDays] = useState(7)
+  const [scope, setScope] = useState('current')
+  const [avgTarget, setAvgTarget] = useState('')
+  // project
+  const [milestones, setMilestones] = useState([])
+  const [msInput, setMsInput] = useState('')
+
+  useEffect(() => {
+    if (!open) return
+    setKind('habit')
+    setName('')
+    setVisibility('unlisted')
+    setPolarity('good')
+    setScheduleType('daily')
+    setTimesPerWeek(3)
+    setUnit('')
+    setScale(0)
+    setTargetValue('')
+    setStartValue('')
+    setDirection('increase')
+    setAggregation('latest')
+    setTargetDate('')
+    setPeriod('week')
+    setRollingWindowDays(7)
+    setScope('current')
+    setAvgTarget('')
+    setMilestones([])
+    setMsInput('')
+  }, [open])
+
+  const addMilestone = () => {
+    const t = msInput.trim()
+    if (!t) return
+    setMilestones((m) => [...m, t])
+    setMsInput('')
+  }
+
+  const buildFields = () => {
+    const s = Math.max(0, Math.min(6, Number(scale) || 0))
+    const base = { name: name.trim(), visibility }
+    if (kind === 'habit') {
+      const schedule =
+        scheduleType === 'daily' ? { type: 'daily' } : { type: 'timesPerWeek', timesPerWeek: Number(timesPerWeek) || 3 }
+      return { ...base, polarity, schedule }
+    }
+    if (kind === 'target') {
+      return {
+        ...base,
+        unit: unit.trim() || undefined,
+        startValue: toStored(Number(startValue) || 0, s),
+        targetValue: toStored(Number(targetValue) || 0, s),
+        direction,
+        aggregation,
+        scale: s,
+        startDate: new Date().toISOString(),
+        targetDate: dateToIso(targetDate),
+      }
+    }
+    if (kind === 'average') {
+      return {
+        ...base,
+        unit: unit.trim() || undefined,
+        period,
+        rollingWindowDays: period === 'rolling' ? Number(rollingWindowDays) || 7 : undefined,
+        scope,
+        target: avgTarget === '' ? undefined : toStored(Number(avgTarget) || 0, s),
+        scale: s,
+      }
+    }
+    // project
+    return {
+      ...base,
+      milestones: milestones.map((title, i) => ({ id: generateRkey(), title, done: false, order: i })),
+      startDate: new Date().toISOString(),
+      targetDate: dateToIso(targetDate),
+    }
+  }
+
+  const submit = async () => {
+    if (!name.trim() || submitting) return
+    setSubmitting(true)
+    try {
+      await createTracker(kind, buildFields())
+      onClose()
+    } catch {
+      /* toast already shown by the store */
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const footer = (
+    <>
+      <button className="btn btn-ghost grow" onClick={onClose} disabled={submitting}>
+        Cancel
+      </button>
+      <button className="btn btn-primary grow" onClick={submit} disabled={!name.trim() || submitting}>
+        {submitting ? 'Creating…' : 'Create'}
+      </button>
+    </>
+  )
+
+  return (
+    <Sheet open={open} onClose={onClose} title="New tracker" footer={footer}>
+      <div className="stack gap-16" style={kindStyle(kind)}>
+        <div className="kind-grid">
+          {KIND_ORDER.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className={`kind-option${kind === k ? ' selected' : ''}`}
+              style={kindStyle(k)}
+              onClick={() => setKind(k)}
+            >
+              <span className="kind-option-icon">
+                <KindIcon kind={k} size={18} />
+              </span>
+              <span className="kind-option-name">{KIND_META[k].label}</span>
+              <span className="kind-option-desc">{KIND_META[k].blurb}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="field">
+          <label>Name</label>
+          <input
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={
+              kind === 'habit' ? 'e.g. Read 20 minutes' : kind === 'target' ? 'e.g. Run 100 km' : kind === 'average' ? 'e.g. Hours of sleep' : 'e.g. Ship v1'
+            }
+            autoFocus
+          />
+        </div>
+
+        {kind === 'habit' && (
+          <>
+            <div className="field">
+              <label>Type</label>
+              <Segmented
+                value={polarity}
+                onChange={setPolarity}
+                options={[
+                  { value: 'good', label: 'Build (do it)' },
+                  { value: 'bad', label: 'Break (avoid it)' },
+                ]}
+              />
+            </div>
+            <div className="field">
+              <label>Schedule</label>
+              <Segmented
+                value={scheduleType}
+                onChange={setScheduleType}
+                options={[
+                  { value: 'daily', label: 'Every day' },
+                  { value: 'timesPerWeek', label: 'Days / week' },
+                ]}
+              />
+              {scheduleType === 'timesPerWeek' && (
+                <input
+                  className="input tnum"
+                  type="number"
+                  min="1"
+                  max="7"
+                  value={timesPerWeek}
+                  onChange={(e) => setTimesPerWeek(e.target.value)}
+                  style={{ marginTop: 8, maxWidth: 120 }}
+                />
+              )}
+            </div>
+          </>
+        )}
+
+        {kind === 'target' && (
+          <>
+            <div className="row gap-16">
+              <div className="field grow">
+                <label>Target value</label>
+                <input className="input tnum" type="number" inputMode="decimal" value={targetValue} onChange={(e) => setTargetValue(e.target.value)} />
+              </div>
+              <div className="field grow">
+                <label>Unit</label>
+                <input className="input" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="km, kg, $…" />
+              </div>
+            </div>
+            <div className="row gap-16">
+              <div className="field grow">
+                <label>Direction</label>
+                <Segmented
+                  value={direction}
+                  onChange={setDirection}
+                  options={[
+                    { value: 'increase', label: 'Increase' },
+                    { value: 'decrease', label: 'Decrease' },
+                  ]}
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label>How entries combine</label>
+              <Segmented
+                value={aggregation}
+                onChange={setAggregation}
+                options={[
+                  { value: 'latest', label: 'Latest value' },
+                  { value: 'sum', label: 'Sum / total' },
+                ]}
+              />
+            </div>
+            <div className="row gap-16">
+              <div className="field grow">
+                <label>Start value</label>
+                <input className="input tnum" type="number" inputMode="decimal" value={startValue} onChange={(e) => setStartValue(e.target.value)} placeholder="0" />
+              </div>
+              <div className="field grow">
+                <label>Decimals</label>
+                <input className="input tnum" type="number" min="0" max="6" value={scale} onChange={(e) => setScale(e.target.value)} />
+              </div>
+            </div>
+            <div className="field">
+              <label>Target date</label>
+              <input className="input" type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+            </div>
+          </>
+        )}
+
+        {kind === 'average' && (
+          <>
+            <div className="row gap-16">
+              <div className="field grow">
+                <label>Unit</label>
+                <input className="input" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="hrs, kg…" />
+              </div>
+              <div className="field grow">
+                <label>Decimals</label>
+                <input className="input tnum" type="number" min="0" max="6" value={scale} onChange={(e) => setScale(e.target.value)} />
+              </div>
+            </div>
+            <div className="field">
+              <label>Average over</label>
+              <Segmented
+                value={period}
+                onChange={setPeriod}
+                options={[
+                  { value: 'day', label: 'Day' },
+                  { value: 'week', label: 'Week' },
+                  { value: 'month', label: 'Month' },
+                  { value: 'rolling', label: 'Rolling' },
+                ]}
+              />
+              {period === 'rolling' && (
+                <input
+                  className="input tnum"
+                  type="number"
+                  min="1"
+                  max="365"
+                  value={rollingWindowDays}
+                  onChange={(e) => setRollingWindowDays(e.target.value)}
+                  style={{ marginTop: 8, maxWidth: 140 }}
+                  placeholder="days"
+                />
+              )}
+            </div>
+            <div className="row gap-16">
+              <div className="field grow">
+                <label>Show</label>
+                <Segmented
+                  value={scope}
+                  onChange={setScope}
+                  options={[
+                    { value: 'current', label: 'Current' },
+                    { value: 'overall', label: 'Overall' },
+                  ]}
+                />
+              </div>
+              <div className="field grow">
+                <label>Goal average (optional)</label>
+                <input className="input tnum" type="number" inputMode="decimal" value={avgTarget} onChange={(e) => setAvgTarget(e.target.value)} />
+              </div>
+            </div>
+          </>
+        )}
+
+        {kind === 'project' && (
+          <>
+            <div className="field">
+              <label>Milestones</label>
+              <div className="stack" style={{ gap: 6 }}>
+                {milestones.map((m, i) => (
+                  <div className="row" key={i} style={{ gap: 8 }}>
+                    <span className="grow">{m}</span>
+                    <button className="btn btn-icon btn-ghost" onClick={() => setMilestones((arr) => arr.filter((_, j) => j !== i))} aria-label="Remove">
+                      <X size={15} />
+                    </button>
+                  </div>
+                ))}
+                <div className="row" style={{ gap: 8 }}>
+                  <input
+                    className="input"
+                    value={msInput}
+                    onChange={(e) => setMsInput(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addMilestone())}
+                    placeholder="Add a milestone"
+                  />
+                  <button className="btn" onClick={addMilestone} disabled={!msInput.trim()}>
+                    <Plus size={16} />
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="field">
+              <label>Target date</label>
+              <input className="input" type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+            </div>
+          </>
+        )}
+
+        <div className="field">
+          <label>Visibility</label>
+          <Segmented
+            value={visibility}
+            onChange={setVisibility}
+            options={[
+              { value: 'unlisted', label: 'Unlisted' },
+              { value: 'public', label: 'Public' },
+            ]}
+          />
+          <p className="tiny muted" style={{ marginTop: 2 }}>
+            All AT Protocol records are publicly readable. “Unlisted” just keeps it out of social features — it isn’t private.
+          </p>
+        </div>
+      </div>
+    </Sheet>
+  )
+}

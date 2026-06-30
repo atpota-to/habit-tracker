@@ -1,0 +1,84 @@
+/* Feed: a timeline of tracking entries grouped by day. */
+
+.feed { display: flex; flex-direction: column; gap: 22px; }
+
+.feed-day-label {
+  position: sticky;
+  top: 56px;
+  z-index: 5;
+  padding: 6px 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--color-text-secondary);
+  background: linear-gradient(var(--color-bg), color-mix(in srgb, var(--color-bg) 60%, transparent));
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.feed-day-label .dim { color: var(--color-text-muted); font-weight: 500; }
+
+.feed-day-rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+/* timeline rail behind the icons */
+.feed-day-rows::before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--color-border);
+}
+
+.feed-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.feed-row:hover { background: var(--color-surface); }
+
+.feed-row-icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--k-soft);
+  color: var(--k);
+  box-shadow: 0 0 0 4px var(--color-bg);
+  z-index: 1;
+}
+.feed-row-main { flex: 1; min-width: 0; }
+.feed-row-title { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-row-sub { font-size: 0.8rem; color: var(--color-text-muted); }
+.feed-row-time {
+  flex: none;
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.feed-val {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+  font-weight: 650;
+  background: var(--k-soft);
+  color: var(--k);
+}
+.feed-val.success { background: var(--color-positive-soft); color: var(--color-positive); }
+.feed-val.miss { background: var(--color-negative-soft); color: var(--color-negative); }

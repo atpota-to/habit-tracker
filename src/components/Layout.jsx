@@ -1,51 +1,100 @@
+import { useEffect } from 'react'
+import { NavLink } from 'react-router-dom'
+import { LayoutGrid, Activity, Plus, SunMoon, LogOut } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { toggleMode } from '../utils/theme.js'
+import { initTrackers } from '../state/trackerStore.js'
+import { openCreate, useUI, closeSheet } from '../state/uiStore.js'
 import Login from './Login.jsx'
-import { SunMoon, LogOut } from 'lucide-react'
+import Toaster from './Toaster.jsx'
+import CreateTrackerSheet from './CreateTrackerSheet.jsx'
+import TrackerDetailSheet from './TrackerDetailSheet.jsx'
 
 export default function Layout({ children }) {
-  const { isReady, isAuthenticated, session, logout } = useAuth()
+  const { isReady, isAuthenticated, session, oauthClient, logout } = useAuth()
 
-  if (!isReady) {
-    return (
-      <div className="app-shell">
-        <main className="container">
-          <div className="skeleton" style={{ height: 56, marginBottom: 12 }} />
-          <div className="skeleton" style={{ height: 120 }} />
-        </main>
-      </div>
-    )
-  }
+  useEffect(() => {
+    if (isAuthenticated && oauthClient?.agent && session?.did) {
+      initTrackers(oauthClient.agent, session.did)
+    }
+  }, [isAuthenticated, oauthClient, session])
 
+  if (!isReady) return <BootSplash />
   if (!isAuthenticated) return <Login />
 
   return (
-    <div className="app-shell">
-      <header
-        style={{
-          borderBottom: '1px solid var(--color-border)',
-          background: 'var(--color-surface)',
-        }}
-      >
-        <div
-          className="container row spread"
-          style={{ paddingTop: 12, paddingBottom: 12 }}
-        >
-          <strong style={{ letterSpacing: '-0.01em' }}>tracker</strong>
-          <div className="row" style={{ gap: 12 }}>
-            <span className="muted" style={{ fontSize: 14 }}>
-              @{session?.handle}
-            </span>
-            <button className="btn btn-ghost" title="Toggle light/dark" onClick={toggleMode}>
-              <SunMoon size={16} />
+    <div className="app">
+      <header className="app-header">
+        <div className="app-header-inner">
+          <span className="wordmark">
+            <span className="wordmark-dot" /> tracker
+          </span>
+          <div className="row" style={{ gap: 2 }}>
+            <button className="btn btn-icon btn-ghost" onClick={toggleMode} title="Toggle theme" aria-label="Toggle theme">
+              <SunMoon size={18} />
             </button>
-            <button className="btn btn-ghost" title="Log out" onClick={logout}>
-              <LogOut size={16} />
+            {session?.avatar ? <img className="avatar" src={session.avatar} alt={session.handle || ''} /> : null}
+            <button className="btn btn-icon btn-ghost" onClick={logout} title="Log out" aria-label="Log out">
+              <LogOut size={17} />
             </button>
           </div>
         </div>
       </header>
-      <main className="container fade-in">{children}</main>
+
+      <main className="page">{children}</main>
+
+      <button className="fab" onClick={openCreate} aria-label="New tracker">
+        <Plus size={26} />
+      </button>
+
+      <nav className="bottom-nav">
+        <div className="bottom-nav-inner">
+          <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+            <LayoutGrid size={20} />
+            <span>Trackers</span>
+          </NavLink>
+          <NavLink to="/feed" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+            <Activity size={20} />
+            <span>Feed</span>
+          </NavLink>
+        </div>
+      </nav>
+
+      <Sheets />
+      <Toaster />
+    </div>
+  )
+}
+
+function Sheets() {
+  const { sheet } = useUI()
+  return (
+    <>
+      <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
+      <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />
+    </>
+  )
+}
+
+function BootSplash() {
+  return (
+    <div className="app">
+      <main className="page">
+        <div className="skel" style={{ height: 36, width: 150, marginBottom: 18 }} />
+        <div className="tracker-grid">
+          {[0, 1].map((i) => (
+            <div className="sk-card" key={i}>
+              <div className="sk-row">
+                <div className="skel sk-circle" />
+                <div className="grow">
+                  <div className="skel" style={{ height: 14, width: '55%' }} />
+                </div>
+              </div>
+              <div className="skel" style={{ height: 44 }} />
+            </div>
+          ))}
+        </div>
+      </main>
     </div>
   )
 }

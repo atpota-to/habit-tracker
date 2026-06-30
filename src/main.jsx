@@ -11,8 +11,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <Routes>
         {/* The BFF redirects back to "/" with ?session=&did=, which useAuth
-            consumes on init, so a single route is enough for the foundation. */}
-        <Route path="/" element={<App page="dashboard" />} />
+            consumes on init. Two tabs: trackers + feed. */}
+        <Route path="/" element={<App page="trackers" />} />
+        <Route path="/feed" element={<App page="feed" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -1,13 +1,14 @@
 import Layout from './components/Layout.jsx'
-import Dashboard from './components/Dashboard.jsx'
+import TrackersView from './components/TrackersView.jsx'
+import FeedView from './components/FeedView.jsx'
 
-// Thin page switch. As more pages land they get added here and to main.jsx routes.
 const PAGES = {
-  dashboard: Dashboard,
+  trackers: TrackersView,
+  feed: FeedView,
 }
 
-export default function App({ page = 'dashboard' }) {
-  const Page = PAGES[page] || Dashboard
+export default function App({ page = 'trackers' }) {
+  const Page = PAGES[page] || TrackersView
   return (
     <Layout>
       <Page />

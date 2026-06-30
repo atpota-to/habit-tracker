@@ -1,0 +1,55 @@
+/* Tiny SVG/CSS visualizations: progress ring, sparkline, calendar heatmap. */
+
+.ring-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ring-wrap svg { display: block; transform: rotate(-90deg); }
+.ring-track { stroke: var(--color-ring-track); fill: none; }
+.ring-fill {
+  stroke: var(--k, var(--color-accent));
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s var(--ease-out);
+}
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.ring-center .pct { font-weight: 750; letter-spacing: -0.02em; }
+
+.spark { display: block; width: 100%; height: auto; overflow: visible; }
+.spark-line { fill: none; stroke: var(--k, var(--color-accent)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spark-area { fill: var(--k-soft, var(--color-accent-soft)); stroke: none; }
+.spark-goal { stroke: var(--color-text-muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
+.spark-dot { fill: var(--k, var(--color-accent)); }
+
+.heatmap {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 3px;
+  width: 100%;
+}
+.hm-cell {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--color-ring-track);
+}
+.hm-cell.today { outline: 1.5px solid var(--color-accent); outline-offset: 1px; }
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+.heatmap-legend .hm-cell { width: 10px; height: 10px; aspect-ratio: auto; }

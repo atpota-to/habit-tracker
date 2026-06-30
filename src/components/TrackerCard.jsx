@@ -1,0 +1,330 @@
+import { useState } from 'react'
+import { motion } from 'motion/react'
+import { Check, X } from 'lucide-react'
+import KindIcon from './KindIcon.jsx'
+import ProgressRing from './ProgressRing.jsx'
+import Sparkline from './Sparkline.jsx'
+import { KIND_META, kindStyle } from '../constants/kinds.js'
+import { openDetail } from '../state/uiStore.js'
+import { logValue, clearDay, toggleMilestone } from '../state/trackerStore.js'
+import { projectPercent } from '../services/trackerService.js'
+import { fromStored, toStored } from '../utils/scale.js'
+import { targetPace, projectPace } from '../utils/pace.js'
+import { formatNum } from '../utils/format.js'
+import {
+  todayState,
+  habitStreak,
+  lastNDays,
+  targetCurrentScaled,
+  meanScaled,
+  recentValues,
+  todayValueScaled,
+  entriesInScope,
+} from '../utils/metrics.js'
+
+// Stop a control's click from bubbling to the card (which opens detail).
+const stop = (e) => e.stopPropagation()
+// Wrap a click handler so it stops propagation, then runs.
+const act = (fn) => (e) => {
+  e.stopPropagation()
+  fn(e)
+}
+
+export default function TrackerCard({ tracker, entries = [] }) {
+  const kind = tracker.kind
+  const archived = !!tracker.value?.archivedAt
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97 }}
+      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+      className={`tcard${archived ? ' archived' : ''}`}
+      style={kindStyle(kind)}
+      onClick={() => openDetail(tracker.uri)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => e.key === 'Enter' && openDetail(tracker.uri)}
+    >
+      <div className="tcard-head">
+        <div className="tcard-icon">
+          <KindIcon kind={kind} size={19} />
+        </div>
+        <div className="tcard-title">
+          <div className="tcard-name">{tracker.value?.name || 'Untitled'}</div>
+          <div className="tcard-kind">{KIND_META[kind]?.label || kind}</div>
+        </div>
+        <span
+          className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`}
+          title={tracker.value?.visibility === 'public' ? 'Public' : 'Unlisted'}
+        />
+      </div>
+
+      {kind === 'habit' && <HabitBody tracker={tracker} entries={entries} />}
+      {kind === 'target' && <TargetBody tracker={tracker} entries={entries} />}
+      {kind === 'average' && <AverageBody tracker={tracker} entries={entries} />}
+      {kind === 'project' && <ProjectBody tracker={tracker} />}
+    </motion.div>
+  )
+}
+
+function HabitBody({ tracker, entries }) {
+  const state = todayState(entries)
+  const done = state === 'hit'
+  const missed = state === 'miss'
+  const streak = habitStreak(entries)
+  const days = lastNDays(entries, 7)
+  return (
+    <div>
+      <div className="habit-row">
+        <motion.button
+          type="button"
+          className={`habit-check${done ? ' done' : ''}${missed ? ' miss' : ''}`}
+          whileTap={{ scale: 0.85 }}
+          onClick={act(() => (done ? clearDay(tracker) : logValue(tracker, 1)))}
+          aria-label={done ? 'Logged — tap to clear' : 'Mark done today'}
+        >
+          {done ? (
+            <motion.span
+              key="done"
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 20 }}
+              style={{ display: 'inline-flex' }}
+            >
+              <Check size={24} strokeWidth={2.6} />
+            </motion.span>
+          ) : missed ? (
+            <X size={22} strokeWidth={2.4} />
+          ) : (
+            <Check size={22} />
+          )}
+        </motion.button>
+        <div className="habit-meta">
+          <div className="streak">
+            <span className="streak-num tnum">{streak}</span>
+            <span className="streak-label">day streak</span>
+          </div>
+          <div className="daystrip">
+            {days.map((d) => (
+              <div
+                key={d.date}
+                className={`daycell${d.state === 'hit' ? ' hit' : d.state === 'miss' ? ' miss' : ''}${d.today ? ' today' : ''}`}
+                title={d.date}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="habit-mini-actions">
+        {done || missed ? (
+          <button className="linklike" onClick={act(() => clearDay(tracker))}>
+            Clear today
+          </button>
+        ) : (
+          <button className="linklike" onClick={act(() => logValue(tracker, 0))}>
+            Mark missed
+          </button>
+        )}
+        {tracker.value?.polarity === 'bad' && <span className="tiny muted">avoid-it habit</span>}
+      </div>
+    </div>
+  )
+}
+
+function targetFraction(current, start, target, direction) {
+  const denom = direction === 'increase' ? target - start : start - target
+  const numer = direction === 'increase' ? current - start : start - current
+  if (denom === 0) return current >= target ? 1 : 0
+  return Math.max(0, Math.min(1, numer / denom))
+}
+
+function TargetBody({ tracker, entries }) {
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const isSum = v.aggregation === 'sum'
+  const [input, setInput] = useState('')
+
+  const curS = targetCurrentScaled(entries, v.aggregation, v.startValue || 0)
+  const cur = fromStored(curS, scale)
+  const target = fromStored(v.targetValue || 0, scale)
+  const start = fromStored(v.startValue || 0, scale)
+  const frac = targetFraction(cur, start, target, v.direction || 'increase')
+  const pace = targetPace({
+    startValue: start,
+    targetValue: target,
+    startDate: v.startDate,
+    targetDate: v.targetDate,
+    direction: v.direction || 'increase',
+    current: cur,
+  })
+  const todayS = todayValueScaled(entries) || 0
+
+  const addToToday = (incReal) => logValue(tracker, todayS + toStored(incReal, scale))
+  const setToday = (valReal) => logValue(tracker, toStored(valReal, scale))
+  const submit = () => {
+    if (input === '') return
+    const n = Number(input)
+    if (Number.isNaN(n)) return
+    isSum ? addToToday(n) : setToday(n)
+    setInput('')
+  }
+
+  return (
+    <div>
+      <div className="row spread" style={{ alignItems: 'flex-end' }}>
+        <div>
+          <div className="metric">
+            <span className="metric-value tnum">{formatNum(cur)}</span>
+            <span className="metric-unit">{v.unit || ''}</span>
+          </div>
+          <div className="metric-sub">
+            of {formatNum(target)} {v.unit || ''}
+          </div>
+        </div>
+        {pace.hasPace && (
+          <span className={`pace-chip ${pace.onPace ? 'on' : 'off'}`}>{pace.onPace ? 'on track' : 'behind'}</span>
+        )}
+      </div>
+      <div className="progress" style={{ marginTop: 10 }}>
+        <div className="progress-bar" style={{ width: `${Math.round(frac * 100)}%` }} />
+      </div>
+      <div className="quick-log" style={{ marginTop: 12 }}>
+        <input
+          className="log-input tnum"
+          type="number"
+          inputMode="decimal"
+          placeholder={isSum ? 'add amount' : "today's value"}
+          value={input}
+          onClick={stop}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
+        />
+        <button className="log-btn" onClick={act(submit)} disabled={input === ''}>
+          {isSum ? 'Add' : 'Log'}
+        </button>
+      </div>
+      {isSum && (
+        <div className="quick-chips">
+          {[1, 5, 10].map((n) => (
+            <button key={n} className="quick-chip" onClick={act(() => addToToday(n))}>
+              +{n}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AverageBody({ tracker, entries }) {
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const [input, setInput] = useState('')
+
+  const scoped = entriesInScope(entries, v)
+  const mean = fromStored(meanScaled(scoped), scale)
+  const target = v.target != null ? fromStored(v.target, scale) : null
+  const pts = recentValues(entries, 16).map((s) => fromStored(s, scale))
+
+  const submit = () => {
+    if (input === '') return
+    const n = Number(input)
+    if (Number.isNaN(n)) return
+    logValue(tracker, toStored(n, scale))
+    setInput('')
+  }
+
+  return (
+    <div>
+      <div className="row spread" style={{ alignItems: 'flex-end' }}>
+        <div>
+          <div className="metric">
+            <span className="metric-value tnum">{formatNum(Math.round(mean * 100) / 100)}</span>
+            <span className="metric-unit">{v.unit || ''}</span>
+          </div>
+          <div className="metric-sub">
+            {v.scope === 'current' ? 'current' : 'overall'} avg · {v.period}
+          </div>
+        </div>
+        {target != null && <span className="chip">goal {formatNum(target)}</span>}
+      </div>
+      {pts.length > 1 && (
+        <div style={{ marginTop: 10 }}>
+          <Sparkline points={pts} goal={target != null ? target : undefined} />
+        </div>
+      )}
+      <div className="quick-log" style={{ marginTop: 12 }}>
+        <input
+          className="log-input tnum"
+          type="number"
+          inputMode="decimal"
+          placeholder="today's value"
+          value={input}
+          onClick={stop}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
+        />
+        <button className="log-btn" onClick={act(submit)} disabled={input === ''}>
+          Log
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ProjectBody({ tracker }) {
+  const v = tracker.value || {}
+  const ms = v.milestones || []
+  const pct = projectPercent(v)
+  const next = ms.find((m) => !m.done)
+  const done = ms.filter((m) => m.done).length
+  const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: pct })
+
+  return (
+    <div>
+      <div className="proj-row">
+        <ProgressRing value={pct} size={52} stroke={5}>
+          <span className="pct tnum" style={{ fontSize: '0.78rem' }}>
+            {Math.round(pct * 100)}%
+          </span>
+        </ProgressRing>
+        <div className="next-ms">
+          {next ? (
+            <>
+              <div className="next-ms-label">Next</div>
+              <div className="next-ms-title">{next.title}</div>
+            </>
+          ) : (
+            <>
+              <div className="next-ms-label">Status</div>
+              <div className="next-ms-title secondary">{ms.length ? 'All milestones done' : 'No milestones yet'}</div>
+            </>
+          )}
+        </div>
+        {next && (
+          <motion.button
+            type="button"
+            className="ms-check"
+            whileTap={{ scale: 0.85 }}
+            onClick={act(() => toggleMilestone(tracker, next.id))}
+            aria-label="Complete milestone"
+          >
+            <Check size={15} strokeWidth={3} />
+          </motion.button>
+        )}
+      </div>
+      <div className="tcard-foot">
+        <span>
+          {done}/{ms.length} milestones
+        </span>
+        {pace.hasPace && (
+          <span className={`pace-chip ${pace.onPace ? 'on' : 'off'}`} style={{ marginLeft: 'auto' }}>
+            {pace.onPace ? 'on track' : 'behind'}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
