@@ -6,7 +6,12 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-export const supabase = url && anonKey ? createClient(url, anonKey) : null
+// The AppView lives in the dedicated `trackerapp` Postgres schema, so default all
+// reads there (queries hit trackerapp.trackerapp_*). The schema must be added to
+// the project's API "Exposed schemas" before these reads work.
+export const supabase = url && anonKey
+  ? createClient(url, anonKey, { db: { schema: 'trackerapp' } })
+  : null
 
 export function requireSupabase() {
   if (!supabase) {

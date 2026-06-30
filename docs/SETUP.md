@@ -7,9 +7,12 @@ deferred to the social phase) — plus **Supabase**.
 ## Status — what's done, what's left
 
 - ✅ **Supabase schema is applied** to the shared **atpota.to** project
-  (ref `zdzjtziydmwkxbzlkwxv`). Every object is `trackerapp_`-prefixed so it
-  coexists with the Anisota tables already in that project. Nothing more to run
-  there for auth. (Details in §1.)
+  (ref `zdzjtziydmwkxbzlkwxv`). All objects live in a dedicated **`trackerapp`
+  Postgres schema** (e.g. `trackerapp.trackerapp_oauth_sessions`), coexisting with
+  Anisota (`public`) and the aturi app (`aturi`). Nothing more to run there. (Details in §1.)
+- ▢ **Expose the `trackerapp` schema** in the dashboard (API → Exposed schemas).
+  This is **required before login works** — the backend reaches its tables through
+  PostgREST, which ignores un-exposed schemas. Can't be done in SQL (§1).
 - ▢ **Generate the backend OAuth signing key** (§2).
 - ▢ **Grab the Supabase `service_role` key** from the dashboard for the backend (§1).
 - ▢ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
@@ -18,18 +21,30 @@ deferred to the social phase) — plus **Supabase**.
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
-## 1. Supabase — ✅ done (shared `atpota.to` project)
+## 1. Supabase — ✅ schema applied (shared `atpota.to` project)
 
-Already applied by migration to project `zdzjtziydmwkxbzlkwxv`. All objects are
-`trackerapp_`-prefixed; RLS verified on every table.
+Already applied by migration to project `zdzjtziydmwkxbzlkwxv`. All objects live in
+a dedicated **`trackerapp` schema** (object names keep the `trackerapp_` prefix,
+matching the `aturi.aturi_*` convention); RLS verified on every table.
 
-| Migration | Objects (`trackerapp_`-prefixed) | RLS |
+| Migration | Objects (in schema `trackerapp`) | RLS |
 |-----------|----------------------------------|-----|
-| `sql/001_oauth_tables.sql` | `oauth_sessions`, `oauth_state`, `frontend_sessions` (+ `update_updated_at_column` trigger fn) | on, **no policies** → service-role only (these hold OAuth tokens) |
-| `sql/002_oauth_locks.sql` | `oauth_locks` (+ `acquire_oauth_lock` / `release_oauth_lock` fns) | on, no policies → service-role only |
-| `sql/010_appview_tables.sql` | `tracker_records`, `entry_records`, `challenge_records`, `challenge_participant_records`, `challenge_leaderboard` (matview) | on + **public SELECT** (AppView is world-readable) |
+| `sql/001_oauth_tables.sql` | `trackerapp_oauth_sessions`, `…_oauth_state`, `…_frontend_sessions` (+ `…_update_updated_at_column` trigger fn) | on, **no policies** → service-role only (these hold OAuth tokens) |
+| `sql/002_oauth_locks.sql` | `trackerapp_oauth_locks` (+ `…_acquire_oauth_lock` / `…_release_oauth_lock` fns) | on, no policies → service-role only |
+| `sql/010_appview_tables.sql` | `trackerapp_tracker_records`, `…_entry_records`, `…_challenge_records`, `…_challenge_participant_records`, `…_challenge_leaderboard` (matview) | on + **public SELECT** (AppView is world-readable) |
 
-Connection values (from Project Settings → API):
+### Expose the schema — ▢ required before launch
+
+A new Postgres schema is invisible to the REST/JS API until you add it to
+**Dashboard → Project Settings → API → Exposed schemas** (add `trackerapp`). That
+step also grants the `anon` / `authenticated` / `service_role` roles `USAGE` on the
+schema. **This isn't only a social-features thing** — the backend writes the OAuth
+session tables through PostgREST too, so login fails with `PGRST106` until the
+schema is exposed. It can't be done in SQL. (Fine to leave until launch while the
+app is dormant.) The client code already targets the schema (see §3 / the
+`db: { schema: 'trackerapp' }` option in each `createClient`).
+
+### Connection values (from Project Settings → API)
 
 - `SUPABASE_URL` = `https://zdzjtziydmwkxbzlkwxv.supabase.co`
 - **anon key** (public) → frontend `VITE_SUPABASE_ANON_KEY`. Safe to expose; it's
@@ -41,9 +56,10 @@ Connection values (from Project Settings → API):
 
 > **Starting a fresh, dedicated project instead?** Run `sql/001` + `sql/002`
 > (required for auth) and `sql/010` (AppView; optional until the consumer runs) in
-> the SQL editor, in order. The files create `trackerapp_`-prefixed objects so they
-> can share a project; rename them if you'd rather have unprefixed tables in a
-> project of your own.
+> the SQL editor, in order. Each file does `CREATE SCHEMA IF NOT EXISTS trackerapp`
+> and creates its objects there, then you expose `trackerapp` as above. If you'd
+> rather use the `public` schema in a project of your own, drop the `trackerapp.`
+> qualifiers and set each client's `db.schema` back to `public`.
 
 ## 2. OAuth signing key (backend) — ▢ remaining
 
@@ -126,7 +142,7 @@ OAuth needs the client metadata served over HTTPS at a URL the PDS can fetch, so
 6. Delete a tracker → it disappears from `listRecords`.
 
 After login works, sanity-check the backend wrote a session row (service-role only):
-`select sub, updated_at from trackerapp_oauth_sessions order by updated_at desc limit 5;`
+`select sub, updated_at from trackerapp.trackerapp_oauth_sessions order by updated_at desc limit 5;`
 (run it in the Supabase SQL editor — the anon key can't read this table).
 
 ## 6. AppView / consumer (social phase — later)
@@ -138,8 +154,8 @@ but not deployed. The AppView tables already exist (§1), so when social lands:
    WebSocket), set `SUPABASE_URL` + `SUPABASE_KEY` (service role) and run it with
    `DRY_RUN=true` first to validate column mappings, then for real.
 2. Sanity check native JSONB:
-   `select record->>'name' from trackerapp_tracker_records` returns the bare name
-   (not a quoted string).
+   `select record->>'name' from trackerapp.trackerapp_tracker_records` returns the
+   bare name (not a quoted string).
 3. Backfill pre-existing public records by replaying `listRecords` through the same
    row mapper (one-shot), then leave the consumer running on the firehose.
 

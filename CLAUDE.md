@@ -21,7 +21,7 @@ Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 - `oauth-client-backend.js` — frontend BFF OAuth client (routes XRPC through `backend/`).
 - `backend/` — confidential OAuth client (`@atproto/oauth-client-node`): `api/oauth/*`, `lib/`. Its own Vercel project.
 - `jetstream-consumer/` — firehose → Supabase worker (registry-driven). Not Vercel; long-running host. Deploy in the social phase.
-- `sql/` — Supabase migrations: `001`/`002` (BFF session tables, required for auth), `010` (AppView tables).
+- `sql/` — Supabase migrations: `001`/`002` (BFF session tables, required for auth), `010` (AppView tables). All objects live in a dedicated **`trackerapp` Postgres schema** (see Conventions).
 - `scripts/` — `build-main-css.js` (concat `src/styles/main/*.css` → `public/main.css`), `validate-lexicons.js`.
 - `public/theme.css` — `--color-*` tokens. `docs/SETUP.md` — deploy/config.
 
@@ -57,6 +57,13 @@ PDS; aggregated social reads will come from the Supabase AppView.
   the consumer registry (`jetstream-consumer/src/collections.js`), the backend OAuth
   scope, and the SQL `collection` filters. Renaming `to.atpota.tracker.*` later
   touches only those places.
+- **Supabase schema:** all tracker DB objects live in a dedicated **`trackerapp`
+  Postgres schema** (object names keep the `trackerapp_` prefix; the project is
+  shared with Anisota in `public` and the aturi app in `aturi`). Every Supabase
+  client sets `db: { schema: 'trackerapp' }` (backend `lib/supabase.js`, consumer
+  `src/db.js`, frontend `src/services/supabase.js`), so `.from('trackerapp_*')` /
+  `.rpc('trackerapp_*')` resolve there. The schema must be added to the project's
+  API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
 - **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
 - **Entries** upsert via a deterministic rkey (`utils/tid.js#deterministicEntryRkey`).
 - **Project milestone edits** go through the serialized write-chain in

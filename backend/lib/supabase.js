@@ -35,8 +35,14 @@ function getSupabaseClient() {
           autoRefreshToken: false,
           persistSession: false
         },
+        // All of this app's objects live in the dedicated `trackerapp` Postgres
+        // schema (tables, the lock RPCs, etc.). Default every query/rpc there so
+        // the .from('trackerapp_*') / .rpc('trackerapp_*') calls resolve to
+        // trackerapp.trackerapp_*. NOTE: `trackerapp` must be added to the
+        // project's API "Exposed schemas" or PostgREST rejects these (PGRST106) —
+        // this gates backend login, not just social reads.
         db: {
-          schema: 'public'
+          schema: 'trackerapp'
         }
       }
     );

@@ -18,8 +18,13 @@ if (typeof globalThis.WebSocket === 'undefined') {
   globalThis.WebSocket = WebSocket;
 }
 
+// All AppView tables live in the dedicated `trackerapp` Postgres schema, so
+// default every query there — the registry's table names (trackerapp_*) then
+// resolve to trackerapp.trackerapp_*. The schema must be in the project's API
+// "Exposed schemas" list for PostgREST to accept these writes.
 const supabase = createClient(config.supabaseUrl, config.supabaseKey, {
   auth: { persistSession: false },
+  db: { schema: 'trackerapp' },
 });
 
 // table -> Map(key -> entry). entry = { op:'upsert'|'delete', conflictKey, row, uri }
