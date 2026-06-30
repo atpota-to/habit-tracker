@@ -6,6 +6,8 @@ deferred to the social phase) — plus **Supabase**.
 
 ## Status — what's done, what's left
 
+- ✅ **Code is on `main`** — frontend (repo root), BFF backend (`backend/`), and the
+  Jetstream consumer (`jetstream-consumer/`) all live in this repo; deploy from `main`.
 - ✅ **Supabase schema is applied** to the shared **atpota.to** project
   (ref `zdzjtziydmwkxbzlkwxv`). All objects live in a dedicated **`trackerapp`
   Postgres schema** (e.g. `trackerapp.trackerapp_oauth_sessions`), coexisting with
@@ -72,6 +74,10 @@ npm run keys      # prints OAUTH_PRIVATE_KEY_1=... — copy it into the backend 
 ```
 
 ## 3. Deploy — two Vercel projects from this one repo — ▢ remaining
+
+Both projects build from this repo's **`main`** branch — set each Vercel project's
+*Production Branch* to `main`. They differ only in **Root Directory** (below), so
+import the same repo twice.
 
 **Backend** (Vercel project, **Root Directory = `backend/`**). Env:
 
