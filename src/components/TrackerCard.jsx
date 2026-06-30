@@ -76,7 +76,7 @@ function HabitBody({ tracker, entries }) {
   const streak = habitStreak(entries)
   const days = lastNDays(entries, 7)
   return (
-    <div>
+    <div className="stack" style={{ gap: 8 }}>
       <div className="habit-row">
         <motion.button
           type="button"
@@ -172,7 +172,7 @@ function TargetBody({ tracker, entries }) {
   }
 
   return (
-    <div>
+    <div className="stack" style={{ gap: 10 }}>
       <div className="row spread" style={{ alignItems: 'flex-end' }}>
         <div>
           <div className="metric">
@@ -187,10 +187,10 @@ function TargetBody({ tracker, entries }) {
           <span className={`pace-chip ${pace.onPace ? 'on' : 'off'}`}>{pace.onPace ? 'on track' : 'behind'}</span>
         )}
       </div>
-      <div className="progress" style={{ marginTop: 10 }}>
+      <div className="progress">
         <div className="progress-bar" style={{ width: `${Math.round(frac * 100)}%` }} />
       </div>
-      <div className="quick-log" style={{ marginTop: 12 }}>
+      <div className="quick-log">
         <input
           className="log-input tnum"
           type="number"
@@ -237,7 +237,7 @@ function AverageBody({ tracker, entries }) {
   }
 
   return (
-    <div>
+    <div className="stack" style={{ gap: 10 }}>
       <div className="row spread" style={{ alignItems: 'flex-end' }}>
         <div>
           <div className="metric">
@@ -251,11 +251,11 @@ function AverageBody({ tracker, entries }) {
         {target != null && <span className="chip">goal {formatNum(target)}</span>}
       </div>
       {pts.length > 1 && (
-        <div style={{ marginTop: 10 }}>
+        <div>
           <Sparkline points={pts} goal={target != null ? target : undefined} />
         </div>
       )}
-      <div className="quick-log" style={{ marginTop: 12 }}>
+      <div className="quick-log">
         <input
           className="log-input tnum"
           type="number"
@@ -283,7 +283,7 @@ function ProjectBody({ tracker }) {
   const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: pct })
 
   return (
-    <div>
+    <div className="stack" style={{ gap: 12 }}>
       <div className="proj-row">
         <ProgressRing value={pct} size={52} stroke={5}>
           <span className="pct tnum" style={{ fontSize: '0.78rem' }}>

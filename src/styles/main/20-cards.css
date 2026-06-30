@@ -146,7 +146,7 @@
 .log-btn:active { transform: scale(0.96); }
 .log-btn:disabled { opacity: 0.5; }
 
-.quick-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.quick-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .quick-chip {
   padding: 6px 12px;
   border-radius: var(--radius-pill);
@@ -202,7 +202,7 @@
 .daycell.miss { background: var(--color-negative); opacity: 0.65; }
 .daycell.today { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 
-.habit-mini-actions { display: flex; gap: 10px; margin-top: 2px; }
+.habit-mini-actions { display: flex; gap: 10px; }
 .linklike {
   background: none; border: none; padding: 0; cursor: pointer;
   color: var(--color-text-muted); font-size: 0.76rem; font-weight: 600;
