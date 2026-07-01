@@ -102,8 +102,8 @@ offer 'unlisted'. Surface this honestly in user-facing copy.
 
 Done: lexicons + scaffold + BFF auth + Supabase schema + Jetstream consumer
 (authored) + a polished, optimistic, offline-first PWA UI. Tabs: **Trackers ·
-Challenges · Profile** (+ a header notifications bell + settings). The **+ FAB
-opens Quick Log** (fast per-tracker entry); creating a tracker is a secondary
+Feed · Challenges · Profile** (+ a header notifications bell + settings). The **+
+FAB opens Quick Log** (fast per-tracker entry); creating a tracker is a secondary
 action. Trackers can carry an **emoji glyph** (stored in `icon`, chosen with a
 dependency-free `EmojiPicker`, rendered via `TrackerGlyph`) and be organized into
 **folders** (`to.atpota.tracker.folder`, embedded member AT-URIs). **Challenges**
@@ -114,11 +114,26 @@ AppView) building an advisory `allowlist` of DIDs. **Comments** (`…comment`) +
 `trackerapp_notifications` rows (challenge invites/joins, comment replies) read by
 a header bell + `NotificationsSheet`.
 
-Social/AppView-dependent surfaces (challenge leaderboards, cross-user
-notifications, others' comments) are **authored but dark until the consumer is
-deployed** and `sql/011`–`013` are applied — they degrade gracefully in the UI.
-Create/join/invite and personal reads all work now against the PDS.
+**Social graph + Feed** (`sql/014`): a **Feed** tab (`FeedView`) shows a **Global**
+timeline of everyone's public entries and a **Following** timeline scoped to
+accounts you follow, read from the AppView (`services/feedService.js`). **Follows**
+(`…follow`, subject = a DID) and **likes** (`…like`, subject = a durable AT-URI +
+denormalized `subjectDid`/`subjectCollection`) are new custom lexicons written to
+your own repo with a deterministic rkey (one per target → toggles cleanly);
+**replies reuse the `…comment` lexicon** with `subjectCollection = …entry`. Activity
+cards carry like/reply/follow; `ActivityDetailSheet` is the like+reply thread. The
+consumer indexes both new collections into `trackerapp_follow_records` /
+`trackerapp_like_records` and derives `follow` + `like` notifications. Your own
+follows/likes live in the offline-first store for instant, optimistic state.
 
-Deferred: consumer deploy + `sql/011`–`013`, social feed of follows,
-reminders/web-push delivery, final name/theme/brand. Put planning docs in
-`docs/`, not the repo root.
+Social/AppView-dependent surfaces (challenge leaderboards, cross-user
+notifications, others' comments, the global/following feed + engagement counts +
+follower counts) are **authored but dark until the consumer is deployed** (`sql`
+through `014` is applied to the shared project) — they degrade gracefully in the UI
+(empty feed + "coming online" copy). Writes (log/follow/like/reply) and personal
+reads all work now against the PDS; the feed lights up once the consumer indexes
+the firehose.
+
+Deferred: consumer deploy (now covering `…follow`/`…like`),
+reminders/web-push delivery, other users' public profile pages (follow/followers
+lists), final name/theme/brand. Put planning docs in `docs/`, not the repo root.

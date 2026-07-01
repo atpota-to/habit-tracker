@@ -22,6 +22,8 @@ export const TRACKER_COLLECTIONS = {
   challenge: `${NS}.challenge`,
   challengeParticipant: `${NS}.challengeParticipant`,
   comment: `${NS}.comment`,
+  follow: `${NS}.follow`,
+  like: `${NS}.like`,
 }
 export const TRACKER_KINDS = ['habit', 'target', 'average', 'project']
 
@@ -124,6 +126,16 @@ export async function loadChallenges(agent, did) {
 // The user's own challengeParticipant records (challenges they've joined).
 export async function loadParticipations(agent, did) {
   return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.challengeParticipant)).sort(byNewest)
+}
+
+// The user's own follow records (accounts they follow). value.subject is a DID.
+export async function loadFollows(agent, did) {
+  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.follow)).sort(byNewest)
+}
+
+// The user's own like records (activity they've liked). value.subject is an AT-URI.
+export async function loadLikes(agent, did) {
+  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.like)).sort(byNewest)
 }
 
 // Overwrite a tracker's fields (merge onto existing record).

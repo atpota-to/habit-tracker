@@ -18,7 +18,7 @@ let did = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -52,6 +52,8 @@ function persist() {
         folders: state.folders,
         challenges: state.challenges,
         participations: state.participations,
+        follows: state.follows,
+        likes: state.likes,
       }),
     )
   } catch {}
@@ -74,10 +76,12 @@ export function initTrackers(agentArg, didArg) {
       folders: cached.folders || [],
       challenges: cached.challenges || [],
       participations: cached.participations || [],
+      follows: cached.follows || [],
+      likes: cached.likes || [],
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], error: null })
   }
 
   attachConnectivityListeners()
@@ -110,14 +114,16 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
       svc.loadChallenges(agent, did).catch(() => state.challenges || []),
       svc.loadParticipations(agent, did).catch(() => state.participations || []),
+      svc.loadFollows(agent, did).catch(() => state.follows || []),
+      svc.loadLikes(agent, did).catch(() => state.likes || []),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, error: null })
     persist()
   } catch (e) {
     if (state.status !== 'ready') set({ status: 'error', error: e.message })
@@ -432,7 +438,63 @@ export async function postComment({ subjectUri, subjectDid, subjectCollection, t
   return { uri: svc.buildAtUri(did, collection, rkey), rkey, value: record }
 }
 
+// ---- social graph: follows (accounts I follow) ----
+// A follow record is written to my own repo; the AppView aggregates the graph to
+// power the following feed and follower/following counts. Deterministic rkey per
+// (me, subject) → re-following upserts (no duplicate); unfollow deletes.
+export async function followUser(subjectDid) {
+  if (!subjectDid || subjectDid === did || isFollowing(subjectDid)) return
+  const collection = svc.TRACKER_COLLECTIONS.follow
+  const rkey = await deterministicRkey(`${did}|${subjectDid}`)
+  const record = { $type: collection, subject: subjectDid, createdAt: nowIso() }
+  const follow = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  set({ follows: [follow, ...state.follows.filter((f) => f.value?.subject !== subjectDid)] })
+  persist()
+  await enqueuePut(collection, rkey, record)
+}
+
+export async function unfollowUser(subjectDid) {
+  const collection = svc.TRACKER_COLLECTIONS.follow
+  const mine = state.follows.find((f) => f.value?.subject === subjectDid)
+  const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectDid}`))
+  set({ follows: state.follows.filter((f) => f.value?.subject !== subjectDid) })
+  persist()
+  await enqueueDelete(collection, rkey)
+}
+
+// ---- engagement: likes on activity (feed entries / trackers / challenges) ----
+// Deterministic rkey per (me, subject) → one like per subject; unlike deletes.
+// Only my own likes live in local state (for instant liked/unliked feedback);
+// aggregate counts and others' likes come from the AppView via feedService.
+export async function likeSubject({ subjectUri, subjectDid, subjectCollection }) {
+  if (!subjectUri || isLiked(subjectUri)) return
+  const collection = svc.TRACKER_COLLECTIONS.like
+  const rkey = await deterministicRkey(`${did}|${subjectUri}`)
+  const record = { $type: collection, subject: subjectUri, createdAt: nowIso() }
+  if (subjectDid) record.subjectDid = subjectDid
+  if (subjectCollection) record.subjectCollection = subjectCollection
+  const like = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  set({ likes: [like, ...state.likes.filter((l) => l.value?.subject !== subjectUri)] })
+  persist()
+  await enqueuePut(collection, rkey, record)
+}
+
+export async function unlikeSubject(subjectUri) {
+  const collection = svc.TRACKER_COLLECTIONS.like
+  const mine = state.likes.find((l) => l.value?.subject === subjectUri)
+  const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectUri}`))
+  set({ likes: state.likes.filter((l) => l.value?.subject !== subjectUri) })
+  persist()
+  await enqueueDelete(collection, rkey)
+}
+
 // ---- hooks / selectors ----
+export function isFollowing(subjectDid) {
+  return state.follows.some((f) => f.value?.subject === subjectDid)
+}
+export function isLiked(subjectUri) {
+  return state.likes.some((l) => l.value?.subject === subjectUri)
+}
 export function useTrackers() {
   return useSyncExternalStore(subscribe, () => state)
 }

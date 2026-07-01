@@ -44,6 +44,13 @@ export function openDetail(uri) {
   state = { sheet: { type: 'detail', uri } }
   emit()
 }
+// A feed activity thread (like/reply). `item` carries the already-loaded feed
+// row so the sheet can render the header without a round-trip; `uri` is the
+// entry at-uri that likes/comments hang off.
+export function openActivity(uri, item = null) {
+  state = { sheet: { type: 'activity', uri, item } }
+  emit()
+}
 export function closeSheet() {
   state = { sheet: null }
   emit()

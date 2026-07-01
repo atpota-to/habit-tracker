@@ -1,7 +1,9 @@
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Settings, ExternalLink } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
+import { loadFollowCounts } from '../services/feedService.js'
 import { habitStreak } from '../utils/metrics.js'
 import { pluralize } from '../utils/format.js'
 import FeedTimeline from './FeedTimeline.jsx'
@@ -43,10 +45,21 @@ function useProfileStats(trackers, entriesByTracker) {
 
 export default function ProfileView() {
   const { session } = useAuth()
-  const { trackers, entriesByTracker } = useTrackers()
+  const { trackers, entriesByTracker, follows } = useTrackers()
   const stats = useProfileStats(trackers, entriesByTracker)
   const handle = session?.handle
   const name = session?.displayName || handle || 'You'
+
+  // Following is authoritative from your own follow records (instant); followers
+  // come from the AppView (0 until the consumer is live — degrades gracefully).
+  const [followers, setFollowers] = useState(0)
+  useEffect(() => {
+    let alive = true
+    if (session?.did) loadFollowCounts(session.did).then((c) => alive && setFollowers(c.followers))
+    return () => {
+      alive = false
+    }
+  }, [session?.did, follows.length])
 
   return (
     <div className="stack gap-16">
@@ -68,6 +81,14 @@ export default function ProfileView() {
         <div className="grow">
           <div className="profile-name">{name}</div>
           {handle && <div className="small muted">@{handle}</div>}
+          <div className="row" style={{ gap: 14, marginTop: 6 }}>
+            <span className="small">
+              <span className="strong tnum">{follows.length}</span> <span className="muted">Following</span>
+            </span>
+            <span className="small">
+              <span className="strong tnum">{followers}</span> <span className="muted">Followers</span>
+            </span>
+          </div>
           {handle && (
             <a className="profile-link small" href={`https://bsky.app/profile/${handle}`} target="_blank" rel="noreferrer">
               View on Bluesky <ExternalLink size={12} />

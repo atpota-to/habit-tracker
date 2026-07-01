@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { LayoutGrid, Trophy, CircleUser, Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
+import { LayoutGrid, Radio, Trophy, CircleUser, Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { toggleMode } from '../utils/theme.js'
@@ -17,6 +17,7 @@ import QuickLogSheet from './QuickLogSheet.jsx'
 import FolderSheet from './FolderSheet.jsx'
 import CreateChallengeSheet from './CreateChallengeSheet.jsx'
 import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
+import ActivityDetailSheet from './ActivityDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
 
 export default function Layout({ children }) {
@@ -87,6 +88,10 @@ function Shell({ children }) {
             <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
               <LayoutGrid size={20} />
               <span>Trackers</span>
+            </NavLink>
+            <NavLink to="/feed" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+              <Radio size={20} />
+              <span>Feed</span>
             </NavLink>
             <NavLink to="/challenges" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
               <Trophy size={20} />
@@ -163,6 +168,12 @@ function Sheets() {
       <FolderSheet open={sheet?.type === 'folder'} uri={sheet?.type === 'folder' ? sheet.uri : null} onClose={closeSheet} />
       <CreateChallengeSheet open={sheet?.type === 'challengeCreate'} uri={sheet?.type === 'challengeCreate' ? sheet.uri : null} onClose={closeSheet} />
       <ChallengeDetailSheet open={sheet?.type === 'challengeDetail'} uri={sheet?.type === 'challengeDetail' ? sheet.uri : null} onClose={closeSheet} />
+      <ActivityDetailSheet
+        open={sheet?.type === 'activity'}
+        uri={sheet?.type === 'activity' ? sheet.uri : null}
+        item={sheet?.type === 'activity' ? sheet.item : null}
+        onClose={closeSheet}
+      />
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
       <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
       <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />

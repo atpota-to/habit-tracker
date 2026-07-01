@@ -1,0 +1,225 @@
+/* Social Feed tab: global/following activity, engagement (like/reply), follow
+   buttons, people search. Reuses .feed-val (30-feed.css) for value chips and the
+   --k / --k-soft kind tokens set by kindStyle(). Colors come only from tokens. */
+
+/* segmented control (Global / Following) */
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: var(--color-surface-2);
+  border-radius: var(--radius-pill);
+}
+.seg-btn {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.seg-btn.active {
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+}
+
+/* activity feed */
+.feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.activity-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 14px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s var(--ease-out);
+}
+.activity-card:hover { border-color: var(--color-border-strong); }
+.activity-card:active { transform: scale(0.995); }
+.activity-card.static { cursor: default; margin-bottom: 4px; }
+.activity-card.static:hover { border-color: var(--color-border); }
+.activity-card.static:active { transform: none; }
+
+.activity-head { display: flex; align-items: center; gap: 10px; }
+.feed-avatar {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+.feed-avatar.center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--color-text-secondary);
+}
+.activity-actor {
+  font-weight: 620;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-meta {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.activity-glyph {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--k-soft);
+  color: var(--k);
+}
+.activity-title {
+  font-weight: 560;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-note {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+.act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: none;
+  background: none;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.act-btn:hover { background: var(--color-surface-2); color: var(--color-text-secondary); }
+.act-btn.liked { color: var(--color-negative); }
+.act-btn.lg {
+  font-size: 0.9rem;
+  padding: 9px 16px;
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+}
+.act-btn.lg.liked { background: var(--color-negative-soft); color: var(--color-negative); }
+
+/* follow / unfollow */
+.follow-btn {
+  flex: none;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.follow-btn:active { transform: scale(0.96); }
+.follow-btn.following {
+  background: transparent;
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-strong);
+}
+
+/* activity thread (detail sheet) */
+.activity-like-row { display: flex; gap: 10px; margin: 14px 0; }
+.thread { display: flex; flex-direction: column; gap: 10px; }
+.thread-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--color-surface-2);
+  border-radius: var(--radius-sm);
+}
+.thread-text { flex: 1 1 100%; font-size: 0.9rem; color: var(--color-text); }
+.thread-time { font-size: 0.72rem; color: var(--color-text-muted); }
+
+/* people search (discovery for the following feed) */
+.people-search { display: flex; flex-direction: column; gap: 12px; }
+.people-list { display: flex; flex-direction: column; gap: 8px; }
+.people-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.people-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.people-handle { font-size: 0.78rem; color: var(--color-text-muted); }
+
+/* loading skeleton for the feed */
+.activity-skel { pointer-events: none; }
+.sk {
+  background: linear-gradient(
+    90deg,
+    var(--color-skeleton) 25%,
+    var(--color-skeleton-highlight) 37%,
+    var(--color-skeleton) 63%
+  );
+  background-size: 400% 100%;
+  animation: sk-shimmer 1.4s ease infinite;
+  border-radius: 6px;
+}
+.sk-avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.sk-line { height: 10px; }
+@keyframes sk-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}

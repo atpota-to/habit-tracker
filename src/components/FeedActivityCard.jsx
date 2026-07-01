@@ -1,0 +1,100 @@
+import { Heart, MessageCircle } from 'lucide-react'
+import TrackerGlyph from './TrackerGlyph.jsx'
+import FollowButton from './FollowButton.jsx'
+import { useAuth } from '../hooks/useAuth.js'
+import { useTrackers, likeSubject, unlikeSubject } from '../state/trackerStore.js'
+import { openActivity } from '../state/uiStore.js'
+import { kindStyle } from '../constants/kinds.js'
+import { fromStored } from '../utils/scale.js'
+import { formatNum, relativeTime } from '../utils/format.js'
+import { FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
+
+// Initial-fallback avatar (mirrors ProfileView's fallback) so we never block the
+// feed on a per-row image; real avatars come from a batched getProfiles call.
+export function Avatar({ src, name, size = 34 }) {
+  if (src) return <img className="feed-avatar" src={src} alt="" style={{ width: size, height: size }} />
+  return (
+    <div className="feed-avatar center" style={{ width: size, height: size }}>
+      {(name || '?')[0]?.toUpperCase()}
+    </div>
+  )
+}
+
+// The value chip: Done/Missed for habits, formatted number + unit otherwise.
+export function ActivityValue({ item }) {
+  if (item.kind === 'habit') {
+    return item.value === 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
+  }
+  const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
+  return (
+    <span className="feed-val">
+      {n}
+      {item.unit ? ` ${item.unit}` : ''}
+    </span>
+  )
+}
+
+export function subLabel(item) {
+  if (item.note) return item.note
+  if (item.kind === 'habit') return item.value === 1 ? 'Marked done' : 'Marked missed'
+  return 'Logged'
+}
+
+// One activity row in the global/following feed: who + what they logged, with
+// like and reply actions. Liked-state is read from the local store (reactive +
+// optimistic); the displayed count adjusts the AppView count by the local delta.
+export default function FeedActivityCard({ item }) {
+  const { session } = useAuth()
+  const { likes } = useTrackers()
+
+  const likedLocal = likes.some((l) => l.value?.subject === item.uri)
+  const delta = (likedLocal ? 1 : 0) - (item.likedByMe ? 1 : 0)
+  const likeCount = Math.max(0, (item.likeCount || 0) + delta)
+  const isMine = item.actorDid === session?.did
+  const handle = item.actorHandle ? `@${item.actorHandle}` : 'someone'
+
+  const open = () => openActivity(item.uri, item)
+  const toggleLike = (e) => {
+    e.stopPropagation()
+    if (likedLocal) unlikeSubject(item.uri)
+    else likeSubject({ subjectUri: item.uri, subjectDid: item.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
+  }
+
+  return (
+    <div className="activity-card" style={kindStyle(item.kind)} onClick={open} role="button" tabIndex={0}>
+      <div className="activity-head">
+        <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="activity-actor">{item.actorName || handle}</div>
+          <div className="activity-meta">
+            {item.actorName && item.actorHandle ? `${handle} · ` : ''}
+            {relativeTime(item.createdAt)}
+          </div>
+        </div>
+        {!isMine && <FollowButton did={item.actorDid} />}
+      </div>
+
+      <div className="activity-body">
+        <div className="activity-glyph">
+          <TrackerGlyph icon={item.icon} kind={item.kind} size={18} />
+        </div>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="activity-title">{item.name}</div>
+          <div className="activity-note">{subLabel(item)}</div>
+        </div>
+        <ActivityValue item={item} />
+      </div>
+
+      <div className="activity-actions">
+        <button className={`act-btn${likedLocal ? ' liked' : ''}`} onClick={toggleLike} aria-label={likedLocal ? 'Unlike' : 'Like'}>
+          <Heart size={15} fill={likedLocal ? 'currentColor' : 'none'} />
+          {likeCount > 0 && <span>{likeCount}</span>}
+        </button>
+        <button className="act-btn" onClick={(e) => { e.stopPropagation(); open() }} aria-label="Reply">
+          <MessageCircle size={15} />
+          {item.commentCount > 0 && <span>{item.commentCount}</span>}
+        </button>
+      </div>
+    </div>
+  )
+}
