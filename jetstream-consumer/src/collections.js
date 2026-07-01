@@ -34,15 +34,19 @@
 /** Identity mapping helper: same('a','b') -> { a:'a', b:'b' }. */
 const same = (...names) => Object.fromEntries(names.map((n) => [n, n]));
 
-/** Whether a record opted into public AppView indexing. */
-const isPublic = (r) => r?.visibility === 'public';
+// We ingest records of ALL visibilities (public AND unlisted) so the AppView has
+// the full picture — for internal monitoring/analytics and to power server-side
+// social features. The public/unlisted choice is preserved in the `visibility`
+// column; what the app SHOWS is gated at READ time by RLS (anon/authenticated see
+// only visibility='public'; the service-role key sees everything). See
+// sql/010_appview_tables.sql. Nothing is dropped here based on visibility.
 
 export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   // Trackers (4 types) -> tracker_records  [one table, filter by `collection`]
-  // Only public records are indexed (unlisted/private are skipped by the filter).
-  // Promoted scalar columns power feed cards; the full record is kept in `record`
-  // (native jsonb) via each entry's derive, and `kind` tags the tracker type.
+  // ALL visibilities are indexed; RLS + the `visibility` column decide what's
+  // publicly served. Promoted scalar columns power feed cards; the full record is
+  // kept in `record` (native jsonb) via each entry's derive; `kind` tags the type.
   // ---------------------------------------------------------------------------
 
   // to.atpota.tracker.habit — good/bad daily habit.
@@ -54,7 +58,6 @@ export const COLLECTIONS = [
       ...same('name', 'description', 'color', 'icon', 'visibility'),
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ kind: 'habit', record }),
   },
 
@@ -70,7 +73,6 @@ export const COLLECTIONS = [
       targetDate: 'target_date',
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ kind: 'target', record }),
   },
 
@@ -84,7 +86,6 @@ export const COLLECTIONS = [
       target: 'target_value',
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ kind: 'average', record }),
   },
 
@@ -100,7 +101,6 @@ export const COLLECTIONS = [
       targetDate: 'target_date',
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ kind: 'project', milestones: record?.milestones ?? null, record }),
   },
 
@@ -118,7 +118,6 @@ export const COLLECTIONS = [
       trackerKind: 'tracker_kind',
       date: 'entry_date',
     },
-    filter: isPublic,
     derive: ({ record }) => ({
       tracker_uri: (typeof record?.tracker === 'string' ? record.tracker : record?.tracker?.uri) ?? null,
       record,

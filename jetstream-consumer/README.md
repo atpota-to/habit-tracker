@@ -1,8 +1,11 @@
 # Tracker Jetstream Consumer
 
 Consumes the Bluesky / ATProto firehose via [Jetstream](https://github.com/bluesky-social/jetstream)
-and writes **public** `to.atpota.tracker.*` records into Supabase, powering the
-AppView (activity feed, public accountability, challenges, leaderboards).
+and writes `to.atpota.tracker.*` records into Supabase, powering the AppView
+(activity feed, public accountability, challenges, leaderboards). It ingests **all
+visibilities** (public + unlisted); anon/authenticated reads are gated to
+`visibility='public'` by RLS, while unlisted rows are retained for internal
+monitoring/analytics and server-side social features (service-role reads).
 
 It is a faithful copy of anisota's generic, registry-driven consumer with **one
 deliberate deviation: it writes NATIVE JSONB** (see "JSON storage" below).
@@ -45,7 +48,8 @@ promoted columns:
   table: 'trackerapp_tracker_records', // must already exist in the trackerapp schema
   conflictKey: 'uri',                // 'uri', or 'did' for one-row-per-user
   fields: { ...same('name', 'color'), archivedAt: 'archived_at' }, // recordField -> dbColumn
-  filter: (r) => r.visibility === 'public', // skip non-public records
+  // filter: (r) => !!r,   // optional (record)=>bool to skip records; we ingest ALL
+  //                       // visibilities and gate display via RLS on `visibility`.
   derive: ({ record }) => ({ kind: 'habit', record }), // extra/computed columns
 }
 ```
