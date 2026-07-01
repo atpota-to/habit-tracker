@@ -1,14 +1,16 @@
 /* App shell: header, page container, bottom nav, FAB. Mobile-first PWA feel. */
 
-/* The DOCUMENT scrolls — the header sticks to the top of the viewport and the
-   tab bar to the bottom, with .page flowing between them.
+/* The DOCUMENT scrolls — the header sticks to the top of the viewport, .page
+   flows beneath it, and the tab bar is fixed to the viewport bottom (see notes
+   on each below).
 
    Why not a full-height position:fixed shell wrapping an inner scroller? On an
-   iOS standalone PWA that shell (and any bottom-anchored fixed bar) is mis-placed
-   while the launch viewport settles, leaving a gap under the tab bar that only
-   closes once you scroll or drag. Sticky chrome is positioned from the scroll
-   flow, not the layout viewport, so it lands correctly at launch; 100dvh is a
-   dynamic unit that tracks the viewport rather than a JS-measured pixel snapshot.
+   iOS standalone PWA that shell is mis-placed while the launch viewport settles,
+   leaving a gap under the tab bar that only closes once you scroll or drag. A
+   document-scroll layout avoids that; 100dvh is a dynamic unit that tracks the
+   viewport rather than a JS-measured pixel snapshot. The header stays sticky
+   (anchored at top:0, unaffected by content height); only the tab bar is fixed,
+   because sticky-bottom mis-places when content fits — see .bottom-nav.
    (Mirrors Anisota's document-scroll model — see its `settings-scrollable`.) */
 .app {
   /* Sticky day labels offset by the header height so they park just beneath it:
@@ -86,9 +88,10 @@
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  /* Breathing room above the tab bar, where the FAB floats. The tab bar is the
-     flex row below and carries its own height + home-indicator safe-area inset. */
-  padding: 18px 16px 30px;
+  /* The tab bar is position:fixed (out of flow — see .bottom-nav), so reserve its
+     height here (58px bar + 1px border + home-indicator inset) plus breathing
+     room where the FAB floats, otherwise the last content sits behind the bar. */
+  padding: 18px 16px calc(89px + env(safe-area-inset-bottom));
 }
 .page-title {
   display: flex;
@@ -98,14 +101,21 @@
 }
 .page-title .count { color: var(--color-text-muted); font-weight: 600; }
 
-/* bottom tab bar — sticky chrome pinned to the bottom of the viewport. Sticky,
-   not fixed: positioned from the scroll flow so iOS standalone lands it at the
-   bottom on launch instead of leaving a gap that only closes on the first scroll. */
+/* bottom tab bar — FIXED to the visual-viewport bottom, exactly like .fab.
+   NOT sticky: as a sticky child of .app it can't be pushed past its containing
+   block, and .app is min-height:100dvh. When content FITS (no page scroll) that
+   box falls ~12px short of the true iOS viewport bottom, so the bar floated that
+   far up with a gap beneath it; when content OVERFLOWED, .app grew past the
+   viewport and the bar dropped flush. The skeleton→content swap flips between the
+   two, which is the ~12px "nudge down" on load. Fixed positioning pins to the
+   visual viewport in both states (the FAB already proves this lands correctly at
+   launch, with no gap), so the bar no longer moves. .page reserves its height. */
 .bottom-nav {
-  position: sticky;
+  position: fixed;
+  left: 0;
+  right: 0;
   bottom: 0;
   z-index: 20;
-  flex: 0 0 auto;
   /* Pad under the iPhone home indicator; the bar background fills that inset so
      it always reaches the physical bottom edge. */
   padding-bottom: env(safe-area-inset-bottom);
@@ -113,15 +123,6 @@
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   backdrop-filter: saturate(180%) blur(18px);
   border-top: 1px solid var(--color-border);
-  /* Promote to its own compositor layer so iOS re-resolves the sticky bottom
-     offset when the page height changes under it (e.g. the skeleton → loaded-
-     content swap), instead of lagging a paint and leaving the bar a hair low
-     until the next scroll. The layer alone only softens it, so Shell also nudges
-     this transform for one frame on every page-height change (ResizeObserver) to
-     force an immediate re-clamp. Verified not to break sticky pinning. */
-  transform: translateZ(0);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 .bottom-nav-inner {
   max-width: 680px;
