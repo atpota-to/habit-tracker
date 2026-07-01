@@ -23,6 +23,18 @@ body {
   min-height: 100dvh;
 }
 
+/* Native-app feel: hide scrollbars everywhere. Scrolling still works via touch,
+   wheel, and trackpad — this is an installed PWA, so the bars just read as
+   browser chrome. */
+* {
+  scrollbar-width: none; /* Firefox */
+}
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none; /* WebKit: Safari, Chrome, iOS */
+}
+
 h1, h2, h3, h4 {
   margin: 0;
   font-weight: 650;
@@ -138,6 +150,11 @@ textarea {
 .select,
 .textarea {
   width: 100%;
+  /* Never exceed the field: native date/number controls (iOS Safari especially)
+     report a wide intrinsic size that otherwise forces horizontal scroll inside
+     a sheet. box-sizing:border-box is set globally. */
+  min-width: 0;
+  max-width: 100%;
   min-height: 42px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
@@ -145,6 +162,16 @@ textarea {
   background: var(--color-input-bg);
   color: var(--color-text);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+/* iOS sizes date/time inputs to a fixed intrinsic width that ignores width:100%
+   and overflows the sheet. Drop the native appearance on touch devices so they
+   shrink to the field; desktop keeps its calendar-picker affordance. */
+@media (pointer: coarse) {
+  input[type='date'].input,
+  input[type='time'].input {
+    -webkit-appearance: none;
+    appearance: none;
+  }
 }
 .input::placeholder, .textarea::placeholder { color: var(--color-text-muted); }
 .input:focus, .select:focus, .textarea:focus {
