@@ -4,9 +4,9 @@
 
 .feed-day-label {
   position: sticky;
-  /* Sticks to the top of the .page scroll container (which already sits below
-     the fixed header) — not the document, so this is 0, not the header height. */
-  top: 0;
+  /* The document is the scroll region now, so park these just beneath the sticky
+     app header rather than at the viewport top (where they'd slide under it). */
+  top: var(--header-h, calc(56px + env(safe-area-inset-top)));
   z-index: 5;
   padding: 6px 0;
   font-size: 0.8rem;
