@@ -37,7 +37,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'tracker — habits, goals & data',
+        name: 'tracker: habits, goals, and data',
         short_name: 'tracker',
         description: 'Track habits, goals, and data on the AT Protocol. Works offline.',
         theme_color: '#0a0a0c',

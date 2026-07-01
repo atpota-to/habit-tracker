@@ -271,7 +271,7 @@ function AverageDetail({ tracker, entries }) {
       <div className="detail-stats">
         <Stat val={formatNum(round2(current))} label={`${v.scope === 'current' ? 'current' : 'overall'} avg`} />
         <Stat val={formatNum(round2(overall))} label="all-time" />
-        <Stat val={target != null ? formatNum(target) : '—'} label="goal" />
+        <Stat val={target != null ? formatNum(target) : 'none'} label="goal" />
       </div>
       {pts.length > 1 && <Sparkline points={pts} goal={target != null ? target : undefined} height={64} />}
       <RecentList entries={recent} scale={scale} unit={v.unit} />
@@ -313,7 +313,7 @@ function ProjectDetail({ tracker }) {
             </button>
           </div>
         ))}
-        {ms.length === 0 && <div className="muted small">No milestones yet — add one below.</div>}
+        {ms.length === 0 && <div className="muted small">No milestones yet. Add one below.</div>}
       </div>
     </div>
   )
@@ -336,7 +336,7 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
           ]}
         />
         <p className="tiny muted">
-          Public trackers can appear in social features. All AT Protocol records are world-readable regardless — “unlisted” isn’t privacy.
+          Public trackers can appear in social features. Every AT Protocol record is world-readable either way; “unlisted” is not privacy.
         </p>
       </div>
       <div className="row" style={{ gap: 8 }}>

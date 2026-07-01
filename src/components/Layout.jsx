@@ -87,7 +87,7 @@ function SyncChip() {
   return (
     <span
       className={`sync-chip${offline ? ' offline' : ''}`}
-      title={offline ? 'Offline — changes are saved and will sync when you reconnect' : 'Syncing changes'}
+      title={offline ? 'Offline. Your changes are saved and sync when you reconnect' : 'Syncing changes'}
     >
       {offline ? <CloudOff size={13} /> : <RefreshCw size={13} className="spin" />}
       <span className="sync-chip-label">

@@ -83,7 +83,7 @@ function HabitBody({ tracker, entries }) {
           className={`habit-check${done ? ' done' : ''}${missed ? ' miss' : ''}`}
           whileTap={{ scale: 0.85 }}
           onClick={act(() => (done ? clearDay(tracker) : logValue(tracker, 1)))}
-          aria-label={done ? 'Logged — tap to clear' : 'Mark done today'}
+          aria-label={done ? 'Logged. Tap to clear' : 'Mark done today'}
         >
           {done ? (
             <motion.span

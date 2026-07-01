@@ -77,7 +77,7 @@ export default function SettingsView() {
               ]}
             />
             <p className="tiny muted">
-              Puts the main logging buttons, quick-add, and the + button under your {hand} thumb. Changes apply instantly.
+              Puts the log buttons, quick-add, and the + button under your {hand} thumb.
             </p>
           </div>
         </div>
@@ -114,9 +114,9 @@ export default function SettingsView() {
             <RefreshCw size={16} className={checking ? 'spin' : ''} /> {checking ? 'Checking…' : 'Check for updates'}
           </button>
           <p className="tiny muted">
-            Your data lives in your own AT Protocol repo and is world-readable; “unlisted” keeps trackers out of social
-            features but isn’t encryption. Works offline — changes sync when you reconnect. The app refreshes itself when
-            a new version ships.
+            Your data lives in your own AT Protocol repo and is world-readable. “Unlisted” keeps trackers out of social
+            features, but is not encryption. The app works offline; changes sync when you reconnect. It updates itself
+            when a new version ships.
           </p>
         </div>
       </div>
