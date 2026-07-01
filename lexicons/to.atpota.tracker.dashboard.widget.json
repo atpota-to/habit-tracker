@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.dashboardWidget",
+  "id": "to.atpota.tracker.dashboard.widget",
   "defs": {
     "main": {
       "type": "record",

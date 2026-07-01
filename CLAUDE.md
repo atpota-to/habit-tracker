@@ -200,7 +200,7 @@ the firehose.
 **widgets** (charts/stats) of their trackers. Two new lexicons: a
 `to.atpota.tracker.dashboard` record holds an **ordered array of widget AT-URIs**
 (the folder pattern — durable at-uris, edited via read-merge-write `putRecord`),
-and each `to.atpota.tracker.dashboardWidget` record is a sub-record that
+and each `to.atpota.tracker.dashboard.widget` record is a sub-record that
 **backlinks** to its `dashboard` + the `tracker` it charts, with a `type`
 (heatmap/line/area/bar/stat) and an embedded `config` (rangeDays, period,
 aggregation, stat kind, showGoal, color). Both are personal report records — like

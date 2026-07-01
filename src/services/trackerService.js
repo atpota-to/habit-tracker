@@ -25,7 +25,7 @@ export const TRACKER_COLLECTIONS = {
   follow: `${NS}.follow`,
   like: `${NS}.like`,
   dashboard: `${NS}.dashboard`,
-  dashboardWidget: `${NS}.dashboardWidget`,
+  dashboardWidget: `${NS}.dashboard.widget`,
   preferences: `${NS}.preferences`,
 }
 export const TRACKER_KINDS = ['habit', 'target', 'average', 'project']
