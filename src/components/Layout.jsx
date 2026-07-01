@@ -15,6 +15,7 @@ import Toaster from './Toaster.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
 import CreateTrackerSheet from './CreateTrackerSheet.jsx'
 import TrackerDetailSheet from './TrackerDetailSheet.jsx'
+import HistorySheet from './HistorySheet.jsx'
 import QuickLogSheet from './QuickLogSheet.jsx'
 import QuickLogEditor from './QuickLogEditor.jsx'
 import FolderSheet from './FolderSheet.jsx'
@@ -200,6 +201,7 @@ function Sheets() {
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
       <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
       <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />
+      <HistorySheet open={sheet?.type === 'history'} uri={sheet?.type === 'history' ? sheet.uri : null} onClose={closeSheet} />
     </>
   )
 }

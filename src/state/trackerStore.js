@@ -276,6 +276,37 @@ export async function clearDay(tracker, date) {
   await enqueueDelete(collection, rkey)
 }
 
+// Edit an existing datapoint in place: overwrite the day's `value` (a scaled
+// integer) and optionally its `note`, keeping the entry on its original date and
+// preserving its `createdAt`/`visibility`. Used by the log-history editor. Runs
+// the same guardrail check as a fresh log so an edit can't push a day out of
+// bounds. `opts.note` (undefined = leave the existing note; '' = clear it).
+export async function editEntry(tracker, date, value, opts = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = await deterministicEntryRkey(tracker.uri, date)
+  const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
+  const guard = checkGuardrail(tracker.value?.entry, value, tracker.value?.scale || 0, tracker.value?.unit)
+  if (!guard.ok) {
+    pushToast(guard.message)
+    return { ok: false }
+  }
+  const record = {
+    $type: collection,
+    tracker: tracker.uri,
+    trackerKind: tracker.kind,
+    date,
+    value,
+    visibility: existing?.value?.visibility || tracker.value?.visibility || 'unlisted',
+    createdAt: existing?.value?.createdAt || nowIso(),
+  }
+  const note = opts.note !== undefined ? String(opts.note).trim() : existing?.value?.note
+  if (note) record.note = note
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  return { ok: true }
+}
+
 // ---- project milestone mutations (last-write-wins on the whole record) ----
 function putProject(tracker, milestones) {
   const collection = svc.TRACKER_COLLECTIONS.project
