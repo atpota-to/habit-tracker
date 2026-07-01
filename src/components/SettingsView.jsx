@@ -1,16 +1,31 @@
 import { useState } from 'react'
-import { LogOut, Hand } from 'lucide-react'
+import { LogOut, Hand, RefreshCw } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { getThemeChoice, setThemeChoice } from '../utils/theme.js'
 import { getHand, setHand } from '../utils/hand.js'
+import { getVersionInfo, checkForUpdates } from '../utils/versionService.js'
+import { relativeTime } from '../utils/format.js'
+import { pushToast } from '../state/toastStore.js'
 import Segmented from './Segmented.jsx'
 
-const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0'
+const { version, commit, buildTime } = getVersionInfo()
 
 export default function SettingsView() {
   const { session, logout } = useAuth()
   const [theme, setTheme] = useState(getThemeChoice())
   const [hand, setHandState] = useState(getHand())
+  const [checking, setChecking] = useState(false)
+
+  async function onCheckUpdates() {
+    if (checking) return
+    setChecking(true)
+    const found = await checkForUpdates()
+    // A found update reloads the app momentarily; otherwise reassure the user.
+    if (!found) {
+      pushToast('You’re up to date', 'success', 2500)
+      setChecking(false)
+    }
+  }
 
   return (
     <div>
@@ -90,10 +105,18 @@ export default function SettingsView() {
         {/* About */}
         <div className="card stack">
           <div className="small strong secondary">About</div>
-          <div className="small">tracker · v{version}</div>
+          <div className="small">
+            tracker · v{version}
+            {commit && commit !== 'dev' ? ` · ${commit}` : ''}
+          </div>
+          {buildTime && <div className="tiny muted">Updated {relativeTime(buildTime.toISOString())}</div>}
+          <button className="btn" onClick={onCheckUpdates} disabled={checking}>
+            <RefreshCw size={16} className={checking ? 'spin' : ''} /> {checking ? 'Checking…' : 'Check for updates'}
+          </button>
           <p className="tiny muted">
             Your data lives in your own AT Protocol repo and is world-readable; “unlisted” keeps trackers out of social
-            features but isn’t encryption. Works offline — changes sync when you reconnect.
+            features but isn’t encryption. Works offline — changes sync when you reconnect. The app refreshes itself when
+            a new version ships.
           </p>
         </div>
       </div>

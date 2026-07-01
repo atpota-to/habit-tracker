@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { LayoutGrid, Activity, Plus, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
+import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { toggleMode } from '../utils/theme.js'
 import { initTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
@@ -15,6 +16,9 @@ export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
   const location = useLocation()
   const onSettings = location.pathname === '/settings'
+
+  // Auto-refresh when a new version is deployed (deferred while a sheet is open).
+  useAppUpdater()
 
   useEffect(() => {
     if (isAuthenticated && oauthClient?.agent && session?.did) {
