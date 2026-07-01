@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { Plus, LayoutGrid, FolderPlus, Pencil } from 'lucide-react'
+import { Plus, LayoutGrid, FolderPlus, Pencil, Sparkles } from 'lucide-react'
 import { useTrackers, refresh } from '../state/trackerStore.js'
 import { openCreate, openFolder } from '../state/uiStore.js'
+import { openOnboarding } from '../state/onboardingStore.js'
 import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
 import TrackerCard from './TrackerCard.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
@@ -144,11 +145,16 @@ export default function TrackersView() {
                 </div>
                 <h3 style={{ color: 'var(--color-text)' }}>No trackers yet</h3>
                 <p className="muted" style={{ marginTop: 6, marginBottom: 16 }}>
-                  Create your first tracker to start logging.
+                  Get a starter set for what you do, or build your own.
                 </p>
-                <button className="btn btn-primary" onClick={openCreate}>
-                  <Plus size={16} /> New tracker
-                </button>
+                <div className="row center" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <button className="btn btn-primary" onClick={openOnboarding}>
+                    <Sparkles size={16} /> Get started
+                  </button>
+                  <button className="btn" onClick={openCreate}>
+                    <Plus size={16} /> New tracker
+                  </button>
+                </div>
               </div>
             ) : visible.length === 0 ? (
               <div className="empty">

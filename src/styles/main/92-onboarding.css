@@ -1,0 +1,590 @@
+/* First-run onboarding wizard + persona/preset picker + Atmosphere explainer.
+   Full-screen surface shown by Layout on first sign-in (or replayed from
+   Settings / the empty Trackers state). Colors go through --color-* / --kind-*
+   tokens only; thumb-first (primary action in a sticky bottom footer). */
+
+.ob {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+  overflow: hidden;
+}
+.ob-glow {
+  position: absolute;
+  top: -20%;
+  left: 50%;
+  width: min(620px, 130vw);
+  height: 460px;
+  transform: translateX(-50%);
+  background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--color-accent) 26%, transparent), transparent 70%);
+  filter: blur(30px);
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ---- top bar: progress dots + skip ---- */
+.ob-bar {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(14px + env(safe-area-inset-top)) 18px 8px;
+}
+.ob-dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ob-dot {
+  width: 22px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  transition: background 0.3s ease, width 0.3s var(--ease-out);
+}
+.ob-dot-done {
+  background: color-mix(in srgb, var(--color-accent) 55%, var(--color-surface-3));
+}
+.ob-dot-on {
+  width: 30px;
+  background: var(--color-accent);
+}
+.ob-skip {
+  border: none;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 550;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.ob-skip:hover {
+  color: var(--color-text);
+}
+
+/* ---- scrolling step area ---- */
+.ob-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 18px 24px;
+}
+.ob-step {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+}
+.ob-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* welcome / done heroes */
+.ob-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 6vh 4px 0;
+}
+.ob-mark {
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  color: var(--color-on-accent);
+  background: linear-gradient(140deg, var(--color-accent), var(--color-accent-strong));
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--color-accent-strong) 40%, transparent);
+}
+.ob-mark-done {
+  background: linear-gradient(140deg, var(--color-positive), color-mix(in srgb, var(--color-positive) 70%, black));
+  color: #fff;
+  box-shadow: 0 12px 30px var(--color-positive-soft);
+}
+.ob-title {
+  font-size: 1.6rem;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.ob-hero .ob-title {
+  font-size: 1.9rem;
+}
+.ob-sub {
+  color: var(--color-text-secondary);
+  font-size: 0.98rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.ob-hero .ob-sub {
+  max-width: 34ch;
+}
+
+/* essentials shortcut on the persona step */
+.ob-essentials {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  padding: 9px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--color-border-strong);
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+.ob-essentials:hover {
+  color: var(--color-text);
+  border-color: var(--color-accent);
+}
+.ob-essentials-on {
+  border-style: solid;
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+}
+
+/* ---- sticky footer ---- */
+.ob-foot {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-bg) 86%, transparent);
+  backdrop-filter: blur(8px);
+}
+.ob-foot .btn,
+.ob-foot-row {
+  max-width: 460px;
+  margin: 0 auto;
+}
+.ob-foot-row {
+  display: flex;
+  gap: 10px;
+}
+.ob-back {
+  flex-shrink: 0;
+  width: 52px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* ---- persona grid ---- */
+.persona-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.persona {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 13px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s var(--ease-out);
+}
+.persona:hover {
+  border-color: var(--color-border-strong);
+}
+.persona:active {
+  transform: scale(0.98);
+}
+.persona-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.persona-emoji {
+  font-size: 1.5rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.persona-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.persona-label {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.persona-blurb {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  line-height: 1.35;
+}
+.persona-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.16s ease, transform 0.16s var(--ease-out);
+}
+.persona-on .persona-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* ---- review: grouped tracker toggles ---- */
+.otr {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.otr-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.otr-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.otr-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.otr-group-emoji {
+  font-size: 1.05rem;
+}
+.otr-group-count {
+  font-size: 0.75rem;
+  font-weight: 550;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+  border-radius: var(--radius-pill);
+  padding: 2px 8px;
+}
+.otr-all {
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+.otr-all:hover {
+  background: var(--color-accent-soft);
+}
+.otr-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.otr-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s var(--ease-out);
+}
+.otr-row:active {
+  transform: scale(0.99);
+}
+.otr-on {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
+  background: var(--color-accent-soft);
+}
+.otr-glyph {
+  font-size: 1.35rem;
+  line-height: 1;
+  flex-shrink: 0;
+  width: 26px;
+  text-align: center;
+}
+.otr-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.otr-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 550;
+  font-size: 0.92rem;
+}
+.otr-kind {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+  border-radius: var(--radius-pill);
+  padding: 2px 7px;
+}
+.otr-blurb {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  line-height: 1.35;
+}
+.otr-check {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+  transition: color 0.16s ease, background 0.16s ease;
+}
+.otr-on .otr-check {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+.otr-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--color-border-strong);
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+.otr-folder:hover:not(:disabled) {
+  color: var(--color-text);
+}
+.otr-folder-on {
+  border-style: solid;
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+}
+.otr-folder:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.otr-folder-state {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+}
+
+/* ---- Atmosphere explainer (shared with the sign-in page) ---- */
+.atm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.atm-lead {
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+}
+.atm-lead strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.atm-flow {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 14px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.atm-node {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+.atm-node-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+.atm-node-strong .atm-node-icon {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.atm-node-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.atm-node-sub {
+  font-size: 0.66rem;
+  color: var(--color-text-secondary);
+  line-height: 1.1;
+}
+.atm-flow-line {
+  align-self: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 2px;
+  margin-top: -18px;
+  background: linear-gradient(90deg, var(--color-border-strong), color-mix(in srgb, var(--color-accent) 60%, var(--color-border-strong)));
+}
+
+.atm-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.atm-tiers-head {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.atm-tier-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.atm-tier {
+  display: flex;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.atm-tier-icon {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+}
+.atm-tier-public .atm-tier-icon {
+  color: var(--color-positive);
+  background: var(--color-positive-soft);
+}
+.atm-tier-unlisted .atm-tier-icon {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.atm-tier-private .atm-tier-icon {
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+}
+.atm-tier-muted {
+  opacity: 0.72;
+}
+.atm-tier-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.atm-tier-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.atm-tier-tag {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+  border-radius: var(--radius-pill);
+  padding: 2px 7px;
+}
+.atm-tier-blurb {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+.atm-note {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-dot,
+  .persona,
+  .persona-check,
+  .otr-row,
+  .otr-check {
+    transition: none;
+  }
+}
