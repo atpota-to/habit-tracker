@@ -137,6 +137,29 @@ consumer indexes both new collections into `trackerapp_follow_records` /
 `trackerapp_like_records` and derives `follow` + `like` notifications. Your own
 follows/likes live in the offline-first store for instant, optimistic state.
 
+**Auto-tracking (connected lexicons)**: a habit/target/average can pull its data
+from **another AT Protocol collection in the user's own PDS** instead of manual
+logs — e.g. connect `app.bsky.feed.post` to a "Social posts" tracker, or
+`fm.teal.alpha.feed.play` to a "listen to 100 artists" goal. Config is an embedded
+`connection` object on the tracker record (`collection` NSID + `metric`
+count/distinct/sum + optional `field` dot-path, `dateField`, and equality
+`filters`); the three tracker lexicons carry a shared `#connection` /
+`#connectionFilter` def. `services/connectionService.js` reads the source
+collection via `com.atproto.repo.listRecords` (world-readable; routed through the
+same BFF proxy — no backend change beyond adding `describeRepo` to the agent for
+the collection picker) and `utils/connection.js` (pure) maps records → **synthetic
+entries** shaped exactly like real `…entry` records, bucketed by local day. The
+store's `load()` overlays these into `entriesByTracker[uri]`, so **every existing
+metric/heatmap/progress path renders them unchanged**; connected trackers are
+read-only (manual `logValue`/`clearDay` are refused and the entry bar is hidden).
+`metric:distinct` counts newly-seen field values per day, so pairing it with a
+**Sum** target yields a cumulative unique total (the "100 artists" pattern).
+Connect from the create sheet or a tracker's Settings (`ConnectionForm`, with a
+live Preview); `connectTracker` / `disconnectTracker` / `refreshConnection` drive
+it. A paging cap means very large collections reflect the most recent N records
+(surfaced honestly as "capped"). These are personal reads off the PDS — no
+consumer/AppView dependency.
+
 Social/AppView-dependent surfaces (challenge leaderboards, cross-user
 notifications, others' comments, the global/following feed + engagement counts +
 follower counts) are **authored but dark until the consumer is deployed** (`sql`

@@ -58,6 +58,40 @@
   text-transform: capitalize;
   color: var(--color-text-muted);
 }
+/* "auto" pip next to a connected tracker's kind label */
+.conn-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--k, var(--color-accent));
+  background: var(--k-soft, var(--color-surface-2));
+  vertical-align: middle;
+}
+/* auto-tracked provenance tag (detail hero + settings) */
+.conn-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--k, var(--color-accent));
+  overflow-wrap: anywhere;
+}
+.conn-tag .muted { font-weight: 500; }
+.conn-adv > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 4px 0;
+  user-select: none;
+}
+.conn-adv > summary::-webkit-details-marker { display: none; }
 .vis-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--color-text-muted);

@@ -8,6 +8,8 @@
 // after which we reload from the PDS to reconcile.
 import { useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
+import * as connSvc from '../services/connectionService.js'
+import { hasConnection } from '../utils/connection.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
@@ -128,6 +130,10 @@ export async function load() {
       svc.loadLikes(agent, did).catch(() => state.likes || []),
       svc.loadPreferences(agent, did).catch(() => state.preferences || null),
     ])
+    // Overlay auto-tracked (connected) trackers: replace their entries with ones
+    // derived live from the connected source collection, so every metric renders
+    // them like normal datapoints. Failures leave the loaded/cached entries be.
+    await overlayConnections(trackers, entriesByTracker)
     set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, preferences, error: null })
     persist()
   } catch (e) {
@@ -135,6 +141,45 @@ export async function load() {
   }
 }
 export const refresh = resync
+
+// Derive + overlay entries for every connected tracker (in place on the map).
+async function overlayConnections(trackers, entriesByTracker) {
+  const connected = (trackers || []).filter(hasConnection)
+  await Promise.all(
+    connected.map(async (t) => {
+      try {
+        entriesByTracker[t.uri] = await connSvc.loadConnectedEntries(agent, did, t)
+      } catch {
+        // keep whatever the earlier load/cache produced
+      }
+    }),
+  )
+}
+
+// Recompute one connected tracker's derived entries (after connecting/editing).
+export async function refreshConnection(tracker) {
+  if (!agent || !did) return
+  const cur = currentTracker(tracker.uri) || tracker
+  if (!hasConnection(cur)) return
+  try {
+    const derived = await connSvc.loadConnectedEntries(agent, did, cur)
+    set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: derived } })
+    persist()
+  } catch {
+    /* transient — the next resync will pick it up */
+  }
+}
+
+// One-off preview for the connection editor (no store mutation).
+export function previewConnection(connection, scale = 0) {
+  if (!agent || !did || !connection?.collection) return Promise.resolve(null)
+  return connSvc.previewConnection(agent, did, connection, scale)
+}
+// Collections present in the user's repo, for the connection picker.
+export function fetchRepoCollections() {
+  if (!agent || !did) return Promise.resolve([])
+  return connSvc.listRepoCollections(agent, did)
+}
 
 // ---- outbox flush ----
 function retryable(e) {
@@ -230,6 +275,12 @@ function currentTracker(uri) {
 // opts.op === 'add' adds `value` to the existing datapoint for that date (for
 // increment-style presets like "+1 coffee"); the default overwrites it.
 export async function logValue(tracker, value, opts = {}) {
+  // Connected trackers are auto-tracked (read-only); manual logs would be
+  // clobbered on the next refresh, so refuse them up front.
+  if (hasConnection(currentTracker(tracker.uri) || tracker)) {
+    pushToast('This tracker auto-tracks from a connected lexicon.')
+    return { ok: false }
+  }
   const date = opts.date || svc.todayLocalDate()
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, date)
@@ -268,6 +319,7 @@ export function applyPreset(tracker, preset) {
 }
 
 export async function clearDay(tracker, date) {
+  if (hasConnection(currentTracker(tracker.uri) || tracker)) return
   const d = date || svc.todayLocalDate()
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, d)
@@ -344,6 +396,21 @@ export async function updateTracker(tracker, fields) {
 }
 export function toggleArchive(tracker) {
   return updateTracker(tracker, { archivedAt: tracker.value?.archivedAt ? undefined : nowIso() })
+}
+
+// ---- auto-tracking (connect a foreign collection as the data source) ----
+// Save the connection config onto the tracker record, then immediately derive
+// its entries from the source collection so the UI fills in without a reload.
+export async function connectTracker(tracker, connection) {
+  const conn = { ...connection, connectedAt: nowIso() }
+  await updateTracker(tracker, { connection: conn })
+  await refreshConnection(tracker) // reads the freshly-updated tracker from state
+}
+// Remove the connection and drop its derived entries.
+export async function disconnectTracker(tracker) {
+  await updateTracker(tracker, { connection: undefined })
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: [] } })
+  persist()
 }
 export function setVisibility(tracker, visibility) {
   return updateTracker(tracker, { visibility })
