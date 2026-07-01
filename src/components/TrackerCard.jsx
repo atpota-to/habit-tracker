@@ -14,7 +14,9 @@ import { formatNum } from '../utils/format.js'
 import {
   todayState,
   habitStreak,
-  lastNDays,
+  habitPeriod,
+  lastNPeriods,
+  PERIOD_LABEL,
   targetCurrentScaled,
   meanScaled,
   recentValues,
@@ -70,11 +72,12 @@ export default function TrackerCard({ tracker, entries = [] }) {
 }
 
 function HabitBody({ tracker, entries }) {
-  const state = todayState(entries)
+  const period = habitPeriod(tracker)
+  const state = todayState(entries, period)
   const done = state === 'hit'
   const missed = state === 'miss'
-  const streak = habitStreak(entries)
-  const days = lastNDays(entries, 7)
+  const streak = habitStreak(entries, period)
+  const days = lastNPeriods(entries, period, 7)
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="habit-row">
@@ -104,14 +107,14 @@ function HabitBody({ tracker, entries }) {
         <div className="habit-meta">
           <div className="streak">
             <span className="streak-num tnum">{streak}</span>
-            <span className="streak-label">day streak</span>
+            <span className="streak-label">{PERIOD_LABEL[period]} streak</span>
           </div>
           <div className="daystrip">
             {days.map((d) => (
               <div
-                key={d.date}
-                className={`daycell${d.state === 'hit' ? ' hit' : d.state === 'miss' ? ' miss' : ''}${d.today ? ' today' : ''}`}
-                title={d.date}
+                key={d.key}
+                className={`daycell${d.state === 'hit' ? ' hit' : d.state === 'miss' ? ' miss' : ''}${d.current ? ' today' : ''}`}
+                title={d.key}
               />
             ))}
           </div>

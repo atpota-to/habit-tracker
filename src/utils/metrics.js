@@ -16,27 +16,98 @@ export function valuesByDate(entries) {
   return map
 }
 
-// Habit: success = value 1. Streak = consecutive success days ending today (or
-// yesterday if today isn't logged yet, so an unlogged "today" doesn't break it).
-export function habitStreak(entries) {
-  const map = valuesByDate(entries)
-  const d = new Date()
-  let key = localKey(d)
+// ---- schedule-aware periods (habit cadence: daily/weekly/monthly/yearly) ----
+
+// The cadence a habit is measured in; defaults to daily for legacy records.
+export function habitPeriod(tracker) {
+  return tracker?.value?.schedule?.type || 'daily'
+}
+
+export const PERIOD_LABEL = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
+export const PERIOD_THIS = { daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year' }
+
+// First local day of the period containing `d`, as a Date.
+function periodStart(d, period) {
+  const x = startOfDay(d)
+  if (period === 'weekly') return startOfWeek(x)
+  if (period === 'monthly') return new Date(x.getFullYear(), x.getMonth(), 1)
+  if (period === 'yearly') return new Date(x.getFullYear(), 0, 1)
+  return x
+}
+// A stable key identifying a period (its start date, YYYY-MM-DD).
+function periodKey(d, period) {
+  return localKey(periodStart(d, period))
+}
+// Start of the period immediately before the one containing `d`.
+function prevPeriodStart(d, period) {
+  const s = periodStart(d, period)
+  if (period === 'weekly') s.setDate(s.getDate() - 7)
+  else if (period === 'monthly') s.setMonth(s.getMonth() - 1)
+  else if (period === 'yearly') s.setFullYear(s.getFullYear() - 1)
+  else s.setDate(s.getDate() - 1)
+  return s
+}
+
+// Roll a habit's daily entries up into per-period states. A period is 'hit' if
+// any day in it was a success (value 1), else 'miss' if any day was an explicit
+// miss (value 0), else absent (unlogged). A hit always wins over a miss.
+export function statesByPeriod(entries, period = 'daily') {
+  const map = {}
+  for (const e of entries || []) {
+    const date = e.value?.date
+    if (date == null) continue
+    const k = periodKey(new Date(`${date}T00:00:00`), period)
+    if (e.value.value === 1) map[k] = 'hit'
+    else if (e.value.value === 0 && map[k] !== 'hit') map[k] = 'miss'
+  }
+  return map
+}
+
+// Habit: streak = consecutive successful periods ending at the current period
+// (or the previous one if the current period isn't logged yet, so an un-acted
+// period doesn't break it). An explicit miss in the current period breaks it.
+// `period` is the habit's cadence (daily/weekly/monthly/yearly).
+export function habitStreak(entries, period = 'daily') {
+  const map = statesByPeriod(entries, period)
+  let d = new Date()
+  let key = periodKey(d, period)
   if (map[key] === undefined) {
-    d.setDate(d.getDate() - 1)
-    key = localKey(d)
+    d = prevPeriodStart(d, period)
+    key = periodKey(d, period)
   }
   let streak = 0
-  while (map[key] === 1) {
+  while (map[key] === 'hit') {
     streak++
-    d.setDate(d.getDate() - 1)
-    key = localKey(d)
+    d = prevPeriodStart(d, period)
+    key = periodKey(d, period)
   }
   return streak
 }
 
-export function successCount(entries) {
-  return (entries || []).filter((e) => e.value?.value === 1).length
+// Number of successful periods (for daily, this is days done).
+export function successCount(entries, period = 'daily') {
+  const map = statesByPeriod(entries, period)
+  let n = 0
+  for (const k in map) if (map[k] === 'hit') n++
+  return n
+}
+
+// How many periods carry any entry (hit or miss) — the denominator for a rate.
+export function loggedPeriodCount(entries, period = 'daily') {
+  return Object.keys(statesByPeriod(entries, period)).length
+}
+
+// Last n periods (oldest→newest), each { key, state:'hit'|'miss'|'none', current }.
+export function lastNPeriods(entries, period = 'daily', n = 7) {
+  const map = statesByPeriod(entries, period)
+  const keys = []
+  let d = periodStart(new Date(), period)
+  for (let i = 0; i < n; i++) {
+    keys.push(localKey(d))
+    d = prevPeriodStart(d, period)
+  }
+  keys.reverse()
+  return keys.map((key, i) => ({ key, state: map[key] || 'none', current: i === n - 1 }))
 }
 
 // Last n days (oldest→newest), each { date, state:'hit'|'miss'|'none', today }.
@@ -58,10 +129,10 @@ export function heatmapDays(entries, weeks = 14) {
   return lastNDays(entries, weeks * 7)
 }
 
-export function todayState(entries) {
-  const map = valuesByDate(entries)
-  const k = localKey(new Date())
-  return map[k] === 1 ? 'hit' : map[k] === 0 ? 'miss' : 'none'
+// State of the current period ('hit' | 'miss' | 'none'). For daily habits this
+// is just today; for weekly/monthly/yearly it reflects the whole period.
+export function todayState(entries, period = 'daily') {
+  return statesByPeriod(entries, period)[periodKey(new Date(), period)] || 'none'
 }
 
 // Target current value (scaled int): latest entry, or sum, else startValue.
