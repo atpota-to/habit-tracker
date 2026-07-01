@@ -2,13 +2,34 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
+
+// Build-time stamp so the app knows exactly which deploy it's running (shown in
+// Settings; the auto-refresh itself keys off the service worker, not this). On
+// Vercel the commit comes from the env; locally we shell out to git; either can
+// fail harmlessly and fall back to 'dev'.
+function buildInfo() {
+  let commit = process.env.VERCEL_GIT_COMMIT_SHA || ''
+  if (!commit) {
+    try {
+      commit = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim()
+    } catch {
+      commit = ''
+    }
+  }
+  return {
+    __COMMIT_SHORT__: JSON.stringify(commit ? commit.slice(0, 7) : 'dev'),
+    __BUILD_TIMESTAMP__: JSON.stringify(String(Math.floor(Date.now() / 1000))),
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    ...buildInfo(),
   },
   plugins: [
     react(),
@@ -38,6 +59,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // A freshly-deployed worker activates and claims clients immediately;
+        // versionService then reloads the page so the new build is applied.
+        skipWaiting: true,
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
