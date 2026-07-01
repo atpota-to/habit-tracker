@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { Search, X } from 'lucide-react'
 import KindIcon from './KindIcon.jsx'
 import { EMOJI_CATEGORIES, ALL_EMOJIS, isEmojiGlyph } from '../constants/emojis.js'
+import { isTouchDevice } from '../utils/device.js'
 
 // Emoji picker for choosing a tracker glyph. Dependency-free: renders a trigger
 // showing the current glyph; tapping it opens a full-height sheet/modal with a
@@ -110,7 +111,7 @@ export default function EmojiPicker({ value, onChange, kind }) {
                       placeholder="Search emoji…"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      autoFocus
+                      autoFocus={!isTouchDevice()}
                     />
                   </div>
                   {!query && (
