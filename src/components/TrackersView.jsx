@@ -34,7 +34,12 @@ export default function TrackersView() {
     (t) => (filter === 'all' || t.kind === filter) && (!memberSet || memberSet.has(t.uri)),
   )
 
-  const loading = status === 'loading' && trackers.length === 0
+  // The store starts at 'idle' and only flips to 'loading'/'ready' once
+  // initTrackers runs in Layout's effect — i.e. one render AFTER this view first
+  // mounts post-auth. Treat 'idle' as loading too, otherwise that first render
+  // falls through to the "No trackers yet" empty state and flashes it (a wrong
+  // intermediate view) between the skeleton and the real content.
+  const loading = (status === 'idle' || status === 'loading') && trackers.length === 0
   const errored = status === 'error' && trackers.length === 0
 
   return (
