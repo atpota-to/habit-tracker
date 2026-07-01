@@ -24,6 +24,7 @@
     "@atproto/oauth-client-node": "^0.3.16",
     "@supabase/supabase-js": "^2.39.0",
     "jose": "^5.2.0",
+    "stripe": "^18.4.0",
     "uuid": "^9.0.1"
   },
   "devDependencies": {

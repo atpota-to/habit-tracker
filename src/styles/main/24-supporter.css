@@ -1,0 +1,66 @@
+/* "Support the app" section at the top of Settings. */
+
+.support-card {
+  border-color: var(--color-accent-soft, var(--color-border));
+}
+
+.support-heart {
+  color: var(--color-accent);
+  fill: var(--color-accent-soft);
+}
+
+/* "Supporter" pill shown when the signed-in user is an active supporter. */
+.support-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--color-accent-strong, var(--color-accent));
+  background: var(--color-accent-soft);
+}
+
+.support-perks {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.support-perks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.support-perk-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-accent);
+}
+.support-perk-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 620;
+  font-size: 0.88rem;
+}
+
+/* "Coming soon" tag next to the advanced-features perk. */
+.support-soon {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-muted);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}

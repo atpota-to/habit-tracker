@@ -195,6 +195,21 @@ through `015` is applied to the shared project) — they degrade gracefully in t
 reads all work now against the PDS; the feed lights up once the consumer indexes
 the firehose.
 
+**Supporters (optional financial support)**: Settings opens with a **Support the
+app** section (`components/SupporterSection.jsx` + `services/supporterService.js`)
+offering a recurring **Stripe** subscription (monthly/yearly, run through the BFF
+backend) and a **Patreon** link. Stripe price ids live only on the backend
+(`STRIPE_PRICE_MONTHLY`/`_YEARLY`); the frontend posts a plan name and the user's
+DID/handle ride Stripe metadata through checkout. The webhook
+(`backend/api/stripe/{create-checkout-session,create-portal-session,webhooks,status}.js`)
+upserts supporter status into `trackerapp_supporters` (`sql/016`, public-readable
+since it's a badge), read back via the authenticated `status` endpoint. Copy
+promises a supporter badge + feed prominence, in-app credit, and advanced
+features (coming soon); the badge on public profiles/feeds is a follow-up. Whole
+section degrades gracefully when Stripe/Patreon aren't configured. Setup:
+`docs/SUPPORTERS.md`.
+
 Deferred: consumer deploy (now covering `…follow`/`…like`),
 reminders/web-push delivery, other users' public profile pages (follow/followers
-lists), final name/theme/brand. Put planning docs in `docs/`, not the repo root.
+lists), the supporter badge on public profiles/feeds, final name/theme/brand.
+Put planning docs in `docs/`, not the repo root.

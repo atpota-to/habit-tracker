@@ -11,6 +11,7 @@ import { useTrackers, savePreferences } from '../state/trackerStore.js'
 import Segmented from './Segmented.jsx'
 import NavOrderEditor from './NavOrderEditor.jsx'
 import AgentAccess from './AgentAccess.jsx'
+import SupporterSection from './SupporterSection.jsx'
 
 const { version, commit, buildTime } = getVersionInfo()
 
@@ -59,6 +60,9 @@ export default function SettingsView() {
       </div>
 
       <div className="stack gap-16">
+        {/* Support the app — optional financial support (top of settings) */}
+        <SupporterSection />
+
         {/* Account */}
         <div className="card stack">
           <div className="small strong secondary">Account</div>
