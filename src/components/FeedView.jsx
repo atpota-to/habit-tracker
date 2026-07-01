@@ -151,7 +151,7 @@ export default function FeedView() {
           </div>
           <h3 style={{ color: 'var(--color-text)' }}>Nothing logged yet</h3>
           <p className="muted" style={{ marginTop: 6 }}>
-            Your tracking entries will appear here as a timeline.
+            Entries you log show up here, grouped by day.
           </p>
         </div>
       ) : (

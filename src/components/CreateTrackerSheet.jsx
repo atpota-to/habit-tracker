@@ -361,7 +361,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
             ]}
           />
           <p className="tiny muted" style={{ marginTop: 2 }}>
-            All AT Protocol records are publicly readable. “Unlisted” just keeps it out of social features — it isn’t private.
+            Every AT Protocol record is public. “Unlisted” keeps this tracker out of the app’s social features; it doesn’t make it private.
           </p>
         </div>
       </div>

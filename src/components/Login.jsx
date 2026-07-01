@@ -28,10 +28,10 @@ export default function Login() {
           <div className="lp-mark" aria-hidden="true">
             <BarChart3 size={30} strokeWidth={2.25} />
           </div>
-          <h1 className="lp-title">Track anything. Own your data.</h1>
+          <h1 className="lp-title">Track habits and goals in your own account</h1>
           <p className="lp-sub">
-            Habits, goals, and the numbers that matter — kept in your own account
-            on the AT&nbsp;Protocol, and available offline.
+            Every entry saves to your own AT&nbsp;Protocol repo, the same account
+            you use for Bluesky. It works offline and syncs when you reconnect.
           </p>
         </section>
 
@@ -80,11 +80,9 @@ export default function Login() {
             </button>
           </form>
           <p className="lp-fine">
-            You'll be redirected to your PDS to authorize, then back here.
+            You'll authorize at your PDS; this app never sees your password.
           </p>
         </div>
-
-        <p className="lp-foot">Your records live on your own PDS.</p>
       </main>
     </div>
   )
