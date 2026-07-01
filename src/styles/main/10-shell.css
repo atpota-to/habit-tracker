@@ -1,14 +1,20 @@
 /* App shell: header, page container, bottom nav, FAB. Mobile-first PWA feel. */
 
 /* Fixed shell that never scrolls itself. The header and tab bar are flex
-   "chrome"; only .page scrolls between them. This is what makes it feel native —
-   no document-level rubber-band, and the tab bar can't drift up off the bottom.
-   Pinned with position:fixed + inset:0 rather than height:100dvh because iOS
-   Safari mis-measures dvh at PWA launch (it left a gap under the tab bar that
-   only snapped away after a scroll). inset:0 always tracks the real viewport. */
+   "chrome"; only .page scrolls between them — native feel: no document-level
+   rubber-band, and the tab bar can't drift up off the bottom.
+
+   Height comes from JS (--app-height, see utils/viewport.js) and the shell is
+   TOP-anchored, not bottom/inset/dvh-anchored: iOS Safari mis-positions a
+   bottom-anchored fixed element at PWA launch, leaving a gap under the tab bar
+   that only snaps to the bottom after you scroll. A top anchor + an explicit
+   measured height sidesteps that entirely (100dvh is just the pre-JS fallback). */
 .app {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-height, 100dvh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
