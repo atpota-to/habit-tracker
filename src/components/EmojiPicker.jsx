@@ -1,16 +1,21 @@
 import { useState, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence } from 'motion/react'
+import { motion, AnimatePresence, useMotionValue, useTransform, useDragControls, animate } from 'motion/react'
 import { Search, X } from 'lucide-react'
 import KindIcon from './KindIcon.jsx'
 import { EMOJI_CATEGORIES, ALL_EMOJIS, isEmojiGlyph } from '../constants/emojis.js'
 import { isTouchDevice } from '../utils/device.js'
 
+// Drag past this far (px) or fling faster than this (px/s) to dismiss.
+const DISMISS_OFFSET = 100
+const DISMISS_VELOCITY = 700
+
 // Emoji picker for choosing a tracker glyph. Dependency-free: renders a trigger
-// showing the current glyph; tapping it opens a full-height sheet/modal with a
-// searchable, categorized grid so the whole picker is easy to browse. `value` is
-// the emoji string (or ''); `onChange(emoji|'')` updates it. `kind` drives the
-// fallback icon preview when no emoji is chosen.
+// showing the current glyph; tapping it opens a half-height bottom sheet with a
+// searchable, categorized grid. Like the app's other sheets it has a drag handle
+// and can be flung down to dismiss. `value` is the emoji string (or '');
+// `onChange(emoji|'')` updates it. `kind` drives the fallback icon preview when
+// no emoji is chosen.
 //
 // The overlay is portaled to document.body because this picker is used inside
 // other sheets, whose motion transform would otherwise clip a fixed-position
@@ -19,6 +24,11 @@ export default function EmojiPicker({ value, onChange, kind }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState(EMOJI_CATEGORIES[0].id)
+
+  const dragControls = useDragControls()
+  // Live drag distance (px, >= 0) — drives the backdrop dim while dragging.
+  const dragY = useMotionValue(0)
+  const scrimOpacity = useTransform(dragY, [0, 360], [1, 0.2])
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -75,7 +85,7 @@ export default function EmojiPicker({ value, onChange, kind }) {
       </button>
 
       {createPortal(
-        <AnimatePresence>
+        <AnimatePresence onExitComplete={() => dragY.set(0)}>
           {open && (
             <motion.div
               className="sheet-backdrop"
@@ -85,18 +95,39 @@ export default function EmojiPicker({ value, onChange, kind }) {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
             >
-              <motion.div className="sheet-scrim" aria-hidden="true" />
+              <motion.div className="sheet-scrim" style={{ opacity: scrimOpacity }} aria-hidden="true" />
               <motion.div
                 className="sheet emoji-sheet"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Choose an emoji"
                 onClick={(e) => e.stopPropagation()}
+                drag="y"
+                dragControls={dragControls}
+                dragListener={false}
+                dragMomentum={false}
+                dragConstraints={{ top: 0, bottom: 0 }}
+                dragElastic={{ top: 0, bottom: 1 }}
+                onDrag={(_, info) => dragY.set(Math.max(0, info.offset.y))}
+                onDragEnd={(_, info) => {
+                  if (info.offset.y > DISMISS_OFFSET || info.velocity.y > DISMISS_VELOCITY) {
+                    close()
+                  } else {
+                    animate(dragY, 0, { type: 'spring', stiffness: 550, damping: 45 })
+                  }
+                }}
                 initial={{ y: '100%' }}
                 animate={{ y: 0 }}
                 exit={{ y: '100%' }}
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               >
+                <div
+                  className="sheet-handle-hit"
+                  onPointerDown={(e) => dragControls.start(e)}
+                  aria-hidden="true"
+                >
+                  <div className="sheet-handle" />
+                </div>
                 <div className="sheet-head">
                   <h2>Choose an emoji</h2>
                   <button className="btn btn-icon btn-ghost" onClick={close} aria-label="Close">
