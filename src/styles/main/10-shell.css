@@ -41,6 +41,11 @@
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   backdrop-filter: saturate(180%) blur(18px);
   border-bottom: 1px solid var(--color-border);
+  /* Own compositor layer: keeps the sticky offset stable when the page height
+     changes under it (see .bottom-nav). */
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 .app-header-inner {
   max-width: 680px;
@@ -108,6 +113,13 @@
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   backdrop-filter: saturate(180%) blur(18px);
   border-top: 1px solid var(--color-border);
+  /* Promote to its own compositor layer so iOS re-resolves the sticky bottom
+     offset immediately when the page height changes under it (e.g. the skeleton
+     → loaded-content swap), instead of lagging a paint and leaving the bar a
+     hair low until the next scroll. Verified not to break sticky pinning. */
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 .bottom-nav-inner {
   max-width: 680px;
