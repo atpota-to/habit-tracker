@@ -200,6 +200,7 @@
   background: var(--color-ring-track);
 }
 .daycell.hit { background: var(--k); }
+.daycell.partial { background: var(--k); opacity: 0.45; }
 .daycell.miss { background: var(--color-negative); opacity: 0.65; }
 .daycell.today { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 

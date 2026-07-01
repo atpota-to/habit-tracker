@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A single datapoint for a habit/target/average tracker. The norm is one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. Habit: value 1=yes, 0=no. Numeric trackers: value is a scaled integer (realValue*10^scale, where scale lives on the tracker). visibility is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
+      "description": "A single datapoint for a habit/target/average tracker. The norm is one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. Habit: value is the number of completions that day (0 = none; a yes/no habit uses 1/0). Numeric trackers: value is a scaled integer (realValue*10^scale, where scale lives on the tracker). visibility is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
       "key": "any",
       "record": {
         "type": "object",
@@ -27,7 +27,7 @@
           },
           "value": {
             "type": "integer",
-            "description": "scaled integer; habit uses 1/0; numeric trackers use realValue*10^scale"
+            "description": "scaled integer; habit uses a per-day completion count (0/1 for yes/no habits); numeric trackers use realValue*10^scale"
           },
           "note": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
