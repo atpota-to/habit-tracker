@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import { Check, Plus, LayoutGrid } from 'lucide-react'
+import Sheet from './Sheet.jsx'
+import TrackerGlyph from './TrackerGlyph.jsx'
+import { KIND_META, kindStyle } from '../constants/kinds.js'
+import { useTrackers, logValue, clearDay, toggleMilestone } from '../state/trackerStore.js'
+import { openCreate, openDetail } from '../state/uiStore.js'
+import { fromStored, toStored } from '../utils/scale.js'
+import { formatNum } from '../utils/format.js'
+import { projectPercent } from '../services/trackerService.js'
+import { todayState, todayValueScaled, habitStreak, targetCurrentScaled } from '../utils/metrics.js'
+
+const stop = (e) => e.stopPropagation()
+
+// ---- per-kind quick control (right side of a row) ----
+
+function HabitQuick({ tracker, entries }) {
+  const done = todayState(entries) === 'hit'
+  return (
+    <button
+      type="button"
+      className={`ql-check${done ? ' done' : ''}`}
+      onClick={() => (done ? clearDay(tracker) : logValue(tracker, 1))}
+      aria-label={done ? 'Logged today — tap to clear' : 'Mark done today'}
+    >
+      <Check size={20} strokeWidth={2.8} />
+    </button>
+  )
+}
+
+function NumericQuick({ tracker, entries }) {
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const isSum = tracker.kind === 'target' && v.aggregation === 'sum'
+  const [input, setInput] = useState('')
+  const todayS = todayValueScaled(entries) || 0
+  const submit = () => {
+    if (input === '') return
+    const n = Number(input)
+    if (Number.isNaN(n)) return
+    logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
+    setInput('')
+  }
+  return (
+    <div className="ql-num" onClick={stop}>
+      <input
+        className="log-input tnum"
+        type="number"
+        inputMode="decimal"
+        placeholder={isSum ? '+ add' : 'value'}
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && submit()}
+      />
+      <button className="log-btn" onClick={submit} disabled={input === ''}>
+        {isSum ? 'Add' : 'Log'}
+      </button>
+    </div>
+  )
+}
+
+function ProjectQuick({ tracker }) {
+  const ms = tracker.value?.milestones || []
+  const next = ms.find((m) => !m.done)
+  if (!next) return <span className="tiny muted">Done ✓</span>
+  return (
+    <button
+      type="button"
+      className="ql-check"
+      onClick={() => toggleMilestone(tracker, next.id)}
+      aria-label={`Complete milestone: ${next.title}`}
+      title={next.title}
+    >
+      <Check size={18} strokeWidth={2.8} />
+    </button>
+  )
+}
+
+// ---- status subtitle ----
+
+function statusText(tracker, entries) {
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  if (tracker.kind === 'habit') {
+    const s = habitStreak(entries)
+    const st = todayState(entries)
+    return st === 'hit' ? 'Done today' : st === 'miss' ? 'Missed today' : s > 0 ? `${s} day streak` : 'Not logged today'
+  }
+  if (tracker.kind === 'target') {
+    const cur = fromStored(targetCurrentScaled(entries, v.aggregation, v.startValue || 0), scale)
+    const target = fromStored(v.targetValue || 0, scale)
+    return `${formatNum(cur)} / ${formatNum(target)}${v.unit ? ` ${v.unit}` : ''}`
+  }
+  if (tracker.kind === 'average') {
+    const today = todayValueScaled(entries)
+    return today != null ? `Today: ${formatNum(fromStored(today, scale))}${v.unit ? ` ${v.unit}` : ''}` : 'No value today'
+  }
+  // project
+  const ms = v.milestones || []
+  return `${ms.filter((m) => m.done).length}/${ms.length} milestones`
+}
+
+function QuickRow({ tracker, entries }) {
+  const kind = tracker.kind
+  return (
+    <div className="ql-row" style={kindStyle(kind)} onClick={() => openDetail(tracker.uri)} role="button" tabIndex={0}>
+      <div className="ql-glyph">
+        <TrackerGlyph icon={tracker.value?.icon} kind={kind} size={18} />
+      </div>
+      <div className="ql-main">
+        <div className="ql-name truncate">{tracker.value?.name || 'Untitled'}</div>
+        <div className="ql-sub">{statusText(tracker, entries)}</div>
+      </div>
+      <div className="ql-control">
+        {kind === 'habit' && <HabitQuick tracker={tracker} entries={entries} />}
+        {(kind === 'target' || kind === 'average') && <NumericQuick tracker={tracker} entries={entries} />}
+        {kind === 'project' && <ProjectQuick tracker={tracker} />}
+      </div>
+    </div>
+  )
+}
+
+export default function QuickLogSheet({ open, onClose }) {
+  const { trackers, entriesByTracker } = useTrackers()
+  const active = trackers.filter((t) => !t.value?.archivedAt)
+
+  const footer = (
+    <button className="btn btn-lg grow" onClick={openCreate}>
+      <Plus size={18} /> New tracker
+    </button>
+  )
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Quick log" footer={active.length ? footer : null}>
+      {active.length === 0 ? (
+        <div className="empty">
+          <div className="empty-icon">
+            <LayoutGrid size={24} />
+          </div>
+          <h3 style={{ color: 'var(--color-text)' }}>No trackers yet</h3>
+          <p className="muted" style={{ marginTop: 6, marginBottom: 16 }}>
+            Create a tracker, then log to it in one tap from here.
+          </p>
+          <button className="btn btn-primary" onClick={openCreate}>
+            <Plus size={16} /> New tracker
+          </button>
+        </div>
+      ) : (
+        <div className="ql-list">
+          {active.map((t) => (
+            <QuickRow key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
+          ))}
+        </div>
+      )}
+    </Sheet>
+  )
+}

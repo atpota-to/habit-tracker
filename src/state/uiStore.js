@@ -2,7 +2,7 @@
 // once at the shell level and opened from anywhere.
 import { useSyncExternalStore } from 'react'
 
-let state = { sheet: null } // null | { type:'create' } | { type:'detail', uri }
+let state = { sheet: null } // null | { type:'create' } | { type:'detail', uri } | { type:'quicklog' }
 const listeners = new Set()
 
 function emit() {
@@ -16,6 +16,10 @@ function subscribe(l) {
 
 export function openCreate() {
   state = { sheet: { type: 'create' } }
+  emit()
+}
+export function openQuickLog() {
+  state = { sheet: { type: 'quicklog' } }
   emit()
 }
 export function openDetail(uri) {

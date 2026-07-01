@@ -5,11 +5,12 @@ import { useAuth } from '../hooks/useAuth.js'
 import { toggleMode } from '../utils/theme.js'
 import { initTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
-import { openCreate, useUI, closeSheet } from '../state/uiStore.js'
+import { openQuickLog, useUI, closeSheet } from '../state/uiStore.js'
 import Login from './Login.jsx'
 import Toaster from './Toaster.jsx'
 import CreateTrackerSheet from './CreateTrackerSheet.jsx'
 import TrackerDetailSheet from './TrackerDetailSheet.jsx'
+import QuickLogSheet from './QuickLogSheet.jsx'
 
 export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
@@ -52,7 +53,7 @@ export default function Layout({ children }) {
       <main className="page">{children}</main>
 
       {!onSettings && (
-        <button className="fab" onClick={openCreate} aria-label="New tracker">
+        <button className="fab" onClick={openQuickLog} aria-label="Quick log">
           <Plus size={26} />
         </button>
       )}
@@ -97,6 +98,7 @@ function Sheets() {
   const { sheet } = useUI()
   return (
     <>
+      <QuickLogSheet open={sheet?.type === 'quicklog'} onClose={closeSheet} />
       <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
       <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />
     </>
