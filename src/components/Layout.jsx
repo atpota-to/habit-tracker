@@ -30,53 +30,57 @@ export default function Layout({ children }) {
   if (!isAuthenticated) return <Login />
 
   return (
-    <div className="app">
-      <header className="app-header">
-        <div className="app-header-inner">
-          <span className="wordmark">
-            <span className="wordmark-dot" /> tracker
-          </span>
-          <div className="row" style={{ gap: 2 }}>
-            <SyncChip />
-            <button className="btn btn-icon btn-ghost" onClick={toggleMode} title="Toggle theme" aria-label="Toggle theme">
-              <SunMoon size={18} />
-            </button>
-            <Link
-              className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
-              to={onSettings ? '/' : '/settings'}
-              title="Settings"
-              aria-label="Settings"
-            >
-              <Settings size={18} />
-            </Link>
+    <>
+      <div className="app">
+        <header className="app-header">
+          <div className="app-header-inner">
+            <span className="wordmark">
+              <span className="wordmark-dot" /> tracker
+            </span>
+            <div className="row" style={{ gap: 2 }}>
+              <SyncChip />
+              <button className="btn btn-icon btn-ghost" onClick={toggleMode} title="Toggle theme" aria-label="Toggle theme">
+                <SunMoon size={18} />
+              </button>
+              <Link
+                className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
+                to={onSettings ? '/' : '/settings'}
+                title="Settings"
+                aria-label="Settings"
+              >
+                <Settings size={18} />
+              </Link>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="page">{children}</main>
+        <main className="page">{children}</main>
 
+        <nav className="bottom-nav">
+          <div className="bottom-nav-inner">
+            <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+              <LayoutGrid size={20} />
+              <span>Trackers</span>
+            </NavLink>
+            <NavLink to="/feed" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+              <Activity size={20} />
+              <span>Feed</span>
+            </NavLink>
+          </div>
+        </nav>
+      </div>
+
+      {/* Fixed overlays live OUTSIDE .app so the shell's overflow:hidden can
+          never clip them. */}
       {!onSettings && (
         <button className="fab" onClick={openCreate} aria-label="New tracker">
           <Plus size={26} />
         </button>
       )}
 
-      <nav className="bottom-nav">
-        <div className="bottom-nav-inner">
-          <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-            <LayoutGrid size={20} />
-            <span>Trackers</span>
-          </NavLink>
-          <NavLink to="/feed" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-            <Activity size={20} />
-            <span>Feed</span>
-          </NavLink>
-        </div>
-      </nav>
-
       <Sheets />
       <Toaster />
-    </div>
+    </>
   )
 }
 
