@@ -23,7 +23,6 @@ export default function CreateTrackerSheet({ open, onClose }) {
   // habit
   const [polarity, setPolarity] = useState('good')
   const [scheduleType, setScheduleType] = useState('daily')
-  const [timesPerWeek, setTimesPerWeek] = useState(3)
   // shared numeric
   const [unit, setUnit] = useState('')
   const [scale, setScale] = useState(0)
@@ -51,7 +50,6 @@ export default function CreateTrackerSheet({ open, onClose }) {
     setVisibility('unlisted')
     setPolarity('good')
     setScheduleType('daily')
-    setTimesPerWeek(3)
     setUnit('')
     setScale(0)
     setPresets([])
@@ -80,9 +78,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
     const base = { name: name.trim(), visibility }
     if (icon) base.icon = icon
     if (kind === 'habit') {
-      const schedule =
-        scheduleType === 'daily' ? { type: 'daily' } : { type: 'timesPerWeek', timesPerWeek: Number(timesPerWeek) || 3 }
-      return { ...base, polarity, schedule }
+      return { ...base, polarity, schedule: { type: scheduleType } }
     }
     if (kind === 'target') {
       return {
@@ -201,21 +197,12 @@ export default function CreateTrackerSheet({ open, onClose }) {
                 value={scheduleType}
                 onChange={setScheduleType}
                 options={[
-                  { value: 'daily', label: 'Every day' },
-                  { value: 'timesPerWeek', label: 'Days / week' },
+                  { value: 'daily', label: 'Daily' },
+                  { value: 'weekly', label: 'Weekly' },
+                  { value: 'monthly', label: 'Monthly' },
+                  { value: 'yearly', label: 'Yearly' },
                 ]}
               />
-              {scheduleType === 'timesPerWeek' && (
-                <input
-                  className="input tnum"
-                  type="number"
-                  min="1"
-                  max="7"
-                  value={timesPerWeek}
-                  onChange={(e) => setTimesPerWeek(e.target.value)}
-                  style={{ marginTop: 8, maxWidth: 120 }}
-                />
-              )}
             </div>
           </>
         )}
