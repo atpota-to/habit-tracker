@@ -1,0 +1,141 @@
+// Auto-refresh on new deployments — the habit-tracker port of anisota's version
+// service.
+//
+// The PWA is built with `registerType: 'autoUpdate'` (+ `skipWaiting`), so Workbox
+// quietly installs and activates a fresh service worker whenever the deployed
+// assets change. Activating it does NOT reload the running page, though — the user
+// keeps seeing the old build until they reload by hand. This closes that gap:
+//
+//   • it listens for the new worker taking control (`controllerchange`) and
+//     reloads so the latest build is actually applied, and
+//   • it actively polls for a new worker — on an interval and whenever the app is
+//     re-opened / regains focus — so a long-lived tab or installed PWA notices a
+//     deploy without a manual refresh.
+//
+// The reload is deferred while the app is "busy" (auth still initialising, or a
+// create/detail sheet open with possibly-unsaved input) and applied the moment it
+// settles — or silently while the app is backgrounded, so the user comes back to
+// the new version with no interruption. Pending offline writes survive the reload:
+// they live in the durable IndexedDB outbox.
+
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
+const COMMIT_SHORT = typeof __COMMIT_SHORT__ !== 'undefined' ? __COMMIT_SHORT__ : 'dev'
+const BUILD_TIMESTAMP = typeof __BUILD_TIMESTAMP__ !== 'undefined' ? Number(__BUILD_TIMESTAMP__) : 0
+
+// How often to actively poll for a newly-deployed service worker.
+const CHECK_INTERVAL_MS = 10 * 60 * 1000
+
+let _started = false
+let _registration = null
+let _pendingReload = false
+let _reloading = false
+let _busy = false
+const _subs = new Set()
+
+function emit(event) {
+  _subs.forEach((fn) => {
+    try {
+      fn(event)
+    } catch {
+      /* a bad subscriber shouldn't break an update */
+    }
+  })
+}
+
+// Subscribe to lifecycle events ('update-available' | 'update-deferred' |
+// 'reloading'). Returns an unsubscribe fn. Reloading is automatic — this is only
+// for optional UI (e.g. a brief "updating…" hint).
+export function onUpdate(fn) {
+  _subs.add(fn)
+  return () => _subs.delete(fn)
+}
+
+export function getVersionInfo() {
+  return {
+    version: APP_VERSION,
+    commit: COMMIT_SHORT,
+    buildTime: BUILD_TIMESTAMP ? new Date(BUILD_TIMESTAMP * 1000) : null,
+  }
+}
+
+function reloadNow() {
+  if (_reloading) return
+  _reloading = true
+  emit('reloading')
+  window.location.reload()
+}
+
+// Apply a queued reload once we're no longer busy. Called when the busy state
+// clears, when the app is re-opened / navigated, and when it's backgrounded.
+export function applyPendingReload() {
+  if (_pendingReload && !_busy) reloadNow()
+}
+
+// The app flags when a reload would interrupt the user (mid-login, or a sheet is
+// open). Clearing the flag flushes any reload that arrived while we were busy.
+export function setBusy(busy) {
+  const was = _busy
+  _busy = !!busy
+  if (was && !_busy) applyPendingReload()
+}
+
+function onNewWorkerActive() {
+  // A newly-deployed service worker took control → apply it.
+  emit('update-available')
+  if (_busy) {
+    _pendingReload = true
+    emit('update-deferred')
+  } else {
+    reloadNow()
+  }
+}
+
+// Ask the browser to re-fetch the service worker script. If a new deploy exists it
+// installs, activates (skipWaiting), and fires `controllerchange`. Resolves true
+// when an update was found. Safe to call anytime; no-ops before the SW is ready.
+export async function checkForUpdates() {
+  if (!_registration) return false
+  try {
+    await _registration.update()
+    return !!(_registration.installing || _registration.waiting)
+  } catch {
+    return false
+  }
+}
+
+export function init() {
+  if (_started || typeof window === 'undefined' || !('serviceWorker' in navigator)) return
+  _started = true
+
+  // If the page is already controlled at startup, a later controllerchange means a
+  // NEW worker replaced the old one → reload. If it isn't controlled yet (first
+  // ever visit), the first controllerchange is just the initial worker claiming
+  // the page — not an update — so swallow that one to avoid a needless reload.
+  let controlled = !!navigator.serviceWorker.controller
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!controlled) {
+      controlled = true
+      return
+    }
+    onNewWorkerActive()
+  })
+
+  navigator.serviceWorker.ready
+    .then((reg) => {
+      _registration = reg
+      // Poll periodically so long-lived sessions pick up new deploys on their own.
+      setInterval(() => checkForUpdates(), CHECK_INTERVAL_MS)
+    })
+    .catch(() => {})
+
+  // "When the user opens/visits the app": re-check on focus / when it becomes
+  // visible again, and use a backgrounding moment to flush a deferred reload.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForUpdates()
+    applyPendingReload()
+  })
+  window.addEventListener('focus', () => {
+    checkForUpdates()
+    applyPendingReload()
+  })
+}

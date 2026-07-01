@@ -8,6 +8,7 @@ import { KIND_ORDER, KIND_META, kindStyle } from '../constants/kinds.js'
 import { createTracker } from '../state/trackerStore.js'
 import { generateRkey } from '../utils/tid.js'
 import { toStored } from '../utils/scale.js'
+import { isTouchDevice } from '../utils/device.js'
 
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 
@@ -167,7 +168,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
             placeholder={
               kind === 'habit' ? 'e.g. Read 20 minutes' : kind === 'target' ? 'e.g. Run 100 km' : kind === 'average' ? 'e.g. Hours of sleep' : 'e.g. Ship v1'
             }
-            autoFocus
+            autoFocus={!isTouchDevice()}
           />
         </div>
 
@@ -369,7 +370,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
             ]}
           />
           <p className="tiny muted" style={{ marginTop: 2 }}>
-            All AT Protocol records are publicly readable. “Unlisted” just keeps it out of social features — it isn’t private.
+            Every AT Protocol record is public. “Unlisted” keeps this tracker out of the app’s social features; it doesn’t make it private.
           </p>
         </div>
       </div>

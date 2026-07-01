@@ -1,6 +1,11 @@
 import { useState } from 'react'
+import { ArrowRight, BarChart3 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
+import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
+import KindIcon from './KindIcon.jsx'
 
+// The logged-out landing page. Keeps the whole marketing/entry surface to a
+// single, calm viewport: a short hero, the four tracker kinds, and the sign-in.
 export default function Login() {
   const { login, authError } = useAuth()
   const [handle, setHandle] = useState('')
@@ -15,42 +20,67 @@ export default function Login() {
   }
 
   return (
-    <div className="app-shell">
-      <main className="container" style={{ maxWidth: 420, paddingTop: '12vh' }}>
-        <div className="card stack fade-in">
-          <div>
-            <h1 style={{ marginBottom: 4 }}>tracker</h1>
-            <p className="muted" style={{ marginTop: 0 }}>
-              Track habits, goals, and data on the AT Protocol.
-            </p>
+    <div className="lp">
+      <div className="lp-glow" aria-hidden="true" />
+
+      <main className="lp-inner fade-in">
+        <section className="lp-hero">
+          <div className="lp-mark" aria-hidden="true">
+            <BarChart3 size={30} strokeWidth={2.25} />
           </div>
+          <h1 className="lp-title">Track habits and goals in your own account</h1>
+          <p className="lp-sub">
+            Every entry saves to your own AT&nbsp;Protocol repo, the same account
+            you use for Bluesky. It works offline and syncs when you reconnect.
+          </p>
+        </section>
+
+        <ul className="lp-kinds" aria-label="What you can track">
+          {KIND_ORDER.map((k) => (
+            <li key={k} className="lp-kind" style={{ '--k': KIND_META[k].color }}>
+              <KindIcon kind={k} size={15} strokeWidth={2.25} />
+              {KIND_META[k].label}s
+            </li>
+          ))}
+        </ul>
+
+        <div className="lp-card">
           {authError && (
-            <div
-              className="card"
-              style={{ borderColor: 'var(--color-error)', color: 'var(--color-error)' }}
-            >
+            <div className="banner-error" role="alert">
               {String(authError)}
             </div>
           )}
-          <form onSubmit={onSubmit} className="stack">
+          <form onSubmit={onSubmit} className="lp-form">
             <div className="field">
-              <label>Bluesky handle</label>
+              <label htmlFor="lp-handle">Bluesky handle</label>
               <input
+                id="lp-handle"
                 className="input"
                 placeholder="you.bsky.social"
                 value={handle}
                 onChange={(e) => setHandle(e.target.value)}
                 autoCapitalize="none"
                 autoCorrect="off"
+                autoComplete="username"
                 spellCheck={false}
+                enterKeyHint="go"
               />
             </div>
-            <button className="btn btn-primary" disabled={submitting || !handle.trim()}>
-              {submitting ? 'Redirecting…' : 'Sign in'}
+            <button
+              className="btn btn-primary btn-lg btn-block"
+              disabled={submitting || !handle.trim()}
+            >
+              {submitting ? (
+                'Redirecting…'
+              ) : (
+                <>
+                  Sign in <ArrowRight size={17} />
+                </>
+              )}
             </button>
           </form>
-          <p className="muted" style={{ fontSize: 12 }}>
-            You'll be redirected to your PDS to authorize, then back here.
+          <p className="lp-fine">
+            You'll authorize at your PDS; this app never sees your password.
           </p>
         </div>
       </main>

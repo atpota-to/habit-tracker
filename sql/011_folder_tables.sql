@@ -2,10 +2,11 @@
 -- 011_folder_tables.sql — Folder (group) AppView ingest table (trackerapp schema)
 --
 -- to.atpota.tracker.folder — a user-defined group of their own trackers/challenges.
--- Written by the jetstream consumer with the service-role key; read with the anon
--- key, so it gets a public SELECT policy. Only PUBLIC folders are ingested (the
--- consumer's isPublic filter). Members are an embedded ordered at-uri array,
--- promoted to its own jsonb column; the full record is kept verbatim in `record`.
+-- Written by the jetstream consumer with the service-role key. Following the 010
+-- model, ALL visibilities are ingested and the anon/authenticated SELECT policy is
+-- gated to visibility='public' (unlisted rows are retained but service-role only).
+-- Members are an embedded ordered at-uri array, promoted to its own jsonb column;
+-- the full record is kept verbatim in `record`.
 --
 -- Idempotent: safe to re-run. Follows the same shape/conventions as 010.
 -- ============================================================================
@@ -39,4 +40,4 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_folder_records_created_at ON trackerap
 ALTER TABLE trackerapp.trackerapp_folder_records ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_folder_records;
 CREATE POLICY "Public read access" ON trackerapp.trackerapp_folder_records
-  FOR SELECT TO anon, authenticated USING (true);
+  FOR SELECT TO anon, authenticated USING (visibility = 'public');

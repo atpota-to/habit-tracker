@@ -2,13 +2,17 @@
 -- 013_notification_tables.sql — Comments + notifications (trackerapp schema)
 --
 -- Two AppView tables written by the jetstream consumer (service-role):
---   * trackerapp_comment_records  — to.atpota.tracker.comment records (public).
+--   * trackerapp_comment_records  — to.atpota.tracker.comment records. Following
+--     the 010 model, ingested at all visibilities; anon/authenticated SELECT is
+--     gated to visibility='public' (unlisted retained, service-role only).
 --   * trackerapp_notifications    — rows DERIVED by the consumer's notify() hooks
 --     (challenge invites/joins, comment replies), keyed by a synthetic `key` for
---     idempotent upserts. Notifications only reference already-public records, so
---     they carry no private data → public SELECT, filtered by recipient_did in
---     the client. Read-state is tracked client-side (localStorage), since the
---     frontend reads with the anon key and has no write policy here.
+--     idempotent upserts. This is a per-recipient inbox with no visibility
+--     dimension; the frontend reads it with the anon key filtered by
+--     recipient_did, so it gets a public SELECT policy (there is no authenticated
+--     Supabase session to scope per-user RLS). The notify() hooks skip unlisted
+--     comments, so unlisted content isn't surfaced this way. Read-state is tracked
+--     client-side (localStorage).
 --
 -- Idempotent: safe to re-run. Run after 010.
 -- ============================================================================
@@ -41,7 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_comment_records_did     ON trackerapp.
 ALTER TABLE trackerapp.trackerapp_comment_records ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_comment_records;
 CREATE POLICY "Public read access" ON trackerapp.trackerapp_comment_records
-  FOR SELECT TO anon, authenticated USING (true);
+  FOR SELECT TO anon, authenticated USING (visibility = 'public');
 
 
 -- ── trackerapp_notifications ─────────────────────────────────────────────────

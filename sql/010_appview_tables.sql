@@ -4,8 +4,10 @@
 -- The data model the social layer reads from: activity feed, public
 -- accountability, challenges, and leaderboards over public to.atpota.tracker.*
 -- records. Written by the jetstream consumer (jetstream-consumer/) with the
--- service-role key; read with the anon key, so each table gets a public SELECT
--- policy. Lives in the dedicated `trackerapp` schema alongside the auth tables.
+-- service-role key, which ingests ALL visibilities. Anon/authenticated reads are
+-- gated to visibility='public' via RLS (unlisted rows are retained but readable
+-- only via the service-role key — internal analytics + server-side social).
+-- Lives in the dedicated `trackerapp` schema alongside the auth tables.
 --
 -- NOTE (not SQL): add `trackerapp` to the project's API → "Exposed schemas" so
 -- PostgREST serves these (that dashboard step also grants the roles USAGE on the
@@ -62,10 +64,13 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_tracker_records_created_at      ON tra
 CREATE INDEX IF NOT EXISTS idx_trackerapp_tracker_records_kind_created_at ON trackerapp.trackerapp_tracker_records(kind, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trackerapp_tracker_records_visibility      ON trackerapp.trackerapp_tracker_records(visibility);
 
+-- The consumer ingests ALL visibilities; anon/authenticated may read only PUBLIC
+-- rows. Unlisted rows stay retained but are readable only via the service-role
+-- key (internal monitoring/analytics, server-side social features).
 ALTER TABLE trackerapp.trackerapp_tracker_records ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_tracker_records;
 CREATE POLICY "Public read access" ON trackerapp.trackerapp_tracker_records
-  FOR SELECT TO anon, authenticated USING (true);
+  FOR SELECT TO anon, authenticated USING (visibility = 'public');
 
 
 -- ── 2. trackerapp_entry_records ──────────────────────────────────────────────
@@ -98,7 +103,7 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_entry_records_visibility   ON trackera
 ALTER TABLE trackerapp.trackerapp_entry_records ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_entry_records;
 CREATE POLICY "Public read access" ON trackerapp.trackerapp_entry_records
-  FOR SELECT TO anon, authenticated USING (true);
+  FOR SELECT TO anon, authenticated USING (visibility = 'public');
 
 
 -- ── 3. trackerapp_challenge_records (phase-2 social) ──────────────────────────

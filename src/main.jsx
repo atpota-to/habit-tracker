@@ -4,9 +4,12 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import App from './App.jsx'
 import { initTheme } from './utils/theme.js'
 import { initHand } from './utils/hand.js'
+import { init as initUpdates } from './utils/versionService.js'
 
 initTheme()
 initHand()
+// Detect new deployments and refresh the app to apply them.
+initUpdates()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

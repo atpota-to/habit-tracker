@@ -1,0 +1,134 @@
+/* Landing / logged-out page. Mobile-first, single calm viewport: an ambient
+   accent glow, a short hero, the four tracker kinds, and the sign-in card.
+   All color references go through the --color-* / --kind-* tokens. */
+
+.lp {
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: calc(28px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom));
+}
+
+/* soft accent halo behind the hero */
+.lp-glow {
+  position: absolute;
+  top: -18%;
+  left: 50%;
+  width: min(560px, 128vw);
+  height: 440px;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    color-mix(in srgb, var(--color-accent) 30%, transparent),
+    transparent 70%
+  );
+  filter: blur(28px);
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.lp-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  text-align: center;
+}
+
+/* ----- hero ----- */
+.lp-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.lp-mark {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  color: var(--color-on-accent);
+  background: linear-gradient(140deg, var(--color-accent), var(--color-accent-strong));
+  box-shadow:
+    0 12px 30px color-mix(in srgb, var(--color-accent-strong) 42%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.lp-title {
+  font-size: 1.85rem;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lp-sub {
+  max-width: 34ch;
+  color: var(--color-text-secondary);
+  font-size: 0.98rem;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+/* ----- tracker-kind pills ----- */
+.lp-kinds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.lp-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--k) 9%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--k) 22%, var(--color-border));
+}
+.lp-kind svg {
+  color: var(--k);
+}
+
+/* ----- sign-in card ----- */
+.lp-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  text-align: left;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow);
+}
+.lp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lp-fine {
+  margin: 0;
+  text-align: center;
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 480px) {
+  .lp-title {
+    font-size: 2.05rem;
+  }
+}

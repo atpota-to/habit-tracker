@@ -72,8 +72,11 @@ PDS; aggregated social reads will come from the Supabase AppView.
 ## Privacy
 
 All PDS records are world-readable and on the firehose. `visibility:'unlisted'` only
-keeps a tracker out of this app's social features (the consumer skips it) — it is
-**not** encryption. Surface this honestly in any user-facing copy.
+keeps a tracker off this app's **public social surfaces** — it is **not** encryption.
+The consumer still ingests unlisted records into the AppView (retained for internal
+monitoring/analytics and server-side social features), but RLS serves only
+`visibility='public'` rows to the app's anon/authenticated reads; unlisted rows are
+readable only with the service-role key. Surface this honestly in user-facing copy.
 
 ## Frontend state & offline
 

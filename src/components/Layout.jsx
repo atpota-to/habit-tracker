@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { LayoutGrid, Trophy, CircleUser, Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
+import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { toggleMode } from '../utils/theme.js'
 import { initTrackers } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
@@ -22,6 +23,9 @@ export default function Layout({ children }) {
   const location = useLocation()
   const onSettings = location.pathname === '/settings'
 
+  // Auto-refresh when a new version is deployed (deferred while a sheet is open).
+  useAppUpdater()
+
   useEffect(() => {
     if (isAuthenticated && oauthClient?.agent && session?.did) {
       initTrackers(oauthClient.agent, session.did)
@@ -33,58 +37,62 @@ export default function Layout({ children }) {
   if (!isAuthenticated) return <Login />
 
   return (
-    <div className="app">
-      <header className="app-header">
-        <div className="app-header-inner">
-          <span className="wordmark">
-            <span className="wordmark-dot" /> tracker
-          </span>
-          <div className="row" style={{ gap: 2 }}>
-            <SyncChip />
-            <NotifBell />
-            <button className="btn btn-icon btn-ghost" onClick={toggleMode} title="Toggle theme" aria-label="Toggle theme">
-              <SunMoon size={18} />
-            </button>
-            <Link
-              className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
-              to={onSettings ? '/' : '/settings'}
-              title="Settings"
-              aria-label="Settings"
-            >
-              <Settings size={18} />
-            </Link>
+    <>
+      <div className="app">
+        <header className="app-header">
+          <div className="app-header-inner">
+            <span className="wordmark">
+              <span className="wordmark-dot" /> tracker
+            </span>
+            <div className="row" style={{ gap: 2 }}>
+              <SyncChip />
+              <NotifBell />
+              <button className="btn btn-icon btn-ghost" onClick={toggleMode} title="Toggle theme" aria-label="Toggle theme">
+                <SunMoon size={18} />
+              </button>
+              <Link
+                className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
+                to={onSettings ? '/' : '/settings'}
+                title="Settings"
+                aria-label="Settings"
+              >
+                <Settings size={18} />
+              </Link>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="page">{children}</main>
+        <main className="page">{children}</main>
 
+        <nav className="bottom-nav">
+          <div className="bottom-nav-inner">
+            <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+              <LayoutGrid size={20} />
+              <span>Trackers</span>
+            </NavLink>
+            <NavLink to="/challenges" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+              <Trophy size={20} />
+              <span>Challenges</span>
+            </NavLink>
+            <NavLink to="/profile" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+              <CircleUser size={20} />
+              <span>Profile</span>
+            </NavLink>
+          </div>
+        </nav>
+      </div>
+
+      {/* Fixed overlays live OUTSIDE .app so the shell's overflow:hidden can
+          never clip them. */}
       {!onSettings && (
         <button className="fab" onClick={openQuickLog} aria-label="Quick log">
           <Plus size={26} />
         </button>
       )}
 
-      <nav className="bottom-nav">
-        <div className="bottom-nav-inner">
-          <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-            <LayoutGrid size={20} />
-            <span>Trackers</span>
-          </NavLink>
-          <NavLink to="/challenges" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-            <Trophy size={20} />
-            <span>Challenges</span>
-          </NavLink>
-          <NavLink to="/profile" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-            <CircleUser size={20} />
-            <span>Profile</span>
-          </NavLink>
-        </div>
-      </nav>
-
       <Sheets />
       <Toaster />
-    </div>
+    </>
   )
 }
 
@@ -106,7 +114,7 @@ function SyncChip() {
   return (
     <span
       className={`sync-chip${offline ? ' offline' : ''}`}
-      title={offline ? 'Offline — changes are saved and will sync when you reconnect' : 'Syncing changes'}
+      title={offline ? 'Offline. Your changes are saved and sync when you reconnect' : 'Syncing changes'}
     >
       {offline ? <CloudOff size={13} /> : <RefreshCw size={13} className="spin" />}
       <span className="sync-chip-label">

@@ -34,15 +34,19 @@
 /** Identity mapping helper: same('a','b') -> { a:'a', b:'b' }. */
 const same = (...names) => Object.fromEntries(names.map((n) => [n, n]));
 
-/** Whether a record opted into public AppView indexing. */
-const isPublic = (r) => r?.visibility === 'public';
+// We ingest records of ALL visibilities (public AND unlisted) so the AppView has
+// the full picture — for internal monitoring/analytics and to power server-side
+// social features. The public/unlisted choice is preserved in the `visibility`
+// column; what the app SHOWS is gated at READ time by RLS (anon/authenticated see
+// only visibility='public'; the service-role key sees everything). See
+// sql/010_appview_tables.sql. Nothing is dropped here based on visibility.
 
 export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   // Trackers (4 types) -> tracker_records  [one table, filter by `collection`]
-  // Only public records are indexed (unlisted/private are skipped by the filter).
-  // Promoted scalar columns power feed cards; the full record is kept in `record`
-  // (native jsonb) via each entry's derive, and `kind` tags the tracker type.
+  // ALL visibilities are indexed; RLS + the `visibility` column decide what's
+  // publicly served. Promoted scalar columns power feed cards; the full record is
+  // kept in `record` (native jsonb) via each entry's derive; `kind` tags the type.
   // ---------------------------------------------------------------------------
 
   // to.atpota.tracker.habit — good/bad daily habit.
@@ -54,7 +58,6 @@ export const COLLECTIONS = [
       ...same('name', 'description', 'color', 'icon', 'visibility'),
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ kind: 'habit', record }),
   },
 
@@ -70,7 +73,6 @@ export const COLLECTIONS = [
       targetDate: 'target_date',
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ kind: 'target', record }),
   },
 
@@ -84,7 +86,6 @@ export const COLLECTIONS = [
       target: 'target_value',
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ kind: 'average', record }),
   },
 
@@ -100,7 +101,6 @@ export const COLLECTIONS = [
       targetDate: 'target_date',
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ kind: 'project', milestones: record?.milestones ?? null, record }),
   },
 
@@ -118,7 +118,6 @@ export const COLLECTIONS = [
       trackerKind: 'tracker_kind',
       date: 'entry_date',
     },
-    filter: isPublic,
     derive: ({ record }) => ({
       tracker_uri: (typeof record?.tracker === 'string' ? record.tracker : record?.tracker?.uri) ?? null,
       record,
@@ -126,9 +125,9 @@ export const COLLECTIONS = [
   },
 
   // ---------------------------------------------------------------------------
-  // Folders -> folder_records  (phase-2 social; a public group of the owner's
+  // Folders -> folder_records  (phase-2 social; a group of the owner's
   // trackers/challenges). Members are an embedded ordered at-uri array, promoted
-  // to its own jsonb column. Only public folders are indexed.
+  // to its own jsonb column. Ingested at all visibilities; RLS gates public reads.
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.folder',
@@ -138,7 +137,6 @@ export const COLLECTIONS = [
       ...same('name', 'description', 'color', 'icon', 'visibility'),
       archivedAt: 'archived_at',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ members: record?.members ?? null, record }),
   },
 
@@ -156,8 +154,6 @@ export const COLLECTIONS = [
       startDate: 'start_date',
       endDate: 'end_date',
     },
-    // Skip explicitly-unlisted challenges; index when visibility is public or absent.
-    filter: (r) => r?.visibility !== 'unlisted',
     // Promote the metric unit and the allowlist (the leaderboard enforces it).
     derive: ({ record }) => ({ unit: record?.metric?.unit ?? null, allowlist: record?.allowlist ?? null, record }),
     // Notify everyone on the allowlist that they've been invited.
@@ -222,7 +218,7 @@ export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   // Comments -> comment_records  (phase-2 social). A reply on a tracker/entry/
   // challenge. subjectDid is denormalized so we can route a reply notification.
-  // Only public comments are indexed.
+  // Ingested at all visibilities; RLS gates public reads.
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.comment',
@@ -233,12 +229,12 @@ export const COLLECTIONS = [
       subjectDid: 'subject_did',
       subjectCollection: 'subject_collection',
     },
-    filter: isPublic,
     derive: ({ record }) => ({ record }),
-    // Notify the subject's author that they got a reply.
+    // Notify the subject's author that they got a reply. Unlisted comments are
+    // still ingested but don't produce a (publicly-readable) notification.
     notify: ({ record, did, handle, uri }) => {
       const subjectDid = record?.subjectDid;
-      if (!subjectDid) return [];
+      if (!subjectDid || record?.visibility === 'unlisted') return [];
       return [
         {
           key: uri, // one notification per comment
