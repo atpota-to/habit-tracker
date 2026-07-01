@@ -18,7 +18,7 @@ let did = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], preferences: null, error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -54,6 +54,7 @@ function persist() {
         participations: state.participations,
         follows: state.follows,
         likes: state.likes,
+        preferences: state.preferences,
       }),
     )
   } catch {}
@@ -78,10 +79,11 @@ export function initTrackers(agentArg, didArg) {
       participations: cached.participations || [],
       follows: cached.follows || [],
       likes: cached.likes || [],
+      preferences: cached.preferences || null,
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], preferences: null, error: null })
   }
 
   attachConnectivityListeners()
@@ -114,7 +116,7 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, preferences] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -122,8 +124,9 @@ export async function load() {
       svc.loadParticipations(agent, did).catch(() => state.participations || []),
       svc.loadFollows(agent, did).catch(() => state.follows || []),
       svc.loadLikes(agent, did).catch(() => state.likes || []),
+      svc.loadPreferences(agent, did).catch(() => state.preferences || null),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, preferences, error: null })
     persist()
   } catch (e) {
     if (state.status !== 'ready') set({ status: 'error', error: e.message })
@@ -486,6 +489,21 @@ export async function unlikeSubject(subjectUri) {
   set({ likes: state.likes.filter((l) => l.value?.subject !== subjectUri) })
   persist()
   await enqueueDelete(collection, rkey)
+}
+
+// ---- preferences (synced singleton: handedness, theme) ----
+// Merge-write the user's 'self' preferences record so device-local settings sync
+// across devices. Offline-first like every other write: optimistic local update,
+// durable outbox op, background flush. rkey is the literal 'self'.
+export async function savePreferences(fields = {}) {
+  if (!did) return
+  const collection = svc.TRACKER_COLLECTIONS.preferences
+  const rkey = 'self'
+  const cur = state.preferences?.value || {}
+  const record = { ...cur, ...fields, $type: collection, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() }
+  set({ preferences: { uri: svc.buildAtUri(did, collection, rkey), cid: state.preferences?.cid || null, rkey, value: record } })
+  persist()
+  await enqueuePut(collection, rkey, record)
 }
 
 // ---- hooks / selectors ----

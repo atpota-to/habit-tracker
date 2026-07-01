@@ -24,6 +24,7 @@ export const TRACKER_COLLECTIONS = {
   comment: `${NS}.comment`,
   follow: `${NS}.follow`,
   like: `${NS}.like`,
+  preferences: `${NS}.preferences`,
 }
 export const TRACKER_KINDS = ['habit', 'target', 'average', 'project']
 
@@ -136,6 +137,21 @@ export async function loadFollows(agent, did) {
 // The user's own like records (activity they've liked). value.subject is an AT-URI.
 export async function loadLikes(agent, did) {
   return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.like)).sort(byNewest)
+}
+
+// ---------- preferences (singleton per user, rkey 'self') ----------
+
+// Read the user's synced preferences record. Returns null when none exists yet
+// (first run) — a missing record is expected, not an error.
+export async function loadPreferences(agent, did) {
+  const collection = TRACKER_COLLECTIONS.preferences
+  try {
+    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
+    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+  } catch (e) {
+    // RecordNotFound (or the whole collection missing) → treat as "no prefs yet".
+    return null
+  }
 }
 
 // Overwrite a tracker's fields (merge onto existing record).

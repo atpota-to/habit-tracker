@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.preferences",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "The signed-in user's app preferences, kept as a singleton record (rkey 'self') so device-local settings sync across devices. Handedness (which thumb the log/save controls and FAB sit under) and color theme are the source of truth here; local storage is only a fast pre-paint cache that this record overwrites on sign-in. These are personal UI settings, not social data — the AppView/consumer ignores this collection.",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["createdAt"],
+        "properties": {
+          "hand": {
+            "type": "string",
+            "enum": ["right", "left"],
+            "default": "right",
+            "description": "Thumb-zone layout: which hand the primary log/save controls and the + button are optimized for."
+          },
+          "theme": {
+            "type": "string",
+            "enum": ["system", "light", "dark"],
+            "default": "system",
+            "description": "Color mode. 'system' follows the OS preference; 'light'/'dark' pin it."
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

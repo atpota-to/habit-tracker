@@ -6,15 +6,32 @@ import { getHand, setHand } from '../utils/hand.js'
 import { getVersionInfo, checkForUpdates } from '../utils/versionService.js'
 import { relativeTime } from '../utils/format.js'
 import { pushToast } from '../state/toastStore.js'
+import { useTrackers, savePreferences } from '../state/trackerStore.js'
 import Segmented from './Segmented.jsx'
 
 const { version, commit, buildTime } = getVersionInfo()
 
 export default function SettingsView() {
   const { session, logout } = useAuth()
-  const [theme, setTheme] = useState(getThemeChoice())
-  const [hand, setHandState] = useState(getHand())
+  const { preferences } = useTrackers()
   const [checking, setChecking] = useState(false)
+
+  // The synced record is the source of truth once loaded; fall back to the
+  // local pre-paint cache before it arrives (or when no record exists yet).
+  const prefs = preferences?.value
+  const theme = prefs?.theme || getThemeChoice()
+  const hand = prefs?.hand || getHand()
+
+  // Apply instantly to the DOM/local cache, then persist to the PDS so the
+  // choice follows the user to their other devices.
+  const changeHand = (v) => {
+    setHand(v)
+    savePreferences({ hand: v })
+  }
+  const changeTheme = (v) => {
+    setThemeChoice(v)
+    savePreferences({ theme: v })
+  }
 
   async function onCheckUpdates() {
     if (checking) return
@@ -67,10 +84,7 @@ export default function SettingsView() {
           <div className="field">
             <Segmented
               value={hand}
-              onChange={(v) => {
-                setHandState(v)
-                setHand(v)
-              }}
+              onChange={changeHand}
               options={[
                 { value: 'right', label: 'Right hand' },
                 { value: 'left', label: 'Left hand' },
@@ -89,10 +103,7 @@ export default function SettingsView() {
             <label>Theme</label>
             <Segmented
               value={theme}
-              onChange={(v) => {
-                setTheme(v)
-                setThemeChoice(v)
-              }}
+              onChange={changeTheme}
               options={[
                 { value: 'system', label: 'System' },
                 { value: 'light', label: 'Light' },

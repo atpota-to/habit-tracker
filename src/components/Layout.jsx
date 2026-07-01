@@ -3,8 +3,8 @@ import { NavLink, Link, useLocation } from 'react-router-dom'
 import { LayoutGrid, Radio, Trophy, CircleUser, Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
-import { toggleMode } from '../utils/theme.js'
-import { initTrackers } from '../state/trackerStore.js'
+import { toggleMode, getMode } from '../utils/theme.js'
+import { initTrackers, savePreferences } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
 import { openQuickLog, openNotifications, useUI, closeSheet } from '../state/uiStore.js'
@@ -19,6 +19,7 @@ import CreateChallengeSheet from './CreateChallengeSheet.jsx'
 import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
 import ActivityDetailSheet from './ActivityDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
+import SettingsSync from './SettingsSync.jsx'
 
 export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
@@ -55,6 +56,12 @@ export default function Layout({ children }) {
 // the instant the app opens.
 function Shell({ children }) {
   const onSettings = useLocation().pathname === '/settings'
+  // Quick theme toggle: flip the mode, then sync the pinned choice to the PDS so
+  // it follows the user across devices (mirrors the Settings segmented control).
+  const onToggleTheme = () => {
+    toggleMode()
+    savePreferences({ theme: getMode() })
+  }
   return (
     <>
       <div className="app">
@@ -66,7 +73,7 @@ function Shell({ children }) {
             <div className="row" style={{ gap: 2 }}>
               <SyncChip />
               <NotifBell />
-              <button className="btn btn-icon btn-ghost" onClick={toggleMode} title="Toggle theme" aria-label="Toggle theme">
+              <button className="btn btn-icon btn-ghost" onClick={onToggleTheme} title="Toggle theme" aria-label="Toggle theme">
                 <SunMoon size={18} />
               </button>
               <Link
@@ -114,6 +121,7 @@ function Shell({ children }) {
       )}
 
       <Sheets />
+      <SettingsSync />
       <Toaster />
     </>
   )
