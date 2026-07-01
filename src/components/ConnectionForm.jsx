@@ -1,14 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Plus, X, Zap } from 'lucide-react'
 import Segmented from './Segmented.jsx'
-import { fetchRepoCollections, previewConnection } from '../state/trackerStore.js'
+import LexiconPicker from './LexiconPicker.jsx'
+import { previewConnection } from '../state/trackerStore.js'
 import { summarizeEntries } from '../utils/connection.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-
-// A few collections most users will recognise, offered even before describeRepo
-// resolves (and merged with whatever the repo actually contains).
-const SUGGESTED = ['app.bsky.feed.post', 'app.bsky.feed.like', 'app.bsky.feed.repost', 'app.bsky.graph.follow']
 
 const METRIC_HELP = {
   count: 'One point per record — e.g. posts per day. Pair with a Sum target for a running total.',
@@ -16,30 +13,15 @@ const METRIC_HELP = {
   sum: 'Adds up the numeric field below per day (e.g. minutes listened).',
 }
 
-let _listSeq = 0
-
 // Controlled editor for a tracker.connection object. `value` may be null.
 export default function ConnectionForm({ value, onChange, scale = 0 }) {
   const conn = value || {}
-  const [collections, setCollections] = useState([])
   const [preview, setPreview] = useState(null)
   const [previewing, setPreviewing] = useState(false)
   const [previewErr, setPreviewErr] = useState('')
-  const [listId] = useState(() => `conn-cols-${(_listSeq += 1)}`)
-
-  useEffect(() => {
-    let alive = true
-    fetchRepoCollections()
-      .then((cols) => alive && setCollections(cols))
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [])
 
   const patch = (p) => onChange({ ...conn, ...p })
   const needsField = conn.metric === 'distinct' || conn.metric === 'sum'
-  const options = [...new Set([...SUGGESTED, ...collections])]
 
   const runPreview = async () => {
     if (!conn.collection) return
@@ -73,22 +55,8 @@ export default function ConnectionForm({ value, onChange, scale = 0 }) {
     <div className="stack" style={{ gap: 12 }}>
       <div className="field">
         <label>Collection (lexicon)</label>
-        <input
-          className="input"
-          list={listId}
-          value={conn.collection || ''}
-          onChange={(e) => patch({ collection: e.target.value.trim() })}
-          placeholder="app.bsky.feed.post"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-        />
-        <datalist id={listId}>
-          {options.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
-        <p className="tiny muted">The NSID of a record type in your repo. Records are read from your PDS and counted by day.</p>
+        <LexiconPicker value={conn.collection || ''} onChange={(c) => patch({ collection: c })} />
+        <p className="tiny muted">Pick a record type from your repo. Its records are read from your PDS and counted by day.</p>
       </div>
 
       <div className="field">

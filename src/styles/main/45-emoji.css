@@ -144,3 +144,67 @@
 .emoji-cell:hover { background: var(--color-surface-2); }
 .emoji-cell:active { transform: scale(0.88); }
 .emoji-cell.selected { background: var(--color-accent-soft); box-shadow: inset 0 0 0 1.5px var(--color-accent); }
+
+/* ----- lexicon picker (connect a collection) ----- */
+/* Opens over the create/detail sheet (shared .sheet-layer, z 51), so — like
+   EmojiPicker — its self-contained backdrop must sit above that layer. */
+.lex-backdrop {
+  z-index: 52;
+}
+/* Trigger reads like an .input field but opens the searchable sheet below. */
+.lex-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-input-border);
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.lex-trigger:hover { background: var(--color-surface-2); }
+.lex-trigger-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+.lex-trigger-label.placeholder { color: var(--color-text-muted); }
+
+/* Scrollable list inside the picker sheet. */
+.lex-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lex-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 12px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+.lex-row:hover { background: var(--color-surface-2); }
+.lex-row.selected { background: var(--color-accent-soft); }
+.lex-nsid { flex: 1; min-width: 0; font-size: 0.9rem; font-variant-ligatures: none; }
+.lex-check { flex: none; color: var(--color-accent); }
+.lex-use { flex: none; color: var(--color-accent); font-weight: 650; }
+.lex-empty { padding: 14px 4px; text-align: center; }
