@@ -172,8 +172,7 @@
   background: color-mix(in srgb, var(--color-bg) 86%, transparent);
   backdrop-filter: blur(8px);
 }
-.ob-foot .btn,
-.ob-foot-row {
+.ob-foot-inner {
   max-width: 460px;
   margin: 0 auto;
 }

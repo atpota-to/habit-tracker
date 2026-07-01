@@ -81,7 +81,7 @@ const RAW_PRESETS = {
   // --- shared essentials ---
   'gen-water': { kind: 'average', name: 'Water', icon: '💧', unit: 'glasses', period: 'day', avgTarget: 8, blurb: 'Glasses of water a day' },
   'gen-sleep': { kind: 'average', name: 'Sleep', icon: '😴', unit: 'hrs', period: 'day', scale: 1, avgTarget: 8, blurb: 'Hours of sleep a night' },
-  'gen-mood': { kind: 'average', name: 'Mood', icon: '🙂', unit: '/5', period: 'day', scope: 'current', blurb: 'Rate each day 1–5' },
+  'gen-mood': { kind: 'average', name: 'Mood', icon: '🙂', unit: '/5', period: 'day', scope: 'current', blurb: 'Rate each day 1 to 5' },
   'gen-meditate': { kind: 'habit', name: 'Meditate', icon: '🧘', blurb: 'A few mindful minutes daily' },
   'gen-steps': { kind: 'average', name: 'Steps', icon: '👟', unit: 'steps', period: 'day', avgTarget: 8000, blurb: 'Daily step count' },
 

@@ -31,9 +31,9 @@ export default function PdsHostChooser({ onCreate, onBack }) {
       </button>
 
       <p className="pds-intro">
-        Your account lives on a <strong>host</strong> you choose — it holds your handle and
-        your data. Every host is part of the same Atmosphere, and you can move to
-        another one later without losing anything.
+        Your account lives on a <strong>host</strong> you pick. It holds your handle and your
+        data. Every host connects to the same Atmosphere, so you can move to another one
+        later and keep everything.
       </p>
 
       <ul className="pds-list" aria-label="Choose a hosting provider">
@@ -70,8 +70,8 @@ export default function PdsHostChooser({ onCreate, onBack }) {
       </ul>
 
       <p className="pds-fine">
-        New to all this? <strong>Bluesky</strong> is the easiest place to start. You’ll
-        pick your handle and password on their secure page, then land back here signed in.
+        New here? <strong>Bluesky</strong> is the simplest place to start. You’ll choose a
+        handle and password on their page, then come back signed in.
       </p>
     </div>
   )

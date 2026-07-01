@@ -183,8 +183,8 @@ export default function Onboarding() {
                 <div className="ob-mark"><BarChart3 size={30} strokeWidth={2.25} /></div>
                 <h1 className="ob-title">Welcome to tracker</h1>
                 <p className="ob-sub">
-                  Track anything in your life — habits, goals, and the numbers that matter —
-                  solo or with friends. Let’s set you up in under a minute.
+                  Track habits, daily goals, and numbers like sleep, weight, or savings,
+                  on your own or with friends. Setup takes about a minute.
                 </p>
               </div>
             )}
@@ -192,7 +192,7 @@ export default function Onboarding() {
             {step === STEP.ATMOSPHERE && (
               <div className="ob-body">
                 <h1 className="ob-title">Your data, your account</h1>
-                <p className="ob-sub">A quick note on where everything lives — because it’s yours.</p>
+                <p className="ob-sub">Where your trackers are stored, and who can see them.</p>
                 <AtmosphereExplainer />
               </div>
             )}
@@ -201,7 +201,8 @@ export default function Onboarding() {
               <div className="ob-body">
                 <h1 className="ob-title">What do you want to track?</h1>
                 <p className="ob-sub">
-                  Pick any that fit — we’ll suggest trackers you can tweak or drop. Add more anytime.
+                  Pick any that fit. We’ll suggest trackers for each; you can edit or remove
+                  them, and add your own later.
                 </p>
                 <PersonaGrid selected={selected} onToggle={togglePersona} />
                 <button
@@ -211,17 +212,17 @@ export default function Onboarding() {
                   aria-pressed={essentials}
                 >
                   <Sparkles size={15} />
-                  {essentials ? 'Essentials added' : 'Not sure? Start with the essentials'}
+                  {essentials ? 'Essentials added' : 'Or start with a few essentials'}
                 </button>
               </div>
             )}
 
             {step === STEP.REVIEW && (
               <div className="ob-body">
-                <h1 className="ob-title">Here’s a starter set</h1>
+                <h1 className="ob-title">Your starter trackers</h1>
                 <p className="ob-sub">
-                  Add them all, pick a few, or group each set into a folder. Nothing’s permanent —
-                  edit or delete anytime.
+                  Keep the ones you want. Turn any group into a folder. You can edit or
+                  delete a tracker later.
                 </p>
                 {hasSelection ? (
                   <PersonaTrackerList
@@ -244,8 +245,8 @@ export default function Onboarding() {
                 <h1 className="ob-title">You’re all set</h1>
                 <p className="ob-sub">
                   {addedCount > 0
-                    ? `Added ${addedCount} tracker${addedCount === 1 ? '' : 's'} to get you going. Tap any tracker to log your first entry.`
-                    : 'Your space is ready. Tap the + button to log, or create your first tracker whenever you like.'}
+                    ? `Added ${addedCount} tracker${addedCount === 1 ? '' : 's'}. Tap one to log your first entry.`
+                    : 'No trackers yet. Tap the + button to log, or make one whenever you like.'}
                 </p>
               </div>
             )}
@@ -254,6 +255,7 @@ export default function Onboarding() {
       </div>
 
       <div className="ob-foot">
+        <div className="ob-foot-inner">
         {step === STEP.WELCOME && (
           <button className="btn btn-primary btn-lg btn-block" onClick={() => setStep(STEP.ATMOSPHERE)}>
             Get started <ArrowRight size={17} />
@@ -266,7 +268,7 @@ export default function Onboarding() {
               <ArrowLeft size={17} />
             </button>
             <button className="btn btn-primary btn-lg grow" onClick={() => setStep(STEP.PERSONAS)}>
-              Makes sense <ArrowRight size={17} />
+              Got it <ArrowRight size={17} />
             </button>
           </div>
         )}
@@ -306,6 +308,7 @@ export default function Onboarding() {
             Start tracking <ArrowRight size={17} />
           </button>
         )}
+        </div>
       </div>
     </div>
   )
