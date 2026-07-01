@@ -27,6 +27,15 @@
             "ref": "#quickLog",
             "description": "Personal layout for the Quick Log sheet: which trackers are pinned, their order, per-tracker button size, and one-tap folders."
           },
+          "navOrder": {
+            "type": "array",
+            "description": "Custom bottom-tab order, drag-reorderable in Settings. Stored in the right-hand display frame (left→right); left-hand handedness mirrors it. Items are tab keys; unknown/missing keys are ignored and backfilled in default order.",
+            "maxLength": 8,
+            "items": {
+              "type": "string",
+              "enum": ["trackers", "feed", "challenges", "profile"]
+            }
+          },
           "createdAt": { "type": "string", "format": "datetime" },
           "updatedAt": { "type": "string", "format": "datetime" }
         }

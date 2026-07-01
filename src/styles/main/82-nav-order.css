@@ -1,0 +1,62 @@
+/* Drag-to-reorder editor for the bottom tab bar (Settings → Tab bar). */
+
+.nav-order {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nav-order-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  font-size: 0.9rem;
+  font-weight: 600;
+  /* Reordering shifts rows; a light transition keeps it from snapping. */
+  transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.14s var(--ease-out);
+}
+.nav-order-row.dragging {
+  background: var(--color-surface);
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-lg);
+  transform: scale(1.01);
+}
+.nav-order-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  margin: -2px;
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: grab;
+  /* Let the handle own the gesture: no page scroll / tap highlight while dragging. */
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.nav-order-row.dragging .nav-order-handle {
+  cursor: grabbing;
+}
+
+.nav-order-reset {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+.nav-order-reset .btn-link {
+  background: none;
+  border: none;
+  padding: 4px 8px;
+  cursor: pointer;
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+}

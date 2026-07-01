@@ -112,12 +112,18 @@ handle typeahead** (`app.bsky.actor.searchActorsTypeahead` straight off the publ
 AppView) building an advisory `allowlist` of DIDs. **Comments** (`…comment`) +
 **notifications** are authored end-to-end: the consumer's `notify()` hooks derive
 `trackerapp_notifications` rows (challenge invites/joins, comment replies) read by
-a header bell + `NotificationsSheet`. **Settings** (handedness, theme) sync across
+a header bell + `NotificationsSheet`. **Settings** (handedness, theme, bottom-tab order) sync across
 devices via a singleton `to.atpota.tracker.preferences` record (rkey `self`):
 local storage is the pre-paint cache, the record is the source of truth on sign-in
 (`trackerStore.savePreferences` writes through the offline-first outbox;
 `SettingsSync` applies the loaded record to the DOM). It's a personal UI record —
 the consumer ignores it. The **Quick Log** rows honor the handedness setting too.
+The **bottom tab bar** order (`preferences.navOrder`) is drag-reorderable in
+Settings (`NavOrderEditor`) and **adapts to handedness**: the order is stored in a
+right-hand frame and mirrored for left hand (`utils/navConfig.js` — `displayOrder`/
+`toCanonical`), and the **top nav** header cluster mirrors to the reachable side via
+`[data-hand]` CSS. Right-hand default order: Feed · Challenges · Profile · Trackers
+(home tab under the right thumb).
 
 **Social graph + Feed** (`sql/014`): a **Feed** tab (`FeedView`) shows a **Global**
 timeline of everyone's public entries and a **Following** timeline scoped to
