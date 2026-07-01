@@ -39,10 +39,13 @@ import {
   todayValueScaled,
   habitStreak,
   habitPeriod,
+  habitTarget,
+  periodProgress,
   successCount,
   loggedPeriodCount,
   heatmapDays,
   PERIOD_LABEL,
+  PERIOD_THIS,
   targetCurrentScaled,
   meanScaled,
   recentValues,
@@ -117,13 +120,18 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
     const v = tracker.value || {}
     const scale = v.scale || 0
     if (kind === 'habit') {
-      const st = todayState(entries, habitPeriod(tracker))
-      const hit = st === 'hit'
+      const period = habitPeriod(tracker)
+      const target = habitTarget(tracker)
+      const counted = target > 1
+      const hit = todayState(entries, period, target) === 'hit'
+      const { count } = periodProgress(entries, period, target)
+      const loggedToday = todayValueScaled(entries) !== undefined
+      const primaryLabel = hit ? (counted ? `Met · ${count}/${target} ✓` : 'Done ✓') : counted ? `Log one · ${count}/${target}` : 'Mark done'
       // Primary action (Done) is LAST so it sits on the right for right-handers
       // (and mirrors to the left via [data-hand=left] .sheet-foot row-reverse).
       footer = (
         <>
-          {st !== 'none' && (
+          {loggedToday && (
             <button className="btn btn-lg btn-ghost" onClick={() => clearDay(tracker)}>
               Clear
             </button>
@@ -131,8 +139,11 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
           <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
             Missed
           </button>
-          <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1))}>
-            {hit ? 'Done ✓' : 'Mark done'}
+          <button
+            className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`}
+            onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' }))}
+          >
+            {primaryLabel}
           </button>
         </>
       )
@@ -224,7 +235,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             <span className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`} />
           </div>
 
-          {tracker.kind === 'habit' && <HabitDetail entries={entries} period={habitPeriod(tracker)} />}
+          {tracker.kind === 'habit' && <HabitDetail entries={entries} period={habitPeriod(tracker)} target={habitTarget(tracker)} />}
           {tracker.kind === 'target' && <TargetDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'average' && <AverageDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'project' && <ProjectDetail tracker={tracker} />}
@@ -236,17 +247,18 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   )
 }
 
-function HabitDetail({ entries, period = 'daily' }) {
-  const streak = habitStreak(entries, period)
-  const done = successCount(entries, period)
+function HabitDetail({ entries, period = 'daily', target = 1 }) {
+  const streak = habitStreak(entries, period, target)
+  const done = successCount(entries, period, target)
   const total = loggedPeriodCount(entries, period)
   const rate = total ? Math.round((done / total) * 100) : 0
   const unit = PERIOD_LABEL[period]
+  const { count } = periodProgress(entries, period, target)
   return (
     <div className="stack">
       <div className="detail-stats">
         <Stat val={streak} label={`${unit} streak`} />
-        <Stat val={done} label={`${unit}s done`} />
+        {target > 1 ? <Stat val={`${count}/${target}`} label={PERIOD_THIS[period]} /> : <Stat val={done} label={`${unit}s done`} />}
         <Stat val={`${rate}%`} label="success" />
       </div>
       <div>

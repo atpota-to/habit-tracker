@@ -10,6 +10,7 @@ import { createTracker } from '../state/trackerStore.js'
 import { generateRkey } from '../utils/tid.js'
 import { toStored } from '../utils/scale.js'
 import { isTouchDevice } from '../utils/device.js'
+import { PERIOD_LABEL } from '../utils/metrics.js'
 
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 
@@ -23,6 +24,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
   // habit
   const [polarity, setPolarity] = useState('good')
   const [scheduleType, setScheduleType] = useState('daily')
+  const [scheduleTarget, setScheduleTarget] = useState(1)
   // shared numeric
   const [unit, setUnit] = useState('')
   const [scale, setScale] = useState(0)
@@ -50,6 +52,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
     setVisibility('unlisted')
     setPolarity('good')
     setScheduleType('daily')
+    setScheduleTarget(1)
     setUnit('')
     setScale(0)
     setPresets([])
@@ -78,7 +81,10 @@ export default function CreateTrackerSheet({ open, onClose }) {
     const base = { name: name.trim(), visibility }
     if (icon) base.icon = icon
     if (kind === 'habit') {
-      return { ...base, polarity, schedule: { type: scheduleType } }
+      const target = Math.max(1, Math.floor(Number(scheduleTarget) || 1))
+      const schedule = { type: scheduleType }
+      if (target > 1) schedule.target = target
+      return { ...base, polarity, schedule }
     }
     if (kind === 'target') {
       return {
@@ -203,6 +209,19 @@ export default function CreateTrackerSheet({ open, onClose }) {
                   { value: 'yearly', label: 'Yearly' },
                 ]}
               />
+              <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 8 }}>
+                <input
+                  className="input tnum"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={scheduleTarget}
+                  onChange={(e) => setScheduleTarget(e.target.value)}
+                  style={{ maxWidth: 90 }}
+                  aria-label={`Times per ${PERIOD_LABEL[scheduleType]}`}
+                />
+                <span className="small muted">{`time${Number(scheduleTarget) === 1 ? '' : 's'} per ${PERIOD_LABEL[scheduleType]}`}</span>
+              </div>
             </div>
           </>
         )}

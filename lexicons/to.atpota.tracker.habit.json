@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A good or bad habit logged Yes/No each day. Daily logs are stored as separate to.atpota.tracker.entry records (value 1=yes, 0=no).",
+      "description": "A good or bad habit. Each day's log is a to.atpota.tracker.entry record whose value is the number of completions that day (0 = none). A yes/no habit just uses 1/0; a habit with a per-period target above 1 may accumulate a higher count.",
       "key": "tid",
       "record": {
         "type": "object",
@@ -54,10 +54,11 @@
     },
     "schedule": {
       "type": "object",
-      "description": "How often the habit is expected. daily = every day; weekly = once a week; monthly = once a month; yearly = once a year.",
+      "description": "How often the habit is expected. `type` sets the period (daily/weekly/monthly/yearly); `target` is how many completions are expected within each period (default 1). A period counts as met when the total completions logged in it reach `target`; multiple completions may be logged on the same day.",
       "required": ["type"],
       "properties": {
-        "type": { "type": "string", "enum": ["daily", "weekly", "monthly", "yearly"] }
+        "type": { "type": "string", "enum": ["daily", "weekly", "monthly", "yearly"] },
+        "target": { "type": "integer", "minimum": 1, "description": "completions expected per period (default 1)" }
       }
     },
     "reminder": {

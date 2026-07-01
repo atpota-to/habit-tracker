@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, X } from 'lucide-react'
+import { Check, X, Plus } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
@@ -15,8 +15,11 @@ import {
   todayState,
   habitStreak,
   habitPeriod,
+  habitTarget,
+  periodProgress,
   lastNPeriods,
   PERIOD_LABEL,
+  PERIOD_THIS,
   targetCurrentScaled,
   meanScaled,
   recentValues,
@@ -73,11 +76,18 @@ export default function TrackerCard({ tracker, entries = [] }) {
 
 function HabitBody({ tracker, entries }) {
   const period = habitPeriod(tracker)
-  const state = todayState(entries, period)
+  const target = habitTarget(tracker)
+  const counted = target > 1
+  const state = todayState(entries, period, target)
   const done = state === 'hit'
   const missed = state === 'miss'
-  const streak = habitStreak(entries, period)
-  const days = lastNPeriods(entries, period, 7)
+  const streak = habitStreak(entries, period, target)
+  const days = lastNPeriods(entries, period, 7, target)
+  const { count } = periodProgress(entries, period, target)
+  const loggedToday = todayValueScaled(entries) !== undefined
+  // Primary tap: log one completion (+1). Once the period is met, tap clears
+  // today's log instead, so a simple yes/no habit still toggles cleanly.
+  const onCheck = act(() => (done ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' })))
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="habit-row">
@@ -85,8 +95,8 @@ function HabitBody({ tracker, entries }) {
           type="button"
           className={`habit-check${done ? ' done' : ''}${missed ? ' miss' : ''}`}
           whileTap={{ scale: 0.85 }}
-          onClick={act(() => (done ? clearDay(tracker) : logValue(tracker, 1)))}
-          aria-label={done ? 'Logged. Tap to clear' : 'Mark done today'}
+          onClick={onCheck}
+          aria-label={done ? 'Target met. Tap to clear today' : counted ? 'Log one' : 'Mark done today'}
         >
           {done ? (
             <motion.span
@@ -100,6 +110,8 @@ function HabitBody({ tracker, entries }) {
             </motion.span>
           ) : missed ? (
             <X size={22} strokeWidth={2.4} />
+          ) : counted ? (
+            <Plus size={22} strokeWidth={2.6} />
           ) : (
             <Check size={22} />
           )}
@@ -113,15 +125,15 @@ function HabitBody({ tracker, entries }) {
             {days.map((d) => (
               <div
                 key={d.key}
-                className={`daycell${d.state === 'hit' ? ' hit' : d.state === 'miss' ? ' miss' : ''}${d.current ? ' today' : ''}`}
-                title={d.key}
+                className={`daycell${d.state === 'hit' ? ' hit' : d.state === 'partial' ? ' partial' : d.state === 'miss' ? ' miss' : ''}${d.current ? ' today' : ''}`}
+                title={counted ? `${d.key} · ${d.count}/${target}` : d.key}
               />
             ))}
           </div>
         </div>
       </div>
       <div className="habit-mini-actions">
-        {done || missed ? (
+        {loggedToday ? (
           <button className="linklike" onClick={act(() => clearDay(tracker))}>
             Clear today
           </button>
@@ -129,6 +141,11 @@ function HabitBody({ tracker, entries }) {
           <button className="linklike" onClick={act(() => logValue(tracker, 0))}>
             Mark missed
           </button>
+        )}
+        {counted && (
+          <span className="tiny muted">
+            {count}/{target} {PERIOD_THIS[period]}
+          </span>
         )}
         {tracker.value?.polarity === 'bad' && <span className="tiny muted">avoid-it habit</span>}
       </div>

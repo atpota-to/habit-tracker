@@ -4,7 +4,7 @@ import { Settings, ExternalLink } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadFollowCounts } from '../services/feedService.js'
-import { habitStreak, habitPeriod } from '../utils/metrics.js'
+import { habitStreak, habitPeriod, habitTarget } from '../utils/metrics.js'
 import { pluralize } from '../utils/format.js'
 import FeedTimeline from './FeedTimeline.jsx'
 
@@ -31,7 +31,7 @@ function useProfileStats(trackers, entriesByTracker) {
   let doneMilestones = 0
   let bestStreak = 0
   for (const t of trackers) {
-    if (t.kind === 'habit') bestStreak = Math.max(bestStreak, habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t)))
+    if (t.kind === 'habit') bestStreak = Math.max(bestStreak, habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t)))
     if (t.kind === 'project') doneMilestones += (t.value?.milestones || []).filter((m) => m.done).length
   }
   return {

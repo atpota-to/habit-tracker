@@ -9,7 +9,7 @@ import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit } from '.
 import { normalizeQuickLog, resolveLayout } from '../utils/quicklog.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { todayState, todayValueScaled, habitStreak, habitPeriod, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
+import { todayState, todayValueScaled, habitStreak, habitPeriod, habitTarget, periodProgress, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
 
 const stop = (e) => e.stopPropagation()
 
@@ -28,15 +28,18 @@ function squarePreset(tracker, item) {
 // ---- per-kind quick control (right side of a FULL row) ----
 
 function HabitQuick({ tracker, entries }) {
-  const done = todayState(entries, habitPeriod(tracker)) === 'hit'
+  const period = habitPeriod(tracker)
+  const target = habitTarget(tracker)
+  const done = todayState(entries, period, target) === 'hit'
+  const counted = target > 1
   return (
     <button
       type="button"
       className={`ql-check${done ? ' done' : ''}`}
-      onClick={() => (done ? clearDay(tracker) : logValue(tracker, 1))}
-      aria-label={done ? 'Logged today — tap to clear' : 'Mark done today'}
+      onClick={() => (done ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' }))}
+      aria-label={done ? 'Target met — tap to clear today' : counted ? 'Log one' : 'Mark done today'}
     >
-      <Check size={20} strokeWidth={2.8} />
+      {done || !counted ? <Check size={20} strokeWidth={2.8} /> : <Plus size={20} strokeWidth={2.8} />}
     </button>
   )
 }
@@ -96,9 +99,14 @@ function statusText(tracker, entries) {
   const scale = v.scale || 0
   if (tracker.kind === 'habit') {
     const period = habitPeriod(tracker)
-    const s = habitStreak(entries, period)
-    const st = todayState(entries, period)
+    const target = habitTarget(tracker)
+    const st = todayState(entries, period, target)
     const now = PERIOD_THIS[period]
+    if (target > 1) {
+      const { count } = periodProgress(entries, period, target)
+      return st === 'hit' ? `Done ${now} · ${count}/${target}` : `${count}/${target} ${now}`
+    }
+    const s = habitStreak(entries, period, target)
     return st === 'hit' ? `Done ${now}` : st === 'miss' ? `Missed ${now}` : s > 0 ? `${s} ${PERIOD_LABEL[period]} streak` : `Not logged ${now}`
   }
   if (tracker.kind === 'target') {
@@ -169,12 +177,15 @@ function QuickSquare({ tracker, entries, item }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const [flash, setFlash] = useState(false)
-  const done = kind === 'habit' ? todayState(entries, habitPeriod(tracker)) === 'hit' : false
+  const period = kind === 'habit' ? habitPeriod(tracker) : 'daily'
+  const target = kind === 'habit' ? habitTarget(tracker) : 1
+  const done = kind === 'habit' ? todayState(entries, period, target) === 'hit' : false
+
   const preset = kind === 'target' || kind === 'average' ? squarePreset(tracker, item) : null
 
   const tap = () => {
     if (kind === 'habit') {
-      done ? clearDay(tracker) : logValue(tracker, 1)
+      done ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' })
     } else if (kind === 'project') {
       const next = (v.milestones || []).find((m) => !m.done)
       if (!next) return
@@ -192,7 +203,9 @@ function QuickSquare({ tracker, entries, item }) {
     kind === 'habit'
       ? done
         ? 'Done ✓'
-        : 'Tap'
+        : target > 1
+          ? `${periodProgress(entries, period, target).count}/${target}`
+          : 'Tap'
       : kind === 'project'
         ? 'Next'
         : preset

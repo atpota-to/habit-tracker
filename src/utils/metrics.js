@@ -26,6 +26,12 @@ export function habitPeriod(tracker) {
 export const PERIOD_LABEL = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
 export const PERIOD_THIS = { daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year' }
 
+// How many completions a habit expects per period (default 1 for legacy records).
+export function habitTarget(tracker) {
+  const t = Math.floor(Number(tracker?.value?.schedule?.target))
+  return t >= 1 ? t : 1
+}
+
 // First local day of the period containing `d`, as a Date.
 function periodStart(d, period) {
   const x = startOfDay(d)
@@ -48,35 +54,50 @@ function prevPeriodStart(d, period) {
   return s
 }
 
-// Roll a habit's daily entries up into per-period states. A period is 'hit' if
-// any day in it was a success (value 1), else 'miss' if any day was an explicit
-// miss (value 0), else absent (unlogged). A hit always wins over a miss.
-export function statesByPeriod(entries, period = 'daily') {
+// Roll a habit's daily entries up into per-period tallies. Each period key maps
+// to { count, logged }: count is the total completions logged in the period
+// (day values summed; multiple days or a single day above 1 both accumulate),
+// logged is whether the period carries any entry at all (incl. an explicit 0).
+export function periodData(entries, period = 'daily') {
   const map = {}
   for (const e of entries || []) {
     const date = e.value?.date
     if (date == null) continue
     const k = periodKey(new Date(`${date}T00:00:00`), period)
-    if (e.value.value === 1) map[k] = 'hit'
-    else if (e.value.value === 0 && map[k] !== 'hit') map[k] = 'miss'
+    const cur = map[k] || (map[k] = { count: 0, logged: false })
+    cur.logged = true
+    const v = Number(e.value.value) || 0
+    if (v > 0) cur.count += v
   }
   return map
 }
 
-// Habit: streak = consecutive successful periods ending at the current period
-// (or the previous one if the current period isn't logged yet, so an un-acted
-// period doesn't break it). An explicit miss in the current period breaks it.
-// `period` is the habit's cadence (daily/weekly/monthly/yearly).
-export function habitStreak(entries, period = 'daily') {
-  const map = statesByPeriod(entries, period)
+// State of a period given its tally and the target:
+// 'hit' (target met), 'partial' (some progress, short of target),
+// 'miss' (logged but no completions), 'none' (unlogged).
+function periodStateOf(d, target) {
+  if (!d || !d.logged) return 'none'
+  if (d.count >= target) return 'hit'
+  if (d.count > 0) return 'partial'
+  return 'miss'
+}
+
+// Habit: streak = consecutive met periods. The current period never breaks the
+// streak (it's still in progress) — it only extends it once met; a past period
+// short of target ends the run. `period` is the cadence, `target` the per-period
+// completion goal.
+export function habitStreak(entries, period = 'daily', target = 1) {
+  const map = periodData(entries, period)
+  const met = (k) => (map[k]?.count || 0) >= target
   let d = new Date()
   let key = periodKey(d, period)
-  if (map[key] === undefined) {
+  if (!met(key)) {
+    // Current period not yet met — in progress, so start from the previous one.
     d = prevPeriodStart(d, period)
     key = periodKey(d, period)
   }
   let streak = 0
-  while (map[key] === 'hit') {
+  while (met(key)) {
     streak++
     d = prevPeriodStart(d, period)
     key = periodKey(d, period)
@@ -84,22 +105,29 @@ export function habitStreak(entries, period = 'daily') {
   return streak
 }
 
-// Number of successful periods (for daily, this is days done).
-export function successCount(entries, period = 'daily') {
-  const map = statesByPeriod(entries, period)
+// Number of met periods (target reached).
+export function successCount(entries, period = 'daily', target = 1) {
+  const map = periodData(entries, period)
   let n = 0
-  for (const k in map) if (map[k] === 'hit') n++
+  for (const k in map) if (map[k].count >= target) n++
   return n
 }
 
-// How many periods carry any entry (hit or miss) — the denominator for a rate.
+// How many periods carry any entry — the denominator for a success rate.
 export function loggedPeriodCount(entries, period = 'daily') {
-  return Object.keys(statesByPeriod(entries, period)).length
+  return Object.keys(periodData(entries, period)).length
 }
 
-// Last n periods (oldest→newest), each { key, state:'hit'|'miss'|'none', current }.
-export function lastNPeriods(entries, period = 'daily', n = 7) {
-  const map = statesByPeriod(entries, period)
+// Current period's progress toward target: { count, target, met }.
+export function periodProgress(entries, period = 'daily', target = 1) {
+  const d = periodData(entries, period)[periodKey(new Date(), period)]
+  const count = d?.count || 0
+  return { count, target, met: count >= target }
+}
+
+// Last n periods (oldest→newest): { key, state, count, target, current }.
+export function lastNPeriods(entries, period = 'daily', n = 7, target = 1) {
+  const map = periodData(entries, period)
   const keys = []
   let d = periodStart(new Date(), period)
   for (let i = 0; i < n; i++) {
@@ -107,7 +135,13 @@ export function lastNPeriods(entries, period = 'daily', n = 7) {
     d = prevPeriodStart(d, period)
   }
   keys.reverse()
-  return keys.map((key, i) => ({ key, state: map[key] || 'none', current: i === n - 1 }))
+  return keys.map((key, i) => ({
+    key,
+    state: periodStateOf(map[key], target),
+    count: map[key]?.count || 0,
+    target,
+    current: i === n - 1,
+  }))
 }
 
 // Last n days (oldest→newest), each { date, state:'hit'|'miss'|'none', today }.
@@ -129,10 +163,11 @@ export function heatmapDays(entries, weeks = 14) {
   return lastNDays(entries, weeks * 7)
 }
 
-// State of the current period ('hit' | 'miss' | 'none'). For daily habits this
-// is just today; for weekly/monthly/yearly it reflects the whole period.
-export function todayState(entries, period = 'daily') {
-  return statesByPeriod(entries, period)[periodKey(new Date(), period)] || 'none'
+// State of the current period ('hit' | 'partial' | 'miss' | 'none'). 'hit' means
+// the per-period target is met. For daily habits this reflects today; for
+// weekly/monthly/yearly it reflects the whole period.
+export function todayState(entries, period = 'daily', target = 1) {
+  return periodStateOf(periodData(entries, period)[periodKey(new Date(), period)], target)
 }
 
 // Target current value (scaled int): latest entry, or sum, else startValue.
