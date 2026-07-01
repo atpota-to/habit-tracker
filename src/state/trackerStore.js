@@ -875,6 +875,40 @@ export async function savePreferences(fields = {}) {
   await enqueuePut(collection, rkey, record)
 }
 
+// ---- first-run onboarding ----
+// Mark the welcome/persona wizard as finished so it doesn't reappear. Rides the
+// preferences record, so the dismissal syncs across the user's devices. Called
+// on both "finish" and "skip".
+export async function completeOnboarding() {
+  return savePreferences({ onboardedAt: nowIso() })
+}
+
+// Seed a batch of starter trackers (and optional persona folders) chosen in the
+// onboarding wizard. `items` is [{ id, kind, fields }] where `fields` is already
+// shaped for createTracker; `groups` is [{ name, icon, ids }] where `ids`
+// reference item ids to gather into a folder. Duplicate ids are created once, so
+// presets shared by several personas collapse into a single tracker that can sit
+// in multiple folders. Everything rides the offline-first path, so seeding works
+// offline and syncs later. Returns the created trackers.
+export async function seedOnboarding(items = [], groups = []) {
+  const uriById = new Map()
+  const created = []
+  for (const it of items) {
+    if (!it || !it.kind || (it.id && uriById.has(it.id))) continue
+    const t = await createTracker(it.kind, it.fields)
+    if (it.id) uriById.set(it.id, t.uri)
+    created.push(t)
+  }
+  for (const g of groups || []) {
+    const members = (g.ids || []).map((id) => uriById.get(id)).filter(Boolean)
+    if (!members.length) continue
+    const fields = { name: g.name, members }
+    if (g.icon) fields.icon = g.icon
+    await createFolder(fields)
+  }
+  return created
+}
+
 // ---- quick log layout (personal, synced via preferences) ----
 // The Quick Log arrangement (pinned trackers, order, button sizes, folders)
 // rides on the preferences record — a personal UI setting, not social data.

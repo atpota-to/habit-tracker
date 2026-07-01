@@ -11,6 +11,8 @@ import { initTrackers, savePreferences, useTrackers } from '../state/trackerStor
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
 import { openQuickLog, openNotifications, useUI, closeSheet } from '../state/uiStore.js'
+import { useOnboarding } from '../state/onboardingStore.js'
+import Onboarding from './onboarding/Onboarding.jsx'
 import Login from './Login.jsx'
 import Toaster from './Toaster.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
@@ -31,6 +33,11 @@ import SettingsSync from './SettingsSync.jsx'
 
 export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
+  // Read the store here (not just in child views) so we can decide whether to
+  // show the first-run onboarding wizard. Hooks run unconditionally, above the
+  // early returns below.
+  const { status, preferences } = useTrackers()
+  const { open: onboardingOpen } = useOnboarding()
 
   // Auto-refresh when a new version is deployed (deferred while a sheet is open).
   useAppUpdater()
@@ -55,6 +62,12 @@ export default function Layout({ children }) {
     )
   }
   if (!isAuthenticated) return <Login />
+
+  // First-run onboarding: only once the store has loaded (so we know whether
+  // onboardedAt is set) to avoid flashing the wizard at returning users. Replay
+  // is driven by onboardingStore.open (Settings / empty Trackers state).
+  const firstRun = status === 'ready' && !preferences?.value?.onboardedAt
+  if (onboardingOpen || firstRun) return <Onboarding />
 
   return <Shell>{children}</Shell>
 }

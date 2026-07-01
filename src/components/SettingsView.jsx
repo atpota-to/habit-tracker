@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { LogOut, Hand, RefreshCw, LayoutList } from 'lucide-react'
+import { LogOut, Hand, RefreshCw, LayoutList, Sparkles } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
+import { openOnboarding } from '../state/onboardingStore.js'
 import { getThemeChoice, setThemeChoice, getScheme, setScheme } from '../utils/theme.js'
 import { getHand, setHand } from '../utils/hand.js'
 import { COLOR_SCHEMES } from '../constants/schemes.js'
@@ -165,6 +166,20 @@ export default function SettingsView() {
 
         {/* Agent access */}
         <AgentAccess />
+
+        {/* Get started / replay onboarding */}
+        <div className="card stack">
+          <div className="row" style={{ gap: 8 }}>
+            <Sparkles size={16} className="muted" />
+            <div className="small strong secondary">Get started</div>
+          </div>
+          <p className="tiny muted">
+            Add a starter set of trackers for what you do, and revisit how your data works.
+          </p>
+          <button className="btn" onClick={openOnboarding}>
+            <Sparkles size={16} /> Set up your trackers
+          </button>
+        </div>
 
         {/* About */}
         <div className="card stack">

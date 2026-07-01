@@ -42,6 +42,11 @@
               "enum": ["trackers", "feed", "challenges", "profile"]
             }
           },
+          "onboardedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the user finished (or skipped) first-run onboarding. Absent means the welcome/persona wizard is shown on next sign-in; set once so it doesn't reappear (and so it stays dismissed across devices)."
+          },
           "createdAt": { "type": "string", "format": "datetime" },
           "updatedAt": { "type": "string", "format": "datetime" }
         }

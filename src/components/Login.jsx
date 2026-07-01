@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
-import { ArrowRight, BarChart3, Search, TrendingUp, TrendingDown, Check, Ban } from 'lucide-react'
+import { ArrowRight, BarChart3, Search, TrendingUp, TrendingDown, Check, Ban, UserPlus, ShieldCheck, ChevronDown } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
 import KindIcon from './KindIcon.jsx'
 import TrackerTypesDemo from './TrackerTypesDemo.jsx'
 import FeatureDemos from './FeatureDemos.jsx'
+import PdsHostChooser from './PdsHostChooser.jsx'
+import AtmosphereExplainer from './onboarding/AtmosphereExplainer.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
 // The different goal "shapes" a tracker can take, shown as a small grid.
@@ -30,6 +32,8 @@ export default function Login() {
   const { login, authError } = useAuth()
   const [handle, setHandle] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [mode, setMode] = useState('signin') // 'signin' | 'create'
+  const [showExplainer, setShowExplainer] = useState(false)
 
   // ---- Atmosphere handle typeahead (public AppView search, debounced) ----
   const [results, setResults] = useState([])
@@ -117,6 +121,10 @@ export default function Login() {
               {String(authError)}
             </div>
           )}
+          {mode === 'create' ? (
+            <PdsHostChooser onCreate={doLogin} onBack={() => setMode('signin')} />
+          ) : (
+          <>
           <form onSubmit={onSubmit} className="lp-form">
             <div className="field lp-ta" ref={fieldRef}>
               <label htmlFor="lp-handle">
@@ -190,6 +198,28 @@ export default function Login() {
             Authenticate with secure OAuth through your hosting provider. We never
             see or store your password.
           </p>
+
+          <div className="lp-or"><span>new to the Atmosphere?</span></div>
+          <button type="button" className="btn btn-block lp-create" onClick={() => setMode('create')}>
+            <UserPlus size={16} /> Create an account
+          </button>
+
+          <button
+            type="button"
+            className={`lp-learn${showExplainer ? ' lp-learn-open' : ''}`}
+            onClick={() => setShowExplainer((v) => !v)}
+            aria-expanded={showExplainer}
+          >
+            <ShieldCheck size={15} /> How your data works
+            <ChevronDown size={15} className="lp-learn-chev" />
+          </button>
+          {showExplainer && (
+            <div className="lp-explainer">
+              <AtmosphereExplainer />
+            </div>
+          )}
+          </>
+          )}
         </div>
 
         <p className="lp-foot">

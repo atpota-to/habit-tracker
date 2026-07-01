@@ -228,6 +228,29 @@ features (coming soon); the badge on public profiles/feeds is a follow-up. Whole
 section degrades gracefully when Stripe/Patreon aren't configured. Setup:
 `docs/SUPPORTERS.md`.
 
+**Onboarding + create-account (first run)**: new users get a polished full-screen
+onboarding wizard (`components/onboarding/Onboarding.jsx`) on first sign-in —
+Welcome → **how the Atmosphere works** (data-ownership + an honest three-tier
+public/unlisted/private-*coming-soon* privacy visual, `AtmosphereExplainer`) →
+pick one or more **personas** (`PersonaGrid`: farmer, gardener, writer, artist,
+engineer, parent, athlete, student, musician, cook/homesteader, reader) →
+**recommended trackers** (`PersonaTrackerList`) added individually or as a folder
+group → done. The preset catalog is `constants/onboardingPresets.js` (a shared
+preset map + `buildPresetFields`, mirroring `CreateTrackerSheet.buildFields`;
+shared essentials like Sleep/Water/Mood **dedupe** across personas so overlapping
+picks yield one tracker). Seeding rides the offline-first store
+(`trackerStore.seedOnboarding` → `createTracker`/`createFolder`). First-run is
+gated by a new optional `onboardedAt` on the singleton `preferences` record
+(`trackerStore.completeOnboarding` merge-writes it; `Layout` shows the wizard once
+the store is `ready` and it's unset — no flash for returning users), and it's
+**replayable** via `state/onboardingStore.js` (`openOnboarding()`) from Settings
+and the empty Trackers state. The **sign-in page** (`Login.jsx`) gains **Create an
+account** — a `PdsHostChooser` (`config/pdsHosts.js`, adapted from anisota) that
+OAuth-redirects to a chosen host's signup page through the existing `login()` (a
+PDS/entryway URL is a valid `signIn` identifier) — plus an inline "How your data
+works" disclosure reusing `AtmosphereExplainer`. `preferences` stays a personal UI
+record the consumer ignores; nothing here depends on the AppView.
+
 Deferred: consumer deploy (now covering `…follow`/`…like`),
 reminders/web-push delivery, other users' public profile pages (follow/followers
 lists), the supporter badge on public profiles/feeds, final name/theme/brand.
