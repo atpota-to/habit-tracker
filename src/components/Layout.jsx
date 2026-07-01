@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
+import { Plus, Bell, Sun, Moon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { toggleMode, getMode } from '../utils/theme.js'
@@ -64,12 +64,6 @@ export default function Layout({ children }) {
 // the instant the app opens.
 function Shell({ children }) {
   const onSettings = useLocation().pathname === '/settings'
-  // Quick theme toggle: flip the mode, then sync the pinned choice to the PDS so
-  // it follows the user across devices (mirrors the Settings segmented control).
-  const onToggleTheme = () => {
-    toggleMode()
-    savePreferences({ theme: getMode() })
-  }
 
   return (
     <>
@@ -82,9 +76,7 @@ function Shell({ children }) {
             <div className="row" style={{ gap: 2 }}>
               <SyncChip />
               <NotifBell />
-              <button className="btn btn-icon btn-ghost" onClick={onToggleTheme} title="Toggle theme" aria-label="Toggle theme">
-                <SunMoon size={18} />
-              </button>
+              <ThemeToggle />
               <Link
                 className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
                 to={onSettings ? '/' : '/settings'}
@@ -155,6 +147,51 @@ function PageSkeleton() {
       </div>
       <TrackersSkeleton />
     </>
+  )
+}
+
+// Sun/moon theme toggle: the glyph reflects the *current* mode (sun in light,
+// moon in dark) and cross-fades when tapped. A MutationObserver keeps it in sync
+// with the Settings segmented control, which flips the same data-theme-mode attr.
+function ThemeToggle() {
+  const [mode, setModeState] = useState(getMode)
+
+  useEffect(() => {
+    const el = document.documentElement
+    const obs = new MutationObserver(() => setModeState(getMode()))
+    obs.observe(el, { attributes: true, attributeFilter: ['data-theme-mode'] })
+    return () => obs.disconnect()
+  }, [])
+
+  // Flip the mode, then sync the pinned choice to the PDS so it follows the user
+  // across devices (mirrors the Settings segmented control).
+  const onToggleTheme = () => {
+    toggleMode()
+    savePreferences({ theme: getMode() })
+  }
+
+  const isLight = mode === 'light'
+  const Icon = isLight ? Sun : Moon
+  return (
+    <button
+      className="btn btn-icon btn-ghost"
+      onClick={onToggleTheme}
+      title={isLight ? 'Switch to dark theme' : 'Switch to light theme'}
+      aria-label={isLight ? 'Switch to dark theme' : 'Switch to light theme'}
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={mode}
+          initial={{ opacity: 0, rotate: -90, scale: 0.5 }}
+          animate={{ opacity: 1, rotate: 0, scale: 1 }}
+          exit={{ opacity: 0, rotate: 90, scale: 0.5 }}
+          transition={{ duration: 0.2, ease: 'easeInOut' }}
+          style={{ display: 'inline-flex' }}
+        >
+          <Icon size={18} />
+        </motion.span>
+      </AnimatePresence>
+    </button>
   )
 }
 
