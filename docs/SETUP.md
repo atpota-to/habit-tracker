@@ -166,3 +166,25 @@ but not deployed. The AppView tables already exist (§1), so when social lands:
    row mapper (one-shot), then leave the consumer running on the firehose.
 
 See `jetstream-consumer/README.md` for the systemd unit and details.
+
+## 7. Troubleshooting
+
+- **Login hangs on the backend domain ("waiting for…", never redirects), or
+  `/jwks.json` returns 500.** The OAuth client failed to initialize — almost
+  always bad client-metadata env. Open `https://<backend>/oauth-client-metadata.json`:
+  `client_id`, `client_uri`, and `jwks_uri` must all be absolute **https** URLs on
+  your backend's host. Set `OAUTH_CLIENT_ID`, `OAUTH_REDIRECT_URI`, and `BASE_URL`
+  **with the `https://` scheme** (the backend now defaults a missing scheme to
+  https, but set it explicitly). `client_id` must equal
+  `<BASE_URL>/oauth-client-metadata.json`, and `redirect_uris[0]` must be
+  `<BASE_URL>/oauth/callback` — same host as `client_id`.
+- **Login returns `Invalid redirect_uri. Must be an allowed frontend URL.`** The
+  backend's `FRONTEND_URL` must equal the exact origin you load the app from
+  (e.g. `https://<frontend>.vercel.app`). The frontend sends its own origin as the
+  redirect target; the backend only allows `FRONTEND_URL`'s origin. Update it and
+  redeploy the backend.
+- **Login errors with a PostgREST / `PGRST106` "schema must be one of…" message.**
+  The `trackerapp` schema isn't exposed — add it under Project Settings → API →
+  Exposed schemas (see §1).
+- **The backend root `/` shows a Vercel `404: NOT_FOUND`.** Expected — there is no
+  `/` route. Health-check `/oauth-client-metadata.json` or `/jwks.json` instead.
