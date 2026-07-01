@@ -51,6 +51,13 @@ export function openActivity(uri, item = null) {
   state = { sheet: { type: 'activity', uri, item } }
   emit()
 }
+// A single log entry (or project milestone) from your own activity timeline —
+// opens a detail sheet where you can review and delete it. `item` is the
+// already-built feed row (see utils/feed.js).
+export function openLog(item) {
+  state = { sheet: { type: 'log', item } }
+  emit()
+}
 export function closeSheet() {
   state = { sheet: null }
   emit()

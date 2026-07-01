@@ -42,6 +42,11 @@
             "description": "user-defined one-tap quick-log buttons for fast entry (e.g. '+1 coffee')",
             "items": { "type": "ref", "ref": "#preset" }
           },
+          "entry": {
+            "type": "ref",
+            "ref": "#entry",
+            "description": "advanced data-entry config: input control + value guardrails"
+          },
           "source": {
             "type": "ref",
             "ref": "#source",
@@ -64,6 +69,36 @@
         "value": { "type": "integer", "description": "scaled integer datapoint" },
         "op": { "type": "string", "enum": ["set", "add"], "default": "set" },
         "note": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "description": "Advanced data-entry configuration. `method` picks the logging control; min/max are scaled-integer guardrails on a day's datapoint (also the slider range / hard cap — for sum trackers the datapoint is the day's total, so max acts as a daily limit); step is the slider increment; options power the dropdown/cycle controls. All values are scaled integers.",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["manual", "slider", "dropdown", "cycle"],
+          "default": "manual",
+          "description": "manual=number field; slider=range between min/max; dropdown=pick from options; cycle=each tap advances to the next option"
+        },
+        "min": { "type": "integer", "description": "lowest allowed datapoint value (guardrail) + slider floor. Scaled integer." },
+        "max": { "type": "integer", "description": "highest allowed datapoint value (hard cap / daily limit) + slider ceiling. Scaled integer." },
+        "step": { "type": "integer", "minimum": 1, "description": "slider increment. Scaled integer." },
+        "options": {
+          "type": "array",
+          "maxLength": 24,
+          "description": "choices for the dropdown/cycle controls",
+          "items": { "type": "ref", "ref": "#entryOption" }
+        }
+      }
+    },
+    "entryOption": {
+      "type": "object",
+      "description": "A choice for the dropdown/cycle input controls.",
+      "required": ["value"],
+      "properties": {
+        "label": { "type": "string", "maxLength": 40, "maxGraphemes": 20 },
+        "value": { "type": "integer", "description": "scaled datapoint value" }
       }
     },
     "source": {

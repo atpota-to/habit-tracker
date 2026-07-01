@@ -5,6 +5,8 @@ import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import PresetEditor, { serializePresets, deserializePresets } from './PresetEditor.jsx'
+import EntryControl, { entryMethod } from './LogControls.jsx'
+import AdvancedSettings from './AdvancedSettings.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import Heatmap from './Heatmap.jsx'
@@ -133,38 +135,46 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       const isSum = kind === 'target' && v.aggregation === 'sum'
       const todayS = todayValueScaled(entries) || 0
       const presets = v.presets || []
-      const submit = () => {
+      const method = entryMethod(tracker)
+      const submit = async () => {
         if (numInput === '') return
         const n = Number(numInput)
         if (Number.isNaN(n)) return
-        logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
-        setNumInput('')
+        const res = await logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
+        if (res?.ok !== false) setNumInput('') // keep the input if a guardrail blocked it
       }
-      footer = (
-        <>
-          {presets.length > 0 && (
-            <div className="preset-bar">
-              {presets.map((p) => (
-                <button key={p.id || presetLabel(p, scale, v.unit)} className="chip preset-chip" onClick={() => applyPreset(tracker, p)}>
-                  {presetLabel(p, scale, v.unit)}
-                </button>
-              ))}
-            </div>
-          )}
-          <input
-            className="log-input tnum grow"
-            type="number"
-            inputMode="decimal"
-            placeholder={isSum ? 'add amount' : "today's value"}
-            value={numInput}
-            onChange={(e) => setNumInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && submit()}
-          />
-          <button className="btn btn-primary btn-lg" onClick={submit} disabled={numInput === ''}>
-            {isSum ? 'Add' : 'Log'}
-          </button>
-        </>
+      const presetBar = presets.length > 0 && (
+        <div className="preset-bar">
+          {presets.map((p) => (
+            <button key={p.id || presetLabel(p, scale, v.unit)} className="chip preset-chip" onClick={() => applyPreset(tracker, p)}>
+              {presetLabel(p, scale, v.unit)}
+            </button>
+          ))}
+        </div>
       )
+      footer =
+        method === 'manual' ? (
+          <>
+            {presetBar}
+            <input
+              className="log-input tnum grow"
+              type="number"
+              inputMode="decimal"
+              placeholder={isSum ? 'add amount' : "today's value"}
+              value={numInput}
+              onChange={(e) => setNumInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && submit()}
+            />
+            <button className="btn btn-primary btn-lg" onClick={submit} disabled={numInput === ''}>
+              {isSum ? 'Add' : 'Log'}
+            </button>
+          </>
+        ) : (
+          <>
+            {presetBar}
+            <EntryControl tracker={tracker} entries={entries} variant="footer" />
+          </>
+        )
     } else if (kind === 'project') {
       const add = () => {
         const t = msInput.trim()
@@ -401,6 +411,7 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
         <EmojiPicker value={v.icon || ''} onChange={(val) => updateTracker(tracker, { icon: val })} kind={tracker.kind} />
       </div>
       {numeric && <PresetSettings tracker={tracker} />}
+      {numeric && <AdvancedSettings tracker={tracker} />}
       <div className="field">
         <label>Folders</label>
         <div className="row wrap" style={{ gap: 8 }}>
