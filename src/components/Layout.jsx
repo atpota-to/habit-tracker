@@ -18,6 +18,7 @@ import FolderSheet from './FolderSheet.jsx'
 import CreateChallengeSheet from './CreateChallengeSheet.jsx'
 import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
 import ActivityDetailSheet from './ActivityDetailSheet.jsx'
+import LogDetailSheet from './LogDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
 import SettingsSync from './SettingsSync.jsx'
 
@@ -182,6 +183,7 @@ function Sheets() {
         item={sheet?.type === 'activity' ? sheet.item : null}
         onClose={closeSheet}
       />
+      <LogDetailSheet open={sheet?.type === 'log'} item={sheet?.type === 'log' ? sheet.item : null} onClose={closeSheet} />
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
       <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
       <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />

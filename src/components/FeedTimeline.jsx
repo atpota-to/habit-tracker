@@ -1,6 +1,6 @@
 import { Activity, Check } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
-import { openDetail } from '../state/uiStore.js'
+import { openLog } from '../state/uiStore.js'
 import { kindStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel, pluralize } from '../utils/format.js'
@@ -34,7 +34,7 @@ function ValueBadge({ item }) {
 
 function FeedRow({ item }) {
   return (
-    <div className="feed-row" style={kindStyle(item.kind)} onClick={() => openDetail(item.uri)} role="button" tabIndex={0}>
+    <div className="feed-row" style={kindStyle(item.kind)} onClick={() => openLog(item)} role="button" tabIndex={0}>
       <div className="feed-row-icon">
         <TrackerGlyph icon={item.icon} kind={item.kind} size={17} />
       </div>

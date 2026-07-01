@@ -78,3 +78,18 @@
   cursor: pointer;
 }
 .ql-num .log-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* inline alternative controls (dropdown / cycle) in the control slot */
+.ql-alt { display: flex; align-items: center; }
+.ql-alt .log-select { min-height: 40px; max-width: 148px; }
+.ql-alt .log-cycle { min-height: 40px; }
+
+/* full-width slider row beneath the tracker line */
+.ql-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 4px;
+}
+.ql-entry .log-slider { flex: 1; }
+.ql-entry .btn { flex: none; }

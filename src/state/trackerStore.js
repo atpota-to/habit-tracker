@@ -9,6 +9,7 @@
 import { useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
+import { checkGuardrail } from '../utils/guardrails.js'
 import { pushToast } from './toastStore.js'
 import * as outbox from './outbox.js'
 import { setSync, getSync } from './syncStore.js'
@@ -236,6 +237,13 @@ export async function logValue(tracker, value, opts = {}) {
     const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
     next = (Number(existing?.value?.value) || 0) + value
   }
+  // Guardrails: block a day's datapoint that falls outside the tracker's bounds
+  // (a hard cap / daily limit) before it ever hits local state or the outbox.
+  const guard = checkGuardrail(tracker.value?.entry, next, tracker.value?.scale || 0, tracker.value?.unit)
+  if (!guard.ok) {
+    pushToast(guard.message)
+    return { ok: false }
+  }
   const record = {
     $type: collection,
     tracker: tracker.uri,
@@ -249,6 +257,7 @@ export async function logValue(tracker, value, opts = {}) {
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
   persist()
   await enqueuePut(collection, rkey, record)
+  return { ok: true }
 }
 
 // Log a tracker's user-defined quick-log preset (value is a scaled integer).

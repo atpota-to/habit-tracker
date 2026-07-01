@@ -21,6 +21,7 @@ export function buildFeed(trackers, entriesByTracker) {
         date: ev.date,
         createdAt: ev.createdAt || `${ev.date}T12:00:00`,
         value: ev.value,
+        note: ev.note || '',
         scale: t.value?.scale || 0,
         unit: t.value?.unit || '',
       })
@@ -35,6 +36,7 @@ export function buildFeed(trackers, entriesByTracker) {
           id: `${t.uri}-ms-${m.id}`,
           type: 'milestone',
           uri: t.uri,
+          milestoneId: m.id,
           kind: 'project',
           icon: t.value?.icon || '',
           name: t.value?.name || 'Untitled',

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Plus, LayoutGrid } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
+import EntryControl, { entryMethod, isBlockControl } from './LogControls.jsx'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
 import { useTrackers, logValue, applyPreset, clearDay, toggleMilestone } from '../state/trackerStore.js'
 import { openCreate, openChallengeCreate, openDetail } from '../state/uiStore.js'
@@ -39,12 +40,12 @@ function NumericQuick({ tracker, entries }) {
   const isSum = tracker.kind === 'target' && v.aggregation === 'sum'
   const [input, setInput] = useState('')
   const todayS = todayValueScaled(entries) || 0
-  const submit = () => {
+  const submit = async () => {
     if (input === '') return
     const n = Number(input)
     if (Number.isNaN(n)) return
-    logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
-    setInput('')
+    const res = await logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
+    if (res?.ok !== false) setInput('') // keep the value if a guardrail blocked it
   }
   return (
     <div className="ql-num" onClick={stop}>
@@ -110,6 +111,10 @@ function QuickRow({ tracker, entries }) {
   const numeric = kind === 'target' || kind === 'average'
   const presets = numeric ? tracker.value?.presets || [] : []
   const scale = tracker.value?.scale || 0
+  // Alternative input methods: inline controls (dropdown/cycle) sit in the control
+  // slot; a slider needs its own full-width row beneath the tracker line.
+  const method = numeric ? entryMethod(tracker) : 'manual'
+  const block = numeric && isBlockControl(method)
   return (
     <div className="ql-item" style={kindStyle(kind)}>
       <div className="ql-row" onClick={() => openDetail(tracker.uri)} role="button" tabIndex={0}>
@@ -122,10 +127,20 @@ function QuickRow({ tracker, entries }) {
         </div>
         <div className="ql-control">
           {kind === 'habit' && <HabitQuick tracker={tracker} entries={entries} />}
-          {numeric && <NumericQuick tracker={tracker} entries={entries} />}
+          {numeric && method === 'manual' && <NumericQuick tracker={tracker} entries={entries} />}
+          {numeric && !block && method !== 'manual' && (
+            <span className="ql-alt" onClick={stop}>
+              <EntryControl tracker={tracker} entries={entries} variant="quick" />
+            </span>
+          )}
           {kind === 'project' && <ProjectQuick tracker={tracker} />}
         </div>
       </div>
+      {block && (
+        <div className="ql-entry" onClick={stop}>
+          <EntryControl tracker={tracker} entries={entries} variant="quick" />
+        </div>
+      )}
       {presets.length > 0 && (
         <div className="ql-presets" onClick={stop}>
           {presets.map((p) => (
