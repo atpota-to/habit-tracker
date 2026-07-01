@@ -27,8 +27,10 @@
      the scrollable-regime viewport at all times, so the bar never moves. The
      buffer only adds slack on short/empty screens; real content already overflows.
      (Blink has no such split — it resolves 100dvh to the full viewport — which is
-     why this never reproduced in headless.) */
-  min-height: calc(100dvh + 24px);
+     why this never reproduced in headless.) The buffer (--scroll-buffer) is
+     shared with #root (00-base.css), which reserves the same height pre-React so
+     there's no first-paint shift before .app mounts. */
+  min-height: calc(100dvh + var(--scroll-buffer));
   display: flex;
   flex-direction: column;
 }

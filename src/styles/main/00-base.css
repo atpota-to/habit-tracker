@@ -16,6 +16,14 @@ html {
      viewport scroller) — per spec overscroll-behavior on <body> is NOT propagated
      to the viewport, which is why setting it there alone still let the navs move. */
   overscroll-behavior: none;
+  /* Permanent tiny overflow so the document is ALWAYS scrollable — set here (and
+     mirrored on .app) so it holds from the very first static paint, before React
+     mounts, not just once .app exists. iOS uses a ~12px shorter layout viewport
+     while a page isn't scrollable and the full-height one once it is; keeping the
+     page always scrollable pins that bottom edge so the sticky tab bar never
+     shifts — including the split second between first paint and app mount. See
+     .app in 10-shell.css for the full rationale. */
+  --scroll-buffer: 24px;
 }
 
 body {
@@ -27,7 +35,10 @@ body {
 }
 
 #root {
-  min-height: 100dvh;
+  /* Reserve the always-scrollable height immediately — even while #root is still
+     empty (pre-React) — so the viewport regime is settled before any chrome
+     paints and the tab bar can't shift on first load. Mirrors .app. */
+  min-height: calc(100dvh + var(--scroll-buffer));
 }
 
 /* Native-app feel: hide scrollbars everywhere. Scrolling still works via touch,
