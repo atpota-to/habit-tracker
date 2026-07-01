@@ -60,10 +60,23 @@ class Config {
   }
 
   get baseUrl() {
-    // Use custom base URL if provided, otherwise fall back to vercelUrl
+    // One canonical origin for every published OAuth URL (client_uri, jwks_uri).
+    // Priority: explicit BASE_URL -> origin of an explicit OAUTH_CLIENT_ID ->
+    // the Vercel deployment URL. Deriving from OAUTH_CLIENT_ID makes "I set
+    // OAUTH_CLIENT_ID but forgot BASE_URL" still consistent, instead of pinning
+    // client_uri/jwks_uri to the per-deploy VERCEL_URL host (which changes every
+    // deploy and won't match client_id).
     const customBaseUrl = process.env.BASE_URL;
     if (customBaseUrl) {
-      return customBaseUrl;
+      return customBaseUrl.replace(/\/+$/, '');
+    }
+
+    if (process.env.OAUTH_CLIENT_ID) {
+      try {
+        return new URL(process.env.OAUTH_CLIENT_ID).origin;
+      } catch {
+        // fall through to the VERCEL_URL default
+      }
     }
 
     return this.nodeEnv === 'development'

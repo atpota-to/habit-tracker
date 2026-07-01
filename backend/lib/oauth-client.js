@@ -44,7 +44,19 @@ function sanitizeJwks(jwks) {
 class OAuthClientWrapper {
   constructor() {
     this.client = null;
-    this.initPromise = this.initialize();
+    this.initError = null;
+    // CRITICAL: never let initialize()'s rejection become an *unhandled* promise
+    // rejection. On a serverless cold start an unhandled rejection crashes the
+    // whole function process before any response is flushed — turning a simple
+    // config error (e.g. invalid client metadata) into an opaque infinite hang
+    // with no logs and no status code. Capture the failure here; the sync
+    // getClientMetadata()/config path keeps working, and ensureInitialized()
+    // re-throws it per request so callers return a clean, debuggable error.
+    this.initPromise = this.initialize().catch((err) => {
+      this.initError = err;
+      this.client = null;
+      return null;
+    });
   }
 
   async initialize() {
@@ -175,10 +187,14 @@ class OAuthClientWrapper {
   }
 
   async ensureInitialized() {
-    if (!this.client) {
-      await this.initPromise;
-    }
-    return this.client;
+    if (this.client) return this.client;
+    await this.initPromise;
+    if (this.client) return this.client;
+    // Surface the real initialization failure (invalid client metadata, bad
+    // keys, …) to the caller instead of returning null and hanging/NPE-ing
+    // downstream. The api/oauth/* handlers catch this and return a 500 with the
+    // message, so the actual misconfiguration is visible.
+    throw this.initError || new Error('OAuth client failed to initialize');
   }
 
   /**
