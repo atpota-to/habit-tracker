@@ -11,6 +11,15 @@
 .quick-chips { justify-content: flex-end; }
 .habit-mini-actions { justify-content: flex-end; }
 
+/* Top nav: mirror the header so the action cluster (sync/bell/theme/settings)
+   sits on the reachable side. Base (right) keeps the wordmark left + controls
+   right; left-hand swaps them and reverses the icon order for a true mirror. */
+[data-hand='left'] .app-header-inner { flex-direction: row-reverse; }
+[data-hand='left'] .app-header-inner .row { flex-direction: row-reverse; }
+
+/* Bottom nav order is data-driven (navConfig mirrors the tab order for left
+   hand); no CSS flip needed there. */
+
 /* left-hand mirror */
 [data-hand='left'] .habit-row { flex-direction: row; }
 [data-hand='left'] .proj-row { flex-direction: row-reverse; }

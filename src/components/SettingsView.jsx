@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Hand, RefreshCw } from 'lucide-react'
+import { LogOut, Hand, RefreshCw, LayoutList } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { getThemeChoice, setThemeChoice } from '../utils/theme.js'
 import { getHand, setHand } from '../utils/hand.js'
@@ -8,6 +8,7 @@ import { relativeTime } from '../utils/format.js'
 import { pushToast } from '../state/toastStore.js'
 import { useTrackers, savePreferences } from '../state/trackerStore.js'
 import Segmented from './Segmented.jsx'
+import NavOrderEditor from './NavOrderEditor.jsx'
 
 const { version, commit, buildTime } = getVersionInfo()
 
@@ -92,6 +93,21 @@ export default function SettingsView() {
             />
             <p className="tiny muted">
               Puts the log buttons, quick-add, and the + button under your {hand} thumb.
+            </p>
+          </div>
+        </div>
+
+        {/* Bottom-tab order */}
+        <div className="card stack">
+          <div className="row" style={{ gap: 8 }}>
+            <LayoutList size={16} className="muted" />
+            <div className="small strong secondary">Tab bar</div>
+          </div>
+          <div className="field">
+            <NavOrderEditor />
+            <p className="tiny muted">
+              Drag to reorder the bottom tabs. The order mirrors to match your handedness — the last tab sits under your{' '}
+              {hand} thumb.
             </p>
           </div>
         </div>

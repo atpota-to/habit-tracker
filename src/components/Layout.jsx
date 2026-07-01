@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { LayoutGrid, Radio, Trophy, CircleUser, Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
+import { Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { toggleMode, getMode } from '../utils/theme.js'
-import { initTrackers, savePreferences } from '../state/trackerStore.js'
+import { getHand } from '../utils/hand.js'
+import { TABS, displayOrder } from '../utils/navConfig.js'
+import { initTrackers, savePreferences, useTrackers } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
 import { openQuickLog, openNotifications, useUI, closeSheet } from '../state/uiStore.js'
@@ -92,26 +94,7 @@ function Shell({ children }) {
 
         <main className="page">{children}</main>
 
-        <nav className="bottom-nav">
-          <div className="bottom-nav-inner">
-            <NavLink to="/" end className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-              <LayoutGrid size={20} />
-              <span>Trackers</span>
-            </NavLink>
-            <NavLink to="/feed" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-              <Radio size={20} />
-              <span>Feed</span>
-            </NavLink>
-            <NavLink to="/challenges" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-              <Trophy size={20} />
-              <span>Challenges</span>
-            </NavLink>
-            <NavLink to="/profile" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-              <CircleUser size={20} />
-              <span>Profile</span>
-            </NavLink>
-          </div>
-        </nav>
+        <BottomNav />
       </div>
 
       {/* Fixed overlays live OUTSIDE .app so the shell's overflow:hidden can
@@ -126,6 +109,34 @@ function Shell({ children }) {
       <SettingsSync />
       <Toaster />
     </>
+  )
+}
+
+// Bottom tab bar. Order is user-customizable (Settings) and adapts to
+// handedness: the saved order is a right-hand frame, mirrored for left hand.
+// Reads from the synced preferences (reactive), falling back to the local hand
+// cache before the record loads.
+function BottomNav() {
+  const { preferences } = useTrackers()
+  const prefs = preferences?.value
+  const hand = prefs?.hand || getHand()
+  const order = displayOrder(prefs?.navOrder, hand)
+  return (
+    <nav className="bottom-nav">
+      <div className="bottom-nav-inner">
+        {order.map((key) => {
+          const t = TABS[key]
+          if (!t) return null
+          const Icon = t.Icon
+          return (
+            <NavLink key={key} to={t.to} end={t.end} className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+              <Icon size={20} />
+              <span>{t.label}</span>
+            </NavLink>
+          )
+        })}
+      </div>
+    </nav>
   )
 }
 
