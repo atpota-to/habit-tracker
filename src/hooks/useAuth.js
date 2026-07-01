@@ -7,6 +7,26 @@ import { BackendOAuthClient } from '../../oauth-client-backend.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'
 
+const SESSION_HINT = 'tracker-had-session'
+
+// Synchronous hint (from a prior successful auth) so the UI can boot straight
+// into the app chrome instead of a blank splash before the async session check
+// resolves. Not a security signal — purely a loading-state optimization.
+export function hadSession() {
+  try {
+    return localStorage.getItem(SESSION_HINT) === '1'
+  } catch {
+    return false
+  }
+}
+
+function rememberSession(authed) {
+  try {
+    if (authed) localStorage.setItem(SESSION_HINT, '1')
+    else localStorage.removeItem(SESSION_HINT)
+  } catch {}
+}
+
 let _client = null
 let _state = { isReady: false, isAuthenticated: false, session: null, authError: null }
 let _initPromise = null
@@ -33,6 +53,7 @@ async function ensureInit() {
     const client = getClient()
     try {
       const { authenticated, session } = await client.initialize()
+      rememberSession(authenticated)
       setState({
         isReady: true,
         isAuthenticated: authenticated,
@@ -40,6 +61,7 @@ async function ensureInit() {
         authError: client.authError || null,
       })
     } catch (e) {
+      rememberSession(false)
       setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message })
     }
   })()
@@ -59,6 +81,7 @@ export function useAuth() {
   const login = (handle) => getClient().signIn(handle)
   const logout = async () => {
     await getClient().signOut()
+    rememberSession(false)
     setState({ isAuthenticated: false, session: null })
   }
 
