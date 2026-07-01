@@ -9,7 +9,7 @@
 import { useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
 import * as connSvc from '../services/connectionService.js'
-import { hasConnection } from '../utils/connection.js'
+import { hasConnection, deriveEntries, localDateOf } from '../utils/connection.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
@@ -130,44 +130,128 @@ export async function load() {
       svc.loadLikes(agent, did).catch(() => state.likes || []),
       svc.loadPreferences(agent, did).catch(() => state.preferences || null),
     ])
-    // Overlay auto-tracked (connected) trackers: replace their entries with ones
-    // derived live from the connected source collection, so every metric renders
-    // them like normal datapoints. Failures leave the loaded/cached entries be.
-    await overlayConnections(trackers, entriesByTracker)
     set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, preferences, error: null })
     persist()
+    // Then, in the background, sync every connected tracker forward: read its
+    // source collection and materialize real …entry records for any days since it
+    // was connected that we don't already have (fills gaps from time away). Writes
+    // go through the offline-first outbox; failures just wait for the next resync.
+    syncAllConnections(trackers).catch(() => {})
   } catch (e) {
     if (state.status !== 'ready') set({ status: 'error', error: e.message })
   }
 }
 export const refresh = resync
 
-// Derive + overlay entries for every connected tracker (in place on the map).
-async function overlayConnections(trackers, entriesByTracker) {
-  const connected = (trackers || []).filter(hasConnection)
-  await Promise.all(
-    connected.map(async (t) => {
-      try {
-        entriesByTracker[t.uri] = await connSvc.loadConnectedEntries(agent, did, t)
-      } catch {
-        // keep whatever the earlier load/cache produced
+// ---- auto-tracking sync (materialize connected sources into real entries) ----
+//
+// A connected tracker's datapoints are REAL to.atpota.tracker.entry records so
+// they persist and flow to the AppView/firehose like manual logs. We reconcile
+// rather than blindly rewrite: read the source collection, derive one value per
+// day, and enqueue only the diffs (new/changed days as puts, vanished days as
+// deletes). Deterministic per-day rkeys make it idempotent; only entries we own
+// (value.auto === true) are ever overwritten or removed — manual logs are safe.
+
+const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
+
+// history=false → forward window from connection.connectedAt (default open sync).
+// history=true  → whole collection (the opt-in "Backfill history" button); days
+//                 before connectedAt are tagged backfill:true so feeds can hide them.
+export async function syncConnectedTracker(tracker, { history = false } = {}) {
+  if (!agent || !did) return { ok: false }
+  const cur = currentTracker(tracker.uri) || tracker
+  const conn = cur.value?.connection
+  if (!conn?.collection || _syncing.has(cur.uri)) return { ok: false }
+  _syncing.add(cur.uri)
+  try {
+    const scale = cur.value?.scale || 0
+    const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
+    const since = history ? null : connectedDate
+    const { records, capped } = await connSvc.listForeignRecords(agent, did, conn.collection)
+    const derived = deriveEntries(records, conn, scale, { since }) // [{ value:{date,value} }]
+    const derivedByDate = new Map(derived.map((e) => [e.value.date, e.value.value]))
+
+    // Existing entries for this tracker, split into manual (never touched) + auto.
+    const existing = state.entriesByTracker[cur.uri] || []
+    const manual = existing.filter((e) => !e.value?.auto)
+    const autoByDate = new Map(existing.filter((e) => e.value?.auto).map((e) => [e.value.date, e]))
+
+    const puts = [] // { date, value, backfill }
+    const deletes = [] // date
+    for (const [date, value] of derivedByDate) {
+      const prev = autoByDate.get(date)
+      if (!prev || Number(prev.value?.value) !== Number(value)) {
+        puts.push({ date, value, backfill: date < connectedDate })
       }
-    }),
-  )
+    }
+    // Deletions reconcile source removals — but ONLY for the forward window. A
+    // backfill is additive (a paging cap means we may not have re-seen the oldest
+    // days, so we must not prune them); forward syncs cover the recent window,
+    // which is never capped, so removing a vanished day there is safe.
+    if (!history) {
+      for (const [date] of autoByDate) {
+        if (date < connectedDate) continue // pre-connect history: leave alone
+        if (!derivedByDate.has(date)) deletes.push(date)
+      }
+    }
+
+    if (!puts.length && !deletes.length) return { ok: true, capped, changed: 0 }
+
+    // Build the new local entry list (optimistic) + enqueue durable ops.
+    const collection = svc.TRACKER_COLLECTIONS.entry
+    const nextAuto = new Map(autoByDate)
+    for (const d of deletes) {
+      nextAuto.delete(d)
+      const rkey = await deterministicEntryRkey(cur.uri, d)
+      await enqueueDelete(collection, rkey)
+    }
+    for (const { date, value, backfill } of puts) {
+      const rkey = await deterministicEntryRkey(cur.uri, date)
+      const record = {
+        $type: collection,
+        tracker: cur.uri,
+        trackerKind: cur.kind,
+        date,
+        value,
+        visibility: cur.value?.visibility || 'unlisted',
+        auto: true,
+        // Truthful createdAt so timelines order by the datapoint's day, not sync time.
+        createdAt: `${date}T12:00:00.000Z`,
+      }
+      if (backfill) record.backfill = true
+      nextAuto.set(date, { rkey, value: record })
+      await enqueuePut(collection, rkey, record)
+    }
+    const merged = [...manual, ...nextAuto.values()].sort((a, b) =>
+      String(a.value?.date).localeCompare(String(b.value?.date)),
+    )
+    set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
+    persist()
+    return { ok: true, capped, changed: puts.length + deletes.length }
+  } catch {
+    return { ok: false } // transient — next resync retries
+  } finally {
+    _syncing.delete(cur.uri)
+  }
 }
 
-// Recompute one connected tracker's derived entries (after connecting/editing).
-export async function refreshConnection(tracker) {
-  if (!agent || !did) return
-  const cur = currentTracker(tracker.uri) || tracker
-  if (!hasConnection(cur)) return
-  try {
-    const derived = await connSvc.loadConnectedEntries(agent, did, cur)
-    set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: derived } })
-    persist()
-  } catch {
-    /* transient — the next resync will pick it up */
-  }
+// Forward-sync every connected tracker (called after each load).
+async function syncAllConnections(trackers) {
+  const connected = (trackers || []).filter(hasConnection)
+  for (const t of connected) await syncConnectedTracker(t, { history: false })
+}
+
+// Recompute one connected tracker after connecting/editing (forward window).
+export function refreshConnection(tracker) {
+  return syncConnectedTracker(tracker, { history: false })
+}
+
+// The opt-in "Backfill history" action: pull the whole source collection,
+// materialize pre-connection days (tagged backfill), and stamp backfilledAt.
+export async function backfillConnectedTracker(tracker) {
+  const res = await syncConnectedTracker(tracker, { history: true })
+  if (res?.ok) await updateTracker(tracker, { connection: { ...(currentTracker(tracker.uri)?.value?.connection || tracker.value?.connection), backfilledAt: nowIso() } })
+  return res
 }
 
 // One-off preview for the connection editor (no store mutation).
@@ -406,11 +490,11 @@ export async function connectTracker(tracker, connection) {
   await updateTracker(tracker, { connection: conn })
   await refreshConnection(tracker) // reads the freshly-updated tracker from state
 }
-// Remove the connection and drop its derived entries.
+// Stop auto-tracking. The already-materialized entries are real logs, so we keep
+// them (manual logging re-enables and the user can edit/delete them from now on);
+// only the connection config is removed so no further sync runs.
 export async function disconnectTracker(tracker) {
   await updateTracker(tracker, { connection: undefined })
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: [] } })
-  persist()
 }
 export function setVisibility(tracker, visibility) {
   return updateTracker(tracker, { visibility })

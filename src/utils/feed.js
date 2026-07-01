@@ -11,6 +11,7 @@ export function buildFeed(trackers, entriesByTracker) {
     for (const e of list || []) {
       const ev = e.value || {}
       if (!ev.date) continue
+      if (ev.backfill) continue // imported history — keep it out of the activity timeline
       items.push({
         id: `${uri}-${ev.date}`,
         type: 'entry',

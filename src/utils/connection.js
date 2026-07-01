@@ -36,6 +36,18 @@ export function recordLocalDate(rec, dateField = 'createdAt') {
   return `${y}-${m}-${day}`
 }
 
+// Local civil date (YYYY-MM-DD) for an ISO timestamp — e.g. connection.connectedAt
+// → the window start used to decide backfill vs going-forward entries.
+export function localDateOf(iso) {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 // Every AND-ed equality filter must match (string comparison) for a record to count.
 export function matchesFilters(rec, filters) {
   if (!Array.isArray(filters) || !filters.length) return true
@@ -58,20 +70,29 @@ function toEntries(perDay, scale) {
 //   distinct → # distinct `field` values first seen that day (sum-aggregate for a
 //              cumulative unique total, e.g. "listen to 100 artists")
 //   sum      → per-day total of the numeric `field`
-export function deriveEntries(records, connection, scale = 0) {
+// opts.since (YYYY-MM-DD) drops records before that local day — the going-forward
+// window starts at connection.connectedAt; a backfill passes no `since` to include
+// all history. Distinct first-seen is computed within whatever window survives.
+export function deriveEntries(records, connection, scale = 0, opts = {}) {
   if (!connection?.collection) return []
   const metric = connection.metric || 'count'
   const dateField = connection.dateField || 'createdAt'
-  const rows = (records || []).filter((r) => matchesFilters(r, connection.filters))
+  const since = opts.since || null
+  const withDate = []
+  for (const r of records || []) {
+    if (!matchesFilters(r, connection.filters)) continue
+    const date = recordLocalDate(r, dateField)
+    if (!date) continue
+    if (since && date < since) continue
+    withDate.push({ r, date })
+  }
   const perDay = {}
 
   if (metric === 'distinct') {
-    const firstSeen = new Map() // field value → earliest local date seen
-    for (const r of rows) {
+    const firstSeen = new Map() // field value → earliest local date seen (in window)
+    for (const { r, date } of withDate) {
       const key = getByPath(r, connection.field)
       if (key == null || key === '') continue
-      const date = recordLocalDate(r, dateField)
-      if (!date) continue
       const prev = firstSeen.get(key)
       if (prev == null || date < prev) firstSeen.set(key, date)
     }
@@ -79,9 +100,7 @@ export function deriveEntries(records, connection, scale = 0) {
     return toEntries(perDay, scale)
   }
 
-  for (const r of rows) {
-    const date = recordLocalDate(r, dateField)
-    if (!date) continue
+  for (const { r, date } of withDate) {
     if (metric === 'sum') {
       const raw = Number(getByPath(r, connection.field))
       if (!Number.isFinite(raw)) continue

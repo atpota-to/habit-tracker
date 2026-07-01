@@ -31,6 +31,14 @@
           },
           "note": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
+          "auto": {
+            "type": "boolean",
+            "description": "true if this datapoint was derived from a connected lexicon (see the tracker's #connection) rather than logged by hand. Auto entries are owned by the sync — the app overwrites/removes them to match the source — so manual logging is disabled on connected trackers."
+          },
+          "backfill": {
+            "type": "boolean",
+            "description": "true if this auto datapoint was captured by a one-off historical backfill (data predating when the tracker was connected). Surfaces like the global/following feed may hide backfilled entries to avoid flooding the timeline with imported history."
+          },
           "createdAt": { "type": "string", "format": "datetime" }
         }
       }

@@ -90,7 +90,8 @@
           "description": "optional AND-ed equality filters; a record counts only if every filter matches",
           "items": { "type": "ref", "ref": "#connectionFilter" }
         },
-        "connectedAt": { "type": "string", "format": "datetime", "description": "when auto-tracking was enabled" }
+        "connectedAt": { "type": "string", "format": "datetime", "description": "when auto-tracking was enabled" },
+        "backfilledAt": { "type": "string", "format": "datetime", "description": "when a historical backfill last completed (drives the backfill button state)" }
       }
     },
     "connectionFilter": {

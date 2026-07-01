@@ -142,28 +142,47 @@ from **another AT Protocol collection in the user's own PDS** instead of manual
 logs — e.g. connect `app.bsky.feed.post` to a "Social posts" tracker, or
 `fm.teal.alpha.feed.play` to a "listen to 100 artists" goal. Config is an embedded
 `connection` object on the tracker record (`collection` NSID + `metric`
-count/distinct/sum + optional `field` dot-path, `dateField`, and equality
-`filters`); the three tracker lexicons carry a shared `#connection` /
-`#connectionFilter` def. `services/connectionService.js` reads the source
-collection via `com.atproto.repo.listRecords` (world-readable; routed through the
-same BFF proxy — no backend change beyond adding `describeRepo` to the agent for
-the collection picker) and `utils/connection.js` (pure) maps records → **synthetic
-entries** shaped exactly like real `…entry` records, bucketed by local day. The
-store's `load()` overlays these into `entriesByTracker[uri]`, so **every existing
-metric/heatmap/progress path renders them unchanged**; connected trackers are
-read-only (manual `logValue`/`clearDay` are refused and the entry bar is hidden).
-`metric:distinct` counts newly-seen field values per day, so pairing it with a
-**Sum** target yields a cumulative unique total (the "100 artists" pattern).
-Connect from the create sheet or a tracker's Settings (`ConnectionForm`, with a
-live Preview); `connectTracker` / `disconnectTracker` / `refreshConnection` drive
-it. A paging cap means very large collections reflect the most recent N records
-(surfaced honestly as "capped"). These are personal reads off the PDS — no
-consumer/AppView dependency.
+count/distinct/sum + optional `field` dot-path, `dateField`, equality `filters`,
+plus `connectedAt`/`backfilledAt` bookkeeping); the three tracker lexicons carry a
+shared `#connection` / `#connectionFilter` def. `services/connectionService.js`
+reads the source collection via `com.atproto.repo.listRecords` (world-readable;
+routed through the same BFF proxy — no backend change beyond adding `describeRepo`
+to the agent for the collection picker) and `utils/connection.js` (pure) maps
+records → daily `{date,value}` datapoints, bucketed by **local** day, with an
+optional `since` window. `metric:distinct` counts newly-seen field values per day,
+so pairing it with a **Sum** target yields a cumulative unique total (the "100
+artists" pattern).
+
+Connected trackers **materialize real `…entry` records** (not a live overlay), so
+their data persists and flows to the AppView/firehose like manual logs. The entry
+lexicon gained `auto` (derived, not hand-logged) and `backfill` (imported history
+predating the connection) booleans. `trackerStore.syncConnectedTracker` reconciles
+rather than rewrites: read source → derive one value/day → enqueue only the diffs
+(new/changed days as `putRecord`, vanished days as `deleteRecord`) through the
+offline-first outbox, using the deterministic per-day entry rkey (idempotent); it
+only ever touches entries it owns (`value.auto`), so manual logs are safe. Two
+modes: **forward** (`since = connectedAt`, deletes allowed in the recent window)
+runs automatically after every `load()` via `syncAllConnections` — this fills gaps
+from days you didn't open the app; **history** (whole collection, additive only —
+a paging cap must not prune old days) is the opt-in **Backfill history** button in
+a tracker's Settings, which tags pre-`connectedAt` days `backfill:true` and stamps
+`backfilledAt`. A new connected tracker therefore starts at connect time and does
+**not** import the past until you ask. Manual `logValue`/`clearDay` are refused
+while connected and the entry bar is hidden; disconnect keeps the already-logged
+data. Connect from the create sheet or Settings (`ConnectionForm`, with a live
+Preview); `connectTracker` / `disconnectTracker` / `refreshConnection` /
+`backfillConnectedTracker` drive it.
+
+The consumer indexes `auto`/`backfill` into `trackerapp_entry_records` (`sql/015`)
+and the global/following feed queries + local `buildFeed` exclude `backfill=true`,
+so imported history doesn't flood timelines (per-surface discoverability, like
+`visibility`). Writes + personal reads work now against the PDS; the social
+surfacing lights up once the consumer is deployed.
 
 Social/AppView-dependent surfaces (challenge leaderboards, cross-user
 notifications, others' comments, the global/following feed + engagement counts +
 follower counts) are **authored but dark until the consumer is deployed** (`sql`
-through `014` is applied to the shared project) — they degrade gracefully in the UI
+through `015` is applied to the shared project) — they degrade gracefully in the UI
 (empty feed + "coming online" copy). Writes (log/follow/like/reply) and personal
 reads all work now against the PDS; the feed lights up once the consumer indexes
 the firehose.

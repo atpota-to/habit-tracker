@@ -28,6 +28,7 @@ export async function loadGlobalFeed({ viewerDid = null, limit = 40 } = {}) {
       .from(ENTRY_TABLE)
       .select('*')
       .eq('visibility', 'public')
+      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
       .order('indexed_at', { ascending: false })
       .limit(limit)
     if (error) return []
@@ -54,6 +55,7 @@ export async function loadFollowingFeed({ did, followees = null, limit = 40 } = 
       .from(ENTRY_TABLE)
       .select('*')
       .eq('visibility', 'public')
+      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
       .in('did', targets)
       .order('indexed_at', { ascending: false })
       .limit(limit)

@@ -30,7 +30,7 @@ import {
 import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
 import { hasConnection, cleanConnection } from '../utils/connection.js'
 import ConnectionForm from './ConnectionForm.jsx'
-import { connectTracker, disconnectTracker } from '../state/trackerStore.js'
+import { connectTracker, disconnectTracker, backfillConnectedTracker } from '../state/trackerStore.js'
 import { openFolder, openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { projectPercent } from '../services/trackerService.js'
@@ -423,23 +423,25 @@ function PresetSettings({ tracker }) {
 function ConnectionSettings({ tracker }) {
   const connected = hasConnection(tracker)
   const scale = tracker.value?.scale || 0
+  const conn = tracker.value?.connection
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [backfilling, setBackfilling] = useState(false)
   useEffect(() => {
     setEditing(false)
     setDraft(null)
   }, [tracker.uri])
 
   const save = async () => {
-    const conn = cleanConnection(draft)
-    if (!conn) {
+    const c = cleanConnection(draft)
+    if (!c) {
       pushToast('Pick a collection to connect.')
       return
     }
     setSaving(true)
     try {
-      await connectTracker(tracker, conn)
+      await connectTracker(tracker, c)
       setEditing(false)
       pushToast('Connected — auto-tracking on.')
     } finally {
@@ -449,7 +451,20 @@ function ConnectionSettings({ tracker }) {
   const remove = async () => {
     await disconnectTracker(tracker)
     setEditing(false)
-    pushToast('Disconnected — log manually again.')
+    pushToast('Disconnected — your logged data stays.')
+  }
+  const backfill = async () => {
+    setBackfilling(true)
+    try {
+      const res = await backfillConnectedTracker(tracker)
+      if (res?.ok) {
+        pushToast(res.changed ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.` : 'Already up to date.')
+      } else {
+        pushToast('Backfill failed — try again.')
+      }
+    } finally {
+      setBackfilling(false)
+    }
   }
 
   return (
@@ -458,17 +473,25 @@ function ConnectionSettings({ tracker }) {
       {connected && !editing && (
         <div className="stack" style={{ gap: 8 }}>
           <div className="conn-tag">
-            <Zap size={12} /> {tracker.value.connection.collection}
-            <span className="muted"> · {tracker.value.connection.metric || 'count'}</span>
+            <Zap size={12} /> {conn.collection}
+            <span className="muted"> · {conn.metric || 'count'}</span>
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            <button className="btn" onClick={() => { setDraft({ ...tracker.value.connection }); setEditing(true) }}>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button className="btn" onClick={() => { setDraft({ ...conn }); setEditing(true) }}>
               Edit
+            </button>
+            <button className="btn" onClick={backfill} disabled={backfilling}>
+              {backfilling ? 'Backfilling…' : conn.backfilledAt ? 'Re-backfill' : 'Backfill history'}
             </button>
             <button className="btn danger-text" onClick={remove}>
               Disconnect
             </button>
           </div>
+          <p className="tiny muted">
+            New days sync automatically when you open the app. <strong>Backfill history</strong> is a one-off import of your past{' '}
+            {conn.collection.split('.').pop()} records from before you connected — it runs in the background and is flagged so it can be kept out of feeds.
+            {conn.backfilledAt ? ' Last backfilled recently.' : ''}
+          </p>
         </div>
       )}
       {!connected && !editing && (

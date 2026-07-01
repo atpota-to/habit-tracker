@@ -29,14 +29,6 @@ export async function listForeignRecords(agent, did, collection, { maxPages = DE
   return { records: out, capped: !!cursor }
 }
 
-// Derive a connected tracker's synthetic entries from its source collection.
-export async function loadConnectedEntries(agent, did, tracker) {
-  const conn = tracker?.value?.connection
-  if (!conn?.collection) return []
-  const { records } = await listForeignRecords(agent, did, conn.collection)
-  return deriveEntries(records, conn, tracker.value?.scale || 0)
-}
-
 // NSIDs of the collections present in the user's repo (for the connection picker).
 // describeRepo lists them; never throws — returns [] on failure.
 export async function listRepoCollections(agent, did) {
