@@ -251,6 +251,36 @@ PDS/entryway URL is a valid `signIn` identifier) — plus an inline "How your da
 works" disclosure reusing `AtmosphereExplainer`. `preferences` stays a personal UI
 record the consumer ignores; nothing here depends on the AppView.
 
+**Leveling / progression (XP + perks)**: a fun account-wide **level** that grows
+as you use the app. XP is **derived, never stored** — `utils/leveling.js` (pure)
+maps the offline-first store's own records (manual/auto entries, active days, habit
+streaks, milestones, trackers/folders, challenges created/joined, dashboards,
+follows, likes) to an XP total via a weight table, then to a level on a gentle
+quadratic curve (`cumulativeXpForLevel = 50·L·(L-1)`; each level costs 100 XP more
+than the last). Deriving from world-readable records means the number recomputes
+identically on any device, works offline, and can't drift or be double-counted;
+**backfilled** history is excluded so you can't import a level. `deriveLeveling(state)`
+is the single entry point; `hooks/useLeveling.js` memoizes it off the store. The
+only persisted progression data is a singleton **`to.atpota.tracker.progress`**
+record (rkey `self`, world-readable/social-ready, consumer-ignored) holding just the
+non-derivable bits: the **equipped badge** flair id and a **`claimedLevel`**
+bookkeeping value; it rides the offline-first outbox via `trackerStore.saveProgress`
+/ `equipBadge` / `markLevelClaimed`. **Rewards:** a rank **title** by level
+(Sprout→Legendary), achievement **badges** (`BADGES` catalog, condition-tested
+against derived stats; earned ones are equippable as flair beside your name), and
+**unlockable color schemes** — four premium schemes (sunset/nebula/aurora/gold, in
+`schemes.js` with `unlockLevel` + hue blocks in `public/theme.css`, added to the
+`preferences.scheme` enum) that appear in the Settings picker only once your level
+qualifies (`isSchemeUnlocked`); existing free schemes are never gated. **Surfaces:**
+a `LevelBadge` + `LevelProgressCard` (level ring, XP bar, next-unlock, badge row) on
+the **Profile** tab, and an `AchievementsSection` (level summary, badge gallery with
+equip, XP breakdown) in **Settings**. A `LevelWatcher` (mounted in `Layout`'s Shell)
+compares the derived level to `claimedLevel` and fires a celebratory `LevelUpSheet`
+(via `state/levelStore.js`) when it advances — silently adopting the current level
+the first time so existing accounts aren't retro-celebrated. All personal-PDS;
+cross-user levels (computable from anyone's public records) are a later, AppView
+phase.
+
 Deferred: consumer deploy (now covering `…follow`/`…like`),
 reminders/web-push delivery, other users' public profile pages (follow/followers
 lists), the supporter badge on public profiles/feeds, final name/theme/brand.

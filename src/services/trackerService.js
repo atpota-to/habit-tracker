@@ -27,6 +27,7 @@ export const TRACKER_COLLECTIONS = {
   dashboard: `${NS}.dashboard`,
   dashboardWidget: `${NS}.dashboard.widget`,
   preferences: `${NS}.preferences`,
+  progress: `${NS}.progress`,
 }
 export const TRACKER_KINDS = ['habit', 'target', 'average', 'project']
 
@@ -164,6 +165,21 @@ export async function loadPreferences(agent, did) {
     return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
   } catch (e) {
     // RecordNotFound (or the whole collection missing) → treat as "no prefs yet".
+    return null
+  }
+}
+
+// ---------- progress (singleton per user, rkey 'self') ----------
+
+// Read the user's leveling/progression record (equipped flair + claimedLevel).
+// Returns null when none exists yet — expected, not an error (the level itself is
+// always derived from activity records regardless of whether this exists).
+export async function loadProgress(agent, did) {
+  const collection = TRACKER_COLLECTIONS.progress
+  try {
+    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
+    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+  } catch (e) {
     return null
   }
 }

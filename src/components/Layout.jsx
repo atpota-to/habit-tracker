@@ -30,6 +30,8 @@ import NotificationsSheet from './NotificationsSheet.jsx'
 import DashboardSheet from './DashboardSheet.jsx'
 import WidgetSheet from './WidgetSheet.jsx'
 import SettingsSync from './SettingsSync.jsx'
+import LevelWatcher from './LevelWatcher.jsx'
+import LevelUpSheet from './LevelUpSheet.jsx'
 
 export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
@@ -124,7 +126,9 @@ function Shell({ children }) {
       )}
 
       <Sheets />
+      <LevelUpSheet />
       <SettingsSync />
+      <LevelWatcher />
       <Toaster />
     </>
   )

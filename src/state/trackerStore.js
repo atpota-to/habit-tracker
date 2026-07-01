@@ -23,7 +23,7 @@ let did = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -62,6 +62,7 @@ function persist() {
         dashboards: state.dashboards,
         widgets: state.widgets,
         preferences: state.preferences,
+        progress: state.progress,
       }),
     )
   } catch {}
@@ -89,10 +90,11 @@ export function initTrackers(agentArg, didArg) {
       dashboards: cached.dashboards || [],
       widgets: cached.widgets || [],
       preferences: cached.preferences || null,
+      progress: cached.progress || null,
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, error: null })
   }
 
   attachConnectivityListeners()
@@ -125,7 +127,7 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -136,8 +138,9 @@ export async function load() {
       svc.loadDashboards(agent, did).catch(() => state.dashboards || []),
       svc.loadDashboardWidgets(agent, did).catch(() => state.widgets || []),
       svc.loadPreferences(agent, did).catch(() => state.preferences || null),
+      svc.loadProgress(agent, did).catch(() => state.progress || null),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, error: null })
     persist()
     // Then, in the background, sync every connected tracker forward: read its
     // source collection and materialize real …entry records for any days since it
@@ -873,6 +876,31 @@ export async function savePreferences(fields = {}) {
   set({ preferences: { uri: svc.buildAtUri(did, collection, rkey), cid: state.preferences?.cid || null, rkey, value: record } })
   persist()
   await enqueuePut(collection, rkey, record)
+}
+
+// ---- leveling / progression (synced singleton, rkey 'self') ----
+// The level/XP number itself is DERIVED from activity records (utils/leveling.js),
+// never stored. This record only holds the equipped-badge flair + a claimedLevel
+// bookkeeping value used to fire level-up celebrations. Offline-first like every
+// other write. Merge-write so partial updates don't drop the other field.
+export async function saveProgress(fields = {}) {
+  if (!did) return
+  const collection = svc.TRACKER_COLLECTIONS.progress
+  const rkey = 'self'
+  const cur = state.progress?.value || {}
+  const record = { ...cur, ...fields, $type: collection, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() }
+  set({ progress: { uri: svc.buildAtUri(did, collection, rkey), cid: state.progress?.cid || null, rkey, value: record } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+}
+// Equip an earned badge as profile flair ('' clears it).
+export function equipBadge(badgeId) {
+  return saveProgress({ equippedBadge: badgeId || '' })
+}
+// Record that the user has seen the celebration up to `level` (so we don't replay
+// it). Also used to silently initialize claimedLevel for existing accounts.
+export function markLevelClaimed(level) {
+  return saveProgress({ claimedLevel: Math.max(0, Math.floor(level) || 0) })
 }
 
 // ---- first-run onboarding ----

@@ -87,6 +87,36 @@
   --scheme-on: #ffffff;
 }
 
+/* ---- unlockable premium schemes (earned by leveling up) ---- */
+[data-color-scheme='sunset'] {
+  /* warm orange-coral with a gold complement */
+  --scheme-h: 16;
+  --scheme-s: 88%;
+  --scheme-ch: 42;
+  --scheme-on: #ffffff;
+}
+[data-color-scheme='nebula'] {
+  /* vivid magenta-purple with a cyan complement */
+  --scheme-h: 291;
+  --scheme-s: 78%;
+  --scheme-ch: 190;
+  --scheme-on: #ffffff;
+}
+[data-color-scheme='aurora'] {
+  /* bright teal-green with a violet complement */
+  --scheme-h: 172;
+  --scheme-s: 68%;
+  --scheme-ch: 280;
+  --scheme-on: #04140d;
+}
+[data-color-scheme='gold'] {
+  /* rich gold with a deep-indigo complement */
+  --scheme-h: 44;
+  --scheme-s: 92%;
+  --scheme-ch: 250;
+  --scheme-on: #1a1204;
+}
+
 /* ---- dark mode (also the no-attribute default) ---- */
 :root,
 :root[data-theme-mode='dark'] {

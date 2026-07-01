@@ -6,7 +6,11 @@ import { useTrackers } from '../state/trackerStore.js'
 import { loadFollowCounts } from '../services/feedService.js'
 import { habitStreak, habitPeriod, habitTarget } from '../utils/metrics.js'
 import { pluralize } from '../utils/format.js'
+import { useLeveling } from '../hooks/useLeveling.js'
+import { BADGES_BY_ID } from '../utils/leveling.js'
 import FeedTimeline from './FeedTimeline.jsx'
+import LevelBadge from './LevelBadge.jsx'
+import LevelProgressCard from './LevelProgressCard.jsx'
 
 function Stat({ val, label }) {
   return (
@@ -47,6 +51,8 @@ export default function ProfileView() {
   const { session } = useAuth()
   const { trackers, entriesByTracker, follows } = useTrackers()
   const stats = useProfileStats(trackers, entriesByTracker)
+  const { level, title, equippedBadge } = useLeveling()
+  const flair = BADGES_BY_ID[equippedBadge]?.icon
   const handle = session?.handle
   const name = session?.displayName || handle || 'You'
 
@@ -79,7 +85,10 @@ export default function ProfileView() {
           </div>
         )}
         <div className="grow">
-          <div className="profile-name">{name}</div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <div className="profile-name">{name}</div>
+            <LevelBadge level={level} flair={flair} title={title} />
+          </div>
           {handle && <div className="small muted">@{handle}</div>}
           <div className="row" style={{ gap: 14, marginTop: 6 }}>
             <span className="small">
@@ -96,6 +105,8 @@ export default function ProfileView() {
           )}
         </div>
       </div>
+
+      <LevelProgressCard />
 
       <div className="profile-stats">
         <Stat val={stats.trackers} label="trackers" />

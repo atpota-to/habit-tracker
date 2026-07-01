@@ -24,9 +24,9 @@
           },
           "scheme": {
             "type": "string",
-            "enum": ["indigo", "violet", "ocean", "emerald", "rose", "amber", "slate"],
+            "enum": ["indigo", "violet", "ocean", "emerald", "rose", "amber", "slate", "sunset", "nebula", "aurora", "gold"],
             "default": "indigo",
-            "description": "Color scheme (hue identity). Independent of the light/dark theme mode — each scheme works in both. Drives the accent and the monochromatic-plus-complementary palette."
+            "description": "Color scheme (hue identity). Independent of the light/dark theme mode — each scheme works in both. Drives the accent and the monochromatic-plus-complementary palette. The last four (sunset/nebula/aurora/gold) are unlockable rewards from the leveling system; the client only offers them once the user's level qualifies, but any value is accepted here."
           },
           "quickLog": {
             "type": "ref",
