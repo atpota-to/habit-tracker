@@ -3,9 +3,10 @@
 Consumes the Bluesky / ATProto firehose via [Jetstream](https://github.com/bluesky-social/jetstream)
 and writes `to.atpota.tracker.*` records into Supabase, powering the AppView
 (activity feed, public accountability, challenges, leaderboards). It ingests **all
-visibilities** (public + unlisted); anon/authenticated reads are gated to
-`visibility='public'` by RLS, while unlisted rows are retained for internal
-monitoring/analytics and server-side social features (service-role reads).
+visibilities** (public + unlisted); `visibility` is a *discoverability* flag the app
+applies at the surface (the global feed / public profile filter `visibility='public'`),
+while challenges, shared trackers, and self-views read regardless. AppView reads are
+permissive (the records are already public on the firehose).
 
 It is a faithful copy of anisota's generic, registry-driven consumer with **one
 deliberate deviation: it writes NATIVE JSONB** (see "JSON storage" below).

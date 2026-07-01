@@ -35,18 +35,18 @@
 const same = (...names) => Object.fromEntries(names.map((n) => [n, n]));
 
 // We ingest records of ALL visibilities (public AND unlisted) so the AppView has
-// the full picture — for internal monitoring/analytics and to power server-side
-// social features. The public/unlisted choice is preserved in the `visibility`
-// column; what the app SHOWS is gated at READ time by RLS (anon/authenticated see
-// only visibility='public'; the service-role key sees everything). See
-// sql/010_appview_tables.sql. Nothing is dropped here based on visibility.
+// the full picture. `visibility` is a DISCOVERABILITY flag, not an access wall:
+// the app applies visibility='public' only on the global feed / public-profile
+// surfaces, while challenges, shared trackers, and self-views read regardless.
+// AppView reads are permissive (see sql/010). Nothing is dropped here by visibility.
 
 export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   // Trackers (4 types) -> tracker_records  [one table, filter by `collection`]
-  // ALL visibilities are indexed; RLS + the `visibility` column decide what's
-  // publicly served. Promoted scalar columns power feed cards; the full record is
-  // kept in `record` (native jsonb) via each entry's derive; `kind` tags the type.
+  // ALL visibilities are indexed; `visibility` is a discoverability flag the app
+  // applies at the surface (feed/profile), not an ingest filter. Promoted scalar
+  // columns power feed cards; the full record is kept in `record` (native jsonb)
+  // via each entry's derive; `kind` tags the tracker type.
   // ---------------------------------------------------------------------------
 
   // to.atpota.tracker.habit — good/bad daily habit.
