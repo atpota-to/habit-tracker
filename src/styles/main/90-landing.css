@@ -127,9 +127,13 @@
 }
 .lp-fine {
   margin: 0;
-  text-align: center;
+  text-align: left;
   font-size: 0.76rem;
   color: var(--color-text-muted);
+}
+.lp-label-muted {
+  color: var(--color-text-muted);
+  font-weight: 400;
 }
 
 .lp-foot {

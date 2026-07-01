@@ -123,7 +123,9 @@ export default function Login() {
           )}
           <form onSubmit={onSubmit} className="lp-form">
             <div className="field lp-ta" ref={fieldRef}>
-              <label htmlFor="lp-handle">Atmosphere handle</label>
+              <label htmlFor="lp-handle">
+                Atmosphere handle <span className="lp-label-muted">(or Bluesky username)</span>
+              </label>
               <div className="lp-ta-wrap">
                 <Search size={15} className="muted lp-ta-icon" aria-hidden="true" />
                 <input
@@ -189,8 +191,8 @@ export default function Login() {
             </button>
           </form>
           <p className="lp-fine">
-            Works with your Bluesky account or any AT&nbsp;Protocol handle. You'll
-            authorize at your PDS; this app never sees your password.
+            Authenticate with secure OAuth through your hosting provider. We never
+            see or store your password.
           </p>
         </div>
 
