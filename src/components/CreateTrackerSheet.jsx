@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react'
-import { Plus, X, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, X, Zap, ChevronDown, ChevronRight } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import KindIcon from './KindIcon.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import PresetEditor, { serializePresets } from './PresetEditor.jsx'
+import ConnectionForm from './ConnectionForm.jsx'
 import { KIND_ORDER, KIND_META, kindStyle } from '../constants/kinds.js'
-import { createTracker } from '../state/trackerStore.js'
+import { createTracker, refreshConnection } from '../state/trackerStore.js'
+import { cleanConnection } from '../utils/connection.js'
 import { generateRkey } from '../utils/tid.js'
 import { toStored } from '../utils/scale.js'
 import { isTouchDevice } from '../utils/device.js'
@@ -46,6 +48,8 @@ export default function CreateTrackerSheet({ open, onClose }) {
   // project
   const [milestones, setMilestones] = useState([])
   const [msInput, setMsInput] = useState('')
+  // auto-tracking connection (habit/target/average)
+  const [connection, setConnection] = useState(null)
 
   useEffect(() => {
     if (!open) return
@@ -73,6 +77,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
     setAvgTarget('')
     setMilestones([])
     setMsInput('')
+    setConnection(null)
   }, [open])
 
   const addMilestone = () => {
@@ -86,6 +91,11 @@ export default function CreateTrackerSheet({ open, onClose }) {
     const s = Math.max(0, Math.min(6, Number(scale) || 0))
     const base = { name: name.trim(), visibility }
     if (icon) base.icon = icon
+    // Auto-tracking source (not applicable to milestone-based projects).
+    if (kind !== 'project') {
+      const conn = cleanConnection(connection)
+      if (conn) base.connection = { ...conn, connectedAt: new Date().toISOString() }
+    }
     if (kind === 'habit') {
       const target = Math.max(1, Math.floor(Number(scheduleTarget) || 1))
       const schedule = { type: scheduleType }
@@ -136,7 +146,8 @@ export default function CreateTrackerSheet({ open, onClose }) {
     if (!name.trim() || submitting) return
     setSubmitting(true)
     try {
-      await createTracker(kind, buildFields())
+      const t = await createTracker(kind, buildFields())
+      if (t?.value?.connection?.collection) refreshConnection(t) // pull initial data
       onClose()
     } catch {
       /* toast already shown by the store */
@@ -438,6 +449,31 @@ export default function CreateTrackerSheet({ open, onClose }) {
               <input className="input" type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
             </div>
           </>
+        )}
+
+        {kind !== 'project' && (
+          <div className="field">
+            <label>Auto-track from a lexicon</label>
+            {!connection ? (
+              <button
+                className="chip chip-ghost"
+                type="button"
+                onClick={() => setConnection({ metric: 'count', dateField: 'createdAt' })}
+              >
+                <Zap size={13} /> Connect a collection
+              </button>
+            ) : (
+              <div className="stack" style={{ gap: 12 }}>
+                <ConnectionForm value={connection} onChange={setConnection} scale={Math.max(0, Math.min(6, Number(scale) || 0))} />
+                <button className="chip chip-ghost" type="button" onClick={() => setConnection(null)}>
+                  <X size={13} /> Remove connection (log manually)
+                </button>
+              </div>
+            )}
+            <p className="tiny muted" style={{ marginTop: 6 }}>
+              Pull data automatically from another record type in your PDS instead of logging by hand.
+            </p>
+          </div>
         )}
 
         <div className="field">

@@ -30,6 +30,11 @@
             "ref": "#source",
             "description": "backlink to the tracker this was copied/saved from, if any"
           },
+          "connection": {
+            "type": "ref",
+            "ref": "#connection",
+            "description": "auto-tracking source: derive datapoints from another AT Protocol collection in the user's repo"
+          },
           "visibility": {
             "type": "string",
             "enum": ["public", "unlisted"],
@@ -50,6 +55,52 @@
         "uri": { "type": "string", "format": "at-uri", "description": "AT-URI of the original tracker record" },
         "did": { "type": "string", "format": "did", "description": "DID of the original creator (denormalized)" },
         "handle": { "type": "string", "maxLength": 253, "description": "handle of the original creator (denormalized; may go stale)" }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo — e.g. app.bsky.feed.post → posts per day, or fm.teal.alpha.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled).",
+      "required": ["collection"],
+      "properties": {
+        "collection": {
+          "type": "string",
+          "format": "nsid",
+          "description": "NSID of the source collection in the user's repo (e.g. app.bsky.feed.post, fm.teal.alpha.feed.play)"
+        },
+        "metric": {
+          "type": "string",
+          "enum": ["count", "distinct", "sum"],
+          "default": "count",
+          "description": "count = one datapoint per record (records per day); distinct = number of newly-seen distinct `field` values per day (with sum aggregation this yields a cumulative distinct total, e.g. unique artists); sum = per-day total of the numeric `field`"
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "dot-path into the record for distinct/sum (e.g. artistName, subject.uri). Ignored for count."
+        },
+        "dateField": {
+          "type": "string",
+          "maxLength": 128,
+          "default": "createdAt",
+          "description": "dot-path to the record timestamp used to bucket by local day (default createdAt)"
+        },
+        "filters": {
+          "type": "array",
+          "maxLength": 8,
+          "description": "optional AND-ed equality filters; a record counts only if every filter matches",
+          "items": { "type": "ref", "ref": "#connectionFilter" }
+        },
+        "connectedAt": { "type": "string", "format": "datetime", "description": "when auto-tracking was enabled" },
+        "backfilledAt": { "type": "string", "format": "datetime", "description": "when a historical backfill last completed (drives the backfill button state)" }
+      }
+    },
+    "connectionFilter": {
+      "type": "object",
+      "description": "An equality guard on a source record: counts the record only when the value at `path` (compared as a string) equals `equals`.",
+      "required": ["path", "equals"],
+      "properties": {
+        "path": { "type": "string", "maxLength": 128, "description": "dot-path into the record" },
+        "equals": { "type": "string", "maxLength": 256, "description": "required value at `path` (string comparison)" }
       }
     },
     "schedule": {

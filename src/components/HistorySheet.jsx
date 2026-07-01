@@ -8,6 +8,7 @@ import { openDetail } from '../state/uiStore.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
 import { habitTarget } from '../utils/metrics.js'
+import { hasConnection } from '../utils/connection.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
@@ -91,7 +92,7 @@ function EditRow({ tracker, entry, onDone }) {
 // One history row: date + logged-at time, the value badge, and edit/delete
 // affordances. Editing and delete-confirmation are per-row local state so only
 // one row expands at a time.
-function HistoryItem({ tracker, entry, editing, onEdit, confirming, onDelete, onConfirmDelete, onCancelConfirm, onCancel }) {
+function HistoryItem({ tracker, entry, readOnly, editing, onEdit, confirming, onDelete, onConfirmDelete, onCancelConfirm, onCancel }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const date = entry.value?.date
@@ -119,7 +120,7 @@ function HistoryItem({ tracker, entry, editing, onEdit, confirming, onDelete, on
         {entry.value?.note && <div className="small secondary" style={{ marginTop: 2 }}>{entry.value.note}</div>}
       </div>
       <ValueBadge kind={tracker.kind} value={entry.value?.value} scale={scale} unit={v.unit} />
-      {confirming ? (
+      {readOnly ? null : confirming ? (
         <div className="hist-actions">
           <button className="btn btn-icon btn-ghost" onClick={onCancelConfirm} aria-label="Cancel delete">
             <X size={16} />
@@ -149,6 +150,7 @@ export default function HistorySheet({ open, uri, onClose }) {
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const entries = tracker ? entriesByTracker[tracker.uri] || [] : []
   const rows = [...entries].reverse() // stored ascending by date → show newest first
+  const readOnly = tracker ? hasConnection(tracker) : false // auto-tracked → view only
 
   const [editDate, setEditDate] = useState(null)
   const [confirmDate, setConfirmDate] = useState(null)
@@ -169,6 +171,11 @@ export default function HistorySheet({ open, uri, onClose }) {
           <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => openDetail(tracker.uri)}>
             <ArrowLeft size={16} /> Back to tracker
           </button>
+          {readOnly && rows.length > 0 && (
+            <p className="tiny muted" style={{ margin: 0 }}>
+              Auto-tracked from {tracker.value.connection.collection} — this history is read-only.
+            </p>
+          )}
           {rows.length === 0 ? (
             <div className="muted small" style={{ padding: '24px 0', textAlign: 'center' }}>
               No logs yet.
@@ -182,6 +189,7 @@ export default function HistorySheet({ open, uri, onClose }) {
                     key={entry.rkey || date}
                     tracker={tracker}
                     entry={entry}
+                    readOnly={readOnly}
                     editing={editDate === date}
                     onEdit={() => {
                       setConfirmDate(null)

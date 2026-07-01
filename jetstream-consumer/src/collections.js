@@ -126,6 +126,10 @@ export const COLLECTIONS = [
     },
     derive: ({ record }) => ({
       tracker_uri: (typeof record?.tracker === 'string' ? record.tracker : record?.tracker?.uri) ?? null,
+      // Normalize the optional auto-tracking flags to real booleans (absent → false)
+      // so feed queries can cheaply exclude imported history (backfill=true).
+      auto: record?.auto === true,
+      backfill: record?.backfill === true,
       record,
     }),
   },

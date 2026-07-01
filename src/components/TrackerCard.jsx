@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, X, Plus } from 'lucide-react'
+import { Check, X, Plus, Zap } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
@@ -59,7 +59,14 @@ export default function TrackerCard({ tracker, entries = [] }) {
         </div>
         <div className="tcard-title">
           <div className="tcard-name">{tracker.value?.name || 'Untitled'}</div>
-          <div className="tcard-kind">{KIND_META[kind]?.label || kind}</div>
+          <div className="tcard-kind">
+            {KIND_META[kind]?.label || kind}
+            {tracker.value?.connection?.collection && (
+              <span className="conn-pip" title={`Auto-tracked from ${tracker.value.connection.collection}`}>
+                <Zap size={11} /> auto
+              </span>
+            )}
+          </div>
         </div>
         <span
           className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`}

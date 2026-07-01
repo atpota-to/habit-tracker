@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, History } from 'lucide-react'
+import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
@@ -30,6 +30,9 @@ import {
   setQuickLogMode,
 } from '../state/trackerStore.js'
 import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
+import { hasConnection, cleanConnection } from '../utils/connection.js'
+import ConnectionForm from './ConnectionForm.jsx'
+import { connectTracker, disconnectTracker, backfillConnectedTracker } from '../state/trackerStore.js'
 import { openFolder, openDetail, openHistory } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { projectPercent } from '../services/trackerService.js'
@@ -117,8 +120,9 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   }, [uri])
 
   // ---- thumb-first bottom action bar (primary data entry) ----
+  // Connected trackers are auto-tracked (read-only) — no manual entry bar.
   let footer = null
-  if (tracker) {
+  if (tracker && !hasConnection(tracker)) {
     const kind = tracker.kind
     const v = tracker.value || {}
     const scale = v.scale || 0
@@ -237,6 +241,11 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
               {tracker.value?.source?.uri && (
                 <div className="tiny muted" style={{ marginTop: 2 }}>
                   Copied from {tracker.value.source.handle ? `@${tracker.value.source.handle}` : 'another user'}
+                </div>
+              )}
+              {hasConnection(tracker) && (
+                <div className="conn-tag" style={{ marginTop: 4 }}>
+                  <Zap size={12} /> Auto-tracked from {tracker.value.connection.collection}
                 </div>
               )}
             </div>
@@ -424,6 +433,106 @@ function PresetSettings({ tracker }) {
   )
 }
 
+// Connect / edit / disconnect an auto-tracking source for a tracker.
+function ConnectionSettings({ tracker }) {
+  const connected = hasConnection(tracker)
+  const scale = tracker.value?.scale || 0
+  const conn = tracker.value?.connection
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [backfilling, setBackfilling] = useState(false)
+  useEffect(() => {
+    setEditing(false)
+    setDraft(null)
+  }, [tracker.uri])
+
+  const save = async () => {
+    const c = cleanConnection(draft)
+    if (!c) {
+      pushToast('Pick a collection to connect.')
+      return
+    }
+    setSaving(true)
+    try {
+      await connectTracker(tracker, c)
+      setEditing(false)
+      pushToast('Connected — auto-tracking on.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  const remove = async () => {
+    await disconnectTracker(tracker)
+    setEditing(false)
+    pushToast('Disconnected — your logged data stays.')
+  }
+  const backfill = async () => {
+    setBackfilling(true)
+    try {
+      const res = await backfillConnectedTracker(tracker)
+      if (res?.ok) {
+        pushToast(res.changed ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.` : 'Already up to date.')
+      } else {
+        pushToast('Backfill failed — try again.')
+      }
+    } finally {
+      setBackfilling(false)
+    }
+  }
+
+  return (
+    <div className="field">
+      <label>Auto-tracking</label>
+      {connected && !editing && (
+        <div className="stack" style={{ gap: 8 }}>
+          <div className="conn-tag">
+            <Zap size={12} /> {conn.collection}
+            <span className="muted"> · {conn.metric || 'count'}</span>
+          </div>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button className="btn" onClick={() => { setDraft({ ...conn }); setEditing(true) }}>
+              Edit
+            </button>
+            <button className="btn" onClick={backfill} disabled={backfilling}>
+              {backfilling ? 'Backfilling…' : conn.backfilledAt ? 'Re-backfill' : 'Backfill history'}
+            </button>
+            <button className="btn danger-text" onClick={remove}>
+              Disconnect
+            </button>
+          </div>
+          <p className="tiny muted">
+            New days sync automatically when you open the app. <strong>Backfill history</strong> is a one-off import of your past{' '}
+            {conn.collection.split('.').pop()} records from before you connected — it runs in the background and is flagged so it can be kept out of feeds.
+            {conn.backfilledAt ? ' Last backfilled recently.' : ''}
+          </p>
+        </div>
+      )}
+      {!connected && !editing && (
+        <button className="chip chip-ghost" onClick={() => { setDraft({ metric: 'count', dateField: 'createdAt' }); setEditing(true) }}>
+          <Zap size={13} /> Connect a lexicon
+        </button>
+      )}
+      {editing && (
+        <div className="stack" style={{ gap: 12 }}>
+          <ConnectionForm value={draft} onChange={setDraft} scale={scale} />
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn btn-ghost grow" onClick={() => setEditing(false)} disabled={saving}>
+              Cancel
+            </button>
+            <button className="btn btn-primary grow" onClick={save} disabled={saving || !draft?.collection}>
+              {saving ? 'Connecting…' : 'Connect'}
+            </button>
+          </div>
+        </div>
+      )}
+      <p className="tiny muted" style={{ marginTop: 6 }}>
+        Auto-tracked trackers pull their data from another record type in your PDS; manual logging is turned off while connected.
+      </p>
+    </div>
+  )
+}
+
 function Settings({ tracker, onClose, confirm, setConfirm }) {
   const { folders, preferences } = useTrackers()
   const v = tracker.value || {}
@@ -462,8 +571,9 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
           {' '}Reorder and group buttons from the Quick Log sheet’s Customize menu.
         </p>
       </div>
-      {numeric && <PresetSettings tracker={tracker} />}
-      {numeric && <AdvancedSettings tracker={tracker} />}
+      {numeric && !hasConnection(tracker) && <PresetSettings tracker={tracker} />}
+      {numeric && !hasConnection(tracker) && <AdvancedSettings tracker={tracker} />}
+      {tracker.kind !== 'project' && <ConnectionSettings tracker={tracker} />}
       <div className="field">
         <label>Folders</label>
         <div className="row wrap" style={{ gap: 8 }}>

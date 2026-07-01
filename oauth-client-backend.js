@@ -210,6 +210,9 @@ export class BackendOAuthClient {
             deleteRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.repo.deleteRecord', {}, params)),
             getRecord: (params) => wrap(self.proxyCall('GET', 'com.atproto.repo.getRecord', params)),
             listRecords: (params) => wrap(self.proxyCall('GET', 'com.atproto.repo.listRecords', params)),
+            // describeRepo lists the collections present in a repo — used to
+            // suggest lexicons the user can auto-track (connectionService).
+            describeRepo: (params) => wrap(self.proxyCall('GET', 'com.atproto.repo.describeRepo', params)),
           },
         },
       },
