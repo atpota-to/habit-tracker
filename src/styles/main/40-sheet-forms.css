@@ -4,9 +4,6 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: var(--color-overlay);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -15,7 +12,20 @@
   .sheet-backdrop { align-items: center; }
 }
 
+/* The dim/blur lives on its own layer so dragging the sheet down can fade it
+   independently of the backdrop's enter/exit opacity. */
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-overlay);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
 .sheet {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 520px;
   max-height: 92dvh;
@@ -26,19 +36,32 @@
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: var(--shadow-lg);
   overflow: hidden;
+  will-change: transform;
 }
 @media (min-width: 600px) {
   .sheet { border-radius: var(--radius-lg); max-height: 86dvh; }
 }
+
+/* Grab target for the drag-to-dismiss gesture — generous so it's thumb-friendly.
+   touch-action:none lets the pointer drag the sheet instead of scrolling. */
+.sheet-handle-hit {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 0 5px;
+  cursor: grab;
+  touch-action: none;
+}
+.sheet-handle-hit:active { cursor: grabbing; }
+@media (min-width: 600px) { .sheet-handle-hit { display: none; } }
 
 .sheet-handle {
   width: 38px;
   height: 4px;
   border-radius: 999px;
   background: var(--color-border-strong);
-  margin: 9px auto 2px;
 }
-@media (min-width: 600px) { .sheet-handle { display: none; } }
 
 .sheet-head {
   display: flex;
