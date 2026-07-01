@@ -20,8 +20,15 @@
   border: 1px solid var(--color-border);
   font-size: 0.9rem;
   font-weight: 600;
-  /* The whole row is grabbable. */
+  /* The whole row is grabbable. Claim the touch gesture so the browser doesn't
+     scroll the page out from under a drag — required now that the whole row (not
+     just a handle) is the drag target. Combined with the TouchSensor's
+     press-and-hold delay, a quick swipe still does nothing here (you scroll the
+     page from the surrounding area), while a deliberate hold starts a reorder. */
+  touch-action: none;
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   /* dnd-kit drives the reorder transform; only the visual polish transitions
      here (not transform, or in-list items would fight the library's easing). */
