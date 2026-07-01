@@ -1,30 +1,15 @@
 import { useState, useEffect } from 'react'
-import { Bot, Copy, Check, Download, KeyRound, ExternalLink, ChevronDown, ChevronRight } from 'lucide-react'
+import { Bot, Copy, Check, Download, ChevronDown, ChevronRight } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { resolvePdsEndpoint } from '../utils/didResolver.js'
 import { buildAgentInstructions, buildSkillFile, loggableTrackers } from '../utils/agentInstructions.js'
 import { pushToast } from '../state/toastStore.js'
 
-// Bluesky's hosted PDSes surface app passwords in the bsky.app client; any other
-// PDS manages them in its own account settings.
-function appPasswordUrl(pdsEndpoint) {
-  if (!pdsEndpoint) return 'https://bsky.app/settings/app-passwords'
-  try {
-    const host = new URL(pdsEndpoint).host
-    if (host.endsWith('bsky.network') || host.endsWith('bsky.social')) {
-      return 'https://bsky.app/settings/app-passwords'
-    }
-    return pdsEndpoint.replace(/\/$/, '')
-  } catch {
-    return 'https://bsky.app/settings/app-passwords'
-  }
-}
-
-// Settings section: hand a user's AI agent everything it needs to read and log
-// their tracker data on their behalf. The doc is generated locally and points
-// the agent straight at the user's AT Protocol repo (app-password auth) — this
-// app isn't a dependency, so it keeps working even if the app is offline.
+// Settings section: hand a user's AI agent a guide to their tracker data — the
+// data model, record schemas, and how to read/write it — so an agent can help
+// them log and review. The doc is generated locally and describes the user's own
+// AT Protocol repo, so this app isn't a dependency.
 export default function AgentAccess() {
   const { session } = useAuth()
   const { trackers } = useTrackers()
@@ -32,7 +17,7 @@ export default function AgentAccess() {
   const [copied, setCopied] = useState(false)
   const [open, setOpen] = useState(false)
 
-  // Resolve the PDS host so the generated doc can hard-code it (falls back to
+  // Resolve the PDS host so the generated doc can name it (falls back to
   // "resolve it yourself" copy if resolution fails — never blocks the copy).
   useEffect(() => {
     let alive = true
@@ -90,30 +75,24 @@ export default function AgentAccess() {
       </div>
 
       <p className="tiny muted" style={{ marginTop: -4 }}>
-        Let an AI agent (like Claude) log and read your data for you. Copy the instructions below and paste them into
-        your agent — it talks straight to your AT Protocol repo, so you can just say “log my run” and it handles the
-        rest. The instructions include your {count} tracker{count === 1 ? '' : 's'} and how your data is stored.
+        Give an AI agent (like Claude) a guide to your tracker data so it can help you log and review. The instructions
+        explain how your data is stored in your own AT Protocol repo, list your {count} tracker{count === 1 ? '' : 's'},
+        and show how to read and write entries — so you can just say “log my run” and it knows what to do.
       </p>
 
-      <button className="btn btn-primary" onClick={copyInstructions}>
-        {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy agent instructions'}
-      </button>
-
       <div className="row" style={{ gap: 8 }}>
+        <button className="btn btn-primary grow" onClick={copyInstructions}>
+          {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy instructions'}
+        </button>
         <button className="btn grow" onClick={downloadSkill}>
           <Download size={16} /> Download skill
         </button>
-        <a className="btn grow" href={appPasswordUrl(pdsEndpoint)} target="_blank" rel="noreferrer">
-          <KeyRound size={16} /> App password <ExternalLink size={13} className="muted" />
-        </a>
       </div>
 
       <p className="tiny muted">
-        Your agent signs in with an <strong>app password</strong> — revocable any time from your account, and never your
-        main password. Give it to your agent as a stored secret (an environment variable or its secret store), not
-        pasted into a chat that might be saved. Heads up: an app password still grants broad access to your repo, so only
-        share it with an agent you trust. “Download skill” saves a <code>SKILL.md</code> you can drop into an agent that
-        supports skills.
+        Paste the instructions into your agent, or “Download skill” to save a <code>SKILL.md</code> for an agent that
+        supports skills. Your agent will need to sign in to your account to write on your behalf; reading your data is
+        public.
       </p>
 
       <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
