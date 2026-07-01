@@ -3,6 +3,7 @@ import { ArrowRight, BarChart3, Flame, Trophy, Zap, Search } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
 import KindIcon from './KindIcon.jsx'
+import TrackerTypesDemo from './TrackerTypesDemo.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
 // A fixed, hand-tuned activity pattern for the demo heatmap (35 cells, levels
@@ -201,6 +202,19 @@ export default function Login() {
           Atmosphere, even offline.
         </p>
       </main>
+
+      {/* ---- distinct, interactive tracker-type showcase ---- */}
+      <section className="lp-types" aria-label="Tracker types">
+        <div className="lp-glow lp-glow-2" aria-hidden="true" />
+        <div className="lp-types-inner">
+          <p className="lp-demos-eyebrow">Four ways to track</p>
+          <h2 className="lp-types-title">One app, every kind of goal</h2>
+          <p className="lp-types-sub">
+            Habits, targets, averages, or projects — pick a type and give it a try.
+          </p>
+          <TrackerTypesDemo />
+        </div>
+      </section>
 
       {/* ---- below the fold: a short, minimal tour ---- */}
       <section className="lp-demos" aria-label="A quick look">

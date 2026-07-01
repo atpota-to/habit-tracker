@@ -411,8 +411,310 @@
   background: var(--color-accent-soft);
 }
 
+/* ===== interactive tracker-type showcase (visually distinct band) ===== */
+.lp-types {
+  position: relative;
+  overflow: hidden;
+  margin: 0 -20px; /* full-bleed band inside the padded .lp */
+  padding: 40px 20px;
+  background: var(--color-bg-elevated);
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+.lp-glow-2 {
+  top: 4%;
+  height: 380px;
+  opacity: 0.32;
+}
+.lp-types-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 480px;
+  margin: 0 auto;
+  text-align: center;
+}
+.lp-types-title {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.lp-types-sub {
+  margin: 8px auto 0;
+  max-width: 40ch;
+  color: var(--color-text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+/* the interactive card — its tint & accents follow the active kind (--k) */
+.lt-stage {
+  margin-top: 18px;
+  padding: 16px;
+  text-align: center;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--k) 26%, var(--color-border));
+  background: color-mix(in srgb, var(--k) 6%, var(--color-surface));
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.2s var(--ease-out), background 0.2s var(--ease-out);
+}
+
+.lt-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.lt-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.lt-tab svg {
+  color: currentColor;
+}
+.lt-tab.active {
+  color: var(--k);
+  border-color: color-mix(in srgb, var(--k) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+}
+
+.lt-blurb {
+  margin: 14px 0 0;
+  font-size: 0.86rem;
+  color: var(--color-text-secondary);
+}
+
+.lt-preview {
+  min-height: 128px;
+  display: grid;
+  place-items: center;
+  margin: 12px 0 4px;
+}
+
+/* shared: bar + steppers */
+.lt-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+.lt-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--k);
+  transition: width 0.25s var(--ease-out);
+}
+.lt-steppers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.lt-steppers button {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.lt-steppers button:hover {
+  background: var(--color-surface-3);
+}
+.lt-step-val {
+  min-width: 96px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.lt-big {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--k);
+}
+
+/* habit preview */
+.lt-habit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.lt-days {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.lt-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.lt-day-lbl {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.lt-day-dot {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  color: var(--color-on-accent);
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.lt-day.on .lt-day-dot {
+  background: var(--k);
+  border-color: var(--k);
+}
+.lt-day:active .lt-day-dot {
+  transform: scale(0.92);
+}
+.lt-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--k);
+  background: var(--k-soft);
+}
+
+/* target preview */
+.lt-target {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+}
+.lt-target-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 7px;
+}
+.lt-target-head .lt-big {
+  font-size: 2rem;
+}
+.lt-of {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+/* average preview */
+.lt-avg {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+}
+.lt-avg-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  height: 66px;
+}
+.lt-avg-bar {
+  width: 20px;
+  border-radius: 6px 6px 4px 4px;
+  background: color-mix(in srgb, var(--k) 42%, transparent);
+  transition: height 0.2s var(--ease-out), background 0.15s;
+}
+.lt-avg-bar.today {
+  background: var(--k);
+}
+
+/* project preview */
+.lt-proj {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+.lt-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lt-step {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+.lt-check {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-on-accent);
+  transition: background 0.15s, border-color 0.15s;
+}
+.lt-step.done .lt-check {
+  background: var(--k);
+  border-color: var(--k);
+}
+.lt-step.done .lt-step-lbl {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+.lt-hint {
+  margin: 14px 0 0;
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+}
+
 @media (min-width: 480px) {
   .lp-title {
     font-size: 2.05rem;
+  }
+  .lt-tabs {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
