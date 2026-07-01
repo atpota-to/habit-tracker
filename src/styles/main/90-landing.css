@@ -1,18 +1,16 @@
-/* Landing / logged-out page. Mobile-first, single calm viewport: an ambient
-   accent glow, a short hero, the four tracker kinds, and the sign-in card.
-   All color references go through the --color-* / --kind-* tokens. */
+/* Landing / logged-out page. Mobile-first: the first viewport stays a single
+   calm surface (ambient glow, short hero, tracker kinds, sign-in card), then a
+   short, minimal tour scrolls below the fold. All color references go through
+   the --color-* / --kind-* tokens. */
 
 .lp {
   position: relative;
   min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  padding: calc(28px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  padding: 0 20px;
 }
 
-/* soft accent halo behind the hero */
+/* soft accent halo behind the hero (anchored to the top of the page) */
 .lp-glow {
   position: absolute;
   top: -18%;
@@ -31,16 +29,21 @@
   z-index: 0;
 }
 
+/* first viewport: the hero + sign-in, vertically centered */
 .lp-inner {
   position: relative;
   z-index: 1;
+  min-height: 100dvh;
   width: 100%;
   max-width: 420px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 22px;
   text-align: center;
+  padding: calc(28px + env(safe-area-inset-top)) 0 40px;
 }
 
 /* ----- hero ----- */
@@ -129,10 +132,278 @@
 }
 
 .lp-foot {
-  margin: 0;
+  position: relative;
+  z-index: 1;
+  margin: 0 auto;
   max-width: 34ch;
   font-size: 0.78rem;
   color: var(--color-text-muted);
+  text-align: center;
+}
+
+/* ----- handle typeahead (on the sign-in field) ----- */
+.lp-ta {
+  position: relative;
+}
+.lp-ta-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-input-border);
+  background: var(--color-input-bg);
+}
+.lp-ta-wrap:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+.lp-ta-icon {
+  flex: none;
+}
+.lp-ta-input {
+  flex: 1;
+  min-height: 42px;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  outline: none;
+  padding: 0;
+}
+/* Suggestions open downward, below the field (the card has room beneath it). */
+.lp-ta-results {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 6px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  max-height: 264px;
+  overflow-y: auto;
+}
+
+/* ===== below the fold: a short, minimal tour ===== */
+.lp-demos {
+  position: relative;
+  z-index: 1;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 8px 0 calc(48px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+.lp-demos-eyebrow {
+  margin: 0;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.lp-demo {
+  display: grid;
+  gap: 16px;
+  align-items: center;
+}
+.lp-demo-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lp-demo-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--color-accent);
+}
+.lp-demo-copy h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+.lp-demo-copy p {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--color-text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.lp-demos-foot {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 620px) {
+  .lp-demo {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+  /* alternate the art to the left on every other row */
+  .lp-demo-alt .lp-demo-copy {
+    order: 2;
+  }
+}
+
+/* ----- mock UI art (pure CSS, no live data) ----- */
+.lpm-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-sm);
+  padding: 14px;
+}
+
+/* habit card + heatmap */
+.lpm-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.lpm-glyph {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  border-radius: 10px;
+  background: var(--color-surface-2);
+}
+.lpm-headtext {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.lpm-name {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+.lpm-meta {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+}
+.lpm-flame {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+.lpm-heat {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.lpm-cell {
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-2));
+}
+.lpm-cell[data-lvl='1'] { background: color-mix(in srgb, var(--color-accent) 32%, transparent); }
+.lpm-cell[data-lvl='2'] { background: color-mix(in srgb, var(--color-accent) 60%, transparent); }
+.lpm-cell[data-lvl='3'] { background: var(--color-accent); }
+
+/* challenge leaderboard */
+.lpm-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lpm-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+}
+.lpm-row.me {
+  background: var(--color-accent-soft);
+}
+.lpm-rank {
+  width: 16px;
+  flex: none;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.lpm-ava {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-surface-3);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+.lpm-rowname {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.lpm-bar {
+  width: 90px;
+  flex: none;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+.lpm-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+}
+
+/* connection chips */
+.lpm-connect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lpm-chip {
+  padding: 7px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+.lpm-chip-accent {
+  font-family: var(--font-sans);
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-border));
+  background: var(--color-accent-soft);
 }
 
 @media (min-width: 480px) {
