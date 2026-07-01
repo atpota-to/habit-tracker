@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap } from 'lucide-react'
+import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
@@ -16,6 +16,8 @@ import {
   logValue,
   applyPreset,
   clearDay,
+  tapHabit,
+  untapHabit,
   toggleMilestone,
   addMilestone,
   removeMilestone,
@@ -31,7 +33,7 @@ import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog
 import { hasConnection, cleanConnection } from '../utils/connection.js'
 import ConnectionForm from './ConnectionForm.jsx'
 import { connectTracker, disconnectTracker, backfillConnectedTracker } from '../state/trackerStore.js'
-import { openFolder, openDetail } from '../state/uiStore.js'
+import { openFolder, openDetail, openHistory } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { projectPercent } from '../services/trackerService.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
@@ -43,6 +45,7 @@ import {
   habitStreak,
   habitPeriod,
   habitTarget,
+  habitMultiPerDay,
   periodProgress,
   successCount,
   loggedPeriodCount,
@@ -126,11 +129,13 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
     if (kind === 'habit') {
       const period = habitPeriod(tracker)
       const target = habitTarget(tracker)
+      const multi = habitMultiPerDay(tracker)
       const counted = target > 1
       const hit = todayState(entries, period, target) === 'hit'
       const { count } = periodProgress(entries, period, target)
-      const loggedToday = todayValueScaled(entries) !== undefined
-      const primaryLabel = hit ? (counted ? `Met · ${count}/${target} ✓` : 'Done ✓') : counted ? `Log one · ${count}/${target}` : 'Mark done'
+      const today = todayValueScaled(entries)
+      const loggedToday = today !== undefined
+      const primaryLabel = multi ? (hit ? `Log another · ${count}${counted ? `/${target}` : ''}` : `Log one${counted ? ` · ${count}/${target}` : ''}`) : hit ? 'Done ✓' : 'Mark done'
       // Primary action (Done) is LAST so it sits on the right for right-handers
       // (and mirrors to the left via [data-hand=left] .sheet-foot row-reverse).
       footer = (
@@ -140,13 +145,16 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
               Clear
             </button>
           )}
-          <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
-            Missed
-          </button>
-          <button
-            className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`}
-            onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' }))}
-          >
+          {multi && today > 0 ? (
+            <button className="btn btn-lg" onClick={() => untapHabit(tracker, entries)} aria-label="Remove one">
+              −1
+            </button>
+          ) : (
+            <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
+              Missed
+            </button>
+          )}
+          <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={() => tapHabit(tracker, entries)}>
             {primaryLabel}
           </button>
         </>
@@ -248,6 +256,12 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
           {tracker.kind === 'target' && <TargetDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'average' && <AverageDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'project' && <ProjectDetail tracker={tracker} />}
+
+          {tracker.kind !== 'project' && entries.length > 0 && (
+            <button className="btn btn-block" onClick={() => openHistory(tracker.uri)}>
+              <History size={16} /> View log history ({entries.length})
+            </button>
+          )}
 
           <Settings tracker={tracker} onClose={onClose} confirm={confirm} setConfirm={setConfirm} />
         </div>

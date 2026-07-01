@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, X, Zap } from 'lucide-react'
+import { Plus, X, Zap, ChevronDown, ChevronRight } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import KindIcon from './KindIcon.jsx'
@@ -27,6 +27,9 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const [polarity, setPolarity] = useState('good')
   const [scheduleType, setScheduleType] = useState('daily')
   const [scheduleTarget, setScheduleTarget] = useState(1)
+  const [multiPerDay, setMultiPerDay] = useState(false)
+  const [perDayMax, setPerDayMax] = useState('')
+  const [schedAdvanced, setSchedAdvanced] = useState(false)
   // shared numeric
   const [unit, setUnit] = useState('')
   const [scale, setScale] = useState(0)
@@ -57,6 +60,9 @@ export default function CreateTrackerSheet({ open, onClose }) {
     setPolarity('good')
     setScheduleType('daily')
     setScheduleTarget(1)
+    setMultiPerDay(false)
+    setPerDayMax('')
+    setSchedAdvanced(false)
     setUnit('')
     setScale(0)
     setPresets([])
@@ -94,6 +100,11 @@ export default function CreateTrackerSheet({ open, onClose }) {
       const target = Math.max(1, Math.floor(Number(scheduleTarget) || 1))
       const schedule = { type: scheduleType }
       if (target > 1) schedule.target = target
+      if (multiPerDay) {
+        schedule.multiPerDay = true
+        const cap = Math.floor(Number(perDayMax))
+        if (cap >= 1) schedule.perDayMax = cap
+      }
       return { ...base, polarity, schedule }
     }
     if (kind === 'target') {
@@ -209,30 +220,81 @@ export default function CreateTrackerSheet({ open, onClose }) {
               />
             </div>
             <div className="field">
-              <label>Schedule</label>
+              <label>Count more than once per day</label>
               <Segmented
-                value={scheduleType}
-                onChange={setScheduleType}
+                value={multiPerDay}
+                onChange={setMultiPerDay}
                 options={[
-                  { value: 'daily', label: 'Daily' },
-                  { value: 'weekly', label: 'Weekly' },
-                  { value: 'monthly', label: 'Monthly' },
-                  { value: 'yearly', label: 'Yearly' },
+                  { value: false, label: 'Once a day' },
+                  { value: true, label: 'Multiple' },
                 ]}
               />
-              <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 8 }}>
-                <input
-                  className="input tnum"
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={scheduleTarget}
-                  onChange={(e) => setScheduleTarget(e.target.value)}
-                  style={{ maxWidth: 90 }}
-                  aria-label={`Times per ${PERIOD_LABEL[scheduleType]}`}
-                />
-                <span className="small muted">{`time${Number(scheduleTarget) === 1 ? '' : 's'} per ${PERIOD_LABEL[scheduleType]}`}</span>
-              </div>
+              {multiPerDay ? (
+                <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 8 }}>
+                  <input
+                    className="input tnum"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={perDayMax}
+                    onChange={(e) => setPerDayMax(e.target.value)}
+                    style={{ maxWidth: 110 }}
+                    placeholder="∞"
+                    aria-label="Max per day"
+                  />
+                  <span className="small muted">max per day{perDayMax === '' ? ' (unlimited)' : ''}</span>
+                </div>
+              ) : (
+                <p className="tiny muted" style={{ marginTop: 2 }}>
+                  One tap a day — a simple yes/no. Turn on “Multiple” to log it several times a day.
+                </p>
+              )}
+
+              <button
+                type="button"
+                className="adv-toggle"
+                style={{ marginTop: 10 }}
+                onClick={() => setSchedAdvanced((o) => !o)}
+                aria-expanded={schedAdvanced}
+              >
+                {schedAdvanced ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                <span className="grow" style={{ textAlign: 'left' }}>
+                  Advanced · periodic goal
+                </span>
+                <span className="tiny muted">
+                  {Number(scheduleTarget) || 1}/{PERIOD_LABEL[scheduleType]}
+                </span>
+              </button>
+              {schedAdvanced && (
+                <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+                  <Segmented
+                    value={scheduleType}
+                    onChange={setScheduleType}
+                    options={[
+                      { value: 'daily', label: 'Daily' },
+                      { value: 'weekly', label: 'Weekly' },
+                      { value: 'monthly', label: 'Monthly' },
+                      { value: 'yearly', label: 'Yearly' },
+                    ]}
+                  />
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <input
+                      className="input tnum"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={scheduleTarget}
+                      onChange={(e) => setScheduleTarget(e.target.value)}
+                      style={{ maxWidth: 90 }}
+                      aria-label={`Times per ${PERIOD_LABEL[scheduleType]}`}
+                    />
+                    <span className="small muted">{`time${Number(scheduleTarget) === 1 ? '' : 's'} per ${PERIOD_LABEL[scheduleType]}`}</span>
+                  </div>
+                  <p className="tiny muted">
+                    Set a goal like 10 per week or 50 per month. A period counts as met once you reach it.
+                  </p>
+                </div>
+              )}
             </div>
           </>
         )}

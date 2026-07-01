@@ -233,6 +233,27 @@
 .log-select { min-height: 44px; }
 .log-cycle { justify-content: center; gap: 8px; }
 
+/* full log history sheet — one row per datapoint, inline edit/delete */
+.hist-list { display: flex; flex-direction: column; }
+.hist-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--color-border);
+}
+.hist-item:last-child { border-bottom: none; }
+.hist-item.editing {
+  display: block;
+  padding: 12px;
+  margin: 4px 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.hist-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.hist-edit { gap: 10px; }
+
 /* single log-entry detail sheet (tapped from the profile timeline) */
 .log-detail-meta {
   display: flex;

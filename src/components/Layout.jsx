@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
@@ -15,6 +15,7 @@ import Toaster from './Toaster.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
 import CreateTrackerSheet from './CreateTrackerSheet.jsx'
 import TrackerDetailSheet from './TrackerDetailSheet.jsx'
+import HistorySheet from './HistorySheet.jsx'
 import QuickLogSheet from './QuickLogSheet.jsx'
 import QuickLogEditor from './QuickLogEditor.jsx'
 import FolderSheet from './FolderSheet.jsx'
@@ -66,6 +67,45 @@ function Shell({ children }) {
     toggleMode()
     savePreferences({ theme: getMode() })
   }
+
+  // Re-anchor the sticky bottom bar whenever the scrolling content changes
+  // height (most visibly the skeleton→content swap on load). In the document-
+  // scroll model the tab bar is `position: sticky; bottom: 0`; WebKit/iOS lags a
+  // paint re-resolving that bottom offset when the page grows past the viewport
+  // under it, leaving the bar sitting ~10–20px low until the next scroll. #10's
+  // compositor layer (translateZ) softened but didn't kill it. A ResizeObserver
+  // on the page nudges the bar's layer transform for one frame so WebKit
+  // re-clamps immediately. The nudge is sub-pixel and reverts next frame — it
+  // never moves content, and is a no-op on engines that already re-clamp cleanly
+  // (verified in headless Blink, which keeps the bar pinned throughout the swap).
+  const mainRef = useRef(null)
+  const navRef = useRef(null)
+  useEffect(() => {
+    const main = mainRef.current
+    const nav = navRef.current
+    if (!main || !nav || typeof ResizeObserver === 'undefined') return
+    let raf1 = 0
+    let raf2 = 0
+    const reanchor = () => {
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+      raf1 = requestAnimationFrame(() => {
+        nav.style.transform = 'translateZ(0) translateY(-0.5px)'
+        raf2 = requestAnimationFrame(() => {
+          // Restore the CSS-declared transform (translateZ(0) compositor layer).
+          nav.style.transform = ''
+        })
+      })
+    }
+    const ro = new ResizeObserver(reanchor)
+    ro.observe(main)
+    return () => {
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+      ro.disconnect()
+    }
+  }, [])
+
   return (
     <>
       <div className="app">
@@ -92,9 +132,9 @@ function Shell({ children }) {
           </div>
         </header>
 
-        <main className="page">{children}</main>
+        <main className="page" ref={mainRef}>{children}</main>
 
-        <BottomNav />
+        <BottomNav navRef={navRef} />
       </div>
 
       {/* Fixed overlays live OUTSIDE .app so the shell's overflow:hidden can
@@ -116,13 +156,13 @@ function Shell({ children }) {
 // handedness: the saved order is a right-hand frame, mirrored for left hand.
 // Reads from the synced preferences (reactive), falling back to the local hand
 // cache before the record loads.
-function BottomNav() {
+function BottomNav({ navRef }) {
   const { preferences } = useTrackers()
   const prefs = preferences?.value
   const hand = prefs?.hand || getHand()
   const order = displayOrder(prefs?.navOrder, hand)
   return (
-    <nav className="bottom-nav">
+    <nav className="bottom-nav" ref={navRef}>
       <div className="bottom-nav-inner">
         {order.map((key) => {
           const t = TABS[key]
@@ -200,6 +240,7 @@ function Sheets() {
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
       <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
       <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />
+      <HistorySheet open={sheet?.type === 'history'} uri={sheet?.type === 'history' ? sheet.uri : null} onClose={closeSheet} />
     </>
   )
 }

@@ -105,11 +105,13 @@
     },
     "schedule": {
       "type": "object",
-      "description": "How often the habit is expected. `type` sets the period (daily/weekly/monthly/yearly); `target` is how many completions are expected within each period (default 1). A period counts as met when the total completions logged in it reach `target`; multiple completions may be logged on the same day.",
+      "description": "How often the habit is expected. `type` sets the period (daily/weekly/monthly/yearly); `target` is how many completions are expected within each period (default 1). A period counts as met when the total completions logged in it reach `target`. By default a habit is once-a-day (one log per day, a simple yes/no); set `multiPerDay` to allow more than one completion in a single day, optionally capped by `perDayMax`.",
       "required": ["type"],
       "properties": {
         "type": { "type": "string", "enum": ["daily", "weekly", "monthly", "yearly"] },
-        "target": { "type": "integer", "minimum": 1, "description": "completions expected per period (default 1)" }
+        "target": { "type": "integer", "minimum": 1, "description": "completions expected per period (default 1)" },
+        "multiPerDay": { "type": "boolean", "default": false, "description": "allow more than one completion to be logged in a single day (default false = one-tap-a-day yes/no)" },
+        "perDayMax": { "type": "integer", "minimum": 1, "description": "when multiPerDay is set, the most completions loggable in a single day; omit for unlimited" }
       }
     },
     "reminder": {

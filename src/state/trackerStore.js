@@ -12,6 +12,7 @@ import * as connSvc from '../services/connectionService.js'
 import { hasConnection, deriveEntries, localDateOf } from '../utils/connection.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
+import { todayValueScaled, habitMultiPerDay, habitPerDayMax } from '../utils/metrics.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { pushToast } from './toastStore.js'
 import * as outbox from './outbox.js'
@@ -410,6 +411,66 @@ export async function clearDay(tracker, date) {
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((x) => x.value?.date !== d) } })
   persist()
   await enqueueDelete(collection, rkey)
+}
+
+// Edit an existing datapoint in place: overwrite the day's `value` (a scaled
+// integer) and optionally its `note`, keeping the entry on its original date and
+// preserving its `createdAt`/`visibility`. Used by the log-history editor. Runs
+// the same guardrail check as a fresh log so an edit can't push a day out of
+// bounds. `opts.note` (undefined = leave the existing note; '' = clear it).
+export async function editEntry(tracker, date, value, opts = {}) {
+  // Connected trackers are auto-tracked; a manual edit would fight the next sync.
+  if (hasConnection(currentTracker(tracker.uri) || tracker)) {
+    pushToast('This tracker auto-tracks from a connected lexicon.')
+    return { ok: false }
+  }
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = await deterministicEntryRkey(tracker.uri, date)
+  const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
+  const guard = checkGuardrail(tracker.value?.entry, value, tracker.value?.scale || 0, tracker.value?.unit)
+  if (!guard.ok) {
+    pushToast(guard.message)
+    return { ok: false }
+  }
+  const record = {
+    $type: collection,
+    tracker: tracker.uri,
+    trackerKind: tracker.kind,
+    date,
+    value,
+    visibility: existing?.value?.visibility || tracker.value?.visibility || 'unlisted',
+    createdAt: existing?.value?.createdAt || nowIso(),
+  }
+  const note = opts.note !== undefined ? String(opts.note).trim() : existing?.value?.note
+  if (note) record.note = note
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  return { ok: true }
+}
+
+// Primary habit tap. A once-a-day habit (the default) toggles today's single
+// completion on/off; a multi-per-day habit adds one completion, up to its
+// optional daily cap. This never removes a completion as a side effect of the
+// period goal being met — undo goes through untapHabit / clearDay.
+export function tapHabit(tracker, entries) {
+  const today = todayValueScaled(entries) || 0
+  if (!habitMultiPerDay(tracker)) {
+    return today >= 1 ? clearDay(tracker) : logValue(tracker, 1)
+  }
+  const max = habitPerDayMax(tracker)
+  if (max && today >= max) {
+    pushToast(`Daily max of ${max} reached`)
+    return Promise.resolve({ ok: false, capped: true })
+  }
+  return logValue(tracker, 1, { op: 'add' })
+}
+
+// Remove one completion from today (multi-per-day undo).
+export function untapHabit(tracker, entries) {
+  const today = todayValueScaled(entries) || 0
+  if (today <= 1) return clearDay(tracker)
+  return logValue(tracker, today - 1)
 }
 
 // ---- project milestone mutations (last-write-wins on the whole record) ----

@@ -114,9 +114,11 @@
   backdrop-filter: saturate(180%) blur(18px);
   border-top: 1px solid var(--color-border);
   /* Promote to its own compositor layer so iOS re-resolves the sticky bottom
-     offset immediately when the page height changes under it (e.g. the skeleton
-     → loaded-content swap), instead of lagging a paint and leaving the bar a
-     hair low until the next scroll. Verified not to break sticky pinning. */
+     offset when the page height changes under it (e.g. the skeleton → loaded-
+     content swap), instead of lagging a paint and leaving the bar a hair low
+     until the next scroll. The layer alone only softens it, so Shell also nudges
+     this transform for one frame on every page-height change (ResizeObserver) to
+     force an immediate re-clamp. Verified not to break sticky pinning. */
   transform: translateZ(0);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
