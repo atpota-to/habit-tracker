@@ -112,7 +112,7 @@ handle typeahead** (`app.bsky.actor.searchActorsTypeahead` straight off the publ
 AppView) building an advisory `allowlist` of DIDs. **Comments** (`…comment`) +
 **notifications** are authored end-to-end: the consumer's `notify()` hooks derive
 `trackerapp_notifications` rows (challenge invites/joins, comment replies) read by
-a header bell + `NotificationsSheet`. **Settings** (handedness, theme, bottom-tab order) sync across
+a header bell + `NotificationsSheet`. **Settings** (handedness, theme, color scheme, bottom-tab order) sync across
 devices via a singleton `to.atpota.tracker.preferences` record (rkey `self`):
 local storage is the pre-paint cache, the record is the source of truth on sign-in
 (`trackerStore.savePreferences` writes through the offline-first outbox;

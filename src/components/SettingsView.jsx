@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { LogOut, Hand, RefreshCw, LayoutList } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
-import { getThemeChoice, setThemeChoice } from '../utils/theme.js'
+import { getThemeChoice, setThemeChoice, getScheme, setScheme } from '../utils/theme.js'
 import { getHand, setHand } from '../utils/hand.js'
+import { COLOR_SCHEMES } from '../constants/schemes.js'
 import { getVersionInfo, checkForUpdates } from '../utils/versionService.js'
 import { relativeTime } from '../utils/format.js'
 import { pushToast } from '../state/toastStore.js'
@@ -22,6 +23,7 @@ export default function SettingsView() {
   const prefs = preferences?.value
   const theme = prefs?.theme || getThemeChoice()
   const hand = prefs?.hand || getHand()
+  const scheme = prefs?.scheme || getScheme()
 
   // Apply instantly to the DOM/local cache, then persist to the PDS so the
   // choice follows the user to their other devices.
@@ -32,6 +34,10 @@ export default function SettingsView() {
   const changeTheme = (v) => {
     setThemeChoice(v)
     savePreferences({ theme: v })
+  }
+  const changeScheme = (v) => {
+    setScheme(v)
+    savePreferences({ scheme: v })
   }
 
   async function onCheckUpdates() {
@@ -126,6 +132,29 @@ export default function SettingsView() {
                 { value: 'dark', label: 'Dark' },
               ]}
             />
+          </div>
+          <div className="field">
+            <label>Color scheme</label>
+            <div className="scheme-grid" role="radiogroup" aria-label="Color scheme">
+              {COLOR_SCHEMES.map((s) => {
+                const active = scheme === s.id
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`scheme-swatch${active ? ' active' : ''}`}
+                    onClick={() => changeScheme(s.id)}
+                    title={s.label}
+                  >
+                    <span className="scheme-dot" style={{ background: s.swatch }} />
+                    <span className="scheme-label">{s.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="tiny muted">Sets the app’s color palette. Works with either theme and syncs across your devices.</p>
           </div>
         </div>
 
