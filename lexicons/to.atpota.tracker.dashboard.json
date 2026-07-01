@@ -1,0 +1,36 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.dashboard",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A user-authored analytics dashboard / report: a titled collection of visualization widgets. The dashboard holds an ORDERED list of widget AT-URIs (to.atpota.tracker.dashboard.widget records in the owner's repo) — like a folder holds members. Each referenced widget backlinks to the tracker(s) it charts. Editing membership/order is a putRecord of the whole record (the client serializes read-merge-write, like folder members / project milestones). Members are durable AT-URIs (not strongRefs) because widget records are mutable. All PDS records are world-readable and on the firehose; `visibility` is a discoverability flag applied at broadcast surfaces, NOT privacy/encryption.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["title", "widgets", "createdAt"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 400, "maxGraphemes": 200 },
+          "description": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
+          "widgets": {
+            "type": "array",
+            "maxLength": 100,
+            "description": "ordered AT-URIs of this dashboard's to.atpota.tracker.dashboard.widget records, in display order",
+            "items": { "type": "string", "format": "at-uri" }
+          },
+          "color": { "type": "string", "maxLength": 32, "description": "semantic palette token or hex; UI maps to --color-*" },
+          "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph or lucide icon name" },
+          "visibility": {
+            "type": "string",
+            "enum": ["public", "unlisted"],
+            "default": "unlisted",
+            "description": "public = surfaced by the app's AppView/social features. unlisted = kept off broadcast surfaces. NOTE: all PDS records are world-readable; unlisted is NOT privacy/encryption."
+          },
+          "archivedAt": { "type": "string", "format": "datetime" },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

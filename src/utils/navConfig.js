@@ -8,12 +8,13 @@
 // drag editor in Settings is WYSIWYG: it shows the live order and un-mirrors
 // back to the canonical frame before saving.
 
-import { LayoutGrid, Radio, Trophy, CircleUser } from 'lucide-react'
+import { LayoutGrid, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
 
 // Tab metadata, keyed by a stable id that's what we persist in `navOrder`.
 export const TABS = {
   trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', Icon: LayoutGrid },
   feed: { key: 'feed', to: '/feed', label: 'Feed', Icon: Radio },
+  insights: { key: 'insights', to: '/insights', label: 'Insights', Icon: BarChart3 },
   challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', Icon: Trophy },
   profile: { key: 'profile', to: '/profile', label: 'Profile', Icon: CircleUser },
 }
@@ -22,7 +23,7 @@ export const TAB_KEYS = Object.keys(TABS)
 
 // Default order in the right-hand frame: the home tab (Trackers) lands rightmost,
 // under the right thumb. Left-hand reverses this so Trackers lands leftmost.
-export const DEFAULT_NAV_ORDER = ['feed', 'challenges', 'profile', 'trackers']
+export const DEFAULT_NAV_ORDER = ['feed', 'insights', 'challenges', 'profile', 'trackers']
 
 // Sanitize a stored order: keep only known keys, drop dupes, then append any
 // missing tabs (so a build that adds a tab later still renders it) in default

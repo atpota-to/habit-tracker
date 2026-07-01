@@ -23,7 +23,7 @@ let did = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], preferences: null, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -59,6 +59,8 @@ function persist() {
         participations: state.participations,
         follows: state.follows,
         likes: state.likes,
+        dashboards: state.dashboards,
+        widgets: state.widgets,
         preferences: state.preferences,
       }),
     )
@@ -84,11 +86,13 @@ export function initTrackers(agentArg, didArg) {
       participations: cached.participations || [],
       follows: cached.follows || [],
       likes: cached.likes || [],
+      dashboards: cached.dashboards || [],
+      widgets: cached.widgets || [],
       preferences: cached.preferences || null,
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], preferences: null, error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, error: null })
   }
 
   attachConnectivityListeners()
@@ -121,7 +125,7 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, preferences] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -129,9 +133,11 @@ export async function load() {
       svc.loadParticipations(agent, did).catch(() => state.participations || []),
       svc.loadFollows(agent, did).catch(() => state.follows || []),
       svc.loadLikes(agent, did).catch(() => state.likes || []),
+      svc.loadDashboards(agent, did).catch(() => state.dashboards || []),
+      svc.loadDashboardWidgets(agent, did).catch(() => state.widgets || []),
       svc.loadPreferences(agent, did).catch(() => state.preferences || null),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, preferences, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, error: null })
     persist()
     // Then, in the background, sync every connected tracker forward: read its
     // source collection and materialize real …entry records for any days since it
@@ -753,6 +759,105 @@ export async function unlikeSubject(subjectUri) {
   set({ likes: state.likes.filter((l) => l.value?.subject !== subjectUri) })
   persist()
   await enqueueDelete(collection, rkey)
+}
+
+// ---- analytics dashboards + widgets (report layouts) ----
+// A dashboard is a titled report holding an ORDERED list of widget AT-URIs (like
+// a folder holds members). Each widget is its own record backlinking to the
+// dashboard + the tracker it charts. All offline-first: optimistic local update,
+// durable outbox op, background flush.
+function currentDashboard(uri) {
+  return state.dashboards.find((d) => d.uri === uri)
+}
+function currentWidget(uri) {
+  return state.widgets.find((w) => w.uri === uri)
+}
+
+export async function createDashboard(fields = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.dashboard
+  const rkey = generateRkey()
+  const t0 = nowIso()
+  const record = { $type: collection, visibility: 'unlisted', widgets: [], ...fields, createdAt: t0, updatedAt: t0 }
+  const dashboard = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  set({ dashboards: [dashboard, ...state.dashboards] })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  return dashboard
+}
+
+export async function updateDashboard(dashboard, fields = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.dashboard
+  const cur = currentDashboard(dashboard.uri) || dashboard
+  const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
+  set({ dashboards: state.dashboards.map((d) => (d.uri === dashboard.uri ? { ...d, value: record } : d)) })
+  persist()
+  await enqueuePut(collection, dashboard.rkey, record)
+}
+
+// Delete a dashboard and every widget record it owns (no orphans left behind).
+export async function deleteDashboard(dashboard) {
+  const collection = svc.TRACKER_COLLECTIONS.dashboard
+  const cur = currentDashboard(dashboard.uri) || dashboard
+  const memberUris = new Set(cur.value?.widgets || [])
+  const owned = state.widgets.filter((w) => memberUris.has(w.uri) || w.value?.dashboard === dashboard.uri)
+  set({
+    dashboards: state.dashboards.filter((d) => d.uri !== dashboard.uri),
+    widgets: state.widgets.filter((w) => !owned.some((o) => o.uri === w.uri)),
+  })
+  persist()
+  await enqueueDelete(collection, dashboard.rkey)
+  for (const w of owned) await enqueueDelete(svc.TRACKER_COLLECTIONS.dashboardWidget, w.rkey)
+}
+
+// Create a widget, then append its URI to the parent dashboard's ordered list.
+export async function createWidget(dashboardUri, fields = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
+  const rkey = generateRkey()
+  const t0 = nowIso()
+  const record = { $type: collection, dashboard: dashboardUri, ...fields, createdAt: t0, updatedAt: t0 }
+  const widget = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  set({ widgets: [widget, ...state.widgets] })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  const dash = currentDashboard(dashboardUri)
+  if (dash) await updateDashboard(dash, { widgets: [...(dash.value?.widgets || []), widget.uri] })
+  return widget
+}
+
+export async function updateWidget(widget, fields = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
+  const cur = currentWidget(widget.uri) || widget
+  const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
+  set({ widgets: state.widgets.map((w) => (w.uri === widget.uri ? { ...w, value: record } : w)) })
+  persist()
+  await enqueuePut(collection, widget.rkey, record)
+}
+
+export async function deleteWidget(widget) {
+  const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
+  const cur = currentWidget(widget.uri) || widget
+  set({ widgets: state.widgets.filter((w) => w.uri !== widget.uri) })
+  persist()
+  await enqueueDelete(collection, widget.rkey)
+  const dash = currentDashboard(cur.value?.dashboard)
+  if (dash) await updateDashboard(dash, { widgets: (dash.value?.widgets || []).filter((u) => u !== widget.uri) })
+}
+
+// Persist a new widget order (array of widget URIs) on the dashboard record.
+export function reorderWidgets(dashboard, orderedUris) {
+  return updateDashboard(dashboard, { widgets: orderedUris })
+}
+
+// The dashboard's widgets, resolved + ordered per its `widgets` array. Any URIs
+// that no longer resolve (deleted out from under us) are dropped.
+export function widgetsForDashboard(dashboardUri) {
+  const dash = currentDashboard(dashboardUri)
+  if (!dash) return []
+  const byUri = new Map(state.widgets.map((w) => [w.uri, w]))
+  return (dash.value?.widgets || []).map((u) => byUri.get(u)).filter(Boolean)
+}
+export function dashboardByUri(uri) {
+  return currentDashboard(uri) || null
 }
 
 // ---- preferences (synced singleton: handedness, theme) ----

@@ -25,6 +25,8 @@ import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
 import ActivityDetailSheet from './ActivityDetailSheet.jsx'
 import LogDetailSheet from './LogDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
+import DashboardSheet from './DashboardSheet.jsx'
+import WidgetSheet from './WidgetSheet.jsx'
 import SettingsSync from './SettingsSync.jsx'
 
 export default function Layout({ children }) {
@@ -239,6 +241,13 @@ function Sheets() {
       />
       <LogDetailSheet open={sheet?.type === 'log'} item={sheet?.type === 'log' ? sheet.item : null} onClose={closeSheet} />
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
+      <DashboardSheet open={sheet?.type === 'dashboardEdit'} uri={sheet?.type === 'dashboardEdit' ? sheet.uri : null} onClose={closeSheet} />
+      <WidgetSheet
+        open={sheet?.type === 'widgetEdit'}
+        dashboardUri={sheet?.type === 'widgetEdit' ? sheet.dashboardUri : null}
+        uri={sheet?.type === 'widgetEdit' ? sheet.uri : null}
+        onClose={closeSheet}
+      />
       <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
       <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />
       <HistorySheet open={sheet?.type === 'history'} uri={sheet?.type === 'history' ? sheet.uri : null} onClose={closeSheet} />
