@@ -11,14 +11,14 @@ const TIERS = [
     Icon: Eye,
     label: 'Public',
     tag: 'Default',
-    blurb: 'Shows up on the global feed and your public profile — good for accountability and cheering each other on.',
+    blurb: 'Anyone can find it on the global feed and your profile. Good for accountability with friends.',
   },
   {
     id: 'unlisted',
     Icon: EyeOff,
     label: 'Unlisted',
     blurb:
-      'Kept off this app’s feed and public profile. It’s still saved in your public repo and readable by anyone who looks — a discretion setting, not encryption.',
+      'Hidden from this app’s feed and profiles. It still saves to your public repo, so anyone who looks can read it. This hides a tracker; it does not encrypt it.',
   },
   {
     id: 'private',
@@ -26,7 +26,7 @@ const TIERS = [
     label: 'Private',
     tag: 'Coming soon',
     muted: true,
-    blurb: 'Truly private, permissioned data that only you (and people you allow) can read. We’re building it.',
+    blurb: 'Data only you, and people you allow, can read. Not built yet.',
   },
 ]
 
@@ -34,13 +34,13 @@ export default function AtmosphereExplainer() {
   return (
     <div className="atm">
       <p className="atm-lead">
-        Your trackers are saved to <strong>your own account on the Atmosphere</strong> — the
-        open network behind Bluesky. Not locked inside this app: it’s your data, in your
-        repo, on a host you chose. Switch apps or hosts anytime and it comes with you.
+        Your trackers save to <strong>your own account on the Atmosphere</strong>, the open
+        network that also runs Bluesky. They live in your repo on a host you pick, not inside
+        this app. Change apps or hosts later and your data comes with you.
       </p>
 
       {/* data-flow diagram: you -> your repo -> the network */}
-      <div className="atm-flow" role="img" aria-label="Your data lives in your own repo and flows out to the network on your terms">
+      <div className="atm-flow" role="img" aria-label="Your data lives in your own repo and syncs out to the network">
         <div className="atm-node">
           <span className="atm-node-icon"><User size={20} strokeWidth={2} /></span>
           <span className="atm-node-label">You</span>
@@ -76,8 +76,7 @@ export default function AtmosphereExplainer() {
           ))}
         </ul>
         <p className="atm-note">
-          You pick this per tracker — start unlisted and go public when you’re ready, or the
-          other way around.
+          You set this per tracker, and can change it anytime.
         </p>
       </div>
     </div>
