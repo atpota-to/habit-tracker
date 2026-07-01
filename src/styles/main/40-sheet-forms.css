@@ -117,6 +117,12 @@
 .preset-chip { white-space: nowrap; }
 .preset-row { align-items: flex-start; }
 
+/* full-width optional note field sitting above the input row in a sheet footer */
+.note-bar {
+  flex-basis: 100%;
+  display: flex;
+}
+
 /* kind picker (create) */
 .kind-grid {
   display: grid;
