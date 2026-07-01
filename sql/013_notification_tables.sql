@@ -3,8 +3,8 @@
 --
 -- Two AppView tables written by the jetstream consumer (service-role):
 --   * trackerapp_comment_records  — to.atpota.tracker.comment records. Following
---     the 010 model, ingested at all visibilities; anon/authenticated SELECT is
---     gated to visibility='public' (unlisted retained, service-role only).
+--     the 010 model, ingested at all visibilities with PERMISSIVE reads (USING
+--     true); `visibility` is a discoverability flag applied at surfaces, not RLS.
 --   * trackerapp_notifications    — rows DERIVED by the consumer's notify() hooks
 --     (challenge invites/joins, comment replies), keyed by a synthetic `key` for
 --     idempotent upserts. This is a per-recipient inbox with no visibility
@@ -45,7 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_trackerapp_comment_records_did     ON trackerapp.
 ALTER TABLE trackerapp.trackerapp_comment_records ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_comment_records;
 CREATE POLICY "Public read access" ON trackerapp.trackerapp_comment_records
-  FOR SELECT TO anon, authenticated USING (visibility = 'public');
+  FOR SELECT TO anon, authenticated USING (true);
 
 
 -- ── trackerapp_notifications ─────────────────────────────────────────────────

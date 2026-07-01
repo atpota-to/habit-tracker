@@ -36,7 +36,6 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const [targetValue, setTargetValue] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
-  const [visibility, setVisibility] = useState('public')
   const [invited, setInvited] = useState([])
   const [submitting, setSubmitting] = useState(false)
 
@@ -53,7 +52,6 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
     setTargetValue(v?.targetValue != null ? String(fromStored(v.targetValue, v?.metric?.scale || 0)) : '')
     setStartDate(isoToDate(v?.startDate) || plusDays(0))
     setEndDate(isoToDate(v?.endDate) || plusDays(30))
-    setVisibility(v?.visibility === 'unlisted' ? 'unlisted' : 'public')
     setSubmitting(false)
     // Rehydrate the allowlist chips (DIDs → handles) when editing.
     setInvited([])
@@ -78,7 +76,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         rule,
         startDate: dateToIso(startDate) || new Date().toISOString(),
         endDate: dateToIso(endDate) || dateToIso(plusDays(30)),
-        visibility,
+        visibility: 'public',
       }
       if (rule === 'firstToTarget' && targetValue !== '') fields.targetValue = toStored(Number(targetValue) || 0, s)
       if (invited.length) fields.allowlist = invited.map((a) => a.did)
@@ -177,19 +175,6 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
             Only listed people are scored on the leaderboard. Leave empty to let anyone join. Note: this is advisory — AT Protocol records
             are world-readable, so the allowlist is enforced by the AppView, not privacy.
           </p>
-        </div>
-
-        <div className="field">
-          <label>Visibility</label>
-          <Segmented
-            value={visibility}
-            onChange={setVisibility}
-            options={[
-              { value: 'public', label: 'Public' },
-              { value: 'unlisted', label: 'Unlisted' },
-            ]}
-          />
-          <p className="tiny muted">Public challenges can appear in discovery. Unlisted ones are joinable by direct link only.</p>
         </div>
       </div>
     </Sheet>

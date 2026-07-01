@@ -33,7 +33,8 @@ JOIN trackerapp.trackerapp_challenge_records c
 JOIN trackerapp.trackerapp_entry_records e
   ON e.tracker_uri = p.tracker_uri
  AND e.did = p.did
- AND e.visibility = 'public'
+ -- enrollment is the grant: count entries regardless of the tracker's global
+ -- visibility (an unlisted tracker enrolled in a challenge still counts).
  AND (c.start_date IS NULL OR e.entry_date >= c.start_date::date)
  AND (c.end_date   IS NULL OR e.entry_date <= c.end_date::date)
 GROUP BY p.challenge_uri, p.did, p.handle
