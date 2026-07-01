@@ -9,6 +9,13 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* The document is the app's scroll region — the sticky header + tab bar live
+     inside it. Kill the overscroll rubber-band on the scroll container so pulling
+     past the top/bottom limit doesn't drag the sticky chrome along with the
+     bounce: content scrolls, the navs stay put. This MUST sit on <html> (the
+     viewport scroller) — per spec overscroll-behavior on <body> is NOT propagated
+     to the viewport, which is why setting it there alone still let the navs move. */
+  overscroll-behavior: none;
 }
 
 body {
@@ -16,7 +23,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   line-height: 1.5;
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
 }
 
 #root {
