@@ -122,6 +122,17 @@
   flex-basis: 100%;
   display: flex;
 }
+/* square icon-only note toggle, sized to sit flush with the btn-lg entry bar
+   (btn-icon's fixed width + btn-lg's padding would otherwise clip the glyph) */
+.btn-note {
+  width: 48px;
+  flex: 0 0 auto;
+  padding: 0;
+}
+.btn-note.active {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
 
 /* kind picker (create) */
 .kind-grid {

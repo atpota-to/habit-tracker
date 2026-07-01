@@ -153,13 +153,13 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   const noteToggle = (
     <button
       type="button"
-      className={`btn btn-icon btn-lg${noteVal ? ' active-icon' : ''}`}
+      className={`btn btn-lg btn-note${noteVal ? ' active' : ''}`}
       onClick={() => setNoteOpen((o) => !o)}
       aria-label={noteOpen ? 'Hide note' : 'Add a note'}
       aria-pressed={noteOpen}
       title="Add a note"
     >
-      <StickyNote size={18} />
+      <StickyNote size={20} />
     </button>
   )
   if (tracker && !hasConnection(tracker)) {
@@ -175,7 +175,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       const { count } = periodProgress(entries, period, target)
       const today = todayValueScaled(entries)
       const loggedToday = today !== undefined
-      const primaryLabel = multi ? (hit ? `Log another · ${count}${counted ? `/${target}` : ''}` : `Log one${counted ? ` · ${count}/${target}` : ''}`) : hit ? 'Done ✓' : 'Mark done'
+      const primaryLabel = multi ? (hit ? `Log another · ${count}${counted ? `/${target}` : ''}` : `Log one${counted ? ` · ${count}/${target}` : ''}`) : hit ? 'Done ✓' : 'Done'
       // Primary action (Done) is LAST so it sits on the right for right-handers
       // (and mirrors to the left via [data-hand=left] .sheet-foot row-reverse).
       const logMissed = async () => {
