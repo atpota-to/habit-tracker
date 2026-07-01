@@ -57,8 +57,14 @@ Current entries:
 | `to.atpota.tracker.average` | `tracker_records` | `kind='average'`. Public only. `target` → `target_value`. |
 | `to.atpota.tracker.project` | `tracker_records` | `kind='project'`. Public only. `milestones` promoted to jsonb. |
 | `to.atpota.tracker.entry` | `entry_records` | Public only. `tracker` is a durable at-uri string → `tracker_uri`. |
-| `to.atpota.tracker.challenge` | `challenge_records` | Phase-2 social. `metric.unit` → `unit`. |
-| `to.atpota.tracker.challengeParticipant` | `challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. |
+| `to.atpota.tracker.folder` | `folder_records` | Phase-2 social. Public only. `members` (at-uri array) promoted to jsonb. |
+| `to.atpota.tracker.challenge` | `challenge_records` | Phase-2 social. `metric.unit` → `unit`; `allowlist` promoted; skips `visibility='unlisted'`. `notify()` → challenge-invite rows. |
+| `to.atpota.tracker.challengeParticipant` | `challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. `notify()` → challenge-join row for the owner. |
+| `to.atpota.tracker.comment` | `comment_records` | Phase-2 social. Public only. `notify()` → reply row for `subjectDid`. |
+
+Some entries also define an optional **`notify(ctx)`** that returns rows for the
+derived `notifications` table (challenge invites/joins, comment replies); the
+router upserts them keyed by a synthetic `key`, skipping self-notifications.
 
 > ⚠️ Column casing matters. Postgres folds unquoted identifiers to lowercase, so
 > an `archived_at` column will **not** match an `archivedAt` record field. Map it
