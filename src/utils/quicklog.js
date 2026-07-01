@@ -5,7 +5,7 @@
 //
 // Shape: { items: QLItem[], removed: string[] }
 //   QLItem =
-//     | { type:'tracker', uri, size:'full'|'square', presetId? }
+//     | { type:'tracker', uri, size:'full'|'square', tap? }   // tap = one-tap action
 //     | { type:'folder',  id, name, icon?, items: TrackerItem[] }   // one level of nesting
 //   removed = tracker URIs the user explicitly UNPINNED (kept out of the sheet).
 //
@@ -23,7 +23,10 @@ export const QL_MODES = ['off', 'full', 'square']
 function normTracker(it) {
   if (!it || typeof it !== 'object' || typeof it.uri !== 'string') return null
   const out = { type: 'tracker', uri: it.uri, size: it.size === 'square' ? 'square' : 'full' }
-  if (it.presetId) out.presetId = it.presetId
+  // `tap` is the one-tap action for a square button (a preset id for numeric
+  // trackers, 'done'/'missed' for habits). Migrate the legacy `presetId` field.
+  const tap = it.tap ?? it.presetId
+  if (tap) out.tap = tap
   return out
 }
 
@@ -70,12 +73,12 @@ export function findItemSize(items, uri) {
   return null
 }
 
-export function findPresetId(items, uri) {
+export function findTap(items, uri) {
   for (const it of items) {
     if (it.type === 'folder') {
       const c = (it.items || []).find((x) => x.uri === uri)
-      if (c) return c.presetId
-    } else if (it.uri === uri) return it.presetId
+      if (c) return c.tap
+    } else if (it.uri === uri) return it.tap
   }
   return undefined
 }
@@ -122,8 +125,8 @@ export function setUriSize(items, uri, size) {
   return items.map((it) => (it.type === 'folder' ? { ...it, items: (it.items || []).map(set) } : set(it)))
 }
 
-export function setPresetId(items, uri, presetId) {
-  const set = (c) => (c.uri === uri ? { ...c, presetId: presetId || undefined } : c)
+export function setTap(items, uri, tap) {
+  const set = (c) => (c.uri === uri ? { ...c, tap: tap || undefined } : c)
   return items.map((it) => (it.type === 'folder' ? { ...it, items: (it.items || []).map(set) } : set(it)))
 }
 
@@ -171,9 +174,9 @@ export function ungroupFolder(items, folderId) {
 // preserving its size/preset. Appends a new top-level item if it wasn't present.
 export function assignFolder(items, uri, folderId) {
   const size = findItemSize(items, uri) || 'full'
-  const presetId = findPresetId(items, uri)
+  const tap = findTap(items, uri)
   const entry = { type: 'tracker', uri, size }
-  if (presetId) entry.presetId = presetId
+  if (tap) entry.tap = tap
   const stripped = stripUri(items, uri)
   if (!folderId) return [...stripped, entry]
   let found = false
@@ -185,6 +188,36 @@ export function assignFolder(items, uri, folderId) {
     return it
   })
   return found ? next : [...stripped, entry]
+}
+
+// ---------- one-tap actions ----------
+
+// The available one-tap actions for a square button, by tracker kind.
+// `labelFor(preset)` formats a numeric preset's label. Returns { options, def }.
+export function tapOptions(tracker, labelFor) {
+  const kind = tracker.kind
+  if (kind === 'habit') {
+    return { options: [{ value: 'done', label: 'Mark done' }, { value: 'missed', label: 'Mark missed' }], def: 'done' }
+  }
+  if (kind === 'project') {
+    return { options: [{ value: 'next', label: 'Complete next milestone' }], def: 'next' }
+  }
+  const presets = tracker.value?.presets || []
+  return {
+    options: presets.map((p) => ({ value: p.id, label: labelFor ? labelFor(p) : p.label || String(p.value) })),
+    def: presets[0]?.id,
+  }
+}
+
+// The effective one-tap action value for an item, falling back to the default.
+export function resolveTap(tracker, item) {
+  const kind = tracker.kind
+  const raw = item?.tap
+  if (kind === 'habit') return raw === 'missed' ? 'missed' : 'done'
+  if (kind === 'project') return 'next'
+  const presets = tracker.value?.presets || []
+  if (raw && presets.some((p) => p.id === raw)) return raw
+  return presets[0]?.id
 }
 
 // Apply a Quick Log mode change from a tracker's settings. Returns a new config.
