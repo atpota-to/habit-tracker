@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { Check, Plus, LayoutGrid } from 'lucide-react'
+import { Check, Plus, LayoutGrid, SlidersHorizontal, Folder, ChevronDown } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import EntryControl, { entryMethod, isBlockControl } from './LogControls.jsx'
-import { KIND_META, kindStyle } from '../constants/kinds.js'
+import { kindStyle } from '../constants/kinds.js'
 import { useTrackers, logValue, applyPreset, clearDay, toggleMilestone } from '../state/trackerStore.js'
-import { openCreate, openChallengeCreate, openDetail } from '../state/uiStore.js'
+import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit } from '../state/uiStore.js'
+import { normalizeQuickLog, resolveLayout } from '../utils/quicklog.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { projectPercent } from '../services/trackerService.js'
 import { todayState, todayValueScaled, habitStreak, targetCurrentScaled } from '../utils/metrics.js'
 
 const stop = (e) => e.stopPropagation()
@@ -18,7 +18,14 @@ function presetLabel(p, scale, unit) {
   return `${p.op === 'add' ? '+' : ''}${formatStored(p.value || 0, scale)}${unit ? ` ${unit}` : ''}`
 }
 
-// ---- per-kind quick control (right side of a row) ----
+// The preset a square button logs on tap: the pinned one, else the first defined.
+function squarePreset(tracker, item) {
+  const presets = tracker.value?.presets || []
+  if (item?.presetId) return presets.find((p) => p.id === item.presetId) || presets[0] || null
+  return presets[0] || null
+}
+
+// ---- per-kind quick control (right side of a FULL row) ----
 
 function HabitQuick({ tracker, entries }) {
   const done = todayState(entries) === 'hit'
@@ -101,7 +108,6 @@ function statusText(tracker, entries) {
     const today = todayValueScaled(entries)
     return today != null ? `Today: ${formatNum(fromStored(today, scale))}${v.unit ? ` ${v.unit}` : ''}` : 'No value today'
   }
-  // project
   const ms = v.milestones || []
   return `${ms.filter((m) => m.done).length}/${ms.length} milestones`
 }
@@ -154,9 +160,114 @@ function QuickRow({ tracker, entries }) {
   )
 }
 
+// ---- compact one-tap square button ----
+
+function QuickSquare({ tracker, entries, item }) {
+  const kind = tracker.kind
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const [flash, setFlash] = useState(false)
+  const done = kind === 'habit' ? todayState(entries) === 'hit' : false
+  const preset = kind === 'target' || kind === 'average' ? squarePreset(tracker, item) : null
+
+  const tap = () => {
+    if (kind === 'habit') {
+      done ? clearDay(tracker) : logValue(tracker, 1)
+    } else if (kind === 'project') {
+      const next = (v.milestones || []).find((m) => !m.done)
+      if (!next) return
+      toggleMilestone(tracker, next.id)
+    } else {
+      // numeric — needs a preset amount to log in one tap; otherwise open detail.
+      if (!preset) return openDetail(tracker.uri)
+      applyPreset(tracker, preset)
+    }
+    setFlash(true)
+    setTimeout(() => setFlash(false), 420)
+  }
+
+  const sub =
+    kind === 'habit'
+      ? done
+        ? 'Done ✓'
+        : 'Tap'
+      : kind === 'project'
+        ? 'Next'
+        : preset
+          ? presetLabel(preset, scale, v.unit)
+          : 'Open'
+
+  return (
+    <button
+      type="button"
+      className={`ql-square${done ? ' done' : ''}${flash ? ' flash' : ''}`}
+      style={kindStyle(kind)}
+      onClick={tap}
+      title={v.name || 'Untitled'}
+    >
+      <span className="ql-square-glyph">
+        <TrackerGlyph icon={v.icon} kind={kind} size={24} />
+      </span>
+      <span className="ql-square-name truncate">{v.name || 'Untitled'}</span>
+      <span className="ql-square-sub truncate">{sub}</span>
+    </button>
+  )
+}
+
+// ---- collapsible folder of square buttons ----
+
+function QuickFolder({ folder, byUri, entriesByTracker }) {
+  const [open, setOpen] = useState(false)
+  const children = (folder.items || []).map((c) => ({ item: c, tracker: byUri[c.uri] })).filter((x) => x.tracker)
+  if (children.length === 0) return null
+  return (
+    <div className={`ql-folder${open ? ' open' : ''}`}>
+      <button type="button" className="ql-folder-head" onClick={() => setOpen((o) => !o)}>
+        <span className="ql-folder-glyph">
+          {folder.icon ? <span className="glyph-emoji" style={{ fontSize: 18 }}>{folder.icon}</span> : <Folder size={18} />}
+        </span>
+        <span className="ql-folder-name truncate">{folder.name}</span>
+        <span className="tiny muted">{children.length}</span>
+        <ChevronDown size={16} className="ql-folder-chev" />
+      </button>
+      {open && (
+        <div className="ql-grid ql-folder-grid">
+          {children.map(({ item, tracker }) => (
+            <QuickSquare key={tracker.uri} tracker={tracker} entries={entriesByTracker[tracker.uri] || []} item={item} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Group a resolved layout into render blocks: runs of square items collapse into
+// a single grid; full rows and folders are standalone blocks.
+function toBlocks(layout) {
+  const blocks = []
+  let run = null
+  for (const it of layout) {
+    if (it.type === 'tracker' && it.size === 'square') {
+      if (!run) {
+        run = { type: 'grid', items: [] }
+        blocks.push(run)
+      }
+      run.items.push(it)
+    } else {
+      run = null
+      blocks.push({ type: it.type === 'folder' ? 'folder' : 'full', item: it })
+    }
+  }
+  return blocks
+}
+
 export default function QuickLogSheet({ open, onClose }) {
-  const { trackers, entriesByTracker } = useTrackers()
+  const { trackers, entriesByTracker, preferences } = useTrackers()
   const active = trackers.filter((t) => !t.value?.archivedAt)
+  const byUri = Object.fromEntries(active.map((t) => [t.uri, t]))
+  const config = normalizeQuickLog(preferences?.value?.quickLog)
+  const layout = resolveLayout(config, active)
+  const blocks = toBlocks(layout)
 
   const footer = (
     <>
@@ -185,11 +296,32 @@ export default function QuickLogSheet({ open, onClose }) {
           </button>
         </div>
       ) : (
-        <div className="ql-list">
-          {active.map((t) => (
-            <QuickRow key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
-          ))}
-        </div>
+        <>
+          <div className="ql-topbar">
+            <span className="tiny muted">Tap to log</span>
+            <button type="button" className="chip chip-ghost" onClick={openQuickLogEdit}>
+              <SlidersHorizontal size={14} /> Customize
+            </button>
+          </div>
+          <div className="ql-list">
+            {blocks.map((b, i) => {
+              if (b.type === 'grid') {
+                return (
+                  <div key={`grid-${i}`} className="ql-grid">
+                    {b.items.map((it) => (
+                      <QuickSquare key={it.uri} tracker={byUri[it.uri]} entries={entriesByTracker[it.uri] || []} item={it} />
+                    ))}
+                  </div>
+                )
+              }
+              if (b.type === 'folder') {
+                return <QuickFolder key={b.item.id} folder={b.item} byUri={byUri} entriesByTracker={entriesByTracker} />
+              }
+              const t = byUri[b.item.uri]
+              return <QuickRow key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
+            })}
+          </div>
+        </>
       )}
     </Sheet>
   )

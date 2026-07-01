@@ -10,6 +10,7 @@ import { useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
+import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { pushToast } from './toastStore.js'
 import * as outbox from './outbox.js'
 import { setSync, getSync } from './syncStore.js'
@@ -546,6 +547,25 @@ export async function savePreferences(fields = {}) {
   set({ preferences: { uri: svc.buildAtUri(did, collection, rkey), cid: state.preferences?.cid || null, rkey, value: record } })
   persist()
   await enqueuePut(collection, rkey, record)
+}
+
+// ---- quick log layout (personal, synced via preferences) ----
+// The Quick Log arrangement (pinned trackers, order, button sizes, folders)
+// rides on the preferences record — a personal UI setting, not social data.
+// Reads normalize whatever's on the record; writes go through the offline-first
+// preferences write so the layout syncs across devices.
+export function getQuickLog() {
+  return normalizeQuickLog(state.preferences?.value?.quickLog)
+}
+export function saveQuickLog(next) {
+  return savePreferences({ quickLog: normalizeQuickLog(next) })
+}
+export function quickLogMode(uri) {
+  return qlModeFor(getQuickLog(), uri)
+}
+// Toggle a tracker's Quick Log presence/size from its own settings ('off'|'full'|'square').
+export function setQuickLogMode(uri, mode) {
+  return saveQuickLog(qlApplyMode(getQuickLog(), uri, mode))
 }
 
 // ---- hooks / selectors ----
