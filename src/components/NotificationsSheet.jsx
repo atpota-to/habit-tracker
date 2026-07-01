@@ -1,0 +1,92 @@
+import { useEffect } from 'react'
+import { Bell, Trophy, UserPlus, MessageCircle } from 'lucide-react'
+import Sheet from './Sheet.jsx'
+import { useNotifications, refreshNotifications, markAllRead, tsOf } from '../state/notificationStore.js'
+import { openChallengeDetail, openDetail } from '../state/uiStore.js'
+
+const NS_CHALLENGE = 'to.atpota.tracker.challenge'
+
+function relTime(ts) {
+  if (!ts) return ''
+  const s = Math.max(0, (Date.now() - ts) / 1000)
+  if (s < 60) return 'just now'
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h}h`
+  const d = Math.floor(h / 24)
+  if (d < 7) return `${d}d`
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+function iconFor(type) {
+  if (type === 'challenge_invite') return <Trophy size={16} />
+  if (type === 'challenge_join') return <UserPlus size={16} />
+  return <MessageCircle size={16} />
+}
+
+function textFor(n) {
+  const who = n.actor_handle ? `@${n.actor_handle}` : 'Someone'
+  if (n.type === 'challenge_invite') return `${who} invited you to “${n.record?.name || 'a challenge'}”`
+  if (n.type === 'challenge_join') return `${who} joined your challenge`
+  if (n.type === 'comment') return `${who} replied: ${n.record?.text || ''}`
+  return `${who} sent you a notification`
+}
+
+function navigate(n) {
+  if (!n.subject_uri) return
+  if (n.type === 'challenge_invite' || n.type === 'challenge_join' || n.subject_collection === NS_CHALLENGE) {
+    openChallengeDetail(n.subject_uri)
+  } else {
+    openDetail(n.subject_uri)
+  }
+}
+
+export default function NotificationsSheet({ open, onClose }) {
+  const { items, lastSeen, loading } = useNotifications()
+
+  useEffect(() => {
+    if (!open) return
+    refreshNotifications()
+    const t = setTimeout(markAllRead, 800) // let unseen ones render highlighted briefly
+    return () => clearTimeout(t)
+  }, [open])
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Notifications">
+      {items.length === 0 ? (
+        <div className="empty">
+          <div className="empty-icon">
+            <Bell size={24} />
+          </div>
+          <h3 style={{ color: 'var(--color-text)' }}>{loading ? 'Loading…' : 'No notifications yet'}</h3>
+          <p className="muted" style={{ marginTop: 6 }}>
+            You’ll be notified when someone invites you to a challenge, joins yours, or replies to your activity.
+          </p>
+        </div>
+      ) : (
+        <div className="notif-list">
+          {items.map((n) => {
+            const unread = tsOf(n) > lastSeen
+            return (
+              <div
+                key={n.key || n.id}
+                className={`notif-row${unread ? ' unread' : ''}`}
+                onClick={() => navigate(n)}
+                role="button"
+                tabIndex={0}
+              >
+                <div className="notif-icon">{iconFor(n.type)}</div>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="notif-text">{textFor(n)}</div>
+                  <div className="notif-time">{relTime(tsOf(n))}</div>
+                </div>
+                {unread && <span className="notif-dot" />}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </Sheet>
+  )
+}

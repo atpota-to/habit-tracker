@@ -21,6 +21,7 @@ export const TRACKER_COLLECTIONS = {
   folder: `${NS}.folder`,
   challenge: `${NS}.challenge`,
   challengeParticipant: `${NS}.challengeParticipant`,
+  comment: `${NS}.comment`,
 }
 export const TRACKER_KINDS = ['habit', 'target', 'average', 'project']
 

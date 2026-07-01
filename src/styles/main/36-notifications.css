@@ -1,0 +1,65 @@
+/* Notifications: header bell + badge, list rows, and the comment composer. */
+
+.notif-bell { position: relative; }
+.notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-negative);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 750;
+  line-height: 1;
+  border: 2px solid var(--color-bg);
+}
+
+.notif-list { display: flex; flex-direction: column; gap: 4px; }
+.notif-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.notif-row:hover { background: var(--color-surface-2); }
+.notif-row.unread { background: var(--color-accent-soft); }
+.notif-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+}
+.notif-text { font-size: 0.9rem; line-height: 1.35; }
+.notif-time { font-size: 0.74rem; color: var(--color-text-muted); margin-top: 2px; }
+.notif-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+/* comment composer (challenge/tracker replies) */
+.comment-compose { display: flex; gap: 8px; align-items: stretch; }
+.comment-compose .input { flex: 1; }
+.comment-mine {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}

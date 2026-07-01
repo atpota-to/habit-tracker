@@ -160,6 +160,24 @@ export const COLLECTIONS = [
     filter: (r) => r?.visibility !== 'unlisted',
     // Promote the metric unit and the allowlist (the leaderboard enforces it).
     derive: ({ record }) => ({ unit: record?.metric?.unit ?? null, allowlist: record?.allowlist ?? null, record }),
+    // Notify everyone on the allowlist that they've been invited.
+    notify: ({ record, did, handle, uri }) => {
+      const list = Array.isArray(record?.allowlist) ? record.allowlist : [];
+      return list
+        .filter((d) => typeof d === 'string')
+        .map((recipient) => ({
+          key: `${uri}::invite::${recipient}`,
+          recipient_did: recipient,
+          type: 'challenge_invite',
+          actor_did: did,
+          actor_handle: handle,
+          subject_uri: uri,
+          subject_collection: 'to.atpota.tracker.challenge',
+          reason_uri: uri,
+          created_at: record?.createdAt || null,
+          record: { name: record?.name ?? null },
+        }));
+    },
   },
 
   // ---------------------------------------------------------------------------
@@ -179,6 +197,63 @@ export const COLLECTIONS = [
       tracker_uri: (typeof record?.tracker === 'string' ? record.tracker : record?.tracker?.uri) ?? null,
       record,
     }),
+    // Notify the challenge owner that someone joined.
+    notify: ({ record, did, handle, uri }) => {
+      const chUri = typeof record?.challenge === 'string' ? record.challenge : record?.challenge?.uri;
+      const ownerDid = chUri ? chUri.split('/')[2] : null; // at://<did>/<coll>/<rkey>
+      if (!ownerDid) return [];
+      return [
+        {
+          key: `${uri}::join`,
+          recipient_did: ownerDid,
+          type: 'challenge_join',
+          actor_did: did,
+          actor_handle: handle,
+          subject_uri: chUri,
+          subject_collection: 'to.atpota.tracker.challenge',
+          reason_uri: uri,
+          created_at: record?.createdAt || null,
+          record: { displayName: record?.displayName ?? null },
+        },
+      ];
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Comments -> comment_records  (phase-2 social). A reply on a tracker/entry/
+  // challenge. subjectDid is denormalized so we can route a reply notification.
+  // Only public comments are indexed.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.comment',
+    table: 'trackerapp_comment_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('subject', 'text', 'visibility'),
+      subjectDid: 'subject_did',
+      subjectCollection: 'subject_collection',
+    },
+    filter: isPublic,
+    derive: ({ record }) => ({ record }),
+    // Notify the subject's author that they got a reply.
+    notify: ({ record, did, handle, uri }) => {
+      const subjectDid = record?.subjectDid;
+      if (!subjectDid) return [];
+      return [
+        {
+          key: uri, // one notification per comment
+          recipient_did: subjectDid,
+          type: 'comment',
+          actor_did: did,
+          actor_handle: handle,
+          subject_uri: record?.subject ?? null,
+          subject_collection: record?.subjectCollection ?? null,
+          reason_uri: uri,
+          created_at: record?.createdAt || null,
+          record: { text: String(record?.text || '').slice(0, 300) },
+        },
+      ];
+    },
   },
 ];
 

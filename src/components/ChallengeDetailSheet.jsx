@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Trophy, Trash2, Pencil, LogOut, Users, Calendar } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
+import CommentBox from './CommentBox.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
 import { useAuth } from '../hooks/useAuth.js'
 import {
@@ -221,6 +222,8 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
               deployed. Make sure your bound tracker is <strong>public</strong> so your entries count.
             </p>
           </div>
+
+          <CommentBox subjectUri={uri} subjectDid={ownerDid} subjectCollection="to.atpota.tracker.challenge" />
 
           {isOwner && (
             <div className="row" style={{ gap: 8, borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>

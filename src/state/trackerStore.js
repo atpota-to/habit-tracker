@@ -412,6 +412,26 @@ export async function leaveChallenge(challengeUri) {
   await enqueueDelete(collection, mine.rkey)
 }
 
+// ---- comments (reply on a tracker/entry/challenge) ----
+// Written to my own repo; the AppView aggregates them and derives a reply
+// notification for the subject's author (subjectDid). Not cached in local state —
+// others' comments surface via the AppView once the consumer is deployed.
+export async function postComment({ subjectUri, subjectDid, subjectCollection, text, visibility = 'public' }) {
+  const collection = svc.TRACKER_COLLECTIONS.comment
+  const rkey = generateRkey()
+  const record = {
+    $type: collection,
+    subject: subjectUri,
+    text: String(text || '').trim(),
+    visibility,
+    createdAt: nowIso(),
+  }
+  if (subjectDid) record.subjectDid = subjectDid
+  if (subjectCollection) record.subjectCollection = subjectCollection
+  await enqueuePut(collection, rkey, record)
+  return { uri: svc.buildAtUri(did, collection, rkey), rkey, value: record }
+}
+
 // ---- hooks / selectors ----
 export function useTrackers() {
   return useSyncExternalStore(subscribe, () => state)

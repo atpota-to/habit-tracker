@@ -36,6 +36,10 @@ export function openChallengeDetail(uri) {
   state = { sheet: { type: 'challengeDetail', uri } }
   emit()
 }
+export function openNotifications() {
+  state = { sheet: { type: 'notifications' } }
+  emit()
+}
 export function openDetail(uri) {
   state = { sheet: { type: 'detail', uri } }
   emit()

@@ -67,6 +67,18 @@ async function onEvent(event) {
   const handle = await resolveHandle(did, def.table);
   enqueueUpsert(buildRow(def, event, handle));
   logger.debug('Upsert queued', { collection: def.nsid, op: operation, did, handle });
+
+  // Derived notifications (challenge invites/joins, comment replies). Each
+  // notify() returns ready-to-upsert rows for trackerapp_notifications, keyed by
+  // a synthetic `key`. Self-notifications (recipient === author) are skipped.
+  if (def.notify) {
+    const uri = makeUri(did, def.nsid, rkey);
+    for (const n of def.notify({ record, did, handle, uri })) {
+      if (n && n.recipient_did && n.recipient_did !== did) {
+        enqueueUpsert({ table: 'trackerapp_notifications', conflictKey: 'key', key: n.key, row: n });
+      }
+    }
+  }
 }
 
 // --- stats -------------------------------------------------------------------
