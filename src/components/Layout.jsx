@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { motion, AnimatePresence } from 'motion/react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
@@ -221,10 +222,48 @@ function SyncChip() {
   )
 }
 
+// One shared dim backdrop behind whichever sheet is open. It persists across
+// sheet-to-sheet swaps (only fading out when the last sheet closes), so an
+// outgoing sheet's slide-out animates over it instead of being occluded by the
+// incoming sheet's own backdrop. It also owns the body-scroll lock + Escape.
+function SheetBackdrop({ show, onClose }) {
+  useEffect(() => {
+    if (!show) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [show, onClose])
+
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.div
+          className="sheet-backdrop"
+          onClick={onClose}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          <div className="sheet-scrim" aria-hidden="true" />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
 function Sheets() {
   const { sheet } = useUI()
   return (
     <>
+      <SheetBackdrop show={!!sheet} onClose={closeSheet} />
       <QuickLogSheet open={sheet?.type === 'quicklog'} onClose={closeSheet} />
       <QuickLogEditor open={sheet?.type === 'quicklogEdit'} onClose={closeSheet} />
       <FolderSheet open={sheet?.type === 'folder'} uri={sheet?.type === 'folder' ? sheet.uri : null} onClose={closeSheet} />

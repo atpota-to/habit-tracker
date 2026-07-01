@@ -1,5 +1,9 @@
 /* Bottom-sheet / modal + create + detail forms. */
 
+/* Shared dim/click layer behind every sheet. The Layout sheets share one instance
+   that stays put while sheets swap in and out of the .sheet-layer above it. Some
+   self-contained sheets (EmojiPicker) still render their own .sheet-backdrop with
+   the panel nested directly inside, so keep the flex centering here too. */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -10,6 +14,23 @@
 }
 @media (min-width: 600px) {
   .sheet-backdrop { align-items: center; }
+}
+
+/* Click-through layer that positions the sheet panel above the backdrop. Empty
+   space lets taps fall through to the backdrop's close; the panel re-enables
+   pointer events for itself. Each open sheet renders its own layer, so two can
+   coexist (one sliding out, one sliding in) over the single shared backdrop. */
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 51;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+@media (min-width: 600px) {
+  .sheet-layer { align-items: center; }
 }
 
 /* The dim/blur lives on its own layer so dragging the sheet down can fade it
@@ -26,6 +47,7 @@
 .sheet {
   position: relative;
   z-index: 1;
+  pointer-events: auto;
   width: 100%;
   max-width: 520px;
   max-height: 92dvh;

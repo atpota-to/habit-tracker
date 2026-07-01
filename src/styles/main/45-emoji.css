@@ -55,6 +55,11 @@
 /* The picker opens as a half-height bottom sheet (reusing the shared .sheet
    styles + drag handle) so it's quick to reach and dismiss. This body fills the
    space below the header, keeping search + tabs pinned while the grid scrolls. */
+/* EmojiPicker opens over another sheet (e.g. the tracker detail/create sheet),
+   so its self-contained backdrop must sit above the shared .sheet-layer (z 51). */
+.emoji-backdrop {
+  z-index: 52;
+}
 .emoji-sheet {
   height: 50dvh;
 }
