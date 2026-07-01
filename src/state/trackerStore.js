@@ -225,16 +225,23 @@ function currentTracker(uri) {
 }
 
 // ---- entry mutations ----
+// opts.op === 'add' adds `value` to the existing datapoint for that date (for
+// increment-style presets like "+1 coffee"); the default overwrites it.
 export async function logValue(tracker, value, opts = {}) {
   const date = opts.date || svc.todayLocalDate()
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, date)
+  let next = value
+  if (opts.op === 'add') {
+    const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
+    next = (Number(existing?.value?.value) || 0) + value
+  }
   const record = {
     $type: collection,
     tracker: tracker.uri,
     trackerKind: tracker.kind,
     date,
-    value,
+    value: next,
     visibility: tracker.value?.visibility || 'unlisted',
     createdAt: nowIso(),
   }
@@ -242,6 +249,12 @@ export async function logValue(tracker, value, opts = {}) {
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
   persist()
   await enqueuePut(collection, rkey, record)
+}
+
+// Log a tracker's user-defined quick-log preset (value is a scaled integer).
+export function applyPreset(tracker, preset) {
+  if (!preset || preset.value == null) return Promise.resolve()
+  return logValue(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: preset.note })
 }
 
 export async function clearDay(tracker, date) {
@@ -289,6 +302,26 @@ export async function createTracker(kind, fields) {
   persist()
   await enqueuePut(collection, rkey, record)
   return tracker
+}
+
+// Copy/save another user's (or your own) tracker as a fresh record in your repo.
+// `record` is the source tracker's field set (from the AppView or local state);
+// `source` is { uri, did, handle } identifying the original. We strip identity
+// and timestamps, default to unlisted, and backlink to the origin. Entries/
+// milestone-done state are the owner's history, so config carries over but a
+// copied project starts with its milestones reset to not-done.
+export async function copyTracker(kind, record, source) {
+  const { $type, createdAt, updatedAt, archivedAt, ...rest } = record || {}
+  const fields = { ...rest, visibility: 'unlisted' }
+  if (Array.isArray(fields.milestones)) {
+    fields.milestones = fields.milestones.map((m) => ({ ...m, done: false, doneAt: undefined }))
+  }
+  if (source?.uri) {
+    fields.source = { uri: source.uri }
+    if (source.did) fields.source.did = source.did
+    if (source.handle) fields.source.handle = source.handle
+  }
+  return createTracker(kind, fields)
 }
 
 export async function updateTracker(tracker, fields) {

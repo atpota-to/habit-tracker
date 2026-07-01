@@ -5,6 +5,8 @@
   flex-direction: column;
   gap: 8px;
 }
+.ql-item { display: flex; flex-direction: column; gap: 6px; }
+.ql-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px 2px; }
 .ql-row {
   display: flex;
   align-items: center;

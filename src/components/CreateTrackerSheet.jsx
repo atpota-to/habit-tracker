@@ -4,6 +4,7 @@ import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import KindIcon from './KindIcon.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
+import PresetEditor, { serializePresets } from './PresetEditor.jsx'
 import { KIND_ORDER, KIND_META, kindStyle } from '../constants/kinds.js'
 import { createTracker } from '../state/trackerStore.js'
 import { generateRkey } from '../utils/tid.js'
@@ -26,6 +27,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
   // shared numeric
   const [unit, setUnit] = useState('')
   const [scale, setScale] = useState(0)
+  const [presets, setPresets] = useState([])
   // target
   const [targetValue, setTargetValue] = useState('')
   const [startValue, setStartValue] = useState('')
@@ -52,6 +54,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
     setTimesPerWeek(3)
     setUnit('')
     setScale(0)
+    setPresets([])
     setTargetValue('')
     setStartValue('')
     setDirection('increase')
@@ -90,6 +93,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
         direction,
         aggregation,
         scale: s,
+        presets: serializePresets(presets, s),
         startDate: new Date().toISOString(),
         targetDate: dateToIso(targetDate),
       }
@@ -103,6 +107,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
         scope,
         target: avgTarget === '' ? undefined : toStored(Number(avgTarget) || 0, s),
         scale: s,
+        presets: serializePresets(presets, s),
       }
     }
     // project
@@ -265,6 +270,10 @@ export default function CreateTrackerSheet({ open, onClose }) {
               <label>Target date</label>
               <input className="input" type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
             </div>
+            <div className="field">
+              <label>Quick-log presets</label>
+              <PresetEditor presets={presets} onChange={setPresets} unit={unit.trim()} />
+            </div>
           </>
         )}
 
@@ -321,6 +330,10 @@ export default function CreateTrackerSheet({ open, onClose }) {
                 <label>Goal average (optional)</label>
                 <input className="input tnum" type="number" inputMode="decimal" value={avgTarget} onChange={(e) => setAvgTarget(e.target.value)} />
               </div>
+            </div>
+            <div className="field">
+              <label>Quick-log presets</label>
+              <PresetEditor presets={presets} onChange={setPresets} unit={unit.trim()} />
             </div>
           </>
         )}
