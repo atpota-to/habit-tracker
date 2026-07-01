@@ -1,5 +1,17 @@
-import { useState, useEffect } from 'react'
-import { ChevronUp, ChevronDown, X, FolderPlus, Folder, Plus, Ungroup } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  closestCenter,
+} from '@dnd-kit/core'
+import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { GripVertical, X, FolderPlus, Plus, Ungroup } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
@@ -10,10 +22,10 @@ import { formatStored } from '../utils/scale.js'
 import {
   normalizeQuickLog,
   resolveLayout,
-  moveTop,
-  moveChild,
+  resolveTap,
+  tapOptions,
   setUriSize,
-  setPresetId,
+  setTap,
   assignFolder,
   addFolder,
   updateFolder,
@@ -21,87 +33,133 @@ import {
   stripUri,
 } from '../utils/quicklog.js'
 
+const keyOf = (it) => (it.type === 'folder' ? it.id : it.uri)
+
 function presetLabel(p, scale, unit) {
   if (p.label) return p.label
   return `${p.op === 'add' ? '+' : ''}${formatStored(p.value || 0, scale)}${unit ? ` ${unit}` : ''}`
 }
 
-// One-tap preset chooser: which preset a square button logs (numeric trackers).
-function PresetSelect({ tracker, value, onChange }) {
+// The one-tap action picker for a square button — adapts to the tracker kind:
+// numeric → which preset amount; habit → done/missed; project → next milestone.
+function OnTapControl({ tracker, item, onChange }) {
   const v = tracker.value || {}
-  const presets = v.presets || []
-  if (presets.length === 0) {
-    return <span className="tiny muted">Add presets in the tracker to log an amount in one tap.</span>
-  }
   const scale = v.scale || 0
+  const { options } = tapOptions(tracker, (p) => presetLabel(p, scale, v.unit))
+  if (tracker.kind === 'project') return <span className="qle-static">Complete next milestone</span>
+  if (options.length === 0) {
+    return <span className="tiny muted">No presets yet — add one in the tracker to log an amount in one tap.</span>
+  }
   return (
-    <label className="qle-field">
-      <span className="tiny muted">On tap</span>
-      <select className="qle-select" value={value || presets[0].id} onChange={(e) => onChange(e.target.value)}>
-        {presets.map((p) => (
-          <option key={p.id} value={p.id}>
-            {presetLabel(p, scale, v.unit)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <select className="qle-select grow" value={resolveTap(tracker, item)} onChange={(e) => onChange(e.target.value)}>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
   )
 }
 
-function SizeToggle({ size, onChange }) {
+function Grip({ setActivatorNodeRef, attributes, listeners }) {
   return (
-    <Segmented
-      value={size}
-      onChange={onChange}
-      options={[
-        { value: 'full', label: 'Full' },
-        { value: 'square', label: 'Square' },
-      ]}
-    />
+    <button ref={setActivatorNodeRef} className="qle-grip" aria-label="Drag to reorder" {...attributes} {...listeners}>
+      <GripVertical size={18} />
+    </button>
   )
 }
 
-// A single tracker row inside the editor (top level or nested in a folder).
-function TrackerEditRow({ tracker, item, index, count, onUp, onDown, onSize, onPreset, onRemove, folders, folderId, onAssign }) {
-  const numeric = tracker.kind === 'target' || tracker.kind === 'average'
+// Presentational tracker row — the grip is the only drag handle so the inline
+// size/on-tap/folder controls stay tappable.
+function TrackerEditRow({ tracker, item, folders, folderId, onSize, onTap, onAssign, onRemove, grip, dragRef, dragStyle, dragging }) {
   return (
-    <div className="qle-row">
-      <div className="qle-reorder">
-        <button className="btn btn-icon btn-ghost" onClick={onUp} disabled={index === 0} aria-label="Move up">
-          <ChevronUp size={16} />
-        </button>
-        <button className="btn btn-icon btn-ghost" onClick={onDown} disabled={index === count - 1} aria-label="Move down">
-          <ChevronDown size={16} />
+    <div ref={dragRef} style={dragStyle} className={`qle-row${dragging ? ' dragging' : ''}`}>
+      <div className="qle-row-head">
+        {grip}
+        <span className="qle-glyph">
+          <TrackerGlyph icon={tracker.value?.icon} kind={tracker.kind} size={16} />
+        </span>
+        <div className="qle-name truncate">{tracker.value?.name || 'Untitled'}</div>
+        <button className="qle-remove" onClick={onRemove} aria-label="Remove from Quick Log">
+          <X size={16} />
         </button>
       </div>
-      <span className="qle-glyph">
-        <TrackerGlyph icon={tracker.value?.icon} kind={tracker.kind} size={16} />
-      </span>
-      <div className="qle-body">
-        <div className="qle-name truncate">{tracker.value?.name || 'Untitled'}</div>
-        <div className="qle-controls">
-          <SizeToggle size={item.size} onChange={onSize} />
-          <label className="qle-field">
-            <span className="tiny muted">In</span>
-            <select className="qle-select" value={folderId || ''} onChange={(e) => onAssign(e.target.value || null)}>
-              <option value="">Top level</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
+
+      <Segmented
+        value={item.size}
+        onChange={onSize}
+        options={[
+          { value: 'full', label: 'Full' },
+          { value: 'square', label: 'Square' },
+        ]}
+      />
+
+      {item.size === 'square' && (
+        <div className="qle-field">
+          <span className="qle-lab">On tap</span>
+          <OnTapControl tracker={tracker} item={item} onChange={onTap} />
         </div>
-        {item.size === 'square' && numeric && (
-          <div className="qle-controls">
-            <PresetSelect tracker={tracker} value={item.presetId} onChange={onPreset} />
-          </div>
+      )}
+
+      {folders.length > 0 && (
+        <div className="qle-field">
+          <span className="qle-lab">Folder</span>
+          <select className="qle-select grow" value={folderId || ''} onChange={(e) => onAssign(e.target.value || null)}>
+            <option value="">Top level</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name || 'Folder'}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SortableTrackerRow(props) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: props.item.uri })
+  const style = { transform: CSS.Transform.toString(transform), transition }
+  const grip = <Grip setActivatorNodeRef={setActivatorNodeRef} attributes={attributes} listeners={listeners} />
+  return <TrackerEditRow {...props} grip={grip} dragRef={setNodeRef} dragStyle={style} dragging={isDragging} />
+}
+
+function SortableFolder({ folder, folders, byUri, onFolder, rowHandlers }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: folder.id })
+  const style = { transform: CSS.Transform.toString(transform), transition }
+  const children = folder.items || []
+  return (
+    <div ref={setNodeRef} style={style} className={`qle-folder${isDragging ? ' dragging' : ''}`}>
+      <div className="qle-folder-head">
+        <Grip setActivatorNodeRef={setActivatorNodeRef} attributes={attributes} listeners={listeners} />
+        <div className="qle-folder-emoji">
+          <EmojiPicker value={folder.icon || ''} onChange={(val) => onFolder(folder.id, { icon: val || undefined })} kind="project" />
+        </div>
+        <input
+          className="input grow"
+          value={folder.name}
+          onChange={(e) => onFolder(folder.id, { name: e.target.value })}
+          placeholder="Folder name"
+          maxLength={40}
+        />
+        <button className="qle-remove" onClick={() => onFolder(folder.id, null)} aria-label="Ungroup folder" title="Ungroup — keeps the trackers">
+          <Ungroup size={16} />
+        </button>
+      </div>
+      <div className="qle-folder-body">
+        {children.length === 0 ? (
+          <p className="tiny muted">Empty — move trackers in with the “Folder” menu below.</p>
+        ) : (
+          <SortableContext items={children.map((c) => c.uri)} strategy={verticalListSortingStrategy}>
+            {children.map((c) => {
+              const t = byUri[c.uri]
+              if (!t) return null
+              return <SortableTrackerRow key={c.uri} item={c} tracker={t} folders={folders} folderId={folder.id} {...rowHandlers(c.uri)} />
+            })}
+          </SortableContext>
         )}
       </div>
-      <button className="btn btn-icon btn-ghost" onClick={onRemove} aria-label="Unpin from Quick Log">
-        <X size={16} />
-      </button>
     </div>
   )
 }
@@ -114,6 +172,9 @@ export default function QuickLogEditor({ open, onClose }) {
   const [items, setItems] = useState([])
   const [removed, setRemoved] = useState([])
   const [newFolder, setNewFolder] = useState('')
+  const [activeId, setActiveId] = useState(null)
+  const itemsRef = useRef(items)
+  itemsRef.current = items
 
   // Materialize the stored config into an explicit, reorderable list on open so
   // even not-yet-arranged trackers (shown as trailing rows) can be moved/sized.
@@ -125,12 +186,60 @@ export default function QuickLogEditor({ open, onClose }) {
     setNewFolder('')
   }, [open])
 
-  const folders = items.filter((it) => it.type === 'folder')
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
 
-  const unpin = (uri) => {
-    setItems((its) => stripUri(its, uri))
-    setRemoved((r) => (r.includes(uri) ? r : [...r, uri]))
+  const folders = items.filter((it) => it.type === 'folder')
+  const topIds = items.map(keyOf)
+
+  // Which list an id belongs to: the top level, or a folder's id.
+  const containerOf = (id) => {
+    if (topIds.includes(id)) return 'top'
+    const f = items.find((it) => it.type === 'folder' && (it.items || []).some((c) => c.uri === id))
+    return f ? f.id : null
   }
+
+  function onDragEnd(e) {
+    const { active, over } = e
+    setActiveId(null)
+    if (!over || active.id === over.id) return
+    const list = itemsRef.current
+    const ca = containerOf(active.id)
+    const co = containerOf(over.id)
+    if (!ca || ca !== co) return // cross-list moves go through the Folder menu
+    if (ca === 'top') {
+      const from = list.findIndex((it) => keyOf(it) === active.id)
+      const to = list.findIndex((it) => keyOf(it) === over.id)
+      if (from !== -1 && to !== -1) setItems(arrayMove(list, from, to))
+    } else {
+      setItems(
+        list.map((it) => {
+          if (it.type !== 'folder' || it.id !== ca) return it
+          const kids = it.items || []
+          const from = kids.findIndex((c) => c.uri === active.id)
+          const to = kids.findIndex((c) => c.uri === over.id)
+          return from === -1 || to === -1 ? it : { ...it, items: arrayMove(kids, from, to) }
+        }),
+      )
+    }
+  }
+
+  // Per-row control handlers, closing over the current items.
+  const rowHandlers = (uri) => ({
+    onSize: (size) => setItems(setUriSize(itemsRef.current, uri, size)),
+    onTap: (tap) => setItems(setTap(itemsRef.current, uri, tap)),
+    onAssign: (fid) => setItems(assignFolder(itemsRef.current, uri, fid)),
+    onRemove: () => {
+      setItems(stripUri(itemsRef.current, uri))
+      setRemoved((r) => (r.includes(uri) ? r : [...r, uri]))
+    },
+  })
+  // Folder header edits; patch === null means ungroup.
+  const onFolder = (id, patch) => setItems(patch === null ? ungroupFolder(itemsRef.current, id) : updateFolder(itemsRef.current, id, patch))
+
   const repin = (uri) => {
     setRemoved((r) => r.filter((u) => u !== uri))
     setItems((its) => [...its, { type: 'tracker', uri, size: 'full' }])
@@ -140,7 +249,6 @@ export default function QuickLogEditor({ open, onClose }) {
     setItems(next)
     setNewFolder('')
   }
-
   const save = () => {
     saveQuickLog({ items, removed })
     pushToast('Quick Log layout saved')
@@ -158,98 +266,58 @@ export default function QuickLogEditor({ open, onClose }) {
     </>
   )
 
+  const activeItem = activeId ? items.find((it) => keyOf(it) === activeId) : null
+  const activeChild = !activeItem && activeId ? byUri[activeId] : null
+
   return (
     <Sheet open={open} onClose={onClose} title="Customize Quick Log" footer={footer}>
       <div className="stack gap-16">
-        <p className="tiny muted">
-          Reorder, resize, and group your one-tap log buttons. <strong>Full</strong> rows show status and inputs;{' '}
-          <strong>Square</strong> buttons log in a single tap (a preset amount, a habit check, or the next milestone).
+        <p className="tiny muted qle-intro">
+          Drag the handle to reorder, then size each button: <strong>Full</strong> is a status row with inputs;{' '}
+          <strong>Square</strong> logs in one tap. Group squares into folders to save space.
         </p>
 
-        <div className="qle-list">
-          {items.map((it, i) => {
-            if (it.type === 'folder') {
-              return (
-                <div key={it.id} className="qle-folder">
-                  <div className="qle-folder-head">
-                    <div className="qle-reorder">
-                      <button className="btn btn-icon btn-ghost" onClick={() => setItems(moveTop(items, i, -1))} disabled={i === 0} aria-label="Move up">
-                        <ChevronUp size={16} />
-                      </button>
-                      <button
-                        className="btn btn-icon btn-ghost"
-                        onClick={() => setItems(moveTop(items, i, 1))}
-                        disabled={i === items.length - 1}
-                        aria-label="Move down"
-                      >
-                        <ChevronDown size={16} />
-                      </button>
-                    </div>
-                    <span className="qle-glyph">
-                      {it.icon ? <span className="glyph-emoji" style={{ fontSize: 16 }}>{it.icon}</span> : <Folder size={16} />}
-                    </span>
-                    <input
-                      className="input grow"
-                      value={it.name}
-                      onChange={(e) => setItems(updateFolder(items, it.id, { name: e.target.value }))}
-                      placeholder="Folder name"
-                      maxLength={40}
-                    />
-                    <button className="btn btn-icon btn-ghost" onClick={() => setItems(ungroupFolder(items, it.id))} aria-label="Ungroup folder" title="Ungroup">
-                      <Ungroup size={16} />
-                    </button>
-                  </div>
-                  <div className="qle-folder-icon">
-                    <EmojiPicker value={it.icon || ''} onChange={(val) => setItems(updateFolder(items, it.id, { icon: val || undefined }))} kind="project" />
-                  </div>
-                  <div className="qle-folder-body">
-                    {(it.items || []).length === 0 && <p className="tiny muted">Empty — assign trackers to this folder with the “In” menu.</p>}
-                    {(it.items || []).map((c, ci) => {
-                      const t = byUri[c.uri]
-                      if (!t) return null
-                      return (
-                        <TrackerEditRow
-                          key={c.uri}
-                          tracker={t}
-                          item={c}
-                          index={ci}
-                          count={(it.items || []).length}
-                          folders={folders}
-                          folderId={it.id}
-                          onUp={() => setItems(moveChild(items, it.id, ci, -1))}
-                          onDown={() => setItems(moveChild(items, it.id, ci, 1))}
-                          onSize={(size) => setItems(setUriSize(items, c.uri, size))}
-                          onPreset={(pid) => setItems(setPresetId(items, c.uri, pid))}
-                          onAssign={(fid) => setItems(assignFolder(items, c.uri, fid))}
-                          onRemove={() => unpin(c.uri)}
-                        />
-                      )
-                    })}
-                  </div>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(e) => setActiveId(e.active.id)} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
+          <SortableContext items={topIds} strategy={verticalListSortingStrategy}>
+            <div className="qle-list">
+              {items.map((it) => {
+                if (it.type === 'folder') {
+                  return <SortableFolder key={it.id} folder={it} folders={folders} byUri={byUri} onFolder={onFolder} rowHandlers={rowHandlers} />
+                }
+                const t = byUri[it.uri]
+                if (!t) return null
+                return <SortableTrackerRow key={it.uri} item={it} tracker={t} folders={folders} folderId={null} {...rowHandlers(it.uri)} />
+              })}
+            </div>
+          </SortableContext>
+          <DragOverlay>
+            {activeItem?.type === 'folder' ? (
+              <div className="qle-folder qle-overlay">
+                <div className="qle-folder-head">
+                  <span className="qle-grip">
+                    <GripVertical size={18} />
+                  </span>
+                  <span className="qle-glyph">
+                    {activeItem.icon ? <span className="glyph-emoji" style={{ fontSize: 16 }}>{activeItem.icon}</span> : null}
+                  </span>
+                  <div className="qle-name truncate">{activeItem.name || 'Folder'}</div>
                 </div>
-              )
-            }
-            const t = byUri[it.uri]
-            if (!t) return null
-            return (
-              <TrackerEditRow
-                key={it.uri}
-                tracker={t}
-                item={it}
-                index={i}
-                count={items.length}
-                folders={folders}
-                folderId={null}
-                onUp={() => setItems(moveTop(items, i, -1))}
-                onDown={() => setItems(moveTop(items, i, 1))}
-                onSize={(size) => setItems(setUriSize(items, it.uri, size))}
-                onPreset={(pid) => setItems(setPresetId(items, it.uri, pid))}
-                onAssign={(fid) => setItems(assignFolder(items, it.uri, fid))}
-                onRemove={() => unpin(it.uri)}
-              />
-            )
-          })}
-        </div>
+              </div>
+            ) : activeChild ? (
+              <div className="qle-row qle-overlay">
+                <div className="qle-row-head">
+                  <span className="qle-grip">
+                    <GripVertical size={18} />
+                  </span>
+                  <span className="qle-glyph">
+                    <TrackerGlyph icon={activeChild.value?.icon} kind={activeChild.kind} size={16} />
+                  </span>
+                  <div className="qle-name truncate">{activeChild.value?.name || 'Untitled'}</div>
+                </div>
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
 
         <div className="qle-newfolder">
           <input

@@ -69,9 +69,9 @@
           "default": "full",
           "description": "'full' is a status row with inputs; 'square' is a compact one-tap button."
         },
-        "presetId": {
+        "tap": {
           "type": "string",
-          "description": "For a numeric square button, the id of the tracker preset logged on tap (defaults to the tracker's first preset)."
+          "description": "The one-tap action for a square button: for numeric trackers the id of the preset logged (defaults to the first preset); for habits 'done' or 'missed'. Ignored for full-size items. Supersedes the legacy 'presetId' field, still read as a fallback."
         }
       }
     },

@@ -197,21 +197,50 @@
 .ql-folder-grid { padding: 0 10px 10px; }
 
 /* ---- editor ---- */
-.qle-list { display: flex; flex-direction: column; gap: 8px; }
+.qle-intro { margin: -2px 0 2px; line-height: 1.45; }
+.qle-list { display: flex; flex-direction: column; gap: 10px; }
+
 .qle-row {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px;
-  border-radius: var(--radius-sm);
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: var(--radius);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
 }
-.qle-reorder { display: flex; flex-direction: column; gap: 2px; flex: none; }
-.qle-reorder .btn-icon { min-height: 26px; height: 26px; width: 28px; }
-.qle-glyph {
+.qle-row.dragging { opacity: 0.4; }
+.qle-row-head { display: flex; align-items: center; gap: 10px; }
+
+/* drag handle — the only grabbable target so the inline controls stay tappable */
+.qle-grip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 30px;
-  height: 30px;
+  height: 34px;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: grab;
+  border-radius: var(--radius-sm);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.qle-grip:active { cursor: grabbing; }
+.qle-grip:hover { color: var(--color-text-secondary); background: var(--color-surface-2); }
+
+/* lifted DragOverlay copy */
+.qle-overlay {
+  cursor: grabbing;
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-lg);
+}
+
+.qle-glyph {
+  width: 32px;
+  height: 32px;
   flex: none;
   display: flex;
   align-items: center;
@@ -219,33 +248,72 @@
   border-radius: 9px;
   background: var(--color-surface-2);
   color: var(--color-text-secondary);
-  margin-top: 2px;
 }
-.qle-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.qle-name { font-weight: 600; font-size: 0.9rem; }
-.qle-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.qle-field { display: flex; align-items: center; gap: 6px; }
+.qle-name { flex: 1; min-width: 0; font-weight: 600; font-size: 0.92rem; }
+.qle-remove {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.qle-remove:hover { color: var(--color-text); background: var(--color-surface-2); }
+
+.qle-field { display: flex; align-items: center; gap: 10px; }
+.qle-lab {
+  flex: none;
+  width: 58px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.qle-static { font-size: 0.86rem; color: var(--color-text-secondary); }
 .qle-select {
-  min-height: 36px;
-  padding: 6px 8px;
+  min-height: 38px;
+  padding: 7px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-input-border);
   background: var(--color-input-bg);
   color: var(--color-text);
-  font-size: 0.82rem;
+  font-size: 0.86rem;
 }
-.qle-select:focus { outline: none; border-color: var(--color-accent); }
+.qle-select:focus { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
 
+/* folders group nested rows */
 .qle-folder {
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
   background: var(--color-surface-2);
-  padding: 10px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+.qle-folder.dragging { opacity: 0.4; }
 .qle-folder-head { display: flex; align-items: center; gap: 8px; }
-.qle-folder-icon { }
-.qle-folder-body { display: flex; flex-direction: column; gap: 8px; padding-left: 6px; border-left: 2px solid var(--color-border); }
+/* compact, icon-only emoji trigger inside the folder header */
+.qle-folder-emoji { flex: none; }
+.qle-folder-emoji .emoji-picker { gap: 0; }
+.qle-folder-emoji .emoji-trigger { padding: 0; gap: 0; border: none; background: none; }
+.qle-folder-emoji .emoji-trigger:hover { background: none; }
+.qle-folder-emoji .emoji-trigger-glyph { width: 38px; height: 38px; font-size: 20px; }
+.qle-folder-emoji .emoji-trigger-label,
+.qle-folder-emoji .emoji-clear { display: none; }
+.qle-folder-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--color-border);
+}
+.qle-folder-body .qle-row { background: var(--color-surface); }
+
 .qle-newfolder { display: flex; gap: 8px; align-items: center; }

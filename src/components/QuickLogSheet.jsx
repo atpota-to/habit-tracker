@@ -6,7 +6,7 @@ import EntryControl, { entryMethod, isBlockControl } from './LogControls.jsx'
 import { kindStyle } from '../constants/kinds.js'
 import { useTrackers, logValue, applyPreset, clearDay, toggleMilestone } from '../state/trackerStore.js'
 import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit } from '../state/uiStore.js'
-import { normalizeQuickLog, resolveLayout } from '../utils/quicklog.js'
+import { normalizeQuickLog, resolveLayout, resolveTap } from '../utils/quicklog.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { todayState, todayValueScaled, habitStreak, habitPeriod, habitTarget, periodProgress, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
@@ -16,13 +16,6 @@ const stop = (e) => e.stopPropagation()
 function presetLabel(p, scale, unit) {
   if (p.label) return p.label
   return `${p.op === 'add' ? '+' : ''}${formatStored(p.value || 0, scale)}${unit ? ` ${unit}` : ''}`
-}
-
-// The preset a square button logs on tap: the pinned one, else the first defined.
-function squarePreset(tracker, item) {
-  const presets = tracker.value?.presets || []
-  if (item?.presetId) return presets.find((p) => p.id === item.presetId) || presets[0] || null
-  return presets[0] || null
 }
 
 // ---- per-kind quick control (right side of a FULL row) ----
@@ -177,15 +170,18 @@ function QuickSquare({ tracker, entries, item }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const [flash, setFlash] = useState(false)
+  const tapVal = resolveTap(tracker, item)
+  const numeric = kind === 'target' || kind === 'average'
+  const preset = numeric && tapVal ? (v.presets || []).find((p) => p.id === tapVal) : null
   const period = kind === 'habit' ? habitPeriod(tracker) : 'daily'
   const target = kind === 'habit' ? habitTarget(tracker) : 1
-  const done = kind === 'habit' ? todayState(entries, period, target) === 'hit' : false
-
-  const preset = kind === 'target' || kind === 'average' ? squarePreset(tracker, item) : null
+  // "Done" highlight only when a habit's tap action is the (default) done toggle.
+  const done = kind === 'habit' && tapVal === 'done' && todayState(entries, period, target) === 'hit'
 
   const tap = () => {
     if (kind === 'habit') {
-      done ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' })
+      if (tapVal === 'missed') logValue(tracker, 0)
+      else done ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' })
     } else if (kind === 'project') {
       const next = (v.milestones || []).find((m) => !m.done)
       if (!next) return
@@ -201,11 +197,13 @@ function QuickSquare({ tracker, entries, item }) {
 
   const sub =
     kind === 'habit'
-      ? done
-        ? 'Done ✓'
-        : target > 1
-          ? `${periodProgress(entries, period, target).count}/${target}`
-          : 'Tap'
+      ? tapVal === 'missed'
+        ? 'Missed'
+        : done
+          ? 'Done ✓'
+          : target > 1
+            ? `${periodProgress(entries, period, target).count}/${target}`
+            : 'Tap'
       : kind === 'project'
         ? 'Next'
         : preset
