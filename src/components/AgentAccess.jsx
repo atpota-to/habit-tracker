@@ -82,17 +82,16 @@ export default function AgentAccess() {
 
       <div className="row" style={{ gap: 8 }}>
         <button className="btn btn-primary grow" onClick={copyInstructions}>
-          {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy instructions'}
+          {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy'}
         </button>
         <button className="btn grow" onClick={downloadSkill}>
-          <Download size={16} /> Download skill
+          <Download size={16} /> Download
         </button>
       </div>
 
       <p className="tiny muted">
-        Paste the instructions into your agent, or “Download skill” to save a <code>SKILL.md</code> for an agent that
-        supports skills. Your agent will need to sign in to your account to write on your behalf; reading your data is
-        public.
+        Paste the instructions into your agent, or download a <code>SKILL.md</code> for an agent that supports skills.
+        Your agent will need to sign in to your account to write on your behalf; reading your data is public.
       </p>
 
       <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
