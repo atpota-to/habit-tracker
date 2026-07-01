@@ -99,7 +99,7 @@ export default function LexiconPicker({ value, onChange }) {
               onClick={close}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              exit={{ opacity: 0, transition: { duration: 0.34, ease: 'easeIn' } }}
               transition={{ duration: 0.2 }}
             >
               <motion.div className="sheet-scrim" style={{ opacity: scrimOpacity }} aria-hidden="true" />
@@ -122,7 +122,7 @@ export default function LexiconPicker({ value, onChange }) {
                 }}
                 initial={{ y: '100%' }}
                 animate={{ y: 0 }}
-                exit={{ y: '100%' }}
+                exit={{ y: '100%', transition: { duration: 0.34, ease: [0.4, 0, 1, 1] } }}
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               >
                 <div className="sheet-handle-hit" onPointerDown={(e) => dragControls.start(e)} aria-hidden="true">

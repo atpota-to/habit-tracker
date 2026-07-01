@@ -211,7 +211,7 @@ function SheetBackdrop({ show, onClose }) {
           onClick={onClose}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          exit={{ opacity: 0, transition: { duration: 0.34, ease: 'easeIn' } }}
           transition={{ duration: 0.2 }}
         >
           <div className="sheet-scrim" aria-hidden="true" />
