@@ -6,6 +6,7 @@ import EmojiPicker from './EmojiPicker.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import { KIND_META } from '../constants/kinds.js'
 import { useTrackers, createFolder, updateFolder, deleteFolder } from '../state/trackerStore.js'
+import { isTouchDevice } from '../utils/device.js'
 
 export default function FolderSheet({ open, uri, onClose }) {
   const { trackers, folders } = useTrackers()
@@ -69,7 +70,7 @@ export default function FolderSheet({ open, uri, onClose }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Marathon training"
-            autoFocus
+            autoFocus={!isTouchDevice()}
           />
         </div>
 
