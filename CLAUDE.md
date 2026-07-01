@@ -128,11 +128,12 @@ follows/likes live in the offline-first store for instant, optimistic state.
 
 Social/AppView-dependent surfaces (challenge leaderboards, cross-user
 notifications, others' comments, the global/following feed + engagement counts +
-follower counts) are **authored but dark until the consumer is deployed** and
-`sql/011`–`014` are applied — they degrade gracefully in the UI (empty feed +
-"coming online" copy). Writes (log/follow/like/reply) and personal reads all work
-now against the PDS; the feed lights up once the consumer indexes the firehose.
+follower counts) are **authored but dark until the consumer is deployed** (`sql`
+through `014` is applied to the shared project) — they degrade gracefully in the UI
+(empty feed + "coming online" copy). Writes (log/follow/like/reply) and personal
+reads all work now against the PDS; the feed lights up once the consumer indexes
+the firehose.
 
-Deferred: consumer deploy (now covering `…follow`/`…like`) + apply `sql/014`,
+Deferred: consumer deploy (now covering `…follow`/`…like`),
 reminders/web-push delivery, other users' public profile pages (follow/followers
 lists), final name/theme/brand. Put planning docs in `docs/`, not the repo root.

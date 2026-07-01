@@ -39,15 +39,15 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
 | `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`) — the Feed tab's graph + engagement | on + public SELECT |
 
-> **`011`–`013` are ✅ applied** to the shared `atpota.to` project (idempotent, so
-> safe to re-run; run in order if applying to a fresh project — `010` first).
-> **`014` is ▢ not yet applied** — apply it (idempotent) to light up the Feed tab's
-> follow graph, like counts, and following feed. The frontend features these back
-> (folders, challenge allowlist, notifications, comments, the global/following feed,
-> follows, likes) still degrade gracefully until the **consumer is deployed** (to
-> populate the tables) and the **`trackerapp` schema is exposed** in the API for the
-> frontend to read them. The `…_challenge_leaderboard` matview needs a `REFRESH` (or
-> pg_cron) once participant data exists.
+> **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
+> safe to re-run; run in order if applying to a fresh project — `010` first). `014`
+> adds the Feed tab's follow graph + like tables and entry feed indexes. The
+> frontend features these back (folders, challenge allowlist, notifications,
+> comments, the global/following feed, follows, likes) still degrade gracefully
+> until the **consumer is deployed** (to populate the tables) and the **`trackerapp`
+> schema is exposed** in the API for the frontend to read them. The
+> `…_challenge_leaderboard` matview needs a `REFRESH` (or pg_cron) once participant
+> data exists.
 
 ### Expose the schema — ▢ required before launch
 
