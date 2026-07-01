@@ -98,8 +98,7 @@ export default function Login() {
           <p className="lp-sub">
             Log habits, goal progress, and any data about your life, from sleep
             to savings to mood. Create challenges with friends and keep each
-            other accountable. Everything is saved to your portable Atmosphere
-            account so your data can never be held hostage.
+            other accountable.
           </p>
         </section>
 
@@ -194,8 +193,8 @@ export default function Login() {
         </div>
 
         <p className="lp-foot">
-          Every entry saves to your own AT&nbsp;Protocol account on the
-          Atmosphere, even offline.
+          Everything is saved to your portable Atmosphere account so your data
+          can never be held hostage.
         </p>
       </main>
 

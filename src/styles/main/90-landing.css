@@ -200,7 +200,7 @@
   z-index: 1;
   max-width: 680px;
   margin: 0 auto;
-  padding: 8px 0 calc(48px + env(safe-area-inset-bottom));
+  padding: 44px 0 calc(48px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 30px;
@@ -325,6 +325,7 @@
   aspect-ratio: 1;
   border-radius: 4px;
   background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-2));
+  transition: background 0.5s var(--ease-out);
 }
 .lpm-cell[data-lvl='1'] { background: color-mix(in srgb, var(--color-accent) 32%, transparent); }
 .lpm-cell[data-lvl='2'] { background: color-mix(in srgb, var(--color-accent) 60%, transparent); }
@@ -718,7 +719,12 @@
 .lp-swap {
   animation: lpSwap 0.45s var(--ease-out);
 }
-.lpm-board .lp-swap {
+/* individual elements that fade in one after another (backwards fill keeps
+   them hidden through their stagger delay) */
+.lp-stagger-item {
+  animation: lpSwap 0.5s var(--ease-out) backwards;
+}
+.lpm-board-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -737,8 +743,12 @@
   gap: 10px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .lp-swap {
+  .lp-swap,
+  .lp-stagger-item {
     animation: none;
+  }
+  .lpm-cell {
+    transition: none;
   }
 }
 
