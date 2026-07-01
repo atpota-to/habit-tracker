@@ -25,7 +25,9 @@ import {
   updateTracker,
   copyTracker,
   toggleFolderMember,
+  setQuickLogMode,
 } from '../state/trackerStore.js'
+import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
 import { openFolder, openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { projectPercent } from '../services/trackerService.js'
@@ -393,10 +395,12 @@ function PresetSettings({ tracker }) {
 }
 
 function Settings({ tracker, onClose, confirm, setConfirm }) {
-  const { folders } = useTrackers()
+  const { folders, preferences } = useTrackers()
   const v = tracker.value || {}
   const archived = !!v.archivedAt
   const numeric = tracker.kind === 'target' || tracker.kind === 'average'
+  const qlMode = quickLogModeFor(normalizeQuickLog(preferences?.value?.quickLog), tracker.uri)
+  const noPresets = numeric && !(v.presets && v.presets.length)
   const doCopy = async () => {
     const t = await copyTracker(tracker.kind, v)
     pushToast('Copied to a new tracker')
@@ -409,6 +413,24 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
       <div className="field">
         <label>Icon</label>
         <EmojiPicker value={v.icon || ''} onChange={(val) => updateTracker(tracker, { icon: val })} kind={tracker.kind} />
+      </div>
+      <div className="field">
+        <label>Quick Log</label>
+        <Segmented
+          value={qlMode}
+          onChange={(val) => setQuickLogMode(tracker.uri, val)}
+          options={[
+            { value: 'off', label: 'Off' },
+            { value: 'full', label: 'Full' },
+            { value: 'square', label: 'Square' },
+          ]}
+        />
+        <p className="tiny muted">
+          Whether this tracker appears in the Quick Log sheet. <strong>Full</strong> shows status and inputs; <strong>Square</strong> is a
+          one-tap button.
+          {qlMode === 'square' && noPresets ? ' Add a quick-log preset above so a square button can log an amount in one tap.' : ''}
+          {' '}Reorder and group buttons from the Quick Log sheet’s Customize menu.
+        </p>
       </div>
       {numeric && <PresetSettings tracker={tracker} />}
       {numeric && <AdvancedSettings tracker={tracker} />}

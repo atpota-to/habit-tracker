@@ -14,6 +14,7 @@ import TrackersSkeleton from './TrackersSkeleton.jsx'
 import CreateTrackerSheet from './CreateTrackerSheet.jsx'
 import TrackerDetailSheet from './TrackerDetailSheet.jsx'
 import QuickLogSheet from './QuickLogSheet.jsx'
+import QuickLogEditor from './QuickLogEditor.jsx'
 import FolderSheet from './FolderSheet.jsx'
 import CreateChallengeSheet from './CreateChallengeSheet.jsx'
 import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
@@ -174,6 +175,7 @@ function Sheets() {
   return (
     <>
       <QuickLogSheet open={sheet?.type === 'quicklog'} onClose={closeSheet} />
+      <QuickLogEditor open={sheet?.type === 'quicklogEdit'} onClose={closeSheet} />
       <FolderSheet open={sheet?.type === 'folder'} uri={sheet?.type === 'folder' ? sheet.uri : null} onClose={closeSheet} />
       <CreateChallengeSheet open={sheet?.type === 'challengeCreate'} uri={sheet?.type === 'challengeCreate' ? sheet.uri : null} onClose={closeSheet} />
       <ChallengeDetailSheet open={sheet?.type === 'challengeDetail'} uri={sheet?.type === 'challengeDetail' ? sheet.uri : null} onClose={closeSheet} />
