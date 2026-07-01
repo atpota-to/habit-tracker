@@ -13,9 +13,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <Routes>
         {/* The BFF redirects back to "/" with ?session=&did=, which useAuth
-            consumes on init. Two tabs: trackers + feed. */}
+            consumes on init. Tabs: trackers · challenges · profile. */}
         <Route path="/" element={<App page="trackers" />} />
-        <Route path="/feed" element={<App page="feed" />} />
+        <Route path="/profile" element={<App page="profile" />} />
+        <Route path="/feed" element={<Navigate to="/profile" replace />} />
         <Route path="/settings" element={<App page="settings" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

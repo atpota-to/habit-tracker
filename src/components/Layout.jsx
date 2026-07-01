@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { LayoutGrid, Activity, Plus, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
+import { LayoutGrid, CircleUser, Plus, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { toggleMode } from '../utils/theme.js'
 import { initTrackers } from '../state/trackerStore.js'
@@ -64,9 +64,9 @@ export default function Layout({ children }) {
             <LayoutGrid size={20} />
             <span>Trackers</span>
           </NavLink>
-          <NavLink to="/feed" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-            <Activity size={20} />
-            <span>Feed</span>
+          <NavLink to="/profile" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+            <CircleUser size={20} />
+            <span>Profile</span>
           </NavLink>
         </div>
       </nav>

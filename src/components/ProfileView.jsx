@@ -1,0 +1,99 @@
+import { Link } from 'react-router-dom'
+import { Settings, ExternalLink } from 'lucide-react'
+import { useAuth } from '../hooks/useAuth.js'
+import { useTrackers } from '../state/trackerStore.js'
+import { habitStreak } from '../utils/metrics.js'
+import { pluralize } from '../utils/format.js'
+import FeedTimeline from './FeedTimeline.jsx'
+
+function Stat({ val, label }) {
+  return (
+    <div className="stat">
+      <div className="stat-val tnum">{val}</div>
+      <div className="stat-label">{label}</div>
+    </div>
+  )
+}
+
+// Aggregate a few headline numbers from the user's trackers + entries.
+function useProfileStats(trackers, entriesByTracker) {
+  const active = trackers.filter((t) => !t.value?.archivedAt)
+  const dates = new Set()
+  let logged = 0
+  for (const list of Object.values(entriesByTracker)) {
+    for (const e of list || []) {
+      if (e.value?.date) dates.add(e.value.date)
+      logged++
+    }
+  }
+  let doneMilestones = 0
+  let bestStreak = 0
+  for (const t of trackers) {
+    if (t.kind === 'habit') bestStreak = Math.max(bestStreak, habitStreak(entriesByTracker[t.uri] || []))
+    if (t.kind === 'project') doneMilestones += (t.value?.milestones || []).filter((m) => m.done).length
+  }
+  return {
+    trackers: active.length,
+    logged: logged + doneMilestones,
+    days: dates.size,
+    bestStreak,
+    public: active.filter((t) => t.value?.visibility === 'public').length,
+  }
+}
+
+export default function ProfileView() {
+  const { session } = useAuth()
+  const { trackers, entriesByTracker } = useTrackers()
+  const stats = useProfileStats(trackers, entriesByTracker)
+  const handle = session?.handle
+  const name = session?.displayName || handle || 'You'
+
+  return (
+    <div className="stack gap-16">
+      <div className="page-title">
+        <h1>Profile</h1>
+        <Link className="btn btn-icon btn-ghost" to="/settings" title="Settings" aria-label="Settings">
+          <Settings size={18} />
+        </Link>
+      </div>
+
+      <div className="profile-head card">
+        {session?.avatar ? (
+          <img className="profile-avatar" src={session.avatar} alt="" />
+        ) : (
+          <div className="profile-avatar center" style={{ display: 'flex', fontWeight: 700, fontSize: '1.4rem' }}>
+            {(name || '?')[0]?.toUpperCase()}
+          </div>
+        )}
+        <div className="grow">
+          <div className="profile-name">{name}</div>
+          {handle && <div className="small muted">@{handle}</div>}
+          {handle && (
+            <a className="profile-link small" href={`https://bsky.app/profile/${handle}`} target="_blank" rel="noreferrer">
+              View on Bluesky <ExternalLink size={12} />
+            </a>
+          )}
+        </div>
+      </div>
+
+      <div className="profile-stats">
+        <Stat val={stats.trackers} label="trackers" />
+        <Stat val={stats.logged} label="logged" />
+        <Stat val={stats.days} label="days" />
+        <Stat val={stats.bestStreak} label="best streak" />
+      </div>
+
+      <div>
+        <div className="row spread" style={{ marginBottom: 10 }}>
+          <h2 style={{ fontSize: '1.05rem' }}>Activity</h2>
+          {stats.public > 0 && <span className="chip">{pluralize(stats.public, 'public tracker', 'public trackers')}</span>}
+        </div>
+        <FeedTimeline
+          trackers={trackers}
+          entriesByTracker={entriesByTracker}
+          emptyHint="Log to a tracker and it shows up here as a timeline."
+        />
+      </div>
+    </div>
+  )
+}
