@@ -34,6 +34,15 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/001_oauth_tables.sql` | `trackerapp_oauth_sessions`, `…_oauth_state`, `…_frontend_sessions` (+ `…_update_updated_at_column` trigger fn) | on, **no policies** → service-role only (these hold OAuth tokens) |
 | `sql/002_oauth_locks.sql` | `trackerapp_oauth_locks` (+ `…_acquire_oauth_lock` / `…_release_oauth_lock` fns) | on, no policies → service-role only |
 | `sql/010_appview_tables.sql` | `trackerapp_tracker_records`, `…_entry_records`, `…_challenge_records`, `…_challenge_participant_records`, `…_challenge_leaderboard` (matview) | on + **public SELECT** (AppView is world-readable) |
+| `sql/011_folder_tables.sql` | `trackerapp_folder_records` (folders/groups) | on + public SELECT |
+| `sql/012_challenge_allowlist.sql` | adds `allowlist`/`visibility` cols to `…_challenge_records`; rebuilds `…_challenge_leaderboard` to enforce the allowlist | (alters existing) |
+| `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
+
+> **`011`–`013` are new (social/UX phase) and not yet applied.** Run them in order in
+> the SQL editor when wiring the AppView. `010` must be applied first (`012` rebuilds
+> its leaderboard matview; `013` follows `010`'s table shape). The frontend features
+> they back (folders, challenge allowlist, notifications, comments) degrade gracefully
+> until the consumer is deployed and these tables exist.
 
 ### Expose the schema — ▢ required before launch
 

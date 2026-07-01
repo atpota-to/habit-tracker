@@ -95,7 +95,24 @@ keeps a tracker out of this app's social features (the consumer skips it) — it
 ## Status
 
 Done: lexicons + scaffold + BFF auth + Supabase schema + Jetstream consumer
-(authored) + a polished, optimistic, offline-first PWA UI (Trackers grid, Feed
-timeline, create/detail sheets). Deferred: social features (feed of follows,
-challenges/leaderboards — consumer is authored, not deployed), reminders/web-push
-delivery, final name/theme/brand. Put planning docs in `docs/`, not the repo root.
+(authored) + a polished, optimistic, offline-first PWA UI. Tabs: **Trackers ·
+Challenges · Profile** (+ a header notifications bell + settings). The **+ FAB
+opens Quick Log** (fast per-tracker entry); creating a tracker is a secondary
+action. Trackers can carry an **emoji glyph** (stored in `icon`, chosen with a
+dependency-free `EmojiPicker`, rendered via `TrackerGlyph`) and be organized into
+**folders** (`to.atpota.tracker.folder`, embedded member AT-URIs). **Challenges**
+(`…challenge` + `…challengeParticipant`) are create/join/leave with a **Bluesky
+handle typeahead** (`app.bsky.actor.searchActorsTypeahead` straight off the public
+AppView) building an advisory `allowlist` of DIDs. **Comments** (`…comment`) +
+**notifications** are authored end-to-end: the consumer's `notify()` hooks derive
+`trackerapp_notifications` rows (challenge invites/joins, comment replies) read by
+a header bell + `NotificationsSheet`.
+
+Social/AppView-dependent surfaces (challenge leaderboards, cross-user
+notifications, others' comments) are **authored but dark until the consumer is
+deployed** and `sql/011`–`013` are applied — they degrade gracefully in the UI.
+Create/join/invite and personal reads all work now against the PDS.
+
+Deferred: consumer deploy + `sql/011`–`013`, social feed of follows,
+reminders/web-push delivery, final name/theme/brand. Put planning docs in
+`docs/`, not the repo root.

@@ -77,7 +77,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         metric: { unit: unit.trim(), kind, scale: s },
         rule,
         startDate: dateToIso(startDate) || new Date().toISOString(),
-        endDate: dateToIso(endDate),
+        endDate: dateToIso(endDate) || dateToIso(plusDays(30)),
         visibility,
       }
       if (rule === 'firstToTarget' && targetValue !== '') fields.targetValue = toStored(Number(targetValue) || 0, s)
