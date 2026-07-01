@@ -6,7 +6,7 @@ import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
 import { openDetail } from '../state/uiStore.js'
-import { logValue, clearDay, toggleMilestone } from '../state/trackerStore.js'
+import { logValue, clearDay, toggleMilestone, tapHabit, untapHabit } from '../state/trackerStore.js'
 import { projectPercent } from '../services/trackerService.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { targetPace, projectPace } from '../utils/pace.js'
@@ -16,6 +16,7 @@ import {
   habitStreak,
   habitPeriod,
   habitTarget,
+  habitMultiPerDay,
   periodProgress,
   lastNPeriods,
   PERIOD_LABEL,
@@ -77,17 +78,20 @@ export default function TrackerCard({ tracker, entries = [] }) {
 function HabitBody({ tracker, entries }) {
   const period = habitPeriod(tracker)
   const target = habitTarget(tracker)
-  const counted = target > 1
+  const multi = habitMultiPerDay(tracker)
+  const showCount = multi || target > 1
   const state = todayState(entries, period, target)
   const done = state === 'hit'
   const missed = state === 'miss'
   const streak = habitStreak(entries, period, target)
   const days = lastNPeriods(entries, period, 7, target)
   const { count } = periodProgress(entries, period, target)
-  const loggedToday = todayValueScaled(entries) !== undefined
-  // Primary tap: log one completion (+1). Once the period is met, tap clears
-  // today's log instead, so a simple yes/no habit still toggles cleanly.
-  const onCheck = act(() => (done ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' })))
+  const today = todayValueScaled(entries)
+  const loggedToday = today !== undefined
+  // Once-a-day habits toggle; multi-per-day habits add. tapHabit encapsulates
+  // this so a tap never removes a completion just because the goal is met.
+  const onCheck = act(() => tapHabit(tracker, entries))
+  const progressLabel = target > 1 ? `${count}/${target} ${PERIOD_THIS[period]}` : `${count} ${PERIOD_THIS[period]}`
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="habit-row">
@@ -96,7 +100,7 @@ function HabitBody({ tracker, entries }) {
           className={`habit-check${done ? ' done' : ''}${missed ? ' miss' : ''}`}
           whileTap={{ scale: 0.85 }}
           onClick={onCheck}
-          aria-label={done ? 'Target met. Tap to clear today' : counted ? 'Log one' : 'Mark done today'}
+          aria-label={done ? (multi ? 'Log another' : 'Logged. Tap to clear') : multi ? 'Log one' : 'Mark done today'}
         >
           {done ? (
             <motion.span
@@ -110,7 +114,7 @@ function HabitBody({ tracker, entries }) {
             </motion.span>
           ) : missed ? (
             <X size={22} strokeWidth={2.4} />
-          ) : counted ? (
+          ) : multi ? (
             <Plus size={22} strokeWidth={2.6} />
           ) : (
             <Check size={22} />
@@ -126,7 +130,7 @@ function HabitBody({ tracker, entries }) {
               <div
                 key={d.key}
                 className={`daycell${d.state === 'hit' ? ' hit' : d.state === 'partial' ? ' partial' : d.state === 'miss' ? ' miss' : ''}${d.current ? ' today' : ''}`}
-                title={counted ? `${d.key} · ${d.count}/${target}` : d.key}
+                title={showCount ? `${d.key} · ${d.count}/${target}` : d.key}
               />
             ))}
           </div>
@@ -142,11 +146,12 @@ function HabitBody({ tracker, entries }) {
             Mark missed
           </button>
         )}
-        {counted && (
-          <span className="tiny muted">
-            {count}/{target} {PERIOD_THIS[period]}
-          </span>
+        {multi && today > 0 && (
+          <button className="linklike" onClick={act(() => untapHabit(tracker, entries))}>
+            Remove one
+          </button>
         )}
+        {showCount && <span className="tiny muted">{progressLabel}</span>}
         {tracker.value?.polarity === 'bad' && <span className="tiny muted">avoid-it habit</span>}
       </div>
     </div>
