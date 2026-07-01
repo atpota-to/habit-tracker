@@ -32,7 +32,7 @@
           "target": { "type": "integer", "description": "optional goal average for a reference line. Scaled integer." },
           "scale": { "type": "integer", "minimum": 0, "maximum": 6, "default": 0 },
           "color": { "type": "string", "maxLength": 32 },
-          "icon": { "type": "string", "maxLength": 64 },
+          "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph or lucide icon name" },
           "presets": {
             "type": "array",
             "maxLength": 12,
