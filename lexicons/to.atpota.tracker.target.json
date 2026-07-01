@@ -146,7 +146,7 @@
         "filters": {
           "type": "array",
           "maxLength": 8,
-          "description": "optional AND-ed equality filters; a record counts only if every filter matches",
+          "description": "optional AND-ed conditions; a record counts only if every condition passes",
           "items": { "type": "ref", "ref": "#connectionFilter" }
         },
         "connectedAt": { "type": "string", "format": "datetime", "description": "when auto-tracking was enabled" },
@@ -155,11 +155,17 @@
     },
     "connectionFilter": {
       "type": "object",
-      "description": "An equality guard on a source record: counts the record only when the value at `path` (compared as a string) equals `equals`.",
-      "required": ["path", "equals"],
+      "description": "A condition on a source record. The record counts only when the value at `path` satisfies `op` against `equals` (all conditions on a connection are AND-ed). Values are compared as strings; arrays are tested element-wise.",
+      "required": ["path"],
       "properties": {
-        "path": { "type": "string", "maxLength": 128, "description": "dot-path into the record" },
-        "equals": { "type": "string", "maxLength": 256, "description": "required value at `path` (string comparison)" }
+        "path": { "type": "string", "maxLength": 128, "description": "dot-path into the record (e.g. embed.$type, langs, reply.parent.uri)" },
+        "op": {
+          "type": "string",
+          "enum": ["eq", "neq", "contains", "exists", "absent"],
+          "default": "eq",
+          "description": "eq/neq = equals/not-equals `equals`; contains = substring (or array membership); exists/absent = the value at `path` is present/missing (no `equals` needed)"
+        },
+        "equals": { "type": "string", "maxLength": 256, "description": "comparison value for eq/neq/contains (ignored for exists/absent)" }
       }
     }
   }

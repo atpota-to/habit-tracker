@@ -48,10 +48,71 @@ export function localDateOf(iso) {
   return `${y}-${m}-${day}`
 }
 
-// Every AND-ed equality filter must match (string comparison) for a record to count.
+// The condition operators a #connectionFilter can use.
+export const FILTER_OPS = [
+  { op: 'eq', label: 'is', needsValue: true },
+  { op: 'neq', label: 'is not', needsValue: true },
+  { op: 'contains', label: 'contains', needsValue: true },
+  { op: 'exists', label: 'exists', needsValue: false },
+  { op: 'absent', label: 'is empty', needsValue: false },
+]
+const opNeedsValue = (op) => FILTER_OPS.find((o) => o.op === op)?.needsValue ?? true
+
+// Evaluate a single condition against a record (string comparison, like the
+// value at `path` coerced to text). Arrays test element-wise for eq/contains.
+function testFilter(rec, f) {
+  const v = getByPath(rec, f.path)
+  const op = f.op || 'eq'
+  if (op === 'exists') return v != null && v !== ''
+  if (op === 'absent') return v == null || v === '' || (Array.isArray(v) && v.length === 0)
+  const target = String(f.equals ?? '')
+  if (op === 'contains') {
+    if (Array.isArray(v)) return v.some((x) => String(x ?? '').includes(target))
+    return String(v ?? '').includes(target)
+  }
+  if (op === 'neq') {
+    if (Array.isArray(v)) return !v.some((x) => String(x ?? '') === target)
+    return String(v ?? '') !== target
+  }
+  // eq
+  if (Array.isArray(v)) return v.some((x) => String(x ?? '') === target)
+  return String(v ?? '') === target
+}
+
+// Every AND-ed condition must pass for a record to count.
 export function matchesFilters(rec, filters) {
   if (!Array.isArray(filters) || !filters.length) return true
-  return filters.every((f) => f && String(getByPath(rec, f.path) ?? '') === String(f.equals ?? ''))
+  return filters.every((f) => f && testFilter(rec, f))
+}
+
+// Flatten a record into leaf dot-paths with a short value preview, for the
+// condition builder's "fields in a sample record" suggestions. Descends objects;
+// treats arrays as leaves (records like facets/embed vary in length) but still
+// surfaces the keys of an array's first object element, without an index, so
+// paths like `embed.images` or `reply.parent.uri` are discoverable.
+export function flattenPaths(obj, prefix = '', out = [], seen = 0) {
+  if (seen > 4 || obj == null || typeof obj !== 'object') return out
+  if (Array.isArray(obj)) {
+    if (prefix) out.push({ path: prefix, preview: `[${obj.length}]`, array: true })
+    if (obj.length && obj[0] && typeof obj[0] === 'object' && !Array.isArray(obj[0])) {
+      flattenPaths(obj[0], prefix, out, seen + 1)
+    }
+    return out
+  }
+  for (const [k, v] of Object.entries(obj)) {
+    const path = prefix ? `${prefix}.${k}` : k
+    if (v != null && typeof v === 'object') {
+      flattenPaths(v, path, out, seen + 1)
+    } else {
+      out.push({ path, preview: previewValue(v) })
+    }
+  }
+  return out
+}
+
+function previewValue(v) {
+  const s = v == null ? '' : String(v)
+  return s.length > 40 ? `${s.slice(0, 39)}…` : s
 }
 
 function toEntries(perDay, scale) {
@@ -122,8 +183,18 @@ export function cleanConnection(draft) {
   if (metric !== 'count' && draft.field) out.field = draft.field.trim()
   const dateField = (draft.dateField || '').trim()
   if (dateField && dateField !== 'createdAt') out.dateField = dateField
-  const filters = (draft.filters || []).filter((f) => f && f.path && f.path.trim() && f.equals !== '')
-  if (filters.length) out.filters = filters.map((f) => ({ path: f.path.trim(), equals: String(f.equals) }))
+  const filters = []
+  for (const f of draft.filters || []) {
+    const path = (f?.path || '').trim()
+    if (!path) continue
+    const op = f.op || 'eq'
+    const needsValue = opNeedsValue(op)
+    if (needsValue && (f.equals === '' || f.equals == null)) continue // incomplete condition
+    const cond = { path, op }
+    if (needsValue) cond.equals = String(f.equals)
+    filters.push(cond)
+  }
+  if (filters.length) out.filters = filters
   return out
 }
 
