@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { BarChart3, ArrowLeft, ArrowRight, Sparkles, PartyPopper } from 'lucide-react'
 import { PERSONAS, ESSENTIALS, getPreset, buildPresetFields } from '../../constants/onboardingPresets.js'
 import { seedOnboarding, completeOnboarding } from '../../state/trackerStore.js'
-import { closeOnboarding } from '../../state/onboardingStore.js'
+import { openOnboarding, closeOnboarding } from '../../state/onboardingStore.js'
 import AtmosphereExplainer from './AtmosphereExplainer.jsx'
 import PersonaGrid from './PersonaGrid.jsx'
 import PersonaTrackerList from './PersonaTrackerList.jsx'
@@ -60,6 +60,14 @@ export default function Onboarding() {
   const groupIds = useMemo(() => groups.flatMap((g) => g.presets.map((p) => p.id)), [groups])
   const enabledCount = groupIds.filter((id) => enabled.has(id)).length
 
+  // Latch the wizard open the moment it mounts. On the first-run path Layout
+  // opens it from `needsOnboarding` (an empty, un-onboarded account); once we set
+  // onboardingStore.open, seeding trackers or setting onboardedAt no longer
+  // unmounts us, so the outro is reached on every path. Idempotent on replay.
+  useEffect(() => {
+    openOnboarding()
+  }, [])
+
   // Lock body scroll while the wizard owns the screen.
   useEffect(() => {
     const prev = document.body.style.overflow
@@ -102,15 +110,19 @@ export default function Onboarding() {
       return next
     })
 
-  // Skip anywhere: mark onboarding done (so it won't reappear) and close.
-  const skip = async () => {
-    await completeOnboarding()
+  // Leaving the wizard (skip from any step, or "Start tracking" on the outro)
+  // is the single place we stamp onboardedAt — so it won't reappear — and drop
+  // the latch. Kept out of finish() so the outro stays mounted after seeding.
+  // completeOnboarding merge-writes, so re-stamping on replay is harmless.
+  const close = () => {
+    completeOnboarding()
     closeOnboarding()
   }
+  const skip = close
+  const dismiss = close
 
-  const dismiss = () => closeOnboarding()
-
-  // Seed the chosen trackers + folders, mark done, advance to the outro.
+  // Seed the chosen trackers + folders, then advance to the outro (which stamps
+  // onboardedAt when the user leaves via `close`).
   const finish = async () => {
     if (seeding) return
     setSeeding(true)
@@ -133,7 +145,6 @@ export default function Onboarding() {
       .filter((g) => g.ids.length >= 2)
     try {
       if (items.length) await seedOnboarding(items, folderDefs)
-      await completeOnboarding()
     } catch {
       // Writes are offline-first (queued locally), so a failure here is unusual;
       // don't trap the user — record what we attempted and move on.

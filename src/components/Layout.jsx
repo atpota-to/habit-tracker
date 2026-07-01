@@ -36,7 +36,7 @@ export default function Layout({ children }) {
   // Read the store here (not just in child views) so we can decide whether to
   // show the first-run onboarding wizard. Hooks run unconditionally, above the
   // early returns below.
-  const { status, preferences } = useTrackers()
+  const { status, trackers, folders, preferences } = useTrackers()
   const { open: onboardingOpen } = useOnboarding()
 
   // Auto-refresh when a new version is deployed (deferred while a sheet is open).
@@ -63,11 +63,19 @@ export default function Layout({ children }) {
   }
   if (!isAuthenticated) return <Login />
 
-  // First-run onboarding: only once the store has loaded (so we know whether
-  // onboardedAt is set) to avoid flashing the wizard at returning users. Replay
-  // is driven by onboardingStore.open (Settings / empty Trackers state).
-  const firstRun = status === 'ready' && !preferences?.value?.onboardedAt
-  if (onboardingOpen || firstRun) return <Onboarding />
+  // First-run onboarding: auto-launch ONLY for a genuinely new, empty account
+  // that hasn't seen it — gated on the store being loaded (so onboardedAt is
+  // known). This deliberately excludes existing users whose preferences predate
+  // the onboardedAt flag, and avoids a warm-cache flash. Once shown, the wizard
+  // latches itself open via onboardingStore, so it stays mounted through its
+  // outro even after seeding adds trackers (which would otherwise clear this).
+  // Replay from Settings / the empty Trackers state also rides onboardingStore.
+  const needsOnboarding =
+    status === 'ready' &&
+    !preferences?.value?.onboardedAt &&
+    trackers.length === 0 &&
+    folders.length === 0
+  if (onboardingOpen || needsOnboarding) return <Onboarding />
 
   return <Shell>{children}</Shell>
 }

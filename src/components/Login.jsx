@@ -72,7 +72,13 @@ export default function Login() {
     const h = (raw || '').trim().replace(/^@/, '')
     if (!h) return
     setSubmitting(true)
-    login(h) // redirects to the backend, then the PDS
+    try {
+      login(h) // redirects to the backend, then the PDS
+    } catch {
+      // A synchronous failure (e.g. backend URL not configured) shouldn't leave
+      // the button — or the host chooser — stuck on "Redirecting…".
+      setSubmitting(false)
+    }
   }
 
   const onSubmit = (e) => {

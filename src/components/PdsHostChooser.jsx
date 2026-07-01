@@ -14,7 +14,14 @@ export default function PdsHostChooser({ onCreate, onBack }) {
   const select = (h) => {
     if (redirecting) return
     setRedirecting(h.id)
-    onCreate(h.host)
+    try {
+      onCreate(h.host)
+    } catch {
+      // signIn() throws synchronously only when misconfigured (normally it
+      // redirects away and this component unmounts). Un-stick the row so the
+      // user can retry another host.
+      setRedirecting(null)
+    }
   }
 
   return (
