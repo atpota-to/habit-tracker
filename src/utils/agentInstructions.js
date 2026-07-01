@@ -1,13 +1,14 @@
 // Builds a personalized "agent skill" — a self-contained Markdown document a
-// user can hand to an AI agent (Claude, etc.) so it can read and log to their
-// tracker data. The agent talks DIRECTLY to the user's AT Protocol repo via an
-// app password; this app is not in the loop, so nothing here depends on the BFF.
+// user can hand to an AI agent (Claude, etc.) that explains how their tracker
+// data is modeled and how to read and write it. It describes the user's own AT
+// Protocol repo directly, so this app is not in the loop.
 //
 // The doc is personalized with the signed-in user's identity + their actual
 // trackers, and it hard-codes the exact record schema, value scaling, and the
 // deterministic entry rkey algorithm the app itself uses — so agent writes
 // upsert onto the same records the app writes (one datapoint per tracker/day,
-// no duplicates).
+// no duplicates). Auth is kept to a brief, neutral note: any standard AT
+// Protocol sign-in works, and reads are public.
 
 import { NS, TRACKER_COLLECTIONS } from '../services/trackerService.js'
 
@@ -64,80 +65,85 @@ export function buildAgentInstructions(ctx = {}) {
   const entryCollection = TRACKER_COLLECTIONS.entry
 
   const pdsLine = pds
-    ? `- **PDS endpoint:** \`${pds}\``
-    : `- **PDS endpoint:** resolve it from the DID (fetch the DID doc from the PLC directory / \`.well-known/did.json\` and read the \`#atproto_pds\` service). Or just log in to the entryway (\`https://bsky.social\`) and the client follows the redirect.`
+    ? `- **PDS:** \`${pds}\``
+    : `- **PDS:** resolve it from the DID (the DID doc's \`#atproto_pds\` service, via the PLC directory or \`.well-known/did.json\`).`
 
-  return `# Skill: Log & read my "${NS.split('.').slice(-1)}" trackers
+  return `# Working with my "${NS.split('.').slice(-1)}" data (\`${NS}.*\`)
 
-You help me track habits, goals, and metrics that live in **my own AT Protocol
-repo** as \`${NS}.*\` records. You read and write them directly against my PDS —
-no third-party API. Follow this exactly.
+I track habits, goals, and metrics as records in **my own AT Protocol repo**,
+under the \`${NS}.*\` collections. This explains how that data is modeled so you
+can help me read it and log to it. It's all standard \`com.atproto.repo.*\`
+records — there's no third-party API.
 
-## My identity
+## My repo
 
 - **Handle:** \`${handle}\`
 - **DID:** \`${did}\`
 ${pdsLine}
 
-## Authentication (do this once per session)
+## Access
 
-Use an **app password** — never my main account password. I'll create one at my
-account's *App passwords* settings (on Bluesky: Settings → Privacy and security →
-App passwords).
+My records are **world-readable**, so you can list and fetch them without signing
+in. **Writing** (logging, editing, deleting) needs an authenticated session for
+my account — any standard AT Protocol sign-in works, and I'll take care of that.
+Once you have an authenticated agent for \`${did}\`, every write below is a
+\`com.atproto.repo.putRecord\` / \`deleteRecord\` call on my repo.
 
-**Handle this credential carefully:**
+## The data model
 
-- Read it from an environment variable / your secret store (e.g.
-  \`TRACKER_APP_PASSWORD\`) — **don't** echo it back, log it, or leave it in plain
-  text in a chat transcript that may be retained.
-- It's **revocable** any time from my account settings, and it's not my main
-  password. But note it currently grants **broad write access to my whole repo**
-  (it can't yet be scoped to just these tracker records), so treat it like a
-  password and don't reuse it elsewhere.
+There are two layers:
 
-Authenticate with \`com.atproto.server.createSession\`, then use the returned
-\`accessJwt\` as a \`Bearer\` token for repo writes. With the official SDK:
+- **Trackers** — the things I track. Each tracker is one record:
+  - \`${TRACKER_COLLECTIONS.habit}\` — a good/bad habit; each day's value is a completion count (\`1\` = did it once).
+  - \`${TRACKER_COLLECTIONS.target}\` — reach a goal value over time (numeric).
+  - \`${TRACKER_COLLECTIONS.average}\` — track an average over time (numeric).
+  - \`${TRACKER_COLLECTIONS.project}\` — milestone-based; has **no** daily entries (skip it for logging).
+- **Entries** — the datapoints. One \`${entryCollection}\` record holds a single
+  (tracker, day) value. Habits, targets, and averages all use entries; projects don't.
 
-\`\`\`js
-import { AtpAgent } from '@atproto/api'
-const agent = new AtpAgent({ service: ${pds ? `'${pds}'` : "'https://bsky.social'"} })
-await agent.login({ identifier: '${handle}', password: process.env.TRACKER_APP_PASSWORD })
-\`\`\`
+### My trackers
 
-Or with plain HTTP:
-
-\`\`\`bash
-curl -sX POST ${pds || 'https://bsky.social'}/xrpc/com.atproto.server.createSession \\
-  -H 'content-type: application/json' \\
-  -d '{"identifier":"${handle}","password":"'"$TRACKER_APP_PASSWORD"'"}'
-# → { accessJwt, refreshJwt, did, ... }
-\`\`\`
-
-## My trackers
-
-Write entries against these AT-URIs. **Use the exact \`tracker\` URI below** — that
-is how a datapoint is linked to its tracker.
+These are the trackers you can log to right now. **Use the exact \`tracker\`
+AT-URI** — that's what links a datapoint to its tracker.
 
 | Name | Kind | Tracker AT-URI | Value to write |
 | --- | --- | --- | --- |
 ${rows || '| _(no manual trackers yet — create one in the app first)_ | | | |'}
 
-To refresh this list yourself, list my trackers:
-\`com.atproto.repo.listRecords\` for each of \`${TRACKER_COLLECTIONS.habit}\`,
+To refresh this list, \`listRecords\` each of \`${TRACKER_COLLECTIONS.habit}\`,
 \`${TRACKER_COLLECTIONS.target}\`, \`${TRACKER_COLLECTIONS.average}\` in repo \`${did}\`.
 
-## Logging a datapoint (the main thing you do)
+## The entry record
 
-Each day of a tracker is one \`${entryCollection}\` record. The norm is **one entry
-per (tracker, date)** — re-logging a day overwrites it. To make that upsert work,
-the record key (rkey) is **deterministic**: it's derived from the tracker URI and
-the date, so writing "the same day again" hits the same record.
+A datapoint is a \`${entryCollection}\` record shaped like:
 
-### 1. Compute the rkey
+\`\`\`json
+{
+  "$type": "${entryCollection}",
+  "tracker": "<the tracker AT-URI from the table>",
+  "trackerKind": "<habit | target | average>",
+  "date": "<YYYY-MM-DD, my local civil date>",
+  "value": <integer — see below>,
+  "visibility": "<copy from the parent tracker: public | unlisted>",
+  "createdAt": "<current ISO-8601 datetime>"
+}
+\`\`\`
 
-\`rkey = base32( sha256("<trackerUri>|<YYYY-MM-DD>") )\`, lowercase RFC-4648
-base32 (alphabet \`abcdefghijklmnopqrstuvwxyz234567\`), **no padding**, then take
-the **first 13 characters**.
+- **\`value\` is always an integer.** Habits use a per-day completion count (\`1\` for
+  a yes/no habit). Numeric trackers store \`round(realValue × 10^scale)\`, where
+  \`scale\` is a field on the tracker record — the table spells out each tracker's rule.
+- **\`date\`** is my **local** civil date (\`YYYY-MM-DD\`), not UTC.
+- **\`visibility\`** copies the parent tracker's value (defaults to \`unlisted\`).
+- **\`note\`** is optional (≤1000 graphemes).
+
+### One entry per day (deterministic rkey)
+
+The norm is **one datapoint per (tracker, date)**. So that re-logging a day is an
+**upsert** rather than a duplicate, the record key is derived from the tracker URI
+and the date — writing the same day again lands on the same record:
+
+\`rkey = base32(sha256("<trackerUri>|<YYYY-MM-DD>"))\` — lowercase RFC-4648 base32
+(alphabet \`abcdefghijklmnopqrstuvwxyz234567\`), no padding, first **13** chars.
 
 \`\`\`js
 async function entryRkey(trackerUri, date) {
@@ -162,29 +168,19 @@ def entry_rkey(tracker_uri: str, date: str) -> str:
     return base64.b32encode(digest).decode().lower().replace("=", "")[:13]
 \`\`\`
 
-### 2. Build the record
+## Reading my data
 
-\`\`\`json
-{
-  "$type": "${entryCollection}",
-  "tracker": "<the tracker AT-URI from the table>",
-  "trackerKind": "<habit | target | average>",
-  "date": "<YYYY-MM-DD, my local civil date>",
-  "value": <integer — see the table's "Value to write">,
-  "visibility": "<copy from the parent tracker: public | unlisted>",
-  "createdAt": "<current ISO-8601 datetime>"
-}
-\`\`\`
+- **List trackers:** \`listRecords\` the habit / target / average collections in repo \`${did}\`.
+- **Entries for a tracker:** \`listRecords\` the \`${entryCollection}\` collection and
+  keep records whose \`value.tracker\` equals the tracker's AT-URI.
+- **A specific day:** \`getRecord\` with the deterministic rkey.
 
-- **\`value\` is always an integer.** Habits use a per-day completion count (1 for a
-  yes/no habit). Numeric trackers store \`round(realValue × 10^scale)\` where
-  \`scale\` lives on the tracker record — the table already spells this out per tracker.
-- **\`visibility\`** must match the parent tracker's \`visibility\` (default \`unlisted\`).
-- \`note\` (optional, ≤1000 graphemes) can hold a short comment.
+## Logging a datapoint
 
-### 3. Write it (upsert)
+Compute the rkey, build the entry record, and \`putRecord\` it (this upserts):
 
 \`\`\`js
+// \`agent\` is any authenticated @atproto/api agent for my account.
 await agent.com.atproto.repo.putRecord({
   repo: '${did}',
   collection: '${entryCollection}',
@@ -193,32 +189,20 @@ await agent.com.atproto.repo.putRecord({
 })
 \`\`\`
 
-\`\`\`bash
-curl -sX POST ${pds || '$PDS'}/xrpc/com.atproto.repo.putRecord \\
-  -H "authorization: Bearer $ACCESS_JWT" -H 'content-type: application/json' \\
-  -d '{"repo":"${did}","collection":"${entryCollection}","rkey":"<rkey>","record":<record>}'
-\`\`\`
+To **clear a day**, \`deleteRecord\` that same rkey.
 
-## Reading my data back
+## Good to know
 
-- **All entries for a tracker:** \`listRecords\` the \`${entryCollection}\` collection in
-  repo \`${did}\` and keep records whose \`value.tracker\` equals the tracker URI.
-- **A specific day:** \`getRecord\` with the deterministic rkey above.
-- To clear a day, \`deleteRecord\` that same rkey.
-
-## Rules
-
-- Only write \`${entryCollection}\` records for the trackers in the table. Don't invent
-  tracker URIs.
 - One datapoint per tracker per day — always upsert with the deterministic rkey;
-  never generate a random rkey for an entry.
-- Dates are the **local** civil date (\`YYYY-MM-DD\`), not UTC.
-- Don't touch trackers that auto-track from a connected source (they aren't in the
-  table); the app owns those entries.
-- These records are world-readable on the AT Protocol firehose. \`unlisted\` keeps a
-  tracker out of this app's social surfaces but is **not** encryption.
+  never use a random rkey for an entry, or you'll create duplicates.
+- Dates are my **local** civil date (\`YYYY-MM-DD\`), not UTC.
+- \`project\` trackers track progress with milestones inside the tracker record, not entries.
+- Some trackers auto-track from another collection (they're left out of the table
+  above). The app owns those entries, so don't log to them by hand.
+- All records are world-readable on the AT Protocol firehose. \`unlisted\` only keeps
+  a tracker off this app's social surfaces — it is **not** encryption.
 
-The full record schemas live in the app's repo under \`lexicons/${NS}.*.json\`.
+The full record schemas live in the app's source under \`lexicons/${NS}.*.json\`.
 `
 }
 
