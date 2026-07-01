@@ -19,11 +19,15 @@
  */
 
 :root {
-  /* shape · type · motion — independent of scheme and mode */
+  /* shape · type · motion — independent of scheme and mode.
+     The radius scale steps evenly (10 → 16 → 22); --radius-tile is the shared
+     corner for icon/glyph tiles (the ~30–44px rounded squares behind emoji /
+     lucide glyphs) so every tile rounds the same regardless of size. */
   --radius-sm: 10px;
   --radius: 16px;
   --radius-lg: 22px;
   --radius-pill: 999px;
+  --radius-tile: 11px;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'IBM Plex Mono', Menlo, Consolas, monospace;
