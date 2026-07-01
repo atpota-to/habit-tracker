@@ -35,7 +35,7 @@
             "description": "decimal places: stored integers are realValue*10^scale"
           },
           "color": { "type": "string", "maxLength": 32 },
-          "icon": { "type": "string", "maxLength": 64 },
+          "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph or lucide icon name" },
           "presets": {
             "type": "array",
             "maxLength": 12,

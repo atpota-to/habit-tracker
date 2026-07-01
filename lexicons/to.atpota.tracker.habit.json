@@ -18,7 +18,7 @@
             "description": "good = doing it is success; bad = abstaining is success"
           },
           "color": { "type": "string", "maxLength": 32, "description": "semantic palette token or hex; UI maps to --color-*" },
-          "icon": { "type": "string", "maxLength": 64, "description": "lucide icon name" },
+          "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph or lucide icon name" },
           "schedule": { "type": "ref", "ref": "#schedule" },
           "reminders": {
             "type": "array",

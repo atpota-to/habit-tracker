@@ -20,7 +20,7 @@
           "startDate": { "type": "string", "format": "datetime" },
           "targetDate": { "type": "string", "format": "datetime" },
           "color": { "type": "string", "maxLength": 32 },
-          "icon": { "type": "string", "maxLength": 64 },
+          "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph or lucide icon name" },
           "source": {
             "type": "ref",
             "ref": "#source",
