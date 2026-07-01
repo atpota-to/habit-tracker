@@ -209,6 +209,13 @@ curl -sX POST ${pds || '$PDS'}/xrpc/com.atproto.repo.putRecord \\
   tracker out of this app's social surfaces but is **not** encryption.
 
 The full record schemas live in the app's repo under \`lexicons/${NS}.*.json\`.
+
+---
+
+**Prefer a plug-in server?** This app also ships a small **MCP server** (see
+\`mcp/\` in the source repo) that exposes \`list_trackers\`, \`log\`, \`get_entries\`,
+and \`clear_day\` tools over the same records — run it locally or connect to a
+hosted instance instead of following the steps above by hand.
 `
 }
 

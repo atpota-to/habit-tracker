@@ -1,0 +1,19 @@
+{
+  "name": "tracker-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP server for logging and reading to.atpota.tracker.* data in a user's AT Protocol repo",
+  "type": "module",
+  "bin": { "tracker-mcp": "src/stdio.js" },
+  "scripts": {
+    "start": "node src/stdio.js",
+    "start:http": "node src/http.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@atproto/api": "^0.13.35",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "express": "^4.21.2",
+    "zod": "^3.24.1"
+  }
+}
