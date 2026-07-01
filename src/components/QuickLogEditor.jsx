@@ -8,6 +8,7 @@ import {
   useSensor,
   useSensors,
   closestCenter,
+  defaultDropAnimationSideEffects,
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -34,6 +35,17 @@ import {
 } from '../utils/quicklog.js'
 
 const keyOf = (it) => (it.type === 'folder' ? it.id : it.uri)
+const noop = () => {}
+
+// Keep the drop settle smooth: a clean decelerate (no library overshoot) and,
+// crucially, hold the source row at its dragging opacity until the lifted copy
+// finishes landing — otherwise the source snaps back to full opacity while the
+// overlay is still animating in, which reads as a flicker/double-image.
+const dropAnimation = {
+  duration: 200,
+  easing: 'cubic-bezier(0.2, 0, 0, 1)',
+  sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: '0.4' } } }),
+}
 
 function presetLabel(p, scale, unit) {
   if (p.label) return p.label
@@ -71,9 +83,9 @@ function Grip({ setActivatorNodeRef, attributes, listeners }) {
 
 // Presentational tracker row — the grip is the only drag handle so the inline
 // size/on-tap/folder controls stay tappable.
-function TrackerEditRow({ tracker, item, folders, folderId, onSize, onTap, onAssign, onRemove, grip, dragRef, dragStyle, dragging }) {
+function TrackerEditRow({ tracker, item, folders, folderId, onSize, onTap, onAssign, onRemove, grip, dragRef, dragStyle, dragging, overlay }) {
   return (
-    <div ref={dragRef} style={dragStyle} className={`qle-row${dragging ? ' dragging' : ''}`}>
+    <div ref={dragRef} style={dragStyle} className={`qle-row${dragging ? ' dragging' : ''}${overlay ? ' qle-overlay' : ''}`}>
       <div className="qle-row-head">
         {grip}
         <span className="qle-glyph">
@@ -266,8 +278,20 @@ export default function QuickLogEditor({ open, onClose }) {
     </>
   )
 
-  const activeItem = activeId ? items.find((it) => keyOf(it) === activeId) : null
-  const activeChild = !activeItem && activeId ? byUri[activeId] : null
+  // Resolve what's being dragged into a faithful descriptor so the DragOverlay
+  // renders a pixel-match copy of the source (top-level tracker, folder, or a
+  // tracker nested in a folder) — no shape-swap 'pop' on lift or landing.
+  const dragged = (() => {
+    if (!activeId) return null
+    const top = items.find((it) => keyOf(it) === activeId)
+    if (top?.type === 'folder') return { kind: 'folder', folder: top }
+    if (top?.type === 'tracker') return { kind: 'tracker', item: top, tracker: byUri[top.uri], folderId: null }
+    for (const f of folders) {
+      const child = (f.items || []).find((c) => c.uri === activeId)
+      if (child) return { kind: 'tracker', item: child, tracker: byUri[child.uri], folderId: f.id }
+    }
+    return null
+  })()
 
   return (
     <Sheet open={open} onClose={onClose} title="Customize Quick Log" footer={footer}>
@@ -290,31 +314,36 @@ export default function QuickLogEditor({ open, onClose }) {
               })}
             </div>
           </SortableContext>
-          <DragOverlay>
-            {activeItem?.type === 'folder' ? (
+          <DragOverlay dropAnimation={dropAnimation}>
+            {dragged?.kind === 'folder' ? (
               <div className="qle-folder qle-overlay">
                 <div className="qle-folder-head">
                   <span className="qle-grip">
                     <GripVertical size={18} />
                   </span>
                   <span className="qle-glyph">
-                    {activeItem.icon ? <span className="glyph-emoji" style={{ fontSize: 16 }}>{activeItem.icon}</span> : null}
+                    {dragged.folder.icon ? <span className="glyph-emoji" style={{ fontSize: 16 }}>{dragged.folder.icon}</span> : null}
                   </span>
-                  <div className="qle-name truncate">{activeItem.name || 'Folder'}</div>
+                  <div className="qle-name truncate">{dragged.folder.name || 'Folder'}</div>
                 </div>
               </div>
-            ) : activeChild ? (
-              <div className="qle-row qle-overlay">
-                <div className="qle-row-head">
+            ) : dragged?.kind === 'tracker' && dragged.tracker ? (
+              <TrackerEditRow
+                tracker={dragged.tracker}
+                item={dragged.item}
+                folders={folders}
+                folderId={dragged.folderId}
+                onSize={noop}
+                onTap={noop}
+                onAssign={noop}
+                onRemove={noop}
+                grip={
                   <span className="qle-grip">
                     <GripVertical size={18} />
                   </span>
-                  <span className="qle-glyph">
-                    <TrackerGlyph icon={activeChild.value?.icon} kind={activeChild.kind} size={16} />
-                  </span>
-                  <div className="qle-name truncate">{activeChild.value?.name || 'Untitled'}</div>
-                </div>
-              </div>
+                }
+                overlay
+              />
             ) : null}
           </DragOverlay>
         </DndContext>

@@ -208,7 +208,13 @@
   border-radius: var(--radius);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
+  /* dnd-kit drives the reorder transform; only the visual state transitions
+     here (never transform, or in-list rows would fight the library's easing). */
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
 }
+/* The in-list source while its lifted copy is dragged: a quiet placeholder gap.
+   Its opacity is held through the drop settle (see dropAnimation) so the row
+   doesn't flash back to full strength before the overlay finishes landing. */
 .qle-row.dragging { opacity: 0.4; }
 .qle-row-head { display: flex; align-items: center; gap: 10px; }
 
@@ -231,11 +237,16 @@
 .qle-grip:active { cursor: grabbing; }
 .qle-grip:hover { color: var(--color-text-secondary); background: var(--color-surface-2); }
 
-/* lifted DragOverlay copy */
+/* lifted DragOverlay copy — a faithful, full-size render of the source row,
+   nudged up off the surface so the grab reads as a lift (matches the tab-bar
+   reorder editor's treatment). */
 .qle-overlay {
   cursor: grabbing;
+  opacity: 1;
+  background: var(--color-surface);
   border-color: var(--color-accent);
   box-shadow: var(--shadow-lg);
+  transform: scale(1.02);
 }
 
 .qle-glyph {
@@ -296,8 +307,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
 }
 .qle-folder.dragging { opacity: 0.4; }
+.qle-folder.qle-overlay { background: var(--color-surface-2); }
 .qle-folder-head { display: flex; align-items: center; gap: 8px; }
 /* compact, icon-only emoji trigger inside the folder header */
 .qle-folder-emoji { flex: none; }
