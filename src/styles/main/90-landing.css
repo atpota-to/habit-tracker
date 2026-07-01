@@ -710,11 +710,103 @@
   color: var(--color-text-muted);
 }
 
+/* rotating example swap (used by the animated "A closer look" cards) */
+@keyframes lpSwap {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lp-swap {
+  animation: lpSwap 0.45s var(--ease-out);
+}
+.lpm-board .lp-swap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lpm-board-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  margin-bottom: 2px;
+}
+.lpm-connect-swap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-swap {
+    animation: none;
+  }
+}
+
+/* ===== goal-style flexibility ===== */
+.lp-styles {
+  position: relative;
+  z-index: 1;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 40px 0 8px;
+  text-align: center;
+}
+.lp-styles-title {
+  margin: 4px auto 0;
+  max-width: 22ch;
+  font-size: 1.3rem;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.lp-styles-grid {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.lp-style {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px;
+  text-align: left;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--k) 22%, var(--color-border));
+  background: color-mix(in srgb, var(--k) 6%, var(--color-surface));
+}
+.lp-style-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+}
+.lp-style-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.lp-style-ex {
+  font-size: 0.82rem;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
 @media (min-width: 480px) {
   .lp-title {
     font-size: 2.05rem;
   }
   .lt-tabs {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (min-width: 620px) {
+  .lp-styles-grid {
     grid-template-columns: repeat(4, 1fr);
   }
 }

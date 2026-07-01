@@ -1,23 +1,18 @@
 import { useState, useEffect, useRef } from 'react'
-import { ArrowRight, BarChart3, Flame, Trophy, Zap, Search } from 'lucide-react'
+import { ArrowRight, BarChart3, Search, TrendingUp, TrendingDown, Check, Ban } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
 import KindIcon from './KindIcon.jsx'
 import TrackerTypesDemo from './TrackerTypesDemo.jsx'
+import FeatureDemos from './FeatureDemos.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
-// A fixed, hand-tuned activity pattern for the demo heatmap (35 cells, levels
-// 0–3). Static so the marketing art is deterministic and dependency-free.
-const DEMO_HEAT = [
-  0, 1, 2, 1, 3, 2, 1, 1, 0, 2, 3, 2, 1, 0, 2, 3, 3, 2,
-  1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 1, 2, 3, 2, 3, 3, 2,
-]
-
-// A tiny mock leaderboard for the challenges demo.
-const DEMO_BOARD = [
-  { name: 'maya.bsky.social', label: 'M', pct: 94 },
-  { name: 'you', label: 'Y', pct: 81, me: true },
-  { name: 'devin.bsky.social', label: 'D', pct: 67 },
+// The different goal "shapes" a tracker can take, shown as a small grid.
+const GOAL_STYLES = [
+  { icon: TrendingUp, kind: 'target', title: 'Increase', ex: '“Read 24 books this year.”' },
+  { icon: TrendingDown, kind: 'average', title: 'Decrease', ex: '“Cut coffee to one a day.”' },
+  { icon: Check, kind: 'habit', title: 'Build', ex: '“Stretch every morning.”' },
+  { icon: Ban, kind: 'project', title: 'Break', ex: '“No phone after 10pm.”' },
 ]
 
 function TypeaheadAvatar({ actor }) {
@@ -158,7 +153,7 @@ export default function Login() {
                     <div className="ta-empty tiny muted">Searching…</div>
                   )}
                   {!loading && results.length === 0 && (
-                    <div className="ta-empty tiny muted">No matches — sign in with the full handle</div>
+                    <div className="ta-empty tiny muted">No matches. Sign in with your full handle.</div>
                   )}
                   {results.map((a) => (
                     <button
@@ -209,80 +204,37 @@ export default function Login() {
         <div className="lp-glow lp-glow-2" aria-hidden="true" />
         <div className="lp-types-inner">
           <p className="lp-demos-eyebrow">Four ways to track</p>
-          <h2 className="lp-types-title">One app, every kind of goal</h2>
+          <h2 className="lp-types-title">Different goals, different trackers</h2>
           <p className="lp-types-sub">
-            Habits, targets, averages, or projects — pick a type and give it a try.
+            Habits, targets, averages, and projects. Pick one to see how it works.
           </p>
           <TrackerTypesDemo />
         </div>
       </section>
 
-      {/* ---- below the fold: a short, minimal tour ---- */}
+      {/* ---- goal-style flexibility ---- */}
+      <section className="lp-styles" aria-label="Goal styles">
+        <p className="lp-demos-eyebrow">Flexible by design</p>
+        <h2 className="lp-styles-title">Track it the way you think about it</h2>
+        <ul className="lp-styles-grid">
+          {GOAL_STYLES.map(({ icon: Icon, kind, title, ex }) => (
+            <li key={title} className="lp-style" style={{ '--k': KIND_META[kind].color }}>
+              <span className="lp-style-icon"><Icon size={18} strokeWidth={2.25} /></span>
+              <span className="lp-style-title">{title}</span>
+              <span className="lp-style-ex">{ex}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* ---- below the fold: an animated tour that rotates examples ---- */}
       <section className="lp-demos" aria-label="A quick look">
-        <p className="lp-demos-eyebrow">See it in action</p>
+        <p className="lp-demos-eyebrow">A closer look</p>
 
-        <article className="lp-demo">
-          <div className="lp-demo-copy">
-            <span className="lp-demo-tag"><Flame size={14} /> Habits &amp; streaks</span>
-            <h2>Build streaks that stick</h2>
-            <p>Tick off habits, chase targets, and watch your history fill in day by day.</p>
-          </div>
-          <div className="lp-demo-art" aria-hidden="true">
-            <div className="lpm-card">
-              <div className="lpm-head">
-                <span className="lpm-glyph">🏃</span>
-                <span className="lpm-headtext">
-                  <span className="lpm-name">Morning run</span>
-                  <span className="lpm-meta">12-day streak</span>
-                </span>
-                <span className="lpm-flame"><Flame size={12} /> 12</span>
-              </div>
-              <div className="lpm-heat">
-                {DEMO_HEAT.map((lvl, i) => (
-                  <span key={i} className="lpm-cell" data-lvl={lvl} />
-                ))}
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <article className="lp-demo lp-demo-alt">
-          <div className="lp-demo-copy">
-            <span className="lp-demo-tag"><Trophy size={14} /> Challenges</span>
-            <h2>Challenge your friends</h2>
-            <p>Start a shared challenge, invite people by handle, and race up the board together.</p>
-          </div>
-          <div className="lp-demo-art" aria-hidden="true">
-            <div className="lpm-card lpm-board">
-              {DEMO_BOARD.map((row, i) => (
-                <div key={row.name} className={`lpm-row${row.me ? ' me' : ''}`}>
-                  <span className="lpm-rank">{i + 1}</span>
-                  <span className="lpm-ava">{row.label}</span>
-                  <span className="lpm-rowname truncate">{row.me ? 'You' : row.name}</span>
-                  <span className="lpm-bar"><span style={{ width: `${row.pct}%` }} /></span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </article>
-
-        <article className="lp-demo">
-          <div className="lp-demo-copy">
-            <span className="lp-demo-tag"><Zap size={14} /> Connected</span>
-            <h2>Auto-track from the Atmosphere</h2>
-            <p>Point a tracker at your Bluesky posts, music plays, or any AT&nbsp;Protocol collection and let it log itself.</p>
-          </div>
-          <div className="lp-demo-art" aria-hidden="true">
-            <div className="lpm-card lpm-connect">
-              <span className="lpm-chip">app.bsky.feed.post</span>
-              <ArrowRight size={16} className="muted" />
-              <span className="lpm-chip lpm-chip-accent">📮 Posts this week</span>
-            </div>
-          </div>
-        </article>
+        <FeatureDemos />
 
         <p className="lp-demos-foot">
-          Open, portable, and yours — built on the AT&nbsp;Protocol.
+          Open, portable, and yours. Built on the AT&nbsp;Protocol.
         </p>
       </section>
     </div>
