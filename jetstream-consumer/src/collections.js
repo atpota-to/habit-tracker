@@ -251,6 +251,82 @@ export const COLLECTIONS = [
       ];
     },
   },
+
+  // ---------------------------------------------------------------------------
+  // Follows -> follow_records  (the social graph that powers the following feed).
+  // The record's author (`did`, a BASE column) is the follower; `subject` is the
+  // followed account's DID, promoted to `subject_did`. A deterministic rkey keeps
+  // one follow per (follower, subject), so re-follows upsert on `uri`.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.follow',
+    table: 'trackerapp_follow_records',
+    conflictKey: 'uri',
+    fields: {
+      subject: 'subject_did', // the DID being followed
+    },
+    derive: ({ record }) => ({ record }),
+    // Notify the followed account that they have a new follower.
+    notify: ({ record, did, handle, uri }) => {
+      const target = record?.subject;
+      if (!target || typeof target !== 'string') return [];
+      return [
+        {
+          key: uri, // one notification per follow record
+          recipient_did: target,
+          type: 'follow',
+          actor_did: did,
+          actor_handle: handle,
+          subject_uri: uri,
+          subject_collection: 'to.atpota.tracker.follow',
+          reason_uri: uri,
+          created_at: record?.createdAt || null,
+          record: {},
+        },
+      ];
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Likes -> like_records  (engagement on a feed item / tracker / challenge).
+  // subject is a durable at-uri; subjectDid is denormalized for notification
+  // routing. A deterministic rkey keeps one like per (liker, subject) so a like
+  // toggles cleanly (re-like upserts, unlike deletes). Ingested at all
+  // visibilities; RLS gates public reads.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.like',
+    table: 'trackerapp_like_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('subject'),
+      subjectDid: 'subject_did',
+      subjectCollection: 'subject_collection',
+    },
+    derive: ({ record }) => ({ record }),
+    // Notify the liked record's author. Fall back to the DID embedded in the
+    // subject at-uri (at://<did>/<coll>/<rkey>) when subjectDid is absent.
+    notify: ({ record, did, handle, uri }) => {
+      const subjectDid =
+        record?.subjectDid ||
+        (typeof record?.subject === 'string' ? record.subject.split('/')[2] : null);
+      if (!subjectDid) return [];
+      return [
+        {
+          key: uri, // one notification per like record
+          recipient_did: subjectDid,
+          type: 'like',
+          actor_did: did,
+          actor_handle: handle,
+          subject_uri: record?.subject ?? null,
+          subject_collection: record?.subjectCollection ?? null,
+          reason_uri: uri,
+          created_at: record?.createdAt || null,
+          record: {},
+        },
+      ];
+    },
+  },
 ];
 
 // ---- Derived lookups (don't edit) ------------------------------------------

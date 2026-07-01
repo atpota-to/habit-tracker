@@ -2,7 +2,7 @@
 // unauthenticated reads against the configured public AppView (no BFF needed),
 // mirroring how didResolver.js resolves profiles.
 
-import { buildXrpcUrl } from '../utils/appViewService.js'
+import { buildXrpcUrl, getAppViewUrl } from '../utils/appViewService.js'
 
 // Typeahead search as the user types a handle/name. Returns a small list of
 // { did, handle, displayName, avatar }. Never throws — returns [] on any error.
@@ -22,4 +22,30 @@ export async function searchActorsTypeahead(query, limit = 8) {
   } catch {
     return []
   }
+}
+
+// Batch-resolve profiles (handle/displayName/avatar) for a set of DIDs so the
+// feed can show real avatars/names without one request per row. app.bsky.actor
+// .getProfiles takes up to 25 actors per call. Returns a Map did -> profile;
+// never throws (callers fall back to the AppView's denormalized handle).
+export async function getProfiles(dids = []) {
+  const unique = [...new Set((dids || []).filter(Boolean))]
+  const out = new Map()
+  if (!unique.length) return out
+  const base = getAppViewUrl()
+  for (let i = 0; i < unique.length; i += 25) {
+    const chunk = unique.slice(i, i + 25)
+    const qs = chunk.map((d) => `actors=${encodeURIComponent(d)}`).join('&')
+    try {
+      const res = await fetch(`${base}/xrpc/app.bsky.actor.getProfiles?${qs}`)
+      if (!res.ok) continue
+      const data = await res.json()
+      for (const p of data?.profiles || []) {
+        out.set(p.did, { did: p.did, handle: p.handle, displayName: p.displayName || '', avatar: p.avatar || '' })
+      }
+    } catch {
+      // ignore — the row falls back to its denormalized handle
+    }
+  }
+  return out
 }

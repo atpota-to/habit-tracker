@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
-import { Bell, Trophy, UserPlus, MessageCircle } from 'lucide-react'
+import { Bell, Trophy, UserPlus, MessageCircle, Heart } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import { useNotifications, refreshNotifications, markAllRead, tsOf } from '../state/notificationStore.js'
-import { openChallengeDetail, openDetail } from '../state/uiStore.js'
+import { openChallengeDetail, openDetail, openActivity } from '../state/uiStore.js'
 
 const NS_CHALLENGE = 'to.atpota.tracker.challenge'
+const NS_ENTRY = 'to.atpota.tracker.entry'
 
 function relTime(ts) {
   if (!ts) return ''
@@ -22,6 +23,8 @@ function relTime(ts) {
 function iconFor(type) {
   if (type === 'challenge_invite') return <Trophy size={16} />
   if (type === 'challenge_join') return <UserPlus size={16} />
+  if (type === 'follow') return <UserPlus size={16} />
+  if (type === 'like') return <Heart size={16} />
   return <MessageCircle size={16} />
 }
 
@@ -29,16 +32,23 @@ function textFor(n) {
   const who = n.actor_handle ? `@${n.actor_handle}` : 'Someone'
   if (n.type === 'challenge_invite') return `${who} invited you to “${n.record?.name || 'a challenge'}”`
   if (n.type === 'challenge_join') return `${who} joined your challenge`
+  if (n.type === 'follow') return `${who} followed you`
+  if (n.type === 'like') return `${who} liked your activity`
   if (n.type === 'comment') return `${who} replied: ${n.record?.text || ''}`
   return `${who} sent you a notification`
 }
 
 function navigate(n) {
-  if (!n.subject_uri) return
+  // Nothing to open for a follow yet (no standalone profile surface).
+  if (n.type === 'follow') return
+  const uri = n.subject_uri
+  if (!uri) return
   if (n.type === 'challenge_invite' || n.type === 'challenge_join' || n.subject_collection === NS_CHALLENGE) {
-    openChallengeDetail(n.subject_uri)
+    openChallengeDetail(uri)
+  } else if (n.type === 'like' || n.subject_collection === NS_ENTRY) {
+    openActivity(uri)
   } else {
-    openDetail(n.subject_uri)
+    openDetail(uri)
   }
 }
 
