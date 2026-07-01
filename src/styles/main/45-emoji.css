@@ -52,14 +52,22 @@
 }
 .emoji-clear:hover { color: var(--color-text); background: var(--color-surface-3); }
 
-.emoji-panel {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  padding: 10px;
+/* The picker opens as a full-height sheet/modal (reusing the shared .sheet
+   styles) so the whole grid is easy to browse. This body fills the space below
+   the header, keeping search + tabs pinned while the grid scrolls. */
+.emoji-sheet {
+  height: 92dvh;
+}
+@media (min-width: 600px) {
+  .emoji-sheet { height: auto; }
+}
+.emoji-sheet-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
 }
 .emoji-search {
   display: flex;
@@ -106,6 +114,16 @@
   max-height: 208px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+}
+/* In the sheet the grid fills the remaining height instead of being capped. */
+.emoji-grid-full {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  align-content: start;
+}
+@media (min-width: 600px) {
+  .emoji-grid-full { max-height: 56dvh; }
 }
 .emoji-cell {
   aspect-ratio: 1;

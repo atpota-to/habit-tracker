@@ -1,12 +1,19 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
+import { createPortal } from 'react-dom'
+import { motion, AnimatePresence } from 'motion/react'
 import { Search, X } from 'lucide-react'
 import KindIcon from './KindIcon.jsx'
 import { EMOJI_CATEGORIES, ALL_EMOJIS, isEmojiGlyph } from '../constants/emojis.js'
 
-// Inline emoji picker for choosing a tracker glyph. Dependency-free: renders a
-// trigger showing the current glyph; tapping it expands a searchable, categorized
-// grid. `value` is the emoji string (or ''); `onChange(emoji|'')` updates it.
-// `kind` drives the fallback icon preview when no emoji is chosen.
+// Emoji picker for choosing a tracker glyph. Dependency-free: renders a trigger
+// showing the current glyph; tapping it opens a full-height sheet/modal with a
+// searchable, categorized grid so the whole picker is easy to browse. `value` is
+// the emoji string (or ''); `onChange(emoji|'')` updates it. `kind` drives the
+// fallback icon preview when no emoji is chosen.
+//
+// The overlay is portaled to document.body because this picker is used inside
+// other sheets, whose motion transform would otherwise clip a fixed-position
+// child to the sheet instead of the viewport.
 export default function EmojiPicker({ value, onChange, kind }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -18,15 +25,34 @@ export default function EmojiPicker({ value, onChange, kind }) {
     return (EMOJI_CATEGORIES.find((c) => c.id === cat) || EMOJI_CATEGORIES[0]).emojis.map(([e]) => e)
   }, [query, cat])
 
-  const pick = (emoji) => {
-    onChange(emoji === value ? '' : emoji)
+  const close = () => {
     setOpen(false)
     setQuery('')
   }
 
+  const pick = (emoji) => {
+    onChange(emoji === value ? '' : emoji)
+    close()
+  }
+
+  // Escape to close + lock body scroll while the overlay is up.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') close()
+    }
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [open])
+
   return (
     <div className="emoji-picker">
-      <button type="button" className="emoji-trigger" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button type="button" className="emoji-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
         <span className="emoji-trigger-glyph">
           {isEmojiGlyph(value) ? value : <KindIcon kind={kind} size={22} />}
         </span>
@@ -47,48 +73,81 @@ export default function EmojiPicker({ value, onChange, kind }) {
         )}
       </button>
 
-      {open && (
-        <div className="emoji-panel">
-          <div className="emoji-search">
-            <Search size={15} className="muted" />
-            <input
-              className="emoji-search-input"
-              placeholder="Search emoji…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoFocus
-            />
-          </div>
-          {!query && (
-            <div className="emoji-tabs">
-              {EMOJI_CATEGORIES.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`emoji-tab${cat === c.id ? ' active' : ''}`}
-                  onClick={() => setCat(c.id)}
-                  title={c.label}
-                  aria-label={c.label}
-                >
-                  {c.icon}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="emoji-grid">
-            {results.length === 0 && <div className="tiny muted" style={{ padding: '10px 4px' }}>No matches</div>}
-            {results.map((e) => (
-              <button
-                key={e}
-                type="button"
-                className={`emoji-cell${e === value ? ' selected' : ''}`}
-                onClick={() => pick(e)}
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              className="sheet-backdrop"
+              onClick={close}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+            >
+              <motion.div className="sheet-scrim" aria-hidden="true" />
+              <motion.div
+                className="sheet emoji-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Choose an emoji"
+                onClick={(e) => e.stopPropagation()}
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               >
-                {e}
-              </button>
-            ))}
-          </div>
-        </div>
+                <div className="sheet-head">
+                  <h2>Choose an emoji</h2>
+                  <button className="btn btn-icon btn-ghost" onClick={close} aria-label="Close">
+                    <X size={18} />
+                  </button>
+                </div>
+                <div className="emoji-sheet-body">
+                  <div className="emoji-search">
+                    <Search size={15} className="muted" />
+                    <input
+                      className="emoji-search-input"
+                      placeholder="Search emoji…"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      autoFocus
+                    />
+                  </div>
+                  {!query && (
+                    <div className="emoji-tabs">
+                      {EMOJI_CATEGORIES.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`emoji-tab${cat === c.id ? ' active' : ''}`}
+                          onClick={() => setCat(c.id)}
+                          title={c.label}
+                          aria-label={c.label}
+                        >
+                          {c.icon}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="emoji-grid emoji-grid-full">
+                    {results.length === 0 && <div className="tiny muted" style={{ padding: '10px 4px' }}>No matches</div>}
+                    {results.map((e) => (
+                      <button
+                        key={e}
+                        type="button"
+                        className={`emoji-cell${e === value ? ' selected' : ''}`}
+                        onClick={() => pick(e)}
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
       )}
     </div>
   )
