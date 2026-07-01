@@ -76,7 +76,10 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
       .then((r) => setRemote({ uri: r.uri, value: r.value }))
       .catch(() => setRemote(null))
       .finally(() => setLoading(false))
-  }, [open, uri, local])
+    // Keyed on open/uri only: a background resync replaces the challenges array
+    // (new `local` ref) and must not reset picking/confirm mid-interaction.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, uri])
 
   const challenge = local || remote
   const v = challenge?.value || null
@@ -225,7 +228,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
 
           <CommentBox subjectUri={uri} subjectDid={ownerDid} subjectCollection="to.atpota.tracker.challenge" />
 
-          {isOwner && (
+          {isOwner && local && (
             <div className="row" style={{ gap: 8, borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
               <button className="btn" onClick={() => openChallengeCreate(uri)}>
                 <Pencil size={16} /> Edit

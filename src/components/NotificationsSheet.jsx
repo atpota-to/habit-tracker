@@ -47,9 +47,17 @@ export default function NotificationsSheet({ open, onClose }) {
 
   useEffect(() => {
     if (!open) return
-    refreshNotifications()
-    const t = setTimeout(markAllRead, 800) // let unseen ones render highlighted briefly
-    return () => clearTimeout(t)
+    let alive = true
+    let t
+    // Mark read AFTER the fetch resolves (not on a blind timer) so a slow load
+    // still clears the badge; the short delay lets unseen rows render highlighted.
+    refreshNotifications().then(() => {
+      if (alive) t = setTimeout(markAllRead, 800)
+    })
+    return () => {
+      alive = false
+      if (t) clearTimeout(t)
+    }
   }, [open])
 
   return (
