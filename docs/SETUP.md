@@ -38,11 +38,13 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/012_challenge_allowlist.sql` | adds `allowlist`/`visibility` cols to `…_challenge_records`; rebuilds `…_challenge_leaderboard` to enforce the allowlist | (alters existing) |
 | `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
 
-> **`011`–`013` are new (social/UX phase) and not yet applied.** Run them in order in
-> the SQL editor when wiring the AppView. `010` must be applied first (`012` rebuilds
-> its leaderboard matview; `013` follows `010`'s table shape). The frontend features
-> they back (folders, challenge allowlist, notifications, comments) degrade gracefully
-> until the consumer is deployed and these tables exist.
+> **`011`–`013` are ✅ applied** to the shared `atpota.to` project (idempotent, so
+> safe to re-run; run in order if applying to a fresh project — `010` first). The
+> frontend features they back (folders, challenge allowlist, notifications,
+> comments) still degrade gracefully until the **consumer is deployed** (to populate
+> the tables) and the **`trackerapp` schema is exposed** in the API for the frontend
+> to read them. The `…_challenge_leaderboard` matview needs a `REFRESH` (or pg_cron)
+> once participant data exists.
 
 ### Expose the schema — ▢ required before launch
 
