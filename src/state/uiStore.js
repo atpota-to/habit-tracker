@@ -48,6 +48,12 @@ export function openDetail(uri) {
   state = { sheet: { type: 'detail', uri } }
   emit()
 }
+// Full log history for one tracker — a scrollable list of every datapoint with
+// inline edit/delete. Opened from the tracker detail sheet.
+export function openHistory(uri) {
+  state = { sheet: { type: 'history', uri } }
+  emit()
+}
 // A feed activity thread (like/reply). `item` carries the already-loaded feed
 // row so the sheet can render the header without a round-trip; `uri` is the
 // entry at-uri that likes/comments hang off.

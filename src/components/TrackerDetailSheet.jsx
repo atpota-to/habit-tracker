@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy } from 'lucide-react'
+import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, History } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
@@ -28,7 +28,7 @@ import {
   setQuickLogMode,
 } from '../state/trackerStore.js'
 import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
-import { openFolder, openDetail } from '../state/uiStore.js'
+import { openFolder, openDetail, openHistory } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { projectPercent } from '../services/trackerService.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
@@ -239,6 +239,12 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
           {tracker.kind === 'target' && <TargetDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'average' && <AverageDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'project' && <ProjectDetail tracker={tracker} />}
+
+          {tracker.kind !== 'project' && entries.length > 0 && (
+            <button className="btn btn-block" onClick={() => openHistory(tracker.uri)}>
+              <History size={16} /> View log history ({entries.length})
+            </button>
+          )}
 
           <Settings tracker={tracker} onClose={onClose} confirm={confirm} setConfirm={setConfirm} />
         </div>
