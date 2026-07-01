@@ -4,12 +4,12 @@ import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import EntryControl, { entryMethod, isBlockControl } from './LogControls.jsx'
 import { kindStyle } from '../constants/kinds.js'
-import { useTrackers, logValue, applyPreset, clearDay, toggleMilestone } from '../state/trackerStore.js'
+import { useTrackers, logValue, applyPreset, toggleMilestone, tapHabit } from '../state/trackerStore.js'
 import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit } from '../state/uiStore.js'
 import { normalizeQuickLog, resolveLayout, resolveTap } from '../utils/quicklog.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { todayState, todayValueScaled, habitStreak, habitPeriod, habitTarget, periodProgress, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
+import { todayState, todayValueScaled, habitStreak, habitPeriod, habitTarget, habitMultiPerDay, periodProgress, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
 
 const stop = (e) => e.stopPropagation()
 
@@ -23,16 +23,16 @@ function presetLabel(p, scale, unit) {
 function HabitQuick({ tracker, entries }) {
   const period = habitPeriod(tracker)
   const target = habitTarget(tracker)
+  const multi = habitMultiPerDay(tracker)
   const done = todayState(entries, period, target) === 'hit'
-  const counted = target > 1
   return (
     <button
       type="button"
       className={`ql-check${done ? ' done' : ''}`}
-      onClick={() => (done ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' }))}
-      aria-label={done ? 'Target met — tap to clear today' : counted ? 'Log one' : 'Mark done today'}
+      onClick={() => tapHabit(tracker, entries)}
+      aria-label={done ? (multi ? 'Log another' : 'Logged today — tap to clear') : multi ? 'Log one' : 'Mark done today'}
     >
-      {done || !counted ? <Check size={20} strokeWidth={2.8} /> : <Plus size={20} strokeWidth={2.8} />}
+      {done || !multi ? <Check size={20} strokeWidth={2.8} /> : <Plus size={20} strokeWidth={2.8} />}
     </button>
   )
 }
@@ -93,11 +93,16 @@ function statusText(tracker, entries) {
   if (tracker.kind === 'habit') {
     const period = habitPeriod(tracker)
     const target = habitTarget(tracker)
+    const multi = habitMultiPerDay(tracker)
     const st = todayState(entries, period, target)
     const now = PERIOD_THIS[period]
     if (target > 1) {
       const { count } = periodProgress(entries, period, target)
       return st === 'hit' ? `Done ${now} · ${count}/${target}` : `${count}/${target} ${now}`
+    }
+    if (multi) {
+      const { count } = periodProgress(entries, period, target)
+      return count > 0 ? `${count} ${now}` : `Not logged ${now}`
     }
     const s = habitStreak(entries, period, target)
     return st === 'hit' ? `Done ${now}` : st === 'miss' ? `Missed ${now}` : s > 0 ? `${s} ${PERIOD_LABEL[period]} streak` : `Not logged ${now}`
@@ -175,13 +180,14 @@ function QuickSquare({ tracker, entries, item }) {
   const preset = numeric && tapVal ? (v.presets || []).find((p) => p.id === tapVal) : null
   const period = kind === 'habit' ? habitPeriod(tracker) : 'daily'
   const target = kind === 'habit' ? habitTarget(tracker) : 1
+  const multi = kind === 'habit' ? habitMultiPerDay(tracker) : false
   // "Done" highlight only when a habit's tap action is the (default) done toggle.
   const done = kind === 'habit' && tapVal === 'done' && todayState(entries, period, target) === 'hit'
 
   const tap = () => {
     if (kind === 'habit') {
       if (tapVal === 'missed') logValue(tracker, 0)
-      else done ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' })
+      else tapHabit(tracker, entries)
     } else if (kind === 'project') {
       const next = (v.milestones || []).find((m) => !m.done)
       if (!next) return
@@ -203,7 +209,9 @@ function QuickSquare({ tracker, entries, item }) {
           ? 'Done ✓'
           : target > 1
             ? `${periodProgress(entries, period, target).count}/${target}`
-            : 'Tap'
+            : multi
+              ? `${periodProgress(entries, period, target).count} logged`
+              : 'Tap'
       : kind === 'project'
         ? 'Next'
         : preset

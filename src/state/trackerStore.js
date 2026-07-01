@@ -10,6 +10,7 @@ import { useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
+import { todayValueScaled, habitMultiPerDay, habitPerDayMax } from '../utils/metrics.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { pushToast } from './toastStore.js'
 import * as outbox from './outbox.js'
@@ -305,6 +306,30 @@ export async function editEntry(tracker, date, value, opts = {}) {
   persist()
   await enqueuePut(collection, rkey, record)
   return { ok: true }
+}
+
+// Primary habit tap. A once-a-day habit (the default) toggles today's single
+// completion on/off; a multi-per-day habit adds one completion, up to its
+// optional daily cap. This never removes a completion as a side effect of the
+// period goal being met — undo goes through untapHabit / clearDay.
+export function tapHabit(tracker, entries) {
+  const today = todayValueScaled(entries) || 0
+  if (!habitMultiPerDay(tracker)) {
+    return today >= 1 ? clearDay(tracker) : logValue(tracker, 1)
+  }
+  const max = habitPerDayMax(tracker)
+  if (max && today >= max) {
+    pushToast(`Daily max of ${max} reached`)
+    return Promise.resolve({ ok: false, capped: true })
+  }
+  return logValue(tracker, 1, { op: 'add' })
+}
+
+// Remove one completion from today (multi-per-day undo).
+export function untapHabit(tracker, entries) {
+  const today = todayValueScaled(entries) || 0
+  if (today <= 1) return clearDay(tracker)
+  return logValue(tracker, today - 1)
 }
 
 // ---- project milestone mutations (last-write-wins on the whole record) ----

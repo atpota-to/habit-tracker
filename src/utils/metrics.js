@@ -32,6 +32,17 @@ export function habitTarget(tracker) {
   return t >= 1 ? t : 1
 }
 
+// Whether a habit allows more than one completion logged in a single day.
+export function habitMultiPerDay(tracker) {
+  return !!tracker?.value?.schedule?.multiPerDay
+}
+
+// Per-day completion cap for a multi-per-day habit; 0 means unlimited.
+export function habitPerDayMax(tracker) {
+  const n = Math.floor(Number(tracker?.value?.schedule?.perDayMax))
+  return n >= 1 ? n : 0
+}
+
 // First local day of the period containing `d`, as a Date.
 function periodStart(d, period) {
   const x = startOfDay(d)

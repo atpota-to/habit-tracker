@@ -16,6 +16,8 @@ import {
   logValue,
   applyPreset,
   clearDay,
+  tapHabit,
+  untapHabit,
   toggleMilestone,
   addMilestone,
   removeMilestone,
@@ -40,6 +42,7 @@ import {
   habitStreak,
   habitPeriod,
   habitTarget,
+  habitMultiPerDay,
   periodProgress,
   successCount,
   loggedPeriodCount,
@@ -122,11 +125,13 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
     if (kind === 'habit') {
       const period = habitPeriod(tracker)
       const target = habitTarget(tracker)
+      const multi = habitMultiPerDay(tracker)
       const counted = target > 1
       const hit = todayState(entries, period, target) === 'hit'
       const { count } = periodProgress(entries, period, target)
-      const loggedToday = todayValueScaled(entries) !== undefined
-      const primaryLabel = hit ? (counted ? `Met · ${count}/${target} ✓` : 'Done ✓') : counted ? `Log one · ${count}/${target}` : 'Mark done'
+      const today = todayValueScaled(entries)
+      const loggedToday = today !== undefined
+      const primaryLabel = multi ? (hit ? `Log another · ${count}${counted ? `/${target}` : ''}` : `Log one${counted ? ` · ${count}/${target}` : ''}`) : hit ? 'Done ✓' : 'Mark done'
       // Primary action (Done) is LAST so it sits on the right for right-handers
       // (and mirrors to the left via [data-hand=left] .sheet-foot row-reverse).
       footer = (
@@ -136,13 +141,16 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
               Clear
             </button>
           )}
-          <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
-            Missed
-          </button>
-          <button
-            className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`}
-            onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1, { op: 'add' }))}
-          >
+          {multi && today > 0 ? (
+            <button className="btn btn-lg" onClick={() => untapHabit(tracker, entries)} aria-label="Remove one">
+              −1
+            </button>
+          ) : (
+            <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
+              Missed
+            </button>
+          )}
+          <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={() => tapHabit(tracker, entries)}>
             {primaryLabel}
           </button>
         </>
