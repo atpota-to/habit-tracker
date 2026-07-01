@@ -18,6 +18,10 @@
 [data-hand='left'] .sheet-foot { flex-direction: row-reverse; }
 [data-hand='left'] .quick-chips { justify-content: flex-start; }
 [data-hand='left'] .habit-mini-actions { justify-content: flex-start; }
+/* Quick Log rows: glyph→right, control (check / value+log) under the left thumb. */
+[data-hand='left'] .ql-row { flex-direction: row-reverse; }
+[data-hand='left'] .ql-main { text-align: right; }
+[data-hand='left'] .ql-num { flex-direction: row-reverse; }
 [data-hand='left'] .fab {
   right: auto;
   left: max(18px, calc(50% - 340px + 18px));
