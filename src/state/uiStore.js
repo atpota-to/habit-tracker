@@ -44,6 +44,16 @@ export function openNotifications() {
   state = { sheet: { type: 'notifications' } }
   emit()
 }
+// uri null = create a new dashboard; otherwise edit an existing one's metadata.
+export function openDashboardEdit(uri = null) {
+  state = { sheet: { type: 'dashboardEdit', uri } }
+  emit()
+}
+// Add a widget to `dashboardUri` (uri null) or edit an existing widget.
+export function openWidgetEdit(dashboardUri, uri = null) {
+  state = { sheet: { type: 'widgetEdit', dashboardUri, uri } }
+  emit()
+}
 export function openDetail(uri) {
   state = { sheet: { type: 'detail', uri } }
   emit()

@@ -102,7 +102,7 @@ offer 'unlisted'. Surface this honestly in user-facing copy.
 
 Done: lexicons + scaffold + BFF auth + Supabase schema + Jetstream consumer
 (authored) + a polished, optimistic, offline-first PWA UI. Tabs: **Trackers ·
-Feed · Challenges · Profile** (+ a header notifications bell + settings). The **+
+Feed · Insights · Challenges · Profile** (+ a header notifications bell + settings). The **+
 FAB opens Quick Log** (fast per-tracker entry); creating a tracker is a secondary
 action. Trackers can carry an **emoji glyph** (stored in `icon`, chosen with a
 dependency-free `EmojiPicker`, rendered via `TrackerGlyph`) and be organized into
@@ -122,8 +122,8 @@ The **bottom tab bar** order (`preferences.navOrder`) is drag-reorderable in
 Settings (`NavOrderEditor`) and **adapts to handedness**: the order is stored in a
 right-hand frame and mirrored for left hand (`utils/navConfig.js` — `displayOrder`/
 `toCanonical`), and the **top nav** header cluster mirrors to the reachable side via
-`[data-hand]` CSS. Right-hand default order: Feed · Challenges · Profile · Trackers
-(home tab under the right thumb).
+`[data-hand]` CSS. Right-hand default order: Feed · Insights · Challenges · Profile ·
+Trackers (home tab under the right thumb).
 
 **Social graph + Feed** (`sql/014`): a **Feed** tab (`FeedView`) shows a **Global**
 timeline of everyone's public entries and a **Following** timeline scoped to
@@ -194,6 +194,25 @@ through `015` is applied to the shared project) — they degrade gracefully in t
 (empty feed + "coming online" copy). Writes (log/follow/like/reply) and personal
 reads all work now against the PDS; the feed lights up once the consumer indexes
 the firehose.
+
+**Analytics / Insights (custom report dashboards)**: an **Insights** tab
+(`InsightsView`) where users build **dashboards** — titled reports collecting
+**widgets** (charts/stats) of their trackers. Two new lexicons: a
+`to.atpota.tracker.dashboard` record holds an **ordered array of widget AT-URIs**
+(the folder pattern — durable at-uris, edited via read-merge-write `putRecord`),
+and each `to.atpota.tracker.dashboardWidget` record is a sub-record that
+**backlinks** to its `dashboard` + the `tracker` it charts, with a `type`
+(heatmap/line/area/bar/stat) and an embedded `config` (rangeDays, period,
+aggregation, stat kind, showGoal, color). Both are personal report records — like
+`preferences`, the **consumer ignores them** (no AppView table yet; public sharing
+is a later phase). Charts are **D3** (`d3-scale`/`d3-shape`/`d3-array`/`d3-time`
+submodules) rendered as **React SVG** in `components/charts/*` (CalendarHeatmap,
+LineChart, BarChart, StatCard) sized to their container via `useChartWidth`; pure
+`utils/analytics.js` maps entries → real (unscaled) series/period-buckets/calendar
+cells, reusing `utils/metrics.js` for habit streak/rate stats. Dashboards + widgets
+live in the offline-first `trackerStore` (`createDashboard`/`createWidget`/… →
+optimistic + outbox), so authoring works offline like everything else. All state is
+personal-PDS; nothing here depends on the AppView.
 
 **Supporters (optional financial support)**: Settings opens with a **Support the
 app** section (`components/SupporterSection.jsx` + `services/supporterService.js`)

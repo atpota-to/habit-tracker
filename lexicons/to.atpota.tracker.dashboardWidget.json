@@ -1,0 +1,70 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.dashboardWidget",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "One visualization on a dashboard — a chart or stat bound to a tracker's entries. Backlinks to its parent `dashboard` and the `tracker` it charts (both durable AT-URIs, since the referenced records are mutable). `type` selects the chart (heatmap/line/area/bar/stat); `config` carries chart-specific options (date range, aggregation period, goal line, stat kind). The owning dashboard record embeds the ordered list of these widgets' AT-URIs. All PDS records are world-readable and on the firehose.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["dashboard", "type", "createdAt"],
+        "properties": {
+          "dashboard": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "backlink to the owning to.atpota.tracker.dashboard record"
+          },
+          "tracker": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "backlink to the tracker (habit/target/average/project) this widget visualizes"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["heatmap", "line", "area", "bar", "stat"],
+            "description": "chart kind: heatmap = calendar contribution grid; line/area = time series; bar = per-period totals; stat = single headline number"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 400,
+            "maxGraphemes": 200,
+            "description": "optional widget heading; falls back to the tracker's name"
+          },
+          "config": { "type": "ref", "ref": "#config" },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "description": "Chart-specific display options. All optional; the app supplies sensible per-type defaults.",
+      "properties": {
+        "rangeDays": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3650,
+          "description": "how many days back to include (0 or absent = all history)"
+        },
+        "period": {
+          "type": "string",
+          "enum": ["day", "week", "month", "year"],
+          "description": "aggregation bucket for bar charts (and period-aware stats)"
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": ["sum", "mean", "max", "min", "last", "count"],
+          "description": "how to reduce a bucket's datapoints"
+        },
+        "stat": {
+          "type": "string",
+          "enum": ["total", "average", "current", "streak", "best", "days", "rate"],
+          "description": "which headline number a stat widget shows"
+        },
+        "showGoal": { "type": "boolean", "description": "draw the tracker's goal/target line where applicable" },
+        "color": { "type": "string", "maxLength": 32, "description": "override chart color; defaults to the tracker's color / kind token" }
+      }
+    }
+  }
+}

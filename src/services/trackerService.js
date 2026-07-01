@@ -24,6 +24,8 @@ export const TRACKER_COLLECTIONS = {
   comment: `${NS}.comment`,
   follow: `${NS}.follow`,
   like: `${NS}.like`,
+  dashboard: `${NS}.dashboard`,
+  dashboardWidget: `${NS}.dashboardWidget`,
   preferences: `${NS}.preferences`,
 }
 export const TRACKER_KINDS = ['habit', 'target', 'average', 'project']
@@ -137,6 +139,18 @@ export async function loadFollows(agent, did) {
 // The user's own like records (activity they've liked). value.subject is an AT-URI.
 export async function loadLikes(agent, did) {
   return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.like)).sort(byNewest)
+}
+
+// The user's analytics dashboards (report layouts), newest first. Each carries an
+// ordered `widgets` array of dashboardWidget AT-URIs.
+export async function loadDashboards(agent, did) {
+  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.dashboard)).sort(byNewest)
+}
+
+// Every dashboard widget in the repo (flat). The UI resolves each dashboard's
+// ordered widgets by looking up its `widgets` URIs in this set.
+export async function loadDashboardWidgets(agent, did) {
+  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.dashboardWidget)).sort(byNewest)
 }
 
 // ---------- preferences (singleton per user, rkey 'self') ----------
