@@ -9,6 +9,7 @@
     "build": "npm run build:main-css && vite build",
     "preview": "vite preview",
     "build:main-css": "node scripts/build-main-css.js",
+    "build:emojis": "node scripts/build-emojis.js",
     "lint:lexicons": "node scripts/validate-lexicons.js"
   },
   "dependencies": {
@@ -26,7 +27,9 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.20",
+    "emojibase-data": "^17.0.0",
     "postcss": "^8.4.49",
+    "unicode-emoji-json": "^0.9.0",
     "vite": "^6.3.5",
     "vite-plugin-pwa": "^1.0.2"
   }
