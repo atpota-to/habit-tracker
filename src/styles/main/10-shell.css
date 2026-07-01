@@ -11,6 +11,10 @@
   position: sticky;
   top: 0;
   z-index: 30;
+  /* iOS standalone PWA (black-translucent + viewport-fit=cover): the web view
+     fills the whole screen, so pad the top by the status-bar inset. The blurred
+     bar extends up behind the status bar; the content row sits below the notch. */
+  padding-top: env(safe-area-inset-top);
   background: color-mix(in srgb, var(--color-bg) 78%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   backdrop-filter: saturate(180%) blur(18px);
