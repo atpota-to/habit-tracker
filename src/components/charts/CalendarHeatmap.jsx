@@ -3,60 +3,55 @@ import { scaleLinear } from 'd3-scale'
 import { useChartWidth } from './useChartWidth.js'
 import { formatNum } from '../../utils/format.js'
 
-const WEEKDAY = ['Mon', '', 'Wed', '', 'Fri', '', '']
-
-// GitHub-style contribution calendar. `cells` come from analytics.calendarCells
-// (column-major, 7 rows/week). Intensity is opacity of the --k tracker color, so
-// it stays theme-correct; unlogged days show the track color.
-export default function CalendarHeatmap({ cells = [], color, height = 132 }) {
+// Contribution-style heatmap. `grid` comes from analytics.heatmapGrid and is
+// granularity-agnostic: { cells:[{row,col,key,value,today,future}], rows, cols,
+// rowLabels, colTicks }. Cells always shrink to fit the container width, so a
+// full year of daily cells stays inside the card; weekly/monthly grids simply
+// have fewer, larger cells. Intensity is opacity of the --k tracker color.
+export default function CalendarHeatmap({ grid, color, height }) {
   const [ref, width] = useChartWidth()
   const style = color ? { '--k': color } : undefined
 
   const geom = useMemo(() => {
-    if (!width || cells.length === 0) return null
-    const weeks = Math.ceil(cells.length / 7)
-    const labelLeft = 26 // room for weekday labels
-    const labelTop = 14 // room for month labels
-    const gap = 3
+    if (!width || !grid || !grid.cells.length) return null
+    const { rows, cols } = grid
+    // Row labels are wider for years than weekday initials; size accordingly.
+    const labelLeft = 30
+    const labelTop = 14
+    // Fit cells to the available width; only cap the max so sparse grids
+    // (monthly) don't balloon. No hard minimum — dense grids just get small.
     const avail = width - labelLeft
-    const cell = Math.max(6, Math.min(18, (avail - (weeks - 1) * gap) / weeks))
+    const rawCell = (avail - (cols - 1) * 3) / cols
+    const cap = grid.granularity === 'monthly' ? 26 : grid.granularity === 'weekly' ? 20 : 16
+    let cell = Math.min(cap, Math.max(3, rawCell))
+    // Shrink the gap for tiny cells so a year of days still reads as a grid.
+    const gap = cell < 6 ? 1 : cell < 11 ? 2 : 3
+    cell = Math.min(cap, Math.max(2, (avail - (cols - 1) * gap) / cols))
     const step = cell + gap
     let hi = 0
-    for (const c of cells) if (c.value > hi) hi = c.value
+    for (const c of grid.cells) if (c.value > hi) hi = c.value
     const intensity = scaleLinear().domain([0, hi || 1]).range([0.18, 1]).clamp(true)
-    // Month labels: mark the column where the month changes.
-    const months = []
-    let prevMonth = -1
-    for (let col = 0; col < weeks; col++) {
-      const top = cells[col * 7]
-      if (!top) continue
-      const mo = top.date.getMonth()
-      if (mo !== prevMonth) {
-        months.push({ col, label: top.date.toLocaleDateString(undefined, { month: 'short' }) })
-        prevMonth = mo
-      }
-    }
-    const h = labelTop + 7 * step - gap
-    return { weeks, labelLeft, labelTop, gap, cell, step, intensity, months, hi, h }
-  }, [width, cells])
+    const h = labelTop + rows * step - gap
+    return { labelLeft, labelTop, cell, step, gap, intensity, h }
+  }, [width, grid])
+
+  const svgH = geom ? Math.max(geom.h, height || 0) : height || 120
 
   return (
     <div className="chart heatmap-chart" ref={ref} style={style}>
-      {geom && (
-        <svg width={width} height={geom.h} role="img" className="chart-svg">
-          {geom.months.map((m) => (
-            <text
-              key={`${m.col}-${m.label}`}
-              className="chart-axis"
-              x={geom.labelLeft + m.col * geom.step}
-              y={10}
-              textAnchor="start"
-            >
-              {m.label}
-            </text>
-          ))}
-          {WEEKDAY.map((d, row) =>
-            d ? (
+      {geom && grid && (
+        <svg width={width} height={svgH} role="img" className="chart-svg">
+          {grid.colTicks.map((t, i) => {
+            const x = geom.labelLeft + t.col * geom.step
+            if (x > geom.labelLeft + (grid.cols - 0.5) * geom.step) return null
+            return (
+              <text key={`${t.col}-${i}`} className="chart-axis" x={x} y={10} textAnchor="start">
+                {t.label}
+              </text>
+            )
+          })}
+          {grid.rowLabels.map((label, row) =>
+            label ? (
               <text
                 key={row}
                 className="chart-axis"
@@ -65,21 +60,19 @@ export default function CalendarHeatmap({ cells = [], color, height = 132 }) {
                 dy="0.32em"
                 textAnchor="end"
               >
-                {d}
+                {label}
               </text>
             ) : null,
           )}
-          {cells.map((c, i) => {
-            const col = Math.floor(i / 7)
-            const row = i % 7
-            const x = geom.labelLeft + col * geom.step
-            const y = geom.labelTop + row * geom.step
+          {grid.cells.map((c) => {
+            const x = geom.labelLeft + c.col * geom.step
+            const y = geom.labelTop + c.row * geom.step
             const logged = c.value != null && !c.future
             const fill = logged && c.value > 0 ? 'var(--k)' : 'var(--color-ring-track)'
             const opacity = logged && c.value > 0 ? geom.intensity(c.value) : c.future ? 0.25 : 1
             return (
               <rect
-                key={c.key}
+                key={`${c.row}-${c.col}-${c.key}`}
                 x={x}
                 y={y}
                 width={geom.cell}

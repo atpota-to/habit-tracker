@@ -4,7 +4,7 @@ import { useTrackers } from '../state/trackerStore.js'
 import { KIND_META } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { series, buckets, calendarCells } from '../utils/analytics.js'
+import { series, buckets, heatmapGrid } from '../utils/analytics.js'
 import {
   habitStreak,
   habitPeriod,
@@ -84,7 +84,9 @@ export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
   const subtitle = tracker
     ? type === 'stat'
       ? STAT_LABEL[cfg.stat || 'total']
-      : `${TYPE_LABEL[type]}${cfg.rangeDays ? ` · ${cfg.rangeDays}d` : ''}`
+      : type === 'heatmap'
+        ? `Heatmap · ${cfg.granularity || 'daily'}${cfg.rangeDays ? ` · ${cfg.rangeDays}d` : ''}`
+        : `${TYPE_LABEL[type]}${cfg.rangeDays ? ` · ${cfg.rangeDays}d` : ''}`
     : 'Tracker unavailable'
 
   const body = useMemo(() => {
@@ -96,9 +98,14 @@ export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
       return <StatCard value={s.value} unit={s.unit} label={STAT_LABEL[cfg.stat || 'total']} sublabel={s.sublabel} color={color} />
     }
     if (type === 'heatmap') {
-      const weeks = cfg.rangeDays ? Math.max(4, Math.ceil(cfg.rangeDays / 7)) : 26
-      const cells = calendarCells(entries, { weeks, scale })
-      return <CalendarHeatmap cells={cells} color={color} />
+      const grid = heatmapGrid(entries, {
+        granularity: cfg.granularity || 'daily',
+        rangeDays: cfg.rangeDays || 0,
+        aggregation: cfg.aggregation || 'sum',
+        scale,
+      })
+      if (!grid.cells.length) return <div className="widget-empty tiny muted">No data logged yet.</div>
+      return <CalendarHeatmap grid={grid} color={color} />
     }
     if (type === 'bar') {
       const bars = buckets(entries, {

@@ -208,8 +208,11 @@ aggregation, stat kind, showGoal, color). Both are personal report records — l
 is a later phase). Charts are **D3** (`d3-scale`/`d3-shape`/`d3-array`/`d3-time`
 submodules) rendered as **React SVG** in `components/charts/*` (CalendarHeatmap,
 LineChart, BarChart, StatCard) sized to their container via `useChartWidth`; pure
-`utils/analytics.js` maps entries → real (unscaled) series/period-buckets/calendar
-cells, reusing `utils/metrics.js` for habit streak/rate stats. Dashboards + widgets
+`utils/analytics.js` maps entries → real (unscaled) series/period-buckets/heatmap
+grids, reusing `utils/metrics.js` for habit streak/rate stats. The calendar
+heatmap is granularity-selectable (daily = 7-row weekday calendar; weekly/monthly
+= year-row grids aggregating each period) and always fits its container width, so a
+full year stays legible. Dashboards + widgets
 live in the offline-first `trackerStore` (`createDashboard`/`createWidget`/… →
 optimistic + outbox), so authoring works offline like everything else. All state is
 personal-PDS; nothing here depends on the AppView.

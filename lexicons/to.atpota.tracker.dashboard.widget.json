@@ -52,6 +52,11 @@
           "enum": ["day", "week", "month", "year"],
           "description": "aggregation bucket for bar charts (and period-aware stats)"
         },
+        "granularity": {
+          "type": "string",
+          "enum": ["daily", "weekly", "monthly"],
+          "description": "heatmap cell size: each cell is one day, week, or month (weekly/monthly aggregate that period's datapoints via `aggregation`)"
+        },
         "aggregation": {
           "type": "string",
           "enum": ["sum", "mean", "max", "min", "last", "count"],

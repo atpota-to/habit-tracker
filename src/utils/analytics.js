@@ -145,3 +145,75 @@ export function maxValue(items) {
   }
   return m
 }
+
+// ---- unified heatmap grid (daily / weekly / monthly cells) ----
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTH_INITIAL = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+const WEEKDAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', '']
+
+// Zero-based week-of-year for a date (0..52), aligned to Jan 1.
+function weekOfYear(d) {
+  const start = new Date(d.getFullYear(), 0, 1)
+  return Math.floor((startOfDay(d) - startOfDay(start)) / 86400000 / 7)
+}
+
+// Build a row/col grid of heatmap cells at the chosen granularity, sized to fit.
+// Returns { granularity, cells:[{row,col,key,value,today,future}], rows, cols,
+//   rowLabels:[], colTicks:[{col,label}] }.
+//   daily   → 7 rows (weekday) × week columns (classic contribution calendar)
+//   weekly  → rows = years, cols = week-of-year (each cell one week, aggregated)
+//   monthly → rows = years, cols = 12 months (each cell one month, aggregated)
+export function heatmapGrid(entries, { granularity = 'daily', rangeDays = 0, aggregation = 'sum', scale = 0 } = {}) {
+  if (granularity === 'daily') {
+    // Cap "all time" daily to ~1 year of columns so it stays legible; longer
+    // spans are what weekly/monthly are for.
+    const weeks = rangeDays ? Math.max(4, Math.ceil(rangeDays / 7)) : 53
+    const cells0 = calendarCells(entries, { weeks, scale })
+    const cols = Math.ceil(cells0.length / 7)
+    const cells = cells0.map((c, i) => ({
+      row: i % 7,
+      col: Math.floor(i / 7),
+      key: c.key,
+      value: c.value,
+      today: c.today,
+      future: c.future,
+    }))
+    const colTicks = []
+    let prev = -1
+    for (let col = 0; col < cols; col++) {
+      const top = cells0[col * 7]
+      if (!top) continue
+      const mo = top.date.getMonth()
+      if (mo !== prev) {
+        colTicks.push({ col, label: MONTH_SHORT[mo] })
+        prev = mo
+      }
+    }
+    return { granularity, cells, rows: 7, cols, rowLabels: WEEKDAY_LABELS, colTicks }
+  }
+
+  // weekly / monthly: aggregate into period buckets, then place on a year grid.
+  const period = granularity === 'weekly' ? 'week' : 'month'
+  const b = buckets(entries, { period, aggregation, rangeDays, scale })
+  const years = [...new Set(b.map((x) => x.date.getFullYear()))].sort((a, z) => a - z)
+  const rowOf = new Map(years.map((y, i) => [y, i]))
+  const cols = granularity === 'monthly' ? 12 : 53
+  const colOf = (d) => (granularity === 'monthly' ? d.getMonth() : weekOfYear(d))
+  const now = new Date()
+  const todayKey = localKey(granularity === 'monthly' ? new Date(now.getFullYear(), now.getMonth(), 1) : startOfWeek(now))
+  const cells = b.map((x) => ({
+    row: rowOf.get(x.date.getFullYear()),
+    col: colOf(x.date),
+    key: x.key,
+    value: x.value,
+    today: x.key === todayKey,
+    future: false,
+  }))
+  const rowLabels = years.map((y) => `’${String(y).slice(2)}`)
+  const colTicks =
+    granularity === 'monthly'
+      ? MONTH_INITIAL.map((label, col) => ({ col, label }))
+      : MONTH_SHORT.map((label, m) => ({ col: weekOfYear(new Date(2001, m, 1)), label }))
+  return { granularity, cells, rows: years.length || 1, cols, rowLabels, colTicks }
+}

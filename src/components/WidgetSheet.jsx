@@ -24,6 +24,11 @@ const RANGES = [
 ]
 const PERIODS = ['day', 'week', 'month', 'year']
 const AGGS = ['sum', 'mean', 'max', 'min', 'last', 'count']
+const GRANULARITIES = [
+  { value: 'daily', label: 'Daily (one cell per day)' },
+  { value: 'weekly', label: 'Weekly (one cell per week)' },
+  { value: 'monthly', label: 'Monthly (one cell per month)' },
+]
 const STATS = ['total', 'average', 'current', 'best', 'days', 'streak', 'rate']
 const CHARTABLE = ['habit', 'target', 'average']
 
@@ -38,6 +43,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const [rangeDays, setRangeDays] = useState(0)
   const [period, setPeriod] = useState('week')
   const [aggregation, setAggregation] = useState('sum')
+  const [granularity, setGranularity] = useState('daily')
   const [stat, setStat] = useState('total')
   const [showGoal, setShowGoal] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -53,6 +59,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
     setRangeDays(Number(c.rangeDays) || 0)
     setPeriod(c.period || 'week')
     setAggregation(c.aggregation || 'sum')
+    setGranularity(c.granularity || 'daily')
     setStat(c.stat || 'total')
     setShowGoal(!!c.showGoal)
     setConfirm(false)
@@ -66,10 +73,14 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
       c.period = period
       c.aggregation = aggregation
     }
+    if (type === 'heatmap') {
+      c.granularity = granularity
+      if (granularity !== 'daily') c.aggregation = aggregation
+    }
     if (type === 'line' || type === 'area') c.showGoal = showGoal || undefined
     if (type === 'stat') c.stat = stat
     return c
-  }, [type, rangeDays, period, aggregation, stat, showGoal])
+  }, [type, rangeDays, period, aggregation, granularity, stat, showGoal])
 
   const preview = trackerUri
     ? { uri: 'preview', value: { type, tracker: trackerUri, title: title.trim() || undefined, config } }
@@ -178,6 +189,32 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
                 ))}
               </select>
             </div>
+          </div>
+        )}
+
+        {type === 'heatmap' && (
+          <div className="field">
+            <label>Cell granularity</label>
+            <select className="input" value={granularity} onChange={(e) => setGranularity(e.target.value)}>
+              {GRANULARITIES.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+            {granularity !== 'daily' && (
+              <>
+                <label style={{ marginTop: 10 }}>Aggregate each {granularity === 'weekly' ? 'week' : 'month'}</label>
+                <select className="input" value={aggregation} onChange={(e) => setAggregation(e.target.value)}>
+                  {AGGS.map((a) => (
+                    <option key={a} value={a}>
+                      {a[0].toUpperCase() + a.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            <p className="tiny muted">Weekly / monthly cells fit a long range without crowding.</p>
           </div>
         )}
 
