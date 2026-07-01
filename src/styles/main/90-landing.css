@@ -43,7 +43,7 @@
   justify-content: center;
   gap: 22px;
   text-align: center;
-  padding: calc(28px + env(safe-area-inset-top)) 0 40px;
+  padding: calc(52px + env(safe-area-inset-top)) 0 48px;
 }
 
 /* ----- hero ----- */
@@ -72,11 +72,11 @@
   text-wrap: balance;
 }
 .lp-sub {
-  max-width: 34ch;
+  max-width: 40ch;
   color: var(--color-text-secondary);
   font-size: 0.98rem;
   line-height: 1.5;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 /* ----- tracker-kind pills ----- */

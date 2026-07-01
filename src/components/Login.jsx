@@ -99,11 +99,12 @@ export default function Login() {
           <div className="lp-mark" aria-hidden="true">
             <BarChart3 size={30} strokeWidth={2.25} />
           </div>
-          <h1 className="lp-title">Track anything in your life, together</h1>
+          <h1 className="lp-title">Track anything in your life, together with friends or solo</h1>
           <p className="lp-sub">
-            Log habits, goals, and any data about your life, from sleep to
-            savings to mood — saved to your own account on the Atmosphere. Join
-            challenges with friends and keep each other accountable.
+            Log habits, goal progress, and any data about your life, from sleep
+            to savings to mood. Create challenges with friends and keep each
+            other accountable. Everything is saved to your portable Atmosphere
+            account so your data can never be held hostage.
           </p>
         </section>
 
@@ -131,7 +132,7 @@ export default function Login() {
                 <Search size={15} className="muted lp-ta-icon" aria-hidden="true" />
                 <input
                   id="lp-handle"
-                  className="input lp-ta-input"
+                  className="lp-ta-input"
                   placeholder="you.bsky.social"
                   value={handle}
                   onChange={(e) => {
