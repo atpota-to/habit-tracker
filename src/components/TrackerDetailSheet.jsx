@@ -38,8 +38,11 @@ import {
   todayState,
   todayValueScaled,
   habitStreak,
+  habitPeriod,
   successCount,
+  loggedPeriodCount,
   heatmapDays,
+  PERIOD_LABEL,
   targetCurrentScaled,
   meanScaled,
   recentValues,
@@ -114,7 +117,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
     const v = tracker.value || {}
     const scale = v.scale || 0
     if (kind === 'habit') {
-      const st = todayState(entries)
+      const st = todayState(entries, habitPeriod(tracker))
       const hit = st === 'hit'
       // Primary action (Done) is LAST so it sits on the right for right-handers
       // (and mirrors to the left via [data-hand=left] .sheet-foot row-reverse).
@@ -129,7 +132,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             Missed
           </button>
           <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={() => (hit ? clearDay(tracker) : logValue(tracker, 1))}>
-            {hit ? 'Done today ✓' : 'Mark done'}
+            {hit ? 'Done ✓' : 'Mark done'}
           </button>
         </>
       )
@@ -221,7 +224,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             <span className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`} />
           </div>
 
-          {tracker.kind === 'habit' && <HabitDetail entries={entries} />}
+          {tracker.kind === 'habit' && <HabitDetail entries={entries} period={habitPeriod(tracker)} />}
           {tracker.kind === 'target' && <TargetDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'average' && <AverageDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'project' && <ProjectDetail tracker={tracker} />}
@@ -233,16 +236,17 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   )
 }
 
-function HabitDetail({ entries }) {
-  const streak = habitStreak(entries)
-  const done = successCount(entries)
-  const total = entries.length
+function HabitDetail({ entries, period = 'daily' }) {
+  const streak = habitStreak(entries, period)
+  const done = successCount(entries, period)
+  const total = loggedPeriodCount(entries, period)
   const rate = total ? Math.round((done / total) * 100) : 0
+  const unit = PERIOD_LABEL[period]
   return (
     <div className="stack">
       <div className="detail-stats">
-        <Stat val={streak} label="day streak" />
-        <Stat val={done} label="days done" />
+        <Stat val={streak} label={`${unit} streak`} />
+        <Stat val={done} label={`${unit}s done`} />
         <Stat val={`${rate}%`} label="success" />
       </div>
       <div>

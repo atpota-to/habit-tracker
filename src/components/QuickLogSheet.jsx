@@ -9,7 +9,7 @@ import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit } from '.
 import { normalizeQuickLog, resolveLayout } from '../utils/quicklog.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { todayState, todayValueScaled, habitStreak, targetCurrentScaled } from '../utils/metrics.js'
+import { todayState, todayValueScaled, habitStreak, habitPeriod, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
 
 const stop = (e) => e.stopPropagation()
 
@@ -28,7 +28,7 @@ function squarePreset(tracker, item) {
 // ---- per-kind quick control (right side of a FULL row) ----
 
 function HabitQuick({ tracker, entries }) {
-  const done = todayState(entries) === 'hit'
+  const done = todayState(entries, habitPeriod(tracker)) === 'hit'
   return (
     <button
       type="button"
@@ -95,9 +95,11 @@ function statusText(tracker, entries) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   if (tracker.kind === 'habit') {
-    const s = habitStreak(entries)
-    const st = todayState(entries)
-    return st === 'hit' ? 'Done today' : st === 'miss' ? 'Missed today' : s > 0 ? `${s} day streak` : 'Not logged today'
+    const period = habitPeriod(tracker)
+    const s = habitStreak(entries, period)
+    const st = todayState(entries, period)
+    const now = PERIOD_THIS[period]
+    return st === 'hit' ? `Done ${now}` : st === 'miss' ? `Missed ${now}` : s > 0 ? `${s} ${PERIOD_LABEL[period]} streak` : `Not logged ${now}`
   }
   if (tracker.kind === 'target') {
     const cur = fromStored(targetCurrentScaled(entries, v.aggregation, v.startValue || 0), scale)
@@ -167,7 +169,7 @@ function QuickSquare({ tracker, entries, item }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const [flash, setFlash] = useState(false)
-  const done = kind === 'habit' ? todayState(entries) === 'hit' : false
+  const done = kind === 'habit' ? todayState(entries, habitPeriod(tracker)) === 'hit' : false
   const preset = kind === 'target' || kind === 'average' ? squarePreset(tracker, item) : null
 
   const tap = () => {
