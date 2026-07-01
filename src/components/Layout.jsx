@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { LayoutGrid, CircleUser, Plus, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
+import { LayoutGrid, Trophy, CircleUser, Plus, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { toggleMode } from '../utils/theme.js'
 import { initTrackers } from '../state/trackerStore.js'
@@ -12,6 +12,8 @@ import CreateTrackerSheet from './CreateTrackerSheet.jsx'
 import TrackerDetailSheet from './TrackerDetailSheet.jsx'
 import QuickLogSheet from './QuickLogSheet.jsx'
 import FolderSheet from './FolderSheet.jsx'
+import CreateChallengeSheet from './CreateChallengeSheet.jsx'
+import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
 
 export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
@@ -65,6 +67,10 @@ export default function Layout({ children }) {
             <LayoutGrid size={20} />
             <span>Trackers</span>
           </NavLink>
+          <NavLink to="/challenges" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+            <Trophy size={20} />
+            <span>Challenges</span>
+          </NavLink>
           <NavLink to="/profile" className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
             <CircleUser size={20} />
             <span>Profile</span>
@@ -101,6 +107,8 @@ function Sheets() {
     <>
       <QuickLogSheet open={sheet?.type === 'quicklog'} onClose={closeSheet} />
       <FolderSheet open={sheet?.type === 'folder'} uri={sheet?.type === 'folder' ? sheet.uri : null} onClose={closeSheet} />
+      <CreateChallengeSheet open={sheet?.type === 'challengeCreate'} uri={sheet?.type === 'challengeCreate' ? sheet.uri : null} onClose={closeSheet} />
+      <ChallengeDetailSheet open={sheet?.type === 'challengeDetail'} uri={sheet?.type === 'challengeDetail' ? sheet.uri : null} onClose={closeSheet} />
       <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
       <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />
     </>

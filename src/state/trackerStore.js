@@ -8,7 +8,7 @@
 // after which we reload from the PDS to reconcile.
 import { useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
-import { generateRkey, deterministicEntryRkey } from '../utils/tid.js'
+import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { pushToast } from './toastStore.js'
 import * as outbox from './outbox.js'
 import { setSync, getSync } from './syncStore.js'
@@ -18,7 +18,7 @@ let did = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -46,7 +46,13 @@ function persist() {
   try {
     localStorage.setItem(
       cacheKey(did),
-      JSON.stringify({ trackers: state.trackers, entriesByTracker: state.entriesByTracker, folders: state.folders }),
+      JSON.stringify({
+        trackers: state.trackers,
+        entriesByTracker: state.entriesByTracker,
+        folders: state.folders,
+        challenges: state.challenges,
+        participations: state.participations,
+      }),
     )
   } catch {}
 }
@@ -66,10 +72,12 @@ export function initTrackers(agentArg, didArg) {
       trackers: cached.trackers,
       entriesByTracker: cached.entriesByTracker || {},
       folders: cached.folders || [],
+      challenges: cached.challenges || [],
+      participations: cached.participations || [],
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], error: null })
   }
 
   attachConnectivityListeners()
@@ -102,12 +110,14 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
+      svc.loadChallenges(agent, did).catch(() => state.challenges || []),
+      svc.loadParticipations(agent, did).catch(() => state.participations || []),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, error: null })
     persist()
   } catch (e) {
     if (state.status !== 'ready') set({ status: 'error', error: e.message })
@@ -342,12 +352,75 @@ export async function deleteFolder(folder) {
   await enqueueDelete(collection, folder.rkey)
 }
 
+// ---- challenge mutations (created by me) + participation (challenges I joined) ----
+export async function createChallenge(fields = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.challenge
+  const rkey = generateRkey()
+  const t0 = nowIso()
+  const record = { $type: collection, visibility: 'public', ...fields, createdAt: t0, updatedAt: t0 }
+  const challenge = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  set({ challenges: [challenge, ...state.challenges] })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  return challenge
+}
+
+export async function updateChallenge(challenge, fields = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.challenge
+  const cur = state.challenges.find((c) => c.uri === challenge.uri) || challenge
+  const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
+  set({ challenges: state.challenges.map((c) => (c.uri === challenge.uri ? { ...c, value: record } : c)) })
+  persist()
+  await enqueuePut(collection, challenge.rkey, record)
+}
+
+export async function deleteChallenge(challenge) {
+  const collection = svc.TRACKER_COLLECTIONS.challenge
+  set({ challenges: state.challenges.filter((c) => c.uri !== challenge.uri) })
+  persist()
+  await enqueueDelete(collection, challenge.rkey)
+}
+
+// Join a challenge by writing a participant record to my own repo, binding one
+// of my trackers whose public entries get scored. Deterministic rkey per
+// challenge → re-joining (e.g. switching trackers) upserts, no duplicate.
+export async function joinChallenge({ challengeUri, trackerUri, trackerKind, displayName }) {
+  const collection = svc.TRACKER_COLLECTIONS.challengeParticipant
+  const rkey = await deterministicRkey(`${did}|${challengeUri}`)
+  const record = {
+    $type: collection,
+    challenge: challengeUri,
+    tracker: trackerUri,
+    trackerKind,
+    createdAt: nowIso(),
+  }
+  if (displayName) record.displayName = displayName
+  const participation = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  const others = state.participations.filter((p) => p.value?.challenge !== challengeUri)
+  set({ participations: [participation, ...others] })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  return participation
+}
+
+export async function leaveChallenge(challengeUri) {
+  const collection = svc.TRACKER_COLLECTIONS.challengeParticipant
+  const mine = state.participations.find((p) => p.value?.challenge === challengeUri)
+  if (!mine) return
+  set({ participations: state.participations.filter((p) => p.uri !== mine.uri) })
+  persist()
+  await enqueueDelete(collection, mine.rkey)
+}
+
 // ---- hooks / selectors ----
 export function useTrackers() {
   return useSyncExternalStore(subscribe, () => state)
 }
 export function foldersContaining(uri) {
   return state.folders.filter((f) => (f.value?.members || []).includes(uri))
+}
+export function participationForChallenge(challengeUri) {
+  return state.participations.find((p) => p.value?.challenge === challengeUri) || null
 }
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []

@@ -51,3 +51,11 @@ export async function deterministicEntryRkey(trackerUri, date) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
   return base32FromBytes(digest).slice(0, 13)
 }
+
+// Deterministic 13-char rkey from an arbitrary string (e.g. a challenge URI), so
+// re-writing the same logical record (like a join) upserts instead of duplicating.
+export async function deterministicRkey(input) {
+  const data = new TextEncoder().encode(String(input))
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
+  return base32FromBytes(digest).slice(0, 13)
+}

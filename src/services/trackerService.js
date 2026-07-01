@@ -99,6 +99,32 @@ export async function loadFolders(agent, did) {
   )
 }
 
+// Load one collection from the user's own repo as generic { uri, cid, rkey, value }.
+async function loadOwnCollection(agent, did, collection) {
+  const out = []
+  let cursor
+  do {
+    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
+    const page = res?.data?.records || []
+    for (const r of page) out.push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
+    cursor = res?.data?.cursor
+  } while (cursor)
+  return out
+}
+
+const byNewest = (a, b) =>
+  String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(String(a.value?.updatedAt || a.value?.createdAt || ''))
+
+// Challenges the user created (in their own repo), newest first.
+export async function loadChallenges(agent, did) {
+  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.challenge)).sort(byNewest)
+}
+
+// The user's own challengeParticipant records (challenges they've joined).
+export async function loadParticipations(agent, did) {
+  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.challengeParticipant)).sort(byNewest)
+}
+
 // Overwrite a tracker's fields (merge onto existing record).
 export async function updateTracker(agent, did, kind, rkey, fields = {}) {
   const collection = TRACKER_COLLECTIONS[kind]

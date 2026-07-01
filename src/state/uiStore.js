@@ -27,6 +27,15 @@ export function openFolder(uri = null) {
   state = { sheet: { type: 'folder', uri } }
   emit()
 }
+// uri null = create a new challenge; otherwise edit an existing one.
+export function openChallengeCreate(uri = null) {
+  state = { sheet: { type: 'challengeCreate', uri } }
+  emit()
+}
+export function openChallengeDetail(uri) {
+  state = { sheet: { type: 'challengeDetail', uri } }
+  emit()
+}
 export function openDetail(uri) {
   state = { sheet: { type: 'detail', uri } }
   emit()

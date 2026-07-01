@@ -151,12 +151,15 @@ export const COLLECTIONS = [
     table: 'trackerapp_challenge_records',
     conflictKey: 'uri',
     fields: {
-      ...same('name', 'description', 'rule'),
+      ...same('name', 'description', 'rule', 'visibility'),
       targetValue: 'target_value',
       startDate: 'start_date',
       endDate: 'end_date',
     },
-    derive: ({ record }) => ({ unit: record?.metric?.unit ?? null, record }),
+    // Skip explicitly-unlisted challenges; index when visibility is public or absent.
+    filter: (r) => r?.visibility !== 'unlisted',
+    // Promote the metric unit and the allowlist (the leaderboard enforces it).
+    derive: ({ record }) => ({ unit: record?.metric?.unit ?? null, allowlist: record?.allowlist ?? null, record }),
   },
 
   // ---------------------------------------------------------------------------
