@@ -1,23 +1,22 @@
 /* App shell: header, page container, bottom nav, FAB. Mobile-first PWA feel. */
 
-/* Fixed shell that never scrolls itself. The header and tab bar are flex
-   "chrome"; only .page scrolls between them — native feel: no document-level
-   rubber-band, and the tab bar can't drift up off the bottom.
+/* The DOCUMENT scrolls — the header sticks to the top of the viewport and the
+   tab bar to the bottom, with .page flowing between them.
 
-   Height comes from JS (--app-height, see utils/viewport.js) and the shell is
-   TOP-anchored, not bottom/inset/dvh-anchored: iOS Safari mis-positions a
-   bottom-anchored fixed element at PWA launch, leaving a gap under the tab bar
-   that only snaps to the bottom after you scroll. A top anchor + an explicit
-   measured height sidesteps that entirely (100dvh is just the pre-JS fallback). */
+   Why not a full-height position:fixed shell wrapping an inner scroller? On an
+   iOS standalone PWA that shell (and any bottom-anchored fixed bar) is mis-placed
+   while the launch viewport settles, leaving a gap under the tab bar that only
+   closes once you scroll or drag. Sticky chrome is positioned from the scroll
+   flow, not the layout viewport, so it lands correctly at launch; 100dvh is a
+   dynamic unit that tracks the viewport rather than a JS-measured pixel snapshot.
+   (Mirrors Anisota's document-scroll model — see its `settings-scrollable`.) */
 .app {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--app-height, 100dvh);
+  /* Sticky day labels offset by the header height so they park just beneath it:
+     the safe-area inset above the 56px header row. */
+  --header-h: calc(56px + env(safe-area-inset-top));
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 
 /* Minimal splash for first-time / logged-out visitors before the landing page
@@ -28,8 +27,11 @@
   background: var(--color-bg);
 }
 
-/* header — fixed-height chrome pinned to the top of the shell (not scrolled) */
+/* header — sticky chrome pinned to the top of the viewport as the page scrolls */
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   flex: 0 0 auto;
   /* iOS standalone PWA (black-translucent + viewport-fit=cover): the web view
      fills the whole screen, so pad the top by the status-bar inset. The blurred
@@ -73,19 +75,15 @@
   border: 1px solid var(--color-border);
 }
 
-/* page container — the ONLY scroll region in the shell */
+/* page container — flows in the document; the DOCUMENT is the scroll region */
 .page {
-  flex: 1;
-  min-height: 0; /* let this flex child shrink below its content so it can scroll */
+  flex: 1 0 auto;
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  overflow-y: auto;
-  overscroll-behavior: contain; /* no scroll-chaining out to the shell */
-  -webkit-overflow-scrolling: touch;
-  /* Bottom room clears the floating FAB. The tab bar is its own flex row below
-     this, so no nav/safe-area inset is needed here anymore. */
-  padding: 18px 16px 88px;
+  /* Breathing room above the tab bar, where the FAB floats. The tab bar is the
+     flex row below and carries its own height + home-indicator safe-area inset. */
+  padding: 18px 16px 30px;
 }
 .page-title {
   display: flex;
@@ -95,8 +93,13 @@
 }
 .page-title .count { color: var(--color-text-muted); font-weight: 600; }
 
-/* bottom tab bar — fixed-height chrome pinned to the bottom of the shell */
+/* bottom tab bar — sticky chrome pinned to the bottom of the viewport. Sticky,
+   not fixed: positioned from the scroll flow so iOS standalone lands it at the
+   bottom on launch instead of leaving a gap that only closes on the first scroll. */
 .bottom-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
   flex: 0 0 auto;
   /* Pad under the iPhone home indicator; the bar background fills that inset so
      it always reaches the physical bottom edge. */

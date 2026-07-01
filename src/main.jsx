@@ -4,14 +4,10 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import App from './App.jsx'
 import { initTheme } from './utils/theme.js'
 import { initHand } from './utils/hand.js'
-import { initAppHeight } from './utils/viewport.js'
 import { init as initUpdates } from './utils/versionService.js'
 
 initTheme()
 initHand()
-// Pin the app-shell height from JS so iOS standalone doesn't leave a gap under
-// the tab bar at launch (see utils/viewport.js).
-initAppHeight()
 // Detect new deployments and refresh the app to apply them.
 initUpdates()
 
