@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { Check, X } from 'lucide-react'
-import KindIcon from './KindIcon.jsx'
+import TrackerGlyph from './TrackerGlyph.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
@@ -49,7 +49,7 @@ export default function TrackerCard({ tracker, entries = [] }) {
     >
       <div className="tcard-head">
         <div className="tcard-icon">
-          <KindIcon kind={kind} size={19} />
+          <TrackerGlyph icon={tracker.value?.icon} kind={kind} size={19} />
         </div>
         <div className="tcard-title">
           <div className="tcard-name">{tracker.value?.name || 'Untitled'}</div>

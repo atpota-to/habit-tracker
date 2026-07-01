@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import KindIcon from './KindIcon.jsx'
+import EmojiPicker from './EmojiPicker.jsx'
 import { KIND_ORDER, KIND_META, kindStyle } from '../constants/kinds.js'
 import { createTracker } from '../state/trackerStore.js'
 import { generateRkey } from '../utils/tid.js'
@@ -13,6 +14,7 @@ const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefine
 export default function CreateTrackerSheet({ open, onClose }) {
   const [kind, setKind] = useState('habit')
   const [name, setName] = useState('')
+  const [icon, setIcon] = useState('')
   const [visibility, setVisibility] = useState('unlisted')
   const [submitting, setSubmitting] = useState(false)
 
@@ -42,6 +44,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
     if (!open) return
     setKind('habit')
     setName('')
+    setIcon('')
     setVisibility('unlisted')
     setPolarity('good')
     setScheduleType('daily')
@@ -71,6 +74,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const buildFields = () => {
     const s = Math.max(0, Math.min(6, Number(scale) || 0))
     const base = { name: name.trim(), visibility }
+    if (icon) base.icon = icon
     if (kind === 'habit') {
       const schedule =
         scheduleType === 'daily' ? { type: 'daily' } : { type: 'timesPerWeek', timesPerWeek: Number(timesPerWeek) || 3 }
@@ -165,6 +169,11 @@ export default function CreateTrackerSheet({ open, onClose }) {
             }
             autoFocus
           />
+        </div>
+
+        <div className="field">
+          <label>Icon</label>
+          <EmojiPicker value={icon} onChange={setIcon} kind={kind} />
         </div>
 
         {kind === 'habit' && (

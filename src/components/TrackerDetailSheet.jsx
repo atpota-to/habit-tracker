@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { Check, X, Plus, Trash2, Archive } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
-import KindIcon from './KindIcon.jsx'
+import TrackerGlyph from './TrackerGlyph.jsx'
+import EmojiPicker from './EmojiPicker.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import Heatmap from './Heatmap.jsx'
@@ -17,6 +18,7 @@ import {
   setVisibility,
   toggleArchive,
   deleteTracker,
+  updateTracker,
 } from '../state/trackerStore.js'
 import { projectPercent } from '../services/trackerService.js'
 import { fromStored, toStored } from '../utils/scale.js'
@@ -171,7 +173,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
         <div className="stack gap-16" style={kindStyle(tracker.kind)}>
           <div className="detail-hero">
             <div className="tcard-icon">
-              <KindIcon kind={tracker.kind} size={22} />
+              <TrackerGlyph icon={tracker.value?.icon} kind={tracker.kind} size={22} />
             </div>
             <div className="grow">
               <div className="tcard-kind">{KIND_META[tracker.kind].label}</div>
@@ -325,6 +327,10 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
   return (
     <div className="stack" style={{ gap: 10, borderTop: '1px solid var(--color-border)', paddingTop: 14 }}>
       <div className="small strong secondary">Settings</div>
+      <div className="field">
+        <label>Icon</label>
+        <EmojiPicker value={v.icon || ''} onChange={(val) => updateTracker(tracker, { icon: val })} kind={tracker.kind} />
+      </div>
       <div className="field">
         <label>Visibility</label>
         <Segmented
