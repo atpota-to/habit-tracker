@@ -178,16 +178,25 @@
 }
 .lex-trigger-label.placeholder { color: var(--color-text-muted); }
 
-/* Scrollable list inside the picker sheet. */
+/* Scrollable list inside the picker sheet. Padding + a bottom fade signal that
+   the list scrolls (and keep the last row from being hard-clipped at the edge). */
 .lex-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding-bottom: 18px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 22px), transparent 100%);
 }
+
+/* Two-tone NSID: dim the namespace, emphasize the record type (last segment). */
+.nsid-auth { color: var(--color-text-muted); }
+.nsid-name { color: var(--color-text); font-weight: 600; }
 .lex-row {
   display: flex;
   align-items: center;

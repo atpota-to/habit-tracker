@@ -6,7 +6,7 @@
 // different `collection` needs no backend change (the proxy dispatches the XRPC
 // method dynamically and the session holds the transition:generic scope).
 
-import { deriveEntries } from '../utils/connection.js'
+import { deriveEntries, flattenPaths } from '../utils/connection.js'
 
 const PAGE = 100
 // Cap how deep we page a source collection per refresh. A busy collection (e.g.
@@ -47,4 +47,27 @@ export async function previewConnection(agent, did, connection, scale = 0) {
   const { records, capped } = await listForeignRecords(agent, did, connection.collection)
   const entries = deriveEntries(records, connection, scale)
   return { records: records.length, entries, capped }
+}
+
+// Read a page of a collection and union the dot-paths found across those records
+// — the "fields in a sample record" suggestions for the condition builder.
+// Returns { sample, fields } where fields is [{ path, preview }] (deduped), and
+// sample is the first raw record. Never throws.
+export async function fetchSampleFields(agent, did, collection) {
+  if (!collection) return { sample: null, fields: [] }
+  try {
+    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: PAGE })
+    const records = (res?.data?.records || []).map((r) => r.value)
+    const byPath = new Map()
+    for (const rec of records) {
+      for (const f of flattenPaths(rec)) {
+        // Keep the first non-empty preview we see for each path.
+        if (!byPath.has(f.path) || (!byPath.get(f.path).preview && f.preview)) byPath.set(f.path, f)
+      }
+    }
+    const fields = [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path))
+    return { sample: records[0] || null, fields, count: records.length }
+  } catch {
+    return { sample: null, fields: [] }
+  }
 }

@@ -4,6 +4,7 @@ import { motion, AnimatePresence, useMotionValue, useTransform, useDragControls,
 import { Search, X, Check, ChevronDown, Database } from 'lucide-react'
 import { fetchRepoCollections } from '../state/trackerStore.js'
 import { isTouchDevice } from '../utils/device.js'
+import NsidText from './NsidText.jsx'
 
 const DISMISS_OFFSET = 100
 const DISMISS_VELOCITY = 700
@@ -86,7 +87,7 @@ export default function LexiconPicker({ value, onChange }) {
     <div className="lex-picker">
       <button type="button" className="lex-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
         <Database size={15} className="muted" />
-        <span className={`lex-trigger-label${value ? '' : ' placeholder'}`}>{value || 'Choose a collection'}</span>
+        <span className={`lex-trigger-label${value ? '' : ' placeholder'}`}>{value ? <NsidText nsid={value} /> : 'Choose a collection'}</span>
         <ChevronDown size={16} className="muted" />
       </button>
 
@@ -150,7 +151,9 @@ export default function LexiconPicker({ value, onChange }) {
                   <div className="lex-list">
                     {custom && (
                       <button type="button" className="lex-row" onClick={() => pick(custom)}>
-                        <span className="lex-nsid truncate">{custom}</span>
+                        <span className="lex-nsid truncate">
+                          <NsidText nsid={custom} />
+                        </span>
                         <span className="lex-use tiny">Use this NSID</span>
                       </button>
                     )}
@@ -167,7 +170,9 @@ export default function LexiconPicker({ value, onChange }) {
                         className={`lex-row${nsid === value ? ' selected' : ''}`}
                         onClick={() => pick(nsid)}
                       >
-                        <span className="lex-nsid truncate">{nsid}</span>
+                        <span className="lex-nsid truncate">
+                          <NsidText nsid={nsid} />
+                        </span>
                         {nsid === value && <Check size={15} strokeWidth={3} className="lex-check" />}
                       </button>
                     ))}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Plus, X, Zap } from 'lucide-react'
+import { Zap } from 'lucide-react'
 import Segmented from './Segmented.jsx'
 import LexiconPicker from './LexiconPicker.jsx'
+import ConnectionFilters from './ConnectionFilters.jsx'
 import { previewConnection } from '../state/trackerStore.js'
 import { summarizeEntries } from '../utils/connection.js'
 import { fromStored } from '../utils/scale.js'
@@ -42,14 +43,6 @@ export default function ConnectionForm({ value, onChange, scale = 0 }) {
       setPreviewing(false)
     }
   }
-
-  const setFilter = (i, p) => {
-    const filters = [...(conn.filters || [])]
-    filters[i] = { ...filters[i], ...p }
-    patch({ filters })
-  }
-  const addFilter = () => patch({ filters: [...(conn.filters || []), { path: '', equals: '' }] })
-  const removeFilter = (i) => patch({ filters: (conn.filters || []).filter((_, j) => j !== i) })
 
   return (
     <div className="stack" style={{ gap: 12 }}>
@@ -107,35 +100,8 @@ export default function ConnectionForm({ value, onChange, scale = 0 }) {
           </div>
           <div className="field">
             <label>Only count records where…</label>
-            <div className="stack" style={{ gap: 6 }}>
-              {(conn.filters || []).map((f, i) => (
-                <div className="row" key={i} style={{ gap: 6 }}>
-                  <input
-                    className="input"
-                    style={{ flex: 2 }}
-                    value={f.path || ''}
-                    onChange={(e) => setFilter(i, { path: e.target.value.trim() })}
-                    placeholder="path"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                  />
-                  <span className="muted">=</span>
-                  <input
-                    className="input"
-                    style={{ flex: 2 }}
-                    value={f.equals || ''}
-                    onChange={(e) => setFilter(i, { equals: e.target.value })}
-                    placeholder="value"
-                  />
-                  <button className="btn btn-icon btn-ghost" onClick={() => removeFilter(i)} aria-label="Remove filter">
-                    <X size={15} />
-                  </button>
-                </div>
-              ))}
-              <button className="chip chip-ghost" onClick={addFilter} type="button">
-                <Plus size={13} /> Add filter
-              </button>
-            </div>
+            <ConnectionFilters collection={conn.collection} filters={conn.filters || []} onChange={(filters) => patch({ filters })} />
+            <p className="tiny muted">Every condition must pass for a record to count (e.g. embed.$type <em>is</em> app.bsky.embed.external, or artistName <em>is not</em> …).</p>
           </div>
         </div>
       </details>

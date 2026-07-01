@@ -142,12 +142,20 @@ from **another AT Protocol collection in the user's own PDS** instead of manual
 logs — e.g. connect `app.bsky.feed.post` to a "Social posts" tracker, or
 `fm.teal.alpha.feed.play` to a "listen to 100 artists" goal. Config is an embedded
 `connection` object on the tracker record (`collection` NSID + `metric`
-count/distinct/sum + optional `field` dot-path, `dateField`, equality `filters`,
-plus `connectedAt`/`backfilledAt` bookkeeping); the three tracker lexicons carry a
-shared `#connection` / `#connectionFilter` def. `services/connectionService.js`
-reads the source collection via `com.atproto.repo.listRecords` (world-readable;
-routed through the same BFF proxy — no backend change beyond adding `describeRepo`
-to the agent for the collection picker) and `utils/connection.js` (pure) maps
+count/distinct/sum + optional `field` dot-path, `dateField`, AND-ed `filters`
+conditions, plus `connectedAt`/`backfilledAt` bookkeeping); the three tracker
+lexicons carry a shared `#connection` / `#connectionFilter` def. A `#connectionFilter`
+is `{ path, op, equals }` where `op` is `eq`/`neq`/`contains`/`exists`/`absent`
+(string comparison, arrays element-wise) — e.g. count a post only when
+`embed.$type` **is** `app.bsky.embed.external`. The collection is chosen from a
+searchable `LexiconPicker` (repo collections via `describeRepo`, with typed-NSID
+fallback), and conditions are built with `ConnectionFilters`, which can **Suggest
+fields** — reading a sample page of the collection and offering the dot-paths it
+finds (`connectionService.fetchSampleFields` + `utils/connection.flattenPaths`).
+`services/connectionService.js` reads the source collection via
+`com.atproto.repo.listRecords` (world-readable; routed through the same BFF proxy —
+no backend change beyond adding `describeRepo` to the agent for the collection
+picker) and `utils/connection.js` (pure) maps
 records → daily `{date,value}` datapoints, bucketed by **local** day, with an
 optional `since` window. `metric:distinct` counts newly-seen field values per day,
 so pairing it with a **Sum** target yields a cumulative unique total (the "100

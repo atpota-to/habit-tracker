@@ -92,6 +92,35 @@
   user-select: none;
 }
 .conn-adv > summary::-webkit-details-marker { display: none; }
+
+/* connection condition builder (advanced: only-count-where …) */
+.cond-row { display: flex; align-items: center; gap: 6px; }
+.cond-path { flex: 1 1 42%; min-width: 0; }
+.cond-op { flex: 0 0 auto; width: auto; min-width: 96px; }
+.cond-val { flex: 1 1 42%; min-width: 0; }
+.cond-x { flex: none; }
+.cond-fields {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+.cond-field-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 0.78rem;
+  transition: background 0.14s ease;
+}
+.cond-field-chip:hover { background: var(--color-surface-3); }
+.cond-field-path { font-weight: 600; min-width: 0; }
+.cond-field-val { color: var(--color-text-muted); max-width: 130px; }
 .vis-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--color-text-muted);

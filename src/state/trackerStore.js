@@ -265,6 +265,11 @@ export function fetchRepoCollections() {
   if (!agent || !did) return Promise.resolve([])
   return connSvc.listRepoCollections(agent, did)
 }
+// Sample fields from a collection, for the condition builder's field suggestions.
+export function fetchSampleFields(collection) {
+  if (!agent || !did || !collection) return Promise.resolve({ sample: null, fields: [] })
+  return connSvc.fetchSampleFields(agent, did, collection)
+}
 
 // ---- outbox flush ----
 function retryable(e) {
