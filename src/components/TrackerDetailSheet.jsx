@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History } from 'lucide-react'
+import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History, StickyNote } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
@@ -113,15 +113,55 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   const [numInput, setNumInput] = useState('')
   const [msInput, setMsInput] = useState('')
   const [confirm, setConfirm] = useState(false)
+  // Optional note attached to the next log; the field stays collapsed until the
+  // user opens it, keeping the thumb-first entry bar uncluttered by default.
+  const [note, setNote] = useState('')
+  const [noteOpen, setNoteOpen] = useState(false)
   useEffect(() => {
     setNumInput('')
     setMsInput('')
     setConfirm(false)
+    setNote('')
+    setNoteOpen(false)
   }, [uri])
+  const noteVal = note.trim()
+  const clearNote = () => {
+    setNote('')
+    setNoteOpen(false)
+  }
 
   // ---- thumb-first bottom action bar (primary data entry) ----
   // Connected trackers are auto-tracked (read-only) — no manual entry bar.
   let footer = null
+  // Optional note field, shared by every entry kind's footer. The full-width
+  // input row sits above the log controls (like the preset bar); the toggle
+  // button lives inline among the action buttons and lights up once a note is
+  // typed. Only used by the entry footers below (project logs milestones).
+  const noteBar = noteOpen && (
+    <div className="note-bar">
+      <input
+        className="input grow"
+        placeholder="Add a note (optional)"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && setNoteOpen(false)}
+        maxLength={1000}
+        autoFocus
+      />
+    </div>
+  )
+  const noteToggle = (
+    <button
+      type="button"
+      className={`btn btn-icon btn-lg${noteVal ? ' active-icon' : ''}`}
+      onClick={() => setNoteOpen((o) => !o)}
+      aria-label={noteOpen ? 'Hide note' : 'Add a note'}
+      aria-pressed={noteOpen}
+      title="Add a note"
+    >
+      <StickyNote size={18} />
+    </button>
+  )
   if (tracker && !hasConnection(tracker)) {
     const kind = tracker.kind
     const v = tracker.value || {}
@@ -138,23 +178,33 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       const primaryLabel = multi ? (hit ? `Log another · ${count}${counted ? `/${target}` : ''}` : `Log one${counted ? ` · ${count}/${target}` : ''}`) : hit ? 'Done ✓' : 'Mark done'
       // Primary action (Done) is LAST so it sits on the right for right-handers
       // (and mirrors to the left via [data-hand=left] .sheet-foot row-reverse).
+      const logMissed = async () => {
+        const res = await logValue(tracker, 0, { note: noteVal || undefined })
+        if (res?.ok !== false) clearNote()
+      }
+      const tap = async () => {
+        const res = await tapHabit(tracker, entries, { note: noteVal || undefined })
+        if (res?.ok !== false) clearNote()
+      }
       footer = (
         <>
+          {noteBar}
           {loggedToday && (
             <button className="btn btn-lg btn-ghost" onClick={() => clearDay(tracker)}>
               Clear
             </button>
           )}
+          {noteToggle}
           {multi && today > 0 ? (
             <button className="btn btn-lg" onClick={() => untapHabit(tracker, entries)} aria-label="Remove one">
               −1
             </button>
           ) : (
-            <button className="btn btn-lg" onClick={() => logValue(tracker, 0)}>
+            <button className="btn btn-lg" onClick={logMissed}>
               Missed
             </button>
           )}
-          <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={() => tapHabit(tracker, entries)}>
+          <button className={`btn btn-lg grow${hit ? ' btn-primary' : ''}`} onClick={tap}>
             {primaryLabel}
           </button>
         </>
@@ -168,13 +218,20 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
         if (numInput === '') return
         const n = Number(numInput)
         if (Number.isNaN(n)) return
-        const res = await logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
-        if (res?.ok !== false) setNumInput('') // keep the input if a guardrail blocked it
+        const res = await logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale), { note: noteVal || undefined })
+        if (res?.ok !== false) {
+          setNumInput('') // keep the input if a guardrail blocked it
+          clearNote()
+        }
+      }
+      const logPreset = async (p) => {
+        const res = await applyPreset(tracker, p, noteVal || undefined)
+        if (res?.ok !== false) clearNote()
       }
       const presetBar = presets.length > 0 && (
         <div className="preset-bar">
           {presets.map((p) => (
-            <button key={p.id || presetLabel(p, scale, v.unit)} className="chip preset-chip" onClick={() => applyPreset(tracker, p)}>
+            <button key={p.id || presetLabel(p, scale, v.unit)} className="chip preset-chip" onClick={() => logPreset(p)}>
               {presetLabel(p, scale, v.unit)}
             </button>
           ))}
@@ -183,7 +240,9 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       footer =
         method === 'manual' ? (
           <>
+            {noteBar}
             {presetBar}
+            {noteToggle}
             <input
               className="log-input tnum grow"
               type="number"
@@ -199,8 +258,10 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
           </>
         ) : (
           <>
+            {noteBar}
             {presetBar}
-            <EntryControl tracker={tracker} entries={entries} variant="footer" />
+            {noteToggle}
+            <EntryControl tracker={tracker} entries={entries} variant="footer" note={noteVal || undefined} onLogged={clearNote} />
           </>
         )
     } else if (kind === 'project') {

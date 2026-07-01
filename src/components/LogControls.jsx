@@ -31,7 +31,16 @@ function optionText(o, scale, unit) {
   return `${formatNum(fromStored(o.value, scale))}${unit ? ` ${unit}` : ''}`
 }
 
-function SliderControl({ tracker, entries, variant }) {
+// Log through the store, threading an optional note, and notify the caller so it
+// can clear its note/input state on a successful write.
+function logWithNote(tracker, value, note, onLogged, extra) {
+  return logValue(tracker, value, { ...extra, note: note || undefined }).then((r) => {
+    if (r?.ok !== false) onLogged?.()
+    return r
+  })
+}
+
+function SliderControl({ tracker, entries, variant, note, onLogged }) {
   const v = tracker.value || {}
   const e = v.entry || {}
   const scale = v.scale || 0
@@ -63,21 +72,21 @@ function SliderControl({ tracker, entries, variant }) {
           {v.unit ? ` ${v.unit}` : ''}
         </div>
       </div>
-      <button className={`btn btn-primary${big ? ' btn-lg' : ''}`} onClick={() => logValue(tracker, val)}>
+      <button className={`btn btn-primary${big ? ' btn-lg' : ''}`} onClick={() => logWithNote(tracker, val, note, onLogged)}>
         Log
       </button>
     </>
   )
 }
 
-function DropdownControl({ tracker, variant }) {
+function DropdownControl({ tracker, variant, note, onLogged }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const options = v.entry?.options || []
   const onPick = (ev) => {
     const i = ev.target.value
     if (i === '') return
-    logValue(tracker, options[Number(i)].value)
+    logWithNote(tracker, options[Number(i)].value, note, onLogged)
     ev.target.value = '' // reset so the same value can be logged again
   }
   return (
@@ -94,7 +103,7 @@ function DropdownControl({ tracker, variant }) {
   )
 }
 
-function CycleControl({ tracker, entries, variant }) {
+function CycleControl({ tracker, entries, variant, note, onLogged }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const options = v.entry?.options || []
@@ -102,7 +111,7 @@ function CycleControl({ tracker, entries, variant }) {
   const curIdx = options.findIndex((o) => o.value === today)
   const advance = () => {
     const next = options[(curIdx + 1 + options.length) % options.length]
-    logValue(tracker, next.value)
+    logWithNote(tracker, next.value, note, onLogged)
   }
   const label = curIdx >= 0 ? optionText(options[curIdx], scale, v.unit) : 'Tap to log'
   return (
@@ -120,10 +129,10 @@ function CycleControl({ tracker, entries, variant }) {
 
 // One control for the current method. Callers render this for slider/dropdown/
 // cycle; manual falls through to their existing number field.
-export default function EntryControl({ tracker, entries, variant = 'footer' }) {
+export default function EntryControl({ tracker, entries, variant = 'footer', note, onLogged }) {
   const method = entryMethod(tracker)
-  if (method === 'slider') return <SliderControl tracker={tracker} entries={entries} variant={variant} />
-  if (method === 'dropdown') return <DropdownControl tracker={tracker} variant={variant} />
-  if (method === 'cycle') return <CycleControl tracker={tracker} entries={entries} variant={variant} />
+  if (method === 'slider') return <SliderControl tracker={tracker} entries={entries} variant={variant} note={note} onLogged={onLogged} />
+  if (method === 'dropdown') return <DropdownControl tracker={tracker} variant={variant} note={note} onLogged={onLogged} />
+  if (method === 'cycle') return <CycleControl tracker={tracker} entries={entries} variant={variant} note={note} onLogged={onLogged} />
   return null
 }

@@ -402,10 +402,12 @@ export async function logValue(tracker, value, opts = {}) {
   return { ok: true }
 }
 
-// Log a tracker's user-defined quick-log preset (value is a scaled integer).
-export function applyPreset(tracker, preset) {
+// Log a tracker's user-defined quick-log preset (value is a scaled integer). An
+// optional caller-supplied `note` overrides any note baked into the preset.
+export function applyPreset(tracker, preset, note) {
   if (!preset || preset.value == null) return Promise.resolve()
-  return logValue(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: preset.note })
+  const n = note != null && String(note).trim() ? String(note).trim() : preset.note
+  return logValue(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: n })
 }
 
 export async function clearDay(tracker, date) {
@@ -458,17 +460,19 @@ export async function editEntry(tracker, date, value, opts = {}) {
 // completion on/off; a multi-per-day habit adds one completion, up to its
 // optional daily cap. This never removes a completion as a side effect of the
 // period goal being met — undo goes through untapHabit / clearDay.
-export function tapHabit(tracker, entries) {
+export function tapHabit(tracker, entries, opts = {}) {
+  const note = opts.note
   const today = todayValueScaled(entries) || 0
   if (!habitMultiPerDay(tracker)) {
-    return today >= 1 ? clearDay(tracker) : logValue(tracker, 1)
+    // Tapping an already-logged single habit clears it (no note applies there).
+    return today >= 1 ? clearDay(tracker) : logValue(tracker, 1, { note })
   }
   const max = habitPerDayMax(tracker)
   if (max && today >= max) {
     pushToast(`Daily max of ${max} reached`)
     return Promise.resolve({ ok: false, capped: true })
   }
-  return logValue(tracker, 1, { op: 'add' })
+  return logValue(tracker, 1, { op: 'add', note })
 }
 
 // Remove one completion from today (multi-per-day undo).
