@@ -88,7 +88,7 @@ export default function EmojiPicker({ value, onChange, kind }) {
         <AnimatePresence onExitComplete={() => dragY.set(0)}>
           {open && (
             <motion.div
-              className="sheet-backdrop"
+              className="sheet-backdrop emoji-backdrop"
               onClick={close}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
