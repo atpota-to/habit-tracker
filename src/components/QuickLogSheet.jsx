@@ -4,7 +4,7 @@ import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
 import { useTrackers, logValue, applyPreset, clearDay, toggleMilestone } from '../state/trackerStore.js'
-import { openCreate, openDetail } from '../state/uiStore.js'
+import { openCreate, openChallengeCreate, openDetail } from '../state/uiStore.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { projectPercent } from '../services/trackerService.js'
@@ -144,9 +144,14 @@ export default function QuickLogSheet({ open, onClose }) {
   const active = trackers.filter((t) => !t.value?.archivedAt)
 
   const footer = (
-    <button className="btn btn-lg grow" onClick={openCreate}>
-      <Plus size={18} /> New tracker
-    </button>
+    <>
+      <button className="btn btn-lg grow" onClick={() => openChallengeCreate()}>
+        <Plus size={18} /> Challenge
+      </button>
+      <button className="btn btn-lg grow" onClick={openCreate}>
+        <Plus size={18} /> Tracker
+      </button>
+    </>
   )
 
   return (
