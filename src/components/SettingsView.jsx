@@ -10,6 +10,7 @@ import { pushToast } from '../state/toastStore.js'
 import { useTrackers, savePreferences } from '../state/trackerStore.js'
 import Segmented from './Segmented.jsx'
 import NavOrderEditor from './NavOrderEditor.jsx'
+import AgentAccess from './AgentAccess.jsx'
 
 const { version, commit, buildTime } = getVersionInfo()
 
@@ -157,6 +158,9 @@ export default function SettingsView() {
             <p className="tiny muted">Sets the app’s color palette. Works with either theme and syncs across your devices.</p>
           </div>
         </div>
+
+        {/* Agent access */}
+        <AgentAccess />
 
         {/* About */}
         <div className="card stack">
