@@ -1,67 +1,25 @@
 /*
  * Design tokens. ALL app colors reference these --color-* / --kind-* variables;
- * never hardcode a hex in component CSS. One neutral, modern placeholder palette
- * (dark default + light) until the app gets a real brand — more themes can layer
- * in later via additional [data-theme] selectors.
+ * never hardcode a hex in component CSS.
+ *
+ * Two INDEPENDENT axes drive the palette:
+ *   1. Color scheme  → [data-color-scheme='…'] sets three hue "seeds":
+ *        --scheme-h  (primary hue)      --scheme-s (primary saturation)
+ *        --scheme-ch (complementary hue used for accents/kinds)
+ *      plus --scheme-on (text drawn on a solid accent fill).
+ *   2. Light / dark  → [data-theme-mode='light'|'dark'] maps those seeds to
+ *      concrete lightness levels for every token.
+ *
+ * So each scheme works in BOTH modes, and adding a scheme is just three hue
+ * values. The palette is deliberately monochromatic-plus-complementary: the
+ * neutrals are tinted with the scheme hue, the accent is the scheme hue, and the
+ * four tracker "kinds" are two shades of the hue + two of its complement — one
+ * tight, cohesive family instead of a rainbow. Semantics (positive / negative /
+ * warning) stay fixed per mode so red always reads as red regardless of scheme.
  */
 
-:root,
-:root[data-theme-mode='dark'] {
-  /* surfaces */
-  --color-bg: #0a0a0c;
-  --color-bg-elevated: #141418;
-  --color-surface: #16161c;
-  --color-surface-2: #1d1d25;
-  --color-surface-3: #26262f;
-  --color-border: #262630;
-  --color-border-strong: #353541;
-
-  /* text */
-  --color-text: #f5f5f7;
-  --color-text-secondary: #b3b3be;
-  --color-text-muted: #76767f;
-
-  /* accent (primary action) */
-  --color-accent: #7c8cff;
-  --color-accent-strong: #6366f1;
-  --color-accent-soft: rgba(124, 140, 255, 0.15);
-  --color-on-accent: #ffffff;
-
-  /* semantics */
-  --color-positive: #34d399;
-  --color-positive-soft: rgba(52, 211, 153, 0.15);
-  --color-negative: #fb7185;
-  --color-negative-soft: rgba(251, 113, 133, 0.15);
-  --color-warning: #fbbf24;
-  --color-warning-soft: rgba(251, 191, 36, 0.16);
-  /* aliases kept for existing code */
-  --color-success: var(--color-positive);
-  --color-error: var(--color-negative);
-
-  /* per-tracker-kind colors (scannability) */
-  --kind-habit: #34d399;
-  --kind-habit-soft: rgba(52, 211, 153, 0.15);
-  --kind-target: #60a5fa;
-  --kind-target-soft: rgba(96, 165, 250, 0.15);
-  --kind-average: #c084fc;
-  --kind-average-soft: rgba(192, 132, 252, 0.15);
-  --kind-project: #fbbf24;
-  --kind-project-soft: rgba(251, 191, 36, 0.15);
-
-  /* forms */
-  --color-input-bg: #14141a;
-  --color-input-border: #2c2c37;
-
-  /* misc */
-  --color-ring-track: rgba(255, 255, 255, 0.08);
-  --color-skeleton: #1b1b22;
-  --color-skeleton-highlight: #2a2a34;
-  --color-overlay: rgba(0, 0, 0, 0.58);
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
-
+:root {
+  /* shape · type · motion — independent of scheme and mode */
   --radius-sm: 10px;
   --radius: 16px;
   --radius-lg: 22px;
@@ -73,26 +31,137 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --tap: 44px;
 
+  /* default color scheme (indigo) — overridden by [data-color-scheme] below */
+  --scheme-h: 245;
+  --scheme-s: 90%;
+  --scheme-ch: 30;
+  --scheme-on: #ffffff;
+}
+
+/* ---- color schemes: each just sets the hue seeds; tokens derive below ---- */
+[data-color-scheme='indigo'] {
+  --scheme-h: 245;
+  --scheme-s: 90%;
+  --scheme-ch: 30;
+  --scheme-on: #ffffff;
+}
+[data-color-scheme='violet'] {
+  --scheme-h: 272;
+  --scheme-s: 82%;
+  --scheme-ch: 44;
+  --scheme-on: #ffffff;
+}
+[data-color-scheme='ocean'] {
+  --scheme-h: 200;
+  --scheme-s: 80%;
+  --scheme-ch: 28;
+  --scheme-on: #ffffff;
+}
+[data-color-scheme='emerald'] {
+  --scheme-h: 160;
+  --scheme-s: 62%;
+  --scheme-ch: 8;
+  --scheme-on: #04140d;
+}
+[data-color-scheme='rose'] {
+  --scheme-h: 346;
+  --scheme-s: 78%;
+  --scheme-ch: 172;
+  --scheme-on: #ffffff;
+}
+[data-color-scheme='amber'] {
+  --scheme-h: 32;
+  --scheme-s: 90%;
+  --scheme-ch: 210;
+  --scheme-on: #1a1204;
+}
+[data-color-scheme='slate'] {
+  /* near-monochrome: a low-saturation cool grey with a barely-there complement */
+  --scheme-h: 222;
+  --scheme-s: 24%;
+  --scheme-ch: 222;
+  --scheme-on: #ffffff;
+}
+
+/* ---- dark mode (also the no-attribute default) ---- */
+:root,
+:root[data-theme-mode='dark'] {
+  /* surfaces — tinted with the scheme hue for a cohesive, monochromatic base */
+  --color-bg: hsl(var(--scheme-h) 24% 5%);
+  --color-bg-elevated: hsl(var(--scheme-h) 20% 9%);
+  --color-surface: hsl(var(--scheme-h) 19% 10%);
+  --color-surface-2: hsl(var(--scheme-h) 17% 14%);
+  --color-surface-3: hsl(var(--scheme-h) 16% 18%);
+  --color-border: hsl(var(--scheme-h) 16% 19%);
+  --color-border-strong: hsl(var(--scheme-h) 15% 26%);
+
+  /* text */
+  --color-text: hsl(var(--scheme-h) 22% 97%);
+  --color-text-secondary: hsl(var(--scheme-h) 13% 72%);
+  --color-text-muted: hsl(var(--scheme-h) 10% 50%);
+
+  /* accent (primary action) — the scheme hue itself */
+  --color-accent: hsl(var(--scheme-h) var(--scheme-s) 74%);
+  --color-accent-strong: hsl(var(--scheme-h) var(--scheme-s) 62%);
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  --color-on-accent: var(--scheme-on);
+
+  /* semantics — fixed per mode so meaning is stable across schemes */
+  --color-positive: #34d399;
+  --color-positive-soft: rgba(52, 211, 153, 0.15);
+  --color-negative: #fb7185;
+  --color-negative-soft: rgba(251, 113, 133, 0.15);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgba(251, 191, 36, 0.16);
+  /* aliases kept for existing code */
+  --color-success: var(--color-positive);
+  --color-error: var(--color-negative);
+
+  /* per-tracker-kind colors — two shades of the hue + two of its complement */
+  --kind-habit: hsl(var(--scheme-h) var(--scheme-s) 72%);
+  --kind-habit-soft: color-mix(in srgb, var(--kind-habit) 16%, transparent);
+  --kind-target: hsl(var(--scheme-h) calc(var(--scheme-s) - 34%) 60%);
+  --kind-target-soft: color-mix(in srgb, var(--kind-target) 16%, transparent);
+  --kind-average: hsl(var(--scheme-ch) 62% 68%);
+  --kind-average-soft: color-mix(in srgb, var(--kind-average) 16%, transparent);
+  --kind-project: hsl(var(--scheme-ch) 46% 56%);
+  --kind-project-soft: color-mix(in srgb, var(--kind-project) 16%, transparent);
+
+  /* forms */
+  --color-input-bg: hsl(var(--scheme-h) 22% 8%);
+  --color-input-border: hsl(var(--scheme-h) 16% 22%);
+
+  /* misc */
+  --color-ring-track: rgba(255, 255, 255, 0.08);
+  --color-skeleton: hsl(var(--scheme-h) 16% 13%);
+  --color-skeleton-highlight: hsl(var(--scheme-h) 15% 19%);
+  --color-overlay: rgba(0, 0, 0, 0.58);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+
   color-scheme: dark;
 }
 
+/* ---- light mode ---- */
 :root[data-theme-mode='light'] {
-  --color-bg: #f6f6f8;
-  --color-bg-elevated: #ffffff;
-  --color-surface: #ffffff;
-  --color-surface-2: #f1f1f4;
-  --color-surface-3: #e8e8ee;
-  --color-border: #e7e7ec;
-  --color-border-strong: #d7d7df;
+  --color-bg: hsl(var(--scheme-h) 28% 97%);
+  --color-bg-elevated: hsl(var(--scheme-h) 40% 100%);
+  --color-surface: hsl(var(--scheme-h) 45% 100%);
+  --color-surface-2: hsl(var(--scheme-h) 30% 95%);
+  --color-surface-3: hsl(var(--scheme-h) 28% 91%);
+  --color-border: hsl(var(--scheme-h) 24% 90%);
+  --color-border-strong: hsl(var(--scheme-h) 22% 83%);
 
-  --color-text: #18181b;
-  --color-text-secondary: #52525b;
-  --color-text-muted: #8a8a93;
+  --color-text: hsl(var(--scheme-h) 22% 11%);
+  --color-text-secondary: hsl(var(--scheme-h) 13% 34%);
+  --color-text-muted: hsl(var(--scheme-h) 11% 55%);
 
-  --color-accent: #5b5bd6;
-  --color-accent-strong: #4f46e5;
-  --color-accent-soft: rgba(91, 91, 214, 0.1);
-  --color-on-accent: #ffffff;
+  --color-accent: hsl(var(--scheme-h) var(--scheme-s) 47%);
+  --color-accent-strong: hsl(var(--scheme-h) var(--scheme-s) 52%);
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --color-on-accent: var(--scheme-on);
 
   --color-positive: #10b981;
   --color-positive-soft: rgba(16, 185, 129, 0.12);
@@ -103,21 +172,21 @@
   --color-success: var(--color-positive);
   --color-error: var(--color-negative);
 
-  --kind-habit: #10b981;
-  --kind-habit-soft: rgba(16, 185, 129, 0.12);
-  --kind-target: #3b82f6;
-  --kind-target-soft: rgba(59, 130, 246, 0.12);
-  --kind-average: #8b5cf6;
-  --kind-average-soft: rgba(139, 92, 246, 0.12);
-  --kind-project: #d97706;
-  --kind-project-soft: rgba(217, 119, 6, 0.12);
+  --kind-habit: hsl(var(--scheme-h) calc(var(--scheme-s) - 6%) 44%);
+  --kind-habit-soft: color-mix(in srgb, var(--kind-habit) 12%, transparent);
+  --kind-target: hsl(var(--scheme-h) calc(var(--scheme-s) - 34%) 40%);
+  --kind-target-soft: color-mix(in srgb, var(--kind-target) 12%, transparent);
+  --kind-average: hsl(var(--scheme-ch) 52% 44%);
+  --kind-average-soft: color-mix(in srgb, var(--kind-average) 12%, transparent);
+  --kind-project: hsl(var(--scheme-ch) 42% 40%);
+  --kind-project-soft: color-mix(in srgb, var(--kind-project) 12%, transparent);
 
-  --color-input-bg: #ffffff;
-  --color-input-border: #d8d8df;
+  --color-input-bg: hsl(var(--scheme-h) 45% 100%);
+  --color-input-border: hsl(var(--scheme-h) 22% 84%);
 
   --color-ring-track: rgba(0, 0, 0, 0.08);
-  --color-skeleton: #ececef;
-  --color-skeleton-highlight: #f5f5f7;
+  --color-skeleton: hsl(var(--scheme-h) 24% 92%);
+  --color-skeleton-highlight: hsl(var(--scheme-h) 30% 97%);
   --color-overlay: rgba(18, 18, 23, 0.35);
 
   --shadow-sm: 0 1px 2px rgba(20, 20, 40, 0.06);

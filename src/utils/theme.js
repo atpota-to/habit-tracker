@@ -1,8 +1,14 @@
-// Minimal theme/color-mode controller. Sets data-theme-mode on <html>, persists
-// the choice, and follows the OS preference until the user overrides it.
-// Components must read colors via the --color-* tokens in public/theme.css.
+// Minimal theme controller. Two independent axes drive the palette:
+//   • color mode   → data-theme-mode='light'|'dark' (follows the OS until pinned)
+//   • color scheme → data-color-scheme='indigo'|… (the hue identity)
+// Both are set on <html>, persisted to localStorage (fast pre-paint cache), and
+// synced across devices via the preferences record. Components must read colors
+// via the --color-* tokens in public/theme.css.
+
+import { DEFAULT_SCHEME, SCHEME_IDS } from '../constants/schemes.js'
 
 const MODE_KEY = 'tracker-color-mode'
+const SCHEME_KEY = 'tracker-color-scheme'
 const VALID = ['light', 'dark']
 
 export function getMode() {
@@ -44,6 +50,34 @@ export function setThemeChoice(choice) {
   }
 }
 
+// ---- color scheme (hue identity; orthogonal to light/dark) ----
+export function getScheme() {
+  const el = document.documentElement
+  const current = el.getAttribute('data-color-scheme')
+  if (SCHEME_IDS.includes(current)) return current
+  try {
+    const s = localStorage.getItem(SCHEME_KEY)
+    if (SCHEME_IDS.includes(s)) return s
+  } catch {}
+  return DEFAULT_SCHEME
+}
+
+export function setScheme(scheme) {
+  if (!SCHEME_IDS.includes(scheme)) return
+  document.documentElement.setAttribute('data-color-scheme', scheme)
+  try {
+    localStorage.setItem(SCHEME_KEY, scheme)
+  } catch {}
+}
+
+export function initScheme() {
+  let saved = null
+  try {
+    saved = localStorage.getItem(SCHEME_KEY)
+  } catch {}
+  document.documentElement.setAttribute('data-color-scheme', SCHEME_IDS.includes(saved) ? saved : DEFAULT_SCHEME)
+}
+
 function prefersLight() {
   return typeof window !== 'undefined' && window.matchMedia
     ? window.matchMedia('(prefers-color-scheme: light)').matches
@@ -52,6 +86,7 @@ function prefersLight() {
 
 // Apply the saved/OS mode on boot and keep following the OS until the user picks.
 export function initTheme() {
+  initScheme()
   let saved = null
   try {
     saved = localStorage.getItem(MODE_KEY)
