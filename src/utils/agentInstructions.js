@@ -83,7 +83,17 @@ ${pdsLine}
 
 Use an **app password** — never my main account password. I'll create one at my
 account's *App passwords* settings (on Bluesky: Settings → Privacy and security →
-App passwords) and give it to you as a secret; store it only for this session.
+App passwords).
+
+**Handle this credential carefully:**
+
+- Read it from an environment variable / your secret store (e.g.
+  \`TRACKER_APP_PASSWORD\`) — **don't** echo it back, log it, or leave it in plain
+  text in a chat transcript that may be retained.
+- It's **revocable** any time from my account settings, and it's not my main
+  password. But note it currently grants **broad write access to my whole repo**
+  (it can't yet be scoped to just these tracker records), so treat it like a
+  password and don't reuse it elsewhere.
 
 Authenticate with \`com.atproto.server.createSession\`, then use the returned
 \`accessJwt\` as a \`Bearer\` token for repo writes. With the official SDK:
@@ -209,13 +219,6 @@ curl -sX POST ${pds || '$PDS'}/xrpc/com.atproto.repo.putRecord \\
   tracker out of this app's social surfaces but is **not** encryption.
 
 The full record schemas live in the app's repo under \`lexicons/${NS}.*.json\`.
-
----
-
-**Prefer a plug-in server?** This app also ships a small **MCP server** (see
-\`mcp/\` in the source repo) that exposes \`list_trackers\`, \`log\`, \`get_entries\`,
-and \`clear_day\` tools over the same records — run it locally or connect to a
-hosted instance instead of following the steps above by hand.
 `
 }
 

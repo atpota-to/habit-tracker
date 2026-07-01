@@ -109,9 +109,11 @@ export default function AgentAccess() {
       </div>
 
       <p className="tiny muted">
-        Your agent signs in with an <strong>app password</strong> — a revocable, limited credential, never your main
-        password. Create one first, then give it to your agent as a secret. “Download skill” saves a{' '}
-        <code>SKILL.md</code> you can drop into an agent that supports skills.
+        Your agent signs in with an <strong>app password</strong> — revocable any time from your account, and never your
+        main password. Give it to your agent as a stored secret (an environment variable or its secret store), not
+        pasted into a chat that might be saved. Heads up: an app password still grants broad access to your repo, so only
+        share it with an agent you trust. “Download skill” saves a <code>SKILL.md</code> you can drop into an agent that
+        supports skills.
       </p>
 
       <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
