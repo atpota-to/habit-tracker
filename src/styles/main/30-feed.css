@@ -55,7 +55,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--k-soft);
+  /* Opaque tile: an opaque base beneath the soft tint so the timeline rail
+     behind the row is hidden by the icon instead of showing through it. */
+  background-color: var(--color-bg);
+  background-image: linear-gradient(var(--k-soft), var(--k-soft));
   color: var(--k);
   box-shadow: 0 0 0 4px var(--color-bg);
   z-index: 1;
