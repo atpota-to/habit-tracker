@@ -21,11 +21,26 @@
           "targetDate": { "type": "string", "format": "datetime" },
           "color": { "type": "string", "maxLength": 32 },
           "icon": { "type": "string", "maxLength": 64 },
+          "source": {
+            "type": "ref",
+            "ref": "#source",
+            "description": "backlink to the tracker this was copied/saved from, if any"
+          },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
           "archivedAt": { "type": "string", "format": "datetime" },
           "createdAt": { "type": "string", "format": "datetime" },
           "updatedAt": { "type": "string", "format": "datetime" }
         }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "Provenance backlink to the public tracker this record was copied from.",
+      "required": ["uri"],
+      "properties": {
+        "uri": { "type": "string", "format": "at-uri", "description": "AT-URI of the original tracker record" },
+        "did": { "type": "string", "format": "did", "description": "DID of the original creator (denormalized)" },
+        "handle": { "type": "string", "maxLength": 253, "description": "handle of the original creator (denormalized; may go stale)" }
       }
     },
     "milestone": {

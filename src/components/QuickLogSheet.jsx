@@ -3,14 +3,19 @@ import { Check, Plus, LayoutGrid } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
-import { useTrackers, logValue, clearDay, toggleMilestone } from '../state/trackerStore.js'
+import { useTrackers, logValue, applyPreset, clearDay, toggleMilestone } from '../state/trackerStore.js'
 import { openCreate, openDetail } from '../state/uiStore.js'
-import { fromStored, toStored } from '../utils/scale.js'
+import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { projectPercent } from '../services/trackerService.js'
 import { todayState, todayValueScaled, habitStreak, targetCurrentScaled } from '../utils/metrics.js'
 
 const stop = (e) => e.stopPropagation()
+
+function presetLabel(p, scale, unit) {
+  if (p.label) return p.label
+  return `${p.op === 'add' ? '+' : ''}${formatStored(p.value || 0, scale)}${unit ? ` ${unit}` : ''}`
+}
 
 // ---- per-kind quick control (right side of a row) ----
 
@@ -102,20 +107,34 @@ function statusText(tracker, entries) {
 
 function QuickRow({ tracker, entries }) {
   const kind = tracker.kind
+  const numeric = kind === 'target' || kind === 'average'
+  const presets = numeric ? tracker.value?.presets || [] : []
+  const scale = tracker.value?.scale || 0
   return (
-    <div className="ql-row" style={kindStyle(kind)} onClick={() => openDetail(tracker.uri)} role="button" tabIndex={0}>
-      <div className="ql-glyph">
-        <TrackerGlyph icon={tracker.value?.icon} kind={kind} size={18} />
+    <div className="ql-item" style={kindStyle(kind)}>
+      <div className="ql-row" onClick={() => openDetail(tracker.uri)} role="button" tabIndex={0}>
+        <div className="ql-glyph">
+          <TrackerGlyph icon={tracker.value?.icon} kind={kind} size={18} />
+        </div>
+        <div className="ql-main">
+          <div className="ql-name truncate">{tracker.value?.name || 'Untitled'}</div>
+          <div className="ql-sub">{statusText(tracker, entries)}</div>
+        </div>
+        <div className="ql-control">
+          {kind === 'habit' && <HabitQuick tracker={tracker} entries={entries} />}
+          {numeric && <NumericQuick tracker={tracker} entries={entries} />}
+          {kind === 'project' && <ProjectQuick tracker={tracker} />}
+        </div>
       </div>
-      <div className="ql-main">
-        <div className="ql-name truncate">{tracker.value?.name || 'Untitled'}</div>
-        <div className="ql-sub">{statusText(tracker, entries)}</div>
-      </div>
-      <div className="ql-control">
-        {kind === 'habit' && <HabitQuick tracker={tracker} entries={entries} />}
-        {(kind === 'target' || kind === 'average') && <NumericQuick tracker={tracker} entries={entries} />}
-        {kind === 'project' && <ProjectQuick tracker={tracker} />}
-      </div>
+      {presets.length > 0 && (
+        <div className="ql-presets" onClick={stop}>
+          {presets.map((p) => (
+            <button key={p.id || presetLabel(p, scale, tracker.value?.unit)} className="chip preset-chip" onClick={() => applyPreset(tracker, p)}>
+              {presetLabel(p, scale, tracker.value?.unit)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Check, X, Plus, Trash2, Archive, FolderPlus } from 'lucide-react'
+import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
+import PresetEditor, { serializePresets, deserializePresets } from './PresetEditor.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import Heatmap from './Heatmap.jsx'
@@ -11,6 +12,7 @@ import { KIND_META, kindStyle } from '../constants/kinds.js'
 import {
   useTrackers,
   logValue,
+  applyPreset,
   clearDay,
   toggleMilestone,
   addMilestone,
@@ -19,11 +21,13 @@ import {
   toggleArchive,
   deleteTracker,
   updateTracker,
+  copyTracker,
   toggleFolderMember,
 } from '../state/trackerStore.js'
-import { openFolder } from '../state/uiStore.js'
+import { openFolder, openDetail } from '../state/uiStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { projectPercent } from '../services/trackerService.js'
-import { fromStored, toStored } from '../utils/scale.js'
+import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { targetPace, projectPace } from '../utils/pace.js'
 import { formatNum, dayLabel } from '../utils/format.js'
 import {
@@ -45,6 +49,12 @@ function targetFraction(current, start, target, direction) {
   const numer = direction === 'increase' ? current - start : start - current
   if (denom === 0) return current >= target ? 1 : 0
   return Math.max(0, Math.min(1, numer / denom))
+}
+
+function presetLabel(p, scale, unit) {
+  if (p.label) return p.label
+  const num = formatStored(p.value || 0, scale)
+  return `${p.op === 'add' ? '+' : ''}${num}${unit ? ` ${unit}` : ''}`
 }
 
 function Stat({ val, label }) {
@@ -122,6 +132,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
     } else if (kind === 'target' || kind === 'average') {
       const isSum = kind === 'target' && v.aggregation === 'sum'
       const todayS = todayValueScaled(entries) || 0
+      const presets = v.presets || []
       const submit = () => {
         if (numInput === '') return
         const n = Number(numInput)
@@ -131,6 +142,15 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       }
       footer = (
         <>
+          {presets.length > 0 && (
+            <div className="preset-bar">
+              {presets.map((p) => (
+                <button key={p.id || presetLabel(p, scale, v.unit)} className="chip preset-chip" onClick={() => applyPreset(tracker, p)}>
+                  {presetLabel(p, scale, v.unit)}
+                </button>
+              ))}
+            </div>
+          )}
           <input
             className="log-input tnum grow"
             type="number"
@@ -180,6 +200,11 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             <div className="grow">
               <div className="tcard-kind">{KIND_META[tracker.kind].label}</div>
               {tracker.value?.description && <div className="small secondary">{tracker.value.description}</div>}
+              {tracker.value?.source?.uri && (
+                <div className="tiny muted" style={{ marginTop: 2 }}>
+                  Copied from {tracker.value.source.handle ? `@${tracker.value.source.handle}` : 'another user'}
+                </div>
+              )}
             </div>
             <span className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`} />
           </div>
@@ -323,10 +348,51 @@ function ProjectDetail({ tracker }) {
   )
 }
 
+function PresetSettings({ tracker }) {
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const [rows, setRows] = useState(() => deserializePresets(v.presets, scale))
+  const [dirty, setDirty] = useState(false)
+  useEffect(() => {
+    setRows(deserializePresets(tracker.value?.presets, tracker.value?.scale || 0))
+    setDirty(false)
+  }, [tracker.uri])
+  const save = () => {
+    updateTracker(tracker, { presets: serializePresets(rows, scale) })
+    setDirty(false)
+    pushToast('Presets saved')
+  }
+  return (
+    <div className="field">
+      <label>Quick-log presets</label>
+      <PresetEditor
+        presets={rows}
+        onChange={(next) => {
+          setRows(next)
+          setDirty(true)
+        }}
+        unit={v.unit}
+      />
+      {dirty && (
+        <button className="btn btn-primary" onClick={save} style={{ marginTop: 8 }}>
+          Save presets
+        </button>
+      )}
+    </div>
+  )
+}
+
 function Settings({ tracker, onClose, confirm, setConfirm }) {
   const { folders } = useTrackers()
   const v = tracker.value || {}
   const archived = !!v.archivedAt
+  const numeric = tracker.kind === 'target' || tracker.kind === 'average'
+  const doCopy = async () => {
+    const t = await copyTracker(tracker.kind, v)
+    pushToast('Copied to a new tracker')
+    onClose()
+    openDetail(t.uri)
+  }
   return (
     <div className="stack" style={{ gap: 10, borderTop: '1px solid var(--color-border)', paddingTop: 14 }}>
       <div className="small strong secondary">Settings</div>
@@ -334,6 +400,7 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
         <label>Icon</label>
         <EmojiPicker value={v.icon || ''} onChange={(val) => updateTracker(tracker, { icon: val })} kind={tracker.kind} />
       </div>
+      {numeric && <PresetSettings tracker={tracker} />}
       <div className="field">
         <label>Folders</label>
         <div className="row wrap" style={{ gap: 8 }}>
@@ -375,6 +442,9 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
       <div className="row" style={{ gap: 8 }}>
         <button className="btn" onClick={() => toggleArchive(tracker)}>
           <Archive size={16} /> {archived ? 'Unarchive' : 'Archive'}
+        </button>
+        <button className="btn" onClick={doCopy}>
+          <Copy size={16} /> Duplicate
         </button>
         {!confirm ? (
           <button className="btn danger-text" style={{ marginLeft: 'auto' }} onClick={() => setConfirm(true)}>

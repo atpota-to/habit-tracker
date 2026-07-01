@@ -34,6 +34,12 @@
 /** Identity mapping helper: same('a','b') -> { a:'a', b:'b' }. */
 const same = (...names) => Object.fromEntries(names.map((n) => [n, n]));
 
+/** Promote a tracker's copy/save provenance backlink to flat columns. */
+const sourceCols = (record) => ({
+  source_uri: record?.source?.uri ?? null,
+  source_did: record?.source?.did ?? null,
+});
+
 // We ingest records of ALL visibilities (public AND unlisted) so the AppView has
 // the full picture. `visibility` is a DISCOVERABILITY flag, not an access wall:
 // the app applies visibility='public' only on the global feed / public-profile
@@ -58,7 +64,7 @@ export const COLLECTIONS = [
       ...same('name', 'description', 'color', 'icon', 'visibility'),
       archivedAt: 'archived_at',
     },
-    derive: ({ record }) => ({ kind: 'habit', record }),
+    derive: ({ record }) => ({ kind: 'habit', ...sourceCols(record), record }),
   },
 
   // to.atpota.tracker.target — reach a value by a date.
@@ -73,7 +79,7 @@ export const COLLECTIONS = [
       targetDate: 'target_date',
       archivedAt: 'archived_at',
     },
-    derive: ({ record }) => ({ kind: 'target', record }),
+    derive: ({ record }) => ({ kind: 'target', ...sourceCols(record), record }),
   },
 
   // to.atpota.tracker.average — average over a period / rolling window.
@@ -86,7 +92,7 @@ export const COLLECTIONS = [
       target: 'target_value',
       archivedAt: 'archived_at',
     },
-    derive: ({ record }) => ({ kind: 'average', record }),
+    derive: ({ record }) => ({ kind: 'average', ...sourceCols(record), record }),
   },
 
   // to.atpota.tracker.project — milestones with a pace line. Milestones are an
@@ -101,7 +107,7 @@ export const COLLECTIONS = [
       targetDate: 'target_date',
       archivedAt: 'archived_at',
     },
-    derive: ({ record }) => ({ kind: 'project', milestones: record?.milestones ?? null, record }),
+    derive: ({ record }) => ({ kind: 'project', milestones: record?.milestones ?? null, ...sourceCols(record), record }),
   },
 
   // ---------------------------------------------------------------------------

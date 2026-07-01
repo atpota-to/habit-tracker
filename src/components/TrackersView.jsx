@@ -7,6 +7,8 @@ import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
 import TrackerCard from './TrackerCard.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
+import Segmented from './Segmented.jsx'
+import DiscoverView from './DiscoverView.jsx'
 
 const FILTERS = ['all', ...KIND_ORDER]
 
@@ -25,6 +27,32 @@ export default function TrackersView() {
   const { status, trackers, entriesByTracker, folders } = useTrackers()
   const [filter, setFilter] = useState('all')
   const [folderUri, setFolderUri] = useState(null)
+  const [tab, setTab] = useState('mine')
+
+  const tabs = (
+    <div className="row" style={{ marginBottom: 16 }}>
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'mine', label: 'Mine' },
+          { value: 'discover', label: 'Discover' },
+        ]}
+      />
+    </div>
+  )
+
+  if (tab === 'discover') {
+    return (
+      <div>
+        <div className="page-title">
+          <h1>Trackers</h1>
+        </div>
+        {tabs}
+        <DiscoverView />
+      </div>
+    )
+  }
 
   const active = trackers.filter((t) => !t.value?.archivedAt)
   const selectedFolder = folders.find((f) => f.uri === folderUri) || null
@@ -49,6 +77,8 @@ export default function TrackersView() {
         <h1>Trackers</h1>
         {!loading && !errored && <span className="count tnum">{active.length}</span>}
       </div>
+
+      {tabs}
 
       <AnimatePresence mode="wait" initial={false}>
         {loading ? (

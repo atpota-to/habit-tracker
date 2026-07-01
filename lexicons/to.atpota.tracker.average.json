@@ -33,11 +33,44 @@
           "scale": { "type": "integer", "minimum": 0, "maximum": 6, "default": 0 },
           "color": { "type": "string", "maxLength": 32 },
           "icon": { "type": "string", "maxLength": 64 },
+          "presets": {
+            "type": "array",
+            "maxLength": 12,
+            "description": "user-defined one-tap quick-log buttons for fast entry (e.g. '8h sleep')",
+            "items": { "type": "ref", "ref": "#preset" }
+          },
+          "source": {
+            "type": "ref",
+            "ref": "#source",
+            "description": "backlink to the tracker this was copied/saved from, if any"
+          },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
           "archivedAt": { "type": "string", "format": "datetime" },
           "createdAt": { "type": "string", "format": "datetime" },
           "updatedAt": { "type": "string", "format": "datetime" }
         }
+      }
+    },
+    "preset": {
+      "type": "object",
+      "description": "A quick-log button. value is a scaled integer (realValue*10^scale, scale lives on the tracker). op=set overwrites today's datapoint; op=add adds to it.",
+      "required": ["value"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "description": "stable client-generated id" },
+        "label": { "type": "string", "maxLength": 40, "maxGraphemes": 20 },
+        "value": { "type": "integer", "description": "scaled integer datapoint" },
+        "op": { "type": "string", "enum": ["set", "add"], "default": "set" },
+        "note": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "Provenance backlink to the public tracker this record was copied from.",
+      "required": ["uri"],
+      "properties": {
+        "uri": { "type": "string", "format": "at-uri", "description": "AT-URI of the original tracker record" },
+        "did": { "type": "string", "format": "did", "description": "DID of the original creator (denormalized)" },
+        "handle": { "type": "string", "maxLength": 253, "description": "handle of the original creator (denormalized; may go stale)" }
       }
     }
   }
