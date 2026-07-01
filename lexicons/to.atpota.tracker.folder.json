@@ -1,0 +1,36 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.folder",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A user-defined group that organizes their own trackers (and/or challenges) under one heading — e.g. a project bundling several trackers, or a multi-part challenge. Membership is an ordered list of AT-URIs embedded in the record; editing membership is a putRecord of the whole record (client serializes read-merge-write, like project milestones). Members are durable AT-URIs (not strongRefs) because the referenced records are mutable.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["name", "members", "visibility", "createdAt"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 200, "maxGraphemes": 100 },
+          "description": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
+          "members": {
+            "type": "array",
+            "maxLength": 1000,
+            "description": "ordered AT-URIs of the grouped records (trackers and/or challenges) in the owner's repo",
+            "items": { "type": "string", "format": "at-uri" }
+          },
+          "color": { "type": "string", "maxLength": 32, "description": "semantic palette token or hex; UI maps to --color-*" },
+          "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph or lucide icon name" },
+          "visibility": {
+            "type": "string",
+            "enum": ["public", "unlisted"],
+            "default": "unlisted",
+            "description": "public = surfaced by the app's AppView/social features. unlisted = the AppView skips it. NOTE: all PDS records are world-readable; unlisted is NOT privacy/encryption."
+          },
+          "archivedAt": { "type": "string", "format": "datetime" },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

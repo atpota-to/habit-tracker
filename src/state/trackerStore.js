@@ -18,7 +18,7 @@ let did = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -44,7 +44,10 @@ function readCache(d) {
 }
 function persist() {
   try {
-    localStorage.setItem(cacheKey(did), JSON.stringify({ trackers: state.trackers, entriesByTracker: state.entriesByTracker }))
+    localStorage.setItem(
+      cacheKey(did),
+      JSON.stringify({ trackers: state.trackers, entriesByTracker: state.entriesByTracker, folders: state.folders }),
+    )
   } catch {}
 }
 
@@ -58,9 +61,15 @@ export function initTrackers(agentArg, didArg) {
 
   const cached = readCache(did)
   if (cached && cached.trackers) {
-    set({ status: 'ready', trackers: cached.trackers, entriesByTracker: cached.entriesByTracker || {}, error: null })
+    set({
+      status: 'ready',
+      trackers: cached.trackers,
+      entriesByTracker: cached.entriesByTracker || {},
+      folders: cached.folders || [],
+      error: null,
+    })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], error: null })
   }
 
   attachConnectivityListeners()
@@ -93,8 +102,12 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker] = await Promise.all([svc.loadAllTrackers(agent, did), svc.loadEntriesByTracker(agent, did)])
-    set({ status: 'ready', trackers, entriesByTracker, error: null })
+    const [trackers, entriesByTracker, folders] = await Promise.all([
+      svc.loadAllTrackers(agent, did),
+      svc.loadEntriesByTracker(agent, did),
+      svc.loadFolders(agent, did).catch(() => state.folders || []),
+    ])
+    set({ status: 'ready', trackers, entriesByTracker, folders, error: null })
     persist()
   } catch (e) {
     if (state.status !== 'ready') set({ status: 'error', error: e.message })
@@ -281,11 +294,60 @@ export async function deleteTracker(tracker) {
   set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
   persist()
   await enqueueDelete(collection, tracker.rkey)
+  // Drop the deleted tracker from any folder that referenced it.
+  const affected = state.folders.filter((f) => (f.value?.members || []).includes(tracker.uri))
+  for (const f of affected) {
+    await updateFolder(f, { members: (f.value?.members || []).filter((m) => m !== tracker.uri) })
+  }
+}
+
+// ---- folder mutations (groups of trackers/challenges; embedded member URIs) ----
+export async function createFolder(fields = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.folder
+  const rkey = generateRkey()
+  const t0 = nowIso()
+  const record = { $type: collection, visibility: 'unlisted', members: [], ...fields, createdAt: t0, updatedAt: t0 }
+  const folder = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  set({ folders: [folder, ...state.folders] })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  return folder
+}
+
+function currentFolder(uri) {
+  return state.folders.find((f) => f.uri === uri)
+}
+
+export async function updateFolder(folder, fields = {}) {
+  const collection = svc.TRACKER_COLLECTIONS.folder
+  const cur = currentFolder(folder.uri) || folder
+  const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
+  set({ folders: state.folders.map((f) => (f.uri === folder.uri ? { ...f, value: record } : f)) })
+  persist()
+  await enqueuePut(collection, folder.rkey, record)
+}
+
+// Add/remove a member (tracker or challenge AT-URI) from a folder.
+export function toggleFolderMember(folder, memberUri) {
+  const cur = currentFolder(folder.uri) || folder
+  const members = cur.value?.members || []
+  const next = members.includes(memberUri) ? members.filter((m) => m !== memberUri) : [...members, memberUri]
+  return updateFolder(cur, { members: next })
+}
+
+export async function deleteFolder(folder) {
+  const collection = svc.TRACKER_COLLECTIONS.folder
+  set({ folders: state.folders.filter((f) => f.uri !== folder.uri) })
+  persist()
+  await enqueueDelete(collection, folder.rkey)
 }
 
 // ---- hooks / selectors ----
 export function useTrackers() {
   return useSyncExternalStore(subscribe, () => state)
+}
+export function foldersContaining(uri) {
+  return state.folders.filter((f) => (f.value?.members || []).includes(uri))
 }
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []

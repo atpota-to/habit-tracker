@@ -11,6 +11,7 @@ import Toaster from './Toaster.jsx'
 import CreateTrackerSheet from './CreateTrackerSheet.jsx'
 import TrackerDetailSheet from './TrackerDetailSheet.jsx'
 import QuickLogSheet from './QuickLogSheet.jsx'
+import FolderSheet from './FolderSheet.jsx'
 
 export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
@@ -99,6 +100,7 @@ function Sheets() {
   return (
     <>
       <QuickLogSheet open={sheet?.type === 'quicklog'} onClose={closeSheet} />
+      <FolderSheet open={sheet?.type === 'folder'} uri={sheet?.type === 'folder' ? sheet.uri : null} onClose={closeSheet} />
       <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
       <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />
     </>

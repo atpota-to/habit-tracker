@@ -18,6 +18,7 @@ export const TRACKER_COLLECTIONS = {
   average: `${NS}.average`,
   project: `${NS}.project`,
   entry: `${NS}.entry`,
+  folder: `${NS}.folder`,
   challenge: `${NS}.challenge`,
   challengeParticipant: `${NS}.challengeParticipant`,
 }
@@ -78,6 +79,24 @@ export async function loadAllTrackers(agent, did) {
   return lists
     .flat()
     .sort((a, b) => String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(String(a.value?.updatedAt || a.value?.createdAt || '')))
+}
+
+// Load all folders (groups) from the user's repo, newest first.
+export async function loadFolders(agent, did) {
+  const collection = TRACKER_COLLECTIONS.folder
+  const out = []
+  let cursor
+  do {
+    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
+    const page = res?.data?.records || []
+    for (const r of page) {
+      out.push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
+    }
+    cursor = res?.data?.cursor
+  } while (cursor)
+  return out.sort((a, b) =>
+    String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(String(a.value?.updatedAt || a.value?.createdAt || '')),
+  )
 }
 
 // Overwrite a tracker's fields (merge onto existing record).

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Check, X, Plus, Trash2, Archive } from 'lucide-react'
+import { Check, X, Plus, Trash2, Archive, FolderPlus } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
@@ -19,7 +19,9 @@ import {
   toggleArchive,
   deleteTracker,
   updateTracker,
+  toggleFolderMember,
 } from '../state/trackerStore.js'
+import { openFolder } from '../state/uiStore.js'
 import { projectPercent } from '../services/trackerService.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { targetPace, projectPace } from '../utils/pace.js'
@@ -322,6 +324,7 @@ function ProjectDetail({ tracker }) {
 }
 
 function Settings({ tracker, onClose, confirm, setConfirm }) {
+  const { folders } = useTrackers()
   const v = tracker.value || {}
   const archived = !!v.archivedAt
   return (
@@ -330,6 +333,30 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
       <div className="field">
         <label>Icon</label>
         <EmojiPicker value={v.icon || ''} onChange={(val) => updateTracker(tracker, { icon: val })} kind={tracker.kind} />
+      </div>
+      <div className="field">
+        <label>Folders</label>
+        <div className="row wrap" style={{ gap: 8 }}>
+          {folders.map((f) => {
+            const on = (f.value?.members || []).includes(tracker.uri)
+            return (
+              <button
+                key={f.uri}
+                className={`chip${on ? ' chip-active' : ''}`}
+                onClick={() => toggleFolderMember(f, tracker.uri)}
+              >
+                <span className="chip-glyph">
+                  <TrackerGlyph icon={f.value?.icon} kind="project" size={13} />
+                </span>
+                <span>{f.value?.name || 'Folder'}</span>
+                {on && <Check size={12} strokeWidth={3} />}
+              </button>
+            )
+          })}
+          <button className="chip chip-ghost" onClick={() => openFolder(null)}>
+            <FolderPlus size={13} /> New
+          </button>
+        </div>
       </div>
       <div className="field">
         <label>Visibility</label>

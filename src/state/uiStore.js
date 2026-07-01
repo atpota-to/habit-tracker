@@ -22,6 +22,11 @@ export function openQuickLog() {
   state = { sheet: { type: 'quicklog' } }
   emit()
 }
+// uri null = create a new folder; otherwise edit an existing one.
+export function openFolder(uri = null) {
+  state = { sheet: { type: 'folder', uri } }
+  emit()
+}
 export function openDetail(uri) {
   state = { sheet: { type: 'detail', uri } }
   emit()

@@ -126,6 +126,23 @@ export const COLLECTIONS = [
   },
 
   // ---------------------------------------------------------------------------
+  // Folders -> folder_records  (phase-2 social; a public group of the owner's
+  // trackers/challenges). Members are an embedded ordered at-uri array, promoted
+  // to its own jsonb column. Only public folders are indexed.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.folder',
+    table: 'trackerapp_folder_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'color', 'icon', 'visibility'),
+      archivedAt: 'archived_at',
+    },
+    filter: isPublic,
+    derive: ({ record }) => ({ members: record?.members ?? null, record }),
+  },
+
+  // ---------------------------------------------------------------------------
   // Challenges -> challenge_records  (phase-2 social; indexed now for completeness)
   // The metric's unit is nested under `metric`; promote it.
   // ---------------------------------------------------------------------------
