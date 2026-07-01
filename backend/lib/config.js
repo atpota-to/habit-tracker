@@ -15,6 +15,16 @@
 // granular `repo:<nsid> ... blob:*/*` scopes before launch.
 const OAUTH_SCOPE = 'atproto transition:generic';
 
+// Env URLs are easy to paste without a scheme (e.g. "example.com/x"). OAuth
+// requires ABSOLUTE https URLs for client_id / redirect_uri / client_uri /
+// jwks_uri — a missing scheme makes @atproto/oauth-client reject the client
+// metadata. Default a scheme-less value to https:// so the backend is forgiving.
+function withHttps(u) {
+  if (!u) return u;
+  const s = String(u).trim();
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+}
+
 class Config {
   constructor() {
     this.nodeEnv = process.env.NODE_ENV || 'development';
@@ -22,9 +32,13 @@ class Config {
     this.frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     this.userAgent = process.env.USER_AGENT || 'tracker-backend/1.0.0';
 
-    // OAuth configuration
-    this.oauthClientId = process.env.OAUTH_CLIENT_ID || `https://${this.vercelUrl}/oauth-client-metadata.json`;
-    this.oauthRedirectUri = process.env.OAUTH_REDIRECT_URI || `https://${this.vercelUrl}/oauth/callback`;
+    // OAuth configuration (default a missing scheme to https://)
+    this.oauthClientId = process.env.OAUTH_CLIENT_ID
+      ? withHttps(process.env.OAUTH_CLIENT_ID)
+      : `https://${this.vercelUrl}/oauth-client-metadata.json`;
+    this.oauthRedirectUri = process.env.OAUTH_REDIRECT_URI
+      ? withHttps(process.env.OAUTH_REDIRECT_URI)
+      : `https://${this.vercelUrl}/oauth/callback`;
 
     // OAuth private keys for JWT signing (private_key_jwt client auth)
     this.oauthPrivateKeys = this.loadOAuthPrivateKeys();
@@ -68,12 +82,12 @@ class Config {
     // deploy and won't match client_id).
     const customBaseUrl = process.env.BASE_URL;
     if (customBaseUrl) {
-      return customBaseUrl.replace(/\/+$/, '');
+      return withHttps(customBaseUrl.trim().replace(/\/+$/, ''));
     }
 
     if (process.env.OAUTH_CLIENT_ID) {
       try {
-        return new URL(process.env.OAUTH_CLIENT_ID).origin;
+        return new URL(withHttps(process.env.OAUTH_CLIENT_ID)).origin;
       } catch {
         // fall through to the VERCEL_URL default
       }
