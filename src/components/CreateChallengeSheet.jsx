@@ -6,6 +6,7 @@ import HandleTypeahead from './HandleTypeahead.jsx'
 import { useTrackers, createChallenge, updateChallenge } from '../state/trackerStore.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { resolveDidToHandle } from '../utils/didResolver.js'
+import { isTouchDevice } from '../utils/device.js'
 
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 const isoToDate = (iso) => (iso ? String(iso).slice(0, 10) : '')
@@ -106,7 +107,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       <div className="stack gap-16">
         <div className="field">
           <label>Name</label>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. October running challenge" autoFocus />
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. October running challenge" autoFocus={!isTouchDevice()} />
         </div>
 
         <div className="field">
