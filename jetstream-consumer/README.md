@@ -7,11 +7,13 @@ AppView (activity feed, public accountability, challenges, leaderboards).
 It is a faithful copy of anisota's generic, registry-driven consumer with **one
 deliberate deviation: it writes NATIVE JSONB** (see "JSON storage" below).
 
-> ⚠️ **NOT deployed yet.** This worker is authored but not running. It is a
-> long-lived WebSocket process and only powers social features, which are out of
-> scope for the current pass. Deploy it when social lands (see "Deploy" below).
-> Existing public records can be backfilled one-shot by replaying `listRecords`
-> through the same row mapper.
+> **Deploy target.** Long-lived WebSocket worker; run it under systemd on an
+> always-on host. Easiest: **alongside the anisota consumer on the same droplet**,
+> as a SECOND service in its OWN directory (`/root/tracker-jetstream-consumer`, NOT
+> anisota's `/root/jetstream-consumer`). It subscribes only to `to.atpota.tracker.*`
+> and writes the `trackerapp` schema, so it never touches anisota's collections or
+> tables. See "Deploy" below. Records created before it starts can be backfilled
+> one-shot by replaying `listRecords` through the same row mapper.
 
 ## JSON storage — native JSONB (the anisota footgun, avoided)
 
@@ -24,8 +26,8 @@ through a `anisota_jsonb()` helper. We **do not** do that.
 `supabase-js` stores real jsonb. Query it directly:
 
 ```sql
-select record->>'name' from tracker_records;     -- returns the bare name
-select milestones from tracker_records where kind = 'project';
+select record->>'name' from trackerapp.trackerapp_tracker_records;   -- bare name
+select milestones from trackerapp.trackerapp_tracker_records where kind = 'project';
 ```
 
 No decode helper, no `JSON.parse` on read. The matching DDL lives in
@@ -40,7 +42,7 @@ promoted columns:
 ```js
 {
   nsid: 'to.atpota.tracker.habit',
-  table: 'tracker_records',          // must already exist in Supabase
+  table: 'trackerapp_tracker_records', // must already exist in the trackerapp schema
   conflictKey: 'uri',                // 'uri', or 'did' for one-row-per-user
   fields: { ...same('name', 'color'), archivedAt: 'archived_at' }, // recordField -> dbColumn
   filter: (r) => r.visibility === 'public', // skip non-public records
@@ -48,17 +50,19 @@ promoted columns:
 }
 ```
 
-Current entries:
+All tables live in the dedicated **`trackerapp` schema** (the client sets
+`db: { schema: 'trackerapp' }` in `src/db.js`, so the `table` names below resolve
+to `trackerapp.<name>`). Current entries:
 
-| NSID | Table | Notes |
+| NSID | Table (schema `trackerapp`) | Notes |
 |---|---|---|
-| `to.atpota.tracker.habit` | `tracker_records` | `kind='habit'`. Public only. |
-| `to.atpota.tracker.target` | `tracker_records` | `kind='target'`. Public only. |
-| `to.atpota.tracker.average` | `tracker_records` | `kind='average'`. Public only. `target` → `target_value`. |
-| `to.atpota.tracker.project` | `tracker_records` | `kind='project'`. Public only. `milestones` promoted to jsonb. |
-| `to.atpota.tracker.entry` | `entry_records` | Public only. `tracker` is a durable at-uri string → `tracker_uri`. |
-| `to.atpota.tracker.challenge` | `challenge_records` | Phase-2 social. `metric.unit` → `unit`. |
-| `to.atpota.tracker.challengeParticipant` | `challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. |
+| `to.atpota.tracker.habit` | `trackerapp_tracker_records` | `kind='habit'`. Public only. |
+| `to.atpota.tracker.target` | `trackerapp_tracker_records` | `kind='target'`. Public only. |
+| `to.atpota.tracker.average` | `trackerapp_tracker_records` | `kind='average'`. Public only. `target` → `target_value`. |
+| `to.atpota.tracker.project` | `trackerapp_tracker_records` | `kind='project'`. Public only. `milestones` promoted to jsonb. |
+| `to.atpota.tracker.entry` | `trackerapp_entry_records` | Public only. `tracker` is a durable at-uri string → `tracker_uri`. |
+| `to.atpota.tracker.challenge` | `trackerapp_challenge_records` | Phase-2 social. `metric.unit` → `unit`. |
+| `to.atpota.tracker.challengeParticipant` | `trackerapp_challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. |
 
 > ⚠️ Column casing matters. Postgres folds unquoted identifiers to lowercase, so
 > an `archived_at` column will **not** match an `archivedAt` record field. Map it
@@ -103,27 +107,34 @@ npm start               # for real (after the SQL tables exist)
 After a real run, confirm native JSONB landed (proves no decode helper needed):
 
 ```sql
-select record->>'name' from tracker_records limit 5;
+select record->>'name' from trackerapp.trackerapp_tracker_records limit 5;
 ```
 
-## Deploy (when social lands — not now)
+## Deploy
 
-Long-running WebSocket worker; run it under systemd on a small always-on host
-(VPS / Fly / Railway). Unit file: [`tracker-jetstream.service`](tracker-jetstream.service).
+Long-running WebSocket worker; run it under systemd. To reuse the DigitalOcean
+droplet that already runs the anisota consumer, install it as a SECOND service in
+its **own** directory `/root/tracker-jetstream-consumer` (anisota's lives in
+`/root/jetstream-consumer` — keep them separate). Unit file:
+[`tracker-jetstream.service`](tracker-jetstream.service) (already points at the
+tracker dir + `.env`).
 
 ```bash
-# from repo root
-rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/jetstream-consumer/
-ssh root@HOST 'cd /root/jetstream-consumer && npm install --omit=dev'
-# install/refresh the unit (reads /root/jetstream-consumer/.env)
-ssh root@HOST 'cp /root/jetstream-consumer/tracker-jetstream.service /etc/systemd/system/tracker-jetstream.service && systemctl daemon-reload && systemctl enable --now tracker-jetstream'
+# from repo root — note the DISTINCT target dir (not anisota's)
+rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
+ssh root@HOST 'cd /root/tracker-jetstream-consumer && npm install --omit=dev'
+# create the env file: SUPABASE_URL + SUPABASE_KEY (service-role) for the atpota.to project
+ssh root@HOST 'cp /root/tracker-jetstream-consumer/.env.template /root/tracker-jetstream-consumer/.env && nano /root/tracker-jetstream-consumer/.env'
+# install/enable the unit (separate from anisota-jetstream.service)
+ssh root@HOST 'cp /root/tracker-jetstream-consumer/tracker-jetstream.service /etc/systemd/system/tracker-jetstream.service && systemctl daemon-reload && systemctl enable --now tracker-jetstream'
+ssh root@HOST 'journalctl -u tracker-jetstream -f'
 ```
 
 For a **registry-only change** (just `src/collections.js`, no new deps), copy
 that one file and restart — no `npm install` needed:
 
 ```bash
-scp jetstream-consumer/src/collections.js root@HOST:/root/jetstream-consumer/src/collections.js
+scp jetstream-consumer/src/collections.js root@HOST:/root/tracker-jetstream-consumer/src/collections.js
 ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jetstream -n 25 --no-pager'
 ```
 

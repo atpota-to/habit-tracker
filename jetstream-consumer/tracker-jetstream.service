@@ -6,14 +6,16 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/root/jetstream-consumer
-ExecStart=/usr/bin/node src/index.js
+# Its OWN directory — do NOT reuse /root/jetstream-consumer (that's the anisota
+# consumer). This runs as a SECOND service alongside anisota-jetstream.service.
+WorkingDirectory=/root/tracker-jetstream-consumer
+ExecStart=/usr/bin/node /root/tracker-jetstream-consumer/src/index.js
 Restart=always
 RestartSec=10
 
 # Secrets / config live in an env file (SUPABASE_URL, SUPABASE_KEY, etc.).
 # Copy .env.template -> .env in WorkingDirectory and fill it in.
-EnvironmentFile=/root/jetstream-consumer/.env
+EnvironmentFile=/root/tracker-jetstream-consumer/.env
 
 # Keep logs sane: a consumer that logs every event can fill the disk. We default
 # to info-level; cap journal usage as a second line of defense.
