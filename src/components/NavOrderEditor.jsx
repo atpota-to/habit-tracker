@@ -1,11 +1,31 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, forwardRef } from 'react'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  closestCenter,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  useSortable,
+  arrayMove,
+  verticalListSortingStrategy,
+  sortableKeyboardCoordinates,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 import { TABS, displayOrder, canonicalOrder, toCanonical, DEFAULT_NAV_ORDER } from '../utils/navConfig.js'
 import { getHand } from '../utils/hand.js'
 import { useTrackers, savePreferences } from '../state/trackerStore.js'
 
-// Drag-to-reorder editor for the bottom tab bar. Dependency-free pointer DnD
-// (works for touch + mouse), matching the app's other custom controls.
+// Drag-to-reorder editor for the bottom tab bar (Settings → Tab bar), built on
+// @dnd-kit/sortable. The whole row is the drag target; the grip on the right is
+// just an affordance. Reordering animates, and a DragOverlay lifts the active
+// row for feedback.
 //
 // The list is shown in the same order as the live bottom bar (WYSIWYG), so what
 // you drag is what you get. On drop we un-mirror back to the canonical
@@ -20,97 +40,102 @@ export default function NavOrderEditor() {
   // we only persist on drop. Re-sync from the store whenever it changes and no
   // drag is in flight (e.g. a hand switch mirrors the list).
   const [items, setItems] = useState(order)
-  const [dragKey, setDragKey] = useState(null)
-  const dragKeyRef = useRef(null)
+  const [activeKey, setActiveKey] = useState(null)
   const itemsRef = useRef(items)
-  const listRef = useRef(null)
   itemsRef.current = items
 
   const orderSig = order.join(',')
   useEffect(() => {
-    if (!dragKeyRef.current) setItems(order)
+    if (!activeKey) setItems(order)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderSig])
 
-  // Which row index the pointer sits over, by comparing against row midpoints.
-  function indexForY(y) {
-    // Only the draggable tab rows count — skip the trailing reset control.
-    const kids = listRef.current ? [...listRef.current.querySelectorAll('.nav-order-row')] : []
-    for (let i = 0; i < kids.length; i++) {
-      const r = kids[i].getBoundingClientRect()
-      if (y < r.top + r.height / 2) return i
-    }
-    return kids.length - 1
-  }
+  const sensors = useSensors(
+    // Mouse: a small movement starts the drag (so clicks still feel like clicks).
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    // Touch: press-and-hold to grab, leaving a plain swipe free to scroll the page.
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
 
-  function onPointerDown(e, key) {
-    // Capture so move/up keep flowing to this handle even off-element.
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {}
-    dragKeyRef.current = key
-    setDragKey(key)
+  function onDragStart(e) {
+    setActiveKey(e.active.id)
   }
-
-  function onPointerMove(e) {
-    if (!dragKeyRef.current) return
-    const target = indexForY(e.clientY)
-    setItems((prev) => {
-      const from = prev.indexOf(dragKeyRef.current)
-      if (from < 0 || from === target) return prev
-      const next = [...prev]
-      next.splice(from, 1)
-      next.splice(target, 0, dragKeyRef.current)
-      return next
-    })
+  function onDragEnd(e) {
+    const { active, over } = e
+    setActiveKey(null)
+    if (!over || active.id === over.id) return
+    const prev = itemsRef.current
+    const next = arrayMove(prev, prev.indexOf(active.id), prev.indexOf(over.id))
+    setItems(next)
+    savePreferences({ navOrder: toCanonical(next, hand) })
   }
-
-  function onPointerUp(e) {
-    if (!dragKeyRef.current) return
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId)
-    } catch {}
-    dragKeyRef.current = null
-    setDragKey(null)
-    savePreferences({ navOrder: toCanonical(itemsRef.current, hand) })
+  function onDragCancel() {
+    setActiveKey(null)
   }
 
   const isDefault = canonicalOrder(prefs?.navOrder).join(',') === DEFAULT_NAV_ORDER.join(',')
-  function resetOrder() {
-    savePreferences({ navOrder: DEFAULT_NAV_ORDER })
-  }
 
   return (
-    <ul className="nav-order" ref={listRef}>
-      {items.map((key) => {
-        const t = TABS[key]
-        if (!t) return null
-        const Icon = t.Icon
-        return (
-          <li key={key} className={`nav-order-row${dragKey === key ? ' dragging' : ''}`}>
-            <button
-              type="button"
-              className="nav-order-handle"
-              aria-label={`Drag to reorder ${t.label}`}
-              onPointerDown={(e) => onPointerDown(e, key)}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-            >
-              <GripVertical size={18} />
-            </button>
-            <Icon size={18} className="muted" />
-            <span className="grow">{t.label}</span>
-          </li>
-        )
-      })}
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragCancel={onDragCancel}
+    >
+      <SortableContext items={items} strategy={verticalListSortingStrategy}>
+        <ul className="nav-order">
+          {items.map((key) => (
+            <SortableRow key={key} id={key} />
+          ))}
+        </ul>
+      </SortableContext>
+      {/* Floating copy that follows the pointer while dragging — the lift feedback. */}
+      <DragOverlay>{activeKey ? <RowBody tab={TABS[activeKey]} overlay /> : null}</DragOverlay>
       {!isDefault && (
-        <li className="nav-order-reset">
-          <button type="button" className="btn-link" onClick={resetOrder}>
+        <div className="nav-order-reset">
+          <button type="button" className="btn-link" onClick={() => savePreferences({ navOrder: DEFAULT_NAV_ORDER })}>
             Reset to default
           </button>
-        </li>
+        </div>
       )}
-    </ul>
+    </DndContext>
   )
 }
+
+// A single sortable row — the whole element carries the drag listeners.
+function SortableRow({ id }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+  return (
+    <RowBody
+      tab={TABS[id]}
+      ref={setNodeRef}
+      style={style}
+      dragging={isDragging}
+      {...attributes}
+      {...listeners}
+    />
+  )
+}
+
+// Presentational row, shared by the sortable list items and the drag overlay.
+const RowBody = forwardRef(function RowBody({ tab, dragging, overlay, ...rest }, ref) {
+  if (!tab) return null
+  const Icon = tab.Icon
+  return (
+    <li
+      ref={ref}
+      className={`nav-order-row${dragging ? ' dragging' : ''}${overlay ? ' overlay' : ''}`}
+      {...rest}
+    >
+      <Icon size={18} className="muted" />
+      <span className="grow">{tab.label}</span>
+      <GripVertical size={18} className="nav-order-handle" aria-hidden="true" />
+    </li>
+  )
+})

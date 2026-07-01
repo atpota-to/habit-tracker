@@ -1,4 +1,6 @@
-/* Drag-to-reorder editor for the bottom tab bar (Settings → Tab bar). */
+/* Drag-to-reorder editor for the bottom tab bar (Settings → Tab bar).
+   Powered by @dnd-kit/sortable: the whole row is the drag target, the grip on
+   the right is just an affordance, and a DragOverlay renders the lifted copy. */
 
 .nav-order {
   list-style: none;
@@ -12,37 +14,38 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 11px 12px;
   border-radius: var(--radius-sm);
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   font-size: 0.9rem;
   font-weight: 600;
-  /* Reordering shifts rows; a light transition keeps it from snapping. */
-  transition: background 0.14s ease, box-shadow 0.14s ease, transform 0.14s var(--ease-out);
+  /* The whole row is grabbable. */
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+  /* dnd-kit drives the reorder transform; only the visual polish transitions
+     here (not transform, or in-list items would fight the library's easing). */
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
+.nav-order-row:active {
+  cursor: grabbing;
+}
+/* The in-list source row while its overlay copy is being dragged: a quiet
+   placeholder gap so the drop target reads clearly. */
 .nav-order-row.dragging {
+  opacity: 0.4;
+}
+/* The floating DragOverlay copy — lifted off the surface for feedback. */
+.nav-order-row.overlay {
+  cursor: grabbing;
   background: var(--color-surface);
   border-color: var(--color-accent);
   box-shadow: var(--shadow-lg);
-  transform: scale(1.01);
+  transform: scale(1.02);
 }
 .nav-order-handle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  margin: -2px;
-  background: none;
-  border: none;
   color: var(--color-text-muted);
-  cursor: grab;
-  /* Let the handle own the gesture: no page scroll / tap highlight while dragging. */
-  touch-action: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.nav-order-row.dragging .nav-order-handle {
-  cursor: grabbing;
+  flex: 0 0 auto;
 }
 
 .nav-order-reset {
