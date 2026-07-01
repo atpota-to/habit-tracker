@@ -94,7 +94,8 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 7px 13px;
+  padding: 8px 13px;
+  line-height: 1;
   border-radius: var(--radius-pill);
   font-size: 0.82rem;
   font-weight: 600;

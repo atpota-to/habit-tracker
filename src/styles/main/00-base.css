@@ -121,6 +121,10 @@ textarea {
   background: var(--color-surface-2);
   color: var(--color-text);
   font-weight: 550;
+  /* line-height:1 collapses the text line-box to the glyph height so a leading
+     icon and its label share one optical center (otherwise the tall 1.5 line-box
+     floats the text above the icon). */
+  line-height: 1;
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -230,7 +234,11 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px 2px;
+  /* Symmetric padding + line-height:1 keeps the label and any leading icon on a
+     single optical center — the old top-heavy 4/2 padding tilted icon chips like
+     "Customize". */
+  padding: 6px 11px;
+  line-height: 1;
   border-radius: var(--radius-pill);
   font-size: 0.74rem;
   font-weight: 600;
