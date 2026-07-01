@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { LayoutGrid, Trophy, CircleUser, Plus, Bell, SunMoon, Settings, CloudOff, RefreshCw } from 'lucide-react'
-import { useAuth } from '../hooks/useAuth.js'
+import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { toggleMode } from '../utils/theme.js'
 import { initTrackers } from '../state/trackerStore.js'
@@ -10,6 +10,7 @@ import { useSync } from '../state/syncStore.js'
 import { openQuickLog, openNotifications, useUI, closeSheet } from '../state/uiStore.js'
 import Login from './Login.jsx'
 import Toaster from './Toaster.jsx'
+import TrackersSkeleton from './TrackersSkeleton.jsx'
 import CreateTrackerSheet from './CreateTrackerSheet.jsx'
 import TrackerDetailSheet from './TrackerDetailSheet.jsx'
 import QuickLogSheet from './QuickLogSheet.jsx'
@@ -20,8 +21,6 @@ import NotificationsSheet from './NotificationsSheet.jsx'
 
 export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
-  const location = useLocation()
-  const onSettings = location.pathname === '/settings'
 
   // Auto-refresh when a new version is deployed (deferred while a sheet is open).
   useAppUpdater()
@@ -33,9 +32,28 @@ export default function Layout({ children }) {
     }
   }, [isAuthenticated, oauthClient, session])
 
-  if (!isReady) return <BootSplash />
+  // While the session resolves, returning users boot straight into the real
+  // chrome with a skeleton page — no chrome-less flash on PWA launch. First-time
+  // / logged-out visitors get a minimal splash before the landing page.
+  if (!isReady) {
+    return hadSession() ? (
+      <Shell>
+        <PageSkeleton />
+      </Shell>
+    ) : (
+      <BootSplash />
+    )
+  }
   if (!isAuthenticated) return <Login />
 
+  return <Shell>{children}</Shell>
+}
+
+// App shell: fixed header + tab-bar chrome with a single scrolling page between
+// them. Shared by the live app and the boot skeleton so the chrome is identical
+// the instant the app opens.
+function Shell({ children }) {
+  const onSettings = useLocation().pathname === '/settings'
   return (
     <>
       <div className="app">
@@ -96,6 +114,19 @@ export default function Layout({ children }) {
   )
 }
 
+// Page-area loading state — mirrors TrackersView's own loading view so the boot
+// skeleton matches the real home screen.
+function PageSkeleton() {
+  return (
+    <>
+      <div className="page-title">
+        <h1>Trackers</h1>
+      </div>
+      <TrackersSkeleton />
+    </>
+  )
+}
+
 function NotifBell() {
   const { items, lastSeen } = useNotifications()
   const count = unreadCount(items, lastSeen)
@@ -139,25 +170,8 @@ function Sheets() {
   )
 }
 
+// Minimal splash for first-time / logged-out visitors — the landing page follows
+// within a moment, so this just holds the background without flashing chrome.
 function BootSplash() {
-  return (
-    <div className="app">
-      <main className="page">
-        <div className="skel" style={{ height: 36, width: 150, marginBottom: 18 }} />
-        <div className="tracker-grid">
-          {[0, 1].map((i) => (
-            <div className="sk-card" key={i}>
-              <div className="sk-row">
-                <div className="skel sk-circle" />
-                <div className="grow">
-                  <div className="skel" style={{ height: 14, width: '55%' }} />
-                </div>
-              </div>
-              <div className="skel" style={{ height: 44 }} />
-            </div>
-          ))}
-        </div>
-      </main>
-    </div>
-  )
+  return <div className="boot-splash" aria-hidden="true" />
 }
