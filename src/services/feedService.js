@@ -17,6 +17,7 @@ const TRACKER_TABLE = 'trackerapp_tracker_records'
 const FOLLOW_TABLE = 'trackerapp_follow_records'
 const LIKE_TABLE = 'trackerapp_like_records'
 const COMMENT_TABLE = 'trackerapp_comment_records'
+const SUPPORTER_TABLE = 'trackerapp_supporters'
 
 // ---- feeds ----------------------------------------------------------------
 
@@ -72,21 +73,61 @@ export async function loadFollowingFeed({ did, followees = null, limit = 40, bef
   }
 }
 
+// One user's public activity, newest first — the profile sheet's Activity tab.
+// Same query shape as the global feed, scoped to a single actor DID.
+export async function loadUserFeed({ did, viewerDid = null, limit = 30, before = null } = {}) {
+  if (!supabase || !did) return []
+  try {
+    let q = supabase
+      .from(ENTRY_TABLE)
+      .select('*')
+      .eq('did', did)
+      .eq('visibility', 'public')
+      .or('backfill.is.null,backfill.eq.false')
+      .order('indexed_at', { ascending: false })
+      .limit(limit)
+    if (before) q = q.lt('indexed_at', before)
+    const { data, error } = await q
+    if (error) return []
+    return enrichEntries(data || [], viewerDid)
+  } catch {
+    return []
+  }
+}
+
+// ---- supporters (public badge) ---------------------------------------------
+
+// Which of `dids` actively support the app. The supporters table is public-read
+// by design (sql/016 — it's a badge, not a secret). Returns a Set of DIDs.
+export async function loadSupporterSet(dids = []) {
+  const unique = [...new Set((dids || []).filter(Boolean))]
+  if (!supabase || !unique.length) return new Set()
+  try {
+    const { data, error } = await supabase.from(SUPPORTER_TABLE).select('did').eq('status', 'active').in('did', unique)
+    if (error) return new Set()
+    return new Set((data || []).map((r) => r.did))
+  } catch {
+    return new Set()
+  }
+}
+
 // Turn raw entry rows into feed items: attach the parent tracker's name/icon/
-// unit/scale, the actor's profile (avatar/name), and engagement counts.
+// unit/scale, the actor's profile (avatar/name), engagement counts, and the
+// actor's supporter badge.
 async function enrichEntries(entries, viewerDid) {
   if (!entries.length) return []
   const trackerUris = [...new Set(entries.map((e) => e.tracker_uri).filter(Boolean))]
   const entryUris = entries.map((e) => e.uri)
   const actorDids = [...new Set(entries.map((e) => e.did).filter(Boolean))]
 
-  const [trackersRes, likesRes, commentsRes, profiles] = await Promise.all([
+  const [trackersRes, likesRes, commentsRes, profiles, supporters] = await Promise.all([
     trackerUris.length
       ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,unit,scale,color').in('uri', trackerUris)
       : Promise.resolve({ data: [] }),
     supabase.from(LIKE_TABLE).select('subject,did').in('subject', entryUris),
     supabase.from(COMMENT_TABLE).select('subject').eq('visibility', 'public').in('subject', entryUris),
     getProfiles(actorDids),
+    loadSupporterSet(actorDids),
   ])
 
   const trackerByUri = Object.fromEntries((trackersRes.data || []).map((t) => [t.uri, t]))
@@ -109,6 +150,7 @@ async function enrichEntries(entries, viewerDid) {
       actorHandle: p.handle || e.handle || null,
       actorName: p.displayName || p.handle || e.handle || null,
       actorAvatar: p.avatar || '',
+      actorSupporter: supporters.has(e.did),
       trackerUri: e.tracker_uri,
       kind: e.tracker_kind || t.kind || 'habit',
       name: t.name || 'a tracker',
@@ -137,6 +179,42 @@ export async function loadFollowingDids(did) {
     const { data, error } = await supabase.from(FOLLOW_TABLE).select('subject_did').eq('did', did)
     if (error) return []
     return [...new Set((data || []).map((r) => r.subject_did).filter(Boolean))]
+  } catch {
+    return []
+  }
+}
+
+// DIDs that follow `did`, newest first (the profile sheet's Followers list).
+export async function loadFollowerDids(did, limit = 200) {
+  if (!supabase || !did) return []
+  try {
+    const { data, error } = await supabase
+      .from(FOLLOW_TABLE)
+      .select('did')
+      .eq('subject_did', did)
+      .order('indexed_at', { ascending: false })
+      .limit(limit)
+    if (error) return []
+    return [...new Set((data || []).map((r) => r.did).filter(Boolean))]
+  } catch {
+    return []
+  }
+}
+
+// Public trackers a user shares, for the profile sheet's Trackers tab. Reads the
+// discovery view (already filtered to visibility='public' AND not archived) so
+// the rows carry the full `record` needed by the save/copy card.
+export async function loadPublicTrackers(did, limit = 30) {
+  if (!supabase || !did) return []
+  try {
+    const { data, error } = await supabase
+      .from('trackerapp_tracker_discovery')
+      .select('uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record')
+      .eq('did', did)
+      .order('created_at', { ascending: false })
+      .limit(limit)
+    if (error) return []
+    return data || []
   } catch {
     return []
   }

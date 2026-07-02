@@ -1,9 +1,10 @@
 import { Heart, MessageCircle } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
+import SupporterBadge from './SupporterBadge.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, likeSubject, unlikeSubject } from '../state/trackerStore.js'
-import { openActivity } from '../state/uiStore.js'
+import { openActivity, openUserProfile } from '../state/uiStore.js'
 import { kindStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, relativeTime } from '../utils/format.js'
@@ -75,12 +76,34 @@ export default function FeedActivityCard({ item }) {
       tabIndex={0}
     >
       <div className="activity-head">
-        <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="activity-actor">{item.actorName || handle}</div>
-          <div className="activity-meta">
-            {item.actorName && item.actorHandle ? `${handle} · ` : ''}
-            {relativeTime(item.createdAt)}
+        {/* The actor block opens their profile; stopPropagation keeps the card's
+            own click (the activity thread) from firing too. */}
+        <div
+          className="row activity-actor-hit"
+          style={{ gap: 10, minWidth: 0, flex: 1 }}
+          onClick={(e) => {
+            e.stopPropagation()
+            openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar })
+          }}
+          onKeyDown={(e) =>
+            e.target === e.currentTarget &&
+            (e.key === 'Enter' || e.key === ' ') &&
+            (e.preventDefault(), e.stopPropagation(), openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar }))
+          }
+          role="button"
+          tabIndex={0}
+          aria-label={`View ${item.actorName || handle}'s profile`}
+        >
+          <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="activity-actor row" style={{ gap: 5 }}>
+              <span className="truncate">{item.actorName || handle}</span>
+              <SupporterBadge show={!!item.actorSupporter} />
+            </div>
+            <div className="activity-meta">
+              {item.actorName && item.actorHandle ? `${handle} · ` : ''}
+              {relativeTime(item.createdAt)}
+            </div>
           </div>
         </div>
         {!isMine && <FollowButton did={item.actorDid} />}

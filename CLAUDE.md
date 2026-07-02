@@ -274,6 +274,21 @@ features (coming soon); the badge on public profiles/feeds is a follow-up. Whole
 section degrades gracefully when Stripe/Patreon aren't configured. Setup:
 `docs/SUPPORTERS.md`.
 
+**Public profile pages + supporter badge**: tapping any actor (feed cards, the
+activity thread, people search, your own follower counts) opens
+`UserProfileSheet` — a public view of that DID with the bsky profile header, a
+Follow button, follower/following counts, and three sections: Activity (their
+public entries via `feedService.loadUserFeed`, paginated), Trackers (their
+public trackers via the discovery view, saveable with `DiscoverTrackerCard`),
+and People (Followers + Following lists from `trackerapp_follow_records`,
+resolved through `getProfiles`, each row opening that person's profile).
+Everything shown is public data; the sheet degrades to "coming online" copy
+while the AppView is dark. The **supporter badge** (`SupporterBadge`, a small
+heart pill) reads the public `trackerapp_supporters` table
+(`feedService.loadSupporterSet`, batched into `enrichEntries` as
+`actorSupporter`) and shows beside names on feed cards, the activity thread,
+the profile sheet, and your own Profile page.
+
 **Onboarding + create-account (first run)**: new users get a polished full-screen
 onboarding wizard (`components/onboarding/Onboarding.jsx`) on first sign-in —
 Welcome → **how the Atmosphere works** (data-ownership + an honest three-tier
@@ -298,6 +313,5 @@ works" disclosure reusing `AtmosphereExplainer`. `preferences` stays a personal 
 record the consumer ignores; nothing here depends on the AppView.
 
 Deferred: consumer deploy (now covering `…follow`/`…like`),
-reminders/web-push delivery, other users' public profile pages (follow/followers
-lists), the supporter badge on public profiles/feeds, final name/theme/brand.
+reminders/web-push delivery, final name/theme/brand.
 Put planning docs in `docs/`, not the repo root.
