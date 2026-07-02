@@ -6,7 +6,7 @@ import KindIcon from './KindIcon.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import PresetEditor, { serializePresets } from './PresetEditor.jsx'
 import ConnectionForm from './ConnectionForm.jsx'
-import { KIND_ORDER, KIND_META, kindStyle } from '../constants/kinds.js'
+import { KIND_ORDER, KIND_META, NUMERIC_ENTRY_KINDS, kindStyle } from '../constants/kinds.js'
 import { createTracker, refreshConnection } from '../state/trackerStore.js'
 import { cleanConnection } from '../utils/connection.js'
 import { generateRkey } from '../utils/tid.js'
@@ -16,9 +16,21 @@ import { PERIOD_LABEL } from '../utils/metrics.js'
 
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 
+// Kinds whose datapoints can be derived from a connected lexicon (numeric/day).
+const CONNECTABLE = NUMERIC_ENTRY_KINDS
+
+const NAME_PLACEHOLDER = {
+  habit: 'e.g. Read 20 minutes',
+  target: 'e.g. Run 100 km',
+  average: 'e.g. Hours of sleep',
+  project: 'e.g. Ship v1',
+  logbook: 'e.g. Garden log',
+}
+
 export default function CreateTrackerSheet({ open, onClose }) {
   const [kind, setKind] = useState('habit')
   const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
   const [icon, setIcon] = useState('')
   const [visibility, setVisibility] = useState('unlisted')
   const [submitting, setSubmitting] = useState(false)
@@ -55,6 +67,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
     if (!open) return
     setKind('habit')
     setName('')
+    setDescription('')
     setIcon('')
     setVisibility('unlisted')
     setPolarity('good')
@@ -90,12 +103,14 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const buildFields = () => {
     const s = Math.max(0, Math.min(6, Number(scale) || 0))
     const base = { name: name.trim(), visibility }
+    if (description.trim()) base.description = description.trim()
     if (icon) base.icon = icon
-    // Auto-tracking source (not applicable to milestone-based projects).
-    if (kind !== 'project') {
+    // Auto-tracking derives numeric day values — only habit/target/average.
+    if (CONNECTABLE.includes(kind)) {
       const conn = cleanConnection(connection)
       if (conn) base.connection = { ...conn, connectedAt: new Date().toISOString() }
     }
+    if (kind === 'logbook') return base
     if (kind === 'habit') {
       const target = Math.max(1, Math.floor(Number(scheduleTarget) || 1))
       const schedule = { type: scheduleType }
@@ -142,8 +157,12 @@ export default function CreateTrackerSheet({ open, onClose }) {
     }
   }
 
+  // A target without a goal value is instantly "complete" — require one.
+  const targetMissing = kind === 'target' && (targetValue === '' || Number.isNaN(Number(targetValue)))
+  const canSubmit = !!name.trim() && !targetMissing
+
   const submit = async () => {
-    if (!name.trim() || submitting) return
+    if (!canSubmit || submitting) return
     setSubmitting(true)
     try {
       const t = await createTracker(kind, buildFields())
@@ -161,7 +180,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
       <button className="btn btn-ghost grow" onClick={onClose} disabled={submitting}>
         Cancel
       </button>
-      <button className="btn btn-primary grow" onClick={submit} disabled={!name.trim() || submitting}>
+      <button className="btn btn-primary grow" onClick={submit} disabled={!canSubmit || submitting}>
         {submitting ? 'Creating…' : 'Create'}
       </button>
     </>
@@ -194,10 +213,20 @@ export default function CreateTrackerSheet({ open, onClose }) {
             className="input"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={
-              kind === 'habit' ? 'e.g. Read 20 minutes' : kind === 'target' ? 'e.g. Run 100 km' : kind === 'average' ? 'e.g. Hours of sleep' : 'e.g. Ship v1'
-            }
+            placeholder={NAME_PLACEHOLDER[kind]}
             autoFocus={!isTouchDevice()}
+          />
+        </div>
+
+        <div className="field">
+          <label>Description (optional)</label>
+          <textarea
+            className="textarea"
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={kind === 'logbook' ? 'What is this a log of?' : 'What are you tracking, and why?'}
+            maxLength={1000}
           />
         </div>
 
@@ -304,7 +333,8 @@ export default function CreateTrackerSheet({ open, onClose }) {
             <div className="row gap-16">
               <div className="field grow">
                 <label>Target value</label>
-                <input className="input tnum" type="number" inputMode="decimal" value={targetValue} onChange={(e) => setTargetValue(e.target.value)} />
+                <input className="input tnum" type="number" inputMode="decimal" value={targetValue} onChange={(e) => setTargetValue(e.target.value)} placeholder="e.g. 100" />
+                {targetMissing && name.trim() !== '' && <p className="tiny danger-text" style={{ marginTop: 4 }}>Set the value you’re aiming for.</p>}
               </div>
               <div className="field grow">
                 <label>Unit</label>
@@ -451,7 +481,14 @@ export default function CreateTrackerSheet({ open, onClose }) {
           </>
         )}
 
-        {kind !== 'project' && (
+        {kind === 'logbook' && (
+          <p className="tiny muted" style={{ margin: 0 }}>
+            A logbook is a running, timestamped record about one thing — a garden, a car, a project diary. Write as many
+            entries a day as you like; they read newest-first as a timeline.
+          </p>
+        )}
+
+        {CONNECTABLE.includes(kind) && (
           <div className="field">
             <label>Auto-track from a lexicon</label>
             {!connection ? (

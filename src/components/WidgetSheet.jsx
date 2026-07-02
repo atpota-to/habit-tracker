@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Check, Trash2 } from 'lucide-react'
+import { Check } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import DashboardWidget from './DashboardWidget.jsx'
@@ -25,7 +25,7 @@ const RANGES = [
 const PERIODS = ['day', 'week', 'month', 'year']
 const AGGS = ['sum', 'mean', 'max', 'min', 'last', 'count']
 const STATS = ['total', 'average', 'current', 'best', 'days', 'streak', 'rate']
-const CHARTABLE = ['habit', 'target', 'average']
+const CHARTABLE = ['habit', 'target', 'average', 'logbook']
 
 export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const { trackers, widgets } = useTrackers()
@@ -118,7 +118,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         <div className="field">
           <label>Tracker</label>
           {options.length === 0 ? (
-            <p className="tiny muted">Create a habit, target, or average tracker first — those carry the datapoints charts read.</p>
+            <p className="tiny muted">Create a habit, target, average, or logbook tracker first — those carry the datapoints charts read.</p>
           ) : (
             <div className="folder-picklist">
               {options.map((t) => {
@@ -191,7 +191,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
                 </option>
               ))}
             </select>
-            <p className="tiny muted">Streak &amp; success rate apply to habits.</p>
+            <p className="tiny muted">Streak &amp; success rate apply to habits and logbooks (days written). Logbook charts count entries per day.</p>
           </div>
         )}
 

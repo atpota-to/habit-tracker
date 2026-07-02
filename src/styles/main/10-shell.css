@@ -160,6 +160,10 @@
 }
 .tab.active { color: var(--color-accent); }
 .tab svg { transition: transform 0.18s var(--ease-out); }
+@media (hover: hover) {
+  .tab:hover { color: var(--color-text-secondary); }
+  .tab.active:hover { color: var(--color-accent); }
+}
 .tab.active svg { transform: translateY(-1px); }
 
 /* floating add button */
@@ -225,6 +229,7 @@
   padding: 48px 20px;
   color: var(--color-text-muted);
 }
+.empty h3 { color: var(--color-text); }
 .empty-icon {
   width: 56px;
   height: 56px;

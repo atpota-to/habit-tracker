@@ -238,10 +238,10 @@ export default function Login() {
       <section className="lp-types" aria-label="Tracker types">
         <div className="lp-glow lp-glow-2" aria-hidden="true" />
         <div className="lp-types-inner">
-          <p className="lp-demos-eyebrow">Four ways to track</p>
+          <p className="lp-demos-eyebrow">Five ways to track</p>
           <h2 className="lp-types-title">Different goals, different trackers</h2>
           <p className="lp-types-sub">
-            Habits, targets, averages, and projects. Pick one to see how it works.
+            Habits, targets, averages, projects, and logbooks. Pick one to see how it works.
           </p>
           <TrackerTypesDemo />
         </div>

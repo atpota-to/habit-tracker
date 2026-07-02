@@ -44,8 +44,9 @@ function base32FromBytes(bytes) {
 }
 
 // Deterministic 13-char rkey for an entry: base32(sha256(trackerUri|date)).
-// One datapoint per (tracker, date); fold a time/sequence into the input later
-// if sub-day granularity is ever needed.
+// One datapoint per (tracker, date) for habit/target/average. Logbook entries
+// are the exception: they append many pages per day, so they use generateTid()
+// rkeys instead (see trackerStore.addLogbookEntry) — never this helper.
 export async function deterministicEntryRkey(trackerUri, date) {
   const data = new TextEncoder().encode(`${trackerUri}|${date}`)
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))

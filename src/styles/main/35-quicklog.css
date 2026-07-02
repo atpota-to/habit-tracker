@@ -26,7 +26,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-tile);
   background: var(--k-soft);
   color: var(--k);
 }
@@ -36,8 +36,8 @@
 .ql-control { flex: none; display: flex; align-items: center; }
 
 .ql-check {
-  width: 44px;
-  height: 44px;
+  width: var(--tap);
+  height: var(--tap);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -187,7 +187,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-tile);
   background: var(--color-surface-2);
   color: var(--color-text-secondary);
 }

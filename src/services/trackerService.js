@@ -1,4 +1,4 @@
-// PDS CRUD for the four tracker types + shared entries.
+// PDS CRUD for the five tracker types + shared entries.
 // Everything writes to the signed-in user's own repo via the OAuth agent
 // (oauthClient.agent.com.atproto.repo.*). Reads of your own data use listRecords.
 //
@@ -17,6 +17,7 @@ export const TRACKER_COLLECTIONS = {
   target: `${NS}.target`,
   average: `${NS}.average`,
   project: `${NS}.project`,
+  logbook: `${NS}.logbook`,
   entry: `${NS}.entry`,
   folder: `${NS}.folder`,
   challenge: `${NS}.challenge`,
@@ -28,7 +29,7 @@ export const TRACKER_COLLECTIONS = {
   dashboardWidget: `${NS}.dashboard.widget`,
   preferences: `${NS}.preferences`,
 }
-export const TRACKER_KINDS = ['habit', 'target', 'average', 'project']
+export const TRACKER_KINDS = ['habit', 'target', 'average', 'project', 'logbook']
 
 const nowIso = () => new Date().toISOString()
 
@@ -223,7 +224,17 @@ export async function loadEntries(agent, did, trackerUri) {
     }
     cursor = res?.data?.cursor
   } while (cursor)
-  return out.sort((a, b) => String(a.value?.date || '').localeCompare(String(b.value?.date || '')))
+  return out.sort(byEntryTime)
+}
+
+// Chronological entry order: by civil date, then createdAt within a day (logbook
+// trackers carry several timestamped entries per day; numeric kinds have one).
+// Exported so the store's optimistic mutations sort exactly like a fresh load.
+export function byEntryTime(a, b) {
+  return (
+    String(a.value?.date || '').localeCompare(String(b.value?.date || '')) ||
+    String(a.value?.createdAt || '').localeCompare(String(b.value?.createdAt || ''))
+  )
 }
 
 // All entries in the repo, grouped by tracker URI → { [trackerUri]: entry[] }.
@@ -243,7 +254,7 @@ export async function loadEntriesByTracker(agent, did) {
     cursor = res?.data?.cursor
   } while (cursor)
   for (const t of Object.keys(byTracker)) {
-    byTracker[t].sort((a, b) => String(a.value?.date || '').localeCompare(String(b.value?.date || '')))
+    byTracker[t].sort(byEntryTime)
   }
   return byTracker
 }

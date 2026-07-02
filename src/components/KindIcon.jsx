@@ -1,6 +1,6 @@
-import { Repeat2, Target, TrendingUp, ListChecks } from 'lucide-react'
+import { Repeat2, Target, TrendingUp, ListChecks, NotebookPen } from 'lucide-react'
 
-const MAP = { habit: Repeat2, target: Target, average: TrendingUp, project: ListChecks }
+const MAP = { habit: Repeat2, target: Target, average: TrendingUp, project: ListChecks, logbook: NotebookPen }
 
 export default function KindIcon({ kind, size = 18, strokeWidth = 2, ...rest }) {
   const Icon = MAP[kind] || Repeat2

@@ -7,6 +7,7 @@ import {
   COLLECTIONS,
   LOGGABLE_KINDS,
   deterministicEntryRkey,
+  generateTid,
   toStored,
   fromStored,
   todayInTz,
@@ -105,8 +106,12 @@ export class TrackerRepo {
   }
 
   // Upsert one datapoint. `value` is a real number; habits default to 1.
+  // Numeric kinds only — logbooks append pages via logNote (TID rkey, no upsert).
   async log({ tracker: ref, value, date, note }) {
     const t = await this.resolveTracker(ref)
+    if (t.kind === 'logbook') {
+      throw new Error(`"${t.name}" is a logbook — use log_note to append a text entry; log is for numeric trackers.`)
+    }
     if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
     if (t.connected) {
       throw new Error(
@@ -139,7 +144,7 @@ export class TrackerRepo {
       visibility: t.visibility || 'unlisted',
       createdAt: new Date().toISOString(),
     }
-    if (note) record.note = String(note).slice(0, 2000)
+    if (note) record.note = String(note).slice(0, 3000)
 
     const res = await this.agent.com.atproto.repo.putRecord({
       repo: this.did,
@@ -158,6 +163,51 @@ export class TrackerRepo {
     }
   }
 
+  // Append one logbook page. Logbooks use a TID rkey (time-sortable; many
+  // entries per day are expected) — NEVER the deterministic per-day rkey — so
+  // every note creates a new record instead of upserting. `value` is always 1
+  // (count/streak aggregation stays uniform); the payload lives in `note`.
+  async logNote({ tracker: ref, text, title, date }) {
+    const t = await this.resolveTracker(ref)
+    if (t.kind !== 'logbook') {
+      throw new Error(`"${t.name}" is a ${t.kind} — use log for numeric datapoints; log_note is for logbooks.`)
+    }
+    if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
+    const body = typeof text === 'string' ? text.trim() : ''
+    if (!body) throw new Error('A logbook entry needs text.')
+    const day = date ?? this.today()
+    if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
+
+    const rkey = generateTid()
+    const record = {
+      $type: COLLECTIONS.entry,
+      tracker: t.uri,
+      trackerKind: 'logbook',
+      date: day,
+      value: 1,
+      note: body.slice(0, 3000),
+      visibility: t.visibility || 'unlisted',
+      createdAt: new Date().toISOString(),
+    }
+    if (title) record.title = String(title).slice(0, 200)
+
+    const res = await this.agent.com.atproto.repo.putRecord({
+      repo: this.did,
+      collection: COLLECTIONS.entry,
+      rkey,
+      record,
+    })
+    return {
+      tracker: t.name,
+      trackerUri: t.uri,
+      kind: 'logbook',
+      date: day,
+      ...(record.title ? { title: record.title } : {}),
+      note: record.note,
+      uri: res?.data?.uri || `at://${this.did}/${COLLECTIONS.entry}/${rkey}`,
+    }
+  }
+
   // Recent datapoints for one tracker, unscaled, newest first.
   async getEntries({ tracker: ref, limit = 30, since }) {
     const t = await this.resolveTracker(ref)
@@ -166,7 +216,8 @@ export class TrackerRepo {
       .filter((r) => r.value?.tracker === t.uri)
       .map((r) => ({
         date: r.value?.date,
-        value: t.kind === 'habit' ? r.value?.value : fromStored(r.value?.value ?? 0, t.scale),
+        value: t.kind === 'habit' || t.kind === 'logbook' ? r.value?.value : fromStored(r.value?.value ?? 0, t.scale),
+        title: r.value?.title || undefined,
         note: r.value?.note || undefined,
         auto: r.value?.auto || undefined,
       }))
@@ -182,9 +233,13 @@ export class TrackerRepo {
     }
   }
 
-  // Remove a logged day (recomputes the deterministic rkey).
+  // Remove a logged day (recomputes the deterministic rkey). Numeric kinds only
+  // — logbook entries are TID-keyed, so there's no per-day record to clear.
   async clearDay({ tracker: ref, date }) {
     const t = await this.resolveTracker(ref)
+    if (t.kind === 'logbook') {
+      throw new Error(`"${t.name}" is a logbook — its entries aren't day-keyed; delete individual pages in the app.`)
+    }
     const day = date ?? this.today()
     if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
     const rkey = deterministicEntryRkey(t.uri, day)

@@ -175,17 +175,25 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
     const since = history ? null : connectedDate
     const { records, capped } = await connSvc.listForeignRecords(agent, did, conn.collection)
+    // The tracker may have been deleted while we were reading the source — its
+    // entry deletes are already queued, and writing now would resurrect orphaned
+    // entries (our puts share the deterministic rkeys of the queued deletes).
+    if (!currentTracker(cur.uri)) return { ok: false }
     const derived = deriveEntries(records, conn, scale, { since }) // [{ value:{date,value} }]
     const derivedByDate = new Map(derived.map((e) => [e.value.date, e.value.value]))
 
     // Existing entries for this tracker, split into manual (never touched) + auto.
     const existing = state.entriesByTracker[cur.uri] || []
     const manual = existing.filter((e) => !e.value?.auto)
+    const manualDates = new Set(manual.map((e) => e.value?.date))
     const autoByDate = new Map(existing.filter((e) => e.value?.auto).map((e) => [e.value.date, e]))
 
     const puts = [] // { date, value, backfill }
     const deletes = [] // date
     for (const [date, value] of derivedByDate) {
+      // A manually-logged day shares the deterministic rkey — writing the derived
+      // value would silently overwrite the user's own log, so leave it alone.
+      if (manualDates.has(date)) continue
       const prev = autoByDate.get(date)
       if (!prev || Number(prev.value?.value) !== Number(value)) {
         puts.push({ date, value, backfill: date < connectedDate })
@@ -203,6 +211,7 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     }
 
     if (!puts.length && !deletes.length) return { ok: true, capped, changed: 0 }
+    if (!currentTracker(cur.uri)) return { ok: false } // deleted while diffing
 
     // Build the new local entry list (optimistic) + enqueue durable ops.
     const collection = svc.TRACKER_COLLECTIONS.entry
@@ -229,9 +238,7 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
       nextAuto.set(date, { rkey, value: record })
       await enqueuePut(collection, rkey, record)
     }
-    const merged = [...manual, ...nextAuto.values()].sort((a, b) =>
-      String(a.value?.date).localeCompare(String(b.value?.date)),
-    )
+    const merged = [...manual, ...nextAuto.values()].sort(byEntryTime)
     set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
     persist()
     return { ok: true, capped, changed: puts.length + deletes.length }
@@ -357,20 +364,46 @@ const enqueuePut = (collection, rkey, record) =>
   enqueue({ key: outbox.opKey(did, collection, rkey), did, type: 'put', collection, rkey, record, ts: Date.now() })
 const enqueueDelete = (collection, rkey) =>
   enqueue({ key: outbox.opKey(did, collection, rkey), did, type: 'delete', collection, rkey, ts: Date.now() })
+// Bulk variant: one IndexedDB transaction + one pending-count refresh, for
+// cascades (deleting a tracker enqueues an op per entry record).
+async function enqueueDeletes(collection, rkeys) {
+  if (!rkeys.length) return
+  try {
+    await outbox.addOps(rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey), did, type: 'delete', collection, rkey, ts: Date.now() })))
+  } catch {
+    pushToast('Couldn’t queue an offline change.')
+    return
+  }
+  await bumpPending()
+  scheduleFlush()
+}
 
 // ---- helpers ----
+const byEntryTime = svc.byEntryTime
 function upsertEntryByDate(list, entry, date) {
   const others = (list || []).filter((x) => x.value?.date !== date)
-  return [...others, entry].sort((a, b) => String(a.value?.date).localeCompare(String(b.value?.date)))
+  return [...others, entry].sort(byEntryTime)
 }
 function currentTracker(uri) {
   return state.trackers.find((t) => t.uri === uri)
+}
+// Logbook entries are timestamped pages with their own TID rkeys (many per day),
+// so the per-day upsert/clear/edit paths must never run for them.
+const isLogbook = (tracker) => tracker?.kind === 'logbook'
+// Archived trackers are retired — refuse new datapoints (the archived section in
+// TrackersView makes them reachable again, and the MCP server already refuses).
+function refuseArchived(tracker) {
+  if (!(currentTracker(tracker.uri) || tracker).value?.archivedAt) return false
+  pushToast('This tracker is archived — unarchive it to log.')
+  return true
 }
 
 // ---- entry mutations ----
 // opts.op === 'add' adds `value` to the existing datapoint for that date (for
 // increment-style presets like "+1 coffee"); the default overwrites it.
 export async function logValue(tracker, value, opts = {}) {
+  if (isLogbook(tracker)) return { ok: false } // logbooks log via addLogbookEntry
+  if (refuseArchived(tracker)) return { ok: false }
   // Connected trackers are auto-tracked (read-only); manual logs would be
   // clobbered on the next refresh, so refuse them up front.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
@@ -417,6 +450,7 @@ export function applyPreset(tracker, preset, note) {
 }
 
 export async function clearDay(tracker, date) {
+  if (isLogbook(tracker)) return
   if (hasConnection(currentTracker(tracker.uri) || tracker)) return
   const d = date || svc.todayLocalDate()
   const collection = svc.TRACKER_COLLECTIONS.entry
@@ -432,6 +466,7 @@ export async function clearDay(tracker, date) {
 // the same guardrail check as a fresh log so an edit can't push a day out of
 // bounds. `opts.note` (undefined = leave the existing note; '' = clear it).
 export async function editEntry(tracker, date, value, opts = {}) {
+  if (isLogbook(tracker)) return { ok: false } // logbook pages edit via editLogbookEntry
   // Connected trackers are auto-tracked; a manual edit would fight the next sync.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
     pushToast('This tracker auto-tracks from a connected lexicon.')
@@ -456,6 +491,9 @@ export async function editEntry(tracker, date, value, opts = {}) {
   }
   const note = opts.note !== undefined ? String(opts.note).trim() : existing?.value?.note
   if (note) record.note = note
+  // An edited entry becomes a manual log (auto is dropped on purpose — the user
+  // now owns it), but keep the backfill flag so imported history stays out of feeds.
+  if (existing?.value?.backfill) record.backfill = true
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
   persist()
   await enqueuePut(collection, rkey, record)
@@ -488,6 +526,61 @@ export function untapHabit(tracker, entries) {
   return logValue(tracker, today - 1)
 }
 
+// ---- logbook pages (timestamped free-text entries; many per day) ----
+// A logbook page is a regular …entry record with a TID rkey (time-sortable, so
+// the repo listing is already a timeline), trackerKind 'logbook', value 1 (so
+// count/streak aggregation works uniformly), text in `note` and an optional
+// `title`. Never routed through the per-day upsert paths above.
+export async function addLogbookEntry(tracker, { text, title, date } = {}) {
+  const body = String(text || '').trim()
+  if (!body) return { ok: false }
+  if (refuseArchived(tracker)) return { ok: false }
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = generateRkey()
+  const record = {
+    $type: collection,
+    tracker: tracker.uri,
+    trackerKind: 'logbook',
+    date: date || svc.todayLocalDate(),
+    value: 1,
+    note: body,
+    visibility: tracker.value?.visibility || 'unlisted',
+    createdAt: nowIso(),
+  }
+  const head = String(title || '').trim()
+  if (head) record.title = head
+  const list = [...(state.entriesByTracker[tracker.uri] || []), { rkey, value: record }].sort(byEntryTime)
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  return { ok: true, rkey }
+}
+
+// Edit one page in place (identified by rkey, not date — days hold many pages).
+// Keeps the original date/createdAt/visibility so the timeline doesn't reorder.
+export async function editLogbookEntry(tracker, entry, { text, title } = {}) {
+  const body = String(text || '').trim()
+  if (!body || !entry?.rkey) return { ok: false }
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const record = { ...entry.value, note: body }
+  const head = title !== undefined ? String(title).trim() : entry.value?.title
+  if (head) record.title = head
+  else delete record.title
+  const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+  persist()
+  await enqueuePut(collection, entry.rkey, record)
+  return { ok: true }
+}
+
+export async function deleteLogbookEntry(tracker, entry) {
+  if (!entry?.rkey) return
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
+  persist()
+  await enqueueDelete(collection, entry.rkey)
+}
+
 // ---- project milestone mutations (last-write-wins on the whole record) ----
 function putProject(tracker, milestones) {
   const collection = svc.TRACKER_COLLECTIONS.project
@@ -511,6 +604,24 @@ export function addMilestone(tracker, title) {
 export function removeMilestone(tracker, milestoneId) {
   const cur = currentTracker(tracker.uri) || tracker
   return putProject(cur, (cur.value.milestones || []).filter((m) => m.id !== milestoneId))
+}
+export function renameMilestone(tracker, milestoneId, title) {
+  const t = String(title || '').trim()
+  if (!t) return Promise.resolve()
+  const cur = currentTracker(tracker.uri) || tracker
+  const ms = (cur.value.milestones || []).map((m) => (m.id === milestoneId ? { ...m, title: t } : m))
+  return putProject(cur, ms)
+}
+// Move a milestone one slot up (-1) or down (+1), rewriting `order` to match
+// the new array positions so the lexicon's order field stays truthful.
+export function moveMilestone(tracker, milestoneId, dir) {
+  const cur = currentTracker(tracker.uri) || tracker
+  const ms = [...(cur.value.milestones || [])]
+  const i = ms.findIndex((m) => m.id === milestoneId)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= ms.length) return Promise.resolve()
+  ;[ms[i], ms[j]] = [ms[j], ms[i]]
+  return putProject(cur, ms.map((m, k) => ({ ...m, order: k })))
 }
 
 // ---- tracker mutations ----
@@ -538,6 +649,12 @@ export async function copyTracker(kind, record, source) {
   if (Array.isArray(fields.milestones)) {
     fields.milestones = fields.milestones.map((m) => ({ ...m, done: false, doneAt: undefined }))
   }
+  // A copied connection starts tracking from now — carrying the original's
+  // connectedAt would make the copy's first sync import history as live entries.
+  if (fields.connection) {
+    fields.connection = { ...fields.connection, connectedAt: nowIso() }
+    delete fields.connection.backfilledAt
+  }
   if (source?.uri) {
     fields.source = { uri: source.uri }
     if (source.did) fields.source.did = source.did
@@ -562,7 +679,11 @@ export function toggleArchive(tracker) {
 // Save the connection config onto the tracker record, then immediately derive
 // its entries from the source collection so the UI fills in without a reload.
 export async function connectTracker(tracker, connection) {
-  const conn = { ...connection, connectedAt: nowIso() }
+  // Editing an existing connection keeps its original connectedAt — re-stamping
+  // would shift the forward-sync window and strand already-derived entries.
+  const prev = (currentTracker(tracker.uri) || tracker).value?.connection
+  const connectedAt = prev?.collection === connection?.collection && prev?.connectedAt ? prev.connectedAt : nowIso()
+  const conn = { ...connection, connectedAt }
   await updateTracker(tracker, { connection: conn })
   await refreshConnection(tracker) // reads the freshly-updated tracker from state
 }
@@ -578,11 +699,17 @@ export function setVisibility(tracker, visibility) {
 
 export async function deleteTracker(tracker) {
   const collection = svc.TRACKER_COLLECTIONS[tracker.kind]
+  const entries = state.entriesByTracker[tracker.uri] || []
   const nextE = { ...state.entriesByTracker }
   delete nextE[tracker.uri]
   set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
   persist()
   await enqueueDelete(collection, tracker.rkey)
+  // Also delete the tracker's entry records — they're world-readable PDS records
+  // that would otherwise orphan in the repo (and keep resurfacing on reload).
+  // One bulk transaction: per-op enqueues would be O(N) IDB round-trips and
+  // widen the window where closing the app strands un-enqueued deletes.
+  await enqueueDeletes(svc.TRACKER_COLLECTIONS.entry, entries.map((e) => e.rkey).filter(Boolean))
   // Drop the deleted tracker from any folder that referenced it.
   const affected = state.folders.filter((f) => (f.value?.members || []).includes(tracker.uri))
   for (const f of affected) {

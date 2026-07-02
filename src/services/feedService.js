@@ -20,17 +20,20 @@ const COMMENT_TABLE = 'trackerapp_comment_records'
 
 // ---- feeds ----------------------------------------------------------------
 
-// Global feed: everyone's public activity, newest first.
-export async function loadGlobalFeed({ viewerDid = null, limit = 40 } = {}) {
+// Global feed: everyone's public activity, newest first. `before` is an
+// indexed_at cursor (the last item of the previous page) for older pages.
+export async function loadGlobalFeed({ viewerDid = null, limit = 40, before = null } = {}) {
   if (!supabase) return []
   try {
-    const { data, error } = await supabase
+    let q = supabase
       .from(ENTRY_TABLE)
       .select('*')
       .eq('visibility', 'public')
       .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
       .order('indexed_at', { ascending: false })
       .limit(limit)
+    if (before) q = q.lt('indexed_at', before)
+    const { data, error } = await q
     if (error) return []
     return enrichEntries(data || [], viewerDid)
   } catch {
@@ -43,7 +46,7 @@ export async function loadGlobalFeed({ viewerDid = null, limit = 40 } = {}) {
 // counts immediately, instead of waiting for the follow record to be indexed;
 // falls back to the AppView graph. Returns { items, followingCount } so the
 // caller can tell "you follow nobody" from "your follows haven't logged yet".
-export async function loadFollowingFeed({ did, followees = null, limit = 40 } = {}) {
+export async function loadFollowingFeed({ did, followees = null, limit = 40, before = null } = {}) {
   if (!supabase) return { items: [], followingCount: (followees || []).filter(Boolean).length }
   try {
     const targets =
@@ -51,7 +54,7 @@ export async function loadFollowingFeed({ did, followees = null, limit = 40 } = 
         ? [...new Set(followees.filter(Boolean))]
         : await loadFollowingDids(did)
     if (!targets.length) return { items: [], followingCount: 0 }
-    const { data, error } = await supabase
+    let q = supabase
       .from(ENTRY_TABLE)
       .select('*')
       .eq('visibility', 'public')
@@ -59,6 +62,8 @@ export async function loadFollowingFeed({ did, followees = null, limit = 40 } = 
       .in('did', targets)
       .order('indexed_at', { ascending: false })
       .limit(limit)
+    if (before) q = q.lt('indexed_at', before)
+    const { data, error } = await q
     if (error) return { items: [], followingCount: targets.length }
     const items = await enrichEntries(data || [], did)
     return { items, followingCount: targets.length }
@@ -112,6 +117,7 @@ async function enrichEntries(entries, viewerDid) {
       scale: t.scale || 0,
       date: e.entry_date,
       value: e.value,
+      title: e.title || '',
       note: e.note || '',
       createdAt: e.created_at || e.indexed_at,
       indexedAt: e.indexed_at,

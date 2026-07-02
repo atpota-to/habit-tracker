@@ -42,7 +42,7 @@ export default function DiscoverView() {
         <div className="empty-icon">
           <Compass size={24} />
         </div>
-        <h3 style={{ color: 'var(--color-text)' }}>Discovery is coming soon</h3>
+        <h3>Discovery is coming soon</h3>
         <p className="muted" style={{ marginTop: 6 }}>
           Once the community AppView is live, you’ll browse public trackers here and save any of them to your own list in one tap.
         </p>

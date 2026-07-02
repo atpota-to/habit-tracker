@@ -13,7 +13,7 @@
   justify-content: center;
   border-radius: var(--radius-pill);
   background: var(--color-negative);
-  color: #fff;
+  color: var(--color-on-negative);
   font-size: 0.62rem;
   font-weight: 750;
   line-height: 1;
@@ -32,6 +32,7 @@
 }
 .notif-row:hover { background: var(--color-surface-2); }
 .notif-row.unread { background: var(--color-accent-soft); }
+.notif-row.unread:hover { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
 .notif-icon {
   width: 36px;
   height: 36px;

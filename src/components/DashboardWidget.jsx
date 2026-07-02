@@ -4,7 +4,7 @@ import { useTrackers } from '../state/trackerStore.js'
 import { KIND_META } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { series, buckets, calendarCells } from '../utils/analytics.js'
+import { series, buckets, calendarCells, dailyCountEntries } from '../utils/analytics.js'
 import {
   habitStreak,
   habitPeriod,
@@ -18,6 +18,10 @@ import CalendarHeatmap from './charts/CalendarHeatmap.jsx'
 import StatCard from './charts/StatCard.jsx'
 
 const TYPE_LABEL = { heatmap: 'Heatmap', line: 'Line', area: 'Area', bar: 'Bar', stat: 'Stat' }
+// Stable identities for absent data, so the useMemos below actually hold for
+// widgets whose tracker has no entries (a fresh `[]` per render would bust them).
+const EMPTY_ENTRIES = []
+const EMPTY_CFG = {}
 const STAT_LABEL = {
   total: 'Total',
   average: 'Average',
@@ -72,12 +76,15 @@ function computeStat(stat, entries, tracker) {
 
 export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
   const { trackers, entriesByTracker } = useTrackers()
-  const cfg = widget.value?.config || {}
+  const cfg = widget.value?.config || EMPTY_CFG
   const type = widget.value?.type || 'line'
   const trackerUri = widget.value?.tracker
   const tracker = trackers.find((t) => t.uri === trackerUri) || null
-  const entries = entriesByTracker[trackerUri] || []
-  const scale = tracker?.value?.scale || 0
+  const rawEntries = entriesByTracker[trackerUri] || EMPTY_ENTRIES
+  // A logbook charts as entries-written-per-day; numeric kinds chart raw values.
+  const logbook = tracker?.kind === 'logbook'
+  const entries = useMemo(() => (logbook ? dailyCountEntries(rawEntries) : rawEntries), [logbook, rawEntries])
+  const scale = logbook ? 0 : tracker?.value?.scale || 0
   const color = cfg.color || KIND_META[tracker?.kind]?.color || 'var(--color-accent)'
 
   const heading = widget.value?.title || tracker?.value?.name || TYPE_LABEL[type] || 'Widget'

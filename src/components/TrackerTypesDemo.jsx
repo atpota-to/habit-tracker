@@ -3,11 +3,11 @@ import { Check, Plus, Minus, Flame } from 'lucide-react'
 import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
 import KindIcon from './KindIcon.jsx'
 
-// A small, self-contained interactive showcase of the four tracker kinds. Each
+// A small, self-contained interactive showcase of the five tracker kinds. Each
 // preview is live-tappable (toggle days, nudge a target, adjust an average,
-// check off milestones) but backed by throwaway local state — no auth/store, so
-// it works on the logged-out landing page. The active kind's color drives the
-// whole panel via a --k custom property.
+// check off milestones, jot a logbook note) but backed by throwaway local state —
+// no auth/store, so it works on the logged-out landing page. The active kind's
+// color drives the whole panel via a --k custom property.
 
 const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const PROJECT_STEPS = ['Sketch the idea', 'Build the MVP', 'Get feedback', 'Ship it']
@@ -31,12 +31,23 @@ export default function TrackerTypesDemo() {
   const [target, setTarget] = useState(8) // of 12
   const [avg, setAvg] = useState([7.5, 6, 8, 7, 6.5, 8, 7.5])
   const [proj, setProj] = useState([true, true, false, false])
+  const [logs, setLogs] = useState([
+    { t: '8:12 AM', text: 'Planted the tomato starts' },
+    { t: '6:40 PM', text: 'Frost warning tonight — covered the beds' },
+  ])
+  const [logInput, setLogInput] = useState('')
 
   const toggleDay = (i) => setHabit((d) => d.map((v, j) => (j === i ? !v : v)))
   const bumpTarget = (delta) => setTarget((v) => clamp(v + delta, 0, 12))
   const bumpToday = (delta) =>
     setAvg((a) => a.map((v, j) => (j === a.length - 1 ? clamp(Math.round((v + delta) * 2) / 2, 0, 12) : v)))
   const toggleStep = (i) => setProj((s) => s.map((v, j) => (j === i ? !v : v)))
+  const addLog = () => {
+    const text = logInput.trim()
+    if (!text) return
+    setLogs((l) => [...l.slice(-2), { t: 'Just now', text }])
+    setLogInput('')
+  }
 
   const targetPct = Math.round((target / 12) * 100)
   const avgMean = avg.reduce((s, v) => s + v, 0) / avg.length
@@ -152,6 +163,31 @@ export default function TrackerTypesDemo() {
             </ul>
             <div className="lt-bar">
               <span style={{ width: `${(projDone / proj.length) * 100}%` }} />
+            </div>
+          </div>
+        )}
+
+        {kind === 'logbook' && (
+          <div className="lt-log">
+            <ul className="lt-log-list">
+              {logs.map((e, i) => (
+                <li key={i} className="lt-log-item">
+                  <span className="lt-log-time">{e.t}</span>
+                  <span className="lt-log-text">{e.text}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="lt-log-compose">
+              <input
+                value={logInput}
+                onChange={(e) => setLogInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addLog()}
+                placeholder="Write an entry…"
+                aria-label="Write a logbook entry"
+              />
+              <button type="button" onClick={addLog} disabled={!logInput.trim()} aria-label="Add entry">
+                <Plus size={16} />
+              </button>
             </div>
           </div>
         )}
