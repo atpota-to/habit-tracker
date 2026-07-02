@@ -272,7 +272,9 @@ function SheetBackdrop({ show, onClose }) {
           onClick={onClose}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          // Exit matches the sheet's 0.3s slide so the dim holds until the
+          // panel lands — fading the scrim out faster made the close tail abrupt.
+          exit={{ opacity: 0, transition: { duration: 0.3, ease: 'easeIn' } }}
           transition={{ duration: 0.2 }}
         >
           <div className="sheet-scrim" aria-hidden="true" />

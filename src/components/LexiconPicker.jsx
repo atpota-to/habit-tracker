@@ -99,7 +99,7 @@ export default function LexiconPicker({ value, onChange }) {
               onClick={close}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              exit={{ opacity: 0, transition: { duration: 0.3, ease: 'easeIn' } }}
               transition={{ duration: 0.2 }}
             >
               <motion.div className="sheet-scrim" style={{ opacity: scrimOpacity }} aria-hidden="true" />
