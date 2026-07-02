@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History, StickyNote, Type, Pencil, Download, ChevronUp, ChevronDown } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
