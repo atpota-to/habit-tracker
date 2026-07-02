@@ -13,16 +13,20 @@ export function buildFeed(trackers, entriesByTracker) {
       if (!ev.date) continue
       if (ev.backfill) continue // imported history — keep it out of the activity timeline
       items.push({
-        id: `${uri}-${ev.date}`,
+        // rkey (not date) keys the id: logbook trackers log many entries per day.
+        id: `${uri}-${e.rkey || ev.date}`,
         type: 'entry',
         uri,
+        rkey: e.rkey,
         kind: t.kind,
         icon: t.value?.icon || '',
         name: t.value?.name || 'Untitled',
         date: ev.date,
         createdAt: ev.createdAt || `${ev.date}T12:00:00`,
         value: ev.value,
+        title: ev.title || '',
         note: ev.note || '',
+        images: ev.images || [],
         scale: t.value?.scale || 0,
         unit: t.value?.unit || '',
       })

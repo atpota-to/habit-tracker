@@ -66,6 +66,12 @@ export function buildPresetFields(p) {
     return fields
   }
 
+  if (p.kind === 'logbook') {
+    const fields = { ...base }
+    if (p.description) fields.description = p.description
+    return fields
+  }
+
   // project
   return {
     ...base,
@@ -92,12 +98,14 @@ const RAW_PRESETS = {
   'farmer-planting': { kind: 'project', name: 'Spring planting', icon: '🌱', milestones: ['Prep the soil', 'Order seed', 'Plant the field', 'First irrigation', 'First sprouts'], blurb: 'Season kickoff checklist' },
 
   // --- gardener ---
+  'gardener-log': { kind: 'logbook', name: 'Garden log', icon: '🌱', description: 'What went in the ground, what came up, what the weather did.', blurb: 'A running record of the garden' },
   'gardener-water': { kind: 'habit', name: 'Water the garden', icon: '🚿', blurb: 'Keep the beds watered' },
   'gardener-seedlings': { kind: 'target', name: 'Plant 50 seedlings', icon: '🌿', unit: 'seedlings', targetValue: 50, blurb: 'Count as you go' },
   'gardener-harvest': { kind: 'average', name: 'Daily harvest', icon: '🥕', unit: 'kg', scale: 1, period: 'day', blurb: 'Weigh what you pick' },
   'gardener-beds': { kind: 'project', name: 'Build raised beds', icon: '🪵', milestones: ['Design the layout', 'Buy lumber', 'Assemble frames', 'Fill with soil', 'Plant them out'], blurb: 'One-time build' },
 
   // --- writer ---
+  'writer-log': { kind: 'logbook', name: 'Writing log', icon: '📓', description: 'What you worked on, ideas, snags — a page per session.', blurb: 'Notes from every session' },
   'writer-daily': { kind: 'habit', name: 'Write every day', icon: '✍️', blurb: "Don't break the chain" },
   'writer-words': { kind: 'target', name: 'Write 50,000 words', icon: '📝', unit: 'words', targetValue: 50000, blurb: 'Novel-length goal' },
   'writer-wpd': { kind: 'average', name: 'Words per day', icon: '📈', unit: 'words', period: 'day', avgTarget: 1000, blurb: 'Keep your pace up' },
@@ -110,6 +118,7 @@ const RAW_PRESETS = {
   'artist-series': { kind: 'project', name: 'Finish a series', icon: '🖼️', milestones: ['Concept', 'Studies', 'Piece 1', 'Piece 2', 'Piece 3'], blurb: 'A body of work' },
 
   // --- engineer ---
+  'engineer-log': { kind: 'logbook', name: 'Build log', icon: '🛠️', description: 'Decisions, progress, and dead ends — a running project journal.', blurb: 'A journal of the work' },
   'engineer-ship': { kind: 'habit', name: 'Ship something', icon: '🚀', blurb: 'Commit / push daily' },
   'engineer-problems': { kind: 'target', name: 'Solve 100 problems', icon: '🧩', unit: 'problems', targetValue: 100, blurb: 'Practice reps' },
   'engineer-focus': { kind: 'average', name: 'Focus hours', icon: '🎯', unit: 'hrs', scale: 1, period: 'day', avgTarget: 4, blurb: 'Deep-work time a day' },
@@ -165,12 +174,12 @@ export function getPreset(id) {
 // of ids is the order shown in the review step.
 export const PERSONAS = [
   { id: 'athlete', label: 'Athlete', emoji: '🏃', blurb: 'Training, runs & recovery', presetIds: ['athlete-workout', 'athlete-run', 'athlete-rhr', 'gen-sleep', 'athlete-race'] },
-  { id: 'writer', label: 'Writer', emoji: '✍️', blurb: 'Daily words & drafts', presetIds: ['writer-daily', 'writer-wpd', 'writer-words', 'writer-draft', 'gen-mood'] },
+  { id: 'writer', label: 'Writer', emoji: '✍️', blurb: 'Daily words & drafts', presetIds: ['writer-daily', 'writer-log', 'writer-wpd', 'writer-words', 'writer-draft'] },
   { id: 'artist', label: 'Artist', emoji: '🎨', blurb: 'Practice & finished work', presetIds: ['artist-sketch', 'artist-hours', 'artist-sketchbook', 'artist-series', 'gen-mood'] },
-  { id: 'engineer', label: 'Engineer', emoji: '🛠️', blurb: 'Shipping & deep work', presetIds: ['engineer-ship', 'engineer-focus', 'engineer-problems', 'engineer-side'] },
+  { id: 'engineer', label: 'Engineer', emoji: '🛠️', blurb: 'Shipping & deep work', presetIds: ['engineer-ship', 'engineer-log', 'engineer-focus', 'engineer-problems', 'engineer-side'] },
   { id: 'parent', label: 'Parent', emoji: '👶', blurb: 'Family rhythms', presetIds: ['parent-read', 'parent-dinner', 'parent-outings', 'gen-sleep', 'parent-party'] },
   { id: 'student', label: 'Student', emoji: '📚', blurb: 'Study & coursework', presetIds: ['student-study', 'student-hours', 'student-books', 'student-paper', 'gen-sleep'] },
-  { id: 'gardener', label: 'Gardener', emoji: '🪴', blurb: 'Beds, seedlings & harvest', presetIds: ['gardener-water', 'gardener-seedlings', 'gardener-harvest', 'gardener-beds', 'gen-water'] },
+  { id: 'gardener', label: 'Gardener', emoji: '🪴', blurb: 'Beds, seedlings & harvest', presetIds: ['gardener-log', 'gardener-water', 'gardener-seedlings', 'gardener-harvest', 'gardener-beds'] },
   { id: 'farmer', label: 'Farmer', emoji: '🌾', blurb: 'Land, animals & seasons', presetIds: ['farmer-chores', 'farmer-harvest', 'farmer-rain', 'farmer-planting', 'gen-water'] },
   { id: 'cook', label: 'Cook / homesteader', emoji: '🍳', blurb: 'Home cooking & putting food up', presetIds: ['cook-home', 'cook-recipes', 'cook-grocery', 'cook-preserve', 'gen-water'] },
   { id: 'musician', label: 'Musician', emoji: '🎸', blurb: 'Practice & recording', presetIds: ['musician-practice', 'musician-minutes', 'musician-songs', 'musician-ep'] },

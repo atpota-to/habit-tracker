@@ -4,6 +4,7 @@ import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import CommentBox from './CommentBox.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
+import { NUMERIC_ENTRY_KINDS } from '../constants/kinds.js'
 import { useAuth } from '../hooks/useAuth.js'
 import {
   useTrackers,
@@ -94,7 +95,14 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const metricKind = v?.metric?.kind
   const scale = v?.metric?.scale || 0
 
-  const eligible = trackers.filter((t) => !t.value?.archivedAt && (!metricKind || t.kind === metricKind))
+  // Challenges score numeric per-day entries, so only those kinds can bind —
+  // logbooks (free-text pages) and projects (milestones) are never eligible.
+  const eligible = trackers.filter(
+    (t) =>
+      !t.value?.archivedAt &&
+      NUMERIC_ENTRY_KINDS.includes(t.kind) &&
+      (!metricKind || t.kind === metricKind),
+  )
   const boundTracker = mine ? trackers.find((t) => t.uri === mine.value?.tracker) : null
 
   const doJoin = (tracker) => {
@@ -234,7 +242,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
           <CommentBox subjectUri={uri} subjectDid={ownerDid} subjectCollection="to.atpota.tracker.challenge" />
 
           {isOwner && local && (
-            <div className="row" style={{ gap: 8, borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
+            <div className="row rule-top" style={{ gap: 8 }}>
               <button className="btn" onClick={() => openChallengeCreate(uri)}>
                 <Pencil size={16} /> Edit
               </button>
@@ -244,8 +252,8 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 </button>
               ) : (
                 <button
-                  className="btn danger-text"
-                  style={{ marginLeft: 'auto', borderColor: 'var(--color-negative)' }}
+                  className="btn btn-danger"
+                  style={{ marginLeft: 'auto' }}
                   onClick={async () => {
                     await deleteChallenge(local)
                     onClose()

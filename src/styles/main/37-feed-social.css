@@ -6,9 +6,10 @@
 .seg {
   display: flex;
   gap: 4px;
-  padding: 4px;
+  padding: 3px;
   margin-bottom: 16px;
   background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
 }
 .seg-btn {
@@ -24,6 +25,7 @@
   -webkit-tap-highlight-color: transparent;
   transition: background 0.16s ease, color 0.16s ease;
 }
+.seg-btn:hover { color: var(--color-text-secondary); }
 .seg-btn.active {
   background: var(--color-bg-elevated);
   color: var(--color-text);
@@ -139,6 +141,7 @@
   transition: background 0.14s ease, color 0.14s ease;
 }
 .act-btn:hover { background: var(--color-surface-2); color: var(--color-text-secondary); }
+.act-btn:active { transform: scale(0.94); }
 .act-btn.liked { color: var(--color-negative); }
 .act-btn.lg {
   font-size: 0.9rem;
@@ -162,7 +165,10 @@
   -webkit-tap-highlight-color: transparent;
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
+.follow-btn:hover { background: var(--color-accent-strong); border-color: var(--color-accent-strong); }
 .follow-btn:active { transform: scale(0.96); }
+.follow-btn:disabled { opacity: 0.5; cursor: default; }
+.follow-btn.following:hover { border-color: var(--color-accent); color: var(--color-text); background: transparent; }
 .follow-btn.following {
   background: transparent;
   color: var(--color-text-secondary);

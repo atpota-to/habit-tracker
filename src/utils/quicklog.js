@@ -202,6 +202,9 @@ export function tapOptions(tracker, labelFor) {
   if (kind === 'project') {
     return { options: [{ value: 'next', label: 'Complete next milestone' }], def: 'next' }
   }
+  if (kind === 'logbook') {
+    return { options: [{ value: 'write', label: 'Open to write' }], def: 'write' }
+  }
   const presets = tracker.value?.presets || []
   return {
     options: presets.map((p) => ({ value: p.id, label: labelFor ? labelFor(p) : p.label || String(p.value) })),
@@ -215,6 +218,7 @@ export function resolveTap(tracker, item) {
   const raw = item?.tap
   if (kind === 'habit') return raw === 'missed' ? 'missed' : 'done'
   if (kind === 'project') return 'next'
+  if (kind === 'logbook') return 'write'
   const presets = tracker.value?.presets || []
   if (raw && presets.some((p) => p.id === raw)) return raw
   return presets[0]?.id

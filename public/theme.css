@@ -147,6 +147,9 @@
   --color-negative-soft: rgba(251, 113, 133, 0.15);
   --color-warning: #fbbf24;
   --color-warning-soft: rgba(251, 191, 36, 0.16);
+  /* text drawn on a solid positive/negative fill */
+  --color-on-positive: #04140d;
+  --color-on-negative: #1a0509;
   /* aliases kept for existing code */
   --color-success: var(--color-positive);
   --color-error: var(--color-negative);
@@ -160,6 +163,9 @@
   --kind-average-soft: color-mix(in srgb, var(--kind-average) 16%, transparent);
   --kind-project: hsl(var(--scheme-ch) 46% 56%);
   --kind-project-soft: color-mix(in srgb, var(--kind-project) 16%, transparent);
+  /* logbook reads as ink-on-paper: a low-saturation neutral of the scheme hue */
+  --kind-logbook: hsl(var(--scheme-h) 16% 76%);
+  --kind-logbook-soft: color-mix(in srgb, var(--kind-logbook) 16%, transparent);
 
   /* forms */
   --color-input-bg: hsl(var(--scheme-h) 22% 8%);
@@ -203,6 +209,8 @@
   --color-negative-soft: rgba(239, 68, 68, 0.12);
   --color-warning: #d97706;
   --color-warning-soft: rgba(217, 119, 6, 0.13);
+  --color-on-positive: #ffffff;
+  --color-on-negative: #ffffff;
   --color-success: var(--color-positive);
   --color-error: var(--color-negative);
 
@@ -214,6 +222,8 @@
   --kind-average-soft: color-mix(in srgb, var(--kind-average) 12%, transparent);
   --kind-project: hsl(var(--scheme-ch) 42% 40%);
   --kind-project-soft: color-mix(in srgb, var(--kind-project) 12%, transparent);
+  --kind-logbook: hsl(var(--scheme-h) 14% 36%);
+  --kind-logbook-soft: color-mix(in srgb, var(--kind-logbook) 12%, transparent);
 
   --color-input-bg: hsl(var(--scheme-h) 45% 100%);
   --color-input-border: hsl(var(--scheme-h) 22% 84%);

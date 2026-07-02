@@ -17,6 +17,19 @@ export function parseDay(key) {
   return new Date(`${key}T00:00:00`)
 }
 
+// Collapse many-per-day records (logbook pages) into one count-per-day entry so
+// the numeric pipeline below (series/buckets/calendarCells/stats) reads a
+// logbook as "entries written per day". Values are real counts (scale 0).
+export function dailyCountEntries(entries) {
+  const byDate = new Map()
+  for (const e of entries || []) {
+    const d = e.value?.date
+    if (!d) continue
+    byDate.set(d, (byDate.get(d) || 0) + 1)
+  }
+  return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, n]) => ({ value: { date, value: n } }))
+}
+
 // Filter entries to the last `rangeDays` days (0/absent = all history).
 export function withinRange(entries, rangeDays) {
   if (!rangeDays) return entries || []

@@ -37,3 +37,24 @@
   padding: 12px 8px;
   text-align: center;
 }
+
+/* ---- supporter badge (public — sql/016) ---- */
+.supporter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+/* actor block on activity cards is tappable → profile sheet */
+.activity-actor-hit {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  -webkit-tap-highlight-color: transparent;
+}
+.activity-actor-hit:hover .activity-actor { text-decoration: underline; }

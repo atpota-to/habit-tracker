@@ -23,7 +23,7 @@ export default function InsightsView() {
       </div>
 
       {dashboards.length === 0 ? (
-        <div className="card center stack gap-12" style={{ padding: '28px 20px', textAlign: 'center' }}>
+        <div className="card center stack" style={{ padding: '28px 20px', textAlign: 'center' }}>
           <div className="insights-empty-glyph">
             <BarChart3 size={26} />
           </div>
@@ -84,7 +84,7 @@ function DashboardDetail({ dashboard, onBack }) {
       </div>
 
       {widgets.length === 0 ? (
-        <div className="card center stack gap-12" style={{ padding: '28px 20px', textAlign: 'center' }}>
+        <div className="card center stack" style={{ padding: '28px 20px', textAlign: 'center' }}>
           <p className="small muted" style={{ maxWidth: 320 }}>
             No widgets yet. Add a chart or stat to start visualizing your data.
           </p>

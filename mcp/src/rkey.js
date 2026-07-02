@@ -10,10 +10,14 @@ export const COLLECTIONS = {
   target: `${NS}.target`,
   average: `${NS}.average`,
   project: `${NS}.project`,
+  logbook: `${NS}.logbook`,
   entry: `${NS}.entry`,
 }
-// Kinds that keep a per-day entry record (project is milestone-based).
-export const LOGGABLE_KINDS = ['habit', 'target', 'average']
+// Kinds that keep numeric per-day entry records (deterministic-rkey upsert).
+export const NUMERIC_KINDS = ['habit', 'target', 'average']
+// Kinds that keep entry records at all: numeric kinds via `log`, logbooks via
+// `log_note` (TID rkey, many pages per day). Project is milestone-based.
+export const LOGGABLE_KINDS = [...NUMERIC_KINDS, 'logbook']
 
 const B32_LOWER = 'abcdefghijklmnopqrstuvwxyz234567'
 
@@ -37,6 +41,27 @@ function base32FromBytes(bytes) {
 export function deterministicEntryRkey(trackerUri, date) {
   const digest = createHash('sha256').update(`${trackerUri}|${date}`).digest()
   return base32FromBytes(new Uint8Array(digest)).slice(0, 13)
+}
+
+const B32_SORTABLE = '234567abcdefghijklmnopqrstuvwxyz'
+
+let _lastMicros = 0
+const _clockId = Math.floor(Math.random() * 1024)
+
+// Monotonic TID (13-char base32-sortable), for logbook entry rkeys — many
+// entries per day, so NOT the deterministic per-day rkey. Encodes
+// (microsecond timestamp << 10 | clockId), same algorithm as src/utils/tid.js.
+export function generateTid() {
+  let micros = Date.now() * 1000
+  if (micros <= _lastMicros) micros = _lastMicros + 1
+  _lastMicros = micros
+  let n = (BigInt(micros) << 10n) | BigInt(_clockId & 0x3ff)
+  let s = ''
+  for (let i = 0; i < 13; i++) {
+    s = B32_SORTABLE[Number(n & 31n)] + s
+    n >>= 5n
+  }
+  return s
 }
 
 function clampScale(scale) {

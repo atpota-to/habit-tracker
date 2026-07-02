@@ -1,3 +1,4 @@
+import { useEffect, useId, useRef } from 'react'
 import { motion, AnimatePresence, useDragControls } from 'motion/react'
 import { X } from 'lucide-react'
 
@@ -17,6 +18,39 @@ const DISMISS_VELOCITY = 700
 // and slides away if you pull past the threshold or fling it.
 export default function Sheet({ open, onClose, title, children, footer }) {
   const dragControls = useDragControls()
+  const panelRef = useRef(null)
+  const restoreRef = useRef(null)
+  const titleId = useId()
+
+  // Latch the last OPEN render's content so the close animation has something
+  // to show. Closing a sheet nulls the uiStore state, which clears the props
+  // driving the body (uri/item → null) in the very same render that starts the
+  // exit — without the latch the panel slides away visibly empty, which reads
+  // as an instant blink instead of a close. While exiting we keep rendering
+  // the latched snapshot; once AnimatePresence removes the layer it's dropped
+  // on the next open.
+  const latched = useRef({ title, children, footer })
+  if (open) latched.current = { title, children, footer }
+  const shown = open ? { title, children, footer } : latched.current
+
+  // Dialog focus management: moving focus into the panel on open keeps keyboard
+  // and screen-reader users out of the dimmed page behind it (Escape already
+  // works via the shared backdrop's listener); on close, focus returns to the
+  // control that opened the sheet.
+  useEffect(() => {
+    if (open) {
+      restoreRef.current = document.activeElement
+      // Focus after the mount tick so autoFocus inputs inside the sheet win.
+      const t = setTimeout(() => {
+        const panel = panelRef.current
+        if (panel && !panel.contains(document.activeElement)) panel.focus()
+      }, 0)
+      return () => clearTimeout(t)
+    }
+    const prev = restoreRef.current
+    if (prev && typeof prev.focus === 'function' && document.contains(prev)) prev.focus()
+    restoreRef.current = null
+  }, [open])
 
   return (
     <AnimatePresence>
@@ -25,13 +59,20 @@ export default function Sheet({ open, onClose, title, children, footer }) {
           className="sheet-layer"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          // Exit holds full opacity: the close is the PANEL sliding off-screen
+          // (the child's y exit below). Fading the layer at the same time made
+          // the sheet mostly transparent within ~150ms, so the slide read as an
+          // abrupt blink instead of a close.
+          exit={{ opacity: 1 }}
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
         >
           <motion.div
             className="sheet"
             role="dialog"
             aria-modal="true"
+            aria-labelledby={shown.title != null ? titleId : undefined}
+            ref={panelRef}
+            tabIndex={-1}
             drag="y"
             dragControls={dragControls}
             dragListener={false}
@@ -49,16 +90,16 @@ export default function Sheet({ open, onClose, title, children, footer }) {
             <div className="sheet-handle-hit" onPointerDown={(e) => dragControls.start(e)} aria-hidden="true">
               <div className="sheet-handle" />
             </div>
-            {title != null && (
+            {shown.title != null && (
               <div className="sheet-head">
-                <h2>{title}</h2>
+                <h2 id={titleId}>{shown.title}</h2>
                 <button className="btn btn-icon btn-ghost" onClick={onClose} aria-label="Close">
                   <X size={18} />
                 </button>
               </div>
             )}
-            <div className="sheet-body">{children}</div>
-            {footer && <div className="sheet-foot">{footer}</div>}
+            <div className="sheet-body">{shown.children}</div>
+            {shown.footer && <div className="sheet-foot">{shown.footer}</div>}
           </motion.div>
         </motion.div>
       )}

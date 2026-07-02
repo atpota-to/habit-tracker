@@ -35,7 +35,7 @@
   justify-content: center;
   font-size: 24px;
   line-height: 1;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-tile);
   background: var(--k-soft, var(--color-surface-2));
   color: var(--k, var(--color-text-secondary));
 }

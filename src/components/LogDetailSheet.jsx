@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react'
 import { Check, Trash2, ArrowUpRight } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
+import EntryImages from './EntryImages.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
-import { useTrackers, clearDay, toggleMilestone } from '../state/trackerStore.js'
+import { useTrackers, clearDay, toggleMilestone, deleteLogbookEntry } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
@@ -20,8 +22,9 @@ function ValueBadge({ item, value }) {
       </span>
     )
   }
+  if (item.kind === 'logbook') return null // the entry text below is the payload
   if (item.kind === 'habit') {
-    return value === 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
+    return value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(round3(fromStored(value || 0, item.scale)))
   return (
@@ -37,6 +40,7 @@ function ValueBadge({ item, value }) {
 // own logs reach this sheet (the Profile timeline is your own repo), so delete is
 // always offered.
 export default function LogDetailSheet({ open, item, onClose }) {
+  const { session } = useAuth() // this sheet only shows your own logs
   const { trackers, entriesByTracker } = useTrackers()
   const [confirm, setConfirm] = useState(false)
   useEffect(() => setConfirm(false), [item?.id])
@@ -45,11 +49,17 @@ export default function LogDetailSheet({ open, item, onClose }) {
 
   const tracker = trackers.find((t) => t.uri === item.uri) || null
   const isMilestone = item.type === 'milestone'
+  const isLogbook = item.kind === 'logbook'
   // Read the live datapoint so the value/note reflect any edit since the row was
-  // built; fall back to the snapshot carried on the item.
-  const liveEntry = !isMilestone && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.value?.date === item.date) : null
+  // built; fall back to the snapshot carried on the item. Logbook entries are
+  // identified by rkey (a day holds many); numeric kinds by date (one per day).
+  const liveEntry =
+    !isMilestone && tracker
+      ? (entriesByTracker[tracker.uri] || []).find((e) => (isLogbook ? e.rkey === item.rkey : e.value?.date === item.date))
+      : null
   const value = liveEntry ? liveEntry.value?.value : item.value
   const note = liveEntry ? liveEntry.value?.note : item.note
+  const title = liveEntry ? liveEntry.value?.title : item.title
 
   const remove = async () => {
     if (!tracker) {
@@ -57,6 +67,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
       return
     }
     if (isMilestone) await toggleMilestone(tracker, item.milestoneId)
+    else if (isLogbook) await deleteLogbookEntry(tracker, liveEntry || { rkey: item.rkey })
     else await clearDay(tracker, item.date)
     onClose()
   }
@@ -90,9 +101,14 @@ export default function LogDetailSheet({ open, item, onClose }) {
           </div>
           <div className="row spread">
             <span className="small muted">{isMilestone ? 'Milestone' : 'Entry'}</span>
-            <span className="small strong">{isMilestone ? item.title : 'Logged'}</span>
+            <span className="small strong">{isMilestone ? item.title : isLogbook ? title || 'Logbook entry' : 'Logged'}</span>
           </div>
-          {note && <p className="small secondary" style={{ marginTop: 2 }}>{note}</p>}
+          {note && (
+            <p className="small secondary" style={{ marginTop: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {note}
+            </p>
+          )}
+          {isLogbook && <EntryImages did={session?.did} images={(liveEntry ? liveEntry.value?.images : item.images) || []} />}
         </div>
 
         <button className="btn btn-block" onClick={openTracker}>
@@ -104,7 +120,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
             <Trash2 size={16} /> {isMilestone ? 'Remove completion' : 'Delete log'}
           </button>
         ) : (
-          <button className="btn btn-block danger-text" style={{ borderColor: 'var(--color-negative)' }} onClick={remove}>
+          <button className="btn btn-block btn-danger" onClick={remove}>
             {isMilestone ? 'Confirm — mark not done' : 'Confirm delete'}
           </button>
         )}

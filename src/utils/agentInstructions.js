@@ -12,9 +12,10 @@
 
 import { NS, TRACKER_COLLECTIONS } from '../services/trackerService.js'
 
-// Loggable kinds keep a per-day `entry` record. `project` is milestone-based, so
-// it isn't part of the "log a value" flow the agent skill covers.
-const LOGGABLE_KINDS = ['habit', 'target', 'average']
+// Loggable kinds keep `entry` records: numeric kinds one-per-day, logbooks many
+// timestamped pages per day. `project` is milestone-based, so it isn't part of
+// the logging flow the agent skill covers.
+const LOGGABLE_KINDS = ['habit', 'target', 'average', 'logbook']
 
 // Trackers an agent should be pointed at: loggable, not archived, and not
 // auto-tracked from a connected lexicon (those entries are owned by the app's
@@ -32,6 +33,9 @@ export function loggableTrackers(trackers = []) {
 // knows what integer to write.
 function valueGuidance(t) {
   const v = t.value || {}
+  if (t.kind === 'logbook') {
+    return 'always 1 — the payload is the free-text `note` (+ optional `title`); see the logbook section'
+  }
   if (t.kind === 'habit') {
     const multi = v.schedule?.multiPerDay
     return multi
@@ -98,8 +102,11 @@ There are two layers:
   - \`${TRACKER_COLLECTIONS.target}\` — reach a goal value over time (numeric).
   - \`${TRACKER_COLLECTIONS.average}\` — track an average over time (numeric).
   - \`${TRACKER_COLLECTIONS.project}\` — milestone-based; has **no** daily entries (skip it for logging).
-- **Entries** — the datapoints. One \`${entryCollection}\` record holds a single
-  (tracker, day) value. Habits, targets, and averages all use entries; projects don't.
+  - \`${TRACKER_COLLECTIONS.logbook}\` — a linear, timestamped journal about one subject; its entries are free-text pages.
+- **Entries** — the datapoints. For habits/targets/averages one \`${entryCollection}\`
+  record holds a single (tracker, day) value. Logbooks also use \`${entryCollection}\`
+  records, but as **appended pages** — many per day, each with its own timestamp.
+  Projects don't use entries.
 
 ### My trackers
 
@@ -111,7 +118,8 @@ AT-URI** — that's what links a datapoint to its tracker.
 ${rows || '| _(no manual trackers yet — create one in the app first)_ | | | |'}
 
 To refresh this list, \`listRecords\` each of \`${TRACKER_COLLECTIONS.habit}\`,
-\`${TRACKER_COLLECTIONS.target}\`, \`${TRACKER_COLLECTIONS.average}\` in repo \`${did}\`.
+\`${TRACKER_COLLECTIONS.target}\`, \`${TRACKER_COLLECTIONS.average}\`,
+\`${TRACKER_COLLECTIONS.logbook}\` in repo \`${did}\`.
 
 ## The entry record
 
@@ -132,15 +140,18 @@ A datapoint is a \`${entryCollection}\` record shaped like:
 - **\`value\` is always an integer.** Habits use a per-day completion count (\`1\` for
   a yes/no habit). Numeric trackers store \`round(realValue × 10^scale)\`, where
   \`scale\` is a field on the tracker record — the table spells out each tracker's rule.
+  Logbook entries always use \`1\`.
 - **\`date\`** is my **local** civil date (\`YYYY-MM-DD\`), not UTC.
 - **\`visibility\`** copies the parent tracker's value (defaults to \`unlisted\`).
-- **\`note\`** is optional (≤1000 graphemes).
+- **\`note\`** is optional for numeric kinds (≤3000 graphemes); for logbook entries
+  it's the **payload** — the text of the page.
 
-### One entry per day (deterministic rkey)
+### One entry per day (deterministic rkey) — habit / target / average
 
-The norm is **one datapoint per (tracker, date)**. So that re-logging a day is an
-**upsert** rather than a duplicate, the record key is derived from the tracker URI
-and the date — writing the same day again lands on the same record:
+For numeric kinds the norm is **one datapoint per (tracker, date)**. So that
+re-logging a day is an **upsert** rather than a duplicate, the record key is
+derived from the tracker URI and the date — writing the same day again lands on
+the same record:
 
 \`rkey = base32(sha256("<trackerUri>|<YYYY-MM-DD>"))\` — lowercase RFC-4648 base32
 (alphabet \`abcdefghijklmnopqrstuvwxyz234567\`), no padding, first **13** chars.
@@ -168,9 +179,39 @@ def entry_rkey(tracker_uri: str, date: str) -> str:
     return base64.b32encode(digest).decode().lower().replace("=", "")[:13]
 \`\`\`
 
+### Logbook pages (TID rkey — never the deterministic rkey)
+
+A **logbook** entry is an appended page, not a per-day upsert. Use a fresh
+**TID rkey** (the standard 13-char AT Protocol timestamp id — most SDKs expose
+one, e.g. \`TID.nextStr()\` in \`@atproto/common-web\`) so every write creates a
+new record, time-sortable in the repo listing. The record adds two fields:
+
+\`\`\`json
+{
+  "$type": "${entryCollection}",
+  "tracker": "<the logbook tracker AT-URI>",
+  "trackerKind": "logbook",
+  "date": "<YYYY-MM-DD, my local civil date>",
+  "value": 1,
+  "title": "<optional heading, ≤200 graphemes>",
+  "note": "<the entry text, ≤3000 graphemes>",
+  "images": [{ "image": "<blob ref from com.atproto.repo.uploadBlob>", "alt": "<optional>" }],
+  "visibility": "<copy from the parent tracker>",
+  "createdAt": "<current ISO-8601 datetime>"
+}
+\`\`\`
+
+\`images\` is optional (up to 4). Each \`image\` is a blob ref returned by
+\`com.atproto.repo.uploadBlob\` (image/*, ≤1MB each) — upload first, then embed
+the ref in the record.
+
+Editing a page = \`putRecord\` on **its existing rkey**; deleting = \`deleteRecord\`
+on that rkey. Never write a logbook page with the deterministic day rkey — it
+would collide with (and overwrite) other pages logged that day.
+
 ## Reading my data
 
-- **List trackers:** \`listRecords\` the habit / target / average collections in repo \`${did}\`.
+- **List trackers:** \`listRecords\` the habit / target / average / logbook collections in repo \`${did}\`.
 - **Entries for a tracker:** \`listRecords\` the \`${entryCollection}\` collection and
   keep records whose \`value.tracker\` equals the tracker's AT-URI.
 - **A specific day:** \`getRecord\` with the deterministic rkey.
@@ -193,8 +234,9 @@ To **clear a day**, \`deleteRecord\` that same rkey.
 
 ## Good to know
 
-- One datapoint per tracker per day — always upsert with the deterministic rkey;
-  never use a random rkey for an entry, or you'll create duplicates.
+- Numeric kinds: one datapoint per tracker per day — always upsert with the
+  deterministic rkey; never use a random rkey, or you'll create duplicates.
+  Logbooks are the opposite: always a fresh TID rkey, never the day rkey.
 - Dates are my **local** civil date (\`YYYY-MM-DD\`), not UTC.
 - \`project\` trackers track progress with milestones inside the tracker record, not entries.
 - Some trackers auto-track from another collection (they're left out of the table
@@ -213,7 +255,7 @@ export function buildSkillFile(ctx = {}) {
   const frontmatter = [
     '---',
     'name: tracker-log',
-    `description: Read and log habits, goals, and metrics stored in ${handle}'s AT Protocol repo as ${NS}.* records. Use when asked to log a habit, record a value, mark something done, or check tracker progress.`,
+    `description: Read and log habits, goals, metrics, and logbooks stored in ${handle}'s AT Protocol repo as ${NS}.* records. Use when asked to log a habit, record a value, mark something done, write a logbook entry, or check tracker progress.`,
     '---',
     '',
   ].join('\n')

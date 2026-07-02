@@ -156,6 +156,7 @@ export function lastNPeriods(entries, period = 'daily', n = 7, target = 1) {
 }
 
 // Last n days (oldest→newest), each { date, state:'hit'|'miss'|'none', today }.
+// Any positive value counts as a hit (a multi-per-day habit logs 2, 3, …).
 export function lastNDays(entries, n = 7) {
   const map = valuesByDate(entries)
   const out = []
@@ -164,7 +165,7 @@ export function lastNDays(entries, n = 7) {
     dd.setDate(dd.getDate() - i)
     const k = localKey(dd)
     const v = map[k]
-    out.push({ date: k, state: v === 1 ? 'hit' : v === 0 ? 'miss' : 'none', today: i === 0 })
+    out.push({ date: k, state: v >= 1 ? 'hit' : v === 0 ? 'miss' : 'none', today: i === 0 })
   }
   return out
 }

@@ -4,9 +4,10 @@ import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import EntryControl, { entryMethod, isBlockControl } from './LogControls.jsx'
 import { kindStyle } from '../constants/kinds.js'
-import { useTrackers, logValue, applyPreset, toggleMilestone, tapHabit } from '../state/trackerStore.js'
+import { useTrackers, logValue, applyPreset, toggleMilestone, tapHabit, addLogbookEntry } from '../state/trackerStore.js'
 import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit } from '../state/uiStore.js'
 import { normalizeQuickLog, resolveLayout, resolveTap } from '../utils/quicklog.js'
+import { todayLocalDate } from '../services/trackerService.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { todayState, todayValueScaled, habitStreak, habitPeriod, habitTarget, habitMultiPerDay, periodProgress, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
@@ -68,6 +69,39 @@ function NumericQuick({ tracker, entries }) {
   )
 }
 
+function LogbookQuick({ tracker }) {
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  // Guarded: logbook entries APPEND (fresh TID rkey each write), so a held
+  // Enter key would create duplicates — unlike the idempotent numeric upserts.
+  const submit = async () => {
+    if (!input.trim() || busy) return
+    setBusy(true)
+    try {
+      const res = await addLogbookEntry(tracker, { text: input })
+      if (res?.ok) setInput('')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="ql-num" onClick={stop}>
+      <input
+        className="log-input ql-write"
+        type="text"
+        placeholder="Write…"
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && submit()}
+        maxLength={3000}
+      />
+      <button className="log-btn" onClick={submit} disabled={!input.trim()}>
+        Add
+      </button>
+    </div>
+  )
+}
+
 function ProjectQuick({ tracker }) {
   const ms = tracker.value?.milestones || []
   const next = ms.find((m) => !m.done)
@@ -116,6 +150,10 @@ function statusText(tracker, entries) {
     const today = todayValueScaled(entries)
     return today != null ? `Today: ${formatNum(fromStored(today, scale))}${v.unit ? ` ${v.unit}` : ''}` : 'No value today'
   }
+  if (tracker.kind === 'logbook') {
+    const today = entries.filter((e) => e.value?.date === todayLocalDate()).length
+    return today > 0 ? `${today} ${today === 1 ? 'entry' : 'entries'} today` : 'Nothing logged today'
+  }
   const ms = v.milestones || []
   return `${ms.filter((m) => m.done).length}/${ms.length} milestones`
 }
@@ -131,7 +169,15 @@ function QuickRow({ tracker, entries }) {
   const block = numeric && isBlockControl(method)
   return (
     <div className="ql-item" style={kindStyle(kind)}>
-      <div className="ql-row" onClick={() => openDetail(tracker.uri)} role="button" tabIndex={0}>
+      <div
+        className="ql-row"
+        onClick={() => openDetail(tracker.uri)}
+        // Only when the row ITSELF is focused — keydown bubbling from the inline
+        // inputs/buttons must not hijack typing (Space) or submits (Enter).
+        onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
+        role="button"
+        tabIndex={0}
+      >
         <div className="ql-glyph">
           <TrackerGlyph icon={tracker.value?.icon} kind={kind} size={18} />
         </div>
@@ -148,6 +194,7 @@ function QuickRow({ tracker, entries }) {
             </span>
           )}
           {kind === 'project' && <ProjectQuick tracker={tracker} />}
+          {kind === 'logbook' && <LogbookQuick tracker={tracker} />}
         </div>
       </div>
       {block && (
@@ -214,9 +261,11 @@ function QuickSquare({ tracker, entries, item }) {
               : 'Tap'
       : kind === 'project'
         ? 'Next'
-        : preset
-          ? presetLabel(preset, scale, v.unit)
-          : 'Open'
+        : kind === 'logbook'
+          ? 'Write'
+          : preset
+            ? presetLabel(preset, scale, v.unit)
+            : 'Open'
 
   return (
     <button
@@ -308,7 +357,7 @@ export default function QuickLogSheet({ open, onClose }) {
           <div className="empty-icon">
             <LayoutGrid size={24} />
           </div>
-          <h3 style={{ color: 'var(--color-text)' }}>No trackers yet</h3>
+          <h3>No trackers yet</h3>
           <p className="muted" style={{ marginTop: 6, marginBottom: 16 }}>
             Create a tracker, then log to it in one tap from here.
           </p>

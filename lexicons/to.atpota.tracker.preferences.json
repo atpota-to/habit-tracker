@@ -39,7 +39,7 @@
             "maxLength": 8,
             "items": {
               "type": "string",
-              "enum": ["trackers", "feed", "challenges", "profile"]
+              "enum": ["trackers", "feed", "insights", "challenges", "profile"]
             }
           },
           "onboardedAt": {

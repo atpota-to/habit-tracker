@@ -167,6 +167,19 @@ textarea {
 .btn-block { width: 100%; }
 .btn-lg { min-height: 48px; padding: 12px 20px; font-size: 1.02rem; border-radius: var(--radius); }
 
+/* Destructive confirm state — shared by every two-tap delete flow. */
+.btn-danger {
+  color: var(--color-negative);
+  border-color: var(--color-negative);
+}
+.btn-danger:hover { background: var(--color-negative-soft); }
+
+/* Section divider: a top rule + breathing room (replaces ad-hoc inline styles). */
+.rule-top {
+  border-top: 1px solid var(--color-border);
+  padding-top: 12px;
+}
+
 /* ----- inputs ----- */
 .input,
 .select,
@@ -236,7 +249,7 @@ textarea {
   height: 18px;
   border-radius: var(--radius-pill);
   flex: 0 0 auto;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
 }
 .scheme-label { line-height: 1; }
 

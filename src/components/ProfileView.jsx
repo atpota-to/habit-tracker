@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { Settings, ExternalLink } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { loadFollowCounts } from '../services/feedService.js'
+import { loadFollowCounts, loadSupporterSet } from '../services/feedService.js'
+import { openUserProfile } from '../state/uiStore.js'
 import { habitStreak, habitPeriod, habitTarget } from '../utils/metrics.js'
 import { pluralize } from '../utils/format.js'
 import { useLeveling } from '../hooks/useLeveling.js'
@@ -11,6 +12,7 @@ import { BADGES_BY_ID } from '../utils/leveling.js'
 import FeedTimeline from './FeedTimeline.jsx'
 import LevelBadge from './LevelBadge.jsx'
 import LevelProgressCard from './LevelProgressCard.jsx'
+import SupporterBadge from './SupporterBadge.jsx'
 
 function Stat({ val, label }) {
   return (
@@ -59,13 +61,22 @@ export default function ProfileView() {
   // Following is authoritative from your own follow records (instant); followers
   // come from the AppView (0 until the consumer is live — degrades gracefully).
   const [followers, setFollowers] = useState(0)
+  const [supporter, setSupporter] = useState(false)
   useEffect(() => {
     let alive = true
-    if (session?.did) loadFollowCounts(session.did).then((c) => alive && setFollowers(c.followers))
+    if (session?.did) {
+      loadFollowCounts(session.did).then((c) => alive && setFollowers(c.followers))
+      loadSupporterSet([session.did]).then((s) => alive && setSupporter(s.has(session.did)))
+    }
     return () => {
       alive = false
     }
   }, [session?.did, follows.length])
+
+  // The follower/following counts open your public profile's People tab — the
+  // same sheet others see when they tap you in the feed.
+  const openPeople = () =>
+    openUserProfile(session?.did, { handle, displayName: session?.displayName, avatar: session?.avatar }, 'people')
 
   return (
     <div className="stack gap-16">
@@ -85,18 +96,19 @@ export default function ProfileView() {
           </div>
         )}
         <div className="grow">
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <div className="profile-name">{name}</div>
+          <div className="profile-name row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <span>{name}</span>
             <LevelBadge level={level} flair={flair} title={title} />
+            <SupporterBadge show={supporter} />
           </div>
           {handle && <div className="small muted">@{handle}</div>}
           <div className="row" style={{ gap: 14, marginTop: 6 }}>
-            <span className="small">
+            <button className="linklike small" style={{ padding: 0 }} onClick={openPeople}>
               <span className="strong tnum">{follows.length}</span> <span className="muted">Following</span>
-            </span>
-            <span className="small">
+            </button>
+            <button className="linklike small" style={{ padding: 0 }} onClick={openPeople}>
               <span className="strong tnum">{followers}</span> <span className="muted">Followers</span>
-            </span>
+            </button>
           </div>
           {handle && (
             <a className="profile-link small" href={`https://bsky.app/profile/${handle}`} target="_blank" rel="noreferrer">

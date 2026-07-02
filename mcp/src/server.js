@@ -38,7 +38,9 @@ export function buildServer(getRepo) {
         `records in their own AT Protocol repo. Use list_trackers to discover what ` +
         `exists, then log to record a datapoint (habits default to 1 = done; numeric ` +
         `trackers take a real number). One datapoint per tracker per day — logging the ` +
-        `same day again overwrites it. Dates are the user's local YYYY-MM-DD.`,
+        `same day again overwrites it. Logbook trackers are different: use log_note to ` +
+        `APPEND a timestamped free-text entry (many per day; nothing is overwritten). ` +
+        `Dates are the user's local YYYY-MM-DD.`,
     },
   )
 
@@ -57,7 +59,7 @@ export function buildServer(getRepo) {
     {
       title: 'List trackers',
       description:
-        'List the user\'s loggable trackers (habits, targets, averages) with their AT-URIs, units, and value semantics. Call this first to find the tracker to log to.',
+        'List the user\'s loggable trackers (habits, targets, averages, logbooks) with their AT-URIs, units, and value semantics. Call this first to find the tracker to log to.',
       inputSchema: {
         include_archived: z.boolean().optional().describe('Include archived trackers (default false).'),
       },
@@ -79,9 +81,11 @@ export function buildServer(getRepo) {
           ...(t.connected ? { autoTracked: true, loggable: false } : {}),
           ...(t.archived ? { archived: true } : {}),
           value_hint:
-            t.kind === 'habit'
-              ? 'log 1 to mark done (or a completion count); 0 to clear'
-              : `real number${t.unit ? ` in ${t.unit}` : ''}${t.scale ? ` (stored at scale ${t.scale})` : ''}`,
+            t.kind === 'logbook'
+              ? 'append free-text entries with log_note (not log)'
+              : t.kind === 'habit'
+                ? 'log 1 to mark done (or a completion count); 0 to clear'
+                : `real number${t.unit ? ` in ${t.unit}` : ''}${t.scale ? ` (stored at scale ${t.scale})` : ''}`,
         })),
       }
     }),
@@ -97,10 +101,26 @@ export function buildServer(getRepo) {
         tracker: z.string().describe('The tracker name or AT-URI (from list_trackers).'),
         value: z.number().optional().describe('The value. Habits: completion count (default 1). Numeric: the real value, e.g. 2.5.'),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Local civil date YYYY-MM-DD; defaults to today.'),
-        note: z.string().max(2000).optional().describe('Optional short note attached to the datapoint.'),
+        note: z.string().max(3000).optional().describe('Optional short note attached to the datapoint.'),
       },
     },
     tool(getRepo, async (repo, a) => repo.log(a)),
+  )
+
+  server.registerTool(
+    'log_note',
+    {
+      title: 'Append a logbook entry',
+      description:
+        'Append one timestamped free-text entry (a "page") to a logbook tracker. Unlike log, nothing is overwritten — every call adds a new entry, and a day can hold many. Omit date to use today.',
+      inputSchema: {
+        tracker: z.string().describe('The logbook tracker name or AT-URI (from list_trackers).'),
+        text: z.string().min(1).max(3000).describe('The entry text (the body of the page).'),
+        title: z.string().max(200).optional().describe('Optional short heading for the entry.'),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Local civil date YYYY-MM-DD; defaults to today.'),
+      },
+    },
+    tool(getRepo, async (repo, a) => repo.logNote(a)),
   )
 
   server.registerTool(

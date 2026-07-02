@@ -88,15 +88,14 @@ export default function DashboardSheet({ open, uri, onClose }) {
         </div>
 
         {editing && (
-          <div className="row" style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
+          <div className="row rule-top">
             {!confirm ? (
               <button className="btn danger-text" onClick={() => setConfirm(true)}>
                 <Trash2 size={16} /> Delete dashboard
               </button>
             ) : (
               <button
-                className="btn danger-text"
-                style={{ borderColor: 'var(--color-negative)' }}
+                className="btn btn-danger"
                 onClick={async () => {
                   await deleteDashboard(editing)
                   onClose()

@@ -3,7 +3,9 @@ import { Heart, Send } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
+import SupporterBadge from './SupporterBadge.jsx'
 import { Avatar, ActivityValue, subLabel } from './FeedActivityCard.jsx'
+import { openUserProfile } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, likeSubject, unlikeSubject, postComment } from '../state/trackerStore.js'
 import { loadEngagement, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
@@ -64,12 +66,29 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
       {item && (
         <div className="activity-card static" style={kindStyle(item.kind)}>
           <div className="activity-head">
-            <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
-            <div className="grow" style={{ minWidth: 0 }}>
-              <div className="activity-actor">{item.actorName || (item.actorHandle ? `@${item.actorHandle}` : 'someone')}</div>
-              <div className="activity-meta">
-                {item.actorHandle ? `@${item.actorHandle} · ` : ''}
-                {relativeTime(item.createdAt)}
+            <div
+              className="row activity-actor-hit"
+              style={{ gap: 10, minWidth: 0, flex: 1 }}
+              onClick={() => openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar })}
+              onKeyDown={(e) =>
+                e.target === e.currentTarget &&
+                (e.key === 'Enter' || e.key === ' ') &&
+                (e.preventDefault(), openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar }))
+              }
+              role="button"
+              tabIndex={0}
+              aria-label="View profile"
+            >
+              <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="activity-actor row" style={{ gap: 5 }}>
+                  <span className="truncate">{item.actorName || (item.actorHandle ? `@${item.actorHandle}` : 'someone')}</span>
+                  <SupporterBadge show={!!item.actorSupporter} />
+                </div>
+                <div className="activity-meta">
+                  {item.actorHandle ? `@${item.actorHandle} · ` : ''}
+                  {relativeTime(item.createdAt)}
+                </div>
               </div>
             </div>
             {item.actorDid !== session?.did && <FollowButton did={item.actorDid} />}
@@ -80,7 +99,7 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
             </div>
             <div className="grow" style={{ minWidth: 0 }}>
               <div className="activity-title">{item.name}</div>
-              <div className="activity-note">{subLabel(item)}</div>
+              <div className={`activity-note${item.kind === 'logbook' ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
             </div>
             <ActivityValue item={item} />
           </div>

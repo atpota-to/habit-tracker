@@ -2,9 +2,11 @@ import { Heart, MessageCircle } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
 import LevelBadge from './LevelBadge.jsx'
+import SupporterBadge from './SupporterBadge.jsx'
+import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, likeSubject, unlikeSubject } from '../state/trackerStore.js'
-import { openActivity } from '../state/uiStore.js'
+import { openActivity, openUserProfile } from '../state/uiStore.js'
 import { kindStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, relativeTime } from '../utils/format.js'
@@ -23,9 +25,11 @@ export function Avatar({ src, name, size = 34 }) {
 }
 
 // The value chip: Done/Missed for habits, formatted number + unit otherwise.
+// Logbook entries have no chip — their text is the payload.
 export function ActivityValue({ item }) {
+  if (item.kind === 'logbook') return null
   if (item.kind === 'habit') {
-    return item.value === 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
+    return item.value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
   return (
@@ -37,8 +41,9 @@ export function ActivityValue({ item }) {
 }
 
 export function subLabel(item) {
+  if (item.kind === 'logbook') return [item.title, item.note].filter(Boolean).join(' — ') || 'Wrote an entry'
   if (item.note) return item.note
-  if (item.kind === 'habit') return item.value === 1 ? 'Marked done' : 'Marked missed'
+  if (item.kind === 'habit') return item.value >= 1 ? 'Marked done' : 'Marked missed'
   return 'Logged'
 }
 
@@ -65,17 +70,46 @@ export default function FeedActivityCard({ item }) {
   }
 
   return (
-    <div className="activity-card" style={kindStyle(item.kind)} onClick={open} role="button" tabIndex={0}>
+    <div
+      className="activity-card"
+      style={kindStyle(item.kind)}
+      onClick={open}
+      // Only when the card ITSELF is focused — bubbled keydown from the
+      // like/reply/follow buttons must keep their native activation.
+      onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+      role="button"
+      tabIndex={0}
+    >
       <div className="activity-head">
-        <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="activity-actor">
-            <span className="truncate">{item.actorName || handle}</span>
-            {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
-          </div>
-          <div className="activity-meta">
-            {item.actorName && item.actorHandle ? `${handle} · ` : ''}
-            {relativeTime(item.createdAt)}
+        {/* The actor block opens their profile; stopPropagation keeps the card's
+            own click (the activity thread) from firing too. */}
+        <div
+          className="row activity-actor-hit"
+          style={{ gap: 10, minWidth: 0, flex: 1 }}
+          onClick={(e) => {
+            e.stopPropagation()
+            openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar })
+          }}
+          onKeyDown={(e) =>
+            e.target === e.currentTarget &&
+            (e.key === 'Enter' || e.key === ' ') &&
+            (e.preventDefault(), e.stopPropagation(), openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar }))
+          }
+          role="button"
+          tabIndex={0}
+          aria-label={`View ${item.actorName || handle}'s profile`}
+        >
+          <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="activity-actor row" style={{ gap: 5 }}>
+              <span className="truncate">{item.actorName || handle}</span>
+              {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
+              <SupporterBadge show={!!item.actorSupporter} />
+            </div>
+            <div className="activity-meta">
+              {item.actorName && item.actorHandle ? `${handle} · ` : ''}
+              {relativeTime(item.createdAt)}
+            </div>
           </div>
         </div>
         {!isMine && <FollowButton did={item.actorDid} />}
@@ -87,7 +121,8 @@ export default function FeedActivityCard({ item }) {
         </div>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="activity-title">{item.name}</div>
-          <div className="activity-note">{subLabel(item)}</div>
+          <div className={`activity-note${item.kind === 'logbook' ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
+          {item.kind === 'logbook' && <EntryImages did={item.actorDid} images={item.images} size={72} />}
         </div>
         <ActivityValue item={item} />
       </div>

@@ -100,7 +100,7 @@ export default function ChallengesView() {
           <div className="empty-icon">
             <Trophy size={24} />
           </div>
-          <h3 style={{ color: 'var(--color-text)' }}>No challenges yet</h3>
+          <h3>No challenges yet</h3>
           <p className="muted" style={{ marginTop: 6, marginBottom: 16 }}>
             Start a shared challenge and invite people to compete or track together.
           </p>

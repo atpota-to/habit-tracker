@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react'
-import { Check, Pencil, Trash2, ArrowLeft, X } from 'lucide-react'
+import { Check, Pencil, Trash2, ArrowLeft, X, CalendarPlus } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import { kindStyle } from '../constants/kinds.js'
-import { useTrackers, editEntry, clearDay } from '../state/trackerStore.js'
+import { useTrackers, editEntry, clearDay, logValue } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
-import { habitTarget } from '../utils/metrics.js'
+import { habitTarget, habitMultiPerDay } from '../utils/metrics.js'
 import { hasConnection } from '../utils/connection.js'
+import { todayLocalDate } from '../services/trackerService.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
@@ -25,15 +26,54 @@ function ValueBadge({ kind, value, scale, unit }) {
   )
 }
 
-// Inline editor for a single datapoint. Numeric trackers (and counted habits)
-// get a number field; a yes/no habit gets a Done/Missed toggle. All kinds can
-// attach/clear a note. Save writes through the offline-first store.
+// Which input a tracker's day-value needs: a number field for numeric kinds and
+// counted / multi-per-day habits (a Done/Missed toggle would collapse a day of 3
+// down to 1), or the Done/Missed toggle for simple yes/no habits.
+function entryInputKind(tracker) {
+  const counted = tracker.kind === 'habit' && habitTarget(tracker) > 1
+  const multi = habitMultiPerDay(tracker)
+  return { numericInput: tracker.kind !== 'habit' || counted || multi, counted: counted || multi }
+}
+
+// The shared value + note fields for one day's datapoint — used by both the
+// inline row editor and the log-a-past-day form so their input semantics can't
+// drift apart. Value/note state lives in the caller.
+function EntryValueFields({ tracker, num, setNum, done, setDone, note, setNote, onSubmit, autoFocus }) {
+  const { numericInput, counted } = entryInputKind(tracker)
+  return (
+    <>
+      {numericInput ? (
+        <input
+          className="log-input tnum"
+          type="number"
+          inputMode="decimal"
+          placeholder={counted ? 'times' : 'value'}
+          value={num}
+          onChange={(e) => setNum(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
+          autoFocus={autoFocus}
+        />
+      ) : (
+        <Segmented
+          value={done}
+          onChange={setDone}
+          options={[
+            { value: 'missed', label: 'Missed' },
+            { value: 'done', label: 'Done' },
+          ]}
+        />
+      )}
+      <input className="input" placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+    </>
+  )
+}
+
+// Inline editor for a single existing datapoint. Save writes through the
+// offline-first store, keeping the entry on its original date.
 function EditRow({ tracker, entry, onDone }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const kind = tracker.kind
-  const counted = kind === 'habit' && habitTarget(tracker) > 1
-  const numericInput = kind !== 'habit' || counted
+  const { numericInput } = entryInputKind(tracker)
 
   const stored = entry.value?.value || 0
   const [num, setNum] = useState(() => (numericInput ? String(round3(fromStored(stored, scale))) : ''))
@@ -55,28 +95,17 @@ function EditRow({ tracker, entry, onDone }) {
 
   return (
     <div className="hist-edit stack">
-      {numericInput ? (
-        <input
-          className="log-input tnum"
-          type="number"
-          inputMode="decimal"
-          placeholder={counted ? 'times' : 'value'}
-          value={num}
-          onChange={(e) => setNum(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && save()}
-          autoFocus
-        />
-      ) : (
-        <Segmented
-          value={done}
-          onChange={setDone}
-          options={[
-            { value: 'missed', label: 'Missed' },
-            { value: 'done', label: 'Done' },
-          ]}
-        />
-      )}
-      <input className="input" placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <EntryValueFields
+        tracker={tracker}
+        num={num}
+        setNum={setNum}
+        done={done}
+        setDone={setDone}
+        note={note}
+        setNote={setNote}
+        onSubmit={save}
+        autoFocus
+      />
       <div className="row" style={{ gap: 8 }}>
         <button className="btn grow" onClick={onDone}>
           Cancel
@@ -84,6 +113,82 @@ function EditRow({ tracker, entry, onDone }) {
         <button className="btn btn-primary grow" onClick={save}>
           Save
         </button>
+      </div>
+    </div>
+  )
+}
+
+// Log a value for a day that has no entry yet (missed days aren't rows, so the
+// inline editor can't reach them). Same controls as EditRow; writes through
+// logValue's deterministic per-day rkey, so it's a plain upsert.
+function AddPastDay({ tracker, entries }) {
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const { numericInput } = entryInputKind(tracker)
+
+  const [open, setOpen] = useState(false)
+  const [date, setDate] = useState('')
+  const [num, setNum] = useState('')
+  const [done, setDone] = useState('done')
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    setOpen(false)
+    setDate('')
+    setNum('')
+    setDone('done')
+    setNote('')
+  }, [tracker.uri])
+
+  const today = todayLocalDate()
+  const taken = !!date && entries.some((e) => e.value?.date === date)
+  const valueOk = numericInput ? num !== '' && !Number.isNaN(Number(num)) : true
+  const canSave = !!date && date <= today && !taken && valueOk
+
+  const save = async () => {
+    if (!canSave) return
+    const value = numericInput ? toStored(Number(num), scale) : done === 'done' ? 1 : 0
+    const res = await logValue(tracker, value, { date, note: note.trim() || undefined })
+    if (res?.ok !== false) {
+      setOpen(false)
+      setDate('')
+      setNum('')
+      setNote('')
+    }
+  }
+
+  if (!open) {
+    return (
+      <button className="chip chip-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}>
+        <CalendarPlus size={13} /> Log a past day
+      </button>
+    )
+  }
+  return (
+    <div className="hist-item editing">
+      <div className="hist-edit stack">
+        <div className="field">
+          <label>Day</label>
+          <input className="input" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+          {taken && <p className="tiny muted" style={{ margin: 0 }}>That day is already logged — edit its row below.</p>}
+        </div>
+        <EntryValueFields
+          tracker={tracker}
+          num={num}
+          setNum={setNum}
+          done={done}
+          setDone={setDone}
+          note={note}
+          setNote={setNote}
+          onSubmit={save}
+        />
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn grow" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+          <button className="btn btn-primary grow" onClick={save} disabled={!canSave}>
+            Save
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -125,7 +230,7 @@ function HistoryItem({ tracker, entry, readOnly, editing, onEdit, confirming, on
           <button className="btn btn-icon btn-ghost" onClick={onCancelConfirm} aria-label="Cancel delete">
             <X size={16} />
           </button>
-          <button className="btn btn-icon danger-text" style={{ borderColor: 'var(--color-negative)' }} onClick={onConfirmDelete} aria-label="Confirm delete">
+          <button className="btn btn-icon btn-danger" onClick={onConfirmDelete} aria-label="Confirm delete">
             <Check size={16} strokeWidth={3} />
           </button>
         </div>
@@ -164,6 +269,23 @@ export default function HistorySheet({ open, uri, onClose }) {
     setConfirmDate(null)
   }
 
+  // Logbook entries are timestamped pages living on the tracker's own timeline
+  // (the detail sheet); this per-day sheet doesn't apply to them.
+  if (tracker?.kind === 'logbook') {
+    return (
+      <Sheet open={open} onClose={onClose} title={`${tracker.value?.name || 'Logbook'} · History`}>
+        <div className="stack gap-16" style={kindStyle('logbook')}>
+          <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => openDetail(tracker.uri)}>
+            <ArrowLeft size={16} /> Back to logbook
+          </button>
+          <p className="muted small" style={{ margin: 0 }}>
+            Logbook entries live on the logbook’s own timeline — open it to read, edit, or delete them.
+          </p>
+        </div>
+      </Sheet>
+    )
+  }
+
   return (
     <Sheet open={open} onClose={onClose} title={tracker ? `${tracker.value?.name || 'Tracker'} · History` : 'History'}>
       {tracker && (
@@ -176,6 +298,7 @@ export default function HistorySheet({ open, uri, onClose }) {
               Auto-tracked from {tracker.value.connection.collection} — this history is read-only.
             </p>
           )}
+          {!readOnly && <AddPastDay tracker={tracker} entries={entries} />}
           {rows.length === 0 ? (
             <div className="muted small" style={{ padding: '24px 0', textAlign: 'center' }}>
               No logs yet.

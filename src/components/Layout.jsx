@@ -25,6 +25,8 @@ import FolderSheet from './FolderSheet.jsx'
 import CreateChallengeSheet from './CreateChallengeSheet.jsx'
 import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
 import ActivityDetailSheet from './ActivityDetailSheet.jsx'
+import UserProfileSheet from './UserProfileSheet.jsx'
+import LogComposerSheet from './LogComposerSheet.jsx'
 import LogDetailSheet from './LogDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
 import DashboardSheet from './DashboardSheet.jsx'
@@ -275,7 +277,9 @@ function SheetBackdrop({ show, onClose }) {
           onClick={onClose}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          // Exit matches the sheet's 0.3s slide so the dim holds until the
+          // panel lands — fading the scrim out faster made the close tail abrupt.
+          exit={{ opacity: 0, transition: { duration: 0.3, ease: 'easeIn' } }}
           transition={{ duration: 0.2 }}
         >
           <div className="sheet-scrim" aria-hidden="true" />
@@ -301,7 +305,15 @@ function Sheets() {
         item={sheet?.type === 'activity' ? sheet.item : null}
         onClose={closeSheet}
       />
+      <UserProfileSheet
+        open={sheet?.type === 'userProfile'}
+        did={sheet?.type === 'userProfile' ? sheet.did : null}
+        actor={sheet?.type === 'userProfile' ? sheet.actor : null}
+        tab={sheet?.type === 'userProfile' ? sheet.tab : null}
+        onClose={closeSheet}
+      />
       <LogDetailSheet open={sheet?.type === 'log'} item={sheet?.type === 'log' ? sheet.item : null} onClose={closeSheet} />
+      <LogComposerSheet open={sheet?.type === 'logComposer'} uri={sheet?.type === 'logComposer' ? sheet.uri : null} onClose={closeSheet} />
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
       <DashboardSheet open={sheet?.type === 'dashboardEdit'} uri={sheet?.type === 'dashboardEdit' ? sheet.uri : null} onClose={closeSheet} />
       <WidgetSheet

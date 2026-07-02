@@ -54,9 +54,11 @@ PDS; aggregated social reads will come from the Supabase AppView.
   hardcode a hex in component CSS — there's no brand yet, and a real theme will
   drop in later.
 - **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`),
-  the consumer registry (`jetstream-consumer/src/collections.js`), the backend OAuth
-  scope, and the SQL `collection` filters. Renaming `to.atpota.tracker.*` later
-  touches only those places.
+  the consumer registry (`jetstream-consumer/src/collections.js`), the MCP server
+  (`mcp/src/rkey.js`), and the SQL `collection` filters. Renaming `to.atpota.tracker.*`
+  later touches only those places. (The backend OAuth scope is currently the blanket
+  `atproto transition:generic` — nothing to touch there until granular `repo:<nsid>`
+  scopes are adopted; see `backend/lib/config.js`.)
 - **Supabase schema:** all tracker DB objects live in a dedicated **`trackerapp`
   Postgres schema** (object names keep the `trackerapp_` prefix; the project is
   shared with Anisota in `public` and the aturi app in `aturi`). Every Supabase
@@ -65,7 +67,10 @@ PDS; aggregated social reads will come from the Supabase AppView.
   `.rpc('trackerapp_*')` resolve there. The schema must be added to the project's
   API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
 - **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
-- **Entries** upsert via a deterministic rkey (`utils/tid.js#deterministicEntryRkey`).
+- **Entries** for habit/target/average upsert via a deterministic rkey
+  (`utils/tid.js#deterministicEntryRkey`). **Logbook entries are the exception:**
+  they append with fresh TID rkeys (many pages per day) — routing them through
+  the day rkey would overwrite same-day pages.
 - **Project milestone edits** go through the serialized write-chain in
   `trackerService.mutateProject` (read-merge-write `putRecord`).
 
@@ -214,6 +219,57 @@ live in the offline-first `trackerStore` (`createDashboard`/`createWidget`/… �
 optimistic + outbox), so authoring works offline like everything else. All state is
 personal-PDS; nothing here depends on the AppView.
 
+**Logbook (fifth tracker kind)**: `to.atpota.tracker.logbook` — a linear,
+timestamped journal about one subject (garden log, car maintenance, project
+diary). Its entries **reuse `to.atpota.tracker.entry`** with a **TID rkey**
+(time-sortable; many per day — never the deterministic day rkey), `trackerKind:
+'logbook'`, `value: 1` always (so count/streak/leaderboard math stays uniform),
+the text in `note` (limits raised to 6000 chars/3000 graphemes) and an optional
+new `title` field. Store mutations are rkey-addressed (`addLogbookEntry` /
+`editLogbookEntry`/`deleteLogbookEntry`); the per-day paths (`logValue`/
+`clearDay`/`editEntry`) refuse logbooks. Detail sheet = a day-grouped timeline
+(`LogbookDetail`, `41-logbook.css`); the footer is a fake-input trigger that
+opens a **dedicated composer sheet** (`LogComposerSheet`, `openLogComposer`) —
+an optional title, a tall textarea, and **up to 4 attached images** (entry
+lexicon `#image`: blob ≤1MB + alt; `utils/images.js` downscales client-side to
+≤2048px JPEG via canvas, uploads through `agent.uploadBlob`/the BFF, and the
+record embeds the returned refs — so image posts need a connection while
+text-only entries still ride the outbox). `EntryImages` renders attachments
+(timeline pages, log detail, social feed cards) via public
+`com.atproto.sync.getBlob` URLs on the owner's PDS (`resolveImageUrl`, PDS
+cached per DID); the AppView feed gets them from the entry row's `record`
+jsonb — no consumer/SQL change. Cards show a latest-entry peek; Quick Log rows
+keep an inline one-liner write box; feed/profile cards render the text (no
+value chip; feed item ids key by rkey since days repeat); Insights charts a
+logbook as entries-per-day (`analytics.dailyCountEntries`, chartable in
+WidgetSheet). The consumer indexes
+the kind into `trackerapp_tracker_records` + `title` into entry rows
+(`sql/017`); the MCP server gained a `log_note` tool; the agent SKILL doc
+documents the TID-rkey page convention. Logbooks are excluded from connections
+(numeric-only) and challenges.
+
+**Tracker settings overhaul**: everything settable at create is now editable in
+the detail sheet's Settings — name + description (`DetailsSettings`), per-kind
+goal & schedule (`GoalSettings.jsx`: habit polarity/cadence/multi-per-day,
+target value/unit/direction/aggregation/target date, average period/scope/goal,
+project target date; `scale` stays locked on purpose — changing it would
+re-interpret stored scaled ints). The create sheet gained a description field
+and requires a target value for targets. Trackers are **searchable**
+(name/description) and **archived trackers are reachable** again via a
+collapsed TrackersView section (Unarchive lives in the detail sheet).
+Per-tracker **CSV/JSON export** in Settings and a whole-account **Download my
+data** button in app Settings (`utils/exportData.js`). Deleting a tracker now
+also deletes its entry records from the PDS (the confirm button says how many).
+Project milestones are editable in place (an "Edit list" mode in the detail
+sheet: inline rename, up/down reorder that rewrites `order`, remove). The
+Feed's Global/Following timelines paginate ("Show older activity") on an
+`indexed_at` cursor. Related fixes: Duplicate re-stamps `connection.connectedAt` (no phantom history
+import), editing a connection preserves `connectedAt`, connected-tracker sync
+never overwrites manually-logged days, editing an entry preserves `backfill`,
+success toasts use the success style (+ an `info` style), sheets manage focus
+(`aria-labelledby`, focus on open / restore on close), row buttons handle
+Enter/Space, the toaster is `aria-live`, and HistorySheet can log a past day.
+
 **Supporters (optional financial support)**: Settings opens with a **Support the
 app** section (`components/SupporterSection.jsx` + `services/supporterService.js`)
 offering a recurring **Stripe** subscription (monthly/yearly, run through the BFF
@@ -227,6 +283,21 @@ promises a supporter badge + feed prominence, in-app credit, and advanced
 features (coming soon); the badge on public profiles/feeds is a follow-up. Whole
 section degrades gracefully when Stripe/Patreon aren't configured. Setup:
 `docs/SUPPORTERS.md`.
+
+**Public profile pages + supporter badge**: tapping any actor (feed cards, the
+activity thread, people search, your own follower counts) opens
+`UserProfileSheet` — a public view of that DID with the bsky profile header, a
+Follow button, follower/following counts, and three sections: Activity (their
+public entries via `feedService.loadUserFeed`, paginated), Trackers (their
+public trackers via the discovery view, saveable with `DiscoverTrackerCard`),
+and People (Followers + Following lists from `trackerapp_follow_records`,
+resolved through `getProfiles`, each row opening that person's profile).
+Everything shown is public data; the sheet degrades to "coming online" copy
+while the AppView is dark. The **supporter badge** (`SupporterBadge`, a small
+heart pill) reads the public `trackerapp_supporters` table
+(`feedService.loadSupporterSet`, batched into `enrichEntries` as
+`actorSupporter`) and shows beside names on feed cards, the activity thread,
+the profile sheet, and your own Profile page.
 
 **Onboarding + create-account (first run)**: new users get a polished full-screen
 onboarding wizard (`components/onboarding/Onboarding.jsx`) on first sign-in —
@@ -303,7 +374,5 @@ until the consumer is deployed (`sql` through `017` applied) — writes + your o
 level work now via the local fallback.
 
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress` + the
-`trackerapp_levels` view),
-reminders/web-push delivery, other users' public profile pages (follow/followers
-lists), the supporter badge on public profiles/feeds, final name/theme/brand.
+`trackerapp_levels` view), reminders/web-push delivery, final name/theme/brand.
 Put planning docs in `docs/`, not the repo root.
