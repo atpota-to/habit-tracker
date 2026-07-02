@@ -1,11 +1,13 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
-import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History, StickyNote, Type, Pencil, Download, ChevronUp, ChevronDown } from 'lucide-react'
+import { useState, useEffect, useMemo } from 'react'
+import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History, StickyNote, Pencil, Download, ChevronUp, ChevronDown } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import PresetEditor, { serializePresets, deserializePresets } from './PresetEditor.jsx'
 import EntryControl, { entryMethod } from './LogControls.jsx'
+import EntryImages from './EntryImages.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 import AdvancedSettings from './AdvancedSettings.jsx'
 import GoalSettings from './GoalSettings.jsx'
 import ProgressRing from './ProgressRing.jsx'
@@ -31,7 +33,6 @@ import {
   copyTracker,
   toggleFolderMember,
   setQuickLogMode,
-  addLogbookEntry,
   editLogbookEntry,
   deleteLogbookEntry,
 } from '../state/trackerStore.js'
@@ -40,7 +41,7 @@ import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog
 import { hasConnection, cleanConnection } from '../utils/connection.js'
 import ConnectionForm from './ConnectionForm.jsx'
 import { connectTracker, disconnectTracker, backfillConnectedTracker } from '../state/trackerStore.js'
-import { openFolder, openDetail, openHistory } from '../state/uiStore.js'
+import { openFolder, openDetail, openHistory, openLogComposer } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { projectPercent } from '../services/trackerService.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
@@ -124,20 +125,12 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   // user opens it, keeping the thumb-first entry bar uncluttered by default.
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
-  // Logbook composer (the sticky bottom bar for logbook trackers).
-  const [pageText, setPageText] = useState('')
-  const [pageTitle, setPageTitle] = useState('')
-  const [titleOpen, setTitleOpen] = useState(false)
-  const submitBusy = useRef(false)
   useEffect(() => {
     setNumInput('')
     setMsInput('')
     setConfirm(false)
     setNote('')
     setNoteOpen(false)
-    setPageText('')
-    setPageTitle('')
-    setTitleOpen(false)
   }, [uri])
   const noteVal = note.trim()
   const clearNote = () => {
@@ -303,60 +296,15 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
         </>
       )
     } else if (kind === 'logbook') {
-      // Guarded against repeat submits (held Cmd+Enter): logbook writes append
-      // fresh TID-rkey records, so a double fire would duplicate the page.
-      const add = async () => {
-        if (submitBusy.current) return
-        submitBusy.current = true
-        try {
-          const res = await addLogbookEntry(tracker, { text: pageText, title: pageTitle })
-          if (res?.ok) {
-            setPageText('')
-            setPageTitle('')
-            setTitleOpen(false)
-          }
-        } finally {
-          submitBusy.current = false
-        }
-      }
+      // A fake-input trigger: writing happens in the dedicated composer sheet
+      // (more room + up to four attached images), not squeezed into this bar.
       footer = (
-        <>
-          {titleOpen && (
-            <div className="note-bar">
-              <input
-                className="input grow"
-                placeholder="Title (optional)"
-                value={pageTitle}
-                onChange={(e) => setPageTitle(e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && setTitleOpen(false)}
-                maxLength={200}
-                autoFocus
-              />
-            </div>
-          )}
-          <button
-            type="button"
-            className={`btn btn-lg btn-note${pageTitle.trim() ? ' active' : ''}`}
-            onClick={() => setTitleOpen((o) => !o)}
-            aria-label={titleOpen ? 'Hide title' : 'Add a title'}
-            aria-pressed={titleOpen}
-            title="Add a title"
-          >
-            <Type size={20} />
-          </button>
-          <textarea
-            className="input grow logbook-composer"
-            rows={1}
-            placeholder="Write an entry…"
-            value={pageText}
-            onChange={(e) => setPageText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && add()}
-            maxLength={3000}
-          />
-          <button className="btn btn-primary btn-lg" onClick={add} disabled={!pageText.trim()}>
-            Add
-          </button>
-        </>
+        <button type="button" className="lb-compose-trigger grow" onClick={() => openLogComposer(tracker.uri)}>
+          <Pencil size={16} />
+          <span className="grow" style={{ textAlign: 'left' }}>
+            Write an entry…
+          </span>
+        </button>
       )
     }
   }
@@ -616,7 +564,7 @@ function LogbookEditRow({ tracker, entry, onDone }) {
   )
 }
 
-function LogbookPage({ tracker, entry, editing, onEdit, confirming, onDelete, onConfirmDelete, onCancelConfirm, onCancel }) {
+function LogbookPage({ tracker, entry, did, editing, onEdit, confirming, onDelete, onConfirmDelete, onCancelConfirm, onCancel }) {
   const v = entry.value || {}
   if (editing) {
     return (
@@ -652,11 +600,13 @@ function LogbookPage({ tracker, entry, editing, onEdit, confirming, onDelete, on
       </div>
       {v.title && <div className="lb-title">{v.title}</div>}
       <div className="lb-text">{v.note}</div>
+      <EntryImages did={did} images={v.images} />
     </div>
   )
 }
 
 function LogbookDetail({ tracker, entries }) {
+  const { session } = useAuth() // own repo — blobs resolve against your PDS
   const [showAll, setShowAll] = useState(false)
   const [editRkey, setEditRkey] = useState(null)
   const [confirmRkey, setConfirmRkey] = useState(null)
@@ -711,6 +661,7 @@ function LogbookDetail({ tracker, entries }) {
                   key={e.rkey}
                   tracker={tracker}
                   entry={e}
+                  did={session?.did}
                   editing={editRkey === e.rkey}
                   onEdit={() => {
                     setConfirmRkey(null)

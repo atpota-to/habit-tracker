@@ -79,6 +79,12 @@ export function openUserProfile(did, actor = null, tab = null) {
   state = { sheet: { type: 'userProfile', did, actor, tab } }
   emit()
 }
+// The logbook composer: a dedicated sheet with room to write + attach images.
+// `uri` is the logbook tracker being written to.
+export function openLogComposer(uri) {
+  state = { sheet: { type: 'logComposer', uri } }
+  emit()
+}
 // A single log entry (or project milestone) from your own activity timeline —
 // opens a detail sheet where you can review and delete it. `item` is the
 // already-built feed row (see utils/feed.js).

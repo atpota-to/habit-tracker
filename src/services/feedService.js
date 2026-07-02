@@ -161,6 +161,7 @@ async function enrichEntries(entries, viewerDid) {
       value: e.value,
       title: e.title || '',
       note: e.note || '',
+      images: e.record?.images || [], // attached image blob refs (full record rides the jsonb column)
       createdAt: e.created_at || e.indexed_at,
       indexedAt: e.indexed_at,
       likeCount: likeCount[e.uri] || 0,

@@ -195,10 +195,15 @@ new record, time-sortable in the repo listing. The record adds two fields:
   "value": 1,
   "title": "<optional heading, ≤200 graphemes>",
   "note": "<the entry text, ≤3000 graphemes>",
+  "images": [{ "image": "<blob ref from com.atproto.repo.uploadBlob>", "alt": "<optional>" }],
   "visibility": "<copy from the parent tracker>",
   "createdAt": "<current ISO-8601 datetime>"
 }
 \`\`\`
+
+\`images\` is optional (up to 4). Each \`image\` is a blob ref returned by
+\`com.atproto.repo.uploadBlob\` (image/*, ≤1MB each) — upload first, then embed
+the ref in the record.
 
 Editing a page = \`putRecord\` on **its existing rkey**; deleting = \`deleteRecord\`
 on that rkey. Never write a logbook page with the deterministic day rkey — it

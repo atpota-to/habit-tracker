@@ -26,6 +26,7 @@ export function buildFeed(trackers, entriesByTracker) {
         value: ev.value,
         title: ev.title || '',
         note: ev.note || '',
+        images: ev.images || [],
         scale: t.value?.scale || 0,
         unit: t.value?.unit || '',
       })

@@ -41,6 +41,12 @@
             "maxGraphemes": 3000,
             "description": "free text; the body of a logbook entry, or an optional annotation on a numeric datapoint. maxLength is bytes: sized so any 3000-grapheme text fits."
           },
+          "images": {
+            "type": "array",
+            "maxLength": 4,
+            "items": { "type": "ref", "ref": "#image" },
+            "description": "up to four images attached to a logbook entry (blobs on the owner's PDS; world-readable like everything else)"
+          },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
           "auto": {
             "type": "boolean",
@@ -51,6 +57,24 @@
             "description": "true if this auto datapoint was captured by a one-off historical backfill (data predating when the tracker was connected). Surfaces like the global/following feed may hide backfilled entries to avoid flooding the timeline with imported history."
           },
           "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "description": "One attached image. The client downscales before upload (long edge ≤2048px, JPEG) to stay under maxSize.",
+      "required": ["image"],
+      "properties": {
+        "image": {
+          "type": "blob",
+          "accept": ["image/*"],
+          "maxSize": 1000000
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 2000,
+          "maxGraphemes": 1000,
+          "description": "alt text describing the image, for accessibility"
         }
       }
     }

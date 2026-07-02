@@ -228,11 +228,21 @@ the text in `note` (limits raised to 6000 chars/3000 graphemes) and an optional
 new `title` field. Store mutations are rkey-addressed (`addLogbookEntry` /
 `editLogbookEntry`/`deleteLogbookEntry`); the per-day paths (`logValue`/
 `clearDay`/`editEntry`) refuse logbooks. Detail sheet = a day-grouped timeline
-(`LogbookDetail`, `41-logbook.css`) with a sticky composer footer (text +
-optional title); cards show a latest-entry peek; Quick Log rows get an inline
-write box; feed/profile cards render the text (no value chip; feed item ids key
-by rkey since days repeat); Insights charts a logbook as entries-per-day
-(`analytics.dailyCountEntries`, chartable in WidgetSheet). The consumer indexes
+(`LogbookDetail`, `41-logbook.css`); the footer is a fake-input trigger that
+opens a **dedicated composer sheet** (`LogComposerSheet`, `openLogComposer`) —
+an optional title, a tall textarea, and **up to 4 attached images** (entry
+lexicon `#image`: blob ≤1MB + alt; `utils/images.js` downscales client-side to
+≤2048px JPEG via canvas, uploads through `agent.uploadBlob`/the BFF, and the
+record embeds the returned refs — so image posts need a connection while
+text-only entries still ride the outbox). `EntryImages` renders attachments
+(timeline pages, log detail, social feed cards) via public
+`com.atproto.sync.getBlob` URLs on the owner's PDS (`resolveImageUrl`, PDS
+cached per DID); the AppView feed gets them from the entry row's `record`
+jsonb — no consumer/SQL change. Cards show a latest-entry peek; Quick Log rows
+keep an inline one-liner write box; feed/profile cards render the text (no
+value chip; feed item ids key by rkey since days repeat); Insights charts a
+logbook as entries-per-day (`analytics.dailyCountEntries`, chartable in
+WidgetSheet). The consumer indexes
 the kind into `trackerapp_tracker_records` + `title` into entry rows
 (`sql/017`); the MCP server gained a `log_note` tool; the agent SKILL doc
 documents the TID-rkey page convention. Logbooks are excluded from connections
