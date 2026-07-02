@@ -322,6 +322,57 @@ PDS/entryway URL is a valid `signIn` identifier) — plus an inline "How your da
 works" disclosure reusing `AtmosphereExplainer`. `preferences` stays a personal UI
 record the consumer ignores; nothing here depends on the AppView.
 
-Deferred: consumer deploy (now covering `…follow`/`…like`),
-reminders/web-push delivery, final name/theme/brand.
+**Leveling / progression (XP + perks)**: a fun account-wide **level** that grows
+as you use the app. XP is **derived, never stored** — `utils/leveling.js` (pure)
+maps the offline-first store's own records (manual/auto entries, active days, habit
+streaks, milestones, trackers/folders, challenges created/joined, dashboards,
+follows, likes) to an XP total via a weight table, then to a level on a gentle
+quadratic curve (`cumulativeXpForLevel = 50·L·(L-1)`; each level costs 100 XP more
+than the last). Deriving from world-readable records means the number recomputes
+identically on any device, works offline, and can't drift or be double-counted;
+**backfilled** history is excluded so you can't import a level. `deriveLeveling(state)`
+is the single entry point; `hooks/useLeveling.js` memoizes it off the store. The
+only persisted progression data is a singleton **`to.atpota.tracker.progress`**
+record (rkey `self`, world-readable/social-ready, consumer-ignored) holding just the
+non-derivable bits: the **equipped badge** flair id and a **`claimedLevel`**
+bookkeeping value; it rides the offline-first outbox via `trackerStore.saveProgress`
+/ `equipBadge` / `markLevelClaimed`. **Rewards:** a rank **title** by level
+(Sprout→Legendary), achievement **badges** (`BADGES` catalog, condition-tested
+against derived stats; earned ones are equippable as flair beside your name), and
+**unlockable color schemes** — four premium schemes (sunset/nebula/aurora/gold, in
+`schemes.js` with `unlockLevel` + hue blocks in `public/theme.css`, added to the
+`preferences.scheme` enum) that appear in the Settings picker only once your level
+qualifies (`isSchemeUnlocked`); existing free schemes are never gated. **Surfaces:**
+a `LevelBadge` + `LevelProgressCard` (level ring, XP bar, next-unlock, badge row) on
+the **Profile** tab, and an `AchievementsSection` (level summary, badge gallery with
+equip, XP breakdown) in **Settings**. A `LevelWatcher` (mounted in `Layout`'s Shell)
+compares the derived level to `claimedLevel` and fires a celebratory `LevelUpSheet`
+(via `state/levelStore.js`) when it advances — silently adopting the current level
+the first time so existing accounts aren't retro-celebrated.
+
+**Leveling in the AppView (source of truth + cross-user).** The XP number is
+**derived server-side** by the AppView so it's consistent across devices and
+computable for *anyone*: `sql/017` adds a **`trackerapp_levels`** view that sums
+each DID's already-indexed activity (entries excl. `backfill`, distinct active
+days, project milestones, trackers, folders, challenges created/joined, follows,
+likes) with a weight table that **mirrors `utils/leveling.js` `XP`** (a documented
+parity contract, like `TRACKER_COLLECTIONS`). Only AppView-visible quantities are
+scored, so **habit streaks and dashboards feed BADGES only, never XP** — that's
+what keeps the SQL and JS totals identical. The consumer indexes the singleton
+**`progress`** record into **`trackerapp_progress_records`** (`conflictKey:'did'`),
+and the view LEFT JOINs it so one read yields a DID's level **and** equipped-badge
+flair. `services/levelingService.js` reads it (`loadLevel`/`loadLevels`/
+`loadLeaderboard`), degrading to empty like `feedService`. The client treats the
+AppView as **authoritative**: `hooks/useLeveling.js` shows the AppView XP when
+online and falls back to the local derivation offline / before the consumer
+deploys (they reconcile since same weights + all-visibility ingest). **Cross-user
+surfaces:** a `LevelBadge` on every **feed** activity card (author level, batched
+via `feedService` enrichment + a `useUserLevel` cache), a **Leaderboard** tab
+(`LeaderboardView` at `/leaderboard`, linked from the Profile level card) ranking
+accounts by XP, and a level chip on **challenge** actor chips. All authored dark
+until the consumer is deployed (`sql` through `017` applied) — writes + your own
+level work now via the local fallback.
+
+Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress` + the
+`trackerapp_levels` view), reminders/web-push delivery, final name/theme/brand.
 Put planning docs in `docs/`, not the repo root.

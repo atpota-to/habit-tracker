@@ -351,6 +351,26 @@ export const COLLECTIONS = [
       ];
     },
   },
+
+  // ---------------------------------------------------------------------------
+  // Progress -> progress_records  (SINGLETON: one row per user, rkey 'self').
+  // The leveling anchor. XP/level itself is DERIVED by the trackerapp_levels view
+  // from the scored activity tables — this row only carries the NON-derivable
+  // bits: the equipped-badge flair id and a claimedLevel bookkeeping value. Keyed
+  // on `did` (conflictKey:'did') so a re-write upserts the same row. Ingested at
+  // all visibilities (it's a public, social-ready record); no notification.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.progress',
+    table: 'trackerapp_progress_records',
+    conflictKey: 'did',
+    fields: {
+      equippedBadge: 'equipped_badge',
+      claimedLevel: 'claimed_level',
+      updatedAt: 'updated_at',
+    },
+    derive: ({ record }) => ({ record }),
+  },
 ];
 
 // ---- Derived lookups (don't edit) ------------------------------------------

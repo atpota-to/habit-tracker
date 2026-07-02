@@ -1,0 +1,29 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.progress",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "The signed-in user's leveling/progression state, kept as a singleton record (rkey 'self'). XP and level are DERIVED from the user's world-readable activity records (entries, milestones, challenges, follows, likes, dashboards) — they are not stored here, so the number can be recomputed on any device and can't drift. This record only holds the bits that are NOT derivable: which earned badge the user has equipped as profile flair, and `claimedLevel` bookkeeping so the app knows when to celebrate a fresh level-up. All PDS records are world-readable, so a viewer could compute anyone's level from their public records — this is the social-ready anchor for that.",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["createdAt"],
+        "properties": {
+          "equippedBadge": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Id of the earned badge shown as flair beside the user's name (see the client's badge catalog). Empty/absent means no flair equipped. Ignored if the badge isn't actually earned."
+          },
+          "claimedLevel": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Highest level the user has already seen the level-up celebration for. The client fires a celebration when the derived level exceeds this, then advances it. Purely local bookkeeping; not a source of truth for the level itself."
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

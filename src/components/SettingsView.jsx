@@ -4,7 +4,8 @@ import { useAuth } from '../hooks/useAuth.js'
 import { openOnboarding } from '../state/onboardingStore.js'
 import { getThemeChoice, setThemeChoice, getScheme, setScheme } from '../utils/theme.js'
 import { getHand, setHand } from '../utils/hand.js'
-import { COLOR_SCHEMES } from '../constants/schemes.js'
+import { COLOR_SCHEMES, isSchemeUnlocked } from '../constants/schemes.js'
+import { useLeveling } from '../hooks/useLeveling.js'
 import { getVersionInfo, checkForUpdates } from '../utils/versionService.js'
 import { relativeTime } from '../utils/format.js'
 import { pushToast } from '../state/toastStore.js'
@@ -14,6 +15,7 @@ import Segmented from './Segmented.jsx'
 import NavOrderEditor from './NavOrderEditor.jsx'
 import AgentAccess from './AgentAccess.jsx'
 import SupporterSection from './SupporterSection.jsx'
+import AchievementsSection from './AchievementsSection.jsx'
 
 const { version, commit, buildTime } = getVersionInfo()
 
@@ -21,6 +23,7 @@ export default function SettingsView() {
   const { session, logout } = useAuth()
   const store = useTrackers()
   const { preferences } = store
+  const { level } = useLeveling()
   const [checking, setChecking] = useState(false)
 
   const downloadData = () => {
@@ -151,25 +154,29 @@ export default function SettingsView() {
             <div className="scheme-grid" role="radiogroup" aria-label="Color scheme">
               {COLOR_SCHEMES.map((s) => {
                 const active = scheme === s.id
+                const unlocked = isSchemeUnlocked(s.id, level)
                 return (
                   <button
                     key={s.id}
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    className={`scheme-swatch${active ? ' active' : ''}`}
-                    onClick={() => changeScheme(s.id)}
-                    title={s.label}
+                    className={`scheme-swatch${active ? ' active' : ''}${unlocked ? '' : ' locked'}`}
+                    onClick={() => (unlocked ? changeScheme(s.id) : pushToast(`Reach Level ${s.unlockLevel} to unlock ${s.label}`))}
+                    title={unlocked ? s.label : `Unlocks at Level ${s.unlockLevel}`}
                   >
                     <span className="scheme-dot" style={{ background: s.swatch }} />
-                    <span className="scheme-label">{s.label}</span>
+                    <span className="scheme-label">{unlocked ? s.label : <span className="scheme-lock">Lv {s.unlockLevel}</span>}</span>
                   </button>
                 )
               })}
             </div>
-            <p className="tiny muted">Sets the app’s color palette. Works with either theme and syncs across your devices.</p>
+            <p className="tiny muted">Sets the app’s color palette. Works with either theme and syncs across your devices. Some schemes unlock as you level up.</p>
           </div>
         </div>
+
+        {/* Level & achievements */}
+        <AchievementsSection />
 
         {/* Agent access */}
         <AgentAccess />

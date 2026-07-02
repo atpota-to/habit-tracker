@@ -1,0 +1,348 @@
+/* Leveling / progression: level card, XP bar, ring, badges, level-up sheet.
+   All colors reference --color-* / --kind-* tokens only. */
+
+/* ---- level badge (chip beside the profile name) ---- */
+.level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+.level-badge-flair {
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.level-badge-lv {
+  letter-spacing: 0.01em;
+}
+
+/* ---- XP progress bar ---- */
+.level-bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-ring-track);
+  overflow: hidden;
+}
+.level-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--color-accent-strong), var(--color-accent));
+  transition: width 0.5s var(--ease-out);
+}
+
+/* ---- level ring (conic progress with the level number inside) ---- */
+.level-ring {
+  --pct: 0;
+  position: relative;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 50%;
+  background:
+    conic-gradient(var(--color-accent) calc(var(--pct) * 360deg), var(--color-ring-track) 0);
+  display: grid;
+  place-items: center;
+}
+.level-ring::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+.level-ring-num {
+  position: relative;
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: var(--color-text);
+}
+
+/* ---- profile level card ---- */
+.level-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.level-card-head {
+  align-items: center;
+}
+.level-title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.level-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+.level-badges-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  text-decoration: none;
+  color: inherit;
+}
+.badge-chips {
+  display: flex;
+  gap: 4px;
+}
+.badge-chip {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-tile);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  font-size: 0.95rem;
+}
+
+/* ---- achievements section (Settings) ---- */
+.level-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.badge-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s;
+}
+.badge-tile:disabled {
+  cursor: default;
+}
+.badge-tile.locked {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+.badge-tile.earned:hover {
+  border-color: var(--color-border-strong);
+}
+.badge-tile.earned:active {
+  transform: scale(0.97);
+}
+.badge-tile.equipped {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.badge-tile-icon {
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+.badge-tile-name {
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+.badge-tile-desc {
+  font-size: 0.66rem;
+  line-height: 1.25;
+}
+.badge-tile-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.level-breakdown summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-weight: 550;
+}
+.level-breakdown-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ---- locked scheme swatch (Settings appearance) ---- */
+.scheme-swatch.locked {
+  opacity: 0.55;
+}
+.scheme-swatch.locked .scheme-dot {
+  filter: grayscale(0.4);
+}
+.scheme-lock {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+/* ---- cross-user badges on feed cards ---- */
+.activity-actor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.activity-actor .truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-actor .level-badge {
+  flex: none;
+}
+
+/* level chip appended to a challenge actor chip */
+.chip-lv {
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--color-border-strong);
+  font-weight: 700;
+  color: var(--color-accent);
+}
+
+/* ---- leaderboard ---- */
+.leaderboard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.lb-row.me {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.lb-rank {
+  width: 26px;
+  flex: none;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: var(--color-text-secondary);
+}
+.lb-name {
+  font-weight: 650;
+}
+.lb-xp {
+  flex: none;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* ---- level-up celebration sheet ---- */
+.levelup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 4px;
+  text-align: center;
+}
+.levelup-spark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+}
+.levelup-ring {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 40%, var(--color-accent-soft), transparent 70%);
+  border: 3px solid var(--color-accent);
+}
+.levelup-num {
+  font-size: 2.6rem;
+  font-weight: 800;
+  color: var(--color-accent);
+}
+.levelup-spark-dot {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.levelup-spark-dot:nth-child(2n) {
+  background: var(--color-warning);
+}
+.levelup-spark-dot:nth-child(3n) {
+  background: var(--kind-average);
+}
+.levelup-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-accent);
+  font-weight: 700;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.levelup-title {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.levelup-rewards {
+  width: 100%;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.levelup-reward {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+.levelup-reward-icon {
+  font-size: 1rem;
+}

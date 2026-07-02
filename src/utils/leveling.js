@@ -1,0 +1,214 @@
+// Leveling / progression engine (pure). XP is DERIVED from the user's existing
+// world-readable activity records — never a separate ledger — so it recomputes
+// identically on any device, works offline, and can't drift or double-count.
+//
+// Everything here is a pure function of the offline-first store's state (trackers,
+// entriesByTracker, folders, challenges, participations, follows, likes,
+// dashboards). The only persisted progression data (in the to.atpota.tracker.
+// progress record) is the equipped-badge flair + a claimedLevel bookkeeping value
+// used to decide when to fire a level-up celebration.
+
+import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
+import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
+
+// ---- XP weights -------------------------------------------------------------
+// Tuned so leveling feels rewarding early and slows gracefully. Manual logs are
+// the core loop; automated (connected) datapoints count for less; backfilled
+// history doesn't count at all (it'd let you "import" a high level).
+//
+// PARITY: these weights are mirrored server-side in sql/017_leveling.sql (the
+// trackerapp_levels view). The AppView is the source of truth for the number;
+// this table is the offline/pre-deploy fallback and MUST match the SQL. Only
+// quantities the AppView can see are scored here — so habit streaks and
+// dashboards (not indexed by the consumer) feed BADGES only, never XP, keeping
+// the two sides identical.
+export const XP = {
+  entry: 12, // each manual logged datapoint
+  autoEntry: 3, // a connected/auto-tracked datapoint (lower — it's automated)
+  activeDay: 4, // per distinct day with any activity (rewards showing up)
+  milestone: 30, // a completed project milestone
+  tracker: 20, // each tracker created
+  folder: 8, // each folder (organizing your trackers)
+  challengeCreated: 50,
+  challengeJoined: 30,
+  follow: 6, // each account followed
+  like: 2, // each like given
+}
+
+// ---- level curve ------------------------------------------------------------
+// Cumulative XP required to REACH a level: 50·L·(L-1). Level 1 sits at 0 XP and
+// each level costs 100 XP more than the last (100, 200, 300, …) — a gentle
+// quadratic. levelForXp inverts it; levelProgress gives the bar math.
+export function cumulativeXpForLevel(level) {
+  const L = Math.max(1, Math.floor(level))
+  return 50 * L * (L - 1)
+}
+
+export function levelForXp(xp) {
+  const x = Math.max(0, Number(xp) || 0)
+  // Closed-form inverse of 50·L·(L-1) ≤ x, then guard the boundary numerically.
+  let level = Math.floor((1 + Math.sqrt(1 + x / 12.5)) / 2)
+  if (level < 1) level = 1
+  while (cumulativeXpForLevel(level + 1) <= x) level++
+  while (level > 1 && cumulativeXpForLevel(level) > x) level--
+  return level
+}
+
+// { level, xp, floor, ceil, into, span, toNext, pct } for a total XP value.
+export function levelProgress(xp) {
+  const x = Math.max(0, Number(xp) || 0)
+  const level = levelForXp(x)
+  const floor = cumulativeXpForLevel(level)
+  const ceil = cumulativeXpForLevel(level + 1)
+  const span = ceil - floor
+  const into = x - floor
+  return { level, xp: x, floor, ceil, into, span, toNext: ceil - x, pct: span ? into / span : 0 }
+}
+
+// ---- titles (rank name by level) -------------------------------------------
+export const TITLES = [
+  { minLevel: 1, name: 'Sprout' },
+  { minLevel: 3, name: 'Habitual' },
+  { minLevel: 6, name: 'Committed' },
+  { minLevel: 10, name: 'Dedicated' },
+  { minLevel: 15, name: 'Relentless' },
+  { minLevel: 20, name: 'Unstoppable' },
+  { minLevel: 30, name: 'Legendary' },
+]
+export function titleForLevel(level) {
+  let title = TITLES[0]
+  for (const t of TITLES) if (level >= t.minLevel) title = t
+  return title.name
+}
+
+// ---- unlocks (rewards tied to reaching a level) ----------------------------
+// Schemes unlocked in the (from, to] level window — what to show off in a
+// celebration after leveling up.
+export function schemesUnlockedBetween(from, to) {
+  return UNLOCKABLE_SCHEMES.filter((s) => s.unlockLevel > from && s.unlockLevel <= to)
+}
+// A title is "newly unlocked" if its rank name changed across the window.
+export function titleUnlockedBetween(from, to) {
+  const next = titleForLevel(to)
+  return next !== titleForLevel(from) ? next : null
+}
+// The next level that grants a scheme reward (for "Next unlock at Lv N" copy).
+export function nextSchemeUnlock(level) {
+  return UNLOCKABLE_SCHEMES.filter((s) => s.unlockLevel > level).sort((a, b) => a.unlockLevel - b.unlockLevel)[0] || null
+}
+
+// ---- badges (achievement flair) --------------------------------------------
+// Each badge's `test` runs against the derived stats object (see deriveStats).
+// Earned badges can be equipped as flair beside the profile name.
+export const BADGES = [
+  { id: 'firstSteps', icon: '🌱', name: 'First Steps', desc: 'Log your first entry', test: (s) => s.entries >= 1 },
+  { id: 'onFire', icon: '🔥', name: 'On Fire', desc: 'Reach a 7-day streak', test: (s) => s.bestStreak >= 7 },
+  { id: 'unstoppable', icon: '⚡', name: 'Unstoppable', desc: 'Reach a 30-day streak', test: (s) => s.bestStreak >= 30 },
+  { id: 'centurion', icon: '💯', name: 'Centurion', desc: 'Log 100 entries', test: (s) => s.entries >= 100 },
+  { id: 'collector', icon: '🗂️', name: 'Collector', desc: 'Keep 5 trackers', test: (s) => s.trackers >= 5 },
+  { id: 'finisher', icon: '🏁', name: 'Finisher', desc: 'Complete a project milestone', test: (s) => s.milestones >= 1 },
+  { id: 'dedicated', icon: '📅', name: 'Dedicated', desc: 'Be active on 30 days', test: (s) => s.activeDays >= 30 },
+  { id: 'competitor', icon: '🏆', name: 'Competitor', desc: 'Join a challenge', test: (s) => s.challengesJoined >= 1 },
+  { id: 'connected', icon: '🤝', name: 'Connected', desc: 'Follow 5 people', test: (s) => s.follows >= 5 },
+  { id: 'analyst', icon: '📊', name: 'Analyst', desc: 'Build a dashboard', test: (s) => s.dashboards >= 1 },
+]
+export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
+
+// ---- derivation -------------------------------------------------------------
+// Roll the store's raw records up into the counts used by XP + badges. `state`
+// is the trackerStore shape ({ trackers, entriesByTracker, folders, challenges,
+// participations, follows, likes, dashboards }).
+export function deriveStats(state = {}) {
+  const trackers = state.trackers || []
+  const entriesByTracker = state.entriesByTracker || {}
+  const days = new Set()
+  let entries = 0
+  let autoEntries = 0
+  for (const list of Object.values(entriesByTracker)) {
+    for (const e of list || []) {
+      if (e.value?.backfill) continue // imported history doesn't earn XP
+      if (e.value?.auto) autoEntries++
+      else entries++
+      if (e.value?.date) days.add(e.value.date)
+    }
+  }
+  let milestones = 0
+  let streakSum = 0
+  for (const t of trackers) {
+    if (t.kind === 'habit') {
+      streakSum += habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t))
+    }
+    if (t.kind === 'project') milestones += (t.value?.milestones || []).filter((m) => m.done).length
+  }
+  return {
+    entries,
+    autoEntries,
+    activeDays: days.size,
+    streakSum,
+    bestStreak: bestStreakOf(trackers, entriesByTracker),
+    milestones,
+    trackers: trackers.length,
+    folders: (state.folders || []).length,
+    challengesCreated: (state.challenges || []).length,
+    challengesJoined: (state.participations || []).length,
+    dashboards: (state.dashboards || []).length,
+    follows: (state.follows || []).length,
+    likes: (state.likes || []).length,
+  }
+}
+
+function bestStreakOf(trackers, entriesByTracker) {
+  let best = 0
+  for (const t of trackers) {
+    if (t.kind !== 'habit') continue
+    best = Math.max(best, habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t)))
+  }
+  return best
+}
+
+// XP total + a per-source breakdown (for the "how you earned it" list). Scores
+// only the AppView-visible quantities (see the PARITY note on XP above).
+export function computeXp(stats) {
+  const s = stats
+  const sources = [
+    { key: 'entry', label: 'Logs', count: s.entries, xp: s.entries * XP.entry },
+    { key: 'autoEntry', label: 'Auto-tracked', count: s.autoEntries, xp: s.autoEntries * XP.autoEntry },
+    { key: 'activeDay', label: 'Active days', count: s.activeDays, xp: s.activeDays * XP.activeDay },
+    { key: 'milestone', label: 'Milestones', count: s.milestones, xp: s.milestones * XP.milestone },
+    { key: 'tracker', label: 'Trackers', count: s.trackers, xp: s.trackers * XP.tracker },
+    { key: 'folder', label: 'Folders', count: s.folders, xp: s.folders * XP.folder },
+    { key: 'challengeCreated', label: 'Challenges started', count: s.challengesCreated, xp: s.challengesCreated * XP.challengeCreated },
+    { key: 'challengeJoined', label: 'Challenges joined', count: s.challengesJoined, xp: s.challengesJoined * XP.challengeJoined },
+    { key: 'follow', label: 'Following', count: s.follows, xp: s.follows * XP.follow },
+    { key: 'like', label: 'Likes given', count: s.likes, xp: s.likes * XP.like },
+  ].filter((r) => r.count > 0)
+  const total = sources.reduce((sum, r) => sum + r.xp, 0)
+  return { total, sources }
+}
+
+// Build a leveling summary straight from an XP number — used for the AppView's
+// authoritative XP (own level) and for other users on feeds/leaderboards, where
+// only the XP total is known (no local records to derive badges/stats from).
+export function levelingFromXp(xp) {
+  const progress = levelProgress(xp)
+  return { xp: progress.xp, level: progress.level, progress, title: titleForLevel(progress.level) }
+}
+
+// The single entry point the UI uses. Returns everything about the user's
+// progression derived from the store state.
+export function deriveLeveling(state = {}) {
+  const stats = deriveStats(state)
+  const { total: xp, sources } = computeXp(stats)
+  const progress = levelProgress(xp)
+  const earnedIds = BADGES.filter((b) => b.test(stats)).map((b) => b.id)
+  return {
+    stats,
+    xp,
+    sources,
+    level: progress.level,
+    progress,
+    title: titleForLevel(progress.level),
+    earnedIds,
+    earnedBadges: earnedIds.map((id) => BADGES_BY_ID[id]),
+  }
+}

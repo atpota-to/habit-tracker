@@ -15,6 +15,8 @@ import {
 } from '../state/trackerStore.js'
 import { openChallengeCreate } from '../state/uiStore.js'
 import { getRecordFromPds, resolveDidToHandle } from '../utils/didResolver.js'
+import { useUserLevel } from '../hooks/useUserLevel.js'
+import { levelingFromXp } from '../utils/leveling.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 
@@ -34,9 +36,11 @@ const fmtDate = (iso) => {
   }
 }
 
-// Resolve a DID to a handle chip (cached in didResolver).
+// Resolve a DID to a handle chip (cached in didResolver), with the account's
+// AppView level appended when available (undeployed → just the handle).
 function ActorChip({ did }) {
   const [handle, setHandle] = useState('')
+  const level = useUserLevel(did)
   useEffect(() => {
     let live = true
     resolveDidToHandle(did).then((h) => live && setHandle(h || ''))
@@ -45,6 +49,7 @@ function ActorChip({ did }) {
   return (
     <a className="chip" href={handle ? `https://bsky.app/profile/${handle}` : undefined} target="_blank" rel="noreferrer">
       @{handle || `${did.slice(0, 16)}…`}
+      {level && level.xp > 0 && <span className="chip-lv">Lv {levelingFromXp(level.xp).level}</span>}
     </a>
   )
 }

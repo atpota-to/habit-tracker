@@ -10,6 +10,8 @@
 
 import { supabase } from './supabase.js'
 import { getProfiles } from './bskyService.js'
+import { loadLevels } from './levelingService.js'
+import { primeUserLevels } from '../hooks/useUserLevel.js'
 import { TRACKER_COLLECTIONS } from './trackerService.js'
 
 const ENTRY_TABLE = 'trackerapp_entry_records'
@@ -120,15 +122,18 @@ async function enrichEntries(entries, viewerDid) {
   const entryUris = entries.map((e) => e.uri)
   const actorDids = [...new Set(entries.map((e) => e.did).filter(Boolean))]
 
-  const [trackersRes, likesRes, commentsRes, profiles, supporters] = await Promise.all([
+  const [trackersRes, likesRes, commentsRes, profiles, levels, supporters] = await Promise.all([
     trackerUris.length
       ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,unit,scale,color').in('uri', trackerUris)
       : Promise.resolve({ data: [] }),
     supabase.from(LIKE_TABLE).select('subject,did').in('subject', entryUris),
     supabase.from(COMMENT_TABLE).select('subject').eq('visibility', 'public').in('subject', entryUris),
     getProfiles(actorDids),
+    loadLevels(actorDids), // author levels for the level badge on each card
     loadSupporterSet(actorDids),
   ])
+  // Cache so per-DID chips elsewhere (e.g. reply threads) don't re-fetch.
+  primeUserLevels(levels)
 
   const trackerByUri = Object.fromEntries((trackersRes.data || []).map((t) => [t.uri, t]))
   const likeCount = {}
@@ -143,6 +148,7 @@ async function enrichEntries(entries, viewerDid) {
   return entries.map((e) => {
     const t = trackerByUri[e.tracker_uri] || {}
     const p = profiles.get(e.did) || {}
+    const lvl = levels.get(e.did) || null
     return {
       id: e.uri,
       uri: e.uri, // the entry at-uri = like/comment subject
@@ -150,6 +156,8 @@ async function enrichEntries(entries, viewerDid) {
       actorHandle: p.handle || e.handle || null,
       actorName: p.displayName || p.handle || e.handle || null,
       actorAvatar: p.avatar || '',
+      actorXp: lvl ? lvl.xp : null, // null → no badge (undeployed / no activity)
+      actorFlair: lvl ? lvl.equippedBadge : '',
       actorSupporter: supporters.has(e.did),
       trackerUri: e.tracker_uri,
       kind: e.tracker_kind || t.kind || 'habit',

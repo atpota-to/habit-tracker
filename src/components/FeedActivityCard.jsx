@@ -1,6 +1,7 @@
 import { Heart, MessageCircle } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
+import LevelBadge from './LevelBadge.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
@@ -9,6 +10,7 @@ import { openActivity, openUserProfile } from '../state/uiStore.js'
 import { kindStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, relativeTime } from '../utils/format.js'
+import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
 import { FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 
 // Initial-fallback avatar (mirrors ProfileView's fallback) so we never block the
@@ -57,6 +59,8 @@ export default function FeedActivityCard({ item }) {
   const likeCount = Math.max(0, (item.likeCount || 0) + delta)
   const isMine = item.actorDid === session?.did
   const handle = item.actorHandle ? `@${item.actorHandle}` : 'someone'
+  const authorLevel = item.actorXp != null ? levelingFromXp(item.actorXp).level : null
+  const authorFlair = item.actorFlair ? BADGES_BY_ID[item.actorFlair]?.icon : undefined
 
   const open = () => openActivity(item.uri, item)
   const toggleLike = (e) => {
@@ -99,6 +103,7 @@ export default function FeedActivityCard({ item }) {
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="activity-actor row" style={{ gap: 5 }}>
               <span className="truncate">{item.actorName || handle}</span>
+              {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
               <SupporterBadge show={!!item.actorSupporter} />
             </div>
             <div className="activity-meta">
