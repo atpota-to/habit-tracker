@@ -26,17 +26,54 @@ function ValueBadge({ kind, value, scale, unit }) {
   )
 }
 
-// Inline editor for a single datapoint. Numeric trackers (and counted habits)
-// get a number field; a yes/no habit gets a Done/Missed toggle. All kinds can
-// attach/clear a note. Save writes through the offline-first store.
+// Which input a tracker's day-value needs: a number field for numeric kinds and
+// counted / multi-per-day habits (a Done/Missed toggle would collapse a day of 3
+// down to 1), or the Done/Missed toggle for simple yes/no habits.
+function entryInputKind(tracker) {
+  const counted = tracker.kind === 'habit' && habitTarget(tracker) > 1
+  const multi = habitMultiPerDay(tracker)
+  return { numericInput: tracker.kind !== 'habit' || counted || multi, counted: counted || multi }
+}
+
+// The shared value + note fields for one day's datapoint — used by both the
+// inline row editor and the log-a-past-day form so their input semantics can't
+// drift apart. Value/note state lives in the caller.
+function EntryValueFields({ tracker, num, setNum, done, setDone, note, setNote, onSubmit, autoFocus }) {
+  const { numericInput, counted } = entryInputKind(tracker)
+  return (
+    <>
+      {numericInput ? (
+        <input
+          className="log-input tnum"
+          type="number"
+          inputMode="decimal"
+          placeholder={counted ? 'times' : 'value'}
+          value={num}
+          onChange={(e) => setNum(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
+          autoFocus={autoFocus}
+        />
+      ) : (
+        <Segmented
+          value={done}
+          onChange={setDone}
+          options={[
+            { value: 'missed', label: 'Missed' },
+            { value: 'done', label: 'Done' },
+          ]}
+        />
+      )}
+      <input className="input" placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+    </>
+  )
+}
+
+// Inline editor for a single existing datapoint. Save writes through the
+// offline-first store, keeping the entry on its original date.
 function EditRow({ tracker, entry, onDone }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const kind = tracker.kind
-  const counted = kind === 'habit' && habitTarget(tracker) > 1
-  // Multi-per-day habits carry a completion count — a Done/Missed toggle would
-  // collapse a day of 3 down to 1, so they get the number field too.
-  const numericInput = kind !== 'habit' || counted || habitMultiPerDay(tracker)
+  const { numericInput } = entryInputKind(tracker)
 
   const stored = entry.value?.value || 0
   const [num, setNum] = useState(() => (numericInput ? String(round3(fromStored(stored, scale))) : ''))
@@ -58,28 +95,17 @@ function EditRow({ tracker, entry, onDone }) {
 
   return (
     <div className="hist-edit stack">
-      {numericInput ? (
-        <input
-          className="log-input tnum"
-          type="number"
-          inputMode="decimal"
-          placeholder={counted ? 'times' : 'value'}
-          value={num}
-          onChange={(e) => setNum(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && save()}
-          autoFocus
-        />
-      ) : (
-        <Segmented
-          value={done}
-          onChange={setDone}
-          options={[
-            { value: 'missed', label: 'Missed' },
-            { value: 'done', label: 'Done' },
-          ]}
-        />
-      )}
-      <input className="input" placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <EntryValueFields
+        tracker={tracker}
+        num={num}
+        setNum={setNum}
+        done={done}
+        setDone={setDone}
+        note={note}
+        setNote={setNote}
+        onSubmit={save}
+        autoFocus
+      />
       <div className="row" style={{ gap: 8 }}>
         <button className="btn grow" onClick={onDone}>
           Cancel
@@ -98,9 +124,7 @@ function EditRow({ tracker, entry, onDone }) {
 function AddPastDay({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const kind = tracker.kind
-  const counted = kind === 'habit' && habitTarget(tracker) > 1
-  const numericInput = kind !== 'habit' || counted || habitMultiPerDay(tracker)
+  const { numericInput } = entryInputKind(tracker)
 
   const [open, setOpen] = useState(false)
   const [date, setDate] = useState('')
@@ -147,27 +171,16 @@ function AddPastDay({ tracker, entries }) {
           <input className="input" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
           {taken && <p className="tiny muted" style={{ margin: 0 }}>That day is already logged — edit its row below.</p>}
         </div>
-        {numericInput ? (
-          <input
-            className="log-input tnum"
-            type="number"
-            inputMode="decimal"
-            placeholder={counted || habitMultiPerDay(tracker) ? 'times' : 'value'}
-            value={num}
-            onChange={(e) => setNum(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && save()}
-          />
-        ) : (
-          <Segmented
-            value={done}
-            onChange={setDone}
-            options={[
-              { value: 'missed', label: 'Missed' },
-              { value: 'done', label: 'Done' },
-            ]}
-          />
-        )}
-        <input className="input" placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <EntryValueFields
+          tracker={tracker}
+          num={num}
+          setNum={setNum}
+          done={done}
+          setDone={setDone}
+          note={note}
+          setNote={setNote}
+          onSubmit={save}
+        />
         <div className="row" style={{ gap: 8 }}>
           <button className="btn grow" onClick={() => setOpen(false)}>
             Cancel

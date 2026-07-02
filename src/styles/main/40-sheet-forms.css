@@ -230,6 +230,21 @@
 .ms-item:last-child { border-bottom: none; }
 .ms-item .ms-text { flex: 1; min-width: 0; }
 .ms-item.done .ms-text { color: var(--color-text-muted); text-decoration: line-through; }
+/* milestone edit mode: compact reorder arrows stacked beside the rename input */
+.ms-move {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.ms-move:hover { color: var(--color-text); background: var(--color-surface-2); }
+.ms-move:disabled { opacity: 0.3; cursor: default; }
 
 .danger-text { color: var(--color-negative); }
 

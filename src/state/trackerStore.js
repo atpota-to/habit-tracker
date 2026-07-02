@@ -605,6 +605,24 @@ export function removeMilestone(tracker, milestoneId) {
   const cur = currentTracker(tracker.uri) || tracker
   return putProject(cur, (cur.value.milestones || []).filter((m) => m.id !== milestoneId))
 }
+export function renameMilestone(tracker, milestoneId, title) {
+  const t = String(title || '').trim()
+  if (!t) return Promise.resolve()
+  const cur = currentTracker(tracker.uri) || tracker
+  const ms = (cur.value.milestones || []).map((m) => (m.id === milestoneId ? { ...m, title: t } : m))
+  return putProject(cur, ms)
+}
+// Move a milestone one slot up (-1) or down (+1), rewriting `order` to match
+// the new array positions so the lexicon's order field stays truthful.
+export function moveMilestone(tracker, milestoneId, dir) {
+  const cur = currentTracker(tracker.uri) || tracker
+  const ms = [...(cur.value.milestones || [])]
+  const i = ms.findIndex((m) => m.id === milestoneId)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= ms.length) return Promise.resolve()
+  ;[ms[i], ms[j]] = [ms[j], ms[i]]
+  return putProject(cur, ms.map((m, k) => ({ ...m, order: k })))
+}
 
 // ---- tracker mutations ----
 export async function createTracker(kind, fields) {

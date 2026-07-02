@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
-import { Radio, RefreshCw } from 'lucide-react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { Radio, RefreshCw, ChevronDown } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
@@ -51,34 +51,65 @@ export default function FeedView() {
   const { follows } = useTrackers()
   const followeeDids = follows.map((f) => f.value?.subject).filter(Boolean)
 
+  const PAGE = 40
   const [tab, setTab] = useState('global')
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  // A full page means there's probably an older one; a short page is the end.
+  const [hasMore, setHasMore] = useState(false)
   const [followingCount, setFollowingCount] = useState(0)
+  const moreBusy = useRef(false)
 
-  // Only let follow-set changes drive a refetch on the Following tab, so
-  // tapping Follow on a Global card doesn't reshuffle the global list.
-  const followDep = tab === 'following' ? followeeDids.join(',') : ''
+  const fetchPage = useCallback(
+    async (before) => {
+      if (tab === 'global') {
+        return { page: await loadGlobalFeed({ viewerDid: did, limit: PAGE, before }) }
+      }
+      const { items: page, followingCount: n } = await loadFollowingFeed({
+        did,
+        followees: followeeDids,
+        limit: PAGE,
+        before,
+      })
+      return { page, followingCount: n }
+    },
+    // followDep (below) re-runs the following feed when your follow set changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tab, did, tab === 'following' ? followeeDids.join(',') : ''],
+  )
+
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
-      if (tab === 'global') {
-        setItems(await loadGlobalFeed({ viewerDid: did, limit: 40 }))
-      } else {
-        const { items: list, followingCount: n } = await loadFollowingFeed({
-          did,
-          followees: followeeDids,
-          limit: 40,
-        })
-        setItems(list)
-        setFollowingCount(n)
-      }
+      const { page, followingCount: n } = await fetchPage(null)
+      setItems(page)
+      setHasMore(page.length === PAGE)
+      if (n != null) setFollowingCount(n)
     } finally {
       setLoading(false)
     }
-    // followDep re-runs the following feed when your follow set changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, did, followDep])
+  }, [fetchPage])
+
+  // Older pages: cursor = the last item's indexed_at; appended results dedupe
+  // by id in case an item straddles the cursor boundary.
+  const loadMore = async () => {
+    const cursor = items[items.length - 1]?.indexedAt
+    if (!cursor || moreBusy.current) return
+    moreBusy.current = true
+    setLoadingMore(true)
+    try {
+      const { page } = await fetchPage(cursor)
+      setItems((prev) => {
+        const seen = new Set(prev.map((i) => i.id))
+        return [...prev, ...page.filter((i) => !seen.has(i.id))]
+      })
+      setHasMore(page.length === PAGE)
+    } finally {
+      moreBusy.current = false
+      setLoadingMore(false)
+    }
+  }
 
   useEffect(() => {
     refresh()
@@ -122,6 +153,19 @@ export default function FeedView() {
         {items.map((it) => (
           <FeedActivityCard key={it.id} item={it} />
         ))}
+        {hasMore && (
+          <button className="btn btn-block" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? (
+              <>
+                <RefreshCw size={16} className="spin" /> Loading…
+              </>
+            ) : (
+              <>
+                <ChevronDown size={16} /> Show older activity
+              </>
+            )}
+          </button>
+        )}
       </div>
     )
   }

@@ -250,7 +250,10 @@ collapsed TrackersView section (Unarchive lives in the detail sheet).
 Per-tracker **CSV/JSON export** in Settings and a whole-account **Download my
 data** button in app Settings (`utils/exportData.js`). Deleting a tracker now
 also deletes its entry records from the PDS (the confirm button says how many).
-Related fixes: Duplicate re-stamps `connection.connectedAt` (no phantom history
+Project milestones are editable in place (an "Edit list" mode in the detail
+sheet: inline rename, up/down reorder that rewrites `order`, remove). The
+Feed's Global/Following timelines paginate ("Show older activity") on an
+`indexed_at` cursor. Related fixes: Duplicate re-stamps `connection.connectedAt` (no phantom history
 import), editing a connection preserves `connectedAt`, connected-tracker sync
 never overwrites manually-logged days, editing an entry preserves `backfill`,
 success toasts use the success style (+ an `info` style), sheets manage focus
