@@ -112,6 +112,7 @@ async function enrichEntries(entries, viewerDid) {
       scale: t.scale || 0,
       date: e.entry_date,
       value: e.value,
+      title: e.title || '',
       note: e.note || '',
       createdAt: e.created_at || e.indexed_at,
       indexedAt: e.indexed_at,

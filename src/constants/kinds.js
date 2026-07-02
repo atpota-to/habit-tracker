@@ -26,9 +26,15 @@ export const KIND_META = {
     soft: 'var(--kind-project-soft)',
     blurb: 'Milestones & checklist',
   },
+  logbook: {
+    label: 'Logbook',
+    color: 'var(--kind-logbook)',
+    soft: 'var(--kind-logbook-soft)',
+    blurb: 'A running log of notes',
+  },
 }
 
-export const KIND_ORDER = ['habit', 'target', 'average', 'project']
+export const KIND_ORDER = ['habit', 'target', 'average', 'project', 'logbook']
 
 // Inline style that sets the card's --k / --k-soft custom properties.
 export function kindStyle(kind) {

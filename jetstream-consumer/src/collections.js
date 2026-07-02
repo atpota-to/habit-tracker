@@ -48,7 +48,7 @@ const sourceCols = (record) => ({
 
 export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
-  // Trackers (4 types) -> tracker_records  [one table, filter by `collection`]
+  // Trackers (5 types) -> tracker_records  [one table, filter by `collection`]
   // ALL visibilities are indexed; `visibility` is a discoverability flag the app
   // applies at the surface (feed/profile), not an ingest filter. Promoted scalar
   // columns power feed cards; the full record is kept in `record` (native jsonb)
@@ -110,17 +110,31 @@ export const COLLECTIONS = [
     derive: ({ record }) => ({ kind: 'project', milestones: record?.milestones ?? null, ...sourceCols(record), record }),
   },
 
+  // to.atpota.tracker.logbook — linear, timestamped journal about one subject.
+  {
+    nsid: 'to.atpota.tracker.logbook',
+    table: 'trackerapp_tracker_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'color', 'icon', 'visibility'),
+      archivedAt: 'archived_at',
+    },
+    derive: ({ record }) => ({ kind: 'logbook', ...sourceCols(record), record }),
+  },
+
   // ---------------------------------------------------------------------------
   // Entries -> entry_records
-  // A datapoint on a date for a habit/target/average. `tracker` is a durable
-  // at-uri STRING (not a strongRef), but we handle both shapes defensively.
+  // A datapoint on a date for a habit/target/average, or one timestamped page of
+  // a logbook (TID rkey, many per day, value=1, text in note/title). `tracker`
+  // is a durable at-uri STRING (not a strongRef), but we handle both shapes
+  // defensively.
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.entry',
     table: 'trackerapp_entry_records',
     conflictKey: 'uri',
     fields: {
-      ...same('value', 'note', 'visibility'),
+      ...same('value', 'note', 'title', 'visibility'),
       trackerKind: 'tracker_kind',
       date: 'entry_date',
     },

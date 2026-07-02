@@ -77,7 +77,7 @@ export default function NotificationsSheet({ open, onClose }) {
           <div className="empty-icon">
             <Bell size={24} />
           </div>
-          <h3 style={{ color: 'var(--color-text)' }}>{loading ? 'Loading…' : 'No notifications yet'}</h3>
+          <h3>{loading ? 'Loading…' : 'No notifications yet'}</h3>
           <p className="muted" style={{ marginTop: 6 }}>
             You’ll be notified when someone invites you to a challenge, joins yours, or replies to your activity.
           </p>
@@ -91,6 +91,7 @@ export default function NotificationsSheet({ open, onClose }) {
                 key={n.key || n.id}
                 className={`notif-row${unread ? ' unread' : ''}`}
                 onClick={() => navigate(n)}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), navigate(n))}
                 role="button"
                 tabIndex={0}
               >

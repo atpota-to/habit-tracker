@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A single datapoint for a habit/target/average tracker. The norm is one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. Habit: value is the number of completions that day (0 = none; a yes/no habit uses 1/0). Numeric trackers: value is a scaled integer (realValue*10^scale, where scale lives on the tracker). visibility is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
+      "description": "A single datapoint for a habit/target/average tracker, or one timestamped page of a logbook. For habit/target/average the norm is one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. Habit: value is the number of completions that day (0 = none; a yes/no habit uses 1/0). Numeric trackers: value is a scaled integer (realValue*10^scale, where scale lives on the tracker). Logbook entries instead use a TID rkey (many per day are expected), carry their text in `note` (plus optional `title`), and always set value to 1 so count/streak aggregation works uniformly. visibility is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
       "key": "any",
       "record": {
         "type": "object",
@@ -17,7 +17,7 @@
           },
           "trackerKind": {
             "type": "string",
-            "enum": ["habit", "target", "average"],
+            "enum": ["habit", "target", "average", "logbook"],
             "description": "denormalized parent kind for cheap consumer routing / queries"
           },
           "date": {
@@ -27,9 +27,20 @@
           },
           "value": {
             "type": "integer",
-            "description": "scaled integer; habit uses a per-day completion count (0/1 for yes/no habits); numeric trackers use realValue*10^scale"
+            "description": "scaled integer; habit uses a per-day completion count (0/1 for yes/no habits); numeric trackers use realValue*10^scale; logbook entries always use 1 (their payload is `note`)"
           },
-          "note": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
+          "title": {
+            "type": "string",
+            "maxLength": 400,
+            "maxGraphemes": 200,
+            "description": "optional heading for a logbook entry"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 6000,
+            "maxGraphemes": 3000,
+            "description": "free text; the body of a logbook entry, or an optional annotation on a numeric datapoint"
+          },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
           "auto": {
             "type": "boolean",

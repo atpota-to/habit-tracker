@@ -8,7 +8,9 @@ import { buildFeed } from '../utils/feed.js'
 
 function subText(item) {
   if (item.type === 'milestone') return `Milestone · ${item.title}`
-  if (item.kind === 'habit') return item.value === 1 ? 'Marked done' : 'Marked missed'
+  if (item.kind === 'logbook') return [item.title, item.note].filter(Boolean).join(' — ') || 'Wrote an entry'
+  if (item.note) return item.note
+  if (item.kind === 'habit') return item.value >= 1 ? 'Marked done' : 'Marked missed'
   return 'Logged'
 }
 
@@ -20,8 +22,9 @@ function ValueBadge({ item }) {
       </span>
     )
   }
+  if (item.kind === 'logbook') return null // the entry's text IS the payload
   if (item.kind === 'habit') {
-    return item.value === 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
+    return item.value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
   return (
@@ -33,14 +36,15 @@ function ValueBadge({ item }) {
 }
 
 function FeedRow({ item }) {
+  const onKey = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openLog(item))
   return (
-    <div className="feed-row" style={kindStyle(item.kind)} onClick={() => openLog(item)} role="button" tabIndex={0}>
+    <div className="feed-row" style={kindStyle(item.kind)} onClick={() => openLog(item)} onKeyDown={onKey} role="button" tabIndex={0}>
       <div className="feed-row-icon">
         <TrackerGlyph icon={item.icon} kind={item.kind} size={17} />
       </div>
       <div className="feed-row-main">
         <div className="feed-row-title">{item.name}</div>
-        <div className="feed-row-sub">{subText(item)}</div>
+        <div className={`feed-row-sub${item.kind === 'logbook' ? ' feed-row-sub-text' : ''}`}>{subText(item)}</div>
       </div>
       <ValueBadge item={item} />
       <div className="feed-row-time">{timeLabel(item.createdAt)}</div>
@@ -59,7 +63,7 @@ export default function FeedTimeline({ trackers, entriesByTracker, emptyHint }) 
         <div className="empty-icon">
           <Activity size={24} />
         </div>
-        <h3 style={{ color: 'var(--color-text)' }}>Nothing logged yet</h3>
+        <h3>Nothing logged yet</h3>
         <p className="muted" style={{ marginTop: 6 }}>
           {emptyHint || 'Your tracking entries will appear here as a timeline.'}
         </p>

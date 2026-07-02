@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History, StickyNote } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { Check, X, Plus, Trash2, Archive, FolderPlus, Copy, Zap, History, StickyNote, Type, Pencil, Download } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
@@ -7,6 +7,7 @@ import EmojiPicker from './EmojiPicker.jsx'
 import PresetEditor, { serializePresets, deserializePresets } from './PresetEditor.jsx'
 import EntryControl, { entryMethod } from './LogControls.jsx'
 import AdvancedSettings from './AdvancedSettings.jsx'
+import GoalSettings from './GoalSettings.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import Heatmap from './Heatmap.jsx'
@@ -28,7 +29,11 @@ import {
   copyTracker,
   toggleFolderMember,
   setQuickLogMode,
+  addLogbookEntry,
+  editLogbookEntry,
+  deleteLogbookEntry,
 } from '../state/trackerStore.js'
+import { exportTrackerCsv, exportTrackerJson } from '../utils/exportData.js'
 import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
 import { hasConnection, cleanConnection } from '../utils/connection.js'
 import ConnectionForm from './ConnectionForm.jsx'
@@ -38,7 +43,7 @@ import { pushToast } from '../state/toastStore.js'
 import { projectPercent } from '../services/trackerService.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { targetPace, projectPace } from '../utils/pace.js'
-import { formatNum, dayLabel } from '../utils/format.js'
+import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
 import {
   todayState,
   todayValueScaled,
@@ -117,12 +122,20 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   // user opens it, keeping the thumb-first entry bar uncluttered by default.
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
+  // Logbook composer (the sticky bottom bar for logbook trackers).
+  const [pageText, setPageText] = useState('')
+  const [pageTitle, setPageTitle] = useState('')
+  const [titleOpen, setTitleOpen] = useState(false)
+  const submitBusy = useRef(false)
   useEffect(() => {
     setNumInput('')
     setMsInput('')
     setConfirm(false)
     setNote('')
     setNoteOpen(false)
+    setPageText('')
+    setPageTitle('')
+    setTitleOpen(false)
   }, [uri])
   const noteVal = note.trim()
   const clearNote = () => {
@@ -285,6 +298,62 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
           </button>
         </>
       )
+    } else if (kind === 'logbook') {
+      // Guarded against repeat submits (held Cmd+Enter): logbook writes append
+      // fresh TID-rkey records, so a double fire would duplicate the page.
+      const add = async () => {
+        if (submitBusy.current) return
+        submitBusy.current = true
+        try {
+          const res = await addLogbookEntry(tracker, { text: pageText, title: pageTitle })
+          if (res?.ok) {
+            setPageText('')
+            setPageTitle('')
+            setTitleOpen(false)
+          }
+        } finally {
+          submitBusy.current = false
+        }
+      }
+      footer = (
+        <>
+          {titleOpen && (
+            <div className="note-bar">
+              <input
+                className="input grow"
+                placeholder="Title (optional)"
+                value={pageTitle}
+                onChange={(e) => setPageTitle(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setTitleOpen(false)}
+                maxLength={200}
+                autoFocus
+              />
+            </div>
+          )}
+          <button
+            type="button"
+            className={`btn btn-lg btn-note${pageTitle.trim() ? ' active' : ''}`}
+            onClick={() => setTitleOpen((o) => !o)}
+            aria-label={titleOpen ? 'Hide title' : 'Add a title'}
+            aria-pressed={titleOpen}
+            title="Add a title"
+          >
+            <Type size={20} />
+          </button>
+          <textarea
+            className="input grow logbook-composer"
+            rows={1}
+            placeholder="Write an entry…"
+            value={pageText}
+            onChange={(e) => setPageText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && add()}
+            maxLength={6000}
+          />
+          <button className="btn btn-primary btn-lg" onClick={add} disabled={!pageText.trim()}>
+            Add
+          </button>
+        </>
+      )
     }
   }
 
@@ -310,15 +379,19 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
                 </div>
               )}
             </div>
-            <span className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`} />
+            <span
+              className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`}
+              title={tracker.value?.visibility === 'public' ? 'Public' : 'Unlisted'}
+            />
           </div>
 
           {tracker.kind === 'habit' && <HabitDetail entries={entries} period={habitPeriod(tracker)} target={habitTarget(tracker)} />}
           {tracker.kind === 'target' && <TargetDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'average' && <AverageDetail tracker={tracker} entries={entries} />}
           {tracker.kind === 'project' && <ProjectDetail tracker={tracker} />}
+          {tracker.kind === 'logbook' && <LogbookDetail tracker={tracker} entries={entries} />}
 
-          {tracker.kind !== 'project' && entries.length > 0 && (
+          {tracker.kind !== 'project' && tracker.kind !== 'logbook' && entries.length > 0 && (
             <button className="btn btn-block" onClick={() => openHistory(tracker.uri)}>
               <History size={16} /> View log history ({entries.length})
             </button>
@@ -460,6 +533,151 @@ function ProjectDetail({ tracker }) {
   )
 }
 
+// ---- logbook timeline (the detail body for kind 'logbook') ----
+
+const INITIAL_PAGES = 25
+
+function LogbookEditRow({ tracker, entry, onDone }) {
+  const [text, setText] = useState(entry.value?.note || '')
+  const [title, setTitle] = useState(entry.value?.title || '')
+  const save = async () => {
+    const res = await editLogbookEntry(tracker, entry, { text, title })
+    if (res?.ok !== false) onDone()
+  }
+  return (
+    <div className="hist-edit stack">
+      <input className="input" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+      <textarea className="textarea" rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={6000} autoFocus />
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn grow" onClick={onDone}>
+          Cancel
+        </button>
+        <button className="btn btn-primary grow" onClick={save} disabled={!text.trim()}>
+          Save
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function LogbookPage({ tracker, entry, editing, onEdit, confirming, onDelete, onConfirmDelete, onCancelConfirm, onCancel }) {
+  const v = entry.value || {}
+  if (editing) {
+    return (
+      <div className="page-item editing">
+        <LogbookEditRow tracker={tracker} entry={entry} onDone={onCancel} />
+      </div>
+    )
+  }
+  return (
+    <div className="page-item">
+      <div className="page-head">
+        <span className="page-time tnum">{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
+        <span className="grow" />
+        {confirming ? (
+          <div className="hist-actions">
+            <button className="btn btn-icon btn-ghost" onClick={onCancelConfirm} aria-label="Cancel delete">
+              <X size={15} />
+            </button>
+            <button className="btn btn-icon btn-danger" onClick={onConfirmDelete} aria-label="Confirm delete">
+              <Check size={15} strokeWidth={3} />
+            </button>
+          </div>
+        ) : (
+          <div className="hist-actions">
+            <button className="btn btn-icon btn-ghost" onClick={onEdit} aria-label="Edit entry">
+              <Pencil size={14} />
+            </button>
+            <button className="btn btn-icon btn-ghost danger-text" onClick={onDelete} aria-label="Delete entry">
+              <Trash2 size={14} />
+            </button>
+          </div>
+        )}
+      </div>
+      {v.title && <div className="page-title">{v.title}</div>}
+      <div className="page-text">{v.note}</div>
+    </div>
+  )
+}
+
+function LogbookDetail({ tracker, entries }) {
+  const [showAll, setShowAll] = useState(false)
+  const [editRkey, setEditRkey] = useState(null)
+  const [confirmRkey, setConfirmRkey] = useState(null)
+  useEffect(() => {
+    setShowAll(false)
+    setEditRkey(null)
+    setConfirmRkey(null)
+  }, [tracker.uri])
+
+  const days = new Set(entries.map((e) => e.value?.date)).size
+  const streak = habitStreak(entries, 'daily', 1)
+
+  const rows = [...entries].reverse() // stored oldest-first → timeline newest-first
+  const shown = showAll ? rows : rows.slice(0, INITIAL_PAGES)
+  const groups = []
+  const byDate = {}
+  for (const e of shown) {
+    const d = e.value?.date
+    if (!byDate[d]) {
+      byDate[d] = { date: d, items: [] }
+      groups.push(byDate[d])
+    }
+    byDate[d].items.push(e)
+  }
+
+  return (
+    <div className="stack">
+      <div className="detail-stats">
+        <Stat val={entries.length} label={entries.length === 1 ? 'entry' : 'entries'} />
+        <Stat val={days} label={days === 1 ? 'day' : 'days'} />
+        <Stat val={streak} label="day streak" />
+      </div>
+      {entries.length === 0 ? (
+        <div className="muted small" style={{ padding: '18px 0', textAlign: 'center' }}>
+          Nothing logged yet. Write your first entry below — it all stays in your PDS.
+        </div>
+      ) : (
+        <div className="page-timeline">
+          {groups.map((g) => (
+            <div key={g.date} className="page-day">
+              <div className="page-day-label">{dayLabel(g.date)}</div>
+              {g.items.map((e) => (
+                <LogbookPage
+                  key={e.rkey}
+                  tracker={tracker}
+                  entry={e}
+                  editing={editRkey === e.rkey}
+                  onEdit={() => {
+                    setConfirmRkey(null)
+                    setEditRkey(e.rkey)
+                  }}
+                  confirming={confirmRkey === e.rkey}
+                  onDelete={() => {
+                    setEditRkey(null)
+                    setConfirmRkey(e.rkey)
+                  }}
+                  onConfirmDelete={async () => {
+                    await deleteLogbookEntry(tracker, e)
+                    setConfirmRkey(null)
+                  }}
+                  onCancelConfirm={() => setConfirmRkey(null)}
+                  onCancel={() => setEditRkey(null)}
+                />
+              ))}
+            </div>
+          ))}
+          {!showAll && rows.length > INITIAL_PAGES && (
+            <button className="btn btn-block" onClick={() => setShowAll(true)}>
+              <History size={16} /> Show all {rows.length} entries
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function PresetSettings({ tracker }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
@@ -472,7 +690,7 @@ function PresetSettings({ tracker }) {
   const save = () => {
     updateTracker(tracker, { presets: serializePresets(rows, scale) })
     setDirty(false)
-    pushToast('Presets saved')
+    pushToast('Presets saved', 'success')
   }
   return (
     <div className="field">
@@ -518,7 +736,7 @@ function ConnectionSettings({ tracker }) {
     try {
       await connectTracker(tracker, c)
       setEditing(false)
-      pushToast('Connected — auto-tracking on.')
+      pushToast('Connected — auto-tracking on.', 'success')
     } finally {
       setSaving(false)
     }
@@ -526,14 +744,14 @@ function ConnectionSettings({ tracker }) {
   const remove = async () => {
     await disconnectTracker(tracker)
     setEditing(false)
-    pushToast('Disconnected — your logged data stays.')
+    pushToast('Disconnected — your logged data stays.', 'success')
   }
   const backfill = async () => {
     setBackfilling(true)
     try {
       const res = await backfillConnectedTracker(tracker)
       if (res?.ok) {
-        pushToast(res.changed ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.` : 'Already up to date.')
+        pushToast(res.changed ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.` : 'Already up to date.', 'success')
       } else {
         pushToast('Backfill failed — try again.')
       }
@@ -594,26 +812,84 @@ function ConnectionSettings({ tracker }) {
   )
 }
 
+// Editable name + description — the create sheet sets them, this keeps them
+// editable afterwards (dirty → Save, like presets).
+function DetailsSettings({ tracker }) {
+  const v = tracker.value || {}
+  const [name, setName] = useState(v.name || '')
+  const [desc, setDesc] = useState(v.description || '')
+  const [dirty, setDirty] = useState(false)
+  useEffect(() => {
+    setName(tracker.value?.name || '')
+    setDesc(tracker.value?.description || '')
+    setDirty(false)
+  }, [tracker.uri])
+  const save = () => {
+    if (!name.trim()) return
+    updateTracker(tracker, { name: name.trim(), description: desc.trim() || undefined })
+    setDirty(false)
+    pushToast('Details saved', 'success')
+  }
+  const touch = (fn) => (val) => {
+    fn(val)
+    setDirty(true)
+  }
+  return (
+    <>
+      <div className="field">
+        <label>Name</label>
+        <input className="input" value={name} onChange={(e) => touch(setName)(e.target.value)} maxLength={100} />
+      </div>
+      <div className="field">
+        <label>Description</label>
+        <textarea
+          className="textarea"
+          rows={2}
+          value={desc}
+          onChange={(e) => touch(setDesc)(e.target.value)}
+          placeholder="What is this tracking, and why?"
+          maxLength={1000}
+        />
+        {dirty && (
+          <button className="btn btn-primary" onClick={save} disabled={!name.trim()} style={{ marginTop: 8 }}>
+            Save details
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
 function Settings({ tracker, onClose, confirm, setConfirm }) {
-  const { folders, preferences } = useTrackers()
+  const { folders, preferences, entriesByTracker } = useTrackers()
   const v = tracker.value || {}
   const archived = !!v.archivedAt
   const numeric = tracker.kind === 'target' || tracker.kind === 'average'
+  const connectable = tracker.kind === 'habit' || numeric
+  const entryCount = (entriesByTracker[tracker.uri] || []).length
   const qlMode = quickLogModeFor(normalizeQuickLog(preferences?.value?.quickLog), tracker.uri)
   const noPresets = numeric && !(v.presets && v.presets.length)
   const doCopy = async () => {
     const t = await copyTracker(tracker.kind, v)
-    pushToast('Copied to a new tracker')
+    pushToast('Copied to a new tracker', 'success')
     onClose()
     openDetail(t.uri)
   }
+  const doExport = (format) => {
+    const list = entriesByTracker[tracker.uri] || []
+    if (format === 'csv') exportTrackerCsv(tracker, list)
+    else exportTrackerJson(tracker, list)
+    pushToast('Export downloaded', 'success')
+  }
   return (
-    <div className="stack" style={{ gap: 10, borderTop: '1px solid var(--color-border)', paddingTop: 14 }}>
+    <div className="stack rule-top" style={{ gap: 10, paddingTop: 14 }}>
       <div className="small strong secondary">Settings</div>
+      <DetailsSettings tracker={tracker} />
       <div className="field">
         <label>Icon</label>
-        <EmojiPicker value={v.icon || ''} onChange={(val) => updateTracker(tracker, { icon: val })} kind={tracker.kind} />
+        <EmojiPicker value={v.icon || ''} onChange={(val) => updateTracker(tracker, { icon: val || undefined })} kind={tracker.kind} />
       </div>
+      <GoalSettings tracker={tracker} />
       <div className="field">
         <label>Quick Log</label>
         <Segmented
@@ -634,7 +910,7 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
       </div>
       {numeric && !hasConnection(tracker) && <PresetSettings tracker={tracker} />}
       {numeric && !hasConnection(tracker) && <AdvancedSettings tracker={tracker} />}
-      {tracker.kind !== 'project' && <ConnectionSettings tracker={tracker} />}
+      {connectable && <ConnectionSettings tracker={tracker} />}
       <div className="field">
         <label>Folders</label>
         <div className="row wrap" style={{ gap: 8 }}>
@@ -673,7 +949,24 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
           Public trackers can appear in social features. Every AT Protocol record is world-readable either way; “unlisted” is not privacy.
         </p>
       </div>
-      <div className="row" style={{ gap: 8 }}>
+      {entryCount > 0 && (
+        <div className="field">
+          <label>Export</label>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button className="chip chip-ghost" onClick={() => doExport('csv')}>
+              <Download size={13} /> CSV
+            </button>
+            <button className="chip chip-ghost" onClick={() => doExport('json')}>
+              <Download size={13} /> JSON
+            </button>
+          </div>
+          <p className="tiny muted" style={{ marginTop: 4 }}>
+            Download this tracker’s {entryCount} logged {entryCount === 1 ? 'entry' : 'entries'}. Your data already lives in
+            your own PDS — this is just a local copy.
+          </p>
+        </div>
+      )}
+      <div className="row wrap" style={{ gap: 8 }}>
         <button className="btn" onClick={() => toggleArchive(tracker)}>
           <Archive size={16} /> {archived ? 'Unarchive' : 'Archive'}
         </button>
@@ -686,14 +979,14 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
           </button>
         ) : (
           <button
-            className="btn danger-text"
-            style={{ marginLeft: 'auto', borderColor: 'var(--color-negative)' }}
+            className="btn btn-danger"
+            style={{ marginLeft: 'auto' }}
             onClick={async () => {
               await deleteTracker(tracker)
               onClose()
             }}
           >
-            Confirm delete
+            Delete{entryCount > 0 ? ` + ${entryCount} ${entryCount === 1 ? 'log' : 'logs'}` : ''}
           </button>
         )}
       </div>

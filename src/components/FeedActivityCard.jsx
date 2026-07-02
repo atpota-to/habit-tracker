@@ -21,9 +21,11 @@ export function Avatar({ src, name, size = 34 }) {
 }
 
 // The value chip: Done/Missed for habits, formatted number + unit otherwise.
+// Logbook entries have no chip — their text is the payload.
 export function ActivityValue({ item }) {
+  if (item.kind === 'logbook') return null
   if (item.kind === 'habit') {
-    return item.value === 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
+    return item.value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
   return (
@@ -35,8 +37,9 @@ export function ActivityValue({ item }) {
 }
 
 export function subLabel(item) {
+  if (item.kind === 'logbook') return [item.title, item.note].filter(Boolean).join(' — ') || 'Wrote an entry'
   if (item.note) return item.note
-  if (item.kind === 'habit') return item.value === 1 ? 'Marked done' : 'Marked missed'
+  if (item.kind === 'habit') return item.value >= 1 ? 'Marked done' : 'Marked missed'
   return 'Logged'
 }
 
@@ -61,7 +64,14 @@ export default function FeedActivityCard({ item }) {
   }
 
   return (
-    <div className="activity-card" style={kindStyle(item.kind)} onClick={open} role="button" tabIndex={0}>
+    <div
+      className="activity-card"
+      style={kindStyle(item.kind)}
+      onClick={open}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+      role="button"
+      tabIndex={0}
+    >
       <div className="activity-head">
         <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
         <div className="grow" style={{ minWidth: 0 }}>
@@ -80,7 +90,7 @@ export default function FeedActivityCard({ item }) {
         </div>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="activity-title">{item.name}</div>
-          <div className="activity-note">{subLabel(item)}</div>
+          <div className={`activity-note${item.kind === 'logbook' ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
         </div>
         <ActivityValue item={item} />
       </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Hand, RefreshCw, LayoutList, Sparkles } from 'lucide-react'
+import { LogOut, Hand, RefreshCw, LayoutList, Sparkles, Download } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { openOnboarding } from '../state/onboardingStore.js'
 import { getThemeChoice, setThemeChoice, getScheme, setScheme } from '../utils/theme.js'
@@ -9,6 +9,7 @@ import { getVersionInfo, checkForUpdates } from '../utils/versionService.js'
 import { relativeTime } from '../utils/format.js'
 import { pushToast } from '../state/toastStore.js'
 import { useTrackers, savePreferences } from '../state/trackerStore.js'
+import { exportAllJson } from '../utils/exportData.js'
 import Segmented from './Segmented.jsx'
 import NavOrderEditor from './NavOrderEditor.jsx'
 import AgentAccess from './AgentAccess.jsx'
@@ -18,8 +19,14 @@ const { version, commit, buildTime } = getVersionInfo()
 
 export default function SettingsView() {
   const { session, logout } = useAuth()
-  const { preferences } = useTrackers()
+  const store = useTrackers()
+  const { preferences } = store
   const [checking, setChecking] = useState(false)
+
+  const downloadData = () => {
+    exportAllJson(store)
+    pushToast('Export downloaded', 'success', 2500)
+  }
 
   // The synced record is the source of truth once loaded; fall back to the
   // local pre-paint cache before it arrives (or when no record exists yet).
@@ -189,13 +196,19 @@ export default function SettingsView() {
             {commit && commit !== 'dev' ? ` · ${commit}` : ''}
           </div>
           {buildTime && <div className="tiny muted">Updated {relativeTime(buildTime.toISOString())}</div>}
-          <button className="btn" onClick={onCheckUpdates} disabled={checking}>
-            <RefreshCw size={16} className={checking ? 'spin' : ''} /> {checking ? 'Checking…' : 'Check for updates'}
-          </button>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button className="btn" onClick={onCheckUpdates} disabled={checking}>
+              <RefreshCw size={16} className={checking ? 'spin' : ''} /> {checking ? 'Checking…' : 'Check for updates'}
+            </button>
+            <button className="btn" onClick={downloadData}>
+              <Download size={16} /> Download my data
+            </button>
+          </div>
           <p className="tiny muted">
             Your data lives in your own AT Protocol repo and is world-readable. “Unlisted” keeps trackers out of social
             features, but is not encryption. The app works offline; changes sync when you reconnect. It updates itself
-            when a new version ships.
+            when a new version ships. “Download my data” saves everything as a local JSON file — the PDS remains the
+            source of truth.
           </p>
         </div>
       </div>

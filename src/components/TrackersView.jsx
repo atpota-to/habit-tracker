@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { Plus, LayoutGrid, FolderPlus, Pencil, Sparkles } from 'lucide-react'
+import { Plus, LayoutGrid, FolderPlus, Pencil, Sparkles, Search, X, Archive, ChevronDown, ChevronRight } from 'lucide-react'
 import { useTrackers, refresh } from '../state/trackerStore.js'
 import { openCreate, openFolder } from '../state/uiStore.js'
 import { openOnboarding } from '../state/onboardingStore.js'
@@ -29,6 +29,8 @@ export default function TrackersView() {
   const [filter, setFilter] = useState('all')
   const [folderUri, setFolderUri] = useState(null)
   const [tab, setTab] = useState('mine')
+  const [query, setQuery] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
 
   const tabs = (
     <div className="row" style={{ marginBottom: 16 }}>
@@ -56,12 +58,18 @@ export default function TrackersView() {
   }
 
   const active = trackers.filter((t) => !t.value?.archivedAt)
+  const archived = trackers.filter((t) => !!t.value?.archivedAt)
   const selectedFolder = folders.find((f) => f.uri === folderUri) || null
   const memberSet = selectedFolder ? new Set(selectedFolder.value?.members || []) : null
 
-  const visible = active.filter(
-    (t) => (filter === 'all' || t.kind === filter) && (!memberSet || memberSet.has(t.uri)),
-  )
+  const q = query.trim().toLowerCase()
+  const matches = (t) =>
+    (filter === 'all' || t.kind === filter) &&
+    (!memberSet || memberSet.has(t.uri)) &&
+    (!q || String(t.value?.name || '').toLowerCase().includes(q) || String(t.value?.description || '').toLowerCase().includes(q))
+
+  const visible = active.filter(matches)
+  const archivedVisible = archived.filter(matches)
 
   // The store starts at 'idle' and only flips to 'loading'/'ready' once
   // initTrackers runs in Layout's effect — i.e. one render AFTER this view first
@@ -89,7 +97,7 @@ export default function TrackersView() {
         ) : errored ? (
           <motion.div key="error" {...RISE} className="banner-error">
             Couldn’t load your trackers.{' '}
-            <button className="linklike" style={{ color: 'inherit', textDecoration: 'underline' }} onClick={refresh}>
+            <button className="linklike linklike-underline" onClick={refresh}>
               Retry
             </button>
           </motion.div>
@@ -97,6 +105,23 @@ export default function TrackersView() {
           <motion.div key="content" {...RISE}>
             {active.length > 0 && (
               <>
+                <div className="search-field" style={{ marginBottom: 12 }}>
+                  <Search size={16} className="search-icon" />
+                  <input
+                    className="input"
+                    type="search"
+                    placeholder="Search trackers"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    aria-label="Search trackers"
+                  />
+                  {query && (
+                    <button className="btn btn-icon btn-ghost search-clear" onClick={() => setQuery('')} aria-label="Clear search">
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
                 <div className="row wrap folder-row">
                   <button className={`chip${!folderUri ? ' chip-active' : ''}`} onClick={() => setFolderUri(null)}>
                     All
@@ -143,7 +168,7 @@ export default function TrackersView() {
                 <div className="empty-icon">
                   <LayoutGrid size={24} />
                 </div>
-                <h3 style={{ color: 'var(--color-text)' }}>No trackers yet</h3>
+                <h3>No trackers yet</h3>
                 <p className="muted" style={{ marginTop: 6, marginBottom: 16 }}>
                   Get a starter set for what you do, or build your own.
                 </p>
@@ -156,9 +181,11 @@ export default function TrackersView() {
                   </button>
                 </div>
               </div>
-            ) : visible.length === 0 ? (
+            ) : visible.length === 0 && archivedVisible.length === 0 ? (
               <div className="empty">
-                {selectedFolder ? (
+                {q ? (
+                  <p className="muted">Nothing matches “{query.trim()}”.</p>
+                ) : selectedFolder ? (
                   <>
                     <p className="muted" style={{ marginBottom: 14 }}>This folder is empty.</p>
                     <button className="btn" onClick={() => openFolder(selectedFolder.uri)}>
@@ -176,6 +203,33 @@ export default function TrackersView() {
                     <TrackerCard key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
                   ))}
                 </AnimatePresence>
+              </div>
+            )}
+
+            {/* Archived trackers stay reachable (the detail sheet is the only
+                place with Unarchive), collapsed so they don't crowd the grid. */}
+            {archivedVisible.length > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <button
+                  type="button"
+                  className="adv-toggle"
+                  onClick={() => setShowArchived((o) => !o)}
+                  aria-expanded={showArchived}
+                >
+                  {showArchived ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                  <span className="grow" style={{ textAlign: 'left' }}>
+                    <Archive size={13} style={{ verticalAlign: -2, marginRight: 6 }} />
+                    Archived
+                  </span>
+                  <span className="tiny muted tnum">{archivedVisible.length}</span>
+                </button>
+                {showArchived && (
+                  <div className="tracker-grid" style={{ marginTop: 10 }}>
+                    {archivedVisible.map((t) => (
+                      <TrackerCard key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </motion.div>

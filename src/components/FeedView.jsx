@@ -14,7 +14,7 @@ function Notice({ title, body, children }) {
       <div className="empty-icon">
         <Radio size={24} />
       </div>
-      <h3 style={{ color: 'var(--color-text)' }}>{title}</h3>
+      <h3>{title}</h3>
       <p className="muted" style={{ marginTop: 6, marginBottom: children ? 14 : 0 }}>
         {body}
       </p>

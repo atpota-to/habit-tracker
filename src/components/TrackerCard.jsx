@@ -10,7 +10,7 @@ import { logValue, clearDay, toggleMilestone, tapHabit, untapHabit } from '../st
 import { projectPercent } from '../services/trackerService.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { targetPace, projectPace } from '../utils/pace.js'
-import { formatNum } from '../utils/format.js'
+import { formatNum, relativeTime, pluralize } from '../utils/format.js'
 import {
   todayState,
   habitStreak,
@@ -51,7 +51,7 @@ export default function TrackerCard({ tracker, entries = [] }) {
       onClick={() => openDetail(tracker.uri)}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && openDetail(tracker.uri)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
     >
       <div className="tcard-head">
         <div className="tcard-icon">
@@ -78,8 +78,41 @@ export default function TrackerCard({ tracker, entries = [] }) {
       {kind === 'target' && <TargetBody tracker={tracker} entries={entries} />}
       {kind === 'average' && <AverageBody tracker={tracker} entries={entries} />}
       {kind === 'project' && <ProjectBody tracker={tracker} />}
+      {kind === 'logbook' && <LogbookBody tracker={tracker} entries={entries} />}
     </motion.div>
   )
+}
+
+function LogbookBody({ tracker, entries }) {
+  const last = entries.length ? entries[entries.length - 1] : null
+  const today = entries.filter((e) => e.value?.date === localTodayKey()).length
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {last ? (
+        <div className="logbook-peek">
+          {last.value?.title && <div className="logbook-peek-title truncate">{last.value.title}</div>}
+          <div className="logbook-peek-text">{last.value?.note || ''}</div>
+          <div className="tiny muted" style={{ marginTop: 4 }}>
+            {relativeTime(last.value?.createdAt)} · {pluralize(entries.length, 'entry', 'entries')}
+          </div>
+        </div>
+      ) : (
+        <div className="small muted">No entries yet — tap to write the first one.</div>
+      )}
+      <div className="habit-mini-actions">
+        <button className="linklike" onClick={act(() => openDetail(tracker.uri))}>
+          Write an entry
+        </button>
+        {today > 0 && <span className="tiny muted">{today} today</span>}
+      </div>
+    </div>
+  )
+}
+
+// Local civil date (matches trackerService.todayLocalDate; toISOString is UTC).
+function localTodayKey() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function HabitBody({ tracker, entries }) {

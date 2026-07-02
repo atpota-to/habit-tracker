@@ -30,3 +30,4 @@
 }
 .toast.error { border-color: var(--color-negative); color: var(--color-negative); background: var(--color-negative-soft); }
 .toast.success { border-color: var(--color-positive); color: var(--color-positive); background: var(--color-positive-soft); }
+.toast.info { border-color: var(--color-accent); color: var(--color-accent); background: var(--color-accent-soft); }

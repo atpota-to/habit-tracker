@@ -80,7 +80,7 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
             </div>
             <div className="grow" style={{ minWidth: 0 }}>
               <div className="activity-title">{item.name}</div>
-              <div className="activity-note">{subLabel(item)}</div>
+              <div className={`activity-note${item.kind === 'logbook' ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
             </div>
             <ActivityValue item={item} />
           </div>

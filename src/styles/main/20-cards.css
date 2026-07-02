@@ -192,6 +192,8 @@
   transition: background 0.14s ease;
 }
 .stepper button:hover { background: var(--color-surface-3); }
+.stepper button:active { transform: scale(0.95); }
+.stepper button:disabled { opacity: 0.45; cursor: default; }
 .stepper .stepper-val { min-width: 46px; text-align: center; font-weight: 650; }
 
 .log-btn {
@@ -208,7 +210,7 @@
 }
 .log-btn:hover { filter: brightness(1.08); }
 .log-btn:active { transform: scale(0.96); }
-.log-btn:disabled { opacity: 0.5; }
+.log-btn:disabled { opacity: 0.5; cursor: default; }
 
 .quick-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .quick-chip {
@@ -274,6 +276,8 @@
   color: var(--color-text-muted); font-size: 0.76rem; font-weight: 600;
 }
 .linklike:hover { color: var(--color-text-secondary); }
+.linklike-underline { color: inherit; text-decoration: underline; }
+.linklike-underline:hover { color: inherit; opacity: 0.8; }
 
 /* project */
 .proj-row { display: flex; align-items: center; gap: 14px; }

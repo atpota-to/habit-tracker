@@ -5,7 +5,7 @@
     "main": {
       "type": "record",
       "description": "A social follow: the author follows `subject` (a DID). Written to the follower's own repo; unfollowing deletes the record. Mirrors app.bsky.graph.follow. A deterministic rkey derived from the subject DID keeps it to one follow per account (re-following upserts, never duplicates). All PDS records are world-readable and on the firehose; the AppView aggregates the graph to power the following feed and follower/following counts.",
-      "key": "tid",
+      "key": "any",
       "record": {
         "type": "object",
         "required": ["subject", "createdAt"],

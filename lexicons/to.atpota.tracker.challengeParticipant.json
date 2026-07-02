@@ -5,7 +5,7 @@
     "main": {
       "type": "record",
       "description": "Joins a challenge by referencing it, and binds the participant's own tracker whose public entries are scored. Written to the joiner's own repo, so the joiner controls participation (delete to leave). (Authored now; social wiring is a later phase.)",
-      "key": "tid",
+      "key": "any",
       "record": {
         "type": "object",
         "required": ["challenge", "tracker", "createdAt"],

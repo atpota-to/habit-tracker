@@ -1,3 +1,4 @@
+import { useEffect, useId, useRef } from 'react'
 import { motion, AnimatePresence, useDragControls } from 'motion/react'
 import { X } from 'lucide-react'
 
@@ -17,6 +18,28 @@ const DISMISS_VELOCITY = 700
 // and slides away if you pull past the threshold or fling it.
 export default function Sheet({ open, onClose, title, children, footer }) {
   const dragControls = useDragControls()
+  const panelRef = useRef(null)
+  const restoreRef = useRef(null)
+  const titleId = useId()
+
+  // Dialog focus management: moving focus into the panel on open keeps keyboard
+  // and screen-reader users out of the dimmed page behind it (Escape already
+  // works via the shared backdrop's listener); on close, focus returns to the
+  // control that opened the sheet.
+  useEffect(() => {
+    if (open) {
+      restoreRef.current = document.activeElement
+      // Focus after the mount tick so autoFocus inputs inside the sheet win.
+      const t = setTimeout(() => {
+        const panel = panelRef.current
+        if (panel && !panel.contains(document.activeElement)) panel.focus()
+      }, 0)
+      return () => clearTimeout(t)
+    }
+    const prev = restoreRef.current
+    if (prev && typeof prev.focus === 'function' && document.contains(prev)) prev.focus()
+    restoreRef.current = null
+  }, [open])
 
   return (
     <AnimatePresence>
@@ -32,6 +55,9 @@ export default function Sheet({ open, onClose, title, children, footer }) {
             className="sheet"
             role="dialog"
             aria-modal="true"
+            aria-labelledby={title != null ? titleId : undefined}
+            ref={panelRef}
+            tabIndex={-1}
             drag="y"
             dragControls={dragControls}
             dragListener={false}
@@ -51,7 +77,7 @@ export default function Sheet({ open, onClose, title, children, footer }) {
             </div>
             {title != null && (
               <div className="sheet-head">
-                <h2>{title}</h2>
+                <h2 id={titleId}>{title}</h2>
                 <button className="btn btn-icon btn-ghost" onClick={onClose} aria-label="Close">
                   <X size={18} />
                 </button>

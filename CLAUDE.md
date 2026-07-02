@@ -54,9 +54,11 @@ PDS; aggregated social reads will come from the Supabase AppView.
   hardcode a hex in component CSS — there's no brand yet, and a real theme will
   drop in later.
 - **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`),
-  the consumer registry (`jetstream-consumer/src/collections.js`), the backend OAuth
-  scope, and the SQL `collection` filters. Renaming `to.atpota.tracker.*` later
-  touches only those places.
+  the consumer registry (`jetstream-consumer/src/collections.js`), the MCP server
+  (`mcp/src/rkey.js`), and the SQL `collection` filters. Renaming `to.atpota.tracker.*`
+  later touches only those places. (The backend OAuth scope is currently the blanket
+  `atproto transition:generic` — nothing to touch there until granular `repo:<nsid>`
+  scopes are adopted; see `backend/lib/config.js`.)
 - **Supabase schema:** all tracker DB objects live in a dedicated **`trackerapp`
   Postgres schema** (object names keep the `trackerapp_` prefix; the project is
   shared with Anisota in `public` and the aturi app in `aturi`). Every Supabase
@@ -213,6 +215,44 @@ cells, reusing `utils/metrics.js` for habit streak/rate stats. Dashboards + widg
 live in the offline-first `trackerStore` (`createDashboard`/`createWidget`/… →
 optimistic + outbox), so authoring works offline like everything else. All state is
 personal-PDS; nothing here depends on the AppView.
+
+**Logbook (fifth tracker kind)**: `to.atpota.tracker.logbook` — a linear,
+timestamped journal about one subject (garden log, car maintenance, project
+diary). Its entries **reuse `to.atpota.tracker.entry`** with a **TID rkey**
+(time-sortable; many per day — never the deterministic day rkey), `trackerKind:
+'logbook'`, `value: 1` always (so count/streak/leaderboard math stays uniform),
+the text in `note` (limits raised to 6000 chars/3000 graphemes) and an optional
+new `title` field. Store mutations are rkey-addressed (`addLogbookEntry` /
+`editLogbookEntry`/`deleteLogbookEntry`); the per-day paths (`logValue`/
+`clearDay`/`editEntry`) refuse logbooks. Detail sheet = a day-grouped timeline
+(`LogbookDetail`, `41-logbook.css`) with a sticky composer footer (text +
+optional title); cards show a latest-entry peek; Quick Log rows get an inline
+write box; feed/profile cards render the text (no value chip; feed item ids key
+by rkey since days repeat); Insights charts a logbook as entries-per-day
+(`analytics.dailyCountEntries`, chartable in WidgetSheet). The consumer indexes
+the kind into `trackerapp_tracker_records` + `title` into entry rows
+(`sql/017`); the MCP server gained a `log_note` tool; the agent SKILL doc
+documents the TID-rkey page convention. Logbooks are excluded from connections
+(numeric-only) and challenges.
+
+**Tracker settings overhaul**: everything settable at create is now editable in
+the detail sheet's Settings — name + description (`DetailsSettings`), per-kind
+goal & schedule (`GoalSettings.jsx`: habit polarity/cadence/multi-per-day,
+target value/unit/direction/aggregation/target date, average period/scope/goal,
+project target date; `scale` stays locked on purpose — changing it would
+re-interpret stored scaled ints). The create sheet gained a description field
+and requires a target value for targets. Trackers are **searchable**
+(name/description) and **archived trackers are reachable** again via a
+collapsed TrackersView section (Unarchive lives in the detail sheet).
+Per-tracker **CSV/JSON export** in Settings and a whole-account **Download my
+data** button in app Settings (`utils/exportData.js`). Deleting a tracker now
+also deletes its entry records from the PDS (the confirm button says how many).
+Related fixes: Duplicate re-stamps `connection.connectedAt` (no phantom history
+import), editing a connection preserves `connectedAt`, connected-tracker sync
+never overwrites manually-logged days, editing an entry preserves `backfill`,
+success toasts use the success style (+ an `info` style), sheets manage focus
+(`aria-labelledby`, focus on open / restore on close), row buttons handle
+Enter/Space, the toaster is `aria-live`, and HistorySheet can log a past day.
 
 **Supporters (optional financial support)**: Settings opens with a **Support the
 app** section (`components/SupporterSection.jsx` + `services/supporterService.js`)
