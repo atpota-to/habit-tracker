@@ -229,7 +229,8 @@ export async function loadEntries(agent, did, trackerUri) {
 
 // Chronological entry order: by civil date, then createdAt within a day (logbook
 // trackers carry several timestamped entries per day; numeric kinds have one).
-function byEntryTime(a, b) {
+// Exported so the store's optimistic mutations sort exactly like a fresh load.
+export function byEntryTime(a, b) {
   return (
     String(a.value?.date || '').localeCompare(String(b.value?.date || '')) ||
     String(a.value?.createdAt || '').localeCompare(String(b.value?.createdAt || ''))

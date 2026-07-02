@@ -18,6 +18,10 @@ import CalendarHeatmap from './charts/CalendarHeatmap.jsx'
 import StatCard from './charts/StatCard.jsx'
 
 const TYPE_LABEL = { heatmap: 'Heatmap', line: 'Line', area: 'Area', bar: 'Bar', stat: 'Stat' }
+// Stable identities for absent data, so the useMemos below actually hold for
+// widgets whose tracker has no entries (a fresh `[]` per render would bust them).
+const EMPTY_ENTRIES = []
+const EMPTY_CFG = {}
 const STAT_LABEL = {
   total: 'Total',
   average: 'Average',
@@ -72,11 +76,11 @@ function computeStat(stat, entries, tracker) {
 
 export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
   const { trackers, entriesByTracker } = useTrackers()
-  const cfg = widget.value?.config || {}
+  const cfg = widget.value?.config || EMPTY_CFG
   const type = widget.value?.type || 'line'
   const trackerUri = widget.value?.tracker
   const tracker = trackers.find((t) => t.uri === trackerUri) || null
-  const rawEntries = entriesByTracker[trackerUri] || []
+  const rawEntries = entriesByTracker[trackerUri] || EMPTY_ENTRIES
   // A logbook charts as entries-written-per-day; numeric kinds chart raw values.
   const logbook = tracker?.kind === 'logbook'
   const entries = useMemo(() => (logbook ? dailyCountEntries(rawEntries) : rawEntries), [logbook, rawEntries])

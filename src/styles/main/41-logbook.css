@@ -1,23 +1,23 @@
 /* Logbook timeline (tracker detail body for kind 'logbook') + composer bar.
    Pages are day-grouped, newest first, with a thin rail like the feed. */
 
-.page-timeline {
+.lb-timeline {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-.page-day {
+.lb-day {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.page-day-label {
+.lb-day-label {
   font-size: 0.76rem;
   font-weight: 650;
   color: var(--color-text-secondary);
   letter-spacing: 0.02em;
 }
-.page-item {
+.lb-item {
   position: relative;
   padding: 10px 12px;
   background: var(--color-surface);
@@ -25,33 +25,33 @@
   border-left: 3px solid var(--k, var(--color-border-strong));
   border-radius: var(--radius-sm);
 }
-.page-item.editing {
+.lb-item.editing {
   border-color: var(--color-accent);
 }
-.page-head {
+.lb-head {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 24px;
 }
-.page-time {
+.lb-time {
   font-size: 0.72rem;
   color: var(--color-text-muted);
 }
-.page-head .hist-actions {
+.lb-head .hist-actions {
   opacity: 0.55;
   transition: opacity 0.15s var(--ease-out);
 }
-.page-item:hover .hist-actions,
-.page-item:focus-within .hist-actions {
+.lb-item:hover .hist-actions,
+.lb-item:focus-within .hist-actions {
   opacity: 1;
 }
-.page-title {
+.lb-title {
   font-weight: 650;
   font-size: 0.92rem;
   margin-top: 2px;
 }
-.page-text {
+.lb-text {
   font-size: 0.9rem;
   line-height: 1.5;
   color: var(--color-text);

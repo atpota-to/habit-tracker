@@ -206,7 +206,7 @@ would collide with (and overwrite) other pages logged that day.
 
 ## Reading my data
 
-- **List trackers:** \`listRecords\` the habit / target / average collections in repo \`${did}\`.
+- **List trackers:** \`listRecords\` the habit / target / average / logbook collections in repo \`${did}\`.
 - **Entries for a tracker:** \`listRecords\` the \`${entryCollection}\` collection and
   keep records whose \`value.tracker\` equals the tracker's AT-URI.
 - **A specific day:** \`getRecord\` with the deterministic rkey.

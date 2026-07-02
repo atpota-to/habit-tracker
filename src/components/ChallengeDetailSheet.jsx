@@ -4,6 +4,7 @@ import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import CommentBox from './CommentBox.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
+import { NUMERIC_ENTRY_KINDS } from '../constants/kinds.js'
 import { useAuth } from '../hooks/useAuth.js'
 import {
   useTrackers,
@@ -94,7 +95,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const eligible = trackers.filter(
     (t) =>
       !t.value?.archivedAt &&
-      ['habit', 'target', 'average'].includes(t.kind) &&
+      NUMERIC_ENTRY_KINDS.includes(t.kind) &&
       (!metricKind || t.kind === metricKind),
   )
   const boundTracker = mine ? trackers.find((t) => t.uri === mine.value?.tracker) : null

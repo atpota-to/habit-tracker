@@ -91,7 +91,7 @@ export default function NotificationsSheet({ open, onClose }) {
                 key={n.key || n.id}
                 className={`notif-row${unread ? ' unread' : ''}`}
                 onClick={() => navigate(n)}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), navigate(n))}
+                onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), navigate(n))}
                 role="button"
                 tabIndex={0}
               >

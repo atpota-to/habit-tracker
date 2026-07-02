@@ -36,6 +36,11 @@ export const KIND_META = {
 
 export const KIND_ORDER = ['habit', 'target', 'average', 'project', 'logbook']
 
+// Kinds whose datapoints are numeric per-day entry records (deterministic-rkey
+// upsert). These are the kinds that can auto-track from a connected lexicon and
+// bind to challenges. Logbooks append free-text pages; projects use milestones.
+export const NUMERIC_ENTRY_KINDS = ['habit', 'target', 'average']
+
 // Inline style that sets the card's --k / --k-soft custom properties.
 export function kindStyle(kind) {
   const m = KIND_META[kind] || KIND_META.habit

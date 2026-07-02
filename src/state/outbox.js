@@ -45,6 +45,15 @@ export async function addOp(op) {
   await withStore('readwrite', (s) => s.put(op))
 }
 
+// Bulk enqueue in ONE transaction — a tracker delete cascades an op per entry
+// record, and per-op transactions would make that O(N) round-trips.
+export async function addOps(ops) {
+  if (!ops?.length) return
+  await withStore('readwrite', (s) => {
+    for (const op of ops) s.put(op)
+  })
+}
+
 export async function deleteOp(key) {
   await withStore('readwrite', (s) => s.delete(key))
 }

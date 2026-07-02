@@ -68,7 +68,9 @@ export default function FeedActivityCard({ item }) {
       className="activity-card"
       style={kindStyle(item.kind)}
       onClick={open}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
+      // Only when the card ITSELF is focused — bubbled keydown from the
+      // like/reply/follow buttons must keep their native activation.
+      onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
       role="button"
       tabIndex={0}
     >

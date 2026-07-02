@@ -11,7 +11,7 @@ import GoalSettings from './GoalSettings.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import Heatmap from './Heatmap.jsx'
-import { KIND_META, kindStyle } from '../constants/kinds.js'
+import { KIND_META, NUMERIC_ENTRY_KINDS, kindStyle } from '../constants/kinds.js'
 import {
   useTrackers,
   logValue,
@@ -144,8 +144,10 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   }
 
   // ---- thumb-first bottom action bar (primary data entry) ----
-  // Connected trackers are auto-tracked (read-only) — no manual entry bar.
+  // Connected trackers are auto-tracked (read-only) and archived trackers are
+  // retired (the store refuses their writes too) — no manual entry bar.
   let footer = null
+  const archivedTracker = !!tracker?.value?.archivedAt
   // Optional note field, shared by every entry kind's footer. The full-width
   // input row sits above the log controls (like the preset bar); the toggle
   // button lives inline among the action buttons and lights up once a note is
@@ -175,7 +177,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       <StickyNote size={20} />
     </button>
   )
-  if (tracker && !hasConnection(tracker)) {
+  if (tracker && !hasConnection(tracker) && !archivedTracker) {
     const kind = tracker.kind
     const v = tracker.value || {}
     const scale = v.scale || 0
@@ -347,7 +349,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             value={pageText}
             onChange={(e) => setPageText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && add()}
-            maxLength={6000}
+            maxLength={3000}
           />
           <button className="btn btn-primary btn-lg" onClick={add} disabled={!pageText.trim()}>
             Add
@@ -376,6 +378,12 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
               {hasConnection(tracker) && (
                 <div className="conn-tag" style={{ marginTop: 4 }}>
                   <Zap size={12} /> Auto-tracked from {tracker.value.connection.collection}
+                </div>
+              )}
+              {archivedTracker && (
+                <div className="tiny muted" style={{ marginTop: 4 }}>
+                  <Archive size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
+                  Archived — unarchive below to log again.
                 </div>
               )}
             </div>
@@ -547,7 +555,7 @@ function LogbookEditRow({ tracker, entry, onDone }) {
   return (
     <div className="hist-edit stack">
       <input className="input" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-      <textarea className="textarea" rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={6000} autoFocus />
+      <textarea className="textarea" rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} autoFocus />
       <div className="row" style={{ gap: 8 }}>
         <button className="btn grow" onClick={onDone}>
           Cancel
@@ -564,15 +572,15 @@ function LogbookPage({ tracker, entry, editing, onEdit, confirming, onDelete, on
   const v = entry.value || {}
   if (editing) {
     return (
-      <div className="page-item editing">
+      <div className="lb-item editing">
         <LogbookEditRow tracker={tracker} entry={entry} onDone={onCancel} />
       </div>
     )
   }
   return (
-    <div className="page-item">
-      <div className="page-head">
-        <span className="page-time tnum">{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
+    <div className="lb-item">
+      <div className="lb-head">
+        <span className="lb-time tnum">{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
         <span className="grow" />
         {confirming ? (
           <div className="hist-actions">
@@ -594,8 +602,8 @@ function LogbookPage({ tracker, entry, editing, onEdit, confirming, onDelete, on
           </div>
         )}
       </div>
-      {v.title && <div className="page-title">{v.title}</div>}
-      <div className="page-text">{v.note}</div>
+      {v.title && <div className="lb-title">{v.title}</div>}
+      <div className="lb-text">{v.note}</div>
     </div>
   )
 }
@@ -610,21 +618,29 @@ function LogbookDetail({ tracker, entries }) {
     setConfirmRkey(null)
   }, [tracker.uri])
 
-  const days = new Set(entries.map((e) => e.value?.date)).size
-  const streak = habitStreak(entries, 'daily', 1)
-
-  const rows = [...entries].reverse() // stored oldest-first → timeline newest-first
-  const shown = showAll ? rows : rows.slice(0, INITIAL_PAGES)
-  const groups = []
-  const byDate = {}
-  for (const e of shown) {
-    const d = e.value?.date
-    if (!byDate[d]) {
-      byDate[d] = { date: d, items: [] }
-      groups.push(byDate[d])
+  // Memoized: the composer state lives in the parent sheet, so this body
+  // re-renders on every keystroke — don't re-reverse/regroup the whole book.
+  const { days, streak, total, groups } = useMemo(() => {
+    const rows = [...entries].reverse() // stored oldest-first → timeline newest-first
+    const shown = showAll ? rows : rows.slice(0, INITIAL_PAGES)
+    const groups = []
+    const byDate = {}
+    for (const e of shown) {
+      const d = e.value?.date
+      if (!d) continue // malformed page (third-party write) — no day to file it under
+      if (!byDate[d]) {
+        byDate[d] = { date: d, items: [] }
+        groups.push(byDate[d])
+      }
+      byDate[d].items.push(e)
     }
-    byDate[d].items.push(e)
-  }
+    return {
+      days: new Set(entries.map((e) => e.value?.date)).size,
+      streak: habitStreak(entries, 'daily', 1),
+      total: rows.length,
+      groups,
+    }
+  }, [entries, showAll])
 
   return (
     <div className="stack">
@@ -638,10 +654,10 @@ function LogbookDetail({ tracker, entries }) {
           Nothing logged yet. Write your first entry below — it all stays in your PDS.
         </div>
       ) : (
-        <div className="page-timeline">
+        <div className="lb-timeline">
           {groups.map((g) => (
-            <div key={g.date} className="page-day">
-              <div className="page-day-label">{dayLabel(g.date)}</div>
+            <div key={g.date} className="lb-day">
+              <div className="lb-day-label">{dayLabel(g.date)}</div>
               {g.items.map((e) => (
                 <LogbookPage
                   key={e.rkey}
@@ -667,9 +683,9 @@ function LogbookDetail({ tracker, entries }) {
               ))}
             </div>
           ))}
-          {!showAll && rows.length > INITIAL_PAGES && (
+          {!showAll && total > INITIAL_PAGES && (
             <button className="btn btn-block" onClick={() => setShowAll(true)}>
-              <History size={16} /> Show all {rows.length} entries
+              <History size={16} /> Show all {total} entries
             </button>
           )}
         </div>
@@ -865,7 +881,7 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
   const v = tracker.value || {}
   const archived = !!v.archivedAt
   const numeric = tracker.kind === 'target' || tracker.kind === 'average'
-  const connectable = tracker.kind === 'habit' || numeric
+  const connectable = NUMERIC_ENTRY_KINDS.includes(tracker.kind)
   const entryCount = (entriesByTracker[tracker.uri] || []).length
   const qlMode = quickLogModeFor(normalizeQuickLog(preferences?.value?.quickLog), tracker.uri)
   const noPresets = numeric && !(v.presets && v.presets.length)

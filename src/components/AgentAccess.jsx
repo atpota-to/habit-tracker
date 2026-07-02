@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { resolvePdsEndpoint } from '../utils/didResolver.js'
 import { buildAgentInstructions, buildSkillFile, loggableTrackers } from '../utils/agentInstructions.js'
+import { downloadFile } from '../utils/exportData.js'
 import { pushToast } from '../state/toastStore.js'
 
 // Settings section: hand a user's AI agent a guide to their tracker data — the
@@ -53,15 +54,7 @@ export default function AgentAccess() {
 
   function downloadSkill() {
     try {
-      const blob = new Blob([buildSkillFile(ctx)], { type: 'text/markdown' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'SKILL.md'
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
+      downloadFile('SKILL.md', 'text/markdown', buildSkillFile(ctx))
     } catch {
       pushToast('Download failed on this device')
     }

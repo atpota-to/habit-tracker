@@ -35,7 +35,9 @@ export function exportTrackerCsv(tracker, entries) {
   const rows = (entries || []).map((e) => {
     const v = e.value || {}
     if (logbook) {
-      const t = v.createdAt ? new Date(v.createdAt).toISOString().slice(11, 19) : ''
+      // Local wall-clock time, matching the date column (a local civil date)
+      // and every timestamp shown in the app.
+      const t = v.createdAt ? new Date(v.createdAt).toTimeString().slice(0, 8) : ''
       return [v.date, t, v.title || '', v.note || '']
     }
     return [v.date, fromStored(v.value || 0, scale), tracker.value?.unit || '', v.note || '', v.auto ? 'true' : '', v.backfill ? 'true' : '']
@@ -63,6 +65,8 @@ export function exportAllJson(state) {
     folders: state.folders,
     challenges: state.challenges,
     participations: state.participations,
+    follows: state.follows,
+    likes: state.likes,
     dashboards: state.dashboards,
     widgets: state.widgets,
     preferences: state.preferences,

@@ -67,7 +67,10 @@ PDS; aggregated social reads will come from the Supabase AppView.
   `.rpc('trackerapp_*')` resolve there. The schema must be added to the project's
   API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
 - **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
-- **Entries** upsert via a deterministic rkey (`utils/tid.js#deterministicEntryRkey`).
+- **Entries** for habit/target/average upsert via a deterministic rkey
+  (`utils/tid.js#deterministicEntryRkey`). **Logbook entries are the exception:**
+  they append with fresh TID rkeys (many pages per day) — routing them through
+  the day rkey would overwrite same-day pages.
 - **Project milestone edits** go through the serialized write-chain in
   `trackerService.mutateProject` (read-merge-write `putRecord`).
 

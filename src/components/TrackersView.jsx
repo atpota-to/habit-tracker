@@ -103,7 +103,7 @@ export default function TrackersView() {
           </motion.div>
         ) : (
           <motion.div key="content" {...RISE}>
-            {active.length > 0 && (
+            {trackers.length > 0 && (
               <>
                 <div className="search-field" style={{ marginBottom: 12 }}>
                   <Search size={16} className="search-icon" />
@@ -163,7 +163,7 @@ export default function TrackersView() {
               </>
             )}
 
-            {active.length === 0 ? (
+            {trackers.length === 0 ? (
               <div className="empty">
                 <div className="empty-icon">
                   <LayoutGrid size={24} />
@@ -181,9 +181,11 @@ export default function TrackersView() {
                   </button>
                 </div>
               </div>
-            ) : visible.length === 0 && archivedVisible.length === 0 ? (
+            ) : visible.length === 0 ? (
               <div className="empty">
-                {q ? (
+                {archivedVisible.length > 0 ? (
+                  <p className="muted">Only archived trackers match — they’re in the Archived section below.</p>
+                ) : q ? (
                   <p className="muted">Nothing matches “{query.trim()}”.</p>
                 ) : selectedFolder ? (
                   <>
@@ -192,6 +194,8 @@ export default function TrackersView() {
                       <Plus size={16} /> Add trackers
                     </button>
                   </>
+                ) : active.length === 0 ? (
+                  <p className="muted">Everything is archived — see the Archived section below.</p>
                 ) : (
                   <p className="muted">No {KIND_META[filter]?.label.toLowerCase()} trackers.</p>
                 )}
@@ -207,31 +211,36 @@ export default function TrackersView() {
             )}
 
             {/* Archived trackers stay reachable (the detail sheet is the only
-                place with Unarchive), collapsed so they don't crowd the grid. */}
-            {archivedVisible.length > 0 && (
-              <div style={{ marginTop: 20 }}>
-                <button
-                  type="button"
-                  className="adv-toggle"
-                  onClick={() => setShowArchived((o) => !o)}
-                  aria-expanded={showArchived}
-                >
-                  {showArchived ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                  <span className="grow" style={{ textAlign: 'left' }}>
-                    <Archive size={13} style={{ verticalAlign: -2, marginRight: 6 }} />
-                    Archived
-                  </span>
-                  <span className="tiny muted tnum">{archivedVisible.length}</span>
-                </button>
-                {showArchived && (
-                  <div className="tracker-grid" style={{ marginTop: 10 }}>
-                    {archivedVisible.map((t) => (
-                      <TrackerCard key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
-                    ))}
+                place with Unarchive), collapsed so they don't crowd the grid.
+                Auto-expanded when a search only matches archived trackers. */}
+            {archivedVisible.length > 0 &&
+              (() => {
+                const expanded = showArchived || (!!q && visible.length === 0)
+                return (
+                  <div style={{ marginTop: 20 }}>
+                    <button
+                      type="button"
+                      className="adv-toggle"
+                      onClick={() => setShowArchived((o) => !o)}
+                      aria-expanded={expanded}
+                    >
+                      {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                      <span className="grow" style={{ textAlign: 'left' }}>
+                        <Archive size={13} style={{ verticalAlign: -2, marginRight: 6 }} />
+                        Archived
+                      </span>
+                      <span className="tiny muted tnum">{archivedVisible.length}</span>
+                    </button>
+                    {expanded && (
+                      <div className="tracker-grid" style={{ marginTop: 10 }}>
+                        {archivedVisible.map((t) => (
+                          <TrackerCard key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            )}
+                )
+              })()}
           </motion.div>
         )}
       </AnimatePresence>

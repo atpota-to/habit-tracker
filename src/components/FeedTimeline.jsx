@@ -36,7 +36,7 @@ function ValueBadge({ item }) {
 }
 
 function FeedRow({ item }) {
-  const onKey = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openLog(item))
+  const onKey = (e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openLog(item))
   return (
     <div className="feed-row" style={kindStyle(item.kind)} onClick={() => openLog(item)} onKeyDown={onKey} role="button" tabIndex={0}>
       <div className="feed-row-icon">

@@ -175,6 +175,10 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
     const since = history ? null : connectedDate
     const { records, capped } = await connSvc.listForeignRecords(agent, did, conn.collection)
+    // The tracker may have been deleted while we were reading the source — its
+    // entry deletes are already queued, and writing now would resurrect orphaned
+    // entries (our puts share the deterministic rkeys of the queued deletes).
+    if (!currentTracker(cur.uri)) return { ok: false }
     const derived = deriveEntries(records, conn, scale, { since }) // [{ value:{date,value} }]
     const derivedByDate = new Map(derived.map((e) => [e.value.date, e.value.value]))
 
@@ -207,6 +211,7 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     }
 
     if (!puts.length && !deletes.length) return { ok: true, capped, changed: 0 }
+    if (!currentTracker(cur.uri)) return { ok: false } // deleted while diffing
 
     // Build the new local entry list (optimistic) + enqueue durable ops.
     const collection = svc.TRACKER_COLLECTIONS.entry
@@ -359,16 +364,22 @@ const enqueuePut = (collection, rkey, record) =>
   enqueue({ key: outbox.opKey(did, collection, rkey), did, type: 'put', collection, rkey, record, ts: Date.now() })
 const enqueueDelete = (collection, rkey) =>
   enqueue({ key: outbox.opKey(did, collection, rkey), did, type: 'delete', collection, rkey, ts: Date.now() })
+// Bulk variant: one IndexedDB transaction + one pending-count refresh, for
+// cascades (deleting a tracker enqueues an op per entry record).
+async function enqueueDeletes(collection, rkeys) {
+  if (!rkeys.length) return
+  try {
+    await outbox.addOps(rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey), did, type: 'delete', collection, rkey, ts: Date.now() })))
+  } catch {
+    pushToast('Couldn’t queue an offline change.')
+    return
+  }
+  await bumpPending()
+  scheduleFlush()
+}
 
 // ---- helpers ----
-// Chronological order: civil date, then createdAt within a day (logbook trackers
-// carry several timestamped entries per day; numeric kinds have one per day).
-function byEntryTime(a, b) {
-  return (
-    String(a.value?.date || '').localeCompare(String(b.value?.date || '')) ||
-    String(a.value?.createdAt || '').localeCompare(String(b.value?.createdAt || ''))
-  )
-}
+const byEntryTime = svc.byEntryTime
 function upsertEntryByDate(list, entry, date) {
   const others = (list || []).filter((x) => x.value?.date !== date)
   return [...others, entry].sort(byEntryTime)
@@ -379,12 +390,20 @@ function currentTracker(uri) {
 // Logbook entries are timestamped pages with their own TID rkeys (many per day),
 // so the per-day upsert/clear/edit paths must never run for them.
 const isLogbook = (tracker) => tracker?.kind === 'logbook'
+// Archived trackers are retired — refuse new datapoints (the archived section in
+// TrackersView makes them reachable again, and the MCP server already refuses).
+function refuseArchived(tracker) {
+  if (!(currentTracker(tracker.uri) || tracker).value?.archivedAt) return false
+  pushToast('This tracker is archived — unarchive it to log.')
+  return true
+}
 
 // ---- entry mutations ----
 // opts.op === 'add' adds `value` to the existing datapoint for that date (for
 // increment-style presets like "+1 coffee"); the default overwrites it.
 export async function logValue(tracker, value, opts = {}) {
   if (isLogbook(tracker)) return { ok: false } // logbooks log via addLogbookEntry
+  if (refuseArchived(tracker)) return { ok: false }
   // Connected trackers are auto-tracked (read-only); manual logs would be
   // clobbered on the next refresh, so refuse them up front.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
@@ -515,6 +534,7 @@ export function untapHabit(tracker, entries) {
 export async function addLogbookEntry(tracker, { text, title, date } = {}) {
   const body = String(text || '').trim()
   if (!body) return { ok: false }
+  if (refuseArchived(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
   const record = {
@@ -669,9 +689,9 @@ export async function deleteTracker(tracker) {
   await enqueueDelete(collection, tracker.rkey)
   // Also delete the tracker's entry records — they're world-readable PDS records
   // that would otherwise orphan in the repo (and keep resurfacing on reload).
-  for (const e of entries) {
-    if (e.rkey) await enqueueDelete(svc.TRACKER_COLLECTIONS.entry, e.rkey)
-  }
+  // One bulk transaction: per-op enqueues would be O(N) IDB round-trips and
+  // widen the window where closing the app strands un-enqueued deletes.
+  await enqueueDeletes(svc.TRACKER_COLLECTIONS.entry, entries.map((e) => e.rkey).filter(Boolean))
   // Drop the deleted tracker from any folder that referenced it.
   const affected = state.folders.filter((f) => (f.value?.members || []).includes(tracker.uri))
   for (const f of affected) {

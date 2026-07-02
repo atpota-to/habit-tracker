@@ -31,15 +31,15 @@
           },
           "title": {
             "type": "string",
-            "maxLength": 400,
+            "maxLength": 640,
             "maxGraphemes": 200,
             "description": "optional heading for a logbook entry"
           },
           "note": {
             "type": "string",
-            "maxLength": 6000,
+            "maxLength": 10000,
             "maxGraphemes": 3000,
-            "description": "free text; the body of a logbook entry, or an optional annotation on a numeric datapoint"
+            "description": "free text; the body of a logbook entry, or an optional annotation on a numeric datapoint. maxLength is bytes: sized so any 3000-grapheme text fits."
           },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
           "auto": {

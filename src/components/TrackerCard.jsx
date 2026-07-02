@@ -7,7 +7,7 @@ import Sparkline from './Sparkline.jsx'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
 import { openDetail } from '../state/uiStore.js'
 import { logValue, clearDay, toggleMilestone, tapHabit, untapHabit } from '../state/trackerStore.js'
-import { projectPercent } from '../services/trackerService.js'
+import { projectPercent, todayLocalDate } from '../services/trackerService.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { targetPace, projectPace } from '../utils/pace.js'
 import { formatNum, relativeTime, pluralize } from '../utils/format.js'
@@ -51,7 +51,9 @@ export default function TrackerCard({ tracker, entries = [] }) {
       onClick={() => openDetail(tracker.uri)}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
+      // Only when the card ITSELF is focused — keydown bubbles from the inner
+      // inputs/buttons (habit check, quick-log field) and must not hijack them.
+      onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
     >
       <div className="tcard-head">
         <div className="tcard-icon">
@@ -85,7 +87,7 @@ export default function TrackerCard({ tracker, entries = [] }) {
 
 function LogbookBody({ tracker, entries }) {
   const last = entries.length ? entries[entries.length - 1] : null
-  const today = entries.filter((e) => e.value?.date === localTodayKey()).length
+  const today = entries.filter((e) => e.value?.date === todayLocalDate()).length
   return (
     <div className="stack" style={{ gap: 8 }}>
       {last ? (
@@ -107,12 +109,6 @@ function LogbookBody({ tracker, entries }) {
       </div>
     </div>
   )
-}
-
-// Local civil date (matches trackerService.todayLocalDate; toISOString is UTC).
-function localTodayKey() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function HabitBody({ tracker, entries }) {

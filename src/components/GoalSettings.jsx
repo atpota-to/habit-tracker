@@ -12,7 +12,15 @@ import { PERIOD_LABEL } from '../utils/metrics.js'
 // it would re-interpret every already-stored scaled integer (entries, presets,
 // guardrails), so it stays fixed for the tracker's lifetime.
 
-const isoToDate = (iso) => (iso ? String(iso).slice(0, 10) : '')
+// dateToIso stores the picked day as LOCAL midnight; isoToDate must read it back
+// in local time too — slicing the ISO string would show the UTC day, which is
+// yesterday for anyone east of UTC (and each save would walk the date back).
+const isoToDate = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 const numStr = (scaled, scale) => (scaled == null ? '' : String(fromStored(scaled, scale)))
 

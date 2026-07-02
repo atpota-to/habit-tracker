@@ -7,6 +7,7 @@ import { kindStyle } from '../constants/kinds.js'
 import { useTrackers, logValue, applyPreset, toggleMilestone, tapHabit, addLogbookEntry } from '../state/trackerStore.js'
 import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit } from '../state/uiStore.js'
 import { normalizeQuickLog, resolveLayout, resolveTap } from '../utils/quicklog.js'
+import { todayLocalDate } from '../services/trackerService.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { todayState, todayValueScaled, habitStreak, habitPeriod, habitTarget, habitMultiPerDay, periodProgress, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
@@ -92,7 +93,7 @@ function LogbookQuick({ tracker }) {
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && submit()}
-        maxLength={6000}
+        maxLength={3000}
       />
       <button className="log-btn" onClick={submit} disabled={!input.trim()}>
         Add
@@ -150,15 +151,11 @@ function statusText(tracker, entries) {
     return today != null ? `Today: ${formatNum(fromStored(today, scale))}${v.unit ? ` ${v.unit}` : ''}` : 'No value today'
   }
   if (tracker.kind === 'logbook') {
-    const today = entries.filter((e) => e.value?.date === localKey(new Date())).length
+    const today = entries.filter((e) => e.value?.date === todayLocalDate()).length
     return today > 0 ? `${today} ${today === 1 ? 'entry' : 'entries'} today` : 'Nothing logged today'
   }
   const ms = v.milestones || []
   return `${ms.filter((m) => m.done).length}/${ms.length} milestones`
-}
-
-function localKey(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function QuickRow({ tracker, entries }) {
@@ -175,7 +172,9 @@ function QuickRow({ tracker, entries }) {
       <div
         className="ql-row"
         onClick={() => openDetail(tracker.uri)}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
+        // Only when the row ITSELF is focused — keydown bubbling from the inline
+        // inputs/buttons must not hijack typing (Space) or submits (Enter).
+        onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
         role="button"
         tabIndex={0}
       >

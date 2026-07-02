@@ -6,7 +6,7 @@ import KindIcon from './KindIcon.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import PresetEditor, { serializePresets } from './PresetEditor.jsx'
 import ConnectionForm from './ConnectionForm.jsx'
-import { KIND_ORDER, KIND_META, kindStyle } from '../constants/kinds.js'
+import { KIND_ORDER, KIND_META, NUMERIC_ENTRY_KINDS, kindStyle } from '../constants/kinds.js'
 import { createTracker, refreshConnection } from '../state/trackerStore.js'
 import { cleanConnection } from '../utils/connection.js'
 import { generateRkey } from '../utils/tid.js'
@@ -17,7 +17,7 @@ import { PERIOD_LABEL } from '../utils/metrics.js'
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 
 // Kinds whose datapoints can be derived from a connected lexicon (numeric/day).
-const CONNECTABLE = ['habit', 'target', 'average']
+const CONNECTABLE = NUMERIC_ENTRY_KINDS
 
 const NAME_PLACEHOLDER = {
   habit: 'e.g. Read 20 minutes',

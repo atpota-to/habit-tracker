@@ -144,7 +144,7 @@ export class TrackerRepo {
       visibility: t.visibility || 'unlisted',
       createdAt: new Date().toISOString(),
     }
-    if (note) record.note = String(note).slice(0, 6000)
+    if (note) record.note = String(note).slice(0, 3000)
 
     const res = await this.agent.com.atproto.repo.putRecord({
       repo: this.did,
@@ -185,11 +185,11 @@ export class TrackerRepo {
       trackerKind: 'logbook',
       date: day,
       value: 1,
-      note: body.slice(0, 6000),
+      note: body.slice(0, 3000),
       visibility: t.visibility || 'unlisted',
       createdAt: new Date().toISOString(),
     }
-    if (title) record.title = String(title).slice(0, 400)
+    if (title) record.title = String(title).slice(0, 200)
 
     const res = await this.agent.com.atproto.repo.putRecord({
       repo: this.did,
