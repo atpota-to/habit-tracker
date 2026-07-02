@@ -2,6 +2,7 @@ import { Heart, MessageCircle } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
+import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, likeSubject, unlikeSubject } from '../state/trackerStore.js'
 import { openActivity, openUserProfile } from '../state/uiStore.js'
@@ -116,6 +117,7 @@ export default function FeedActivityCard({ item }) {
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="activity-title">{item.name}</div>
           <div className={`activity-note${item.kind === 'logbook' ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
+          {item.kind === 'logbook' && <EntryImages did={item.actorDid} images={item.images} size={72} />}
         </div>
         <ActivityValue item={item} />
       </div>

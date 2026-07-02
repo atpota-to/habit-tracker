@@ -5,7 +5,7 @@ import TrackerGlyph from './TrackerGlyph.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
-import { openDetail } from '../state/uiStore.js'
+import { openDetail, openLogComposer } from '../state/uiStore.js'
 import { logValue, clearDay, toggleMilestone, tapHabit, untapHabit } from '../state/trackerStore.js'
 import { projectPercent, todayLocalDate } from '../services/trackerService.js'
 import { fromStored, toStored } from '../utils/scale.js'
@@ -102,7 +102,7 @@ function LogbookBody({ tracker, entries }) {
         <div className="small muted">No entries yet — tap to write the first one.</div>
       )}
       <div className="habit-mini-actions">
-        <button className="linklike" onClick={act(() => openDetail(tracker.uri))}>
+        <button className="linklike" onClick={act(() => openLogComposer(tracker.uri))}>
           Write an entry
         </button>
         {today > 0 && <span className="tiny muted">{today} today</span>}

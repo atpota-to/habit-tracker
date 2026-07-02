@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { Check, Trash2, ArrowUpRight } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
+import EntryImages from './EntryImages.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 import { KIND_META, kindStyle } from '../constants/kinds.js'
 import { useTrackers, clearDay, toggleMilestone, deleteLogbookEntry } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
@@ -38,6 +40,7 @@ function ValueBadge({ item, value }) {
 // own logs reach this sheet (the Profile timeline is your own repo), so delete is
 // always offered.
 export default function LogDetailSheet({ open, item, onClose }) {
+  const { session } = useAuth() // this sheet only shows your own logs
   const { trackers, entriesByTracker } = useTrackers()
   const [confirm, setConfirm] = useState(false)
   useEffect(() => setConfirm(false), [item?.id])
@@ -105,6 +108,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
               {note}
             </p>
           )}
+          {isLogbook && <EntryImages did={session?.did} images={(liveEntry ? liveEntry.value?.images : item.images) || []} />}
         </div>
 
         <button className="btn btn-block" onClick={openTracker}>

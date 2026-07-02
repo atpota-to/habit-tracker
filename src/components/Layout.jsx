@@ -26,6 +26,7 @@ import CreateChallengeSheet from './CreateChallengeSheet.jsx'
 import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
 import ActivityDetailSheet from './ActivityDetailSheet.jsx'
 import UserProfileSheet from './UserProfileSheet.jsx'
+import LogComposerSheet from './LogComposerSheet.jsx'
 import LogDetailSheet from './LogDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
 import DashboardSheet from './DashboardSheet.jsx'
@@ -308,6 +309,7 @@ function Sheets() {
         onClose={closeSheet}
       />
       <LogDetailSheet open={sheet?.type === 'log'} item={sheet?.type === 'log' ? sheet.item : null} onClose={closeSheet} />
+      <LogComposerSheet open={sheet?.type === 'logComposer'} uri={sheet?.type === 'logComposer' ? sheet.uri : null} onClose={closeSheet} />
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
       <DashboardSheet open={sheet?.type === 'dashboardEdit'} uri={sheet?.type === 'dashboardEdit' ? sheet.uri : null} onClose={closeSheet} />
       <WidgetSheet

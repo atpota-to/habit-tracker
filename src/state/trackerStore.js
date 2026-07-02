@@ -531,7 +531,7 @@ export function untapHabit(tracker, entries) {
 // the repo listing is already a timeline), trackerKind 'logbook', value 1 (so
 // count/streak aggregation works uniformly), text in `note` and an optional
 // `title`. Never routed through the per-day upsert paths above.
-export async function addLogbookEntry(tracker, { text, title, date } = {}) {
+export async function addLogbookEntry(tracker, { text, title, date, images } = {}) {
   const body = String(text || '').trim()
   if (!body) return { ok: false }
   if (refuseArchived(tracker)) return { ok: false }
@@ -549,6 +549,9 @@ export async function addLogbookEntry(tracker, { text, title, date } = {}) {
   }
   const head = String(title || '').trim()
   if (head) record.title = head
+  // Already-uploaded blob refs from the composer (uploads can't ride the
+  // outbox — the record embeds the server's refs), capped by the lexicon.
+  if (Array.isArray(images) && images.length) record.images = images.slice(0, 4)
   const list = [...(state.entriesByTracker[tracker.uri] || []), { rkey, value: record }].sort(byEntryTime)
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
