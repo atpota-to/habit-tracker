@@ -25,6 +25,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <Route path="/insights" element={<App page="insights" />} />
         <Route path="/challenges" element={<App page="challenges" />} />
         <Route path="/profile" element={<App page="profile" />} />
+        <Route path="/leaderboard" element={<App page="leaderboard" />} />
         <Route path="/settings" element={<App page="settings" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

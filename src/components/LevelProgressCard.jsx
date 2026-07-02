@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Sparkles, ChevronRight } from 'lucide-react'
+import { Sparkles, ChevronRight, Trophy } from 'lucide-react'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { nextSchemeUnlock } from '../utils/leveling.js'
 import { pluralize } from '../utils/format.js'
@@ -26,9 +26,14 @@ export default function LevelProgressCard() {
             </div>
           </div>
         </div>
-        <Link to="/settings" className="btn btn-icon btn-ghost" title="Achievements & rewards" aria-label="Achievements">
-          <Sparkles size={16} />
-        </Link>
+        <div className="row" style={{ gap: 2 }}>
+          <Link to="/leaderboard" className="btn btn-icon btn-ghost" title="Leaderboard" aria-label="Leaderboard">
+            <Trophy size={16} />
+          </Link>
+          <Link to="/settings" className="btn btn-icon btn-ghost" title="Achievements & rewards" aria-label="Achievements">
+            <Sparkles size={16} />
+          </Link>
+        </div>
       </div>
 
       <div className="level-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

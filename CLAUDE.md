@@ -277,11 +277,33 @@ the **Profile** tab, and an `AchievementsSection` (level summary, badge gallery 
 equip, XP breakdown) in **Settings**. A `LevelWatcher` (mounted in `Layout`'s Shell)
 compares the derived level to `claimedLevel` and fires a celebratory `LevelUpSheet`
 (via `state/levelStore.js`) when it advances — silently adopting the current level
-the first time so existing accounts aren't retro-celebrated. All personal-PDS;
-cross-user levels (computable from anyone's public records) are a later, AppView
-phase.
+the first time so existing accounts aren't retro-celebrated.
 
-Deferred: consumer deploy (now covering `…follow`/`…like`),
+**Leveling in the AppView (source of truth + cross-user).** The XP number is
+**derived server-side** by the AppView so it's consistent across devices and
+computable for *anyone*: `sql/017` adds a **`trackerapp_levels`** view that sums
+each DID's already-indexed activity (entries excl. `backfill`, distinct active
+days, project milestones, trackers, folders, challenges created/joined, follows,
+likes) with a weight table that **mirrors `utils/leveling.js` `XP`** (a documented
+parity contract, like `TRACKER_COLLECTIONS`). Only AppView-visible quantities are
+scored, so **habit streaks and dashboards feed BADGES only, never XP** — that's
+what keeps the SQL and JS totals identical. The consumer indexes the singleton
+**`progress`** record into **`trackerapp_progress_records`** (`conflictKey:'did'`),
+and the view LEFT JOINs it so one read yields a DID's level **and** equipped-badge
+flair. `services/levelingService.js` reads it (`loadLevel`/`loadLevels`/
+`loadLeaderboard`), degrading to empty like `feedService`. The client treats the
+AppView as **authoritative**: `hooks/useLeveling.js` shows the AppView XP when
+online and falls back to the local derivation offline / before the consumer
+deploys (they reconcile since same weights + all-visibility ingest). **Cross-user
+surfaces:** a `LevelBadge` on every **feed** activity card (author level, batched
+via `feedService` enrichment + a `useUserLevel` cache), a **Leaderboard** tab
+(`LeaderboardView` at `/leaderboard`, linked from the Profile level card) ranking
+accounts by XP, and a level chip on **challenge** actor chips. All authored dark
+until the consumer is deployed (`sql` through `017` applied) — writes + your own
+level work now via the local fallback.
+
+Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress` + the
+`trackerapp_levels` view),
 reminders/web-push delivery, other users' public profile pages (follow/followers
 lists), the supporter badge on public profiles/feeds, final name/theme/brand.
 Put planning docs in `docs/`, not the repo root.

@@ -15,17 +15,22 @@ import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 // Tuned so leveling feels rewarding early and slows gracefully. Manual logs are
 // the core loop; automated (connected) datapoints count for less; backfilled
 // history doesn't count at all (it'd let you "import" a high level).
+//
+// PARITY: these weights are mirrored server-side in sql/017_leveling.sql (the
+// trackerapp_levels view). The AppView is the source of truth for the number;
+// this table is the offline/pre-deploy fallback and MUST match the SQL. Only
+// quantities the AppView can see are scored here — so habit streaks and
+// dashboards (not indexed by the consumer) feed BADGES only, never XP, keeping
+// the two sides identical.
 export const XP = {
   entry: 12, // each manual logged datapoint
   autoEntry: 3, // a connected/auto-tracked datapoint (lower — it's automated)
   activeDay: 4, // per distinct day with any activity (rewards showing up)
-  streakStep: 5, // × the sum of every habit's best streak (rewards consistency)
   milestone: 30, // a completed project milestone
   tracker: 20, // each tracker created
   folder: 8, // each folder (organizing your trackers)
   challengeCreated: 50,
   challengeJoined: 30,
-  dashboard: 25, // each analytics dashboard authored
   follow: 6, // each account followed
   like: 2, // each like given
 }
@@ -161,25 +166,32 @@ function bestStreakOf(trackers, entriesByTracker) {
   return best
 }
 
-// XP total + a per-source breakdown (for the "how you earned it" list).
+// XP total + a per-source breakdown (for the "how you earned it" list). Scores
+// only the AppView-visible quantities (see the PARITY note on XP above).
 export function computeXp(stats) {
   const s = stats
   const sources = [
     { key: 'entry', label: 'Logs', count: s.entries, xp: s.entries * XP.entry },
     { key: 'autoEntry', label: 'Auto-tracked', count: s.autoEntries, xp: s.autoEntries * XP.autoEntry },
     { key: 'activeDay', label: 'Active days', count: s.activeDays, xp: s.activeDays * XP.activeDay },
-    { key: 'streak', label: 'Streaks', count: s.streakSum, xp: s.streakSum * XP.streakStep },
     { key: 'milestone', label: 'Milestones', count: s.milestones, xp: s.milestones * XP.milestone },
     { key: 'tracker', label: 'Trackers', count: s.trackers, xp: s.trackers * XP.tracker },
     { key: 'folder', label: 'Folders', count: s.folders, xp: s.folders * XP.folder },
     { key: 'challengeCreated', label: 'Challenges started', count: s.challengesCreated, xp: s.challengesCreated * XP.challengeCreated },
     { key: 'challengeJoined', label: 'Challenges joined', count: s.challengesJoined, xp: s.challengesJoined * XP.challengeJoined },
-    { key: 'dashboard', label: 'Dashboards', count: s.dashboards, xp: s.dashboards * XP.dashboard },
     { key: 'follow', label: 'Following', count: s.follows, xp: s.follows * XP.follow },
     { key: 'like', label: 'Likes given', count: s.likes, xp: s.likes * XP.like },
   ].filter((r) => r.count > 0)
   const total = sources.reduce((sum, r) => sum + r.xp, 0)
   return { total, sources }
+}
+
+// Build a leveling summary straight from an XP number — used for the AppView's
+// authoritative XP (own level) and for other users on feeds/leaderboards, where
+// only the XP total is known (no local records to derive badges/stats from).
+export function levelingFromXp(xp) {
+  const progress = levelProgress(xp)
+  return { xp: progress.xp, level: progress.level, progress, title: titleForLevel(progress.level) }
 }
 
 // The single entry point the UI uses. Returns everything about the user's

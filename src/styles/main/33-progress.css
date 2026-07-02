@@ -206,6 +206,68 @@
   color: var(--color-text-muted);
 }
 
+/* ---- cross-user badges on feed cards ---- */
+.activity-actor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.activity-actor .truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-actor .level-badge {
+  flex: none;
+}
+
+/* level chip appended to a challenge actor chip */
+.chip-lv {
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--color-border-strong);
+  font-weight: 700;
+  color: var(--color-accent);
+}
+
+/* ---- leaderboard ---- */
+.leaderboard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.lb-row.me {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.lb-rank {
+  width: 26px;
+  flex: none;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: var(--color-text-secondary);
+}
+.lb-name {
+  font-weight: 650;
+}
+.lb-xp {
+  flex: none;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
 /* ---- level-up celebration sheet ---- */
 .levelup {
   display: flex;
