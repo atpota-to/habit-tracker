@@ -71,6 +71,14 @@ export function openActivity(uri, item = null) {
   state = { sheet: { type: 'activity', uri, item } }
   emit()
 }
+// Another user's public profile (or your own, as others see it). `actor` is an
+// optional already-loaded { handle, displayName, avatar } hint so the header
+// paints without a round-trip; `tab` preselects a section ('activity' |
+// 'trackers' | 'people').
+export function openUserProfile(did, actor = null, tab = null) {
+  state = { sheet: { type: 'userProfile', did, actor, tab } }
+  emit()
+}
 // A single log entry (or project milestone) from your own activity timeline —
 // opens a detail sheet where you can review and delete it. `item` is the
 // already-built feed row (see utils/feed.js).

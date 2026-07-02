@@ -25,6 +25,7 @@ import FolderSheet from './FolderSheet.jsx'
 import CreateChallengeSheet from './CreateChallengeSheet.jsx'
 import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
 import ActivityDetailSheet from './ActivityDetailSheet.jsx'
+import UserProfileSheet from './UserProfileSheet.jsx'
 import LogDetailSheet from './LogDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
 import DashboardSheet from './DashboardSheet.jsx'
@@ -295,6 +296,13 @@ function Sheets() {
         open={sheet?.type === 'activity'}
         uri={sheet?.type === 'activity' ? sheet.uri : null}
         item={sheet?.type === 'activity' ? sheet.item : null}
+        onClose={closeSheet}
+      />
+      <UserProfileSheet
+        open={sheet?.type === 'userProfile'}
+        did={sheet?.type === 'userProfile' ? sheet.did : null}
+        actor={sheet?.type === 'userProfile' ? sheet.actor : null}
+        tab={sheet?.type === 'userProfile' ? sheet.tab : null}
         onClose={closeSheet}
       />
       <LogDetailSheet open={sheet?.type === 'log'} item={sheet?.type === 'log' ? sheet.item : null} onClose={closeSheet} />

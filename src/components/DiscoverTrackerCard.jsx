@@ -20,7 +20,7 @@ export default function DiscoverTrackerCard({ item }) {
     try {
       await copyTracker(kind, record, { uri: item.uri, did: item.did, handle: item.handle })
       setSaved(true)
-      pushToast('Saved to your trackers')
+      pushToast('Saved to your trackers', 'success')
     } catch {
       pushToast('Couldn’t save this tracker')
     } finally {
