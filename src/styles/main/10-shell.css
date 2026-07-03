@@ -214,6 +214,17 @@
    as light as the app's 1px borders instead of looking bold against them. */
 :root[data-ui-style='anisota'] .tab svg { stroke-width: 1.5; }
 
+/* Anisota style: give the tab bar the app's bordered-box language — close the
+   bar with a bottom border, divide the tabs with full-height rules, and let the
+   active fill span the whole button cell (a selected grid cell) instead of the
+   default inset pill. */
+:root[data-ui-style='anisota'] .bottom-nav { border-bottom: 1px solid var(--color-border); }
+:root[data-ui-style='anisota'] .tab + .tab { border-left: 1px solid var(--color-border); }
+:root[data-ui-style='anisota'] .tab-indicator {
+  inset: 0;
+  box-shadow: none;
+}
+
 /* floating add button */
 .fab {
   position: fixed;
