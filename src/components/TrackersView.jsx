@@ -11,20 +11,15 @@ import PullToRefresh from './PullToRefresh.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import Segmented from './Segmented.jsx'
 import DiscoverView from './DiscoverView.jsx'
+import { RISE } from './Crossfade.jsx'
 import { isDiscoveryConfigured } from '../services/discoveryService.js'
 
 const FILTERS = ['all', ...SUBSTRATE_ORDER]
 
-// Skeleton→content crossfade: the skeleton fades out, the real content fades and
-// rises gently in — no abrupt swap. The <AnimatePresence initial={false}> means a
-// cache-warm open (content shown immediately) does NOT animate; only the
-// loading→loaded swap does. easeOutExpo-ish curve matches the sheet transitions.
-const RISE = {
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0 },
-  transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
-}
+// Skeleton→content crossfade (shared RISE): the skeleton fades out, the real
+// content fades and rises gently in — no abrupt swap. The <AnimatePresence
+// initial={false}> means a cache-warm open (content shown immediately) does NOT
+// animate; only the loading→loaded swap does.
 
 // Collapsible toolbar panel (search / filters) reveal.
 const PANEL = {

@@ -8,6 +8,8 @@ import { supabase } from '../services/supabase.js'
 import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
 import { Avatar } from './FeedActivityCard.jsx'
 import LevelBadge from './LevelBadge.jsx'
+import Crossfade from './Crossfade.jsx'
+import { LeaderboardSkeleton } from './Skeletons.jsx'
 
 const MEDAL = ['🥇', '🥈', '🥉']
 
@@ -41,7 +43,9 @@ export default function LeaderboardView() {
   const configured = !!supabase
 
   let body
+  let bodyKey
   if (!configured) {
+    bodyKey = 'dark'
     body = (
       <div className="empty fade-in">
         <div className="empty-icon">
@@ -55,8 +59,10 @@ export default function LeaderboardView() {
       </div>
     )
   } else if (loading && rows.length === 0) {
-    body = <div className="empty fade-in"><p className="muted">Loading rankings…</p></div>
+    bodyKey = 'load'
+    body = <LeaderboardSkeleton />
   } else if (rows.length === 0) {
+    bodyKey = 'empty'
     body = (
       <div className="empty fade-in">
         <div className="empty-icon">
@@ -67,8 +73,9 @@ export default function LeaderboardView() {
       </div>
     )
   } else {
+    bodyKey = 'rows'
     body = (
-      <div className="leaderboard fade-in">
+      <div className="leaderboard">
         {rows.map((r, i) => {
           const p = profiles.get(r.did) || {}
           const name = p.displayName || p.handle || r.handle || `${r.did.slice(0, 16)}…`
@@ -107,7 +114,7 @@ export default function LeaderboardView() {
           <RefreshCw size={18} className={loading ? 'spin' : ''} />
         </button>
       </div>
-      {body}
+      <Crossfade id={bodyKey}>{body}</Crossfade>
     </div>
   )
 }

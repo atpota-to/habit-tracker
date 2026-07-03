@@ -60,8 +60,12 @@
 }
 
 /* Wide header image. Standalone (rounded) in the profile sheet; the Profile
-   tab nests it in .profile-card where the card clips its corners instead. */
+   tab nests it in .profile-card where the card clips its corners instead. The
+   banner box ALWAYS renders and reserves its 3:1 space — with no banner image
+   it's just this solid placeholder, so the header never shifts as the photo
+   loads (or when there's none at all). */
 .profile-banner {
+  position: relative;
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--color-border);
@@ -69,6 +73,8 @@
   aspect-ratio: 3 / 1;
 }
 .profile-banner img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;

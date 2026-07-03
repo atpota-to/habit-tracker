@@ -7,6 +7,9 @@ import ModerationMenu from './ModerationMenu.jsx'
 import FeedActivityCard, { Avatar } from './FeedActivityCard.jsx'
 import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
+import FadeImg from './FadeImg.jsx'
+import Crossfade from './Crossfade.jsx'
+import { FeedRowsSkeleton, PeopleRowsSkeleton } from './Skeletons.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, unblockUser, blockedDids } from '../state/trackerStore.js'
 import { openUserProfile } from '../state/uiStore.js'
@@ -200,11 +203,11 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
     <Sheet open={open} onClose={onClose} title={isMe ? 'Your public profile' : 'Profile'}>
       {did && (
         <div className="stack gap-16">
-          {bannerUrl && (
-            <div className="profile-banner">
-              <img src={bannerUrl} alt="" />
-            </div>
-          )}
+          {/* Banner box always reserves its 3:1 space — a solid placeholder
+              when there's no banner (or while it loads). */}
+          <div className="profile-banner">
+            {bannerUrl && <FadeImg src={bannerUrl} alt="" />}
+          </div>
           <div className="profile-head">
             <Avatar src={avatarUrl} name={name} size={56} />
             <div className="grow" style={{ minWidth: 0 }}>
@@ -280,13 +283,15 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
               </p>
             </div>
           ) : section === 'activity' ? (
-            <div className="feed-list">
-              {feed.length === 0 ? (
+            <Crossfade id={loading && feed.length === 0 ? 'load' : 'ready'}>
+              {loading && feed.length === 0 ? (
+                <FeedRowsSkeleton />
+              ) : feed.length === 0 ? (
                 <p className="tiny muted" style={{ margin: 0 }}>
-                  {loading ? 'Loading…' : 'No public activity yet.'}
+                  No public activity yet.
                 </p>
               ) : (
-                <>
+                <div className="feed-list">
                   {feed.map((it) => (
                     <FeedActivityCard key={it.id} item={it} />
                   ))}
@@ -295,32 +300,60 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
                       Show older activity
                     </button>
                   )}
-                </>
+                </div>
               )}
-            </div>
+            </Crossfade>
           ) : section === 'trackers' ? (
-            <div className="stack" style={{ gap: 10 }}>
-              {publicTrackers.length === 0 ? (
+            <Crossfade id={loading && publicTrackers.length === 0 ? 'load' : 'ready'}>
+              {loading && publicTrackers.length === 0 ? (
+                <div className="stack" style={{ gap: 10 }} aria-hidden="true">
+                  {[0, 1].map((i) => (
+                    <div className="sk-card" key={i}>
+                      <div className="sk-row">
+                        <div className="skel sk-circle" />
+                        <div className="grow stack" style={{ gap: 6 }}>
+                          <div className="skel" style={{ height: 13, width: '60%' }} />
+                          <div className="skel" style={{ height: 10, width: '35%' }} />
+                        </div>
+                      </div>
+                      <div className="skel" style={{ height: 40, width: '100%' }} />
+                    </div>
+                  ))}
+                </div>
+              ) : publicTrackers.length === 0 ? (
                 <p className="tiny muted" style={{ margin: 0 }}>
-                  {loading ? 'Loading…' : 'No public trackers yet.'}
+                  No public trackers yet.
                 </p>
               ) : (
-                publicTrackers.map((t) => <DiscoverTrackerCard key={t.uri} item={t} />)
+                <div className="stack" style={{ gap: 10 }}>
+                  {publicTrackers.map((t) => (
+                    <DiscoverTrackerCard key={t.uri} item={t} />
+                  ))}
+                </div>
               )}
-            </div>
+            </Crossfade>
           ) : (
-            <div className="stack gap-16">
-              <PeopleList
-                title="Following"
-                dids={followingDids}
-                emptyCopy={loading ? 'Loading…' : 'Not following anyone yet (or the AppView hasn’t indexed it).'}
-              />
-              <PeopleList
-                title="Followers"
-                dids={followerDids}
-                emptyCopy={loading ? 'Loading…' : 'No followers indexed yet.'}
-              />
-            </div>
+            <Crossfade id={loading && followerDids.length === 0 && followingDids.length === 0 ? 'load' : 'ready'}>
+              {loading && followerDids.length === 0 && followingDids.length === 0 ? (
+                <div className="stack gap-16">
+                  <PeopleRowsSkeleton rows={3} />
+                  <PeopleRowsSkeleton rows={3} />
+                </div>
+              ) : (
+                <div className="stack gap-16">
+                  <PeopleList
+                    title="Following"
+                    dids={followingDids}
+                    emptyCopy="Not following anyone yet (or the AppView hasn’t indexed it)."
+                  />
+                  <PeopleList
+                    title="Followers"
+                    dids={followerDids}
+                    emptyCopy="No followers indexed yet."
+                  />
+                </div>
+              )}
+            </Crossfade>
           )}
             </>
           )}

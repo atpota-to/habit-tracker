@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Compass, Search } from 'lucide-react'
 import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
+import TrackersSkeleton from './TrackersSkeleton.jsx'
+import Crossfade from './Crossfade.jsx'
 import { SUBSTRATE_ORDER, SUBSTRATE_META } from '../constants/kinds.js'
 import { loadDiscoverTrackers, isDiscoveryConfigured } from '../services/discoveryService.js'
 
@@ -73,25 +75,25 @@ export default function DiscoverView({ sort = 'popular' }) {
         ))}
       </div>
 
-      {status === 'loading' ? (
-        <div className="empty">
-          <p className="muted">Loading…</p>
-        </div>
-      ) : status === 'error' ? (
-        <div className="empty">
-          <p className="muted">Couldn’t reach the AppView. Try again shortly.</p>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="empty">
-          <p className="muted">{search ? 'No trackers match your search.' : 'No public trackers to show yet.'}</p>
-        </div>
-      ) : (
-        <div className="tracker-grid">
-          {items.map((it) => (
-            <DiscoverTrackerCard key={it.uri} item={it} />
-          ))}
-        </div>
-      )}
+      <Crossfade id={status === 'loading' ? 'load' : status === 'error' ? 'error' : items.length === 0 ? 'empty' : 'rows'}>
+        {status === 'loading' ? (
+          <TrackersSkeleton />
+        ) : status === 'error' ? (
+          <div className="empty">
+            <p className="muted">Couldn’t reach the AppView. Try again shortly.</p>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="empty">
+            <p className="muted">{search ? 'No trackers match your search.' : 'No public trackers to show yet.'}</p>
+          </div>
+        ) : (
+          <div className="tracker-grid">
+            {items.map((it) => (
+              <DiscoverTrackerCard key={it.uri} item={it} />
+            ))}
+          </div>
+        )}
+      </Crossfade>
     </div>
   )
 }

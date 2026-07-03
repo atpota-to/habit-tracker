@@ -7,6 +7,8 @@ import { supabase } from '../services/supabase.js'
 import FeedActivityCard from './FeedActivityCard.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
+import Crossfade from './Crossfade.jsx'
+import { FeedRowsSkeleton } from './Skeletons.jsx'
 
 // Empty/notice block styled like the app's other empty states.
 function Notice({ title, body, children }) {
@@ -20,25 +22,6 @@ function Notice({ title, body, children }) {
         {body}
       </p>
       {children}
-    </div>
-  )
-}
-
-function FeedSkeleton() {
-  return (
-    <div className="feed-list">
-      {[0, 1, 2, 3].map((i) => (
-        <div className="activity-card activity-skel" key={i}>
-          <div className="activity-head">
-            <div className="sk sk-avatar" />
-            <div className="grow">
-              <div className="sk sk-line" style={{ width: '40%' }} />
-              <div className="sk sk-line" style={{ width: '25%', marginTop: 6 }} />
-            </div>
-          </div>
-          <div className="sk sk-line" style={{ width: '70%', marginTop: 12 }} />
-        </div>
-      ))}
     </div>
   )
 }
@@ -121,7 +104,9 @@ export default function FeedView() {
   const configured = !!supabase
 
   let body
+  let bodyKey
   if (!configured) {
+    bodyKey = 'dark'
     body = (
       <Notice
         title="Feed is coming online"
@@ -129,11 +114,13 @@ export default function FeedView() {
       />
     )
   } else if (loading && items.length === 0) {
-    body = <FeedSkeleton />
+    bodyKey = 'load'
+    body = <FeedRowsSkeleton />
   } else if (items.length === 0) {
+    bodyKey = `empty-${tab}`
     body =
       tab === 'following' ? (
-        <div className="stack gap-16 fade-in">
+        <div className="stack gap-16">
           <Notice
             title={followingCount === 0 ? 'Follow people to build your feed' : 'Nothing from your follows yet'}
             body={
@@ -151,8 +138,9 @@ export default function FeedView() {
         />
       )
   } else {
+    bodyKey = 'rows'
     body = (
-      <div className="feed-list fade-in">
+      <div className="feed-list">
         {items.map((it) => (
           <FeedActivityCard key={it.id} item={it} />
         ))}
@@ -201,7 +189,7 @@ export default function FeedView() {
         </button>
       </div>
 
-      {body}
+      <Crossfade id={bodyKey}>{body}</Crossfade>
     </PullToRefresh>
   )
 }

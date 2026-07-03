@@ -229,22 +229,5 @@
 }
 .people-handle { font-size: 0.78rem; color: var(--color-text-muted); }
 
-/* loading skeleton for the feed */
+/* loading skeleton for the feed (bones use the shared .skel system) */
 .activity-skel { pointer-events: none; }
-.sk {
-  background: linear-gradient(
-    90deg,
-    var(--color-skeleton) 25%,
-    var(--color-skeleton-highlight) 37%,
-    var(--color-skeleton) 63%
-  );
-  background-size: 400% 100%;
-  animation: sk-shimmer 1.4s ease infinite;
-  border-radius: 6px;
-}
-.sk-avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; }
-.sk-line { height: 10px; }
-@keyframes sk-shimmer {
-  0% { background-position: 100% 0; }
-  100% { background-position: 0 0; }
-}

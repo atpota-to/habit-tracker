@@ -12,6 +12,7 @@ import { BADGES_BY_ID } from '../utils/leveling.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import FeedTimeline from './FeedTimeline.jsx'
+import FadeImg from './FadeImg.jsx'
 import LevelBadge from './LevelBadge.jsx'
 import LevelProgressCard from './LevelProgressCard.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
@@ -100,16 +101,16 @@ export default function ProfileView() {
         </div>
       </div>
 
-      <div className={`profile-card${bannerUrl ? ' has-banner' : ''}`}>
-        {bannerUrl && (
-          <div className="profile-banner">
-            <img src={bannerUrl} alt="" />
-          </div>
-        )}
+      <div className="profile-card">
+        {/* Banner box always reserves its 3:1 space — a solid placeholder when
+            there's no banner (or while it loads), so the header never jumps. */}
+        <div className="profile-banner">
+          {bannerUrl && <FadeImg src={bannerUrl} alt="" />}
+        </div>
 
         <div className="profile-head">
         {avatarUrl ? (
-          <img className="profile-avatar" src={avatarUrl} alt="" />
+          <FadeImg className="profile-avatar" src={avatarUrl} alt="" />
         ) : (
           <div className="profile-avatar center" style={{ display: 'flex', fontWeight: 700, fontSize: '1.4rem' }}>
             {(name || '?')[0]?.toUpperCase()}
