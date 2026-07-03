@@ -3,6 +3,7 @@ import { useTrackers } from '../state/trackerStore.js'
 import { useAuth } from './useAuth.js'
 import { deriveLeveling, levelingFromXp } from '../utils/leveling.js'
 import { loadLevel } from '../services/levelingService.js'
+import { loadReferralCount, referralPerks } from '../services/referralService.js'
 import { supabase } from '../services/supabase.js'
 
 // The signed-in user's leveling state. The AppView is the SOURCE OF TRUTH for the
@@ -12,16 +13,38 @@ import { supabase } from '../services/supabase.js'
 // fallback and what the badge/breakdown UI reads (badges are earned from local
 // stats the AppView can't see, e.g. streaks). Once the AppView row loads it wins
 // for xp/level/progress/title, so the two reconcile.
+//
+// Referrals are the one XP source not derivable locally (they come from other
+// people's records), so we fetch the count from the AppView and inject it into
+// the local derivation — this lights up the referral badges and (once the
+// consumer is deployed) keeps the local fallback in step with the SQL total.
 export function useLeveling() {
   const store = useTrackers()
   const { trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, progress, status } = store
   const { session } = useAuth()
   const did = session?.did
 
+  // Referral count from the AppView (0 offline / pre-deploy). Keyed on did only
+  // so it can't loop with the xp-derived effect below.
+  const [referrals, setReferrals] = useState(0)
+  useEffect(() => {
+    if (!supabase || !did) {
+      setReferrals(0)
+      return
+    }
+    let alive = true
+    loadReferralCount(did).then((n) => {
+      if (alive) setReferrals(n || 0)
+    })
+    return () => {
+      alive = false
+    }
+  }, [did])
+
   // Local derivation — referential deps recompute exactly when data changes.
   const local = useMemo(
-    () => deriveLeveling({ trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards }),
-    [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards],
+    () => deriveLeveling({ trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, referrals }),
+    [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, referrals],
   )
 
   // Authoritative XP from the AppView (null until it loads / if undeployed).
@@ -49,6 +72,8 @@ export function useLeveling() {
     ...authoritative, // xp, level, progress, title (AppView when online)
     source: online ? 'appview' : 'local',
     status,
+    referrals,
+    referralPerks: referralPerks(referrals),
     equippedBadge: progress?.value?.equippedBadge || '',
     claimedLevel: progress?.value?.claimedLevel,
     hasProgressRecord: !!progress,

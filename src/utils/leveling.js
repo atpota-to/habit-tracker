@@ -33,7 +33,14 @@ export const XP = {
   challengeJoined: 30,
   follow: 6, // each account followed
   like: 2, // each like given
+  referral: 100, // each person you brought to the app (mirrors referralService.REFERRAL_XP)
 }
+// NOTE on referrals: unlike everything else here, a referral is scored from
+// records OTHER people wrote (their to.atpota.tracker.referral pointing at you),
+// which you don't hold locally. So the referral count is AppView-authoritative —
+// the local derivation only sees it once useLeveling injects the AppView count
+// (state.referrals); offline/pre-deploy it reads 0 and the AppView number wins
+// on reconnect. The SQL parity mirror lives in sql/018_referrals.sql.
 
 // ---- level curve ------------------------------------------------------------
 // Cumulative XP required to REACH a level: 50·L·(L-1). Level 1 sits at 0 XP and
@@ -111,6 +118,9 @@ export const BADGES = [
   { id: 'competitor', icon: '🏆', name: 'Competitor', desc: 'Join a challenge', test: (s) => s.challengesJoined >= 1 },
   { id: 'connected', icon: '🤝', name: 'Connected', desc: 'Follow 5 people', test: (s) => s.follows >= 5 },
   { id: 'analyst', icon: '📊', name: 'Analyst', desc: 'Build a dashboard', test: (s) => s.dashboards >= 1 },
+  { id: 'recruiter', icon: '🎟️', name: 'Recruiter', desc: 'Refer your first friend', test: (s) => s.referrals >= 1 },
+  { id: 'evangelist', icon: '📣', name: 'Evangelist', desc: 'Refer 3 people', test: (s) => s.referrals >= 3 },
+  { id: 'ambassador', icon: '🌟', name: 'Ambassador', desc: 'Refer 10 people', test: (s) => s.referrals >= 10 },
 ]
 export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
 
@@ -154,6 +164,8 @@ export function deriveStats(state = {}) {
     dashboards: (state.dashboards || []).length,
     follows: (state.follows || []).length,
     likes: (state.likes || []).length,
+    // AppView-authoritative (injected by useLeveling); 0 in the local fallback.
+    referrals: Math.max(0, Number(state.referrals) || 0),
   }
 }
 
@@ -181,6 +193,7 @@ export function computeXp(stats) {
     { key: 'challengeJoined', label: 'Challenges joined', count: s.challengesJoined, xp: s.challengesJoined * XP.challengeJoined },
     { key: 'follow', label: 'Following', count: s.follows, xp: s.follows * XP.follow },
     { key: 'like', label: 'Likes given', count: s.likes, xp: s.likes * XP.like },
+    { key: 'referral', label: 'Referrals', count: s.referrals, xp: s.referrals * XP.referral },
   ].filter((r) => r.count > 0)
   const total = sources.reduce((sum, r) => sum + r.xp, 0)
   return { total, sources }

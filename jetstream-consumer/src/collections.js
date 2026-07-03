@@ -371,6 +371,43 @@ export const COLLECTIONS = [
     },
     derive: ({ record }) => ({ record }),
   },
+
+  // ---------------------------------------------------------------------------
+  // Referral -> referral_records  (SINGLETON: one row per user, rkey 'self').
+  // Attribution: the record's author (`did`) is the NEW user; `referrer` is the
+  // DID of whoever invited them. The trackerapp_referrals view counts these per
+  // referrer to credit them (XP/badges/rewards) and the trackerapp_levels view
+  // folds a referral XP term in. Keyed on `did` (one referral per user — you can
+  // only be referred once). Notifies the referrer of the new signup.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.referral',
+    table: 'trackerapp_referral_records',
+    conflictKey: 'did',
+    fields: {
+      referrer: 'referrer_did',
+      ...same('via'),
+    },
+    derive: ({ record }) => ({ record }),
+    notify: ({ record, did, handle, uri }) => {
+      const target = record?.referrer;
+      if (!target || typeof target !== 'string' || target === did) return [];
+      return [
+        {
+          key: uri, // one notification per referral record
+          recipient_did: target,
+          type: 'referral',
+          actor_did: did,
+          actor_handle: handle,
+          subject_uri: uri,
+          subject_collection: 'to.atpota.tracker.referral',
+          reason_uri: uri,
+          created_at: record?.createdAt || null,
+          record: {},
+        },
+      ];
+    },
+  },
 ];
 
 // ---- Derived lookups (don't edit) ------------------------------------------

@@ -10,6 +10,7 @@ import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import AdvancedSettings from './AdvancedSettings.jsx'
 import GoalSettings from './GoalSettings.jsx'
+import ShareSettings from './ShareSettings.jsx'
 import ProgressRing from './ProgressRing.jsx'
 import Sparkline from './Sparkline.jsx'
 import Heatmap from './Heatmap.jsx'
@@ -926,6 +927,7 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
       {numeric && !hasConnection(tracker) && <PresetSettings tracker={tracker} />}
       {numeric && !hasConnection(tracker) && <AdvancedSettings tracker={tracker} />}
       {connectable && <ConnectionSettings tracker={tracker} />}
+      <ShareSettings tracker={tracker} />
       <div className="field">
         <label>Folders</label>
         <div className="row wrap" style={{ gap: 8 }}>

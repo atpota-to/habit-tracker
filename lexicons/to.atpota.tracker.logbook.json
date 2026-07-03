@@ -19,6 +19,11 @@
             "ref": "#source",
             "description": "backlink to the tracker this was copied/saved from, if any"
           },
+          "share": {
+            "type": "ref",
+            "ref": "#share",
+            "description": "auto cross-post this logbook's new entries to Bluesky for public accountability"
+          },
           "visibility": {
             "type": "string",
             "enum": ["public", "unlisted"],
@@ -29,6 +34,17 @@
           "createdAt": { "type": "string", "format": "datetime" },
           "updatedAt": { "type": "string", "format": "datetime" }
         }
+      }
+    },
+    "share": {
+      "type": "object",
+      "description": "Auto cross-post to Bluesky. When enabled, adding an entry to this logbook publishes an app.bsky.feed.post to the user's own Bluesky account every `every` new entries (framed as public accountability), with a link back to the app. Personal automation config — the consumer ignores it. Posts are only created by explicit per-tracker opt-in and can be paused app-wide from Settings.",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": false, "description": "auto-post this logbook's entries to Bluesky" },
+        "every": { "type": "integer", "minimum": 1, "default": 1, "description": "post once per this many new entries" },
+        "includeStreak": { "type": "boolean", "default": true, "description": "include the entry's text snippet in the post" },
+        "message": { "type": "string", "maxLength": 300, "maxGraphemes": 200, "description": "optional custom line prepended to the post" }
       }
     },
     "source": {

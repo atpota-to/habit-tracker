@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { BarChart3, ArrowLeft, ArrowRight, Sparkles, PartyPopper } from 'lucide-react'
 import { PERSONAS, ESSENTIALS, getPreset, buildPresetFields } from '../../constants/onboardingPresets.js'
-import { seedOnboarding, completeOnboarding } from '../../state/trackerStore.js'
+import { seedOnboarding, completeOnboarding, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding, closeOnboarding } from '../../state/onboardingStore.js'
+import ReferralInvitePrompt from '../ReferralInvitePrompt.jsx'
 import AtmosphereExplainer from './AtmosphereExplainer.jsx'
 import PersonaGrid from './PersonaGrid.jsx'
 import PersonaTrackerList from './PersonaTrackerList.jsx'
@@ -47,6 +48,7 @@ function buildGroups(selectedIds, essentials) {
 // sign-in (no preferences.onboardedAt) or when replayed from Settings / the
 // empty Trackers state. Always skippable; seeding rides the offline-first store.
 export default function Onboarding() {
+  const { pendingReferrer } = useTrackers()
   const [step, setStep] = useState(STEP.WELCOME)
   const [selected, setSelected] = useState([])
   const [essentials, setEssentials] = useState(false)
@@ -181,11 +183,18 @@ export default function Onboarding() {
             {step === STEP.WELCOME && (
               <div className="ob-hero">
                 <div className="ob-mark"><BarChart3 size={30} strokeWidth={2.25} /></div>
-                <h1 className="ob-title">Welcome to tracker</h1>
+                <h1 className="ob-title">{pendingReferrer ? 'Welcome — you were invited!' : 'Welcome to tracker'}</h1>
                 <p className="ob-sub">
                   Track habits, daily goals, and numbers like sleep, weight, or savings,
                   on your own or with friends. Setup takes about a minute.
                 </p>
+                {/* Tailored for referred users: who invited them + accept/follow.
+                    Renders nothing when there's no pending invite. */}
+                {pendingReferrer && (
+                  <div style={{ width: '100%', marginTop: 8 }}>
+                    <ReferralInvitePrompt />
+                  </div>
+                )}
               </div>
             )}
 
