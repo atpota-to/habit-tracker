@@ -1,0 +1,217 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.list",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A list tracker: timestamped entries about one subject — a journal / maintenance log (a garden, a car, a project diary) or a growing collection of items (words learned, books read, birds spotted). Absorbs the retired logbook kind. Each entry is a to.atpota.tracker.entry record with trackerKind 'list', a TID rkey (many per day are expected, time-sortable), text in `note` and optional `title`. `inputMethod`: note (one-line inline write box), composer (title + body + up to 4 images), or choice (pick a label from `vocabulary` — the entry stores it in `choice`, whose native analytics view is a distribution). An optional embedded `goal` (#goal) may only be a streak (logged on schedule) or a reach on the count of items; omit for an open list.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "name",
+          "inputMethod",
+          "visibility",
+          "createdAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "maxGraphemes": 1000
+          },
+          "inputMethod": {
+            "type": "string",
+            "enum": [
+              "note",
+              "composer",
+              "choice"
+            ],
+            "description": "note=one-line inline write box; composer=title + body + up to 4 images; choice=pick from `vocabulary` (stored in entry.choice)"
+          },
+          "vocabulary": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "string",
+              "maxLength": 80,
+              "maxGraphemes": 40
+            },
+            "description": "the fixed set of labels to pick from when inputMethod=choice (unordered/nominal categories; ordered scales are Number+rating, not choice)"
+          },
+          "goal": {
+            "type": "ref",
+            "ref": "#goal",
+            "description": "optional objective; for a list only streak (logged on schedule) or reach with basis=count (count of items) is meaningful. Absent = open list."
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "semantic palette token or hex; UI maps to --color-*"
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "emoji glyph or lucide icon name"
+          },
+          "source": {
+            "type": "ref",
+            "ref": "#source",
+            "description": "backlink to the tracker this was copied/saved from, if any"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "default": "unlisted",
+            "description": "public = surfaced by the app's AppView/social features. unlisted = the AppView skips it and the app does not surface it. NOTE: all PDS records are world-readable; unlisted is NOT privacy/encryption."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "description": "An optional objective layered on a tracker's data. Shared shape across number/list/dataset. `type` absent = open (no goal). streak = do it on a cadence (see #cadence); reach = hit a value via `aggregation` (latest=today's target, sum=cumulative total, mean=average) in `direction`, optional `deadline`; range = keep the value between min and max; limit = stay at or under `targetValue` (a cap; direction=decrease, 'days since'/quit is limit with cap 0). `basis` selects what is measured: value (the number substrate's scaled value, default), count (entries/rows/items per period), or field/rollup (a dataset key named by `key`). All scaled ints use the tracker's scale (or the bound field's scale for dataset).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "streak",
+            "reach",
+            "range",
+            "limit"
+          ],
+          "description": "omit for an open tracker (no goal)"
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "value",
+            "count",
+            "field",
+            "rollup"
+          ],
+          "default": "value",
+          "description": "value = the number tracker's scaled value; count = number of entries/rows/items per period (list count goals, dataset row count); field/rollup = a dataset field or computed rollup named by `key`"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "for dataset goals: the #field or #rollup key this goal is evaluated against (required when basis=field or basis=rollup)"
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "latest",
+            "sum",
+            "mean"
+          ],
+          "description": "reach only: latest = most recent value is current (e.g. weight); sum = values add up (cumulative total); mean = average of values"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "increase",
+            "decrease"
+          ],
+          "description": "reach/limit: increase = climbing up to target; decrease = bringing a value down to / under target"
+        },
+        "targetValue": {
+          "type": "integer",
+          "description": "reach/limit target; scaled integer"
+        },
+        "min": {
+          "type": "integer",
+          "description": "range lower bound (scaled integer)"
+        },
+        "max": {
+          "type": "integer",
+          "description": "range upper bound (scaled integer)"
+        },
+        "deadline": {
+          "type": "string",
+          "format": "datetime",
+          "description": "reach only: optional date to hit the target by"
+        },
+        "cadence": {
+          "type": "ref",
+          "ref": "#cadence",
+          "description": "streak and limit only: for streak, how often the tracker must be met; for limit, the window the cap applies to (default daily)."
+        }
+      }
+    },
+    "cadence": {
+      "type": "object",
+      "description": "A cadence schedule used by streak and limit goals. `frequency` sets the period; `timesPerPeriod` is how many completions are expected within each period (default 1); for a limit goal it is the window the cap applies to. Optional `rate` (0-100) enables a forgiving streak: the streak holds as long as at least `rate` percent of periods are met.",
+      "required": [
+        "frequency"
+      ],
+      "properties": {
+        "frequency": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly",
+            "yearly"
+          ]
+        },
+        "timesPerPeriod": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "completions expected per period"
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "optional forgiving-streak target: percent of periods that must be met (e.g. 80 = 'hit 80% of days')"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "Provenance backlink to the public tracker this record was copied from.",
+      "required": [
+        "uri"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "AT-URI of the original tracker record"
+        },
+        "did": {
+          "type": "string",
+          "format": "did",
+          "description": "DID of the original creator (denormalized)"
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 253,
+          "description": "handle of the original creator (denormalized; may go stale)"
+        }
+      }
+    }
+  }
+}

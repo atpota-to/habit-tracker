@@ -282,7 +282,7 @@ Because there's no data to preserve, collapse to the clean shape directly.
   - `rollups?`: array of `#rollup` — `{ key, label, expr }` (e.g. `reps * weight`)
   - `goal?`: embedded `#goal` bound to a `field`/`rollup` key or row count
 - **`to.atpota.tracker.project`** — milestones gain optional linking.
-  - each milestone: `{ id, label, order, done?, trackerUri? }`. When `trackerUri`
+  - each milestone: `{ id, title, order, done?, trackerUri? }`. When `trackerUri`
     is set the milestone is **linked** — `done` is *not* stored; completion is
     derived from the linked tracker's goal status at read time.
 - **`to.atpota.tracker.entry`** — near-unchanged; already carries `value`
@@ -300,7 +300,7 @@ Because there's no data to preserve, collapse to the clean shape directly.
   "direction": "increase | decrease",          // reach / limit
   "targetValue": 0,                             // scaled int — reach / limit / streak-rate
   "min": 0, "max": 0,                           // range (scaled ints)
-  "deadline": "2026-12-31",                     // reach (optional)
+  "deadline": "2026-12-31T00:00:00.000Z",       // reach (optional; full RFC3339 datetime)
   "cadence": { "frequency": "daily | weekly", "timesPerPeriod": 1, "rate": 0 }  // streak
 }
 ```

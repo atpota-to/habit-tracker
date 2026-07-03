@@ -1,0 +1,535 @@
+# BUILD SPEC — Tracker Framework Recut (substrate × input × goal) — DEFINITIVE
+
+Single source of truth for downstream implementation agents. Supersedes all drafts and the earlier synthesis. Grounded against the tree at `/home/user/habit-tracker` (lexicons 15/15 lint green; old-kind lexicons already deleted). Design authority: `docs/tracker-framework.md`. This edition folds in every blocker/major from adversarial review (offline-first, lexicon, UX/goal-model, and file-ownership lenses).
+
+## 0. Contradictions resolved (read first)
+
+| # | Conflict | Decision | Why |
+|---|---|---|---|
+| R1 | Constants file `substrates.js` vs `kinds.js` | **Keep filename `src/constants/kinds.js`; replace all exports.** Old export names deleted, new added. | Renaming export *names* still forces a compile error at every call-site without churning import *paths*. |
+| R2 | In-memory field `kind` → `substrate` | **Rename loaded-object field to `tracker.substrate`.** Tolerant accessor `substrateOf(t)=t.substrate ?? t.kind`. | Separates substrate from goal; churn contained to Wave-1 single-owner files. |
+| R3 | Entry lexicon field `trackerKind` | **Keep field name `trackerKind`; value becomes the substrate string** (`number\|list\|dataset`). | Avoids a firehose/SQL column rename. |
+| R4 | Goal engine filename | **`src/utils/goals.js`**, exporting `deriveGoalStatus`. | Matches `metrics.js`/`analytics.js` naming; one canonical file. |
+| R5 | Store entry-writer names | **API-draft names canonical:** `logNumber`,`editDay`,`tapToggle`/`untapToggle`,`stepCounter`,`addListEntry`,`addRow`. No back-compat aliases. | Internally consistent; clean cut forces every call-site update. |
+| R6 | `createTracker` arity | **`createTracker(substrate, fields)`** — `fields` carries `inputMethod`/`goal`/`fields[]`/`rollups`. Keep `setGoal`/`clearGoal` wrappers. | Minimal churn; project/dataset don't fit a 4-arg shape. |
+| R7 | Challenge/connection eligibility | **Number-only for v1.** `isConnectable` and `isChallengeEligible` are separate predicates, both `=== 'number'` today. | List/Dataset are TID-many-per-day; day-rkey reconcile would corrupt them. |
+| R8 | §10 id naming | **Locked to `number`/`list`/`dataset`/`project`** — the authored lexicons validate under these ids. | Settled on disk. |
+| R9 | Toggle-as-habit | **Toggle stays Number, habit-flavored copy** (streak-first, good/bad polarity, Done/Missed). | Avoids habit UX regression. |
+| R10 | SQL migration number | **`sql/018_substrate_recut.sql`** | Two `017_*.sql` exist; 018 next. |
+| **R11** | **Multi-per-day habits (floss 2×/day)** | **Route to Counter + Streak** with `cadence.timesPerPeriod`. Toggle stores strictly 1/0 (drop the "multi/day" toggle control). `perDayMax` is retired (accept the loss). | Toggle can't store a count; cadence.timesPerPeriod is the clean home. No habit shape orphaned. |
+| **R12** | **`deriveGoalStatus` no-goal result** | **Returns a distinct sentinel** `{type:'none', met:null, progress:null, current:<latest\|null>, target:null}` — **never `met:true`.** | A `met:true` no-goal result makes goalless/linked trackers show "100% / complete" and flips linked milestones to permanent false-complete (the exact thing the design forbids). |
+| **R13** | **Limit goal period** | **Reuse `#cadence` for `limit`** (broaden its description from "streak only" to "streak and limit window"). Default window = daily when cadence absent. | Doc §4 defines Limit as (cap, period); `#goal` otherwise can't express "≤10/week". |
+| **R14** | **XP for many-per-day substrates (list/dataset)** | **Score per active-day, NOT per-entry**, for value=1/null substrates — both `leveling.js` and the SQL view de-dupe `(tracker,date)` for list/dataset. Number already caps at one/day. | Prevents unbounded XP farming by appending rows; preserves SQL⇄JS parity. |
+| **R15** | **`appendEntry` value default** | **Substrate-conditional: List → `value:1`, Dataset → value omitted (null).** The `value=1` default must NOT apply to dataset. | A dataset `value:1` corrupts `SUM(value)` leaderboard/leveling in both AppView and local derivation. |
+| **R16** | **inputMethod / rating-range immutability** | **`inputMethod`, rating `min`/`max`, and `scale` are LOCKED after the first entry exists** (they reinterpret stored ints). Editable pre-first-entry. | Changing toggle→value or rating range silently re-reads stored data. |
+
+---
+
+## 1. Lexicons — authored & validated; **required JSON corrections listed below**
+
+**STATUS: authored, 15/15 lint green, old-kind lexicons deleted.** Downstream agents treat the on-disk JSON as authoritative and mirror it into registries/tables/services. **Exception:** the corrections in §1f MUST be applied to the lexicon JSON by the lexicon owner (Wave-1 A0, see §5) and re-linted before Wave-1 foundation code is written against them.
+
+### 1a. Files (authoritative on disk after §1f)
+- `lexicons/to.atpota.tracker.number.json` — absorbs habit+target+average. `key:"tid"`; required `[name, inputMethod, visibility, createdAt]`. `inputMethod ∈ toggle|counter|value|rating|timer`. Carries `unit`, `scale`(0–6), `#rating`, `presets[]`(`#preset`), `entry`(`#entry`/`#entryOption`), `reminders[]`, `connection`(`#connection`/`#connectionFilter`, Number-only), `source`, embedded `goal`(`#goal`).
+- `lexicons/to.atpota.tracker.list.json` — absorbs logbook. Required `[name, inputMethod, visibility, createdAt]`. `inputMethod ∈ note|composer|choice`; `vocabulary:string[]`(choice); embedded `goal` (only `streak` and `reach` with `basis=count` meaningful). No connection/scale/unit/presets.
+- `lexicons/to.atpota.tracker.dataset.json` — Structured. Required `[name, fields, visibility, createdAt]`. `fields[]`(`#field`), `rollups[]`(`#rollup`), `inputMethod:['form']` default `form`, embedded `goal` bound via `basis=field|rollup|count`+`key`.
+- `lexicons/to.atpota.tracker.entry.json` — modified (§1c).
+- `lexicons/to.atpota.tracker.project.json` — modified (§1d).
+
+### 1b. Shared `#goal` + `#cadence` defs — PARITY CONTRACT (byte-identical in number/list/dataset)
+Any edit to either def lands in **all three** tracker lexicons (like the old `#connection` duplication). The `description` strings must also be **byte-identical** across the three (see §1f correction 3). Substrate-specific guidance goes in the record-level `goal` *property* description (which may differ), never in the shared def. Authoritative shape:
+
+```jsonc
+"goal": {
+  "type": "object",
+  "properties": {
+    "type":        { "type": "string", "enum": ["streak","reach","range","limit"] },   // absent = open (no goal)
+    "basis":       { "type": "string", "enum": ["value","count","field","rollup"], "default": "value" },
+    "key":         { "type": "string", "maxLength": 64 },                                // required when basis=field|rollup
+    "aggregation": { "type": "string", "enum": ["latest","sum","mean"] },               // reach only
+    "direction":   { "type": "string", "enum": ["increase","decrease"] },               // reach/limit
+    "targetValue": { "type": "integer" },   // reach/limit target (scaled int). NOT the forgiving rate.
+    "min":         { "type": "integer" },   // range lower bound (scaled)
+    "max":         { "type": "integer" },   // range upper bound (scaled)
+    "deadline":    { "type": "string", "format": "datetime" },   // reach optional (FULL RFC3339, not bare date)
+    "cadence":     { "type": "ref", "ref": "#cadence" }          // streak AND limit (limit window)
+  }
+},
+"cadence": {
+  "type": "object", "required": ["frequency"],
+  "properties": {
+    "frequency":     { "type": "string", "enum": ["daily","weekly","monthly","yearly"] },
+    "timesPerPeriod":{ "type": "integer", "minimum": 1, "default": 1 },
+    "rate":          { "type": "integer", "minimum": 0, "maximum": 100 }   // forgiving streak %
+  }
+}
+```
+Old→new goal mapping (lossless): habit good→`{type:streak,cadence}`; habit bad→`{type:limit,targetValue:0,direction:decrease}`; multi-per-day habit→**Counter** `{type:streak,cadence:{frequency:'daily',timesPerPeriod:N}}` (R11); target→`{type:reach,aggregation:latest|sum,direction,deadline?}`; average→`{type:reach,aggregation:mean}`; habit `schedule`→`goal.cadence`. `deadline`/`dueDate` are `format:"datetime"` — writers MUST emit full ISO datetimes.
+
+### 1c. `entry.json` deltas (authoritative on disk)
+- `trackerKind` enum → `["number","list","dataset"]`.
+- `value` **removed from `required`**; required = `["tracker","date","visibility","createdAt"]`.
+- Added optional `choice` (string, choice-list label) and `fields[]` (`#fieldValue`).
+- `#fieldValue`: `{ key(req), value?(scaled int), text?, choice? }` — exactly one of value/text/choice per parent `#field.type`.
+- `title`/`note`/`images`(`#image`)/`auto`/`backfill` retained. (`note` maxLength corrected in §1f.)
+
+### 1d. `project.json` `#milestone` deltas (authoritative on disk)
+- `#milestone` required = `["id","title"]` (**`done` moved out of required**). Design-doc field name is **`title`**, not `label` (§1f correction 6).
+- Optional `trackerUri`(at-uri). When set → LINKED milestone: `done`/`doneAt` **not stored**, completion derived at read time. Manual milestone: omit `trackerUri`, persist `done`+`doneAt`.
+- Retained `weight`,`dueDate`,`order`. Project record required = `[name, milestones, visibility, createdAt]`. Project carries **no** Axis-2 goal.
+- Lexicon cannot enforce `trackerUri` XOR `done`; correctness depends on the client stripping `done` on link (§2e mutateProject chokepoint) and consumer/SQL ignoring `done` when `trackerUri` is set (§4b).
+
+### 1e. Delete list (ALREADY EXECUTED — verified absent)
+`to.atpota.tracker.{habit,target,average,logbook}.json` — confirmed gone.
+
+### 1f. **REQUIRED lexicon JSON corrections (apply, then re-lint → "All 15 lexicons OK")** — owner A0
+1. **`#cadence` for limit (R13):** in all three tracker lexicons, change `goal.cadence.description` to `"streak and limit only: for streak, how often the tracker must be met; for limit, the window the cap applies to (default daily)."` No shape change.
+2. **`targetValue` description:** remove the clause "or streak forgiving-rate reference" — the forgiving rate lives only in `cadence.rate`. Change to `"reach/limit target; scaled integer"`. Apply to all three.
+3. **`#goal` description parity:** make the `#goal` def `description` **byte-identical** across number/list/dataset. Move any substrate-specific sentence (list's "only streak and reach(count) apply"; dataset's field/rollup-scale note) out of the def and into the **record-level** `goal` property description. Re-verify `#cadence` descriptions already match.
+4. **entry `note` + `#fieldValue.text` maxLength:** raise `maxLength` from `10000` to `30000` (bytes) so the 3000-grapheme cap is the binding limit; update the description to `"maxLength is bytes, sized so any 3000-grapheme text (incl. multibyte) fits."` Apply to `entry.main.note` and `entry.#fieldValue.text`.
+5. **`deadline`/`dueDate`/`startDate`/`targetDate`/`connectedAt`/`archivedAt`:** keep `format:"datetime"`. No JSON change; the writer contract (§ note below) enforces full ISO output.
+6. **Doc reconciliation (not a lexicon edit):** in `docs/tracker-framework.md` §8, rename milestone `label`→`title` and fix the `"deadline":"2026-12-31"` example to a full datetime `"2026-12-31T00:00:00.000Z"`.
+
+**Datetime writer contract (pin in §2, applies app-wide):** every date/deadline/dueDate/startDate/targetDate/connectedAt writer serializes a full RFC3339 datetime (`new Date(x).toISOString()`), never a bare `YYYY-MM-DD`. Date pickers that yield a plain date must be normalized at write time.
+
+---
+
+## 2. Service + Store final API + migration table
+
+### 2a. `src/services/trackerService.js` — registry
+```js
+export const TRACKER_COLLECTIONS = {
+  number: `${NS}.number`, list: `${NS}.list`, dataset: `${NS}.dataset`, project: `${NS}.project`,
+  entry: `${NS}.entry`,
+  // unchanged: folder, challenge, challengeParticipant, comment, follow, like,
+  // dashboard, dashboardWidget, preferences, progress
+}
+export const TRACKER_SUBSTRATES = ['number','list','dataset','project']
+export const TRACKER_KINDS = TRACKER_SUBSTRATES   // @deprecated alias, remove after sweep
+```
+
+### 2b. `src/services/trackerService.js` — signatures + semantics
+```js
+createTracker(agent, did, substrate, fields = {})   // fields carries inputMethod/goal/fields[]/rollups/…
+loadTrackersOfKind(agent, did, substrate)           // returns [{ substrate, uri, cid, rkey, value }]
+loadAllTrackers(agent, did)                          // fans out over TRACKER_SUBSTRATES
+updateTracker(agent, did, substrate, rkey, fields)   // merge-put (goal add/change/remove)
+deleteTracker(agent, did, substrate, rkey)
+
+// NUMBER entries — deterministic day rkey
+logNumber(agent, did, { trackerUri, date, value, note, visibility })   // sets trackerKind:'number'
+deleteEntryForDate(agent, did, trackerUri, date)
+
+// LIST + DATASET entries — TID rkey, append. value is SUBSTRATE-CONDITIONAL (R15):
+appendEntry(agent, did, { trackerUri, substrate, date, note, title, choice, fields, images, visibility })
+  // rkey = generateTid(); trackerKind = substrate
+  // substrate==='list'    -> record.value = 1 (uniform count/streak math)
+  // substrate==='dataset' -> record.value OMITTED (no value key); fields[] carries the data
+  // NEVER default value=1 for dataset.
+
+// shared reads (unchanged): loadEntries, loadEntriesByTracker, byEntryTime, deleteEntry
+// PROJECT (serialized read-merge-write; linked-aware)
+mutateProject(agent, did, rkey, mutator)   // mutator MUST NOT return done/doneAt on any row with trackerUri
+toggleMilestone(agent, did, rkey, milestoneId)   // REFUSES rows with trackerUri
+projectPercent(project, { resolveDone } = {})    // resolveDone(m)->bool|null for linked; defaults to m.done
+```
+All loaders return objects keyed `substrate` (not `kind`). The **store writes entry records inline through the outbox** (does not call `logNumber`/`appendEntry`), so the store is the primary place `trackerKind` values are stamped.
+
+### 2c. `src/constants/kinds.js` — recut (filename kept, exports replaced)
+```js
+export const SUBSTRATES = { NUMBER:'number', LIST:'list', DATASET:'dataset', PROJECT:'project' }
+export const SUBSTRATE_ORDER = ['number','list','dataset','project']
+export const SUBSTRATE_META = {   // reuse --kind-* tokens (see §4g theme note)
+  number:  { label:'Number',      color:'var(--kind-number)',  soft:'var(--kind-number-soft)',  blurb:'A number per day' },
+  list:    { label:'List',        color:'var(--kind-list)',    soft:'var(--kind-list-soft)',    blurb:'A running log' },
+  dataset: { label:'Multi-field', color:'var(--kind-dataset)', soft:'var(--kind-dataset-soft)', blurb:'A form / table' },
+  project: { label:'Project',     color:'var(--kind-project)', soft:'var(--kind-project-soft)', blurb:'Milestones & goals' },
+}
+export const INPUT_METHODS = {
+  number:['toggle','counter','value','rating','timer'], list:['note','composer','choice'], dataset:['form'], project:[],
+}
+export const INPUT_METHOD_META = { /* per-input {substrate,label,blurb,icon} — drives Step-1 grid */ }
+export const GOAL_TYPES = { NONE:'none', STREAK:'streak', REACH:'reach', RANGE:'range', LIMIT:'limit' }
+
+// Per-(substrate,inputMethod) goal matrix — EXPLICIT, not "filter per §5" (UX fix)
+export const GOALS_FOR_INPUT = {
+  'number:toggle':  ['none','streak','reach','limit'],           // no range; reach aggregation locked to sum
+  'number:counter': ['none','streak','reach','range','limit'],
+  'number:value':   ['none','streak','reach','range','limit'],
+  'number:rating':  ['none','streak','reach','range','limit'],   // reach aggregation: latest|mean only
+  'number:timer':   ['none','streak','reach','range','limit'],   // reach aggregation: all three
+  'list:note':      ['none','streak','reach'], 'list:composer':['none','streak','reach'], 'list:choice':['none','streak','reach'],  // reach basis forced to count
+  'dataset:form':   ['none','streak','reach','range','limit'],   // reach/range/limit require basis=field|rollup|count
+  'project':        [],
+}
+// Reach aggregation allowed per input method (drives GoalParamsForm segmented control)
+export const REACH_AGG_FOR_INPUT = {
+  'number:toggle':['sum'], 'number:counter':['latest','sum','mean'], 'number:value':['latest','sum','mean'],
+  'number:rating':['latest','mean'], 'number:timer':['latest','sum','mean'],
+  'list':['count'] /* basis=count, no agg picker */, 'dataset':['latest','sum','mean'],
+}
+export const PRESET_CATALOG = [ /* 9 Step-1 tiles: {id,label,blurb,icon,substrate,inputMethod,defaults} */ ]
+
+// accessors + predicates
+export const substrateOf   = (t) => t?.substrate ?? t?.kind         // tolerant during sweep
+export const inputMethodOf = (t) => t?.value?.inputMethod ?? null
+export const goalOf        = (t) => t?.value?.goal ?? null
+export const hasActiveGoal = (t) => goalOf(t)?.type != null         // truthy goal object w/ absent type = OPEN, NOT active
+export const usesDayRkey   = (t) => substrateOf(t) === 'number'     // POSITIVE check
+export const usesTidRkey   = (t) => ['list','dataset'].includes(substrateOf(t))
+export const isConnectable = (t) => substrateOf(t) === 'number'
+export const isChallengeEligible = (t) => substrateOf(t) === 'number'
+export const canAttachImages = (t) => usesTidRkey(t)
+export function goalsForInput(substrate, inputMethod) {
+  return GOALS_FOR_INPUT[substrate === 'project' ? 'project' : `${substrate}:${inputMethod}`] ?? ['none']
+}
+export function substrateStyle(substrate) {
+  const m = SUBSTRATE_META[substrate] || SUBSTRATE_META.number
+  return { '--k': m.color, '--k-soft': m.soft }
+}
+```
+
+### 2d. `src/utils/goals.js` — NEW pure goal engine (contract pinned; C2/C4/C7 code against this)
+```js
+// Pure, offline-safe, device-independent (mirrors leveling "derive, never store").
+// Reused by tracker badges, DashboardWidget goal lines, Project linked-milestone completion.
+// No AppView reads. Composes metrics.js internals.
+deriveGoalStatus(tracker, entries, { now = new Date() } = {}) => {
+  type,                 // 'none'|'streak'|'reach'|'range'|'limit'
+  met: bool | null,     // null when type==='none' OR link/goal unresolvable (NEVER true for no-goal)
+  progress: 0..1 | null,// null when type==='none'/indeterminate
+  current: number|null /*REAL*/, target: number|null /*REAL*/,
+  min, max, unit, direction, label,
+  indeterminate: bool,  // true when data not yet loaded / goal removed / linked tracker missing
+}
+```
+**Dispatch by `goal.type`:**
+- **`none`/absent → SENTINEL (R12):** `{ type:'none', met:null, progress:null, current:<latest or null>, target:null, indeterminate:false }`. **Never `met:true`.** All goal-badge surfaces (TrackerCard peek, DashboardWidget goal line, milestone rows) render **nothing** when `type==='none'`.
+- **`streak`** → `metrics.habitStreak(entries, cadence.frequency, cadence.timesPerPeriod)`; forgiving variant uses `successCount/loggedPeriodCount` vs `cadence.rate`.
+- **`reach`** → `metrics.targetCurrentScaled`(latest/sum) or `metrics.meanScaled`(mean), direction-aware vs `targetValue`.
+- **`range`** → **current = latest reading** (pin this default), within `[min,max]`.
+- **`limit`** → current (bucketed to `cadence` window, default daily) ≤ `targetValue`; cap 0 = "days since".
+- **Dataset** (`basis=field|rollup|count`) → project entries→scalar-per-day via `analytics.fieldSeries`/`rollupSeries`/`dailyItemCounts` (scaled by the **bound field/rollup's own scale**, passed through GoalFieldBinding) **before** running the above. `basis:'value'` on a dataset is invalid → treat as indeterminate.
+- **List** reach → `basis` forced to `count` (list has no per-entry value beyond 1); summing value:1 vs a scaled target is wrong.
+- **Indeterminate guards (R12/UX blocker):** if `entries` is not-yet-loaded, OR a dataset goal's bound key is missing, return `{ met:null, indeterminate:true }`. Callers must render indeterminate, **never** a false complete.
+
+### 2e. `src/state/trackerStore.js` — final API
+**Tracker mutations**
+```js
+createTracker(substrate, fields = {})   // record = {...fields}; tracker gains `substrate`; key did::<substrate-coll>::rkey
+copyTracker(substrate, record, source)  // resets manual milestone done; strips linked done; re-stamps connectedAt
+updateTracker(tracker, fields)          // merge-put
+setGoal(tracker, goal)                  // NEW → updateTracker(t, { goal })
+clearGoal(tracker)                      // NEW → updateTracker(t, { goal: undefined })  // removes the object entirely, never {type:absent}
+toggleArchive / setVisibility / deleteTracker   // unchanged (deleteTracker still cascades entries)
+```
+**Number entries (deterministic day rkey; guard `usesDayRkey`)**
+```js
+logNumber(tracker, value, opts = {})    // RENAME of logValue
+clearDay(tracker, date)
+editDay(tracker, date, value, opts)     // RENAME of editEntry
+applyPreset(tracker, preset, note)      // routes through logNumber
+tapToggle(tracker, entries, opts)       // RENAME of tapHabit (strict 1/0)
+untapToggle(tracker, entries)           // RENAME of untapHabit
+stepCounter(tracker, delta = 1, opts)   // NEW — SERIALIZED increment, see below
+```
+All Number writers stamp `trackerKind:'number'`.
+**`stepCounter` serialization (R-offline-major, MANDATORY):** rapid ± taps must NOT read the day value from a post-`await` snapshot (two taps both read 0 → both write 1 → lost increment, made durable by outbox key coalescing on `did::entry::dayRkey`). Implement a **per-`(trackerUri,date)` serialized promise chain (or synchronous in-memory accumulator)**: each tap applies its delta against the *result of the prior op*, then set()s + enqueuePut()s. The single coalesced outbox op must carry the summed value. (Smoke: 10 rapid offline taps → value 10 in both local state and the one coalesced op.)
+
+**List entries (TID append; rkey-addressed merge)**
+```js
+addListEntry(tracker, { text, title, choice, date, images } = {})   // generalizes addLogbookEntry (+choice); stamps value:1
+editListEntry(tracker, entry, { text, title, choice } = {})         // RENAME of editLogbookEntry
+deleteListEntry(tracker, entry)                                     // RENAME of deleteLogbookEntry
+```
+**Dataset entries (TID append; rkey-addressed merge)**
+```js
+addRow(tracker, { fields, date, note, images } = {})   // NEW; fields=[{key,value?/text?/choice?}]; value OMITTED (R15)
+editRow(tracker, entry, { fields, note } = {})         // NEW; rkey-addressed (never date-keyed)
+deleteRow(tracker, entry)                              // NEW
+```
+List + Dataset use the rkey-addressed local list-merge (proven logbook pattern), **never** `upsertEntryByDate`. Stamp `trackerKind:'list'|'dataset'`.
+
+**Project milestones (manual + linked)**
+```js
+putProject(tracker, milestones)         // whole-record LWW
+toggleMilestone(tracker, milestoneId)   // REFUSES rows with trackerUri
+addMilestone(tracker, title)            // manual: { id, title, done:false, order }
+addLinkedMilestone(tracker, { trackerUri, title })   // NEW; no `done` stored
+relinkMilestone(tracker, milestoneId, trackerUri)    // NEW; change/clear a linked target
+removeMilestone / renameMilestone / moveMilestone    // unchanged
+projectMilestoneStatus(project)   // NEW SELECTOR → [{ ...freshCopyOfM, done, linked, goalStatus, broken }]
+projectPercent(project)           // NEW SELECTOR → weighted fraction, see indeterminate rule below
+```
+**Linked-milestone invariants (offline-major + UX-blocker, MANDATORY):**
+- **Global stripping invariant:** the persisted `milestones` array **must never carry `done`/`doneAt` on any row with `trackerUri`.** Enforce inside the **single write chokepoint `mutateProject` mutator** (not just `putProject`), so `renameMilestone`/`moveMilestone`/`removeMilestone`/`relinkMilestone` can't leak a derived flag. `projectMilestoneStatus` builds **fresh objects** — never mutates `m` in place — so a status-augmented array can never round-trip a derived `done` into a write.
+- **Derivation source & sentinel (R12):** linked `done = deriveGoalStatus(linkedTracker, entriesFor(trackerUri)).met === true`. Because `deriveGoalStatus` returns `met:null` for no-goal/indeterminate, a **goalless / deleted / archived / broken-link** target yields `met:null → done:false + broken:true`, surfaced as a **broken-link row** (offer relink / convert-to-manual), **never** silently complete.
+- **`projectPercent` indeterminate rule (pin):** rows whose linked status is `indeterminate` (entries not yet loaded) are **kept in the denominator, excluded from the numerator**; if ANY linked row is indeterminate on cold paint, the ring renders **indeterminate** rather than a number. Never show a false 100%.
+- **`LinkedTrackerPicker` offers only `hasActiveGoal(t) && !archived`** trackers, and **re-validates on open** so a since-orphaned link is visible.
+
+**Connections (Number-only)** — `syncConnectedTracker`/`connectTracker`/`disconnectTracker`/`refreshConnection`/`backfillConnectedTracker`; gate all on `isConnectable(tracker)`. **`syncConnectedTracker` HARDCODES `record.trackerKind = 'number'`** (do NOT read `cur.kind`/`cur.substrate` — it's a constant here and removes any dependence on the renamed field; offline-minor fix, add to §2g).
+
+**Onboarding seed**
+```js
+seedOnboarding(items = [], groups = [])   // items = [{ id, substrate, fields }]; calls createTracker(it.substrate, it.fields)
+```
+**Unchanged:** `savePreferences`,`saveProgress`,`equipBadge`,`markLevelClaimed`,`completeOnboarding`, quicklog getters/setters, all folder/challenge/comment/follow/like/dashboard/widget mutations, `flush`/`resync`/`load`/`initTrackers`, outbox helpers, `useTrackers`/`entriesFor`/`isFollowing`/`isLiked`. `joinChallenge` keeps its `trackerKind` param; callers pass the substrate.
+
+### 2f. Cache + outbox cutover (MANDATORY, CONCRETE — offline-major)
+- **Bump localStorage cache key** in `trackerStore.js`: `tracker-cache-${d}` → `tracker-cache-v2-${d}`. Old snapshots reference retired NSIDs.
+- **Clear the outbox with a concrete mechanism, not aspiration.** The outbox is a separate IndexedDB DB keyed only by `did`; a code deploy alone never clears it, so pre-cutover queued ops (`collection:'…habit'`, `trackerKind:'habit'`) would `putRecord` to retired NSIDs. **Bump `DB_NAME` in `src/state/outbox.js` from `'tracker-outbox'` → `'tracker-outbox-v2'`** (a fresh DB = empty queue; the old DB is abandoned). Equivalent acceptable alternative: bump the IDB `VERSION` with an `onupgradeneeded` that `store.clear()`s. State it as code. Verify (§6): an op queued pre-cutover MUST NOT flush post-cutover.
+- Number day-rkeys and List/Dataset TID rkeys share the `entry` collection but occupy **disjoint** rkey spaces — no collision.
+
+### 2g. OLD → NEW migration & call-site table
+| Old symbol / call-site | New |
+|---|---|
+| `TRACKER_COLLECTIONS.{habit,target,average,logbook}` | `.number` (habit/target/average), `.list` (logbook), + new `.dataset` |
+| `TRACKER_KINDS` (5) | `TRACKER_SUBSTRATES` (4); `TRACKER_KINDS` deprecated alias |
+| `kinds.js`: `KIND_META`/`KIND_ORDER`/`kindStyle` | `SUBSTRATE_META`/`SUBSTRATE_ORDER`/`substrateStyle` (+ `INPUT_METHOD_META`,`GOAL_TYPES`,`GOALS_FOR_INPUT`,`REACH_AGG_FOR_INPUT`,`PRESET_CATALOG`) |
+| `NUMERIC_ENTRY_KINDS` | split → `isConnectable` + `isChallengeEligible` + `usesDayRkey`/`usesTidRkey` |
+| `tracker.kind` (object field) | `tracker.substrate`; `inputMethodOf(t)`/`goalOf(t)`/`hasActiveGoal(t)`; `substrateOf(t)` tolerant read |
+| `isLogbook(t)` | `usesTidRkey(t)` / `substrateOf(t)==='list'` |
+| svc `createTracker(agent,did,kind,fields)` | `createTracker(agent,did,substrate,fields)` |
+| svc `logEntry(...)` | `logNumber(...)` + new `appendEntry(...)` (value substrate-conditional) |
+| svc loaders returning `{kind,...}` | return `{substrate,...}` |
+| store `createTracker(kind,fields)` | `createTracker(substrate, fields)` |
+| store `copyTracker(kind,…)`/`updateTracker`/`deleteTracker` | substrate vocabulary; + `setGoal`/`clearGoal` |
+| store `logValue`/`editEntry` | `logNumber`/`editDay` |
+| store `clearDay` | `clearDay` (guard `usesDayRkey`) |
+| store `tapHabit`/`untapHabit` | `tapToggle`/`untapToggle` (+ new `stepCounter`, serialized) |
+| store `addLogbookEntry` | `addListEntry` (+choice) and new `addRow` |
+| store `editLogbookEntry`/`deleteLogbookEntry` | `editListEntry`/`deleteListEntry` + `editRow`/`deleteRow` |
+| store `toggleMilestone`/`addMilestone` | same; refuses linked; + `addLinkedMilestone`,`relinkMilestone`,`projectMilestoneStatus`,`projectPercent` |
+| `syncConnectedTracker` `record.trackerKind = cur.kind` | **hardcode `'number'`** |
+| metrics `habitStreak`/`targetCurrentScaled`/`meanScaled`/`entriesInScope` + svc goal logic | consolidated behind `deriveGoalStatus`; they stay as internals |
+| entry `trackerKind` value (`'habit'…'logbook'`) | substrate value (`'number'\|'list'\|'dataset'`); field name unchanged |
+| `seedOnboarding` item `{kind,fields}` | `{ substrate, fields }` |
+| cache key `tracker-cache-<did>` | `tracker-cache-v2-<did>` (+ outbox DB → `tracker-outbox-v2`) |
+| `metrics.habitPeriod`/`habitTarget`/`habitMultiPerDay`/`habitPerDayMax` read `value.schedule` | read `value.goal.cadence` (`perDayMax` retired, R11) |
+| `utils/quicklog.js` branches on `tracker.kind` | `substrateOf()`/`inputMethodOf()`; **moved to Wave 1** (§5) |
+| `utils/pace.js` reads top-level `targetValue`/`direction` | reads `value.goal.{targetValue,direction}`; **moved to Wave 1** (§5) |
+| `LogControls.jsx` (`EntryControl`/`entryMethod`) | **DELETED**, replaced by C2 entry bars; C5 QuickLogSheet stops importing it |
+| `savePreferences`/`saveProgress`/quicklog setters/social/dashboard | unchanged |
+
+---
+
+## 3. Component create / edit / delete list
+Store deps use the §2e canonical names.
+
+### CREATE (new files)
+| File | Responsibility | Deps |
+|---|---|---|
+| `CreatePresetGrid.jsx` | Step-1 9-tile preset grid → `draft.{substrate,inputMethod,defaults}` | `PRESET_CATALOG`, `SubstrateIcon` |
+| `CreateInputConfig.jsx` | Step-2 dispatcher: per-`(substrate,inputMethod)` fragment + shared fields (name/desc/icon/visibility/folder/`ConnectionForm` when `isConnectable`) | — |
+| `NumberInputConfig.jsx` | toggle(polarity only — **no multi/day**, R11)/counter(step)/value(unit+scale+presets)/rating/timer → `draft.config` | `PresetEditor`,`RatingRangeEditor`,`DurationConfig` |
+| `RatingRangeEditor.jsx` | rating min/max + per-step labels | draft (reused per dataset field) |
+| `DurationConfig.jsx` | timer granularity + presets | draft |
+| `VocabularyEditor.jsx` | choice vocabulary chips (add/remove/reorder) | draft (reused per dataset field) |
+| `ListInputConfig.jsx` | note/composer help + choice→`VocabularyEditor` | draft |
+| `StructuredFieldBuilder.jsx` | add/order/remove `#field` rows | `RatingRangeEditor`,`VocabularyEditor` |
+| `RollupEditor.jsx` | build `#rollup {key,label,expr}` from field keys + operator; **uses the whitelisted parser from `analytics.js` (C7), does NOT reimplement** (§4d) | `analytics.parseRollupExpr` |
+| `ProjectMilestoneBuilder.jsx` | manual milestone add + link via `LinkedTrackerPicker` | `useTrackers` |
+| `LinkedTrackerPicker.jsx` | searchable list of **`hasActiveGoal` non-archived** trackers → `{trackerUri}`; re-validates on open | `useTrackers`, `hasActiveGoal` |
+| `GoalPicker.jsx` | substrate+inputMethod-filtered goal-type chooser (shared create + settings) | `goalsForInput`; `setGoal`/`clearGoal` |
+| `GoalParamsForm.jsx` | per-type params; receives `inputMethod` + bound `{scale,unit}`; reach agg constrained by `REACH_AGG_FOR_INPUT`; **limit branch exposes period (cadence)** | `setGoal`/`updateTracker` |
+| `GoalFieldBinding.jsx` | Structured "which field/rollup/rowCount" step; **skipped when goal.type==='streak' (basis=count implicit) or count-based Reach**; passes bound `{scale,unit}` to GoalParamsForm | draft |
+| `NumberEntryBar.jsx` | footer dispatch by inputMethod | `logNumber`/`tapToggle`/`untapToggle`/`stepCounter`/`clearDay` |
+| `CounterBar.jsx` | − / count / + stepper | `stepCounter` (serialized) |
+| `RatingBar.jsx` | faces/slider 1..max → scaled int | `logNumber` |
+| `TimerBar.jsx` | start/stop or manual duration | `logNumber` |
+| `ChoiceBar.jsx` | vocabulary chips append | `addListEntry({choice})` |
+| `NumberDetail.jsx` | unified body (was Habit/Target/Average) branching on inputMethod + `deriveGoalStatus` | `deriveGoalStatus`, metrics |
+| `StructuredDetail.jsx` | row table/timeline + per-field mini-charts + rollup summaries | `editRow`/`deleteRow`, analytics |
+| `LinkedMilestoneRow.jsx` | read-only derived milestone row; renders broken-link state | `deriveGoalStatus`, `entriesFor` |
+| `FormComposerSheet.jsx` | Structured multi-field entry form + note + ≤4 images | `addRow`, `openFormComposer` |
+| `ProjectMilestoneSettings.jsx` | milestone builder in Settings (mounts `ProjectMilestoneBuilder`) | `addMilestone`/`addLinkedMilestone`/`relinkMilestone` |
+| `NumberConfigSettings.jsx` | **NEW (UX fix)** post-create edit of unit/presets/rating labels/timer (scale, rating min/max, inputMethod LOCKED once entries exist, R16); reuses C1 editors | `updateTracker` |
+| `ListConfigSettings.jsx` | **NEW** post-create Choice vocabulary edit (reuses `VocabularyEditor`) | `updateTracker` |
+| `StructuredSchemaSettings.jsx` | **NEW** post-create field/rollup edit (reuses `StructuredFieldBuilder`/`RollupEditor`); adding fields OK, removing/retyping a field with data warns | `updateTracker` |
+| `charts/DistributionChart.jsx` | category bars/donut over `distributionByChoice` | `analytics.distributionByChoice` |
+
+### EDIT
+| File | Change | Deps |
+|---|---|---|
+| `CreateTrackerSheet.jsx` | rewrite to 3-step controller (`step`+`draft` reducer); `buildFields(draft)` emits `{...shared, inputMethod, ...config, goal}`; keep connection-stamp + `refreshConnection` post-create; gate `ConnectionForm` on `isConnectable` | `createTracker(substrate, fields)` |
+| `GoalSettings.jsx` | rewrite: single editor reusing `GoalPicker`+`GoalParamsForm`(+`GoalFieldBinding` for dataset); add/remove goal anytime (`clearGoal`/`setGoal`); Project renders no goal editor (mounts `ProjectMilestoneSettings`) | `setGoal`/`clearGoal`/`updateTracker` |
+| `TrackerDetailSheet.jsx` | replace kind footer+body switch with substrate/inputMethod dispatch; **extract inline `HabitDetail`/`TargetDetail`/`AverageDetail` (lines 365-490) into new `NumberDetail.jsx`; inline `LogbookDetail` (608) → `ListDetail.jsx`; inline `ProjectDetail` (491) → `ProjectDetail.jsx`; add `StructuredDetail`**; hero reads `SUBSTRATE_META`; "View log history" only `usesDayRkey`; mount the new `*ConfigSettings` in Settings | all entry fns |
+| `LogComposerSheet.jsx` | `kindStyle('logbook')`→`substrateStyle('list')`; `addLogbookEntry`→`addListEntry` | `addListEntry` |
+| `QuickLogSheet.jsx` | inputMethod-driven rows (Toggle/Counter/Value/Rating/Timer/List/Structured/Project); **Structured & Project rows are single buttons that OPEN `FormComposerSheet` / project detail** (no inline multi-field capture, UX-minor); stop importing `LogControls` | entry fns |
+| `QuickLogEditor.jsx` | `OnTapControl` re-expressed (number-preset/list-note/project-next/structured-open) | — |
+| `HistorySheet.jsx` | `entryInputKind`→inputMethod; `ValueBadge` keys on inputMethod; log a past day still works | `logNumber`/`editDay` |
+| `LogDetailSheet.jsx` | `ValueBadge`+`remove()` route on substrate+inputMethod | `toggleMilestone`/`deleteListEntry`/`deleteRow`/`clearDay` |
+| `TrackerCard.jsx` | body switch → `NumberBody`/`ListBody`/`StructuredBody`/`ProjectBody`; `deriveGoalStatus` peek **renders nothing when type==='none'**; `SUBSTRATE_META[substrate].label` | `deriveGoalStatus` |
+| `KindIcon.jsx` → **rename** `SubstrateIcon.jsx` | MAP keyed by substrate + optional input-method glyph overlay; default export kept | — |
+| `TrackerGlyph.jsx` | `kind` prop→`substrate`; fallback `SubstrateIcon` | — |
+| `ConnectionForm.jsx` | gate moves to caller via `isConnectable` | — |
+| `DashboardWidget.jsx` | `goalFor`→`deriveGoalStatus` (render nothing for type==='none'); logbook branch→`substrate==='list'`+`dailyItemCounts`; `KIND_META`→`SUBSTRATE_META`; dataset projection via `cfg.fieldKey`/`cfg.basis`; add `distribution` path | `deriveGoalStatus`, analytics |
+| `WidgetSheet.jsx` | `CHARTABLE`→`CHARTABLE_SUBSTRATES=['number','list','dataset']`; dataset field/rollup selector + `distribution` type; `KIND_META`→`SUBSTRATE_META` | — |
+| `FeedActivityCard.jsx` | `ActivityValue`/`subLabel` switch substrate+inputMethod; `EntryImages` for list **and** dataset | — |
+| `DiscoverTrackerCard.jsx` | fallback `'habit'`→`'number'`; `KIND_META`→`SUBSTRATE_META`; `copyTracker(substrate)` | `copyTracker` |
+| `ChallengeDetailSheet.jsx` | `NUMERIC_ENTRY_KINDS.includes(t.kind)`→`isChallengeEligible`; `metricKind`→substrate/inputMethod | — |
+| `CreateChallengeSheet.jsx` | default+Segmented→substrate/inputMethod; defer list/dataset challenge binding | — |
+| `ProfileView.jsx` | `useProfileStats`: habit streak→`substrate==='number' && goalOf?.type==='streak'`; project milestones→**manual `done` only** (`m.done && !m.trackerUri`) | `leveling` |
+| `UserProfileSheet.jsx` | substrate-aware card rendering (import-only of updated services) | — |
+| `TrackersView.jsx` | **(newly owned)** `KIND_ORDER`/`KIND_META`→`SUBSTRATE_ORDER`/`SUBSTRATE_META`; `t.kind` filters→`substrateOf` | — |
+| `DiscoverView.jsx` | **(newly owned)** `KIND_ORDER`/`KIND_META`→substrate | — |
+| `FolderSheet.jsx` | **(newly owned)** `KIND_META`→`SUBSTRATE_META`; `t.kind`→`substrateOf` | — |
+| `Login.jsx` | **(newly owned)** `KIND_ORDER`/`KIND_META`→substrate; `KindIcon`→`SubstrateIcon` | — |
+| `TrackerTypesDemo.jsx` | **(newly owned)** substrate vocabulary; `KindIcon`→`SubstrateIcon` | — |
+| `FeedTimeline.jsx` | **(newly owned)** `kindStyle`→`substrateStyle`; `item.kind`→substrate | — |
+| `ActivityDetailSheet.jsx` | **(newly owned)** `kindStyle`→`substrateStyle`; `item.kind`→substrate | — |
+| `onboarding/Onboarding.jsx` | `finish` items → `{ id, substrate, fields: buildPresetFields(p) }` | `seedOnboarding` |
+| `onboarding/PersonaTrackerList.jsx` | `KIND_META`/`kindStyle`→`SUBSTRATE_META`/`substrateStyle` | — |
+| `src/utils/quicklog.js` | **(Wave 1)** branch on `substrateOf()`/`inputMethodOf()` not `kind`; onTap/statusText per inputMethod | — |
+| `src/utils/pace.js` | **(Wave 1)** read `value.goal.{targetValue,direction}` | — |
+| `src/state/uiStore.js` | add `openFormComposer(uri)` action (+ `formComposer` state) | — |
+
+### DELETE / absorbed
+- `LogControls.jsx` — **DELETE** (replaced by C2 entry bars; owner C2 removes it and updates importers).
+- Inline `{kind==='x' && …}` create blocks → absorbed into Step-2 fragments.
+- `GoalSettings` sub-forms (Habit/Target/Average/Project) → `GoalPicker`/`GoalParamsForm`.
+- Inline `HabitDetail`/`TargetDetail`/`AverageDetail`/`LogbookDetail`/`ProjectDetail` in `TrackerDetailSheet.jsx` → extracted (see EDIT row).
+- `KIND_META`/`KIND_ORDER`/`NUMERIC_ENTRY_KINDS`/`kindStyle` exports → removed from `kinds.js`.
+- `KindIcon.jsx` → renamed `SubstrateIcon.jsx`.
+
+---
+
+## 4. Consumer + SQL + MCP + analytics + onboarding + cross-cutting
+
+### 4a. Consumer — `jetstream-consumer/src/collections.js`
+Replace the 5 tracker defs with 4; `mapper.js`/`db.js` need **no code change** (registry-driven).
+- `to.atpota.tracker.number`: base fields + `derive:({record})=>({ kind:'number', input_method:record?.inputMethod??null, goal:record?.goal??null, rating:record?.rating??null, ...sourceCols(record), record })`.
+- `to.atpota.tracker.list`: `derive:()=>({ kind:'list', input_method:record?.inputMethod??null, vocabulary:record?.vocabulary??null, goal:record?.goal??null, ...sourceCols, record })`.
+- `to.atpota.tracker.dataset`: `derive:()=>({ kind:'dataset', input_method:record?.inputMethod??'form', fields:record?.fields??null, rollups:record?.rollups??null, goal:record?.goal??null, ...sourceCols, record })`.
+- `to.atpota.tracker.project`: keep (`kind:'project', milestones`); linked milestones ride inside `milestones` jsonb verbatim.
+- **Entry def:** add `choice:'choice'` to fields; in `derive` add `fields: record?.fields ?? null`. `tracker_kind` now carries the substrate. `value` optional → mapper writes null.
+- **Sequencing (hard dep):** `db.js` treats a missing column as a real upsert error — promoted columns MUST exist (apply `018`) **before** the consumer redeploys.
+
+### 4b. SQL — NEW `sql/018_substrate_recut.sql` (idempotent, `trackerapp` schema, house header)
+1. `trackerapp_tracker_records`: `ADD COLUMN IF NOT EXISTS input_method TEXT, goal JSONB, rating JSONB, vocabulary JSONB, fields JSONB, rollups JSONB`. Leave old promoted columns nullable. Update `kind` comment to `number|list|dataset|project`.
+2. `trackerapp_entry_records`: `ADD COLUMN IF NOT EXISTS choice TEXT, fields JSONB`.
+3. **Rewrite `trackerapp_levels`** (`CREATE OR REPLACE VIEW`): (a) milestones CTE keeps `(m->>'done')::boolean IS TRUE` **AND adds `(m->>'trackerUri') IS NULL`** so linked completions earn no XP (parity with `leveling.js`); (b) **for entry-based XP, de-dupe `(tracker,date)` per DID for list/dataset (value=1/null) so many-per-day rows score per active-day, not per-entry (R14)** — mirror the exact rule in `leveling.js`. All weights unchanged. Header reasserts the WEIGHT PARITY + per-active-day contract.
+4. **Cutover:** `TRUNCATE trackerapp.trackerapp_tracker_records, trackerapp.trackerapp_entry_records;` (stale retired-NSID rows won't self-clear; no real data; re-indexes clean).
+5. Commented-out `CREATE INDEX … USING GIN (fields)` on both tables (analytics client-side today).
+6. One-line comment on 010 leaderboard `SUM(e.value)`: challenges stay Number-only, so list `value=1` / dataset `value=null` never enter it.
+
+### 4c. MCP — `mcp/src/*`
+- `rkey.js`: `COLLECTIONS`→`{number,list,dataset,project,entry}`; replace `NUMERIC_KINDS`/`LOGGABLE_KINDS` with `NUMBER_SUBSTRATE='number'`, `LOGGABLE=['number','list','dataset']`, `usesDayRkey=(k)=>k==='number'`. `deterministicEntryRkey`/`generateTid`/scale helpers unchanged.
+- `atproto.js`: `listTrackers` maps `LOGGABLE`; `normalizeTracker` reads `inputMethod`/`goal`/`rating`/`unit`/`scale`/`fields`/`rollups`/`vocabulary`; `log` rejects list/dataset, branches number by inputMethod (toggle→1 rounded; else `toStored`); `logNote` targets substrate `list` (`trackerKind:'list'`, tool name `log_note`); **ADD `logRow`** (dataset only, TID rkey, `trackerKind:'dataset'`, **value omitted (R15)**, scales each field via its `#field.scale`); `getEntries` value semantics by substrate; `clearDay` number-only.
+- `server.js`: retitle to "number/list/dataset"; keep tool names; **register `log_row`** (zod `fields: array({key, value?, text?, choice?})`); `list_trackers` `value_hint` switches on substrate+inputMethod.
+- `src/utils/agentInstructions.js`: update kind language to substrate/input/goal.
+
+### 4d. Analytics — `src/utils/analytics.js`
+- Generalize `dailyCountEntries`→`dailyItemCounts` (keep old name as alias); driven by `substrate==='list'`.
+- ADD `distributionByChoice(entries)` → `[{label,count,pct}]` over `entry.value.choice`.
+- ADD `fieldSeries(entries, fieldKey, scale)` → project each row's `fields[].key===fieldKey` into `{value:{date,value}}`, reuse `series`/`buckets`/`calendarCells`.
+- ADD `rollupSeries(entries, rollupDef, fieldScales)` → evaluate `rollup.expr` per row over real field values → scalar shape.
+- **ADD `parseRollupExpr(expr, fieldKeys)` + `evalRollup(ast, values)` — the ONE rollup expression engine (impl-safety major).** **NO new npm dependency.** Grammar restricted to a whitelist: field-key identifiers, numeric literals, `+ - * /`, parentheses. Implement as a tiny hand-rolled shunting-yard/AST evaluator — **no `eval`, no `new Function`** (CSP/PWA-safe). `RollupEditor` (C1) imports this; it does NOT reimplement.
+- `series`/`buckets`/`calendarCells`/`reduce`/`maxValue` unchanged.
+
+### 4e. `src/utils/metrics.js`
+- `habitPeriod`/`habitTarget`/`habitMultiPerDay`/`habitPerDayMax` repoint from `value.schedule` → `value.goal.cadence` (`frequency`/`timesPerPeriod`). `perDayMax` retired (R11) — `habitPerDayMax` returns `timesPerPeriod` for daily cadence or is removed if unused; cadence enum matches old `PERIOD_LABEL` keys so `periodData`/`habitStreak`/`successCount`/`loggedPeriodCount` unchanged.
+- Add forgiving-rate streak variant reading `goal.cadence.rate`.
+- `targetCurrentScaled`/`meanScaled`/`entriesInScope` stay as `deriveGoalStatus` internals.
+
+### 4f. Onboarding — `src/constants/onboardingPresets.js`
+- `buildPresetFields` branch on `p.substrate`: number→`{name,icon,inputMethod,unit?,scale?,presets?,rating?,goal?}` (goal scaled via `toStored`; datetime deadlines full ISO); list→`{name,icon,inputMethod,vocabulary?,description?,goal?(basis:count)}`; dataset→`{name,icon,inputMethod:'form',fields[],rollups?,goal?}`; project→`{name,icon,milestones:[{id,title,order}],startDate:ISO}`.
+- Re-cut `RAW_PRESETS` (drop `kind`, add `substrate`+`inputMethod`+optional `goal`): habits→number/toggle+streak; multi-per-day habits→**number/counter+streak(timesPerPeriod)**; targets→number/value+reach(sum/latest); averages→number/value+reach(mean); rainfall/resting-HR→goal omitted; **mood→number/rating** with coherent `rating:{min,max,labels}` + reach(latest|mean); logbooks→list/composer; **ADD a Structured starter** (`athlete-strength`: dataset/form, fields exercise/sets/reps/weight, rollup `volume` expr `reps * weight`, goal reach basis:rollup key:volume). Dedupe keyed on preset `id`.
+
+### 4g. Cross-cutting
+- `exportData.js` `exportTrackerCsv`: substrate switch — number `[date,value,unit,note,auto,backfill]`; list `[date,time,title,text,choice]`; dataset dynamic columns from `value.fields` keys (unscale per field); project `[title,done,linkedTrackerUri]`. JSON paths generic.
+- `feedService.js` `enrichEntries`: select tracker `kind` column (substrate); `item.kind` fallback `'habit'`→`'number'`; carry `inputMethod` + dataset field schema.
+- `discoveryService.js`: `.eq('kind', substrate)`; pass substrate.
+- `leveling.js` `deriveStats`/`bestStreakOf`: habit streak→`substrate==='number' && goalOf?.type==='streak'`; project milestones→manual `done` only (`m.done && !m.trackerUri`); **list/dataset XP counted per active-day (R14), matching the SQL view de-dupe.** XP weight table unchanged (SQL parity).
+- **Theme — `public/theme.css` (A2):** currently defines `--kind-habit/target/average/project/logbook`. **Add `--kind-number`, `--kind-list`, `--kind-dataset`** (keep `--kind-project`; remap `--kind-number`←habit hue, `--kind-list`←logbook hue, `--kind-dataset`←average hue) in **both** light and dark blocks.
+- **`docs/CLAUDE.md` reconciliation (post-Wave doc task, owner D1):** rewrite the Status/Conventions sections to substrate×input×goal, 4 collections, `goals.js` parity anchor. **`package.json` MUST NOT change (no new deps)** — the rollup engine is hand-rolled (§4d); escalate any dep need.
+
+---
+
+## 5. File-ownership partition (parallel build; **no two agents share a file, including CSS**)
+
+Each file appears under exactly one owner. **Import-only ≠ edit.** Interfaces pinned by §1–§4.
+
+### WAVE 0 — Lexicon corrections (the pre-gate; blocks Wave 1 foundation)
+- **A0 lexicons:** apply §1f corrections to `lexicons/to.atpota.tracker.{number,list,dataset,entry}.json`, re-lint → green. (Also updates `docs/tracker-framework.md` §8 wording.)
+
+### WAVE 1 — Foundation (the gate; Wave-2 imports these). Files disjoint → parallel.
+- **A1 registry+service:** `src/services/trackerService.js`
+- **A2 constants+theme:** `src/constants/kinds.js`, `public/theme.css`
+- **A3 goal engine:** `src/utils/goals.js` (new)
+- **A4 metrics:** `src/utils/metrics.js`
+- **A5 store+shared entry utils:** `src/state/trackerStore.js` (cache-key bump + **outbox DB rename in `src/state/outbox.js`**), `src/state/outbox.js`, `src/state/uiStore.js` (`openFormComposer`), **`src/utils/quicklog.js`**, **`src/utils/pace.js`** — the last two moved into Wave 1 because trackerStore imports quicklog and both encode the old kind/goal shape their consumers depend on.
+- **A6 tid docs:** `src/utils/tid.js` (comment-only)
+
+**Wave-1 checkpoint:** each Wave-1 file lints/parses and exports the pinned surface. `npm run build` may still fail on Wave-2 call-sites (expected).
+
+### WAVE 2 — UI + analytics + onboarding + read services. Clusters file-disjoint → parallel. Depend on Wave-1 interfaces.
+- **C1 Create flow + shared goal pickers + config-settings editors:** `CreateTrackerSheet.jsx`, `CreatePresetGrid.jsx`, `CreateInputConfig.jsx`, `NumberInputConfig.jsx`, `RatingRangeEditor.jsx`, `DurationConfig.jsx`, `VocabularyEditor.jsx`, `ListInputConfig.jsx`, `StructuredFieldBuilder.jsx`, `RollupEditor.jsx`, `ProjectMilestoneBuilder.jsx`, `LinkedTrackerPicker.jsx`, `GoalPicker.jsx`, `GoalParamsForm.jsx`, `GoalFieldBinding.jsx`, `NumberConfigSettings.jsx`, `ListConfigSettings.jsx`, `StructuredSchemaSettings.jsx`
+- **C2 Detail + entry bars + composers:** `TrackerDetailSheet.jsx`, `NumberEntryBar.jsx`, `CounterBar.jsx`, `RatingBar.jsx`, `TimerBar.jsx`, `ChoiceBar.jsx`, `NumberDetail.jsx`, `ListDetail.jsx`, `StructuredDetail.jsx`, `ProjectDetail.jsx`, `LinkedMilestoneRow.jsx`, `FormComposerSheet.jsx`, `LogComposerSheet.jsx`; **DELETE `LogControls.jsx`**
+- **C3 Settings + goal editor:** `GoalSettings.jsx`, `ProjectMilestoneSettings.jsx` (imports C1 pickers/editors, import-only)
+- **C4 Icons/cards/glyph + landing:** `SubstrateIcon.jsx` (rename from `KindIcon.jsx`), `TrackerGlyph.jsx`, `TrackerCard.jsx`, `ConnectionForm.jsx`, `Login.jsx`, `TrackerTypesDemo.jsx`
+- **C5 QuickLog + history:** `QuickLogSheet.jsx`, `QuickLogEditor.jsx`, `HistorySheet.jsx`, `LogDetailSheet.jsx`
+- **C6 Feed/discovery/profile + feed leaves:** `FeedActivityCard.jsx`, `FeedTimeline.jsx`, `ActivityDetailSheet.jsx`, `DiscoverTrackerCard.jsx`, `UserProfileSheet.jsx`, `ProfileView.jsx`, `src/services/feedService.js`, `src/services/discoveryService.js`, `src/utils/leveling.js`, `src/utils/exportData.js`
+- **C7 Analytics:** `src/utils/analytics.js` (incl. `parseRollupExpr`), `DashboardWidget.jsx`, `WidgetSheet.jsx`, `charts/DistributionChart.jsx`
+- **C8 Challenges:** `ChallengeDetailSheet.jsx`, `CreateChallengeSheet.jsx`
+- **C9 Onboarding:** `src/constants/onboardingPresets.js`, `onboarding/Onboarding.jsx`, `onboarding/PersonaTrackerList.jsx`
+- **C10 Trackers/Discover/Folder vocabulary (newly owned — closes the unowned-call-site blocker):** `TrackersView.jsx`, `DiscoverView.jsx`, `FolderSheet.jsx`
+
+Import-only notes: `SubstrateIcon.jsx` (C4) is imported by C1/C7/cards; `deriveGoalStatus` (A3) by C2/C4/C7; `analytics.parseRollupExpr` (C7) by C1's RollupEditor. Only the listed owner edits.
+
+### WAVE 2-CSS — stylesheet ownership (extends "no shared file" to `src/styles/main/*.css`)
+Each existing sheet is assigned to exactly one cluster; each cluster needing new component styles gets a **new numbered sheet** so no file is co-edited. `scripts/build-main-css.js` concatenates in filename order — new files slot by number.
+- **C1:** `40-sheet-forms.css` + new `43-structured.css` (field builder / rollup / vocabulary editors)
+- **C2:** rename `41-logbook.css`→`41-list.css` (C2 owns the rename + importer refs) + new `42-entry-bars.css` (Number/Counter/Rating/Timer/Choice bars, FormComposer)
+- **C4:** `20-cards.css`, `22-folders.css`(shared? no — assign to C10 below), `90-landing.css`
+- **C5:** `35-quicklog.css`
+- **C6:** `30-feed.css`, `32-profile.css`, `33-progress.css`, `37-feed-social.css` (**rename the `.kind`-keyed token comment/classes to substrate here**)
+- **C7:** `50-viz.css`, `52-analytics.css` + new `53-distribution.css` (DistributionChart)
+- **C8:** `34-challenges.css`
+- **C9:** `92-onboarding.css`
+- **C10:** `23-discover.css`, `22-folders.css`
+- **Unshared/untouched by the recut** (leave as-is, no owner needed): `00-base.css`,`10-shell.css`,`24-supporter.css`,`36-notifications.css`,`45-emoji.css`,`60-skeleton.css`,`70-toast.css`,`80-hand.css`,`82-nav-order.css`. If a cluster must touch one, it must be assigned first.
+
+### WAVE 3 — Backend (independent of frontend files; can overlap Waves 0–2; depends only on authored+corrected lexicons)
+- **B1 consumer:** `jetstream-consumer/src/collections.js`
+- **B2 sql:** `sql/018_substrate_recut.sql` (new)
+- **B3 mcp:** `mcp/src/rkey.js`, `mcp/src/atproto.js`, `mcp/src/server.js`
+- **B4 agent docs:** `src/utils/agentInstructions.js` (+ any `mcp` SKILL doc)
+
+### WAVE 4 — Documentation (post-merge, single owner)
+- **D1 docs:** `CLAUDE.md` (rewrite Status/Conventions to substrate×input×goal). **Do not touch `package.json`.**
+
+**Overlap rules:** Wave 0 must complete before Wave 1 writes code against the goal/entry lexicons. Wave 3 shares no files with 0–2 → may run from the start. Wave 2 must not start editing until Wave 1 exports the pinned surface. **Deploy ordering is stricter than build ordering:** apply `sql/018` → redeploy consumer → cut over frontend `TRACKER_COLLECTIONS` + MCP `rkey.js` in lockstep.
+
+---
+
+## 6. Verification checklist
+
+**Build gates (run after each wave; all must pass before merge):**
+1. `npm run lint:lexicons` → "All 15 lexicons OK" (re-run after §1f corrections and any registry edit).
+2. `npm run build` → clean. After Wave 1 alone: known unresolved refs in Wave-2 files. After Wave 2: **zero**. Grep-verify **no residual** `KIND_META`, `KIND_ORDER`, `NUMERIC_ENTRY_KINDS`, `kindStyle`, `KindIcon`, `\.kind\b`, `tapHabit`, `logValue`, `addLogbookEntry`, `isLogbook`, `value.schedule`, `LogControls` in `src/`. (Grep must return nothing across ALL of: TrackersView, DiscoverView, FolderSheet, Login, TrackerTypesDemo, FeedTimeline, ActivityDetailSheet — the previously-unowned files.)
+3. Consumer + MCP: `node -c` / package build in `jetstream-consumer/` and `mcp/`; confirm `rkey.js COLLECTIONS` and `collections.js` NSIDs both = `{number,list,dataset,project,entry}`.
+
+**Smoke flows (manual, offline-first):**
+4. **Create each substrate** via 3-step sheet: Number×5 inputs, List×3, Dataset (field builder + rollup expr `reps*weight` via whitelisted parser — confirm no `eval`), Project. Correct collection record written; `inputMethod`/`goal`/`fields`/`rollups` present.
+5. **Log entries:** Number toggle/counter/value/rating/timer → deterministic day rkey, re-log upserts; List note/composer/choice → TID rkey, many-per-day survive, `value:1`; **Dataset form row → TID rkey, `value` key ABSENT (assert no `value`), `fields[]` populated**; images attach on list+dataset.
+6. **Counter race:** 10 rapid offline counter taps → value 10 in local state AND the single coalesced outbox op (no lost increments).
+7. **Goals editable anytime:** add/change/remove a goal in Settings → single `putRecord`; badge updates; a goalless (open) tracker shows **no** goal badge (type==='none' renders nothing).
+8. **Goal matrix:** toggle offers no Range and only sum Reach; rating Reach offers latest|mean only; list Reach forces basis=count; dataset Reach/Range/Limit require field/rollup binding; limit exposes a period.
+9. **Project linked milestone:** link a goal-carrying tracker; hit its goal → milestone auto-checks (derived, **no `done` written** — inspect record); `toggleMilestone` refuses linked rows; remove the linked tracker's goal / delete the tracker → milestone shows **broken-link**, NOT complete; cold-paint before entries load → ring indeterminate, never false 100%; `projectPercent` blends manual + derived.
+10. **Connections Number-only:** connect `app.bsky.feed.post`, forward sync + backfill work, auto-entries carry `trackerKind:'number'`; List/Dataset/Project never show `ConnectionForm`.
+11. **Offline cutover:** an op queued under the OLD outbox DB does NOT flush after the `tracker-outbox-v2` rename; go offline, create+log across substrates, reload cold (new `tracker-cache-v2` key paints), reconnect → outbox drains, no stale-NSID ops.
+12. **Analytics:** Number series/heatmap; List entries-per-day (`dailyItemCounts`); Choice distribution; Dataset per-field series + rollup; widget field/rollup selector.
+13. **Onboarding:** first-run seeds each substrate incl. Structured starter; shared presets dedupe; folders group.
+14. **Export:** CSV per substrate; whole-account JSON.
+15. **Leveling parity:** local `deriveLeveling` vs `trackerapp_levels` reconcile; **many list/dataset rows in one day grant XP per active-day, not per-entry (no farming)**; linked/derived milestones grant no XP; backfill excluded.
+16. **Cross-user (post-consumer-deploy):** feed cards render substrate+inputMethod; challenges accept Number only; leaderboard unaffected by list(value=1)/dataset(value=null).
+17. **Datetime writers:** inspect a written goal deadline / milestone dueDate / connectedAt → full RFC3339 datetime, never bare `YYYY-MM-DD`.
+
+---
+
+### Key file references (absolute)
+- Lexicons (authoritative post-§1f): `/home/user/habit-tracker/lexicons/to.atpota.tracker.{number,list,dataset,entry,project}.json`
+- Wave 1: `/home/user/habit-tracker/src/services/trackerService.js`, `/src/state/{trackerStore.js,outbox.js,uiStore.js}`, `/src/constants/kinds.js`, `/src/utils/{goals.js(new),metrics.js,quicklog.js,pace.js}`, `/public/theme.css`
+- Wave 3: `/home/user/habit-tracker/jetstream-consumer/src/collections.js`, `/sql/018_substrate_recut.sql` (new), `/mcp/src/{rkey,atproto,server}.js`
+- Parity anchors: `sql/017_leveling.sql` `trackerapp_levels` weights ⇄ `src/utils/leveling.js` `XP` (now incl. per-active-day de-dupe for list/dataset); the `#goal`/`#cadence` defs byte-identical across the three tracker lexicons.

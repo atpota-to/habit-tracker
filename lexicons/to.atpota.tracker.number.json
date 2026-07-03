@@ -1,0 +1,485 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.number",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A tracker whose substrate is a scaled number per local day (ATProto has no float type; realValue*10^scale). Absorbs the retired habit/target/average kinds. `inputMethod` is a UX affordance over the same substrate: toggle (1/0 yes/no), counter (non-negative tally, scale 0), value (scaled decimal + unit), rating (bounded int, see #rating), or timer (duration stored as a scaled integer). An optional embedded `goal` (#goal) layers an objective on top; omit it for an open tracker. Each day's datapoint is a to.atpota.tracker.entry record with trackerKind 'number' and a deterministic per-day rkey (one entry per (tracker, date); re-logging a day upserts).",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "name",
+          "inputMethod",
+          "visibility",
+          "createdAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "maxGraphemes": 1000
+          },
+          "inputMethod": {
+            "type": "string",
+            "enum": [
+              "toggle",
+              "counter",
+              "value",
+              "rating",
+              "timer"
+            ],
+            "description": "how the day's value is entered. toggle=1/0 yes-no; counter=tap ± non-negative integer (scale 0); value=scaled decimal keypad + unit; rating=bounded int slider/faces (see #rating); timer=duration stored as a scaled integer (e.g. seconds). Purely presentational over the number substrate."
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "e.g. kg, km, $, cups, min. Usually blank for toggle."
+          },
+          "scale": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6,
+            "default": 0,
+            "description": "decimal places: stored integers are realValue*10^scale. Toggle/counter use 0."
+          },
+          "rating": {
+            "type": "ref",
+            "ref": "#rating",
+            "description": "bounds + optional labels when inputMethod=rating"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "semantic palette token or hex; UI maps to --color-*"
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "emoji glyph or lucide icon name"
+          },
+          "presets": {
+            "type": "array",
+            "maxLength": 12,
+            "description": "user-defined one-tap quick-log buttons for fast entry (e.g. '+1 coffee', '8h sleep')",
+            "items": {
+              "type": "ref",
+              "ref": "#preset"
+            }
+          },
+          "entry": {
+            "type": "ref",
+            "ref": "#entry",
+            "description": "advanced data-entry config: input control + value guardrails"
+          },
+          "reminders": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "ref",
+              "ref": "#reminder"
+            }
+          },
+          "goal": {
+            "type": "ref",
+            "ref": "#goal",
+            "description": "optional embedded objective; absent = open tracker (capture only)"
+          },
+          "source": {
+            "type": "ref",
+            "ref": "#source",
+            "description": "backlink to the tracker this was copied/saved from, if any"
+          },
+          "connection": {
+            "type": "ref",
+            "ref": "#connection",
+            "description": "auto-tracking source: derive datapoints from another AT Protocol collection in the user's repo. Number substrate only."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "default": "unlisted",
+            "description": "public = surfaced by the app's AppView/social features. unlisted = the AppView skips it and the app does not surface it. NOTE: all PDS records are world-readable; unlisted is NOT privacy/encryption."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "description": "An optional objective layered on a tracker's data. Shared shape across number/list/dataset. `type` absent = open (no goal). streak = do it on a cadence (see #cadence); reach = hit a value via `aggregation` (latest=today's target, sum=cumulative total, mean=average) in `direction`, optional `deadline`; range = keep the value between min and max; limit = stay at or under `targetValue` (a cap; direction=decrease, 'days since'/quit is limit with cap 0). `basis` selects what is measured: value (the number substrate's scaled value, default), count (entries/rows/items per period), or field/rollup (a dataset key named by `key`). All scaled ints use the tracker's scale (or the bound field's scale for dataset).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "streak",
+            "reach",
+            "range",
+            "limit"
+          ],
+          "description": "omit for an open tracker (no goal)"
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "value",
+            "count",
+            "field",
+            "rollup"
+          ],
+          "default": "value",
+          "description": "value = the number tracker's scaled value; count = number of entries/rows/items per period (list count goals, dataset row count); field/rollup = a dataset field or computed rollup named by `key`"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "for dataset goals: the #field or #rollup key this goal is evaluated against (required when basis=field or basis=rollup)"
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "latest",
+            "sum",
+            "mean"
+          ],
+          "description": "reach only: latest = most recent value is current (e.g. weight); sum = values add up (cumulative total); mean = average of values"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "increase",
+            "decrease"
+          ],
+          "description": "reach/limit: increase = climbing up to target; decrease = bringing a value down to / under target"
+        },
+        "targetValue": {
+          "type": "integer",
+          "description": "reach/limit target; scaled integer"
+        },
+        "min": {
+          "type": "integer",
+          "description": "range lower bound (scaled integer)"
+        },
+        "max": {
+          "type": "integer",
+          "description": "range upper bound (scaled integer)"
+        },
+        "deadline": {
+          "type": "string",
+          "format": "datetime",
+          "description": "reach only: optional date to hit the target by"
+        },
+        "cadence": {
+          "type": "ref",
+          "ref": "#cadence",
+          "description": "streak and limit only: for streak, how often the tracker must be met; for limit, the window the cap applies to (default daily)."
+        }
+      }
+    },
+    "cadence": {
+      "type": "object",
+      "description": "A cadence schedule used by streak and limit goals. `frequency` sets the period; `timesPerPeriod` is how many completions are expected within each period (default 1); for a limit goal it is the window the cap applies to. Optional `rate` (0-100) enables a forgiving streak: the streak holds as long as at least `rate` percent of periods are met.",
+      "required": [
+        "frequency"
+      ],
+      "properties": {
+        "frequency": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly",
+            "yearly"
+          ]
+        },
+        "timesPerPeriod": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "completions expected per period"
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "optional forgiving-streak target: percent of periods that must be met (e.g. 80 = 'hit 80% of days')"
+        }
+      }
+    },
+    "rating": {
+      "type": "object",
+      "description": "Bounds and optional labels for the rating input method. Values are plain integers between min and max (scale is typically 0). labels[] optionally names each step (e.g. ['awful','bad','ok','good','great']).",
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "type": "integer",
+          "description": "lowest rating value (e.g. 1)"
+        },
+        "max": {
+          "type": "integer",
+          "description": "highest rating value (e.g. 5)"
+        },
+        "labels": {
+          "type": "array",
+          "maxLength": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 40,
+            "maxGraphemes": 20
+          },
+          "description": "optional label per step, ordered from min to max"
+        }
+      }
+    },
+    "preset": {
+      "type": "object",
+      "description": "A quick-log button. value is a scaled integer (realValue*10^scale, scale lives on the tracker). op=set overwrites today's datapoint; op=add adds to it.",
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable client-generated id"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 40,
+          "maxGraphemes": 20
+        },
+        "value": {
+          "type": "integer",
+          "description": "scaled integer datapoint"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "set",
+            "add"
+          ],
+          "default": "set"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "description": "Advanced data-entry configuration. `method` picks the logging control; min/max are scaled-integer guardrails on a day's datapoint (also the slider range / hard cap); step is the slider increment; options power the dropdown/cycle controls. All values are scaled integers.",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "slider",
+            "dropdown",
+            "cycle"
+          ],
+          "default": "manual",
+          "description": "manual=number field; slider=range between min/max; dropdown=pick from options; cycle=each tap advances to the next option"
+        },
+        "min": {
+          "type": "integer",
+          "description": "lowest allowed datapoint value (guardrail) + slider floor. Scaled integer."
+        },
+        "max": {
+          "type": "integer",
+          "description": "highest allowed datapoint value (hard cap / daily limit) + slider ceiling. Scaled integer."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "slider increment. Scaled integer."
+        },
+        "options": {
+          "type": "array",
+          "maxLength": 24,
+          "description": "choices for the dropdown/cycle controls",
+          "items": {
+            "type": "ref",
+            "ref": "#entryOption"
+          }
+        }
+      }
+    },
+    "entryOption": {
+      "type": "object",
+      "description": "A choice for the dropdown/cycle input controls.",
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 40,
+          "maxGraphemes": 20
+        },
+        "value": {
+          "type": "integer",
+          "description": "scaled datapoint value"
+        }
+      }
+    },
+    "reminder": {
+      "type": "object",
+      "description": "A local reminder time. Delivery (web push) is a later feature; this only stores intent.",
+      "required": [
+        "time"
+      ],
+      "properties": {
+        "time": {
+          "type": "string",
+          "maxLength": 5,
+          "description": "HH:MM, 24-hour, local time"
+        },
+        "daysOfWeek": {
+          "type": "array",
+          "maxLength": 7,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          }
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "Provenance backlink to the public tracker this record was copied from.",
+      "required": [
+        "uri"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "AT-URI of the original tracker record"
+        },
+        "did": {
+          "type": "string",
+          "format": "did",
+          "description": "DID of the original creator (denormalized)"
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 253,
+          "description": "handle of the original creator (denormalized; may go stale)"
+        }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo — e.g. app.bsky.feed.post → posts per day, or fm.teal.alpha.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
+      "required": [
+        "collection"
+      ],
+      "properties": {
+        "collection": {
+          "type": "string",
+          "format": "nsid",
+          "description": "NSID of the source collection in the user's repo (e.g. app.bsky.feed.post, fm.teal.alpha.feed.play)"
+        },
+        "metric": {
+          "type": "string",
+          "enum": [
+            "count",
+            "distinct",
+            "sum"
+          ],
+          "default": "count",
+          "description": "count = one datapoint per record (records per day); distinct = number of newly-seen distinct `field` values per day (with a sum reach goal this yields a cumulative distinct total, e.g. unique artists); sum = per-day total of the numeric `field`"
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "dot-path into the record for distinct/sum (e.g. artistName, subject.uri). Ignored for count."
+        },
+        "dateField": {
+          "type": "string",
+          "maxLength": 128,
+          "default": "createdAt",
+          "description": "dot-path to the record timestamp used to bucket by local day (default createdAt)"
+        },
+        "filters": {
+          "type": "array",
+          "maxLength": 8,
+          "description": "optional AND-ed conditions; a record counts only if every condition passes",
+          "items": {
+            "type": "ref",
+            "ref": "#connectionFilter"
+          }
+        },
+        "connectedAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "when auto-tracking was enabled"
+        },
+        "backfilledAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "when a historical backfill last completed (drives the backfill button state)"
+        }
+      }
+    },
+    "connectionFilter": {
+      "type": "object",
+      "description": "A condition on a source record. The record counts only when the value at `path` satisfies `op` against `equals` (all conditions on a connection are AND-ed). Values are compared as strings; arrays are tested element-wise.",
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "dot-path into the record (e.g. embed.$type, langs, reply.parent.uri)"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "eq",
+            "neq",
+            "contains",
+            "exists",
+            "absent"
+          ],
+          "default": "eq",
+          "description": "eq/neq = equals/not-equals `equals`; contains = substring (or array membership); exists/absent = the value at `path` is present/missing (no `equals` needed)"
+        },
+        "equals": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "comparison value for eq/neq/contains (ignored for exists/absent)"
+        }
+      }
+    }
+  }
+}

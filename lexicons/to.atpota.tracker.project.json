@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A project tracked by milestones / a checklist. Percent complete = done/total (optionally weighted). Optional pace line from startDate/targetDate. Milestones are embedded; toggling one is a putRecord of the whole record (client serializes read-merge-write).",
+      "description": "A project tracked by milestones / a checklist. Percent complete = done/total (optionally weighted). Optional pace line from startDate/targetDate. Milestones are embedded; toggling one is a putRecord of the whole record (client serializes read-merge-write). A milestone may be MANUAL (a `done` flag you tick) or LINKED (it backlinks another goal-carrying tracker via `trackerUri`) — a linked milestone's completion is derived live from the linked tracker's goal status at read time and is NEVER stored (no `done` written), so a project can mix task-list items and self-completing goal milestones. Project itself carries no Axis-2 goal; its objective is intrinsic (finish the milestones).",
       "key": "tid",
       "record": {
         "type": "object",
@@ -45,7 +45,8 @@
     },
     "milestone": {
       "type": "object",
-      "required": ["id", "title", "done"],
+      "description": "One milestone. MANUAL milestone: omit `trackerUri` and persist completion in `done` (+ optional `doneAt`). LINKED milestone: set `trackerUri` to a goal-carrying number/list/dataset tracker's AT-URI and do NOT store `done` — completion is derived at read time from whether that tracker's goal is currently met (derive-never-store, like leveling), so it can't drift and recomputes identically offline. Linking requires the target tracker to have a goal; linking an open (goal-less) tracker is not offered.",
+      "required": ["id", "title"],
       "properties": {
         "id": {
           "type": "string",
@@ -53,7 +54,15 @@
           "description": "stable client-generated id (TID-like) so reorders/edits keep identity"
         },
         "title": { "type": "string", "maxLength": 400, "maxGraphemes": 200 },
-        "done": { "type": "boolean" },
+        "done": {
+          "type": "boolean",
+          "description": "manual completion flag. Only stored for manual milestones; for linked milestones (trackerUri set) completion is derived and this field must be omitted."
+        },
+        "trackerUri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "when set, this is a LINKED milestone that auto-completes from the referenced goal-carrying tracker's goal status. A durable URI (not a strongRef). `done` is not stored when this is present."
+        },
         "weight": {
           "type": "integer",
           "minimum": 1,
@@ -61,7 +70,7 @@
           "description": "optional weighting for percent-complete"
         },
         "dueDate": { "type": "string", "format": "datetime" },
-        "doneAt": { "type": "string", "format": "datetime" },
+        "doneAt": { "type": "string", "format": "datetime", "description": "when a manual milestone was completed (omit for linked milestones)" },
         "order": { "type": "integer", "description": "display order" }
       }
     }

@@ -4,21 +4,30 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A single datapoint for a habit/target/average tracker, or one timestamped page of a logbook. For habit/target/average the norm is one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. Habit: value is the number of completions that day (0 = none; a yes/no habit uses 1/0). Numeric trackers: value is a scaled integer (realValue*10^scale, where scale lives on the tracker). Logbook entries instead use a TID rkey (many per day are expected), carry their text in `note` (plus optional `title`), and always set value to 1 so count/streak aggregation works uniformly. visibility is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
+      "description": "A single datapoint for a tracker. Shared across the number, list, and dataset substrates. NUMBER: one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. `value` is a scaled integer (realValue*10^scale, scale lives on the tracker); a toggle uses 1/0, a counter/value/rating/timer uses its scaled magnitude. LIST: a TID rkey (many per day, time-sortable), text in `note` (+ optional `title` and `images`); for a choice list the picked label is in `choice`. DATASET: a TID rkey too, with the per-field row values in `fields`; `value` may be omitted (there is no single value). `date` is the local civil day of the datapoint. `visibility` is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
       "key": "any",
       "record": {
         "type": "object",
-        "required": ["tracker", "date", "value", "visibility", "createdAt"],
+        "required": [
+          "tracker",
+          "date",
+          "visibility",
+          "createdAt"
+        ],
         "properties": {
           "tracker": {
             "type": "string",
             "format": "at-uri",
-            "description": "AT-URI of the parent habit/target/average record. A durable URI (not a strongRef) because trackers are mutable and a pinned CID would go stale."
+            "description": "AT-URI of the parent number/list/dataset record. A durable URI (not a strongRef) because trackers are mutable and a pinned CID would go stale."
           },
           "trackerKind": {
             "type": "string",
-            "enum": ["habit", "target", "average", "logbook"],
-            "description": "denormalized parent kind for cheap consumer routing / queries"
+            "enum": [
+              "number",
+              "list",
+              "dataset"
+            ],
+            "description": "denormalized parent substrate for cheap consumer routing / queries"
           },
           "date": {
             "type": "string",
@@ -27,27 +36,52 @@
           },
           "value": {
             "type": "integer",
-            "description": "scaled integer; habit uses a per-day completion count (0/1 for yes/no habits); numeric trackers use realValue*10^scale; logbook entries always use 1 (their payload is `note`)"
+            "description": "scaled integer datapoint for the number substrate (realValue*10^scale; toggle uses 0/1). Optional: list entries conventionally use 1 (their payload is `note`/`choice`) and dataset rows omit it (the payload is `fields`)."
+          },
+          "choice": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 100,
+            "description": "for a choice-mode list: the picked label from the tracker's vocabulary"
+          },
+          "fields": {
+            "type": "array",
+            "maxLength": 32,
+            "items": {
+              "type": "ref",
+              "ref": "#fieldValue"
+            },
+            "description": "for a dataset row: the per-field values, keyed by the tracker's #field keys"
           },
           "title": {
             "type": "string",
             "maxLength": 640,
             "maxGraphemes": 200,
-            "description": "optional heading for a logbook entry"
+            "description": "optional heading for a list entry"
           },
           "note": {
             "type": "string",
-            "maxLength": 10000,
+            "maxLength": 30000,
             "maxGraphemes": 3000,
-            "description": "free text; the body of a logbook entry, or an optional annotation on a numeric datapoint. maxLength is bytes: sized so any 3000-grapheme text fits."
+            "description": "the entry's text body (list/logbook page or a dataset row note). maxLength is bytes, sized so any 3000-grapheme text (incl. multibyte) fits."
           },
           "images": {
             "type": "array",
             "maxLength": 4,
-            "items": { "type": "ref", "ref": "#image" },
-            "description": "up to four images attached to a logbook entry (blobs on the owner's PDS; world-readable like everything else)"
+            "items": {
+              "type": "ref",
+              "ref": "#image"
+            },
+            "description": "up to four images attached to a list or dataset entry (blobs on the owner's PDS; world-readable like everything else)"
           },
-          "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "default": "unlisted"
+          },
           "auto": {
             "type": "boolean",
             "description": "true if this datapoint was derived from a connected lexicon (see the tracker's #connection) rather than logged by hand. Auto entries are owned by the sync — the app overwrites/removes them to match the source — so manual logging is disabled on connected trackers."
@@ -56,18 +90,55 @@
             "type": "boolean",
             "description": "true if this auto datapoint was captured by a one-off historical backfill (data predating when the tracker was connected). Surfaces like the global/following feed may hide backfilled entries to avoid flooding the timeline with imported history."
           },
-          "createdAt": { "type": "string", "format": "datetime" }
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "fieldValue": {
+      "type": "object",
+      "description": "One field's value in a dataset row, keyed to a #field on the parent dataset tracker. Exactly one of value/text/choice is set per the field's type: number/rating/duration/toggle use `value` (a scaled integer; toggle 0/1); text uses `text`; choice uses `choice`.",
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "the parent #field.key this value is for"
+        },
+        "value": {
+          "type": "integer",
+          "description": "scaled integer value for number/rating/duration/toggle fields"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 30000,
+          "maxGraphemes": 3000,
+          "description": "text value for a text-typed field. maxLength is bytes, sized so any 3000-grapheme text (incl. multibyte) fits."
+        },
+        "choice": {
+          "type": "string",
+          "maxLength": 200,
+          "maxGraphemes": 100,
+          "description": "value for a choice field (one of the field's vocabulary)"
         }
       }
     },
     "image": {
       "type": "object",
       "description": "One attached image. The client downscales before upload (long edge ≤2048px, JPEG) to stay under maxSize.",
-      "required": ["image"],
+      "required": [
+        "image"
+      ],
       "properties": {
         "image": {
           "type": "blob",
-          "accept": ["image/*"],
+          "accept": [
+            "image/*"
+          ],
           "maxSize": 1000000
         },
         "alt": {
