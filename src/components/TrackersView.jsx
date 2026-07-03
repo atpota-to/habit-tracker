@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { Plus, LayoutGrid, FolderPlus, Pencil, Sparkles, Search, X, Archive, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, LayoutGrid, FolderPlus, Pencil, Sparkles, Search, X, Archive, ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react'
 import { useTrackers, refresh } from '../state/trackerStore.js'
 import { openCreate, openFolder } from '../state/uiStore.js'
 import { openOnboarding } from '../state/onboardingStore.js'
@@ -24,6 +24,14 @@ const RISE = {
   transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
 }
 
+// Collapsible toolbar panel (search / filters) reveal.
+const PANEL = {
+  initial: { opacity: 0, y: -6 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -6 },
+  transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
+}
+
 export default function TrackersView() {
   const { status, trackers, entriesByTracker, folders } = useTrackers()
   const [filter, setFilter] = useState('all')
@@ -31,9 +39,19 @@ export default function TrackersView() {
   const [tab, setTab] = useState('mine')
   const [query, setQuery] = useState('')
   const [showArchived, setShowArchived] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
 
-  const tabs = (
-    <div className="row" style={{ marginBottom: 16 }}>
+  // Search + folder/substrate filters collapse behind two icons on the Mine/Discover
+  // row, so the header is a single compact toolbar until you reach for a tool. A dot
+  // on the filter icon flags that a non-default filter is quietly applied.
+  const filterActive = filter !== 'all' || !!folderUri
+  const closeSearch = () => {
+    setSearchOpen(false)
+    setQuery('')
+  }
+  const toolbar = (
+    <div className="trk-toolbar">
       <Segmented
         value={tab}
         onChange={setTab}
@@ -42,6 +60,27 @@ export default function TrackersView() {
           { value: 'discover', label: 'Discover' },
         ]}
       />
+      {tab === 'mine' && trackers.length > 0 && (
+        <div className="trk-tools">
+          <button
+            className={`btn btn-icon btn-ghost${searchOpen ? ' active' : ''}`}
+            onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+            aria-label="Search trackers"
+            aria-pressed={searchOpen}
+          >
+            <Search size={18} />
+          </button>
+          <button
+            className={`btn btn-icon btn-ghost${filterOpen || filterActive ? ' active' : ''}`}
+            onClick={() => setFilterOpen((o) => !o)}
+            aria-label="Filter trackers"
+            aria-pressed={filterOpen}
+          >
+            <SlidersHorizontal size={18} />
+            {filterActive && <span className="trk-filter-dot" aria-hidden="true" />}
+          </button>
+        </div>
+      )}
     </div>
   )
 
@@ -51,7 +90,7 @@ export default function TrackersView() {
         <div className="page-title">
           <h1>Trackers</h1>
         </div>
-        {tabs}
+        {toolbar}
         <DiscoverView />
       </div>
     )
@@ -87,7 +126,7 @@ export default function TrackersView() {
         {!loading && !errored && <span className="count tnum">{active.length}</span>}
       </div>
 
-      {tabs}
+      {toolbar}
 
       <AnimatePresence mode="wait" initial={false}>
         {loading ? (
@@ -104,63 +143,77 @@ export default function TrackersView() {
         ) : (
           <motion.div key="content" {...RISE}>
             {trackers.length > 0 && (
-              <>
-                <div className="search-field" style={{ marginBottom: 12 }}>
-                  <Search size={16} className="search-icon" />
-                  <input
-                    className="input"
-                    type="search"
-                    placeholder="Search trackers"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    aria-label="Search trackers"
-                  />
-                  {query && (
-                    <button className="btn btn-icon btn-ghost search-clear" onClick={() => setQuery('')} aria-label="Clear search">
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
+              <AnimatePresence initial={false}>
+                {searchOpen && (
+                  <motion.div key="search-panel" {...PANEL}>
+                    <div className="search-field" style={{ marginBottom: 12 }}>
+                      <Search size={16} className="search-icon" />
+                      <input
+                        className="input"
+                        type="search"
+                        placeholder="Search trackers"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        aria-label="Search trackers"
+                        autoFocus
+                      />
+                      {query && (
+                        <button className="btn btn-icon btn-ghost search-clear" onClick={() => setQuery('')} aria-label="Clear search">
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
 
-                <div className="row wrap folder-row">
-                  <button className={`chip${!folderUri ? ' chip-active' : ''}`} onClick={() => setFolderUri(null)}>
-                    All
-                  </button>
-                  {folders.map((f) => (
-                    <button
-                      key={f.uri}
-                      className={`chip${folderUri === f.uri ? ' chip-active' : ''}`}
-                      onClick={() => setFolderUri(f.uri)}
-                    >
-                      <span className="chip-glyph">
-                        <TrackerGlyph icon={f.value?.icon} substrate="project" size={13} />
-                      </span>
-                      <span>{f.value?.name || 'Folder'}</span>
-                    </button>
-                  ))}
-                  <button className="chip chip-ghost" onClick={() => openFolder(null)}>
-                    <FolderPlus size={13} /> New folder
-                  </button>
-                  {selectedFolder && (
-                    <button className="chip chip-ghost" onClick={() => openFolder(selectedFolder.uri)}>
-                      <Pencil size={12} /> Edit
-                    </button>
-                  )}
-                </div>
+                {filterOpen && (
+                  <motion.div key="filter-panel" {...PANEL}>
+                    <div className="row wrap folder-row">
+                      <button className={`chip${!folderUri ? ' chip-active' : ''}`} onClick={() => setFolderUri(null)}>
+                        All
+                      </button>
+                      {folders.map((f) => (
+                        <button
+                          key={f.uri}
+                          className={`chip${folderUri === f.uri ? ' chip-active' : ''}`}
+                          onClick={() => setFolderUri(f.uri)}
+                        >
+                          <span className="chip-glyph">
+                            <TrackerGlyph icon={f.value?.icon} substrate="project" size={13} />
+                          </span>
+                          <span>{f.value?.name || 'Folder'}</span>
+                        </button>
+                      ))}
+                      <button className="chip chip-ghost" onClick={() => openFolder(null)}>
+                        <FolderPlus size={13} /> New folder
+                      </button>
+                      {selectedFolder && (
+                        <button className="chip chip-ghost" onClick={() => openFolder(selectedFolder.uri)}>
+                          <Pencil size={12} /> Edit
+                        </button>
+                      )}
+                    </div>
 
-                <div className="row wrap" style={{ gap: 8, marginBottom: 16 }}>
-                  {FILTERS.map((f) => (
-                    <button
-                      key={f}
-                      className={`chip${filter === f ? ' chip-active' : ''}`}
-                      onClick={() => setFilter(f)}
-                      style={f !== 'all' ? { '--k': SUBSTRATE_META[f].color } : undefined}
-                    >
-                      {f === 'all' ? 'All' : SUBSTRATE_META[f].label}
-                    </button>
-                  ))}
-                </div>
-              </>
+                    <div className="row wrap" style={{ gap: 8, marginBottom: 16 }}>
+                      {FILTERS.map((f) => (
+                        <button
+                          key={f}
+                          className={`chip${filter === f ? ' chip-active' : ''}`}
+                          onClick={() => setFilter(f)}
+                          style={f !== 'all' ? { '--k': SUBSTRATE_META[f].color } : undefined}
+                        >
+                          {f === 'all' ? 'All' : SUBSTRATE_META[f].label}
+                        </button>
+                      ))}
+                      {filterActive && (
+                        <button className="chip chip-ghost" onClick={() => { setFilter('all'); setFolderUri(null) }} aria-label="Clear filters">
+                          <X size={12} /> Clear
+                        </button>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             )}
 
             {trackers.length === 0 ? (
