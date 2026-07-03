@@ -35,7 +35,9 @@ export default function GoalWatcher() {
         complete = deriveGoalStatus(t, entriesByTracker[t.uri] || []).met === true
       }
       nextMet.set(t.uri, complete)
-      if (prevMet && complete && !prevMet.get(t.uri)) {
+      // Only a genuine transition celebrates — `prevMet.has` guards against a
+      // tracker that first appears already-complete (initial load / pagination).
+      if (prevMet && prevMet.has(t.uri) && complete && !prevMet.get(t.uri)) {
         celebrate(substrate === 'project' ? { title: 'Project complete!', emoji: '🎉' } : { title: 'Goal reached!', emoji: '🎯' })
       }
 
@@ -43,7 +45,7 @@ export default function GoalWatcher() {
       if (substrate === 'number' && inputMethodOf(t) === 'toggle') {
         const ms = streakMilestone(habitStreak(entriesByTracker[t.uri] || [], 'daily', 1))
         nextStreak.set(t.uri, ms)
-        if (prevStreak && ms && ms > (prevStreak.get(t.uri) || 0)) {
+        if (prevStreak && prevStreak.has(t.uri) && ms && ms > (prevStreak.get(t.uri) || 0)) {
           celebrate({ title: `${ms}-day streak!`, emoji: '🔥' })
         }
       }
