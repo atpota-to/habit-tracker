@@ -4,13 +4,9 @@ import { useTrackers } from '../state/trackerStore.js'
 import { openChallengeCreate, openChallengeDetail } from '../state/uiStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { isEmojiGlyph } from '../constants/emojis.js'
+import { substrateStyle } from '../constants/kinds.js'
+import { rankDescriptor, challengeLifecycle, LIFECYCLE_LABEL } from '../utils/challenge.js'
 
-const RULE_LABEL = {
-  mostTotal: 'Most total',
-  mostDaysLogged: 'Most days',
-  longestStreak: 'Longest streak',
-  firstToTarget: 'First to target',
-}
 const fmtDate = (iso) => {
   if (!iso) return ''
   try {
@@ -39,8 +35,9 @@ function ChallengeCard({ uri, value: initial, joined }) {
   }, [uri, initial])
 
   const v = value
+  const lifecycle = v ? challengeLifecycle(v) : 'active'
   return (
-    <div className="ch-card" onClick={() => openChallengeDetail(uri)} role="button" tabIndex={0}>
+    <div className="ch-card" onClick={() => openChallengeDetail(uri)} role="button" tabIndex={0} style={v ? substrateStyle(v.substrate) : undefined}>
       <div className="ch-card-icon">
         {isEmojiGlyph(v?.icon) ? <span className="glyph-emoji" style={{ fontSize: 20 }}>{v.icon}</span> : <Trophy size={19} />}
       </div>
@@ -49,7 +46,8 @@ function ChallengeCard({ uri, value: initial, joined }) {
         <div className="ch-card-sub">
           {v ? (
             <>
-              {RULE_LABEL[v.rule] || 'Shared'} · {v.metric?.unit || 'units'}
+              {rankDescriptor(v)}
+              {v.template?.unit ? ` · ${v.template.unit}` : ''}
               {v.startDate && (
                 <>
                   {' '}
@@ -64,6 +62,7 @@ function ChallengeCard({ uri, value: initial, joined }) {
           )}
         </div>
       </div>
+      {v && <span className={`ch-life ch-life-${lifecycle}`}>{LIFECYCLE_LABEL[lifecycle]}</span>}
       {joined && (
         <span className="feed-val success">
           <Check size={12} strokeWidth={3} /> Joined

@@ -127,3 +127,41 @@
   cursor: pointer;
 }
 .ta-chip-x:hover { color: var(--color-text); background: var(--color-surface-3); }
+
+/* Goal-driven challenge create wizard + lifecycle + self-progress. */
+.ch-entry {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.12s var(--ease-out);
+}
+.ch-entry:hover:not(:disabled) { border-color: var(--color-border-strong); }
+.ch-entry:active:not(:disabled) { transform: scale(0.99); }
+.ch-entry:disabled { opacity: 0.55; cursor: not-allowed; }
+.ch-entry-title { font-weight: 650; }
+.ch-entry-sub { font-size: 0.8rem; color: var(--color-text-muted); margin-top: 3px; }
+
+/* Lifecycle chip (upcoming / active / ended). */
+.ch-life {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+  background: var(--color-surface-3);
+  color: var(--color-text-muted);
+}
+.ch-life-active { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.ch-life-ended { background: var(--color-surface-2); color: var(--color-text-muted); }
+
+.warn-text { color: var(--color-warning); }

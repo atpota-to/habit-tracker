@@ -1,33 +1,29 @@
 import { useState, useEffect } from 'react'
-import { Trophy, Trash2, Pencil, LogOut, Users, Calendar, Share2 } from 'lucide-react'
+import { Trophy, Trash2, Pencil, LogOut, Users, Calendar, Share2, Check, Sparkles } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import CommentBox from './CommentBox.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
-import { isChallengeEligible, substrateOf } from '../constants/kinds.js'
+import { substrateOf, substrateStyle, SUBSTRATE_META } from '../constants/kinds.js'
 import { useAuth } from '../hooks/useAuth.js'
 import {
   useTrackers,
   joinChallenge,
+  joinChallengeByClone,
   leaveChallenge,
   deleteChallenge,
   participationForChallenge,
+  challengeSelfProgress,
 } from '../state/trackerStore.js'
 import { openChallengeCreate, openBskyCompose } from '../state/uiStore.js'
 import { getRecordFromPds, resolveDidToHandle } from '../utils/didResolver.js'
 import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
+import { rankDescriptor, challengeLifecycle, LIFECYCLE_LABEL } from '../utils/challenge.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { useUserLevel } from '../hooks/useUserLevel.js'
 import { levelingFromXp } from '../utils/leveling.js'
-import { fromStored } from '../utils/scale.js'
-import { formatNum } from '../utils/format.js'
 
-const RULE_LABEL = {
-  mostTotal: 'Most total',
-  mostDaysLogged: 'Most days logged',
-  longestStreak: 'Longest streak',
-  firstToTarget: 'First to target',
-}
+const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
 
 const fmtDate = (iso) => {
   if (!iso) return '—'
@@ -58,12 +54,13 @@ function ActorChip({ did }) {
 
 export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const { session } = useAuth()
-  const { challenges, trackers, entriesByTracker, participations } = useTrackers()
+  const { challenges, trackers, participations } = useTrackers()
   const local = challenges.find((c) => c.uri === uri) || null
 
   const [remote, setRemote] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [picking, setPicking] = useState(false)
+  const [binding, setBinding] = useState(false)
+  const [joining, setJoining] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
 
   const parts = uri ? uri.split('/') : []
@@ -73,8 +70,9 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
 
   // Fetch the challenge record publicly if it isn't one of ours (a joined one).
   useEffect(() => {
-    setPicking(false)
+    setBinding(false)
     setConfirmDel(false)
+    setJoining(false)
     if (!open || !uri || local) {
       setRemote(null)
       return
@@ -84,49 +82,48 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
       .then((r) => setRemote({ uri: r.uri, value: r.value }))
       .catch(() => setRemote(null))
       .finally(() => setLoading(false))
-    // Keyed on open/uri only: a background resync replaces the challenges array
-    // (new `local` ref) and must not reset picking/confirm mid-interaction.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, uri])
 
   const challenge = local || remote
   const v = challenge?.value || null
+  const substrate = v?.substrate || 'number'
   const isOwner = !!session?.did && ownerDid === session.did
   const mine = participationForChallenge(uri)
   const joined = !!mine
-  const scale = v?.metric?.scale || 0
+  const lifecycle = v ? challengeLifecycle(v) : 'active'
 
-  // Challenges score numeric per-day entries, so only Number-substrate trackers
-  // can bind (v1) — list (free-text pages) and project (milestones) are never
-  // eligible. List/Dataset challenge binding is deferred (R7).
-  const eligible = trackers.filter(
-    (t) => !t.value?.archivedAt && isChallengeEligible(t),
-  )
+  // Bind an existing tracker: only the challenge's substrate is compatible.
+  const compatible = trackers.filter((t) => !t.value?.archivedAt && substrateOf(t) === substrate)
   const boundTracker = mine ? trackers.find((t) => t.uri === mine.value?.tracker) : null
+  const status = joined && challenge ? challengeSelfProgress(challenge) : null
 
-  const doJoin = (tracker) => {
-    joinChallenge({
-      challengeUri: uri,
-      trackerUri: tracker.uri,
-      trackerKind: substrateOf(tracker),
-      displayName: session?.displayName || session?.handle,
-    })
-    setPicking(false)
+  const displayName = session?.displayName || session?.handle
+
+  const doClone = async () => {
+    if (joining) return
+    setJoining(true)
+    try {
+      await joinChallengeByClone(challenge, displayName)
+    } finally {
+      setJoining(false)
+    }
+  }
+  const doBind = (tracker) => {
+    joinChallenge({ challengeUri: uri, trackerUri: tracker.uri, substrate: substrateOf(tracker), joinedVia: 'bind', displayName })
+    setBinding(false)
   }
 
-  // Compose a Bluesky invite: @-mention the allowlisted people (so they're
-  // notified even if they're not on the app yet) + a link card that carries the
-  // sharer's referral code and deep-links to this challenge.
+  // Compose a Bluesky invite: @-mention the allowlisted people + a challenge link
+  // card carrying the sharer's referral code.
   const shareInvite = async () => {
     const dids = v?.allowlist || []
-    const mentions = (
-      await Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || '' })))
-    ).filter((m) => m.handle)
-    const og = { kind: 'challenge', title: v?.name || 'Challenge', subtitle: v?.description || `Compete on ${v?.metric?.unit || 'progress'}`, handle: session?.handle }
+    const mentions = (await Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || '' })))).filter((m) => m.handle)
+    const og = { kind: 'challenge', title: v?.name || 'Challenge', subtitle: v?.description || rankDescriptor(v), handle: session?.handle }
     const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: '/challenges' })
     openBskyCompose({
       kind: 'challenge',
-      message: challengeInviteText({ challengeName: v?.name, unit: v?.metric?.unit, rule: v?.rule }),
+      message: challengeInviteText({ challengeName: v?.name, unit: v?.template?.unit, goalType: v?.goal?.type }),
       mentions,
       embed: challengeCardEmbed({ link, challengeName: v?.name, description: v?.description }),
       link,
@@ -134,29 +131,12 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     })
   }
 
-  // A local, self-only progress readout for the bound tracker within the window.
-  const myProgress = (() => {
-    if (!boundTracker) return null
-    const list = entriesByTracker[boundTracker.uri] || []
-    const start = v?.startDate ? String(v.startDate).slice(0, 10) : '0000'
-    const end = v?.endDate ? String(v.endDate).slice(0, 10) : '9999'
-    const within = list.filter((e) => e.value?.date >= start && e.value?.date <= end)
-    const total = within.reduce((s, e) => s + (e.value?.value || 0), 0)
-    return { total: fromStored(total, scale), days: new Set(within.map((e) => e.value?.date)).size }
-  })()
-
   let footer = null
   if (v) {
-    if (isOwner && !joined) {
+    if (!joined) {
       footer = (
-        <button className="btn btn-primary btn-lg grow" onClick={() => setPicking((p) => !p)}>
-          Join your own challenge
-        </button>
-      )
-    } else if (!joined) {
-      footer = (
-        <button className="btn btn-primary btn-lg grow" onClick={() => setPicking((p) => !p)} disabled={eligible.length === 0}>
-          {eligible.length === 0 ? 'Create a number tracker to join' : 'Join challenge'}
+        <button className="btn btn-primary btn-lg grow" onClick={doClone} disabled={joining}>
+          <Sparkles size={18} /> {joining ? 'Joining…' : isOwner ? 'Join with a new tracker' : 'Get the tracker & join'}
         </button>
       )
     } else {
@@ -175,13 +155,16 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
           <p className="muted">{loading ? 'Loading challenge…' : 'Couldn’t load this challenge.'}</p>
         </div>
       ) : (
-        <div className="stack gap-16">
-          <div className="detail-hero" style={{ '--k': 'var(--kind-target)', '--k-soft': 'var(--kind-target-soft)' }}>
+        <div className="stack gap-16" style={substrateStyle(substrate)}>
+          <div className="detail-hero">
             <div className="tcard-icon">
               {isEmojiGlyph(v.icon) ? <span className="glyph-emoji" style={{ fontSize: 22 }}>{v.icon}</span> : <Trophy size={20} />}
             </div>
             <div className="grow">
-              <div className="tcard-kind">Challenge · {RULE_LABEL[v.rule] || 'shared'}</div>
+              <div className="tcard-kind">
+                {SUBSTRATE_META[substrate]?.label || 'Challenge'} · {rankDescriptor(v)}
+                <span className={`ch-life ch-life-${lifecycle}`}>{LIFECYCLE_LABEL[lifecycle]}</span>
+              </div>
               {v.description && <div className="small secondary">{v.description}</div>}
             </div>
           </div>
@@ -193,10 +176,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
             </div>
             <div className="ch-meta-item">
               <Trophy size={15} className="muted" />
-              <span>
-                {RULE_LABEL[v.rule] || 'Most total'} · {v.metric?.unit || 'units'}
-                {v.rule === 'firstToTarget' && v.targetValue != null ? ` (target ${formatNum(fromStored(v.targetValue, scale))})` : ''}
-              </span>
+              <span>{rankDescriptor(v)}</span>
             </div>
             <div className="ch-meta-item">
               <Users size={15} className="muted" />
@@ -221,24 +201,35 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
             </div>
           )}
 
-          {/* Tracker picker to bind on join */}
-          {picking && (
-            <div className="field">
-              <label>Pick a tracker to compete with</label>
-              <div className="folder-picklist">
-                {eligible.map((t) => (
-                  <button key={t.uri} type="button" className="folder-pick" onClick={() => doJoin(t)}>
-                    <span className="folder-pick-glyph">
-                      <TrackerGlyph icon={t.value?.icon} substrate={substrateOf(t)} size={16} />
-                    </span>
-                    <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
-                  </button>
-                ))}
-              </div>
+          {/* Join alternatives — bind an existing compatible tracker */}
+          {!joined && (
+            <div className="stack gap-8">
+              {!binding ? (
+                <button className="btn btn-ghost" onClick={() => setBinding(true)} disabled={compatible.length === 0}>
+                  {compatible.length === 0
+                    ? `No ${SUBSTRATE_META[substrate]?.label.toLowerCase() || ''} tracker to bind`
+                    : 'Or bind an existing tracker'}
+                </button>
+              ) : (
+                <div className="field">
+                  <label>Bind an existing {SUBSTRATE_META[substrate]?.label.toLowerCase()} tracker</label>
+                  <div className="folder-picklist">
+                    {compatible.map((t) => (
+                      <button key={t.uri} type="button" className="folder-pick" onClick={() => doBind(t)}>
+                        <span className="folder-pick-glyph">
+                          <TrackerGlyph icon={t.value?.icon} substrate={substrateOf(t)} size={16} />
+                        </span>
+                        <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
+                        {t.value?.visibility !== 'public' && <span className="tiny warn-text">make public to score</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {joined && boundTracker && (
+          {joined && boundTracker && status && (
             <div className="card stack" style={{ gap: 8 }}>
               <div className="small strong secondary">Your progress</div>
               <div className="row" style={{ gap: 10 }}>
@@ -246,21 +237,33 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                   <TrackerGlyph icon={boundTracker.value?.icon} substrate={substrateOf(boundTracker)} size={16} />
                 </span>
                 <span className="grow truncate">{boundTracker.value?.name}</span>
-                <span className="tnum strong">
-                  {v.rule === 'mostDaysLogged' ? `${myProgress?.days || 0} days` : `${formatNum(myProgress?.total || 0)} ${v.metric?.unit || ''}`}
-                </span>
+                {status.met && (
+                  <span className="feed-val success">
+                    <Check size={12} strokeWidth={3} /> Met
+                  </span>
+                )}
               </div>
+              {status.progress != null && (
+                <div className="progress">
+                  <div className="progress-bar" style={{ width: `${Math.round(clamp01(status.progress) * 100)}%` }} />
+                </div>
+              )}
+              {status.label && <div className="tiny secondary">{status.label}</div>}
+              {boundTracker.value?.visibility !== 'public' && (
+                <div className="tiny warn-text">Make this tracker public so your entries are scored on the leaderboard.</div>
+              )}
             </div>
           )}
 
           <div className="card stack" style={{ gap: 6 }}>
             <div className="row" style={{ gap: 8 }}>
               <Trophy size={15} className="muted" />
-              <div className="small strong secondary">Leaderboard</div>
+              <div className="small strong secondary">Leaderboard · {rankDescriptor(v)}</div>
             </div>
             <p className="tiny muted">
-              Standings are computed by the AppView from participants' public entries. They appear here once the AppView/consumer is
-              deployed. Make sure your bound tracker is <strong>public</strong> so your entries count.
+              {substrate === 'number' || substrate === 'list'
+                ? 'Standings are computed by the AppView from participants’ public entries — they appear here once the consumer/AppView is deployed. Keep your bound tracker public so your entries count.'
+                : 'Cross-user standings for this substrate are on the roadmap; for now everyone tracks their own progress above.'}
             </p>
           </div>
 

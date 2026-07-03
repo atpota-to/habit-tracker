@@ -62,9 +62,9 @@ export function logCardEmbed({ link, trackerName, event = 'log', valueText, stre
 
 // Default editable body for a challenge invite. Mentions of the invitees are
 // appended as chips by the composer, not baked into this string.
-export function challengeInviteText({ challengeName, unit, rule } = {}) {
+export function challengeInviteText({ challengeName, unit, goalType } = {}) {
   const name = challengeName || 'a challenge'
-  const how = rule === 'longestStreak' ? 'longest streak' : rule === 'mostDaysLogged' ? 'most days' : unit ? `most ${unit}` : 'the top spot'
+  const how = goalType === 'streak' ? 'the longest streak' : goalType === 'limit' ? 'staying under the cap' : unit ? `most ${unit}` : 'the top spot'
   return `I just started “${name}” on ${APP_NAME} — come compete for ${how}! 🏆\n\nJoin me 👇`
 }
 
