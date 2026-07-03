@@ -2,9 +2,11 @@ import { useState, useEffect, useMemo } from 'react'
 import { Check, X, Trash2, Pencil } from 'lucide-react'
 import EntryImages from './EntryImages.jsx'
 import Sparkline from './Sparkline.jsx'
+import SwipeRow from './SwipeRow.jsx'
 import { Stat, GoalStatus } from './NumberDetail.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { editRow, deleteRow } from '../state/trackerStore.js'
+import { editRow, deleteRow, restoreEntry } from '../state/trackerStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fieldSeries, rollupSeries } from '../utils/analytics.js'
 import { habitStreak } from '../utils/metrics.js'
@@ -251,31 +253,51 @@ export default function StructuredDetail({ tracker, entries }) {
           {groups.map((g) => (
             <div key={g.date} className="lb-day">
               <div className="lb-day-label">{dayLabel(g.date)}</div>
-              {g.items.map((e) => (
-                <RowPage
-                  key={e.rkey}
-                  tracker={tracker}
-                  fields={fields}
-                  entry={e}
-                  did={session?.did}
-                  editing={editRkey === e.rkey}
-                  onEdit={() => {
-                    setConfirmRkey(null)
-                    setEditRkey(e.rkey)
-                  }}
-                  confirming={confirmRkey === e.rkey}
-                  onDelete={() => {
-                    setEditRkey(null)
-                    setConfirmRkey(e.rkey)
-                  }}
-                  onConfirmDelete={async () => {
-                    await deleteRow(tracker, e)
-                    setConfirmRkey(null)
-                  }}
-                  onCancelConfirm={() => setConfirmRkey(null)}
-                  onCancel={() => setEditRkey(null)}
-                />
-              ))}
+              {g.items.map((e) => {
+                const row = (
+                  <RowPage
+                    tracker={tracker}
+                    fields={fields}
+                    entry={e}
+                    did={session?.did}
+                    editing={editRkey === e.rkey}
+                    onEdit={() => {
+                      setConfirmRkey(null)
+                      setEditRkey(e.rkey)
+                    }}
+                    confirming={confirmRkey === e.rkey}
+                    onDelete={() => {
+                      setEditRkey(null)
+                      setConfirmRkey(e.rkey)
+                    }}
+                    onConfirmDelete={async () => {
+                      await deleteRow(tracker, e)
+                      setConfirmRkey(null)
+                    }}
+                    onCancelConfirm={() => setConfirmRkey(null)}
+                    onCancel={() => setEditRkey(null)}
+                  />
+                )
+                if (editRkey === e.rkey) return <div key={e.rkey}>{row}</div>
+                return (
+                  <SwipeRow
+                    key={e.rkey}
+                    actions={[
+                      {
+                        icon: <Trash2 size={17} />,
+                        label: 'Delete',
+                        danger: true,
+                        onAction: async () => {
+                          await deleteRow(tracker, e)
+                          pushToast('Row deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, e) })
+                        },
+                      },
+                    ]}
+                  >
+                    {row}
+                  </SwipeRow>
+                )
+              })}
             </div>
           ))}
         </div>

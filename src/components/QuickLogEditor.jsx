@@ -19,6 +19,7 @@ import EmojiPicker from './EmojiPicker.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import { useTrackers, saveQuickLog } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { haptic } from '../utils/haptics.js'
 import { substrateOf } from '../constants/kinds.js'
 import { formatStored } from '../utils/scale.js'
 import {
@@ -228,6 +229,7 @@ export default function QuickLogEditor({ open, onClose }) {
     const ca = containerOf(active.id)
     const co = containerOf(over.id)
     if (!ca || ca !== co) return // cross-list moves go through the Folder menu
+    haptic('heavy')
     if (ca === 'top') {
       const from = list.findIndex((it) => keyOf(it) === active.id)
       const to = list.findIndex((it) => keyOf(it) === over.id)
@@ -307,7 +309,7 @@ export default function QuickLogEditor({ open, onClose }) {
           <strong>Square</strong> logs in one tap. Group squares into folders to save space.
         </p>
 
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(e) => setActiveId(e.active.id)} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(e) => { haptic('medium'); setActiveId(e.active.id) }} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
           <SortableContext items={topIds} strategy={verticalListSortingStrategy}>
             <div className="qle-list">
               {items.map((it) => {

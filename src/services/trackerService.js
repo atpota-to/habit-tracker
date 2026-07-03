@@ -39,6 +39,7 @@ export const TRACKER_COLLECTIONS = {
   preferences: `${NS}.preferences`,
   progress: `${NS}.progress`,
   referral: `${NS}.referral`,
+  profile: `${NS}.profile`,
 }
 // The four tracker substrates that carry their own collection.
 export const TRACKER_SUBSTRATES = ['number', 'list', 'dataset', 'project']
@@ -208,6 +209,35 @@ export async function loadReferral(agent, did) {
   try {
     const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
     return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+  } catch (e) {
+    return null
+  }
+}
+
+// ---------- profile (singleton per user, rkey 'self') ----------
+
+// Read the user's custom app-profile record (displayName/description/avatar/
+// banner). Returns null when none exists yet — the common case for a fresh
+// account, in which the app falls back to the Bluesky profile per-field.
+export async function loadProfile(agent, did) {
+  const collection = TRACKER_COLLECTIONS.profile
+  try {
+    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
+    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+  } catch (e) {
+    return null
+  }
+}
+
+// Read the user's raw app.bsky.actor.profile record from their own repo. Used by
+// onboarding to (a) detect whether they already have a Bluesky profile and (b)
+// import its fields (displayName/description + the avatar/banner blob refs, which
+// stay valid re-referenced within the same repo — no re-upload). Returns the
+// record value, or null when they have no Bluesky profile record.
+export async function loadBskyProfileRecord(agent, did) {
+  try {
+    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' })
+    return res?.data?.value || null
   } catch (e) {
     return null
   }

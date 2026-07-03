@@ -274,7 +274,58 @@
 .ms-move:hover { color: var(--color-text); background: var(--color-surface-2); }
 .ms-move:disabled { opacity: 0.3; cursor: default; }
 
+/* Drag-to-reorder milestone rows (dnd-kit): whole row is the drag source (long-
+   press on touch), with a grip affordance; the title is a tap-to-edit input. */
+.ms-item { touch-action: manipulation; }
+.ms-item.dragging { background: var(--color-surface-2); border-radius: var(--radius-sm); border-bottom-color: transparent; }
+.ms-item.overlay {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  cursor: grabbing;
+}
+.ms-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--color-text-muted);
+  cursor: grab;
+  opacity: 0.5;
+  margin-left: -2px;
+}
+.ms-item.overlay .ms-grip { cursor: grabbing; }
+.ms-title-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  padding: 4px 6px;
+  border-radius: 6px;
+  outline: none;
+}
+.ms-title-input:focus { background: var(--color-surface-2); box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+.ms-title-input.done { color: var(--color-text-muted); text-decoration: line-through; }
+.ms-sub { padding: 0 6px; }
+
 .danger-text { color: var(--color-negative); }
+
+/* Compact icon + name row: the emoji tile sits inline with the name input. */
+.icon-name-row { display: flex; align-items: center; gap: 10px; }
+.emoji-picker-glyph { flex: none; }
+.emoji-glyph-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  flex: none;
+  display: block;
+}
+.emoji-glyph-btn:hover { filter: brightness(1.08); }
+.emoji-glyph-btn:active { transform: scale(0.94); }
 
 /* advanced (drill-down) settings toggle */
 .adv-toggle {

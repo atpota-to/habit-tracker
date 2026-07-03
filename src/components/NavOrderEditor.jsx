@@ -21,6 +21,7 @@ import { GripVertical } from 'lucide-react'
 import { TABS, displayOrder, canonicalOrder, toCanonical, DEFAULT_NAV_ORDER } from '../utils/navConfig.js'
 import { getHand } from '../utils/hand.js'
 import { useTrackers, savePreferences } from '../state/trackerStore.js'
+import { haptic } from '../utils/haptics.js'
 
 // Drag-to-reorder editor for the bottom tab bar (Settings → Tab bar), built on
 // @dnd-kit/sortable. The whole row is the drag target; the grip on the right is
@@ -59,12 +60,14 @@ export default function NavOrderEditor() {
   )
 
   function onDragStart(e) {
+    haptic('medium')
     setActiveKey(e.active.id)
   }
   function onDragEnd(e) {
     const { active, over } = e
     setActiveKey(null)
     if (!over || active.id === over.id) return
+    haptic('heavy')
     const prev = itemsRef.current
     const next = arrayMove(prev, prev.indexOf(active.id), prev.indexOf(over.id))
     setItems(next)

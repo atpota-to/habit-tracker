@@ -14,9 +14,11 @@ function subscribe(l) {
   return () => listeners.delete(l)
 }
 
-export function pushToast(message, type = 'error', ttl = 3500) {
+// `action` (optional) renders a trailing button: { label, onAction }. Used for
+// "Undo" after a swipe-delete — give those a longer ttl so there's time to react.
+export function pushToast(message, type = 'error', ttl = 3500, action = null) {
   const id = nextId++
-  state = { toasts: [...state.toasts, { id, message, type }] }
+  state = { toasts: [...state.toasts, { id, message, type, action }] }
   emit()
   if (ttl) setTimeout(() => dismissToast(id), ttl)
   return id

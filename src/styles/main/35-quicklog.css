@@ -154,6 +154,7 @@
   gap: 8px;
 }
 .ql-square {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -167,7 +168,17 @@
   color: var(--color-text);
   cursor: pointer;
   text-align: center;
+  overflow: hidden;
   transition: transform 0.12s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
+}
+/* Spring check-burst on a one-tap log (upgrades the plain flash). */
+.ql-square-burst {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--k, var(--color-accent));
 }
 .ql-square:hover { border-color: var(--color-border-strong); }
 .ql-square:active { transform: scale(0.94); }
