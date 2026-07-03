@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Trophy, Trash2, Pencil, LogOut, Users, Calendar } from 'lucide-react'
+import { Trophy, Trash2, Pencil, LogOut, Users, Calendar, Share2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import CommentBox from './CommentBox.jsx'
@@ -13,8 +13,10 @@ import {
   deleteChallenge,
   participationForChallenge,
 } from '../state/trackerStore.js'
-import { openChallengeCreate } from '../state/uiStore.js'
+import { openChallengeCreate, openBskyCompose } from '../state/uiStore.js'
 import { getRecordFromPds, resolveDidToHandle } from '../utils/didResolver.js'
+import { buildInviteLink } from '../services/referralService.js'
+import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
 import { useUserLevel } from '../hooks/useUserLevel.js'
 import { levelingFromXp } from '../utils/leveling.js'
 import { fromStored } from '../utils/scale.js'
@@ -115,6 +117,24 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     setPicking(false)
   }
 
+  // Compose a Bluesky invite: @-mention the allowlisted people (so they're
+  // notified even if they're not on the app yet) + a link card that carries the
+  // sharer's referral code and deep-links to this challenge.
+  const shareInvite = async () => {
+    const dids = v?.allowlist || []
+    const mentions = (
+      await Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || '' })))
+    ).filter((m) => m.handle)
+    const link = buildInviteLink({ handle: session?.handle, did: session?.did, path: '/challenges', params: { c: uri } })
+    openBskyCompose({
+      kind: 'challenge',
+      message: challengeInviteText({ challengeName: v?.name, unit: v?.metric?.unit, rule: v?.rule }),
+      mentions,
+      embed: challengeCardEmbed({ link, challengeName: v?.name, description: v?.description }),
+      link,
+    })
+  }
+
   // A local, self-only progress readout for the bound tracker within the window.
   const myProgress = (() => {
     if (!boundTracker) return null
@@ -184,6 +204,12 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
               <span>{v.allowlist?.length ? `${v.allowlist.length} invited` : 'Open to anyone'}</span>
             </div>
           </div>
+
+          {session?.did && (
+            <button className="btn" onClick={shareInvite}>
+              <Share2 size={16} /> {v.allowlist?.length ? 'Invite them on Bluesky' : 'Share invite on Bluesky'}
+            </button>
+          )}
 
           {v.allowlist?.length > 0 && (
             <div className="field">

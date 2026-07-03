@@ -54,6 +54,11 @@
             "ref": "#connection",
             "description": "auto-tracking source: derive datapoints from another AT Protocol collection in the user's repo"
           },
+          "share": {
+            "type": "ref",
+            "ref": "#share",
+            "description": "auto cross-post this tracker's logs to Bluesky for public accountability"
+          },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
           "archivedAt": { "type": "string", "format": "datetime" },
           "createdAt": { "type": "string", "format": "datetime" },
@@ -101,6 +106,17 @@
       "properties": {
         "label": { "type": "string", "maxLength": 40, "maxGraphemes": 20 },
         "value": { "type": "integer", "description": "scaled datapoint value" }
+      }
+    },
+    "share": {
+      "type": "object",
+      "description": "Auto cross-post to Bluesky. When enabled, logging this tracker publishes an app.bsky.feed.post to the user's own Bluesky account every `every` new datapoints (framed as public accountability), with a link back to the app. Personal automation config — the consumer ignores it. Posts are only created by explicit per-tracker opt-in and can be paused app-wide from Settings.",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": false, "description": "auto-post this tracker's logs to Bluesky" },
+        "every": { "type": "integer", "minimum": 1, "default": 1, "description": "post once per this many new logs (e.g. 3 = every third log)" },
+        "includeStreak": { "type": "boolean", "default": true, "description": "include streak/progress detail in the post text" },
+        "message": { "type": "string", "maxLength": 300, "maxGraphemes": 200, "description": "optional custom line prepended to the post" }
       }
     },
     "source": {

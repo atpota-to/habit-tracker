@@ -6,6 +6,11 @@ import { initTheme } from './utils/theme.js'
 import { initHand } from './utils/hand.js'
 import { initMobileAutofocusGuard } from './utils/mobileAutofocus.js'
 import { init as initUpdates } from './utils/versionService.js'
+import { captureRefFromUrl } from './services/referralService.js'
+
+// Stash any ?ref=<inviter> referral code before OAuth can redirect it away; it's
+// applied after sign-in (state/trackerStore.js#maybeRecordReferral).
+captureRefFromUrl()
 
 initTheme()
 initHand()

@@ -4,6 +4,10 @@ import Segmented from './Segmented.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import HandleTypeahead from './HandleTypeahead.jsx'
 import { useTrackers, createChallenge, updateChallenge } from '../state/trackerStore.js'
+import { openBskyCompose } from '../state/uiStore.js'
+import { useAuth } from '../hooks/useAuth.js'
+import { buildInviteLink } from '../services/referralService.js'
+import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { resolveDidToHandle } from '../utils/didResolver.js'
 import { isTouchDevice } from '../utils/device.js'
@@ -25,6 +29,7 @@ const RULES = [
 
 export default function CreateChallengeSheet({ open, uri, onClose }) {
   const { challenges } = useTrackers()
+  const { session } = useAuth()
   const editing = challenges.find((c) => c.uri === uri) || null
 
   const [name, setName] = useState('')
@@ -81,9 +86,26 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       }
       if (rule === 'firstToTarget' && targetValue !== '') fields.targetValue = toStored(Number(targetValue) || 0, s)
       if (invited.length) fields.allowlist = invited.map((a) => a.did)
-      if (editing) await updateChallenge(editing, fields)
-      else await createChallenge(fields)
-      onClose()
+      if (editing) {
+        await updateChallenge(editing, fields)
+        onClose()
+      } else {
+        const created = await createChallenge(fields)
+        // Fresh challenge with invitees → offer to announce it on Bluesky right
+        // away (@-mentioning them). This opening replaces this sheet.
+        if (invited.length && session?.did) {
+          const link = buildInviteLink({ handle: session.handle, did: session.did, path: '/challenges', params: { c: created.uri } })
+          openBskyCompose({
+            kind: 'challenge',
+            message: challengeInviteText({ challengeName: fields.name, unit: fields.metric?.unit, rule: fields.rule }),
+            mentions: invited.filter((a) => a.handle).map((a) => ({ did: a.did, handle: a.handle })),
+            embed: challengeCardEmbed({ link, challengeName: fields.name, description: fields.description }),
+            link,
+          })
+        } else {
+          onClose()
+        }
+      }
     } catch {
       /* store surfaces a toast */
     } finally {
