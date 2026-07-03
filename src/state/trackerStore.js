@@ -1333,16 +1333,19 @@ export async function deleteChallenge(challenge) {
 // Join a challenge by writing a participant record to my own repo, binding one
 // of my trackers whose public entries get scored. Deterministic rkey per
 // challenge → re-joining (e.g. switching trackers) upserts, no duplicate.
-export async function joinChallenge({ challengeUri, trackerUri, trackerKind, displayName }) {
+// `substrate` denormalizes the bound tracker's substrate (written to the
+// `trackerKind` field); `joinedVia` records clone vs bind.
+export async function joinChallenge({ challengeUri, trackerUri, substrate, joinedVia, displayName }) {
   const collection = svc.TRACKER_COLLECTIONS.challengeParticipant
   const rkey = await deterministicRkey(`${did}|${challengeUri}`)
   const record = {
     $type: collection,
     challenge: challengeUri,
     tracker: trackerUri,
-    trackerKind,
+    trackerKind: substrate,
     createdAt: nowIso(),
   }
+  if (joinedVia) record.joinedVia = joinedVia
   if (displayName) record.displayName = displayName
   const participation = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
   const others = state.participations.filter((p) => p.value?.challenge !== challengeUri)
@@ -1350,6 +1353,34 @@ export async function joinChallenge({ challengeUri, trackerUri, trackerKind, dis
   persist()
   await enqueuePut(collection, rkey, record)
   return participation
+}
+
+// Join by cloning the challenge's template into a fresh PUBLIC tracker that
+// carries the challenge's goal, so everyone competes on an identical metric and
+// the entries are scored on the leaderboard. Falls back to a bare tracker when
+// the challenge has no template.
+export async function joinChallengeByClone(challenge, displayName) {
+  const v = challenge?.value || {}
+  const substrate = v.substrate
+  if (!substrate) return null
+  const tpl = v.template || {}
+  const record = { name: v.name || 'Challenge', visibility: 'public' }
+  if (v.icon || tpl.icon) record.icon = v.icon || tpl.icon
+  if (substrate !== 'project') record.inputMethod = tpl.inputMethod || (substrate === 'dataset' ? 'form' : 'value')
+  for (const k of ['unit', 'scale', 'rating', 'vocabulary', 'fields', 'rollups']) {
+    if (tpl[k] !== undefined) record[k] = tpl[k]
+  }
+  if (substrate === 'project') {
+    // A cloned project starts fresh — manual milestones reset to not-done.
+    record.milestones = (tpl.milestones || []).map(({ done, doneAt, ...m }) => ({ ...m, done: false }))
+    record.startDate = nowIso()
+  }
+  if (v.goal && v.goal.type) record.goal = v.goal
+  const tracker = await createTracker(substrate, record)
+  // Backlink to the challenge as the copy source (parity with copyTracker).
+  await updateTracker(tracker, { source: { uri: challenge.uri } })
+  await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
+  return tracker
 }
 
 export async function leaveChallenge(challengeUri) {
@@ -1740,6 +1771,44 @@ export function foldersContaining(uri) {
 }
 export function participationForChallenge(challengeUri) {
   return state.participations.find((p) => p.value?.challenge === challengeUri) || null
+}
+// Derive the current user's progress toward a challenge's goal from their bound
+// tracker's entries, windowed to the challenge dates. Ranks by the CHALLENGE
+// goal (not the tracker's own — a bound-existing tracker may have a different
+// goal), so it's shimmed onto the tracker before deriveGoalStatus. Returns null
+// when not joined / no bound tracker; a deriveGoalStatus shape otherwise (project
+// returns a milestone-completion shape since it has no entry-based goal).
+export function challengeSelfProgress(challenge) {
+  const uri = challenge?.uri
+  const v = challenge?.value
+  if (!uri || !v) return null
+  const mine = participationForChallenge(uri)
+  if (!mine) return null
+  const tracker = state.trackers.find((t) => t.uri === mine.value?.tracker)
+  if (!tracker) return null
+  const start = v.startDate ? String(v.startDate).slice(0, 10) : '0000-00-00'
+  const end = v.endDate ? String(v.endDate).slice(0, 10) : '9999-12-31'
+  if (substrateOf(tracker) === 'project') {
+    const ms = tracker.value?.milestones || []
+    const total = ms.length
+    const done = ms.filter((m) => m.done && !m.trackerUri).length
+    return {
+      type: 'project',
+      met: total > 0 && done >= total,
+      progress: total ? done / total : null,
+      current: done,
+      target: total,
+      unit: 'milestones',
+      label: `${done} / ${total} milestones`,
+      indeterminate: false,
+    }
+  }
+  const within = (entriesFor(tracker.uri) || []).filter((e) => {
+    const d = e.value?.date
+    return d != null && d >= start && d <= end
+  })
+  const shim = v.goal && v.goal.type ? { ...tracker, value: { ...tracker.value, goal: v.goal } } : tracker
+  return deriveGoalStatus(shim, within)
 }
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []

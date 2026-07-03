@@ -254,10 +254,16 @@ export const hasActiveGoal = (t) => goalOf(t)?.type != null
 export const usesDayRkey = (t) => substrateOf(t) === 'number'
 export const usesTidRkey = (t) => ['list', 'dataset'].includes(substrateOf(t))
 
-// Connections + challenges are Number-only for v1 (R7): list/dataset are
-// TID-many-per-day and a day-rkey reconcile would corrupt them.
+// Connections stay Number-only (R7): list/dataset are TID-many-per-day and a
+// day-rkey reconcile would corrupt them.
 export const isConnectable = (t) => substrateOf(t) === 'number'
-export const isChallengeEligible = (t) => substrateOf(t) === 'number'
+// Challenges are goal-driven and rank via deriveGoalStatus, which supports every
+// substrate: number/list/dataset compete on their goal; project competes on
+// milestone completion. (Cross-user leaderboard SQL is goal-driven for the
+// number/list SUM-feasible cases; dataset/project standings are on-device
+// self-progress until a later migration — see sql/020.)
+export const isChallengeEligible = (t) =>
+  ['number', 'list', 'dataset', 'project'].includes(substrateOf(t))
 
 // Images attach to the append-style substrates (list + dataset).
 export const canAttachImages = (t) => usesTidRkey(t)

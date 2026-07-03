@@ -195,20 +195,27 @@ export const COLLECTIONS = [
 
   // ---------------------------------------------------------------------------
   // Challenges -> challenge_records  (phase-2 social; indexed now for completeness)
-  // The metric's unit is nested under `metric`; promote it.
+  // Goal-driven model: promote `substrate` + the embedded `goal`/`template`; the
+  // display unit now lives on the template. (`rule`/`targetValue` are retired.)
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.challenge',
     table: 'trackerapp_challenge_records',
     conflictKey: 'uri',
     fields: {
-      ...same('name', 'description', 'rule', 'visibility'),
-      targetValue: 'target_value',
+      ...same('name', 'description', 'substrate', 'visibility'),
       startDate: 'start_date',
       endDate: 'end_date',
     },
-    // Promote the metric unit and the allowlist (the leaderboard enforces it).
-    derive: ({ record }) => ({ unit: record?.metric?.unit ?? null, allowlist: record?.allowlist ?? null, record }),
+    // Promote the template unit, the goal/template JSONB, and the allowlist (the
+    // leaderboard enforces it).
+    derive: ({ record }) => ({
+      unit: record?.template?.unit ?? null,
+      goal: record?.goal ?? null,
+      template: record?.template ?? null,
+      allowlist: record?.allowlist ?? null,
+      record,
+    }),
     // Notify everyone on the allowlist that they've been invited.
     notify: ({ record, did, handle, uri }) => {
       const list = Array.isArray(record?.allowlist) ? record.allowlist : [];

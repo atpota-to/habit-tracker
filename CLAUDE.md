@@ -154,9 +154,25 @@ FAB opens Quick Log** (fast per-tracker entry); creating a tracker is a secondar
 action. Trackers can carry an **emoji glyph** (stored in `icon`, chosen with a
 dependency-free `EmojiPicker`, rendered via `TrackerGlyph`) and be organized into
 **folders** (`to.atpota.tracker.folder`, embedded member AT-URIs). **Challenges**
-(`…challenge` + `…challengeParticipant`) are create/join/leave with a **Bluesky
-handle typeahead** (`app.bsky.actor.searchActorsTypeahead` straight off the public
-AppView) building an advisory `allowlist` of DIDs. **Comments** (`…comment`) +
+(`…challenge` + `…challengeParticipant`) are **goal-driven and all-substrate**: a
+challenge embeds a `substrate`, the shared `#goal` object, and a cloneable
+`template` (metric config); the leaderboard ranks by progress toward that goal,
+derived by the same `utils/goals.js#deriveGoalStatus` engine trackers use (number
+reach/streak/…, list, dataset field/rollup, project = milestone completion). The
+retired `metric`/`rule`/`targetValue` model is gone; `isChallengeEligible` now
+allows number/list/dataset/project. `CreateChallengeSheet` is a two-entry-point
+wizard — **from a tracker** (captures its substrate/config/goal as the template)
+or **from scratch** (the preset grid + config fragments + `GoalPicker`). Joining
+is **clone-first** (`joinChallengeByClone` clones the template into a fresh public
+tracker carrying the challenge goal, so everyone competes on an identical metric)
+with **bind-an-existing** as a fallback; `challengeSelfProgress` derives each
+participant's own standing on-device. Invite people via a **Bluesky handle
+typeahead** (`app.bsky.actor.searchActorsTypeahead` straight off the public
+AppView) building an advisory `allowlist` of DIDs. The cross-user leaderboard SQL
+(`sql/020`) is goal-driven for the SUM-feasible substrates (number/list); dataset/
+project and range/limit ordering are on-device self-progress until a later
+migration, and the whole board stays dark until the consumer deploys.
+**Comments** (`…comment`) +
 **notifications** are authored end-to-end: the consumer's `notify()` hooks derive
 `trackerapp_notifications` rows (challenge invites/joins, comment replies) read by
 a header bell + `NotificationsSheet`. **Settings** (handedness, theme, color scheme, bottom-tab order) sync across
