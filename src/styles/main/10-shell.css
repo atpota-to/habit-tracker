@@ -210,6 +210,9 @@
   .tab.active:hover { color: var(--color-accent); }
 }
 .tab.active svg { transform: translateY(-1px); }
+/* Anisota style: thin the tab icon strokes (lucide defaults to 2) so they read
+   as light as the app's 1px borders instead of looking bold against them. */
+:root[data-ui-style='anisota'] .tab svg { stroke-width: 1.5; }
 
 /* floating add button */
 .fab {
