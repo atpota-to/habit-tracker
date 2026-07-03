@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
-import { Sparkles, ChevronRight, Trophy } from 'lucide-react'
+import { Award, ChevronRight, Trophy } from 'lucide-react'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { nextSchemeUnlock } from '../utils/leveling.js'
+import { openAchievements } from '../state/uiStore.js'
 import { pluralize } from '../utils/format.js'
 
 // Profile "Level" card: rank + level, an XP progress bar to the next level, the
@@ -30,9 +31,9 @@ export default function LevelProgressCard() {
           <Link to="/leaderboard" className="btn btn-icon btn-ghost" title="Leaderboard" aria-label="Leaderboard">
             <Trophy size={16} />
           </Link>
-          <Link to="/settings" className="btn btn-icon btn-ghost" title="Achievements & rewards" aria-label="Achievements">
-            <Sparkles size={16} />
-          </Link>
+          <button type="button" onClick={openAchievements} className="btn btn-icon btn-ghost" title="Achievements & rewards" aria-label="Achievements">
+            <Award size={16} />
+          </button>
         </div>
       </div>
 
@@ -55,7 +56,7 @@ export default function LevelProgressCard() {
       )}
 
       {earnedBadges.length > 0 && (
-        <Link to="/settings" className="level-badges-row" title="View achievements">
+        <button type="button" onClick={openAchievements} className="level-badges-row" title="View achievements">
           <div className="badge-chips">
             {earnedBadges.slice(0, 6).map((b) => (
               <span key={b.id} className="badge-chip" title={`${b.name} — ${b.desc}`}>
@@ -66,7 +67,7 @@ export default function LevelProgressCard() {
           <span className="tiny muted row" style={{ gap: 2 }}>
             {pluralize(earnedBadges.length, 'badge', 'badges')} <ChevronRight size={13} />
           </span>
-        </Link>
+        </button>
       )}
     </div>
   )

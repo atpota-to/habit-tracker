@@ -34,6 +34,7 @@ import NotificationsSheet from './NotificationsSheet.jsx'
 import ModerationSheet from './ModerationSheet.jsx'
 import ReportSheet from './ReportSheet.jsx'
 import BlockedAccountsSheet from './BlockedAccountsSheet.jsx'
+import AchievementsSheet from './AchievementsSheet.jsx'
 import BskyComposeSheet from './BskyComposeSheet.jsx'
 import DashboardSheet from './DashboardSheet.jsx'
 import WidgetSheet from './WidgetSheet.jsx'
@@ -391,6 +392,7 @@ function Sheets() {
       <ModerationSheet open={sheet?.type === 'moderation'} target={sheet?.type === 'moderation' ? sheet.target : null} onClose={closeSheet} />
       <ReportSheet open={sheet?.type === 'report'} target={sheet?.type === 'report' ? sheet.target : null} onClose={closeSheet} />
       <BlockedAccountsSheet open={sheet?.type === 'blockedAccounts'} onClose={closeSheet} />
+      <AchievementsSheet open={sheet?.type === 'achievements'} onClose={closeSheet} />
       <BskyComposeSheet open={sheet?.type === 'bskyCompose'} payload={sheet?.type === 'bskyCompose' ? sheet.payload : null} onClose={closeSheet} />
       <DashboardSheet open={sheet?.type === 'dashboardEdit'} uri={sheet?.type === 'dashboardEdit' ? sheet.uri : null} onClose={closeSheet} />
       <WidgetSheet

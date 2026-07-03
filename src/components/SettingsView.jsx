@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Hand, RefreshCw, LayoutList, Sparkles, Download, Vibrate } from 'lucide-react'
+import { LogOut, Hand, RefreshCw, LayoutList, Rocket, Download, Vibrate } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { openOnboarding } from '../state/onboardingStore.js'
 import { getThemeChoice, setThemeChoice, getScheme, setScheme } from '../utils/theme.js'
@@ -16,7 +16,6 @@ import Segmented from './Segmented.jsx'
 import NavOrderEditor from './NavOrderEditor.jsx'
 import AgentAccess from './AgentAccess.jsx'
 import SupporterSection from './SupporterSection.jsx'
-import AchievementsSection from './AchievementsSection.jsx'
 import ReferralSection from './ReferralSection.jsx'
 import SharingSection from './SharingSection.jsx'
 import ModerationSection from './ModerationSection.jsx'
@@ -217,23 +216,20 @@ export default function SettingsView() {
         {/* Safety & moderation — default engagement gate + blocked accounts */}
         <ModerationSection />
 
-        {/* Level & achievements */}
-        <AchievementsSection />
-
         {/* Agent access */}
         <AgentAccess />
 
         {/* Get started / replay onboarding */}
         <div className="card stack">
           <div className="row" style={{ gap: 8 }}>
-            <Sparkles size={16} className="muted" />
+            <Rocket size={16} className="muted" />
             <div className="small strong secondary">Get started</div>
           </div>
           <p className="tiny muted">
             Add a starter set of trackers for what you do, and revisit how your data works.
           </p>
           <button className="btn" onClick={openOnboarding}>
-            <Sparkles size={16} /> Set up your trackers
+            <Rocket size={16} /> Set up your trackers
           </button>
         </div>
 

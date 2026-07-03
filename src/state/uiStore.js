@@ -123,6 +123,12 @@ export function openBlockedAccounts() {
   state = { sheet: { type: 'blockedAccounts' } }
   emit()
 }
+// Level, badges & XP breakdown — the progression home, opened from the Profile
+// level card (not buried in Settings).
+export function openAchievements() {
+  state = { sheet: { type: 'achievements' } }
+  emit()
+}
 export function closeSheet() {
   state = { sheet: null }
   emit()

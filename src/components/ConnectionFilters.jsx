@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, X, Sparkles } from 'lucide-react'
+import { Plus, X, Wand2 } from 'lucide-react'
 import { FILTER_OPS } from '../utils/connection.js'
 import { fetchSampleFields } from '../state/trackerStore.js'
 
@@ -68,7 +68,7 @@ export default function ConnectionFilters({ collection, filters = [], onChange }
         </button>
         {collection && (
           <button className="chip chip-ghost" type="button" onClick={loadFields} disabled={loading}>
-            <Sparkles size={13} /> {loading ? 'Reading…' : fields ? 'Refresh fields' : 'Suggest fields'}
+            <Wand2 size={13} /> {loading ? 'Reading…' : fields ? 'Refresh fields' : 'Suggest fields'}
           </button>
         )}
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Heart, BadgeCheck, Sparkles, Star, ExternalLink, Settings2 } from 'lucide-react'
+import { Heart, BadgeCheck, Zap, Star, ExternalLink, Settings2 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { pushToast } from '../state/toastStore.js'
 import Segmented from './Segmented.jsx'
@@ -16,7 +16,7 @@ import {
 const PERKS = [
   { icon: BadgeCheck, title: 'A supporter badge', body: 'A special badge on your profile — and your name and avatar stand out in feeds.' },
   { icon: Star, title: 'Credit in the app', body: 'A thank-you and a place among the people keeping this going.' },
-  { icon: Sparkles, title: 'Advanced features', body: 'Early access to power-user features as they land.', soon: true },
+  { icon: Zap, title: 'Advanced features', body: 'Early access to power-user features as they land.', soon: true },
 ]
 
 // Top-of-settings section inviting optional financial support. Two paths:

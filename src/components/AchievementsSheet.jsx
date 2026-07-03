@@ -1,12 +1,13 @@
-import { Trophy, Check } from 'lucide-react'
+import { Check } from 'lucide-react'
+import Sheet from './Sheet.jsx'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { equipBadge } from '../state/trackerStore.js'
 import { BADGES } from '../utils/leveling.js'
 
-// Settings card: the user's progression home. Shows level + XP, an achievement
-// gallery (earned badges are equippable as profile flair; locked ones show what
-// to do), and a breakdown of where the XP came from.
-export default function AchievementsSection() {
+// The user's progression home, as a sheet (opened from the Profile level card).
+// Level + XP, an achievement gallery (earned badges are equippable as profile
+// flair; locked ones show what to do), and a breakdown of where the XP came from.
+export default function AchievementsSheet({ open, onClose }) {
   const { level, title, xp, progress, earnedIds, equippedBadge, sources } = useLeveling()
   const earned = new Set(earnedIds)
   const pct = Math.round(progress.pct * 100)
@@ -14,12 +15,7 @@ export default function AchievementsSection() {
   const toggleEquip = (id) => equipBadge(equippedBadge === id ? '' : id)
 
   return (
-    <div className="card stack">
-      <div className="row" style={{ gap: 8 }}>
-        <Trophy size={16} className="muted" />
-        <div className="small strong secondary">Level &amp; achievements</div>
-      </div>
-
+    <Sheet open={open} onClose={onClose} title="Level &amp; achievements">
       <div className="level-summary">
         <div className="level-ring" style={{ '--pct': progress.pct }}>
           <span className="level-ring-num tnum">{level}</span>
@@ -86,6 +82,6 @@ export default function AchievementsSection() {
           </ul>
         </details>
       )}
-    </div>
+    </Sheet>
   )
 }
