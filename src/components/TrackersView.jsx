@@ -11,6 +11,7 @@ import PullToRefresh from './PullToRefresh.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import Segmented from './Segmented.jsx'
 import DiscoverView from './DiscoverView.jsx'
+import { isDiscoveryConfigured } from '../services/discoveryService.js'
 
 const FILTERS = ['all', ...SUBSTRATE_ORDER]
 
@@ -40,6 +41,7 @@ export default function TrackersView() {
   const [tab, setTab] = useState('mine')
   const [query, setQuery] = useState('')
   const [showArchived, setShowArchived] = useState(false)
+  const [discoverSort, setDiscoverSort] = useState('popular')
   const [searchOpen, setSearchOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
 
@@ -61,6 +63,16 @@ export default function TrackersView() {
           { value: 'discover', label: 'Discover' },
         ]}
       />
+      {tab === 'discover' && isDiscoveryConfigured() && (
+        <Segmented
+          value={discoverSort}
+          onChange={setDiscoverSort}
+          options={[
+            { value: 'popular', label: 'Popular' },
+            { value: 'recent', label: 'Recent' },
+          ]}
+        />
+      )}
       {tab === 'mine' && trackers.length > 0 && (
         <div className="trk-tools">
           <button
@@ -92,7 +104,7 @@ export default function TrackersView() {
           <h1>Trackers</h1>
         </div>
         {toolbar}
-        <DiscoverView />
+        <DiscoverView sort={discoverSort} />
       </div>
     )
   }
