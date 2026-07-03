@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { motion, AnimatePresence } from 'motion/react'
+import { useEffect, useState, useRef } from 'react'
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { Plus, Bell, Sun, Moon, Settings, CloudOff, RefreshCw } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
@@ -7,6 +7,7 @@ import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { toggleMode, getMode } from '../utils/theme.js'
 import { getHand } from '../utils/hand.js'
 import { TABS, displayOrder } from '../utils/navConfig.js'
+import { haptic } from '../utils/haptics.js'
 import { initTrackers, savePreferences, useTrackers } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
@@ -39,8 +40,11 @@ import WidgetSheet from './WidgetSheet.jsx'
 import SettingsSync from './SettingsSync.jsx'
 import LevelWatcher from './LevelWatcher.jsx'
 import LevelUpSheet from './LevelUpSheet.jsx'
+import GoalWatcher from './GoalWatcher.jsx'
+import CelebrationOverlay from './CelebrationOverlay.jsx'
+import AppRoutes from './AppRoutes.jsx'
 
-export default function Layout({ children }) {
+export default function Layout() {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
   // Read the store here (not just in child views) so we can decide whether to
   // show the first-run onboarding wizard. Hooks run unconditionally, above the
@@ -62,13 +66,7 @@ export default function Layout({ children }) {
   // chrome with a skeleton page — no chrome-less flash on PWA launch. First-time
   // / logged-out visitors get a minimal splash before the landing page.
   if (!isReady) {
-    return hadSession() ? (
-      <Shell>
-        <PageSkeleton />
-      </Shell>
-    ) : (
-      <BootSplash />
-    )
+    return hadSession() ? <Shell override={<PageSkeleton />} /> : <BootSplash />
   }
   if (!isAuthenticated) return <Login />
 
@@ -86,13 +84,53 @@ export default function Layout({ children }) {
     folders.length === 0
   if (onboardingOpen || needsOnboarding) return <Onboarding />
 
-  return <Shell>{children}</Shell>
+  return <Shell />
+}
+
+// Directional page transition between tabs: the incoming view slides in from the
+// side it sits on relative to the outgoing one (using the live bottom-tab order),
+// so switching tabs reads like a native pager instead of an instant swap. Settings
+// / leaderboard aren't tabs — they sit "to the right" of all tabs.
+//
+// Renders <AppRoutes location=…> so the RETAINED exiting element keeps its own
+// (previous) location and renders the OLD page while the new one animates in —
+// the reason this lives above the route boundary (in a stable Shell) instead of
+// wrapping already-resolved children, which had no exit to animate. mode="wait"
+// keeps the two pages from overlapping in the document scroll flow.
+function RoutedPages() {
+  const location = useLocation()
+  const { preferences } = useTrackers()
+  const reduce = useReducedMotion()
+  const hand = preferences?.value?.hand || getHand()
+  const order = displayOrder(preferences?.value?.navOrder, hand)
+  const key = Object.keys(TABS).find((k) => TABS[k].to === location.pathname)
+  const idx = key ? (order.indexOf(key) === -1 ? order.length : order.indexOf(key)) : order.length + 1
+  const prev = useRef(idx)
+  const dir = idx >= prev.current ? 1 : -1
+  useEffect(() => {
+    prev.current = idx
+  }, [idx])
+
+  if (reduce) return <AppRoutes location={location} />
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={location.pathname}
+        initial={{ opacity: 0, x: 18 * dir }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: -14 * dir }}
+        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <AppRoutes location={location} />
+      </motion.div>
+    </AnimatePresence>
+  )
 }
 
 // App shell: fixed header + tab-bar chrome with a single scrolling page between
 // them. Shared by the live app and the boot skeleton so the chrome is identical
 // the instant the app opens.
-function Shell({ children }) {
+function Shell({ override }) {
   const pathname = useLocation().pathname
   const onSettings = pathname === '/settings'
 
@@ -127,7 +165,7 @@ function Shell({ children }) {
           </div>
         </header>
 
-        <main className="page">{children}</main>
+        <main className="page">{override || <RoutedPages />}</main>
 
         <BottomNav />
       </div>
@@ -144,6 +182,8 @@ function Shell({ children }) {
       <LevelUpSheet />
       <SettingsSync />
       <LevelWatcher />
+      <GoalWatcher />
+      <CelebrationOverlay />
       <Toaster />
     </>
   )
@@ -166,9 +206,26 @@ function BottomNav() {
           if (!t) return null
           const Icon = t.Icon
           return (
-            <NavLink key={key} to={t.to} end={t.end} className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
-              <Icon size={20} />
-              <span>{t.label}</span>
+            <NavLink
+              key={key}
+              to={t.to}
+              end={t.end}
+              className={({ isActive }) => `tab${isActive ? ' active' : ''}`}
+              onClick={() => haptic('select')}
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      className="tab-indicator"
+                      layoutId="tab-indicator"
+                      transition={{ type: 'spring', stiffness: 480, damping: 40 }}
+                    />
+                  )}
+                  <Icon size={20} />
+                  <span>{t.label}</span>
+                </>
+              )}
             </NavLink>
           )
         })}

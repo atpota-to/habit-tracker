@@ -28,6 +28,7 @@ import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
+import { haptic } from '../utils/haptics.js'
 
 let agent = null
 let did = null
@@ -35,7 +36,7 @@ let myHandle = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, pendingReferrer: null, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, pendingReferrer: null, error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -80,6 +81,7 @@ function persist() {
         preferences: state.preferences,
         progress: state.progress,
         referral: state.referral,
+        profile: state.profile,
       }),
     )
   } catch {}
@@ -111,10 +113,11 @@ export function initTrackers(agentArg, didArg, handleArg) {
       preferences: cached.preferences || null,
       progress: cached.progress || null,
       referral: cached.referral || null,
+      profile: cached.profile || null,
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, error: null })
   }
 
   attachConnectivityListeners()
@@ -147,7 +150,7 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -161,8 +164,9 @@ export async function load() {
       svc.loadPreferences(agent, did).catch(() => state.preferences || null),
       svc.loadProgress(agent, did).catch(() => state.progress || null),
       svc.loadReferral(agent, did).catch(() => state.referral || null),
+      svc.loadProfile(agent, did).catch(() => state.profile || null),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, error: null })
     persist()
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -617,6 +621,10 @@ export function setAutoShareEnabled(enabled) {
 export function isAutoShareEnabled() {
   return state.preferences?.value?.autoShareEnabled !== false
 }
+// Haptic feedback on/off (synced via preferences; applied by SettingsSync).
+export function setHaptics(enabled) {
+  return savePreferences({ haptics: !!enabled })
+}
 // Open the composer with a sample accountability post for this tracker (so the
 // user can see/tweak/publish it now). Doesn't touch the auto-post cadence.
 export function previewTrackerShare(tracker) {
@@ -746,6 +754,8 @@ export async function editDay(tracker, date, value, opts = {}) {
 export function tapToggle(tracker, entries, opts = {}) {
   const note = opts.note
   const today = todayValueScaled(entries) || 0
+  // Completing feels weightier than un-completing.
+  haptic(today >= 1 ? 'light' : 'medium')
   return today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })
 }
 
@@ -802,6 +812,7 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
     pushToast('This tracker auto-tracks from a connected lexicon.')
     return Promise.resolve({ ok: false })
   }
+  haptic('light')
   const date = opts.date || svc.todayLocalDate()
   const key = `${tracker.uri}::${date}`
   const prior = _counterState.get(key)
@@ -956,6 +967,22 @@ export async function deleteRow(tracker, entry) {
   persist()
   await enqueueDelete(collection, entry.rkey)
 }
+// Undo a list/dataset entry deletion: re-add the exact record (same rkey + value)
+// and re-enqueue a put. The outbox coalesces by did::collection::rkey, so a restore
+// that races the pending delete resolves to the put (record kept); after a flush it
+// simply re-creates it. No-ops if the entry is somehow already back.
+export async function restoreEntry(tracker, entry) {
+  if (!entry?.rkey || !entry.value) return
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const list = state.entriesByTracker[tracker.uri] || []
+  if (list.some((e) => e.rkey === entry.rkey)) return
+  const next = [...list, entry].sort((a, b) =>
+    String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)),
+  )
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next } })
+  persist()
+  await enqueuePut(collection, entry.rkey, entry.value)
+}
 
 // ---- project milestone mutations (last-write-wins on the whole record) ----
 // GLOBAL STRIPPING INVARIANT: the persisted milestones array must NEVER carry
@@ -991,6 +1018,7 @@ export function toggleMilestone(tracker, milestoneId) {
     return Promise.resolve({ ok: false })
   }
   const becomingDone = target && !target.done
+  haptic(becomingDone ? 'medium' : 'light')
   const ms = (cur.value.milestones || []).map((m) =>
     m.id === milestoneId ? { ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined } : m,
   )
@@ -1315,16 +1343,19 @@ export async function deleteChallenge(challenge) {
 // Join a challenge by writing a participant record to my own repo, binding one
 // of my trackers whose public entries get scored. Deterministic rkey per
 // challenge → re-joining (e.g. switching trackers) upserts, no duplicate.
-export async function joinChallenge({ challengeUri, trackerUri, trackerKind, displayName }) {
+// `substrate` denormalizes the bound tracker's substrate (written to the
+// `trackerKind` field); `joinedVia` records clone vs bind.
+export async function joinChallenge({ challengeUri, trackerUri, substrate, joinedVia, displayName }) {
   const collection = svc.TRACKER_COLLECTIONS.challengeParticipant
   const rkey = await deterministicRkey(`${did}|${challengeUri}`)
   const record = {
     $type: collection,
     challenge: challengeUri,
     tracker: trackerUri,
-    trackerKind,
+    trackerKind: substrate,
     createdAt: nowIso(),
   }
+  if (joinedVia) record.joinedVia = joinedVia
   if (displayName) record.displayName = displayName
   const participation = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
   const others = state.participations.filter((p) => p.value?.challenge !== challengeUri)
@@ -1332,6 +1363,34 @@ export async function joinChallenge({ challengeUri, trackerUri, trackerKind, dis
   persist()
   await enqueuePut(collection, rkey, record)
   return participation
+}
+
+// Join by cloning the challenge's template into a fresh PUBLIC tracker that
+// carries the challenge's goal, so everyone competes on an identical metric and
+// the entries are scored on the leaderboard. Falls back to a bare tracker when
+// the challenge has no template.
+export async function joinChallengeByClone(challenge, displayName) {
+  const v = challenge?.value || {}
+  const substrate = v.substrate
+  if (!substrate) return null
+  const tpl = v.template || {}
+  const record = { name: v.name || 'Challenge', visibility: 'public' }
+  if (v.icon || tpl.icon) record.icon = v.icon || tpl.icon
+  if (substrate !== 'project') record.inputMethod = tpl.inputMethod || (substrate === 'dataset' ? 'form' : 'value')
+  for (const k of ['unit', 'scale', 'rating', 'vocabulary', 'fields', 'rollups']) {
+    if (tpl[k] !== undefined) record[k] = tpl[k]
+  }
+  if (substrate === 'project') {
+    // A cloned project starts fresh — manual milestones reset to not-done.
+    record.milestones = (tpl.milestones || []).map(({ done, doneAt, ...m }) => ({ ...m, done: false }))
+    record.startDate = nowIso()
+  }
+  if (v.goal && v.goal.type) record.goal = v.goal
+  const tracker = await createTracker(substrate, record)
+  // Backlink to the challenge as the copy source (parity with copyTracker).
+  await updateTracker(tracker, { source: { uri: challenge.uri } })
+  await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
+  return tracker
 }
 
 export async function leaveChallenge(challengeUri) {
@@ -1393,6 +1452,7 @@ export async function unfollowUser(subjectDid) {
 // aggregate counts and others' likes come from the AppView via feedService.
 export async function likeSubject({ subjectUri, subjectDid, subjectCollection }) {
   if (!subjectUri || isLiked(subjectUri)) return
+  haptic('light')
   const collection = svc.TRACKER_COLLECTIONS.like
   const rkey = await deterministicRkey(`${did}|${subjectUri}`)
   const record = { $type: collection, subject: subjectUri, createdAt: nowIso() }
@@ -1579,6 +1639,52 @@ export async function savePreferences(fields = {}) {
   await enqueuePut(collection, rkey, record)
 }
 
+// ---- custom app profile (synced singleton, rkey 'self') ----
+// The app's own identity record (displayName / bio / avatar / banner), mirroring
+// app.bsky.actor.profile so users without a Bluesky profile still have one. When
+// this record is absent the UI falls back to the Bluesky profile per-field.
+// Merge-write, offline-first like every other singleton. A field passed as `null`
+// is REMOVED from the record (so avatar/banner can be cleared); other fields
+// merge over what's there. Blob refs (avatar/banner) must already be uploaded —
+// the caller uploads the blob (needs a connection), then the record write itself
+// rides the outbox.
+export async function saveProfile(fields = {}) {
+  if (!did) return
+  const collection = svc.TRACKER_COLLECTIONS.profile
+  const rkey = 'self'
+  const cur = state.profile?.value || {}
+  const record = { ...cur, ...fields }
+  for (const k of Object.keys(fields)) if (fields[k] == null) delete record[k]
+  record.$type = collection
+  record.createdAt = cur.createdAt || nowIso()
+  record.updatedAt = nowIso()
+  set({ profile: { uri: svc.buildAtUri(did, collection, rkey), cid: state.profile?.cid || null, rkey, value: record } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+}
+
+// Read the user's raw Bluesky profile record (or null). Onboarding uses this to
+// detect whether they already have a Bluesky profile before offering to import.
+export async function getBskyProfileRecord() {
+  if (!agent || !did) return null
+  return svc.loadBskyProfileRecord(agent, did).catch(() => null)
+}
+
+// Copy the user's existing Bluesky profile into our custom profile record. The
+// avatar/banner blobs are re-referenced by CID from the same repo (no re-upload).
+// Returns { ok, empty } — `empty` when there was no Bluesky profile to import.
+export async function importBskyProfile() {
+  const bsky = await getBskyProfileRecord()
+  if (!bsky) return { ok: false, empty: true }
+  const fields = {}
+  if (bsky.displayName) fields.displayName = bsky.displayName
+  if (bsky.description) fields.description = bsky.description
+  if (bsky.avatar) fields.avatar = bsky.avatar
+  if (bsky.banner) fields.banner = bsky.banner
+  await saveProfile(fields)
+  return { ok: true }
+}
+
 // ---- leveling / progression (synced singleton, rkey 'self') ----
 // The level/XP number itself is DERIVED from activity records (utils/leveling.js),
 // never stored. This record only holds the equipped-badge flair + a claimedLevel
@@ -1741,6 +1847,44 @@ export function foldersContaining(uri) {
 }
 export function participationForChallenge(challengeUri) {
   return state.participations.find((p) => p.value?.challenge === challengeUri) || null
+}
+// Derive the current user's progress toward a challenge's goal from their bound
+// tracker's entries, windowed to the challenge dates. Ranks by the CHALLENGE
+// goal (not the tracker's own — a bound-existing tracker may have a different
+// goal), so it's shimmed onto the tracker before deriveGoalStatus. Returns null
+// when not joined / no bound tracker; a deriveGoalStatus shape otherwise (project
+// returns a milestone-completion shape since it has no entry-based goal).
+export function challengeSelfProgress(challenge) {
+  const uri = challenge?.uri
+  const v = challenge?.value
+  if (!uri || !v) return null
+  const mine = participationForChallenge(uri)
+  if (!mine) return null
+  const tracker = state.trackers.find((t) => t.uri === mine.value?.tracker)
+  if (!tracker) return null
+  const start = v.startDate ? String(v.startDate).slice(0, 10) : '0000-00-00'
+  const end = v.endDate ? String(v.endDate).slice(0, 10) : '9999-12-31'
+  if (substrateOf(tracker) === 'project') {
+    const ms = tracker.value?.milestones || []
+    const total = ms.length
+    const done = ms.filter((m) => m.done && !m.trackerUri).length
+    return {
+      type: 'project',
+      met: total > 0 && done >= total,
+      progress: total ? done / total : null,
+      current: done,
+      target: total,
+      unit: 'milestones',
+      label: `${done} / ${total} milestones`,
+      indeterminate: false,
+    }
+  }
+  const within = (entriesFor(tracker.uri) || []).filter((e) => {
+    const d = e.value?.date
+    return d != null && d >= start && d <= end
+  })
+  const shim = v.goal && v.goal.type ? { ...tracker, value: { ...tracker.value, goal: v.goal } } : tracker
+  return deriveGoalStatus(shim, within)
 }
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []

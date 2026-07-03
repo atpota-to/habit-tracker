@@ -6,6 +6,7 @@ import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
 import { supabase } from '../services/supabase.js'
 import FeedActivityCard from './FeedActivityCard.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
+import PullToRefresh from './PullToRefresh.jsx'
 
 // Empty/notice block styled like the app's other empty states.
 function Notice({ title, body, children }) {
@@ -173,7 +174,7 @@ export default function FeedView() {
   }
 
   return (
-    <div>
+    <PullToRefresh onRefresh={refresh}>
       <div className="page-title">
         <h1>Feed</h1>
         <button className="btn btn-icon btn-ghost" onClick={refresh} title="Refresh" aria-label="Refresh feed">
@@ -201,6 +202,6 @@ export default function FeedView() {
       </div>
 
       {body}
-    </div>
+    </PullToRefresh>
   )
 }

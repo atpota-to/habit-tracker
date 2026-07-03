@@ -20,7 +20,16 @@
             "format": "at-uri",
             "description": "AT-URI of the participant's own tracker supplying entries"
           },
-          "trackerKind": { "type": "string", "enum": ["habit", "target", "average"] },
+          "trackerKind": {
+            "type": "string",
+            "enum": ["number", "list", "dataset", "project"],
+            "description": "substrate of the bound tracker (denormalized for the leaderboard)"
+          },
+          "joinedVia": {
+            "type": "string",
+            "enum": ["clone", "bind"],
+            "description": "whether the participant cloned the challenge template or bound an existing tracker"
+          },
           "displayName": { "type": "string", "maxLength": 100 },
           "createdAt": { "type": "string", "format": "datetime" }
         }

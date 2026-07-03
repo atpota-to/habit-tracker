@@ -154,9 +154,25 @@ FAB opens Quick Log** (fast per-tracker entry); creating a tracker is a secondar
 action. Trackers can carry an **emoji glyph** (stored in `icon`, chosen with a
 dependency-free `EmojiPicker`, rendered via `TrackerGlyph`) and be organized into
 **folders** (`to.atpota.tracker.folder`, embedded member AT-URIs). **Challenges**
-(`…challenge` + `…challengeParticipant`) are create/join/leave with a **Bluesky
-handle typeahead** (`app.bsky.actor.searchActorsTypeahead` straight off the public
-AppView) building an advisory `allowlist` of DIDs. **Comments** (`…comment`) +
+(`…challenge` + `…challengeParticipant`) are **goal-driven and all-substrate**: a
+challenge embeds a `substrate`, the shared `#goal` object, and a cloneable
+`template` (metric config); the leaderboard ranks by progress toward that goal,
+derived by the same `utils/goals.js#deriveGoalStatus` engine trackers use (number
+reach/streak/…, list, dataset field/rollup, project = milestone completion). The
+retired `metric`/`rule`/`targetValue` model is gone; `isChallengeEligible` now
+allows number/list/dataset/project. `CreateChallengeSheet` is a two-entry-point
+wizard — **from a tracker** (captures its substrate/config/goal as the template)
+or **from scratch** (the preset grid + config fragments + `GoalPicker`). Joining
+is **clone-first** (`joinChallengeByClone` clones the template into a fresh public
+tracker carrying the challenge goal, so everyone competes on an identical metric)
+with **bind-an-existing** as a fallback; `challengeSelfProgress` derives each
+participant's own standing on-device. Invite people via a **Bluesky handle
+typeahead** (`app.bsky.actor.searchActorsTypeahead` straight off the public
+AppView) building an advisory `allowlist` of DIDs. The cross-user leaderboard SQL
+(`sql/020`) is goal-driven for the SUM-feasible substrates (number/list); dataset/
+project and range/limit ordering are on-device self-progress until a later
+migration, and the whole board stays dark until the consumer deploys.
+**Comments** (`…comment`) +
 **notifications** are authored end-to-end: the consumer's `notify()` hooks derive
 `trackerapp_notifications` rows (challenge invites/joins, comment replies) read by
 a header bell + `NotificationsSheet`. **Settings** (handedness, theme, color scheme, bottom-tab order) sync across
@@ -169,7 +185,7 @@ The **bottom tab bar** order (`preferences.navOrder`) is drag-reorderable in
 Settings (`NavOrderEditor`) and **adapts to handedness**: the order is stored in a
 right-hand frame and mirrored for left hand (`utils/navConfig.js` — `displayOrder`/
 `toCanonical`), and the **top nav** header cluster mirrors to the reachable side via
-`[data-hand]` CSS. Right-hand default order: Feed · Insights · Challenges · Profile ·
+`[data-hand]` CSS. Right-hand default order: Insights · Challenges · Feed · Profile ·
 Trackers (home tab under the right thumb).
 
 **Social graph + Feed** (`sql/014`): a **Feed** tab (`FeedView`) shows a **Global**
@@ -499,7 +515,30 @@ posts additionally fetch the OG PNG and upload it as the embed **thumb** blob
 (`postService`, best-effort ≤1 MB). All OG surfaces degrade gracefully when the
 functions aren't deployed.
 
-**Moderation & safety** (`sql/020`, `docs/MODERATION.md`): a first pass of
+**Custom profile lexicon (own your identity)**: a singleton
+**`to.atpota.tracker.profile`** record (rkey `self`, consumer-ignored like
+`preferences`/`progress`) mirroring `app.bsky.actor.profile` — `displayName`,
+`description` (bio), `avatar` + `banner` blobs (≤1MB, downscaled via
+`utils/images.js#uploadBlobImage`) — so users **without a Bluesky profile** still
+get a real identity, and the app owns a profile independent of Bluesky. Display is
+**per-field fallback** (`utils/profile.js#effectiveProfile`): the custom record
+wins field-by-field, else the Bluesky profile (the session for your own view,
+`getProfiles`/a public `getRecordFromPds` read for others). Avatar/banner blob refs
+resolve to `getBlob` URLs via `hooks/useAvatarUrl.js`. It's offline-first like every
+singleton: `trackerService.loadProfile`, `trackerStore.saveProfile` (merge-write; a
+`null` field clears it — blob uploaded first, then the record write rides the
+outbox), plus `importBskyProfile` (copies the bsky record's fields, re-referencing
+its avatar/banner blob CIDs — no re-upload) and `getBskyProfileRecord` (detect).
+The **Profile** tab gains an **Edit** button → `EditProfileSheet` (shared
+`profile/ProfileFormFields` for avatar/banner/name/bio, plus an "Import from
+Bluesky" shortcut), renders the effective avatar/banner/bio, and `UserProfileSheet`
+prefers a viewed user's custom profile too. **Onboarding** gains a **profile step**
+(`onboarding/ProfileStep.jsx`, after the Atmosphere explainer): if a Bluesky
+profile exists it offers **Use Bluesky** (sync — writes nothing) / **Import & edit**
+/ **Start fresh**; otherwise the fresh avatar+name+bio editor. All personal-PDS;
+nothing here depends on the AppView.
+
+**Moderation & safety** (`sql/021`, `docs/MODERATION.md`): a first pass of
 moderation on the app + AppView, three parts. **(1) Private reports**: the ONE
 sensitive artifact that is deliberately NOT a PDS record (those are world-readable
 on the firehose) — `services/reportService.js` POSTs to a new BFF endpoint
@@ -529,7 +568,7 @@ engagement counts, threads, and notifications all drop the set, so a blocked pai
 never sees each other. Managed via `BlockedAccountsSheet` (Settings) + a
 blocked-state banner on the profile sheet. All cross-user enforcement is
 authoritative once the consumer deploys; the local outgoing-block + follow-graph
-paths work now. Deploy `sql/020` BEFORE the consumer (missing column/table = a
+paths work now. Deploy `sql/021` BEFORE the consumer (missing column/table = a
 real upsert error).
 
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`/

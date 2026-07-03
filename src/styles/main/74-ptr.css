@@ -1,0 +1,18 @@
+/* Pull-to-refresh (PullToRefresh). The indicator sits in a collapsing band above
+   the content; the content translates down as you pull. */
+.ptr { position: relative; }
+.ptr-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--color-text-muted);
+}
+.ptr-icon.spin { animation: ptr-spin 0.8s linear infinite; }
+@keyframes ptr-spin {
+  to { transform: rotate(360deg); }
+}

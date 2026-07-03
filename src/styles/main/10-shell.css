@@ -164,6 +164,7 @@
   align-items: stretch;
 }
 .tab {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -181,6 +182,19 @@
   transition: color 0.16s ease;
 }
 .tab.active { color: var(--color-accent); }
+/* Active-tab pill: a soft accent background that slides between tabs (layoutId). */
+.tab-indicator {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 8px;
+  right: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  z-index: 0;
+}
+.tab svg,
+.tab span { position: relative; z-index: 1; }
 .tab svg { transition: transform 0.18s var(--ease-out); }
 @media (hover: hover) {
   .tab:hover { color: var(--color-text-secondary); }

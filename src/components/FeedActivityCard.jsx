@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { motion, AnimatePresence } from 'motion/react'
 import { Heart, MessageCircle } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
@@ -82,11 +84,16 @@ export default function FeedActivityCard({ item }) {
   const authorLevel = item.actorXp != null ? levelingFromXp(item.actorXp).level : null
   const authorFlair = item.actorFlair ? BADGES_BY_ID[item.actorFlair]?.icon : undefined
 
+  const [burst, setBurst] = useState(false)
   const open = () => openActivity(item.uri, item)
   const toggleLike = (e) => {
     e.stopPropagation()
     if (likedLocal) unlikeSubject(item.uri)
-    else likeSubject({ subjectUri: item.uri, subjectDid: item.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
+    else {
+      likeSubject({ subjectUri: item.uri, subjectDid: item.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
+      setBurst(true)
+      setTimeout(() => setBurst(false), 650)
+    }
   }
 
   return (
@@ -150,7 +157,30 @@ export default function FeedActivityCard({ item }) {
       <div className="activity-actions">
         {canLike && (
           <button className={`act-btn${likedLocal ? ' liked' : ''}`} onClick={toggleLike} aria-label={likedLocal ? 'Unlike' : 'Like'}>
-            <Heart size={15} fill={likedLocal ? 'currentColor' : 'none'} />
+            <span className="act-heart-wrap">
+              <motion.span
+                key={likedLocal ? 'on' : 'off'}
+                style={{ display: 'inline-flex' }}
+                initial={{ scale: 0.6 }}
+                animate={{ scale: 1 }}
+                transition={{ type: 'spring', stiffness: 600, damping: 15 }}
+              >
+                <Heart size={15} fill={likedLocal ? 'currentColor' : 'none'} />
+              </motion.span>
+              <AnimatePresence>
+                {burst && (
+                  <motion.span
+                    className="act-heart-burst"
+                    initial={{ scale: 0.4, opacity: 0.9 }}
+                    animate={{ scale: 2.1, opacity: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.6, ease: 'easeOut' }}
+                  >
+                    <Heart size={15} fill="currentColor" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
             {likeCount > 0 && <span>{likeCount}</span>}
           </button>
         )}

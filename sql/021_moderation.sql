@@ -1,5 +1,5 @@
 -- ============================================================================
--- 020_moderation.sql — Moderation & safety (trackerapp schema)
+-- 021_moderation.sql — Moderation & safety (trackerapp schema)
 --
 -- Three additions for the first pass of moderation/safety:
 --
@@ -37,7 +37,7 @@
 -- real error (only 42P01 "table does not exist" is skipped), so a block record or
 -- an `engagement` promotion would otherwise fail to upsert.
 --
--- Idempotent: safe to re-run. Run after 010–019.
+-- Idempotent: safe to re-run. Run after 010–020.
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS trackerapp;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { BarChart3, ArrowLeft, ArrowRight, Sparkles, PartyPopper } from 'lucide-react'
 import { PERSONAS, ESSENTIALS, getPreset, buildPresetFields } from '../../constants/onboardingPresets.js'
@@ -6,12 +6,13 @@ import { seedOnboarding, completeOnboarding, useTrackers } from '../../state/tra
 import { openOnboarding, closeOnboarding } from '../../state/onboardingStore.js'
 import ReferralInvitePrompt from '../ReferralInvitePrompt.jsx'
 import AtmosphereExplainer from './AtmosphereExplainer.jsx'
+import ProfileStep from './ProfileStep.jsx'
 import PersonaGrid from './PersonaGrid.jsx'
 import PersonaTrackerList from './PersonaTrackerList.jsx'
 
 // Steps that show the progress dots (Done is a terminal outro, not counted).
-const FLOW_STEPS = 4 // welcome · atmosphere · personas · review
-const STEP = { WELCOME: 0, ATMOSPHERE: 1, PERSONAS: 2, REVIEW: 3, DONE: 4 }
+const FLOW_STEPS = 5 // welcome · atmosphere · profile · personas · review
+const STEP = { WELCOME: 0, ATMOSPHERE: 1, PROFILE: 2, PERSONAS: 3, REVIEW: 4, DONE: 5 }
 
 const RISE = {
   initial: { opacity: 0, y: 10 },
@@ -56,6 +57,8 @@ export default function Onboarding() {
   const [folders, setFolders] = useState(() => new Set())
   const [seeding, setSeeding] = useState(false)
   const [addedCount, setAddedCount] = useState(0)
+  const [savingProfile, setSavingProfile] = useState(false)
+  const profileRef = useRef(null)
 
   const groups = useMemo(() => buildGroups(selected, essentials), [selected, essentials])
   const hasSelection = groups.length > 0
@@ -122,6 +125,20 @@ export default function Onboarding() {
   }
   const skip = close
   const dismiss = close
+
+  // Persist the profile choice (avatar upload + record write, or nothing for the
+  // "use Bluesky" path), then advance to persona selection. Never blocks on error.
+  const continueFromProfile = async () => {
+    if (savingProfile) return
+    setSavingProfile(true)
+    try {
+      await profileRef.current?.commit()
+    } catch {
+      // commit() already swallows its own errors; belt-and-suspenders.
+    }
+    setSavingProfile(false)
+    setStep(STEP.PERSONAS)
+  }
 
   // Seed the chosen trackers + folders, then advance to the outro (which stamps
   // onboardedAt when the user leaves via `close`).
@@ -206,6 +223,8 @@ export default function Onboarding() {
               </div>
             )}
 
+            {step === STEP.PROFILE && <ProfileStep ref={profileRef} />}
+
             {step === STEP.PERSONAS && (
               <div className="ob-body">
                 <h1 className="ob-title">What do you want to track?</h1>
@@ -276,15 +295,26 @@ export default function Onboarding() {
             <button className="btn btn-lg ob-back" onClick={() => setStep(STEP.WELCOME)}>
               <ArrowLeft size={17} />
             </button>
-            <button className="btn btn-primary btn-lg grow" onClick={() => setStep(STEP.PERSONAS)}>
+            <button className="btn btn-primary btn-lg grow" onClick={() => setStep(STEP.PROFILE)}>
               Got it <ArrowRight size={17} />
+            </button>
+          </div>
+        )}
+
+        {step === STEP.PROFILE && (
+          <div className="ob-foot-row">
+            <button className="btn btn-lg ob-back" onClick={() => setStep(STEP.ATMOSPHERE)} disabled={savingProfile}>
+              <ArrowLeft size={17} />
+            </button>
+            <button className="btn btn-primary btn-lg grow" onClick={continueFromProfile} disabled={savingProfile}>
+              {savingProfile ? 'Saving…' : 'Continue'} <ArrowRight size={17} />
             </button>
           </div>
         )}
 
         {step === STEP.PERSONAS && (
           <div className="ob-foot-row">
-            <button className="btn btn-lg ob-back" onClick={() => setStep(STEP.ATMOSPHERE)}>
+            <button className="btn btn-lg ob-back" onClick={() => setStep(STEP.PROFILE)}>
               <ArrowLeft size={17} />
             </button>
             <button

@@ -53,6 +53,11 @@
             "default": "everyone",
             "description": "Account-wide default for who may engage (like/comment) with your trackers on the app's social surfaces, applied to every tracker that doesn't set its own `engagement`. Personal UI setting — the consumer ignores this record. everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one."
           },
+          "haptics": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether subtle haptic feedback (vibration) plays on interactions like completing a habit, dragging, and celebrations. Device capability only — no-ops where the Vibration API is unsupported (e.g. iOS). Defaults on."
+          },
           "createdAt": { "type": "string", "format": "datetime" },
           "updatedAt": { "type": "string", "format": "datetime" }
         }

@@ -12,6 +12,10 @@ import { useTrackers, unblockUser, blockedDids } from '../state/trackerStore.js'
 import { openUserProfile } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { getProfiles } from '../services/bskyService.js'
+import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
+import { getRecordFromPds } from '../utils/didResolver.js'
+import { effectiveProfile } from '../utils/profile.js'
+import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import {
   loadFollowCounts,
   loadFollowingDids,
@@ -94,10 +98,14 @@ function PeopleList({ title, dids, emptyCopy }) {
 // Degrades gracefully while the AppView consumer is dark.
 export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
   const { session } = useAuth()
-  const { follows, blocks } = useTrackers()
+  const { follows, blocks, profile: myProfile } = useTrackers()
   const isMe = did && did === session?.did
   const blocked = !!did && !isMe && blocks.some((b) => b.value?.subject === did)
 
+  // The viewed user's custom app-profile record (world-readable). For your own
+  // profile it's already in the store; for others we read it from their PDS.
+  // Its fields take precedence over the Bluesky profile, per-field.
+  const [customProfile, setCustomProfile] = useState(null)
   const [profile, setProfile] = useState(null)
   const [counts, setCounts] = useState({ followers: 0, following: 0 })
   const [supporter, setSupporter] = useState(false)
@@ -148,6 +156,24 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, did])
 
+  // Read the viewed user's custom profile record. For your own DID it's the live
+  // store copy (instant, offline); for others a best-effort public PDS read.
+  useEffect(() => {
+    if (!open || !did) return
+    if (isMe) {
+      setCustomProfile(myProfile?.value || null)
+      return
+    }
+    let alive = true
+    setCustomProfile(null)
+    getRecordFromPds(did, TRACKER_COLLECTIONS.profile, 'self')
+      .then((r) => alive && setCustomProfile(r?.value || null))
+      .catch(() => {}) // no custom profile → fall back to Bluesky
+    return () => {
+      alive = false
+    }
+  }, [open, did, isMe, myProfile])
+
   const loadOlder = async () => {
     const cursor = feed[feed.length - 1]?.indexedAt
     if (!cursor) return
@@ -159,8 +185,11 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
     setFeedMore(page.length === FEED_PAGE)
   }
 
-  const name = profile?.displayName || profile?.handle || (did ? `${did.slice(0, 18)}…` : '')
+  const eff = effectiveProfile(customProfile, { handle: profile?.handle, displayName: profile?.displayName, avatar: profile?.avatar })
+  const name = eff.displayName || (did ? `${did.slice(0, 18)}…` : '')
   const handle = profile?.handle || ''
+  const avatarUrl = useAvatarUrl(did, eff.avatarBlob, eff.bskyAvatarUrl)
+  const bannerUrl = useAvatarUrl(did, eff.bannerBlob, null)
   // Following count: prefer the viewer's own live follow set for their own
   // profile (instant); the AppView count lags until the consumer indexes it.
   const followingCount = isMe ? follows.length : Math.max(counts.following, followingDids.length)
@@ -171,8 +200,13 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
     <Sheet open={open} onClose={onClose} title={isMe ? 'Your public profile' : 'Profile'}>
       {did && (
         <div className="stack gap-16">
+          {bannerUrl && (
+            <div className="profile-banner">
+              <img src={bannerUrl} alt="" />
+            </div>
+          )}
           <div className="profile-head">
-            <Avatar src={profile?.avatar} name={name} size={56} />
+            <Avatar src={avatarUrl} name={name} size={56} />
             <div className="grow" style={{ minWidth: 0 }}>
               <div className="profile-name row" style={{ gap: 6 }}>
                 <span className="truncate">{name}</span>
@@ -223,6 +257,8 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
             </div>
           ) : (
             <>
+              {eff.description && <p className="profile-bio">{eff.description}</p>}
+
               <Segmented
                 value={section}
                 onChange={setSection}

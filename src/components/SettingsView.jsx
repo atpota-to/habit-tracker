@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Hand, RefreshCw, LayoutList, Sparkles, Download } from 'lucide-react'
+import { LogOut, Hand, RefreshCw, LayoutList, Sparkles, Download, Vibrate } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { openOnboarding } from '../state/onboardingStore.js'
 import { getThemeChoice, setThemeChoice, getScheme, setScheme } from '../utils/theme.js'
@@ -9,7 +9,8 @@ import { useLeveling } from '../hooks/useLeveling.js'
 import { getVersionInfo, checkForUpdates } from '../utils/versionService.js'
 import { relativeTime } from '../utils/format.js'
 import { pushToast } from '../state/toastStore.js'
-import { useTrackers, savePreferences } from '../state/trackerStore.js'
+import { useTrackers, savePreferences, setHaptics } from '../state/trackerStore.js'
+import { isHapticsSupported, haptic } from '../utils/haptics.js'
 import { exportAllJson } from '../utils/exportData.js'
 import Segmented from './Segmented.jsx'
 import NavOrderEditor from './NavOrderEditor.jsx'
@@ -41,6 +42,12 @@ export default function SettingsView() {
   const theme = prefs?.theme || getThemeChoice()
   const hand = prefs?.hand || getHand()
   const scheme = prefs?.scheme || getScheme()
+  const hapticsOn = prefs?.haptics !== false
+  const changeHaptics = (v) => {
+    const on = v === 'on'
+    setHaptics(on)
+    if (on) haptic('medium') // a little confirmation buzz you can feel
+  }
 
   // Apply instantly to the DOM/local cache, then persist to the PDS so the
   // choice follows the user to their other devices.
@@ -125,6 +132,28 @@ export default function SettingsView() {
             </p>
           </div>
         </div>
+
+        {/* Haptics — only meaningful where the Vibration API exists (Android/Chrome;
+            iOS Safari/PWA has no web vibration, so we hide the control there). */}
+        {isHapticsSupported() && (
+          <div className="card stack">
+            <div className="row" style={{ gap: 8 }}>
+              <Vibrate size={16} className="muted" />
+              <div className="small strong secondary">Haptics</div>
+            </div>
+            <div className="field">
+              <Segmented
+                value={hapticsOn ? 'on' : 'off'}
+                onChange={changeHaptics}
+                options={[
+                  { value: 'on', label: 'On' },
+                  { value: 'off', label: 'Off' },
+                ]}
+              />
+              <p className="tiny muted">Subtle vibration when you complete, drag, and hit goals.</p>
+            </div>
+          </div>
+        )}
 
         {/* Bottom-tab order */}
         <div className="card stack">

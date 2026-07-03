@@ -31,7 +31,8 @@ const EMPTY_DRAFT = {
 
 // Build the tracker record fields from the create draft. Emits
 // {...shared, inputMethod, ...config, goal}; datetime fields are full ISO.
-function buildFields(draft) {
+// Exported so the challenge create wizard can reuse the exact serialization.
+export function buildFields(draft) {
   const { substrate, inputMethod, config } = draft
   const scale = Math.max(0, Math.min(6, Number(config.scale) || 0))
   const base = { name: draft.name.trim(), visibility: draft.visibility }

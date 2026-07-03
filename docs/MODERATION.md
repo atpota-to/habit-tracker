@@ -25,7 +25,7 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
   (`frontendSessionStore.validateWithDetails`), resolves the reporter DID, and
   inserts into `trackerapp_reports` with the **service-role** key. Routed via a
   `vercel.json` rewrite (`/moderation/report`).
-- Storage: `sql/020_moderation.sql` — `trackerapp_reports` has RLS **enabled with
+- Storage: `sql/021_moderation.sql` — `trackerapp_reports` has RLS **enabled with
   no permissive policy** and privileges revoked from `anon`/`authenticated`, so
   PostgREST never serves a row to a client. Moderators read the queue out-of-band
   (Supabase dashboard). Columns: `reporter_did`, `subject_type`
@@ -104,6 +104,6 @@ hides each account's content from the other **on this app's surfaces only**.
 
 ## Deploy order
 
-Apply `sql/020_moderation.sql` (all tables/columns) **before** redeploying the
+Apply `sql/021_moderation.sql` (all tables/columns) **before** redeploying the
 consumer — `db.js` treats a missing table/column as a real error, so a block
 upsert or the `engagement` promotion would fail otherwise.
