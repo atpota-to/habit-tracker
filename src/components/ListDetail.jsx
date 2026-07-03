@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Check, X, Trash2, Pencil, History } from 'lucide-react'
 import EntryImages from './EntryImages.jsx'
+import SwipeRow from './SwipeRow.jsx'
 import { Stat, GoalStatus } from './NumberDetail.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { editListEntry, deleteListEntry } from '../state/trackerStore.js'
+import { editListEntry, deleteListEntry, restoreEntry } from '../state/trackerStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { habitStreak } from '../utils/metrics.js'
 import { dayLabel, timeLabel } from '../utils/format.js'
@@ -132,30 +134,51 @@ export default function ListDetail({ tracker, entries }) {
           {groups.map((g) => (
             <div key={g.date} className="lb-day">
               <div className="lb-day-label">{dayLabel(g.date)}</div>
-              {g.items.map((e) => (
-                <ListPage
-                  key={e.rkey}
-                  tracker={tracker}
-                  entry={e}
-                  did={session?.did}
-                  editing={editRkey === e.rkey}
-                  onEdit={() => {
-                    setConfirmRkey(null)
-                    setEditRkey(e.rkey)
-                  }}
-                  confirming={confirmRkey === e.rkey}
-                  onDelete={() => {
-                    setEditRkey(null)
-                    setConfirmRkey(e.rkey)
-                  }}
-                  onConfirmDelete={async () => {
-                    await deleteListEntry(tracker, e)
-                    setConfirmRkey(null)
-                  }}
-                  onCancelConfirm={() => setConfirmRkey(null)}
-                  onCancel={() => setEditRkey(null)}
-                />
-              ))}
+              {g.items.map((e) => {
+                const page = (
+                  <ListPage
+                    tracker={tracker}
+                    entry={e}
+                    did={session?.did}
+                    editing={editRkey === e.rkey}
+                    onEdit={() => {
+                      setConfirmRkey(null)
+                      setEditRkey(e.rkey)
+                    }}
+                    confirming={confirmRkey === e.rkey}
+                    onDelete={() => {
+                      setEditRkey(null)
+                      setConfirmRkey(e.rkey)
+                    }}
+                    onConfirmDelete={async () => {
+                      await deleteListEntry(tracker, e)
+                      setConfirmRkey(null)
+                    }}
+                    onCancelConfirm={() => setConfirmRkey(null)}
+                    onCancel={() => setEditRkey(null)}
+                  />
+                )
+                // No swipe while editing that row (the editor owns the space).
+                if (editRkey === e.rkey) return <div key={e.rkey}>{page}</div>
+                return (
+                  <SwipeRow
+                    key={e.rkey}
+                    actions={[
+                      {
+                        icon: <Trash2 size={17} />,
+                        label: 'Delete',
+                        danger: true,
+                        onAction: async () => {
+                          await deleteListEntry(tracker, e)
+                          pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, e) })
+                        },
+                      },
+                    ]}
+                  >
+                    {page}
+                  </SwipeRow>
+                )
+              })}
             </div>
           ))}
           {!showAll && total > INITIAL_PAGES && (

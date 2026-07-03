@@ -961,6 +961,22 @@ export async function deleteRow(tracker, entry) {
   persist()
   await enqueueDelete(collection, entry.rkey)
 }
+// Undo a list/dataset entry deletion: re-add the exact record (same rkey + value)
+// and re-enqueue a put. The outbox coalesces by did::collection::rkey, so a restore
+// that races the pending delete resolves to the put (record kept); after a flush it
+// simply re-creates it. No-ops if the entry is somehow already back.
+export async function restoreEntry(tracker, entry) {
+  if (!entry?.rkey || !entry.value) return
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const list = state.entriesByTracker[tracker.uri] || []
+  if (list.some((e) => e.rkey === entry.rkey)) return
+  const next = [...list, entry].sort((a, b) =>
+    String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)),
+  )
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next } })
+  persist()
+  await enqueuePut(collection, entry.rkey, entry.value)
+}
 
 // ---- project milestone mutations (last-write-wins on the whole record) ----
 // GLOBAL STRIPPING INVARIANT: the persisted milestones array must NEVER carry
