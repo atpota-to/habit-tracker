@@ -220,7 +220,19 @@
    bar with a bottom border, divide the tabs with full-height rules, and let the
    active fill span the whole button cell (a selected grid cell) instead of the
    default inset pill. */
-:root[data-ui-style='anisota'] .bottom-nav { border-bottom: 1px solid var(--color-border); }
+/* A plain border-bottom sits BELOW the safe-area padding (off at the physical
+   bottom edge, under the home indicator). Draw the closing rule as a full-width
+   line pinned to the TOP of the safe-area inset instead, so it lands right under
+   the tab row — mirroring the full-width border-top. */
+:root[data-ui-style='anisota'] .bottom-nav::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: env(safe-area-inset-bottom);
+  height: 1px;
+  background: var(--color-border);
+}
 :root[data-ui-style='anisota'] .tab + .tab { border-left: 1px solid var(--color-border); }
 :root[data-ui-style='anisota'] .tab-indicator {
   inset: 0;
