@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import GoalPicker from './GoalPicker.jsx'
-import ProjectMilestoneSettings from './ProjectMilestoneSettings.jsx'
 import { setGoal, clearGoal } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
@@ -60,7 +59,9 @@ function GoalEditor({ tracker }) {
 export default function GoalSettings({ tracker }) {
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [tracker.uri])
-  const isProject = substrateOf(tracker) === 'project'
+  // A Project's milestones are edited in place at the top of the detail sheet
+  // (ProjectDetail) — no separate Settings editor.
+  if (substrateOf(tracker) === 'project') return null
 
   return (
     <div className="field">
@@ -72,10 +73,10 @@ export default function GoalSettings({ tracker }) {
       >
         {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         <span className="grow" style={{ textAlign: 'left' }}>
-          {isProject ? 'Milestones' : 'Goal'}
+          Goal
         </span>
       </button>
-      {open && (isProject ? <ProjectMilestoneSettings tracker={tracker} /> : <GoalEditor tracker={tracker} />)}
+      {open && <GoalEditor tracker={tracker} />}
     </div>
   )
 }

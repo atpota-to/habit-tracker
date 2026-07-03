@@ -115,6 +115,28 @@
 }
 .page-title .count { color: var(--color-text-muted); font-weight: 600; }
 
+/* Trackers toolbar: Mine/Discover segmented on the left, collapsible search +
+   filter tool icons on the right — a single compact row. */
+.trk-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.trk-tools { display: flex; align-items: center; gap: 4px; }
+.trk-tools .btn-icon { position: relative; }
+.trk-tools .btn-icon.active { color: var(--color-accent); background: var(--color-surface-2); }
+.trk-filter-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
 /* bottom tab bar — sticky chrome pinned to the bottom of the viewport. Sticky,
    not fixed: positioned from the scroll flow so iOS standalone lands it at the
    bottom on launch instead of leaving a gap. It stays flush across the
