@@ -20,7 +20,7 @@ const DISMISS_VELOCITY = 700
 // The overlay is portaled to document.body because this picker is used inside
 // other sheets, whose motion transform would otherwise clip a fixed-position
 // child to the sheet instead of the viewport.
-export default function EmojiPicker({ value, onChange, substrate, kind }) {
+export default function EmojiPicker({ value, onChange, substrate, kind, variant = 'full' }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState(EMOJI_CATEGORIES[0].id)
@@ -61,28 +61,43 @@ export default function EmojiPicker({ value, onChange, substrate, kind }) {
     }
   }, [open])
 
+  // `glyph` variant is just the emoji tile — no label, no clear button — for
+  // inlining next to another field (e.g. the compact icon+name row in Settings).
+  const glyph = isEmojiGlyph(value) ? value : <SubstrateIcon substrate={substrate ?? kind} size={22} />
+
   return (
-    <div className="emoji-picker">
-      <button type="button" className="emoji-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
-        <span className="emoji-trigger-glyph">
-          {isEmojiGlyph(value) ? value : <SubstrateIcon substrate={substrate ?? kind} size={22} />}
-        </span>
-        <span className="emoji-trigger-label">{isEmojiGlyph(value) ? 'Change emoji' : 'Choose an emoji'}</span>
-        {isEmojiGlyph(value) && (
-          <span
-            className="emoji-clear"
-            role="button"
-            tabIndex={0}
-            aria-label="Remove emoji"
-            onClick={(e) => {
-              e.stopPropagation()
-              onChange('')
-            }}
-          >
-            <X size={14} />
-          </span>
-        )}
-      </button>
+    <div className={`emoji-picker${variant === 'glyph' ? ' emoji-picker-glyph' : ''}`}>
+      {variant === 'glyph' ? (
+        <button
+          type="button"
+          className="emoji-glyph-btn"
+          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-label={isEmojiGlyph(value) ? 'Change emoji' : 'Choose an emoji'}
+        >
+          <span className="emoji-trigger-glyph">{glyph}</span>
+        </button>
+      ) : (
+        <button type="button" className="emoji-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
+          <span className="emoji-trigger-glyph">{glyph}</span>
+          <span className="emoji-trigger-label">{isEmojiGlyph(value) ? 'Change emoji' : 'Choose an emoji'}</span>
+          {isEmojiGlyph(value) && (
+            <span
+              className="emoji-clear"
+              role="button"
+              tabIndex={0}
+              aria-label="Remove emoji"
+              onClick={(e) => {
+                e.stopPropagation()
+                onChange('')
+              }}
+            >
+              <X size={14} />
+            </span>
+          )}
+        </button>
+      )}
 
       {createPortal(
         <AnimatePresence onExitComplete={() => dragY.set(0)}>

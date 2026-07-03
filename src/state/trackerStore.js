@@ -1048,6 +1048,26 @@ export function moveMilestone(tracker, milestoneId, dir) {
   ;[ms[i], ms[j]] = [ms[j], ms[i]]
   return putProject(cur, ms.map((m, k) => ({ ...m, order: k })))
 }
+// Reorder milestones to match a full ordered list of ids (a drag-and-drop drop),
+// rewriting `order` to the new positions. Ids not present are appended in their
+// existing relative order so a stale list can never drop a milestone.
+export function reorderMilestones(tracker, orderedIds) {
+  const cur = currentTracker(tracker.uri) || tracker
+  const ms = cur.value?.milestones || []
+  const byId = new Map(ms.map((m) => [m.id, m]))
+  const seen = new Set()
+  const next = []
+  for (const id of orderedIds) {
+    const m = byId.get(id)
+    if (m && !seen.has(id)) {
+      next.push(m)
+      seen.add(id)
+    }
+  }
+  for (const m of ms) if (!seen.has(m.id)) next.push(m)
+  if (next.length !== ms.length) return Promise.resolve()
+  return putProject(cur, next.map((m, k) => ({ ...m, order: k })))
+}
 
 // ---- project selectors (manual + derived-linked completion) ----
 // Build a status-augmented milestone list. Each result is a FRESH object (never a

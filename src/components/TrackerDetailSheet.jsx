@@ -284,9 +284,11 @@ function ConnectionSettings({ tracker }) {
   )
 }
 
-// Editable name + description — the create sheet sets them, this keeps them
-// editable afterwards (dirty → Save).
-function DetailsSettings({ tracker }) {
+// Editable icon + name + description — the create sheet sets them, this keeps them
+// editable afterwards (dirty → Save). The emoji tile sits inline with the name so
+// the icon and name share one compact row; tapping the tile opens the picker and
+// the change saves immediately (name/description commit via the dirty Save button).
+function DetailsSettings({ tracker, substrate }) {
   const v = tracker.value || {}
   const [name, setName] = useState(v.name || '')
   const [desc, setDesc] = useState(v.description || '')
@@ -310,7 +312,15 @@ function DetailsSettings({ tracker }) {
     <>
       <div className="field">
         <label>Name</label>
-        <input className="input" value={name} onChange={(e) => touch(setName)(e.target.value)} maxLength={100} />
+        <div className="icon-name-row">
+          <EmojiPicker
+            value={v.icon || ''}
+            onChange={(val) => updateTracker(tracker, { icon: val || undefined })}
+            kind={substrate}
+            variant="glyph"
+          />
+          <input className="input grow" value={name} onChange={(e) => touch(setName)(e.target.value)} maxLength={100} aria-label="Name" />
+        </div>
       </div>
       <div className="field">
         <label>Description</label>
@@ -356,11 +366,7 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
   return (
     <div className="stack rule-top" style={{ gap: 10, paddingTop: 14 }}>
       <div className="small strong secondary">Settings</div>
-      <DetailsSettings tracker={tracker} />
-      <div className="field">
-        <label>Icon</label>
-        <EmojiPicker value={v.icon || ''} onChange={(val) => updateTracker(tracker, { icon: val || undefined })} kind={substrate} />
-      </div>
+      <DetailsSettings tracker={tracker} substrate={substrate} />
       <GoalSettings tracker={tracker} />
       {substrate !== 'project' && (
         <div className="field">
