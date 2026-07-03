@@ -11,6 +11,13 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  /* Swallow pan gestures on the dim area so a drag on the backdrop can't scroll
+     the page behind the sheet. Paired with the body-only scroll lock (Sheet.jsx),
+     this blocks scroll-through WITHOUT making <html> non-scrollable — so the
+     sticky header/tab bar never shift into the safe area. Tap-to-close (a click,
+     not a pan) is unaffected; the sheet panel lives in a sibling layer, so its
+     body still scrolls (guarded by overscroll-behavior: contain below). */
+  touch-action: none;
 }
 @media (min-width: 600px) {
   .sheet-backdrop { align-items: center; }
