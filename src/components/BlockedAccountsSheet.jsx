@@ -34,7 +34,8 @@ export default function BlockedAccountsSheet({ open, onClose }) {
           </div>
           <h3>No blocked accounts</h3>
           <p className="muted" style={{ marginTop: 6 }}>
-            Accounts you block are hidden from your feed, profiles, and notifications here — and they can’t see yours.
+            Accounts you block are hidden from your feed, profiles, and notifications here — and they can’t see yours on
+            this app. Everything you log stays a public record on the network.
           </p>
         </div>
       ) : (
