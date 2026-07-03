@@ -37,6 +37,8 @@ import WidgetSheet from './WidgetSheet.jsx'
 import SettingsSync from './SettingsSync.jsx'
 import LevelWatcher from './LevelWatcher.jsx'
 import LevelUpSheet from './LevelUpSheet.jsx'
+import GoalWatcher from './GoalWatcher.jsx'
+import CelebrationOverlay from './CelebrationOverlay.jsx'
 
 export default function Layout({ children }) {
   const { isReady, isAuthenticated, session, oauthClient } = useAuth()
@@ -179,6 +181,8 @@ function Shell({ children }) {
       <LevelUpSheet />
       <SettingsSync />
       <LevelWatcher />
+      <GoalWatcher />
+      <CelebrationOverlay />
       <Toaster />
     </>
   )

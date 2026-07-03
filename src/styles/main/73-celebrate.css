@@ -1,0 +1,36 @@
+/* Non-blocking completion celebration (CelebrationOverlay): a centered pill + a
+   radial confetti burst. pointer-events off so it never interrupts a log flow. */
+.celebrate-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.celebrate-center {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.celebrate-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.celebrate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--shadow);
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.celebrate-emoji { font-size: 1.3rem; line-height: 1; }
