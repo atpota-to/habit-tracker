@@ -28,6 +28,7 @@ import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
+import { haptic } from '../utils/haptics.js'
 
 let agent = null
 let did = null
@@ -614,6 +615,10 @@ export function setAutoShareEnabled(enabled) {
 export function isAutoShareEnabled() {
   return state.preferences?.value?.autoShareEnabled !== false
 }
+// Haptic feedback on/off (synced via preferences; applied by SettingsSync).
+export function setHaptics(enabled) {
+  return savePreferences({ haptics: !!enabled })
+}
 // Open the composer with a sample accountability post for this tracker (so the
 // user can see/tweak/publish it now). Doesn't touch the auto-post cadence.
 export function previewTrackerShare(tracker) {
@@ -743,6 +748,8 @@ export async function editDay(tracker, date, value, opts = {}) {
 export function tapToggle(tracker, entries, opts = {}) {
   const note = opts.note
   const today = todayValueScaled(entries) || 0
+  // Completing feels weightier than un-completing.
+  haptic(today >= 1 ? 'light' : 'medium')
   return today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })
 }
 
@@ -799,6 +806,7 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
     pushToast('This tracker auto-tracks from a connected lexicon.')
     return Promise.resolve({ ok: false })
   }
+  haptic('light')
   const date = opts.date || svc.todayLocalDate()
   const key = `${tracker.uri}::${date}`
   const prior = _counterState.get(key)
@@ -988,6 +996,7 @@ export function toggleMilestone(tracker, milestoneId) {
     return Promise.resolve({ ok: false })
   }
   const becomingDone = target && !target.done
+  haptic(becomingDone ? 'medium' : 'light')
   const ms = (cur.value.milestones || []).map((m) =>
     m.id === milestoneId ? { ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined } : m,
   )
@@ -1383,6 +1392,7 @@ export async function unfollowUser(subjectDid) {
 // aggregate counts and others' likes come from the AppView via feedService.
 export async function likeSubject({ subjectUri, subjectDid, subjectCollection }) {
   if (!subjectUri || isLiked(subjectUri)) return
+  haptic('light')
   const collection = svc.TRACKER_COLLECTIONS.like
   const rkey = await deterministicRkey(`${did}|${subjectUri}`)
   const record = { $type: collection, subject: subjectUri, createdAt: nowIso() }

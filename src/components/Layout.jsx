@@ -7,6 +7,7 @@ import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { toggleMode, getMode } from '../utils/theme.js'
 import { getHand } from '../utils/hand.js'
 import { TABS, displayOrder } from '../utils/navConfig.js'
+import { haptic } from '../utils/haptics.js'
 import { initTrackers, savePreferences, useTrackers } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
@@ -163,7 +164,13 @@ function BottomNav() {
           if (!t) return null
           const Icon = t.Icon
           return (
-            <NavLink key={key} to={t.to} end={t.end} className={({ isActive }) => `tab${isActive ? ' active' : ''}`}>
+            <NavLink
+              key={key}
+              to={t.to}
+              end={t.end}
+              className={({ isActive }) => `tab${isActive ? ' active' : ''}`}
+              onClick={() => haptic('select')}
+            >
               <Icon size={20} />
               <span>{t.label}</span>
             </NavLink>

@@ -33,6 +33,7 @@ import {
 } from '../state/trackerStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { projectPace } from '../utils/pace.js'
+import { haptic } from '../utils/haptics.js'
 
 // Project milestones are edited in place, native-app style: the whole row is a
 // drag handle (long-press to pick up on touch, small-move on mouse), the title is
@@ -205,6 +206,7 @@ export default function ProjectDetail({ tracker }) {
     const { active, over } = e
     setActiveId(null)
     if (!over || active.id === over.id) return
+    haptic('heavy')
     const prev = itemsRef.current
     const next = arrayMove(prev, prev.indexOf(active.id), prev.indexOf(over.id))
     setItems(next)
@@ -238,7 +240,10 @@ export default function ProjectDetail({ tracker }) {
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
-          onDragStart={(e) => setActiveId(e.active.id)}
+          onDragStart={(e) => {
+            haptic('medium')
+            setActiveId(e.active.id)
+          }}
           onDragEnd={onDragEnd}
           onDragCancel={() => setActiveId(null)}
         >
