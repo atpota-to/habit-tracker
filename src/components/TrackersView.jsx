@@ -10,6 +10,7 @@ import TrackersSkeleton from './TrackersSkeleton.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import Segmented from './Segmented.jsx'
 import DiscoverView from './DiscoverView.jsx'
+import { isDiscoveryConfigured } from '../services/discoveryService.js'
 
 const FILTERS = ['all', ...SUBSTRATE_ORDER]
 
@@ -31,6 +32,7 @@ export default function TrackersView() {
   const [tab, setTab] = useState('mine')
   const [query, setQuery] = useState('')
   const [showArchived, setShowArchived] = useState(false)
+  const [discoverSort, setDiscoverSort] = useState('popular')
 
   const tabs = (
     <div className="row" style={{ marginBottom: 16 }}>
@@ -42,6 +44,18 @@ export default function TrackersView() {
           { value: 'discover', label: 'Discover' },
         ]}
       />
+      {tab === 'discover' && isDiscoveryConfigured() && (
+        <div style={{ marginLeft: 'auto' }}>
+          <Segmented
+            value={discoverSort}
+            onChange={setDiscoverSort}
+            options={[
+              { value: 'popular', label: 'Popular' },
+              { value: 'recent', label: 'Recent' },
+            ]}
+          />
+        </div>
+      )}
     </div>
   )
 
@@ -52,7 +66,7 @@ export default function TrackersView() {
           <h1>Trackers</h1>
         </div>
         {tabs}
-        <DiscoverView />
+        <DiscoverView sort={discoverSort} />
       </div>
     )
   }
