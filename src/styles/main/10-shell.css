@@ -210,9 +210,22 @@
   .tab.active:hover { color: var(--color-accent); }
 }
 .tab.active svg { transform: translateY(-1px); }
-/* Anisota style: thin the tab icon strokes (lucide defaults to 2) so they read
-   as light as the app's 1px borders instead of looking bold against them. */
-:root[data-ui-style='anisota'] .tab svg { stroke-width: 1.5; }
+/* Anisota style: thin ALL lucide icon strokes app-wide (lucide defaults to 2)
+   so they read as light as the app's 1px borders instead of looking bold
+   against them. Scoped to the `.lucide` class lucide-react stamps on every
+   icon, so the charts/rings/sparklines (their own classes) keep their strokes. */
+:root[data-ui-style='anisota'] .lucide { stroke-width: 1.5; }
+
+/* Anisota style: give the tab bar the app's bordered-box language — close the
+   bar with a bottom border, divide the tabs with full-height rules, and let the
+   active fill span the whole button cell (a selected grid cell) instead of the
+   default inset pill. */
+:root[data-ui-style='anisota'] .bottom-nav { border-bottom: 1px solid var(--color-border); }
+:root[data-ui-style='anisota'] .tab + .tab { border-left: 1px solid var(--color-border); }
+:root[data-ui-style='anisota'] .tab-indicator {
+  inset: 0;
+  box-shadow: none;
+}
 
 /* floating add button */
 .fab {
