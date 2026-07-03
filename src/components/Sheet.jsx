@@ -8,13 +8,21 @@ const DISMISS_VELOCITY = 700
 
 // Body-scroll lock shared across all open sheets. Without it, touch-scrolling a
 // sheet whose body doesn't need to scroll chains through to the page behind it
-// (the panel is a fixed overlay but the window is still the scroll root). A ref
-// count keeps stacked sheets (a sheet opening another) from unlocking early.
+// (the panel is a fixed overlay but the window is still the scroll root).
+//
+// Lock `body` ONLY — never the documentElement. <html> is the viewport scroller
+// (see 00-base.css), and making it `overflow:hidden` flips iOS into its shorter,
+// non-scrollable layout-viewport regime — the very thing the app's permanent
+// `--scroll-buffer` overflow works around — which shoves the sticky header + FAB
+// up into the safe area the moment a sheet opens. Keeping <html> scrollable holds
+// the regime steady; background scroll-through is instead blocked at the overlay
+// surfaces via `touch-action`/`overscroll-behavior` in 40-sheet-forms.css.
+//
+// A ref count keeps stacked sheets (a sheet opening another) from unlocking early.
 let _lockCount = 0
 function lockBodyScroll() {
   if (typeof document === 'undefined') return
   if (_lockCount === 0) {
-    document.documentElement.style.overflow = 'hidden'
     document.body.style.overflow = 'hidden'
   }
   _lockCount++
@@ -23,7 +31,6 @@ function unlockBodyScroll() {
   if (typeof document === 'undefined') return
   _lockCount = Math.max(0, _lockCount - 1)
   if (_lockCount === 0) {
-    document.documentElement.style.overflow = ''
     document.body.style.overflow = ''
   }
 }
