@@ -154,16 +154,27 @@
   --color-success: var(--color-positive);
   --color-error: var(--color-negative);
 
-  /* per-tracker-kind colors — two shades of the hue + two of its complement */
+  /* per-tracker-substrate colors — a cohesive family: the scheme hue (Number),
+     a low-saturation ink neutral (List), and two of the complement (Dataset,
+     Project). Number←old habit hue, List←old logbook neutral, Dataset←old
+     average complement, Project unchanged. */
+  --kind-number: hsl(var(--scheme-h) var(--scheme-s) 72%);
+  --kind-number-soft: color-mix(in srgb, var(--kind-number) 16%, transparent);
+  /* list reads as ink-on-paper: a low-saturation neutral of the scheme hue */
+  --kind-list: hsl(var(--scheme-h) 16% 76%);
+  --kind-list-soft: color-mix(in srgb, var(--kind-list) 16%, transparent);
+  --kind-dataset: hsl(var(--scheme-ch) 62% 68%);
+  --kind-dataset-soft: color-mix(in srgb, var(--kind-dataset) 16%, transparent);
+  --kind-project: hsl(var(--scheme-ch) 46% 56%);
+  --kind-project-soft: color-mix(in srgb, var(--kind-project) 16%, transparent);
+
+  /* legacy kind tokens — retained until Wave-2 call-sites move to --kind-* above */
   --kind-habit: hsl(var(--scheme-h) var(--scheme-s) 72%);
   --kind-habit-soft: color-mix(in srgb, var(--kind-habit) 16%, transparent);
   --kind-target: hsl(var(--scheme-h) calc(var(--scheme-s) - 34%) 60%);
   --kind-target-soft: color-mix(in srgb, var(--kind-target) 16%, transparent);
   --kind-average: hsl(var(--scheme-ch) 62% 68%);
   --kind-average-soft: color-mix(in srgb, var(--kind-average) 16%, transparent);
-  --kind-project: hsl(var(--scheme-ch) 46% 56%);
-  --kind-project-soft: color-mix(in srgb, var(--kind-project) 16%, transparent);
-  /* logbook reads as ink-on-paper: a low-saturation neutral of the scheme hue */
   --kind-logbook: hsl(var(--scheme-h) 16% 76%);
   --kind-logbook-soft: color-mix(in srgb, var(--kind-logbook) 16%, transparent);
 
@@ -214,14 +225,23 @@
   --color-success: var(--color-positive);
   --color-error: var(--color-negative);
 
+  /* per-tracker-substrate colors (light) — see dark block for the family note */
+  --kind-number: hsl(var(--scheme-h) calc(var(--scheme-s) - 6%) 44%);
+  --kind-number-soft: color-mix(in srgb, var(--kind-number) 12%, transparent);
+  --kind-list: hsl(var(--scheme-h) 14% 36%);
+  --kind-list-soft: color-mix(in srgb, var(--kind-list) 12%, transparent);
+  --kind-dataset: hsl(var(--scheme-ch) 52% 44%);
+  --kind-dataset-soft: color-mix(in srgb, var(--kind-dataset) 12%, transparent);
+  --kind-project: hsl(var(--scheme-ch) 42% 40%);
+  --kind-project-soft: color-mix(in srgb, var(--kind-project) 12%, transparent);
+
+  /* legacy kind tokens — retained until Wave-2 call-sites move to --kind-* above */
   --kind-habit: hsl(var(--scheme-h) calc(var(--scheme-s) - 6%) 44%);
   --kind-habit-soft: color-mix(in srgb, var(--kind-habit) 12%, transparent);
   --kind-target: hsl(var(--scheme-h) calc(var(--scheme-s) - 34%) 40%);
   --kind-target-soft: color-mix(in srgb, var(--kind-target) 12%, transparent);
   --kind-average: hsl(var(--scheme-ch) 52% 44%);
   --kind-average-soft: color-mix(in srgb, var(--kind-average) 12%, transparent);
-  --kind-project: hsl(var(--scheme-ch) 42% 40%);
-  --kind-project-soft: color-mix(in srgb, var(--kind-project) 12%, transparent);
   --kind-logbook: hsl(var(--scheme-h) 14% 36%);
   --kind-logbook-soft: color-mix(in srgb, var(--kind-logbook) 12%, transparent);
 

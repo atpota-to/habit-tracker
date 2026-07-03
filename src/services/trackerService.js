@@ -1,23 +1,32 @@
-// PDS CRUD for the five tracker types + shared entries.
+// PDS CRUD for the tracker substrates + shared entries.
 // Everything writes to the signed-in user's own repo via the OAuth agent
 // (oauthClient.agent.com.atproto.repo.*). Reads of your own data use listRecords.
 //
+// Substrate recut (see docs/tracker-framework-build-spec.md §2a/§2b):
+//   number  — one scalar per day (absorbs habit/target/average)
+//   list    — a running log, many timestamped pages per day (absorbs logbook)
+//   dataset — a structured multi-field form/table, many rows per day
+//   project — milestones (manual + linked), no per-day entries
+//
 // Key patterns (from anisota):
-// - trackers use TID rkeys; entries use a deterministic rkey so re-logging a day
-//   upserts the same record (one datapoint per tracker per day).
+// - trackers use TID rkeys.
+// - NUMBER entries use a deterministic rkey so re-logging a day upserts the same
+//   record (one datapoint per tracker per day).
+// - LIST/DATASET entries append with fresh TID rkeys (many per day) and share the
+//   `entry` collection with number; the two rkey spaces are disjoint (no collision).
 // - project milestone edits are serialized read-merge-write putRecords so two
-//   quick toggles can't clobber each other (playerStateService write-chain).
+//   quick toggles can't clobber each other (playerStateService write-chain). The
+//   same chokepoint strips derived `done`/`doneAt` off any LINKED milestone row.
 
-import { generateRkey, deterministicEntryRkey } from '../utils/tid.js'
+import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
 
 // Single source of truth for the namespace — the only place to touch on rename.
 export const NS = 'to.atpota.tracker'
 export const TRACKER_COLLECTIONS = {
-  habit: `${NS}.habit`,
-  target: `${NS}.target`,
-  average: `${NS}.average`,
+  number: `${NS}.number`,
+  list: `${NS}.list`,
+  dataset: `${NS}.dataset`,
   project: `${NS}.project`,
-  logbook: `${NS}.logbook`,
   entry: `${NS}.entry`,
   folder: `${NS}.folder`,
   challenge: `${NS}.challenge`,
@@ -30,7 +39,10 @@ export const TRACKER_COLLECTIONS = {
   preferences: `${NS}.preferences`,
   progress: `${NS}.progress`,
 }
-export const TRACKER_KINDS = ['habit', 'target', 'average', 'project', 'logbook']
+// The four tracker substrates that carry their own collection.
+export const TRACKER_SUBSTRATES = ['number', 'list', 'dataset', 'project']
+// @deprecated alias — remove after the substrate sweep lands everywhere.
+export const TRACKER_KINDS = TRACKER_SUBSTRATES
 
 const nowIso = () => new Date().toISOString()
 
@@ -47,12 +59,13 @@ export function buildAtUri(did, collection, rkey) {
 
 // ---------- trackers ----------
 
-// Create a tracker. `fields` are the kind-specific properties (name, polarity,
-// targetValue, ...). Adds $type/createdAt/updatedAt and a visibility default.
-export async function createTracker(agent, did, kind, fields = {}) {
-  const collection = TRACKER_COLLECTIONS[kind]
-  if (!collection) throw new Error(`Unknown tracker kind: ${kind}`)
-  const rkey = generateRkey()
+// Create a tracker. `fields` are the substrate-specific properties (name,
+// inputMethod, goal, fields[], rollups, …). Adds $type/createdAt/updatedAt and a
+// visibility default.
+export async function createTracker(agent, did, substrate, fields = {}) {
+  const collection = TRACKER_COLLECTIONS[substrate]
+  if (!collection) throw new Error(`Unknown tracker substrate: ${substrate}`)
+  const rkey = generateTid()
   const record = {
     $type: collection,
     visibility: 'unlisted',
@@ -61,12 +74,12 @@ export async function createTracker(agent, did, kind, fields = {}) {
     updatedAt: nowIso(),
   }
   const res = await agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record })
-  return { kind, rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: record }
+  return { substrate, rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: record }
 }
 
-// Load all of one kind from the user's repo.
-export async function loadTrackersOfKind(agent, did, kind) {
-  const collection = TRACKER_COLLECTIONS[kind]
+// Load all of one substrate from the user's repo.
+export async function loadTrackersOfKind(agent, did, substrate) {
+  const collection = TRACKER_COLLECTIONS[substrate]
   const out = []
   let cursor
   do {
@@ -74,16 +87,16 @@ export async function loadTrackersOfKind(agent, did, kind) {
     const page = res?.data?.records || []
     for (const r of page) {
       const rkey = r.uri.split('/').pop()
-      out.push({ kind, uri: r.uri, cid: r.cid, rkey, value: r.value })
+      out.push({ substrate, uri: r.uri, cid: r.cid, rkey, value: r.value })
     }
     cursor = res?.data?.cursor
   } while (cursor)
   return out
 }
 
-// Load all trackers (all four kinds), newest first.
+// Load all trackers (all four substrates), newest first.
 export async function loadAllTrackers(agent, did) {
-  const lists = await Promise.all(TRACKER_KINDS.map((k) => loadTrackersOfKind(agent, did, k).catch(() => [])))
+  const lists = await Promise.all(TRACKER_SUBSTRATES.map((s) => loadTrackersOfKind(agent, did, s).catch(() => [])))
   return lists
     .flat()
     .sort((a, b) => String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(String(a.value?.updatedAt || a.value?.createdAt || '')))
@@ -186,8 +199,8 @@ export async function loadProgress(agent, did) {
 }
 
 // Overwrite a tracker's fields (merge onto existing record).
-export async function updateTracker(agent, did, kind, rkey, fields = {}) {
-  const collection = TRACKER_COLLECTIONS[kind]
+export async function updateTracker(agent, did, substrate, rkey, fields = {}) {
+  const collection = TRACKER_COLLECTIONS[substrate]
   const existing = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey })
   const record = {
     ...existing.data.value,
@@ -196,31 +209,66 @@ export async function updateTracker(agent, did, kind, rkey, fields = {}) {
     updatedAt: nowIso(),
   }
   const res = await agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record })
-  return { kind, rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: record }
+  return { substrate, rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: record }
 }
 
-export async function deleteTracker(agent, did, kind, rkey) {
-  const collection = TRACKER_COLLECTIONS[kind]
+// Delete a tracker record. Entry cascade is driven by the store (it knows the
+// tracker's entries) — this only removes the tracker record itself.
+export async function deleteTracker(agent, did, substrate, rkey) {
+  const collection = TRACKER_COLLECTIONS[substrate]
   await agent.com.atproto.repo.deleteRecord({ repo: did, collection, rkey })
 }
 
-// ---------- entries (habit / target / average) ----------
+// ---------- entries ----------
 
-// Upsert one datapoint for a tracker on a date. `value` is already scaled (int);
-// habit uses 1/0. `visibility` should be copied from the parent tracker.
-export async function logEntry(agent, did, { trackerUri, trackerKind, date, value, note, visibility = 'unlisted' }) {
+// NUMBER: upsert one datapoint for a tracker on a date via the deterministic day
+// rkey. `value` is already scaled (int); toggle uses 1/0. `visibility` should be
+// copied from the parent tracker. Always stamps trackerKind:'number'.
+export async function logNumber(agent, did, { trackerUri, date, value, note, visibility = 'unlisted' }) {
   const collection = TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(trackerUri, date)
   const record = {
     $type: collection,
     tracker: trackerUri,
-    trackerKind,
+    trackerKind: 'number',
     date,
     value,
     visibility,
     createdAt: nowIso(),
   }
   if (note) record.note = note
+  const res = await agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record })
+  return { rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: record }
+}
+
+// LIST + DATASET: append an entry with a fresh TID rkey (many per day). The
+// `value` field is SUBSTRATE-CONDITIONAL (R15):
+//   list    → value:1 (keeps count/streak/leaderboard math uniform)
+//   dataset → value OMITTED entirely (fields[] carries the data; a phantom
+//             value:1 would corrupt SUM(value) leaderboard/leveling math).
+// `trackerKind` carries the substrate string.
+export async function appendEntry(
+  agent,
+  did,
+  { trackerUri, substrate, date, note, title, choice, fields, images, visibility = 'unlisted' },
+) {
+  const collection = TRACKER_COLLECTIONS.entry
+  const rkey = generateTid()
+  const record = {
+    $type: collection,
+    tracker: trackerUri,
+    trackerKind: substrate,
+    date,
+    visibility,
+    createdAt: nowIso(),
+  }
+  if (substrate === 'list') record.value = 1
+  // dataset: no value key.
+  if (title) record.title = title
+  if (note) record.note = note
+  if (choice) record.choice = choice
+  if (Array.isArray(fields) && fields.length) record.fields = fields
+  if (Array.isArray(images) && images.length) record.images = images
   const res = await agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record })
   return { rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: record }
 }
@@ -243,8 +291,8 @@ export async function loadEntries(agent, did, trackerUri) {
   return out.sort(byEntryTime)
 }
 
-// Chronological entry order: by civil date, then createdAt within a day (logbook
-// trackers carry several timestamped entries per day; numeric kinds have one).
+// Chronological entry order: by civil date, then createdAt within a day (list and
+// dataset trackers carry several timestamped entries per day; number has one).
 // Exported so the store's optimistic mutations sort exactly like a fresh load.
 export function byEntryTime(a, b) {
   return (
@@ -279,13 +327,28 @@ export async function deleteEntry(agent, did, rkey) {
   await agent.com.atproto.repo.deleteRecord({ repo: did, collection: TRACKER_COLLECTIONS.entry, rkey })
 }
 
-// Remove a logged day by recomputing its deterministic rkey.
+// Remove a logged NUMBER day by recomputing its deterministic rkey.
 export async function deleteEntryForDate(agent, did, trackerUri, date) {
   const rkey = await deterministicEntryRkey(trackerUri, date)
   await deleteEntry(agent, did, rkey)
 }
 
 // ---------- project milestones (serialized read-merge-write) ----------
+
+// A LINKED milestone (one carrying `trackerUri`) derives its completion at read
+// time from the linked tracker's goal status — it must NEVER persist `done`/
+// `doneAt`. This is the single write chokepoint that enforces that invariant, so
+// no mutator (rename/move/remove/relink/toggle) can leak a derived flag onto disk.
+function stripLinkedDone(milestones) {
+  if (!Array.isArray(milestones)) return milestones
+  return milestones.map((m) => {
+    if (m && m.trackerUri) {
+      const { done, doneAt, ...rest } = m
+      return rest
+    }
+    return m
+  })
+}
 
 let _projectWriteChain = Promise.resolve()
 
@@ -294,13 +357,16 @@ async function _mutateProjectImpl(agent, did, rkey, mutator) {
   const existing = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey })
   const value = { ...existing.data.value }
   const next = mutator(value) || value
+  if (Array.isArray(next.milestones)) next.milestones = stripLinkedDone(next.milestones)
   next.$type = collection
   next.updatedAt = nowIso()
   const res = await agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record: next })
-  return { kind: 'project', rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: next }
+  return { substrate: 'project', rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: next }
 }
 
-// Serialize project writes so concurrent edits don't lose updates.
+// Serialize project writes so concurrent edits don't lose updates. The mutator
+// MUST NOT return `done`/`doneAt` on any row carrying `trackerUri` — the
+// chokepoint strips them regardless, but callers should not rely on it silently.
 export function mutateProject(agent, did, rkey, mutator) {
   const run = _projectWriteChain.then(() => _mutateProjectImpl(agent, did, rkey, mutator))
   _projectWriteChain = run.then(
@@ -310,21 +376,31 @@ export function mutateProject(agent, did, rkey, mutator) {
   return run
 }
 
-// Toggle a milestone's done flag (sets/clears doneAt).
+// Toggle a MANUAL milestone's done flag (sets/clears doneAt). REFUSES linked rows:
+// a milestone with `trackerUri` derives completion and is left untouched.
 export function toggleMilestone(agent, did, rkey, milestoneId) {
   return mutateProject(agent, did, rkey, (project) => {
-    const milestones = (project.milestones || []).map((m) =>
-      m.id === milestoneId ? { ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined } : m,
-    )
+    const milestones = (project.milestones || []).map((m) => {
+      if (m.id !== milestoneId) return m
+      if (m.trackerUri) return m // linked → derived, refuse manual toggle
+      return { ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined }
+    })
     return { ...project, milestones }
   })
 }
 
-// Percent complete for a project record (weighted; default weight 1).
-export function projectPercent(project) {
+// Percent complete for a project record (weighted; default weight 1). Linked
+// milestones resolve via `resolveDone(m) -> bool|null` (null = indeterminate,
+// counted in the denominator but never the numerator); manual milestones default
+// to `m.done`.
+export function projectPercent(project, { resolveDone } = {}) {
   const milestones = project?.milestones || []
   if (!milestones.length) return 0
   const total = milestones.reduce((s, m) => s + (m.weight || 1), 0)
-  const done = milestones.filter((m) => m.done).reduce((s, m) => s + (m.weight || 1), 0)
+  const isDone = (m) => {
+    if (m.trackerUri) return resolveDone ? resolveDone(m) === true : false
+    return !!m.done
+  }
+  const done = milestones.filter(isDone).reduce((s, m) => s + (m.weight || 1), 0)
   return total ? done / total : 0
 }

@@ -1,7 +1,15 @@
 // Record key helpers.
-// - generateTid/generateRkey: a TID (13-char base32-sortable) for tracker rkeys.
+// - generateTid/generateRkey: a TID (13-char base32-sortable) for tracker rkeys
+//   and for list/dataset entry rkeys (many-per-day, append-only — see below).
 // - deterministicEntryRkey: a stable rkey derived from (trackerUri, date) so
 //   re-logging the same day upserts the same entry record instead of duplicating.
+//
+// Entry rkey model follows the tracker substrate:
+// - number substrate: one datapoint per (tracker, date) → deterministicEntryRkey
+//   (re-logging a day overwrites, never duplicates).
+// - list / dataset substrates: many pages per day → fresh generateTid() rkeys,
+//   appended (never the deterministic day rkey, which would overwrite same-day
+//   pages).
 
 const B32_SORTABLE = '234567abcdefghijklmnopqrstuvwxyz'
 
@@ -44,9 +52,10 @@ function base32FromBytes(bytes) {
 }
 
 // Deterministic 13-char rkey for an entry: base32(sha256(trackerUri|date)).
-// One datapoint per (tracker, date) for habit/target/average. Logbook entries
-// are the exception: they append many pages per day, so they use generateTid()
-// rkeys instead (see trackerStore.addLogbookEntry) — never this helper.
+// One datapoint per (tracker, date) for the NUMBER substrate. List and dataset
+// substrates are the exception: they append many pages per day, so they use
+// generateTid() rkeys instead (see trackerStore.addListEntry / addRow) — never
+// this helper.
 export async function deterministicEntryRkey(trackerUri, date) {
   const data = new TextEncoder().encode(`${trackerUri}|${date}`)
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))

@@ -6,18 +6,21 @@ import { createHash } from 'node:crypto'
 
 export const NS = 'to.atpota.tracker'
 export const COLLECTIONS = {
-  habit: `${NS}.habit`,
-  target: `${NS}.target`,
-  average: `${NS}.average`,
+  number: `${NS}.number`,
+  list: `${NS}.list`,
+  dataset: `${NS}.dataset`,
   project: `${NS}.project`,
-  logbook: `${NS}.logbook`,
   entry: `${NS}.entry`,
 }
-// Kinds that keep numeric per-day entry records (deterministic-rkey upsert).
-export const NUMERIC_KINDS = ['habit', 'target', 'average']
-// Kinds that keep entry records at all: numeric kinds via `log`, logbooks via
-// `log_note` (TID rkey, many pages per day). Project is milestone-based.
-export const LOGGABLE_KINDS = [...NUMERIC_KINDS, 'logbook']
+// The one substrate that keeps a numeric per-day entry (deterministic-rkey
+// upsert): logging the same day again overwrites it.
+export const NUMBER_SUBSTRATE = 'number'
+// Substrates that keep entry records at all: number via `log` (deterministic
+// day rkey), list via `log_note` and dataset via `log_row` (both TID rkeys,
+// many entries per day, append-only). Project is milestone-based (no entries).
+export const LOGGABLE = ['number', 'list', 'dataset']
+// Only the number substrate addresses entries by a deterministic per-day rkey.
+export const usesDayRkey = (substrate) => substrate === NUMBER_SUBSTRATE
 
 const B32_LOWER = 'abcdefghijklmnopqrstuvwxyz234567'
 
@@ -48,7 +51,7 @@ const B32_SORTABLE = '234567abcdefghijklmnopqrstuvwxyz'
 let _lastMicros = 0
 const _clockId = Math.floor(Math.random() * 1024)
 
-// Monotonic TID (13-char base32-sortable), for logbook entry rkeys — many
+// Monotonic TID (13-char base32-sortable), for list/dataset entry rkeys — many
 // entries per day, so NOT the deterministic per-day rkey. Encodes
 // (microsecond timestamp << 10 | clockId), same algorithm as src/utils/tid.js.
 export function generateTid() {

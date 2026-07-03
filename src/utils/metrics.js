@@ -16,31 +16,45 @@ export function valuesByDate(entries) {
   return map
 }
 
-// ---- schedule-aware periods (habit cadence: daily/weekly/monthly/yearly) ----
+// ---- cadence-aware periods (streak cadence: daily/weekly/monthly/yearly) ----
+// Source of truth is the embedded goal's `#cadence` def (`value.goal.cadence`):
+// `frequency` (daily|weekly|monthly|yearly — the old PERIOD_LABEL keys, so the
+// periodData/habitStreak math below is unchanged) and `timesPerPeriod` (how many
+// completions per period). The old top-level `value.schedule` is gone.
 
-// The cadence a habit is measured in; defaults to daily for legacy records.
+// The cadence a streak is measured in; defaults to daily when no goal/cadence.
 export function habitPeriod(tracker) {
-  return tracker?.value?.schedule?.type || 'daily'
+  return tracker?.value?.goal?.cadence?.frequency || 'daily'
 }
 
 export const PERIOD_LABEL = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
 export const PERIOD_THIS = { daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year' }
 
-// How many completions a habit expects per period (default 1 for legacy records).
+// How many completions a streak expects per period (default 1).
 export function habitTarget(tracker) {
-  const t = Math.floor(Number(tracker?.value?.schedule?.target))
+  const t = Math.floor(Number(tracker?.value?.goal?.cadence?.timesPerPeriod))
   return t >= 1 ? t : 1
 }
 
-// Whether a habit allows more than one completion logged in a single day.
-export function habitMultiPerDay(tracker) {
-  return !!tracker?.value?.schedule?.multiPerDay
+// The forgiving-streak target rate (goal.cadence.rate), a percent 0..100; 0 when
+// absent (strict streak).
+export function habitRate(tracker) {
+  const r = Number(tracker?.value?.goal?.cadence?.rate)
+  return Number.isFinite(r) ? Math.max(0, Math.min(100, r)) : 0
 }
 
-// Per-day completion cap for a multi-per-day habit; 0 means unlimited.
+// Whether more than one completion is expected in a single day — a daily cadence
+// with timesPerPeriod > 1 (the R11 counter+streak "N×/day" shape). Non-daily
+// cadences are never multi-per-day.
+export function habitMultiPerDay(tracker) {
+  return habitPeriod(tracker) === 'daily' && habitTarget(tracker) > 1
+}
+
+// Per-day completion cap. R11 retired the standalone `perDayMax`: for a daily
+// cadence the cap is timesPerPeriod; non-daily cadences carry no per-day cap
+// (0 = unlimited).
 export function habitPerDayMax(tracker) {
-  const n = Math.floor(Number(tracker?.value?.schedule?.perDayMax))
-  return n >= 1 ? n : 0
+  return habitPeriod(tracker) === 'daily' ? habitTarget(tracker) : 0
 }
 
 // First local day of the period containing `d`, as a Date.
@@ -127,6 +141,47 @@ export function successCount(entries, period = 'daily', target = 1) {
 // How many periods carry any entry — the denominator for a success rate.
 export function loggedPeriodCount(entries, period = 'daily') {
   return Object.keys(periodData(entries, period)).length
+}
+
+// Forgiving-rate streak variant (used by goals.js). A strict `habitStreak`
+// requires every period met; a forgiving streak instead holds as long as the
+// running hit-rate stays at or above the target rate (`goal.cadence.rate`, a
+// percent). Returns { streak, rate, target, met, hits, total }:
+//  - rate   = overall met/logged fraction (successCount / loggedPeriodCount, 0..1)
+//  - target = ratePct / 100
+//  - met    = there is data and rate >= target
+//  - streak = length of the trailing run of logged periods (newest→oldest, the
+//             in-progress period never breaking it) whose cumulative hit-rate
+//             never dropped below target — the forgiving streak length.
+// With ratePct 100 this reduces to the strict all-or-nothing behavior.
+export function forgivingStreak(entries, period = 'daily', target = 1, ratePct = 100) {
+  const total = loggedPeriodCount(entries, period)
+  const hits = successCount(entries, period, target)
+  const rate = total > 0 ? hits / total : 0
+  const threshold = Math.max(0, Math.min(100, Number(ratePct) || 0)) / 100
+
+  const map = periodData(entries, period)
+  const met = (k) => (map[k]?.count || 0) >= target
+  let d = new Date()
+  let key = periodKey(d, period)
+  // The current period is still in progress; if unmet, start from the previous.
+  if (!met(key)) {
+    d = prevPeriodStart(d, period)
+    key = periodKey(d, period)
+  }
+  let seen = 0
+  let good = 0
+  let streak = 0
+  // Walk contiguous logged periods; an entirely unlogged past period ends the run.
+  while (map[key]) {
+    seen++
+    if (met(key)) good++
+    if (good / seen >= threshold) streak = seen
+    else break
+    d = prevPeriodStart(d, period)
+    key = periodKey(d, period)
+  }
+  return { streak, rate, target: threshold, met: total > 0 && rate >= threshold, hits, total }
 }
 
 // Current period's progress toward target: { count, target, met }.

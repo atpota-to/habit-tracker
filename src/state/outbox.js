@@ -2,8 +2,14 @@
 // (put or delete of one record). The key is did::collection::rkey, so a newer
 // op on the same record overwrites the older one — automatic coalescing with
 // last-write-wins semantics (e.g. ten rapid milestone toggles → one op).
+//
+// Substrate-recut cutover: the DB name is bumped to `-v2` so the fresh DB starts
+// empty. The outbox is keyed only by `did`; a code deploy alone never drains it,
+// so any op queued before the recut (e.g. collection:'…habit', trackerKind:'habit')
+// would otherwise flush a putRecord to a now-retired NSID. A new DB abandons the
+// old queue entirely — pre-cutover ops are stranded (harmless) rather than flushed.
 
-const DB_NAME = 'tracker-outbox'
+const DB_NAME = 'tracker-outbox-v2'
 const STORE = 'ops'
 const VERSION = 1
 

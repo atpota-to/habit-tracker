@@ -48,55 +48,90 @@ const sourceCols = (record) => ({
 
 export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
-  // Trackers (5 types) -> tracker_records  [one table, filter by `collection`]
-  // ALL visibilities are indexed; `visibility` is a discoverability flag the app
-  // applies at the surface (feed/profile), not an ingest filter. Promoted scalar
-  // columns power feed cards; the full record is kept in `record` (native jsonb)
-  // via each entry's derive; `kind` tags the tracker type.
+  // Trackers (4 substrates) -> tracker_records  [one table, filter by `collection`]
+  // The substrate×input×goal recut: number (absorbs habit/target/average), list
+  // (absorbs logbook), dataset (new, structured multi-field), project. ALL
+  // visibilities are indexed; `visibility` is a discoverability flag the app
+  // applies at the surface (feed/profile), not an ingest filter. A small common
+  // scalar set (name/description/color/icon/visibility/archived_at) is promoted;
+  // everything shape-specific (inputMethod, goal, rating, vocabulary, fields,
+  // rollups) is promoted to its own jsonb column via derive, and the full record
+  // is kept in `record` (native jsonb). `kind` tags the substrate. Old promoted
+  // columns (unit/scale/direction/aggregation/target_value/period/scope) are left
+  // nullable — read them from `record` jsonb; see sql/018_substrate_recut.sql.
   // ---------------------------------------------------------------------------
 
-  // to.atpota.tracker.habit — good/bad daily habit.
+  // to.atpota.tracker.number — a number per day (toggle/counter/value/rating/timer);
+  // absorbs the old habit/target/average kinds. inputMethod picks the entry UI;
+  // the embedded goal (streak/reach/range/limit) carries the old direction/
+  // aggregation/targetValue/schedule. `rating` holds the rating scale.
   {
-    nsid: 'to.atpota.tracker.habit',
+    nsid: 'to.atpota.tracker.number',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
       ...same('name', 'description', 'color', 'icon', 'visibility'),
       archivedAt: 'archived_at',
     },
-    derive: ({ record }) => ({ kind: 'habit', ...sourceCols(record), record }),
+    derive: ({ record }) => ({
+      kind: 'number',
+      input_method: record?.inputMethod ?? null,
+      goal: record?.goal ?? null,
+      rating: record?.rating ?? null,
+      ...sourceCols(record),
+      record,
+    }),
   },
 
-  // to.atpota.tracker.target — reach a value by a date.
+  // to.atpota.tracker.list — a running log (note/composer/choice); absorbs the old
+  // logbook kind. Entries are TID-rkey pages (many per day, value=1). `vocabulary`
+  // holds the choice-list labels; only streak / reach(count) goals apply.
   {
-    nsid: 'to.atpota.tracker.target',
+    nsid: 'to.atpota.tracker.list',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
-      ...same('name', 'description', 'unit', 'direction', 'aggregation', 'scale', 'color', 'icon', 'visibility'),
-      targetValue: 'target_value',
-      startDate: 'start_date',
-      targetDate: 'target_date',
+      ...same('name', 'description', 'color', 'icon', 'visibility'),
       archivedAt: 'archived_at',
     },
-    derive: ({ record }) => ({ kind: 'target', ...sourceCols(record), record }),
+    derive: ({ record }) => ({
+      kind: 'list',
+      input_method: record?.inputMethod ?? null,
+      vocabulary: record?.vocabulary ?? null,
+      goal: record?.goal ?? null,
+      ...sourceCols(record),
+      record,
+    }),
   },
 
-  // to.atpota.tracker.average — average over a period / rolling window.
+  // to.atpota.tracker.dataset — a structured form / table (inputMethod 'form').
+  // `fields` is the schema (#field[]); `rollups` are derived per-row computations
+  // (#rollup[]). Entries are TID-rkey rows carrying #fieldValue[] (value omitted).
   {
-    nsid: 'to.atpota.tracker.average',
+    nsid: 'to.atpota.tracker.dataset',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
-      ...same('name', 'description', 'unit', 'period', 'scope', 'scale', 'color', 'icon', 'visibility'),
-      target: 'target_value',
+      ...same('name', 'description', 'color', 'icon', 'visibility'),
       archivedAt: 'archived_at',
     },
-    derive: ({ record }) => ({ kind: 'average', ...sourceCols(record), record }),
+    derive: ({ record }) => ({
+      kind: 'dataset',
+      input_method: record?.inputMethod ?? 'form',
+      fields: record?.fields ?? null,
+      rollups: record?.rollups ?? null,
+      goal: record?.goal ?? null,
+      ...sourceCols(record),
+      record,
+    }),
   },
 
   // to.atpota.tracker.project — milestones with a pace line. Milestones are an
   // embedded array, promoted to its own jsonb column for cheap checklist reads.
+  // LINKED milestones (rows with `trackerUri`) ride inside the `milestones` jsonb
+  // VERBATIM — their completion is derived at read time and NOT stored (no
+  // done/doneAt on a linked row); the AppView/leveling view ignores `done` when
+  // `trackerUri` is set (see sql/018_substrate_recut.sql). No Axis-2 goal.
   {
     nsid: 'to.atpota.tracker.project',
     table: 'trackerapp_tracker_records',
@@ -110,36 +145,30 @@ export const COLLECTIONS = [
     derive: ({ record }) => ({ kind: 'project', milestones: record?.milestones ?? null, ...sourceCols(record), record }),
   },
 
-  // to.atpota.tracker.logbook — linear, timestamped journal about one subject.
-  {
-    nsid: 'to.atpota.tracker.logbook',
-    table: 'trackerapp_tracker_records',
-    conflictKey: 'uri',
-    fields: {
-      ...same('name', 'description', 'color', 'icon', 'visibility'),
-      archivedAt: 'archived_at',
-    },
-    derive: ({ record }) => ({ kind: 'logbook', ...sourceCols(record), record }),
-  },
-
   // ---------------------------------------------------------------------------
   // Entries -> entry_records
-  // A datapoint on a date for a habit/target/average, or one timestamped page of
-  // a logbook (TID rkey, many per day, value=1, text in note/title). `tracker`
-  // is a durable at-uri STRING (not a strongRef), but we handle both shapes
-  // defensively.
+  // A datapoint on a date for a NUMBER tracker (deterministic day rkey, one per
+  // day), or one timestamped LIST page / DATASET row (TID rkey, many per day).
+  // `tracker_kind` now carries the SUBSTRATE (number|list|dataset). List pages set
+  // value=1 (uniform count/streak math); dataset rows OMIT value (null here) and
+  // carry their data in `fields` (#fieldValue[]). `choice` holds a choice-list
+  // label. `tracker` is a durable at-uri STRING (not a strongRef), but we handle
+  // both shapes defensively.
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.entry',
     table: 'trackerapp_entry_records',
     conflictKey: 'uri',
     fields: {
-      ...same('value', 'note', 'title', 'visibility'),
+      ...same('value', 'note', 'title', 'choice', 'visibility'),
       trackerKind: 'tracker_kind',
       date: 'entry_date',
     },
     derive: ({ record }) => ({
       tracker_uri: (typeof record?.tracker === 'string' ? record.tracker : record?.tracker?.uri) ?? null,
+      // Structured dataset rows carry their data as an embedded #fieldValue[] array;
+      // promote it to its own jsonb column for client-side analytics.
+      fields: record?.fields ?? null,
       // Normalize the optional auto-tracking flags to real booleans (absent → false)
       // so feed queries can cheaply exclude imported history (backfill=true).
       auto: record?.auto === true,

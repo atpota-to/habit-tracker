@@ -5,7 +5,7 @@
 import { AtpAgent } from '@atproto/api'
 import {
   COLLECTIONS,
-  LOGGABLE_KINDS,
+  LOGGABLE,
   deterministicEntryRkey,
   generateTid,
   toStored,
@@ -62,12 +62,13 @@ export class TrackerRepo {
     return out
   }
 
-  // All loggable trackers, normalized. `includeArchived` off by default.
+  // All loggable trackers (number/list/dataset), normalized. `includeArchived`
+  // off by default.
   async listTrackers({ includeArchived = false } = {}) {
     const lists = await Promise.all(
-      LOGGABLE_KINDS.map((kind) =>
-        this.#listAll(COLLECTIONS[kind])
-          .then((recs) => recs.map((r) => normalizeTracker(kind, r)))
+      LOGGABLE.map((substrate) =>
+        this.#listAll(COLLECTIONS[substrate])
+          .then((recs) => recs.map((r) => normalizeTracker(substrate, r)))
           .catch(() => []),
       ),
     )
@@ -105,12 +106,14 @@ export class TrackerRepo {
     throw new Error(`No tracker named "${ref}". Use list_trackers to see available trackers.`)
   }
 
-  // Upsert one datapoint. `value` is a real number; habits default to 1.
-  // Numeric kinds only — logbooks append pages via logNote (TID rkey, no upsert).
+  // Upsert one number datapoint (deterministic per-day rkey; re-logging a day
+  // overwrites it). Number substrate only — list appends via log_note and
+  // dataset via log_row (both TID rkeys, no upsert).
   async log({ tracker: ref, value, date, note }) {
     const t = await this.resolveTracker(ref)
-    if (t.kind === 'logbook') {
-      throw new Error(`"${t.name}" is a logbook — use log_note to append a text entry; log is for numeric trackers.`)
+    if (t.kind !== 'number') {
+      const how = t.kind === 'list' ? 'log_note' : 'log_row'
+      throw new Error(`"${t.name}" is a ${t.kind} tracker — use ${how} to append an entry; log is for number trackers.`)
     }
     if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
     if (t.connected) {
@@ -122,10 +125,10 @@ export class TrackerRepo {
     if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
 
     let stored
-    if (t.kind === 'habit') {
-      // Completion count for the day; default to 1 ("mark done").
+    if (t.inputMethod === 'toggle') {
+      // Yes/no for the day; default to 1 ("mark done"), strictly 1/0-ish.
       const count = value === undefined || value === null ? 1 : Number(value)
-      if (!Number.isFinite(count)) throw new Error('Habit value must be a number (completion count).')
+      if (!Number.isFinite(count)) throw new Error('Toggle value must be a number (1 = done, 0 = clear).')
       stored = Math.round(count)
     } else {
       if (value === undefined || value === null) throw new Error(`"${t.name}" needs a numeric value to log.`)
@@ -138,7 +141,7 @@ export class TrackerRepo {
     const record = {
       $type: COLLECTIONS.entry,
       tracker: t.uri,
-      trackerKind: t.kind,
+      trackerKind: 'number',
       date: day,
       value: stored,
       visibility: t.visibility || 'unlisted',
@@ -155,26 +158,28 @@ export class TrackerRepo {
     return {
       tracker: t.name,
       trackerUri: t.uri,
-      kind: t.kind,
+      kind: 'number',
+      inputMethod: t.inputMethod || null,
       date: day,
-      value: t.kind === 'habit' ? stored : fromStored(stored, t.scale),
+      value: t.inputMethod === 'toggle' ? stored : fromStored(stored, t.scale),
       unit: t.unit || null,
       uri: res?.data?.uri || `at://${this.did}/${COLLECTIONS.entry}/${rkey}`,
     }
   }
 
-  // Append one logbook page. Logbooks use a TID rkey (time-sortable; many
-  // entries per day are expected) — NEVER the deterministic per-day rkey — so
-  // every note creates a new record instead of upserting. `value` is always 1
-  // (count/streak aggregation stays uniform); the payload lives in `note`.
+  // Append one list entry (a text "page"). List trackers use a TID rkey
+  // (time-sortable; many entries per day are expected) — NEVER the
+  // deterministic per-day rkey — so every note creates a new record instead of
+  // upserting. `value` is always 1 (count/streak aggregation stays uniform);
+  // the payload lives in `note`.
   async logNote({ tracker: ref, text, title, date }) {
     const t = await this.resolveTracker(ref)
-    if (t.kind !== 'logbook') {
-      throw new Error(`"${t.name}" is a ${t.kind} — use log for numeric datapoints; log_note is for logbooks.`)
+    if (t.kind !== 'list') {
+      throw new Error(`"${t.name}" is a ${t.kind} tracker — log_note appends text entries to list trackers.`)
     }
     if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
     const body = typeof text === 'string' ? text.trim() : ''
-    if (!body) throw new Error('A logbook entry needs text.')
+    if (!body) throw new Error('A list entry needs text.')
     const day = date ?? this.today()
     if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
 
@@ -182,7 +187,7 @@ export class TrackerRepo {
     const record = {
       $type: COLLECTIONS.entry,
       tracker: t.uri,
-      trackerKind: 'logbook',
+      trackerKind: 'list',
       date: day,
       value: 1,
       note: body.slice(0, 3000),
@@ -200,7 +205,7 @@ export class TrackerRepo {
     return {
       tracker: t.name,
       trackerUri: t.uri,
-      kind: 'logbook',
+      kind: 'list',
       date: day,
       ...(record.title ? { title: record.title } : {}),
       note: record.note,
@@ -208,37 +213,129 @@ export class TrackerRepo {
     }
   }
 
-  // Recent datapoints for one tracker, unscaled, newest first.
+  // Append one structured (dataset) row. Dataset entries use a TID rkey (many
+  // rows per day) and carry per-field values in `fields`; `value` is OMITTED
+  // (there is no single value — a dataset value:1 would corrupt SUM-based
+  // leaderboards/leveling). Each field's numeric value is scaled by that
+  // #field's own `scale`.
+  async logRow({ tracker: ref, fields, date, note }) {
+    const t = await this.resolveTracker(ref)
+    if (t.kind !== 'dataset') {
+      const how = t.kind === 'list' ? 'log_note' : 'log'
+      throw new Error(`"${t.name}" is a ${t.kind} tracker — use ${how}; log_row appends a structured row to dataset trackers.`)
+    }
+    if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
+    if (!Array.isArray(fields) || fields.length === 0) {
+      throw new Error('A dataset row needs at least one field value.')
+    }
+    const day = date ?? this.today()
+    if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
+
+    const schema = new Map((t.fields || []).map((f) => [f.key, f]))
+    const rowFields = []
+    for (const fv of fields) {
+      if (!fv || typeof fv.key !== 'string') throw new Error('Each field value needs a string `key`.')
+      const def = schema.get(fv.key)
+      if (!def) {
+        const known = [...schema.keys()].join(', ') || '(none)'
+        throw new Error(`Unknown field "${fv.key}" — dataset "${t.name}" has fields: ${known}.`)
+      }
+      const out = { key: fv.key }
+      if (def.type === 'text') {
+        if (fv.text === undefined || fv.text === null) throw new Error(`Field "${fv.key}" is text — provide \`text\`.`)
+        out.text = String(fv.text).slice(0, 30000)
+      } else if (def.type === 'choice') {
+        if (fv.choice === undefined || fv.choice === null) throw new Error(`Field "${fv.key}" is choice — provide \`choice\`.`)
+        out.choice = String(fv.choice).slice(0, 200)
+      } else {
+        // number | rating | duration | toggle -> scaled integer value.
+        if (fv.value === undefined || fv.value === null) {
+          throw new Error(`Field "${fv.key}" (${def.type}) needs a numeric \`value\`.`)
+        }
+        const num = Number(fv.value)
+        if (!Number.isFinite(num)) throw new Error(`Field "${fv.key}" value must be a number.`)
+        out.value = def.type === 'toggle' ? (num ? 1 : 0) : toStored(num, def.scale)
+      }
+      rowFields.push(out)
+    }
+
+    const rkey = generateTid()
+    const record = {
+      $type: COLLECTIONS.entry,
+      tracker: t.uri,
+      trackerKind: 'dataset',
+      date: day,
+      fields: rowFields,
+      visibility: t.visibility || 'unlisted',
+      createdAt: new Date().toISOString(),
+    }
+    // NOTE: `value` intentionally omitted for dataset rows (R15).
+    if (note) record.note = String(note).slice(0, 3000)
+
+    const res = await this.agent.com.atproto.repo.putRecord({
+      repo: this.did,
+      collection: COLLECTIONS.entry,
+      rkey,
+      record,
+    })
+    return {
+      tracker: t.name,
+      trackerUri: t.uri,
+      kind: 'dataset',
+      date: day,
+      fields: rowFields.map((fv) => unscaleFieldValue(fv, schema)),
+      ...(record.note ? { note: record.note } : {}),
+      uri: res?.data?.uri || `at://${this.did}/${COLLECTIONS.entry}/${rkey}`,
+    }
+  }
+
+  // Recent datapoints for one tracker, unscaled, newest first. Value semantics
+  // vary by substrate: number → unscaled numeric value; list → 1 (payload is
+  // note/title/choice); dataset → per-field row values (unscaled per field).
   async getEntries({ tracker: ref, limit = 30, since }) {
     const t = await this.resolveTracker(ref)
     const all = await this.#listAll(COLLECTIONS.entry)
+    const schema = t.kind === 'dataset' ? new Map((t.fields || []).map((f) => [f.key, f])) : null
     let rows = all
       .filter((r) => r.value?.tracker === t.uri)
-      .map((r) => ({
-        date: r.value?.date,
-        value: t.kind === 'habit' || t.kind === 'logbook' ? r.value?.value : fromStored(r.value?.value ?? 0, t.scale),
-        title: r.value?.title || undefined,
-        note: r.value?.note || undefined,
-        auto: r.value?.auto || undefined,
-      }))
+      .map((r) => {
+        const v = r.value || {}
+        const row = {
+          date: v.date,
+          title: v.title || undefined,
+          note: v.note || undefined,
+          auto: v.auto || undefined,
+        }
+        if (t.kind === 'number') {
+          row.value = fromStored(v.value ?? 0, t.scale)
+        } else if (t.kind === 'list') {
+          row.value = v.value ?? 1
+          if (v.choice) row.choice = v.choice
+        } else if (t.kind === 'dataset') {
+          row.fields = Array.isArray(v.fields) ? v.fields.map((fv) => unscaleFieldValue(fv, schema)) : []
+        }
+        return row
+      })
     if (since && isValidDate(since)) rows = rows.filter((r) => r.date >= since)
     rows.sort((a, b) => String(b.date).localeCompare(String(a.date)))
     return {
       tracker: t.name,
       trackerUri: t.uri,
       kind: t.kind,
+      inputMethod: t.inputMethod || null,
       unit: t.unit || null,
       count: rows.length,
       entries: rows.slice(0, Math.max(1, Math.min(365, limit))),
     }
   }
 
-  // Remove a logged day (recomputes the deterministic rkey). Numeric kinds only
-  // — logbook entries are TID-keyed, so there's no per-day record to clear.
+  // Remove a logged day (recomputes the deterministic rkey). Number substrate
+  // only — list/dataset entries are TID-keyed, so there's no per-day record to
+  // clear.
   async clearDay({ tracker: ref, date }) {
     const t = await this.resolveTracker(ref)
-    if (t.kind === 'logbook') {
-      throw new Error(`"${t.name}" is a logbook — its entries aren't day-keyed; delete individual pages in the app.`)
+    if (t.kind !== 'number') {
+      throw new Error(`"${t.name}" is a ${t.kind} tracker — clear_day only applies to number trackers (list/dataset entries are TID-keyed; delete individual entries in the app).`)
     }
     const day = date ?? this.today()
     if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
@@ -248,20 +345,38 @@ export class TrackerRepo {
   }
 }
 
-// Normalize a raw tracker record into a flat shape used by the tools.
-function normalizeTracker(kind, r) {
+// Unscale one dataset field value for display, using the tracker's #field
+// schema. text/choice pass through; numeric values are divided by the field's
+// scale (toggle/rating scale default 0 → unchanged).
+function unscaleFieldValue(fv, schema) {
+  const out = { key: fv.key }
+  if (fv.text !== undefined) out.text = fv.text
+  if (fv.choice !== undefined) out.choice = fv.choice
+  if (fv.value !== undefined) {
+    const def = schema?.get(fv.key)
+    out.value = fromStored(fv.value, def?.scale || 0)
+  }
+  return out
+}
+
+// Normalize a raw tracker record into a flat shape used by the tools. `kind`
+// carries the substrate ('number' | 'list' | 'dataset').
+function normalizeTracker(substrate, r) {
   const v = r.value || {}
   return {
-    kind,
+    kind: substrate,
     uri: r.uri,
     rkey: r.rkey,
     name: v.name || '(unnamed)',
+    inputMethod: v.inputMethod || (substrate === 'dataset' ? 'form' : null),
     unit: v.unit || null,
     scale: v.scale || 0,
+    rating: v.rating || undefined,
+    goal: v.goal || undefined,
+    fields: v.fields || undefined,
+    rollups: v.rollups || undefined,
+    vocabulary: v.vocabulary || undefined,
     visibility: v.visibility || 'unlisted',
-    polarity: v.polarity || undefined, // habit
-    direction: v.direction || undefined, // target
-    aggregation: v.aggregation || undefined, // target
     archived: Boolean(v.archivedAt),
     connected: Boolean(v.connection),
     connection: v.connection || undefined,

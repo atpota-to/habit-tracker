@@ -15,6 +15,7 @@
 // row — the pre-customization default.
 
 import { generateRkey } from './tid.js'
+import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 
 export const QL_MODES = ['off', 'full', 'square']
 
@@ -23,8 +24,8 @@ export const QL_MODES = ['off', 'full', 'square']
 function normTracker(it) {
   if (!it || typeof it !== 'object' || typeof it.uri !== 'string') return null
   const out = { type: 'tracker', uri: it.uri, size: it.size === 'square' ? 'square' : 'full' }
-  // `tap` is the one-tap action for a square button (a preset id for numeric
-  // trackers, 'done'/'missed' for habits). Migrate the legacy `presetId` field.
+  // `tap` is the one-tap action for a square button (a preset id for a Number
+  // tracker, 'done'/'missed' for a toggle Number). Migrate the legacy `presetId`.
   const tap = it.tap ?? it.presetId
   if (tap) out.tap = tap
   return out
@@ -192,19 +193,27 @@ export function assignFolder(items, uri, folderId) {
 
 // ---------- one-tap actions ----------
 
-// The available one-tap actions for a square button, by tracker kind.
-// `labelFor(preset)` formats a numeric preset's label. Returns { options, def }.
+// The available one-tap actions for a square button, branched on substrate +
+// inputMethod (not the retired `kind`):
+//   number/toggle → done|missed;  number/{counter,value,rating,timer} → presets
+//   list          → open to write;  dataset → open to add a row;  project → next
+// `labelFor(preset)` formats a Number preset's label. Returns { options, def }.
 export function tapOptions(tracker, labelFor) {
-  const kind = tracker.kind
-  if (kind === 'habit') {
+  const substrate = substrateOf(tracker)
+  const input = inputMethodOf(tracker)
+  if (substrate === 'number' && input === 'toggle') {
     return { options: [{ value: 'done', label: 'Mark done' }, { value: 'missed', label: 'Mark missed' }], def: 'done' }
   }
-  if (kind === 'project') {
+  if (substrate === 'project') {
     return { options: [{ value: 'next', label: 'Complete next milestone' }], def: 'next' }
   }
-  if (kind === 'logbook') {
+  if (substrate === 'list') {
     return { options: [{ value: 'write', label: 'Open to write' }], def: 'write' }
   }
+  if (substrate === 'dataset') {
+    return { options: [{ value: 'open', label: 'Open to add a row' }], def: 'open' }
+  }
+  // Number counter/value/rating/timer → the tracker's user-defined presets.
   const presets = tracker.value?.presets || []
   return {
     options: presets.map((p) => ({ value: p.id, label: labelFor ? labelFor(p) : p.label || String(p.value) })),
@@ -214,11 +223,13 @@ export function tapOptions(tracker, labelFor) {
 
 // The effective one-tap action value for an item, falling back to the default.
 export function resolveTap(tracker, item) {
-  const kind = tracker.kind
+  const substrate = substrateOf(tracker)
+  const input = inputMethodOf(tracker)
   const raw = item?.tap
-  if (kind === 'habit') return raw === 'missed' ? 'missed' : 'done'
-  if (kind === 'project') return 'next'
-  if (kind === 'logbook') return 'write'
+  if (substrate === 'number' && input === 'toggle') return raw === 'missed' ? 'missed' : 'done'
+  if (substrate === 'project') return 'next'
+  if (substrate === 'list') return 'write'
+  if (substrate === 'dataset') return 'open'
   const presets = tracker.value?.presets || []
   if (raw && presets.some((p) => p.id === raw)) return raw
   return presets[0]?.id

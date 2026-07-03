@@ -85,6 +85,12 @@ export function openLogComposer(uri) {
   state = { sheet: { type: 'logComposer', uri } }
   emit()
 }
+// The Structured (dataset) form composer: a dedicated sheet with a multi-field
+// entry form + note + images. `uri` is the dataset tracker being written to.
+export function openFormComposer(uri) {
+  state = { sheet: { type: 'formComposer', uri } }
+  emit()
+}
 // A single log entry (or project milestone) from your own activity timeline —
 // opens a detail sheet where you can review and delete it. `item` is the
 // already-built feed row (see utils/feed.js).

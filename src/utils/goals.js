@@ -1,0 +1,301 @@
+// Pure goal engine — the single source of truth for whether a tracker's goal is
+// met. Like leveling, it DERIVES status from world-readable records and NEVER
+// stores it: the same tracker + entries recompute the same status on any device,
+// offline, with no AppView read. Reused by tracker goal badges, DashboardWidget
+// goal lines, and Project linked-milestone completion (§2d of the build spec).
+//
+// Contract (deriveGoalStatus return shape, R12):
+//   { type, met, progress, current, target, min, max, unit, direction, label, indeterminate }
+//   - type:  'none'|'streak'|'reach'|'range'|'limit'
+//   - met:   bool | null   (null for no-goal or unresolvable — NEVER true for no-goal)
+//   - progress: 0..1 | null
+//   - current/target/min/max: REAL (unscaled) numbers | null
+//   - indeterminate: true when data not loaded / linked target missing / bound key gone
+//
+// Composes metrics.js internals (habitStreak/targetCurrentScaled/meanScaled/
+// entriesInScope/successCount/loggedPeriodCount/periodProgress) — imported, never
+// duplicated. Dataset/list goals project entries → scalar-per-day via the pure
+// analytics helpers before running the shared number logic.
+
+import { fromStored } from './scale.js'
+import { substrateOf, goalOf } from '../constants/kinds.js'
+import {
+  habitStreak,
+  successCount,
+  loggedPeriodCount,
+  periodProgress,
+  targetCurrentScaled,
+  meanScaled,
+  entriesInScope,
+  PERIOD_LABEL,
+} from './metrics.js'
+import { dailyItemCounts, fieldSeries, rollupSeries } from './analytics.js'
+
+const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null)
+
+function startOfDay(d) {
+  const x = new Date(d)
+  x.setHours(0, 0, 0, 0)
+  return x
+}
+
+// Fraction of the way from `start` to `target`, direction-aware (mirrors the old
+// TargetDetail math). Returns 0..∞ (clamp at the call site).
+function targetFraction(current, start, target, direction) {
+  const denom = direction === 'increase' ? target - start : start - target
+  const numer = direction === 'increase' ? current - start : start - current
+  if (!denom) return current === target ? 1 : 0
+  return numer / denom
+}
+
+// Latest logged reading in a series, as a REAL number (null when none).
+function latestReading(series, scale) {
+  const arr = series || []
+  if (!arr.length) return null
+  const v = Number(arr[arr.length - 1]?.value?.value)
+  return Number.isFinite(v) ? fromStored(v, scale) : null
+}
+
+// Days since the most recent positive value in a series (for Limit cap-0 "days
+// since / quit"). null when nothing positive was ever logged.
+function daysSinceLastPositive(series, now) {
+  let latest = null
+  for (const e of series || []) {
+    if ((Number(e.value?.value) || 0) > 0) {
+      const d = e.value?.date
+      if (d != null && (latest == null || d > latest)) latest = d
+    }
+  }
+  if (latest == null) return null
+  const last = startOfDay(new Date(`${latest}T00:00:00`))
+  return Math.max(0, Math.round((startOfDay(now) - last) / 86400000))
+}
+
+// The full return shape with sane defaults; callers override what they compute.
+function shape(over = {}) {
+  return {
+    type: 'none',
+    met: null,
+    progress: null,
+    current: null,
+    target: null,
+    min: null,
+    max: null,
+    unit: '',
+    direction: null,
+    label: null,
+    indeterminate: false,
+    ...over,
+  }
+}
+
+// Resolve a tracker's entries into a scalar-per-something series plus the scale
+// used to convert metric outputs and goal targets into REAL numbers. Used for
+// reach/range/limit (streak resolves its own count series). Returns a flag object
+// { missing } (dataset bound key gone) or { invalid } (basis=value on a dataset).
+function resolveSeries(tracker, entries, goal) {
+  const substrate = substrateOf(tracker)
+  const v = tracker.value || {}
+  if (substrate === 'number') {
+    // Entry values are scaled ints at the tracker scale; targets share that scale.
+    const scale = v.scale || 0
+    return { series: entries, outputScale: scale, targetScale: scale, unit: v.unit || '' }
+  }
+  if (substrate === 'list') {
+    // List has no per-entry value beyond 1 → basis is forced to count (R/§2d).
+    return { series: dailyItemCounts(entries), outputScale: 0, targetScale: 0, unit: 'items', basisCount: true }
+  }
+  if (substrate === 'dataset') {
+    const basis = goal?.basis
+    if (basis === 'count') {
+      return { series: dailyItemCounts(entries), outputScale: 0, targetScale: 0, unit: 'rows', basisCount: true }
+    }
+    if (basis === 'field') {
+      const f = (v.fields || []).find((x) => x.key === goal.key)
+      if (!f) return { missing: true }
+      // fieldSeries applies fromStored with the field scale → REAL values; the
+      // goal target is stored at the same field scale.
+      return { series: fieldSeries(entries, goal.key, f.scale || 0), outputScale: 0, targetScale: f.scale || 0, unit: f.unit || '' }
+    }
+    if (basis === 'rollup') {
+      const r = (v.rollups || []).find((x) => x.key === goal.key)
+      if (!r) return { missing: true }
+      const fieldScales = {}
+      for (const f of v.fields || []) fieldScales[f.key] = f.scale || 0
+      // Rollups evaluate over REAL field values → REAL output (scale 0).
+      return { series: rollupSeries(entries, r, fieldScales), outputScale: 0, targetScale: 0, unit: '' }
+    }
+    // basis:'value' (or absent) on a dataset is invalid — no single per-row value.
+    return { invalid: true }
+  }
+  // project / unknown — no time-series goal; treated as open by the caller.
+  return { series: entries, outputScale: v.scale || 0, targetScale: v.scale || 0, unit: v.unit || '' }
+}
+
+function deriveStreak(tracker, entries, goal, now) {
+  const substrate = substrateOf(tracker)
+  const v = tracker.value || {}
+  // Streak counts activity per period: number uses raw entries (value = the
+  // logged count), list/dataset use per-day row counts ("logged a row on time").
+  const series = substrate === 'number' ? entries || [] : dailyItemCounts(entries)
+  const cadence = goal.cadence || {}
+  const freq = cadence.frequency || 'daily'
+  const times = Math.max(1, Math.floor(Number(cadence.timesPerPeriod)) || 1)
+  const unitWord = PERIOD_LABEL[freq] || 'day'
+  const streak = habitStreak(series, freq, times)
+  const rate = Math.floor(Number(cadence.rate)) || 0
+
+  if (rate > 0) {
+    // Forgiving streak: hit ≥ rate% of logged periods.
+    const done = successCount(series, freq, times)
+    const total = loggedPeriodCount(series, freq)
+    const pct = total ? Math.round((done / total) * 100) : 0
+    return shape({
+      type: 'streak',
+      met: pct >= rate,
+      progress: clamp01(pct / rate),
+      current: pct,
+      target: rate,
+      unit: '%',
+      label: `${pct}% of ${unitWord}s (goal ${rate}%)`,
+    })
+  }
+
+  const prog = periodProgress(series, freq, times)
+  return shape({
+    type: 'streak',
+    met: prog.met,
+    progress: clamp01(prog.count / times),
+    current: streak,
+    target: null,
+    label: `${streak} ${unitWord} streak`,
+  })
+}
+
+function deriveReach(goal, series, outputScale, targetScale, unit) {
+  const agg = series.basisCount ? 'sum' : goal.aggregation || 'latest'
+  const startScaled = Number(goal.startValue) || 0
+  const raw = agg === 'mean'
+    ? meanScaled(goal.scope ? entriesInScope(series.list, goal) : series.list)
+    : targetCurrentScaled(series.list, agg, startScaled)
+  const currentReal = fromStored(raw, outputScale)
+  const targetReal = fromStored(Number(goal.targetValue) || 0, targetScale)
+  const startReal = fromStored(startScaled, targetScale)
+  const direction = goal.direction || 'increase'
+  const met = direction === 'increase' ? currentReal >= targetReal : currentReal <= targetReal
+  return shape({
+    type: 'reach',
+    met,
+    progress: clamp01(targetFraction(currentReal, startReal, targetReal, direction)),
+    current: currentReal,
+    target: targetReal,
+    unit,
+    direction,
+    label: `${round(currentReal)} / ${round(targetReal)} ${unit}`.trim(),
+  })
+}
+
+function deriveRange(goal, series, outputScale, targetScale, unit) {
+  const currentReal = latestReading(series.list, outputScale)
+  const min = goal.min != null ? fromStored(Number(goal.min), targetScale) : null
+  const max = goal.max != null ? fromStored(Number(goal.max), targetScale) : null
+  const met = currentReal != null && (min == null || currentReal >= min) && (max == null || currentReal <= max)
+  return shape({
+    type: 'range',
+    met: currentReal == null ? null : met,
+    indeterminate: currentReal == null,
+    progress: currentReal == null ? null : met ? 1 : 0,
+    current: currentReal,
+    min,
+    max,
+    unit,
+    label: `${round(currentReal)} ${unit} (${round(min)}–${round(max)})`.trim(),
+  })
+}
+
+function deriveLimit(goal, series, outputScale, targetScale, unit, now) {
+  const cadence = goal.cadence || {}
+  const window = cadence.frequency || 'daily'
+  const targetReal = fromStored(Number(goal.targetValue) || 0, targetScale)
+  const direction = goal.direction || 'decrease'
+
+  // Cap 0 → "days since" / quit treatment: maximize the run of clean days.
+  if (targetReal === 0) {
+    const windowCount = fromStored(periodProgress(series.list, window, 1).count, outputScale)
+    const since = daysSinceLastPositive(series.list, now)
+    return shape({
+      type: 'limit',
+      met: windowCount <= 0,
+      progress: null,
+      current: since,
+      target: 0,
+      unit: 'days',
+      direction,
+      label: since == null ? 'no logs yet' : `${since} days clean`,
+    })
+  }
+
+  const currentReal = fromStored(periodProgress(series.list, window, 1).count, outputScale)
+  const met = currentReal <= targetReal
+  return shape({
+    type: 'limit',
+    met,
+    progress: targetReal > 0 ? clamp01(currentReal / targetReal) : currentReal <= 0 ? 1 : 0,
+    current: currentReal,
+    target: targetReal,
+    unit,
+    direction,
+    label: `${round(currentReal)} / ${round(targetReal)} ${unit}`.trim(),
+  })
+}
+
+function round(n) {
+  if (n == null || !Number.isFinite(n)) return ''
+  return Math.round(n * 100) / 100
+}
+
+/**
+ * Derive a tracker's current goal status. Pure, offline-safe, device-independent.
+ *
+ * @param {object} tracker  a loaded tracker ({ substrate, value:{ goal, scale, ... } })
+ * @param {Array}  entries  its entries ([{ value:{ date, value, fields, ... } }]).
+ *                          `null`/`undefined` = NOT YET LOADED → indeterminate.
+ * @param {{now?: Date}} [opts]
+ * @returns the §2d shape. Renders NOTHING when type==='none'.
+ */
+export function deriveGoalStatus(tracker, entries, { now = new Date() } = {}) {
+  // Linked target missing / not passed → indeterminate (never a false complete).
+  if (!tracker) return shape({ indeterminate: true })
+
+  const goal = goalOf(tracker)
+  // No goal, or a goal object with an absent type = OPEN (R12 sentinel). The
+  // `current` peek is still handy (latest reading) but met/target/progress are null.
+  if (!goal || goal.type == null) {
+    const v = tracker.value || {}
+    const current = substrateOf(tracker) === 'number' ? latestReading(entries, v.scale || 0) : null
+    return shape({ type: 'none', current, unit: v.unit || '', met: null, progress: null, indeterminate: false })
+  }
+
+  // Entries not loaded yet → indeterminate (callers must not paint a false 100%).
+  if (entries == null) return shape({ type: goal.type, indeterminate: true })
+
+  if (goal.type === 'streak') return deriveStreak(tracker, entries, goal, now)
+
+  // reach/range/limit all read a projected scalar series.
+  const resolved = resolveSeries(tracker, entries, goal)
+  if (resolved.missing || resolved.invalid) {
+    // Dataset bound field/rollup key gone, or basis=value on a dataset.
+    return shape({ type: goal.type, indeterminate: true })
+  }
+  const bag = { list: resolved.series, basisCount: !!resolved.basisCount }
+  const { outputScale, targetScale, unit } = resolved
+
+  if (goal.type === 'reach') return deriveReach(goal, bag, outputScale, targetScale, unit)
+  if (goal.type === 'range') return deriveRange(goal, bag, outputScale, targetScale, unit)
+  if (goal.type === 'limit') return deriveLimit(goal, bag, outputScale, targetScale, unit, now)
+
+  // Unknown goal type — treat as unresolvable rather than complete.
+  return shape({ type: goal.type, indeterminate: true })
+}
+
+export default deriveGoalStatus
