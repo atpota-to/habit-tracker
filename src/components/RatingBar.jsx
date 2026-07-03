@@ -1,4 +1,6 @@
+import { motion } from 'motion/react'
 import { logNumber } from '../state/trackerStore.js'
+import { haptic } from '../utils/haptics.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { todayValueScaled } from '../utils/metrics.js'
 
@@ -17,6 +19,7 @@ export default function RatingBar({ tracker, entries, note, onLogged }) {
   const currentReal = today != null ? fromStored(today, scale) : null
 
   const pick = async (n) => {
+    haptic('light')
     const res = await logNumber(tracker, toStored(n, scale), { note: note || undefined })
     if (res?.ok !== false) onLogged?.()
   }
@@ -46,7 +49,7 @@ export default function RatingBar({ tracker, entries, note, onLogged }) {
   return (
     <div className="rating-bar grow" role="radiogroup" aria-label="Rating">
       {faces.map((n) => (
-        <button
+        <motion.button
           key={n}
           type="button"
           className={`rating-face${currentReal === n ? ' active' : ''}`}
@@ -54,9 +57,12 @@ export default function RatingBar({ tracker, entries, note, onLogged }) {
           role="radio"
           aria-checked={currentReal === n}
           title={labels[n - min] || String(n)}
+          whileTap={{ scale: 0.85 }}
+          animate={{ scale: currentReal === n ? 1.12 : 1 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 18 }}
         >
           {n}
-        </button>
+        </motion.button>
       ))}
     </div>
   )

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { motion, AnimatePresence } from 'motion/react'
 import { Check, Plus, Minus, LayoutGrid, SlidersHorizontal, Folder, ChevronDown, PenLine, Table2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
@@ -20,6 +21,7 @@ import { todayLocalDate } from '../services/trackerService.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { haptic } from '../utils/haptics.js'
 import { todayValueScaled } from '../utils/metrics.js'
 
 const stop = (e) => e.stopPropagation()
@@ -270,6 +272,7 @@ function QuickSquare({ tracker, entries, item }) {
     } else if (substrate === 'number') {
       // counter/value/rating/timer — need a preset amount to log in one tap.
       if (!preset) return openDetail(tracker.uri)
+      haptic('light')
       applyPreset(tracker, preset)
     } else if (substrate === 'list') {
       return openLogComposer(tracker.uri)
@@ -316,6 +319,19 @@ function QuickSquare({ tracker, entries, item }) {
       </span>
       <span className="ql-square-name truncate">{v.name || 'Untitled'}</span>
       <span className="ql-square-sub truncate">{sub}</span>
+      <AnimatePresence>
+        {flash && (
+          <motion.span
+            className="ql-square-burst"
+            initial={{ scale: 0.3, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ opacity: 0, scale: 1.5 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+          >
+            <Check size={26} strokeWidth={3} />
+          </motion.span>
+        )}
+      </AnimatePresence>
     </button>
   )
 }

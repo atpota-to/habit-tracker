@@ -47,6 +47,11 @@
             "format": "datetime",
             "description": "When the user finished (or skipped) first-run onboarding. Absent means the welcome/persona wizard is shown on next sign-in; set once so it doesn't reappear (and so it stays dismissed across devices)."
           },
+          "haptics": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether subtle haptic feedback (vibration) plays on interactions like completing a habit, dragging, and celebrations. Device capability only — no-ops where the Vibration API is unsupported (e.g. iOS). Defaults on."
+          },
           "createdAt": { "type": "string", "format": "datetime" },
           "updatedAt": { "type": "string", "format": "datetime" }
         }

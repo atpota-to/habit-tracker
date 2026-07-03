@@ -1,3 +1,4 @@
+import { motion } from 'motion/react'
 import { Minus, Plus } from 'lucide-react'
 import { stepCounter } from '../state/trackerStore.js'
 import { toStored, fromStored } from '../utils/scale.js'
@@ -29,7 +30,16 @@ export default function CounterBar({ tracker, entries, note, onLogged }) {
         <Minus size={20} />
       </button>
       <div className="counter-readout tnum">
-        <span className="counter-num">{formatNum(display)}</span>
+        {/* Re-key on the value so each change pops in with a spring. */}
+        <motion.span
+          key={display}
+          className="counter-num"
+          initial={{ scale: 1.28, opacity: 0.55 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 20 }}
+        >
+          {formatNum(display)}
+        </motion.span>
         {unit ? <span className="counter-unit">{unit}</span> : null}
       </div>
       <button className="btn btn-lg btn-primary counter-step" onClick={() => bump(delta)} aria-label={`Add ${step}`}>

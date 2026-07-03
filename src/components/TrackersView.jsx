@@ -7,6 +7,7 @@ import { openOnboarding } from '../state/onboardingStore.js'
 import { SUBSTRATE_ORDER, SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import TrackerCard from './TrackerCard.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
+import PullToRefresh from './PullToRefresh.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import Segmented from './Segmented.jsx'
 import DiscoverView from './DiscoverView.jsx'
@@ -119,7 +120,7 @@ export default function TrackersView() {
   const errored = status === 'error' && trackers.length === 0
 
   return (
-    <div>
+    <PullToRefresh onRefresh={refresh}>
       {/* Title stays put across the swap so only the body crossfades under it. */}
       <div className="page-title">
         <h1>Trackers</h1>
@@ -297,6 +298,6 @@ export default function TrackersView() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </PullToRefresh>
   )
 }
