@@ -16,7 +16,7 @@ const DISMISS_VELOCITY = 700
 // On mobile the panel can be dragged down by its handle to dismiss, like a native
 // sheet: it tracks the finger, snaps back if you let go early (drag constraints),
 // and slides away if you pull past the threshold or fling it.
-export default function Sheet({ open, onClose, title, children, footer }) {
+export default function Sheet({ open, onClose, title, header, children, footer }) {
   const dragControls = useDragControls()
   const panelRef = useRef(null)
   const restoreRef = useRef(null)
@@ -29,9 +29,9 @@ export default function Sheet({ open, onClose, title, children, footer }) {
   // as an instant blink instead of a close. While exiting we keep rendering
   // the latched snapshot; once AnimatePresence removes the layer it's dropped
   // on the next open.
-  const latched = useRef({ title, children, footer })
-  if (open) latched.current = { title, children, footer }
-  const shown = open ? { title, children, footer } : latched.current
+  const latched = useRef({ title, header, children, footer })
+  if (open) latched.current = { title, header, children, footer }
+  const shown = open ? { title, header, children, footer } : latched.current
 
   // Dialog focus management: moving focus into the panel on open keeps keyboard
   // and screen-reader users out of the dimmed page behind it (Escape already
@@ -70,7 +70,7 @@ export default function Sheet({ open, onClose, title, children, footer }) {
             className="sheet"
             role="dialog"
             aria-modal="true"
-            aria-labelledby={shown.title != null ? titleId : undefined}
+            aria-labelledby={shown.header != null || shown.title != null ? titleId : undefined}
             ref={panelRef}
             tabIndex={-1}
             drag="y"
@@ -90,9 +90,15 @@ export default function Sheet({ open, onClose, title, children, footer }) {
             <div className="sheet-handle-hit" onPointerDown={(e) => dragControls.start(e)} aria-hidden="true">
               <div className="sheet-handle" />
             </div>
-            {shown.title != null && (
+            {(shown.header != null || shown.title != null) && (
               <div className="sheet-head">
-                <h2 id={titleId}>{shown.title}</h2>
+                {shown.header != null ? (
+                  <div className="sheet-head-custom" id={titleId}>
+                    {shown.header}
+                  </div>
+                ) : (
+                  <h2 id={titleId}>{shown.title}</h2>
+                )}
                 <button className="btn btn-icon btn-ghost" onClick={onClose} aria-label="Close">
                   <X size={18} />
                 </button>
