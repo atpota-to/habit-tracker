@@ -143,7 +143,7 @@ offer 'unlisted'. Surface this honestly in user-facing copy.
   Workbox SW with `navigateFallback` for offline launch). The app shell is
   precached; data comes from the IndexedDB/localStorage caches offline.
 - **Thumb-first:** primary data-entry/save controls live in sticky **bottom**
-  bars (the detail sheet's per-kind log bar, the create sheet's footer, the FAB).
+  bars (the detail sheet's per-input log bar, the create sheet's footer, the FAB).
 
 ## Status
 
@@ -262,42 +262,57 @@ live in the offline-first `trackerStore` (`createDashboard`/`createWidget`/… �
 optimistic + outbox), so authoring works offline like everything else. All state is
 personal-PDS; nothing here depends on the AppView.
 
-**Logbook (fifth tracker kind)**: `to.atpota.tracker.logbook` — a linear,
-timestamped journal about one subject (garden log, car maintenance, project
-diary). Its entries **reuse `to.atpota.tracker.entry`** with a **TID rkey**
-(time-sortable; many per day — never the deterministic day rkey), `trackerKind:
-'logbook'`, `value: 1` always (so count/streak/leaderboard math stays uniform),
-the text in `note` (limits raised to 6000 chars/3000 graphemes) and an optional
-new `title` field. Store mutations are rkey-addressed (`addLogbookEntry` /
-`editLogbookEntry`/`deleteLogbookEntry`); the per-day paths (`logValue`/
-`clearDay`/`editEntry`) refuse logbooks. Detail sheet = a day-grouped timeline
-(`LogbookDetail`, `41-logbook.css`); the footer is a fake-input trigger that
-opens a **dedicated composer sheet** (`LogComposerSheet`, `openLogComposer`) —
-an optional title, a tall textarea, and **up to 4 attached images** (entry
-lexicon `#image`: blob ≤1MB + alt; `utils/images.js` downscales client-side to
-≤2048px JPEG via canvas, uploads through `agent.uploadBlob`/the BFF, and the
-record embeds the returned refs — so image posts need a connection while
-text-only entries still ride the outbox). `EntryImages` renders attachments
-(timeline pages, log detail, social feed cards) via public
-`com.atproto.sync.getBlob` URLs on the owner's PDS (`resolveImageUrl`, PDS
-cached per DID); the AppView feed gets them from the entry row's `record`
-jsonb — no consumer/SQL change. Cards show a latest-entry peek; Quick Log rows
-keep an inline one-liner write box; feed/profile cards render the text (no
-value chip; feed item ids key by rkey since days repeat); Insights charts a
-logbook as entries-per-day (`analytics.dailyCountEntries`, chartable in
-WidgetSheet). The consumer indexes
-the kind into `trackerapp_tracker_records` + `title` into entry rows
-(`sql/017`); the MCP server gained a `log_note` tool; the agent SKILL doc
-documents the TID-rkey page convention. Logbooks are excluded from connections
-(numeric-only) and challenges.
+**List substrate** (`to.atpota.tracker.list`, absorbs the old logbook): a linear,
+timestamped journal/collection about one subject (garden log, car maintenance,
+words learned), with input methods **note** (inline one-liner), **composer**
+(title + body + images), and **choice** (pick from a fixed `vocabulary`). Its
+entries **reuse `to.atpota.tracker.entry`** with a **TID rkey** (time-sortable; many
+per day — never the deterministic day rkey), `trackerKind: 'list'`, `value: 1`
+always (so count/streak/leaderboard math stays uniform), text in `note` + an
+optional `title` (limits raised to 30000 bytes/3000 graphemes) and an optional
+`choice` label. Store mutations are rkey-addressed (`addListEntry` /
+`editListEntry`/`deleteListEntry`); the number per-day paths (`logNumber`/
+`clearDay`/`editDay`) refuse list/dataset. Detail = a day-grouped timeline
+(`ListDetail`); the footer is a fake-input trigger that opens a **dedicated
+composer sheet** (`LogComposerSheet`, `openLogComposer`) — an optional title, a
+tall textarea, and **up to 4 attached images** (entry lexicon `#image`: blob ≤1MB
++ alt; `utils/images.js` downscales client-side to ≤2048px JPEG via canvas,
+uploads through `agent.uploadBlob`/the BFF, and the record embeds the returned
+refs — so image posts need a connection while text-only entries still ride the
+outbox). `EntryImages` renders attachments (timeline pages, log detail, social
+feed cards) via public `com.atproto.sync.getBlob` URLs on the owner's PDS
+(`resolveImageUrl`, PDS cached per DID); the AppView feed gets them from the entry
+row's `record` jsonb. Cards show a latest-entry peek; Quick Log rows keep an
+inline one-liner write box; feed/profile cards render the text (no value chip;
+feed item ids key by rkey since days repeat). Insights charts a list as
+entries-per-day (`analytics.dailyItemCounts`) plus a **Choice distribution**
+(`analytics.distributionByChoice` → `DistributionChart`). The consumer indexes the
+substrate into `trackerapp_tracker_records` + `title`/`choice`/`fields` into entry
+rows; the MCP server's `log_note` tool targets list. List (and dataset) are
+excluded from connections and challenges (Number-only).
+
+**Dataset substrate** (`to.atpota.tracker.dataset`, NEW): a typed **multi-field**
+tracker — each entry is a row of defined columns (a workout: exercise/sets/reps/
+weight; a meal: item/calories). The record defines the schema as an ordered
+`fields[]` (`#field`: `key`/`label`/`type` ∈ number|text|choice|rating|duration|
+toggle, + unit/scale/vocabulary) plus optional computed `rollups[]` (`#rollup`
+`{key,label,expr}`, e.g. `reps * weight`, evaluated by a whitelisted shunting-yard
+parser in `analytics.js` — no `eval`/`new Function`). Entries share List's plumbing
+(**TID rkey**, many/day) but **OMIT `value`** and carry `fields[]` (`#fieldValue`:
+`{key, value?/text?/choice?}`); the composer is a **form** (`FormComposerSheet`,
+`addRow`/`editRow`/`deleteRow`). Analytics are per-field series + computed rollups;
+a goal binds to a numeric field/rollup/row-count via `goal.basis` + `key`.
 
 **Tracker settings overhaul**: everything settable at create is now editable in
-the detail sheet's Settings — name + description (`DetailsSettings`), per-kind
-goal & schedule (`GoalSettings.jsx`: habit polarity/cadence/multi-per-day,
-target value/unit/direction/aggregation/target date, average period/scope/goal,
-project target date; `scale` stays locked on purpose — changing it would
-re-interpret stored scaled ints). The create sheet gained a description field
-and requires a target value for targets. Trackers are **searchable**
+the detail sheet's Settings — name + description (`DetailsSettings`), the **goal**
+as an editable embedded object added/changed/removed anytime (`GoalSettings.jsx`
+reusing `GoalPicker`/`GoalParamsForm`, + `GoalFieldBinding` for dataset; Project
+has no goal of its own — it mounts a milestone builder instead), and per-substrate
+config (the `Number`/`List`/`Structured` *ConfigSettings*: unit/presets/rating
+labels/timer, Choice vocabulary, dataset fields/rollups). `inputMethod`, rating
+min/max, and `scale` **lock once entries exist** (changing them would re-interpret
+stored scaled ints). The create sheet is a 3-step preset-forward flow (pick a
+preset → tune the input → optional goal). Trackers are **searchable**
 (name/description) and **archived trackers are reachable** again via a
 collapsed TrackersView section (Unarchive lives in the detail sheet).
 Per-tracker **CSV/JSON export** in Settings and a whole-account **Download my
@@ -373,7 +388,10 @@ follows, likes) to an XP total via a weight table, then to a level on a gentle
 quadratic curve (`cumulativeXpForLevel = 50·L·(L-1)`; each level costs 100 XP more
 than the last). Deriving from world-readable records means the number recomputes
 identically on any device, works offline, and can't drift or be double-counted;
-**backfilled** history is excluded so you can't import a level. `deriveLeveling(state)`
+**backfilled** history is excluded so you can't import a level. Many-per-day
+`list`/`dataset` entries score **per active-day** (de-duped `(tracker,date)`, so
+rows can't be farmed) and linked-milestone completions earn no XP — both matching
+`sql/018`. `deriveLeveling(state)`
 is the single entry point; `hooks/useLeveling.js` memoizes it off the store. The
 only persisted progression data is a singleton **`to.atpota.tracker.progress`**
 record (rkey `self`, world-readable/social-ready, consumer-ignored) holding just the
@@ -399,7 +417,10 @@ computable for *anyone*: `sql/017` adds a **`trackerapp_levels`** view that sums
 each DID's already-indexed activity (entries excl. `backfill`, distinct active
 days, project milestones, trackers, folders, challenges created/joined, follows,
 likes) with a weight table that **mirrors `utils/leveling.js` `XP`** (a documented
-parity contract, like `TRACKER_COLLECTIONS`). Only AppView-visible quantities are
+parity contract, like `TRACKER_COLLECTIONS`). `sql/018` re-cuts this view for the
+substrate recut: `list`/`dataset` entries score **per active-day** (de-duped
+`(tracker,date)`) and **linked-milestone completions earn no XP**
+(`(m->>'trackerUri') IS NULL`), preserving SQL⇄JS parity. Only AppView-visible quantities are
 scored, so **habit streaks and dashboards feed BADGES only, never XP** — that's
 what keeps the SQL and JS totals identical. The consumer indexes the singleton
 **`progress`** record into **`trackerapp_progress_records`** (`conflictKey:'did'`),
