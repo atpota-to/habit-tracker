@@ -23,7 +23,7 @@ export const TAB_KEYS = Object.keys(TABS)
 
 // Default order in the right-hand frame: the home tab (Trackers) lands rightmost,
 // under the right thumb. Left-hand reverses this so Trackers lands leftmost.
-export const DEFAULT_NAV_ORDER = ['feed', 'insights', 'challenges', 'profile', 'trackers']
+export const DEFAULT_NAV_ORDER = ['insights', 'challenges', 'feed', 'profile', 'trackers']
 
 // Sanitize a stored order: keep only known keys, drop dupes, then append any
 // missing tabs (so a build that adds a tab later still renders it) in default

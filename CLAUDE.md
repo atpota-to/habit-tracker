@@ -169,7 +169,7 @@ The **bottom tab bar** order (`preferences.navOrder`) is drag-reorderable in
 Settings (`NavOrderEditor`) and **adapts to handedness**: the order is stored in a
 right-hand frame and mirrored for left hand (`utils/navConfig.js` — `displayOrder`/
 `toCanonical`), and the **top nav** header cluster mirrors to the reachable side via
-`[data-hand]` CSS. Right-hand default order: Feed · Insights · Challenges · Profile ·
+`[data-hand]` CSS. Right-hand default order: Insights · Challenges · Feed · Profile ·
 Trackers (home tab under the right thumb).
 
 **Social graph + Feed** (`sql/014`): a **Feed** tab (`FeedView`) shows a **Global**
