@@ -42,6 +42,7 @@ function GoalEditor({ tracker }) {
         inputMethod={inputMethod}
         scale={v.scale || 0}
         unit={v.unit || ''}
+        rating={v.rating || null}
         fields={v.fields || []}
         rollups={v.rollups || []}
         goal={draft}

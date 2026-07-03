@@ -209,6 +209,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
               inputMethod={draft.inputMethod}
               scale={Math.max(0, Math.min(6, Number(draft.config.scale) || 0))}
               unit={draft.config.unit || ''}
+              rating={draft.config.rating || null}
               fields={serializeFields(draft.config.fields || [])}
               rollups={serializeRollups(draft.config.rollups || [], serializeFields(draft.config.fields || []).filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)) || []}
               goal={draft.goal}

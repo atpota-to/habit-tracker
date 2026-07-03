@@ -28,7 +28,7 @@ function resolveBinding(goal, fields, rollups) {
   return null
 }
 
-export default function GoalPicker({ substrate, inputMethod, scale = 0, unit = '', fields = [], rollups = [], goal, onChange }) {
+export default function GoalPicker({ substrate, inputMethod, scale = 0, unit = '', rating = null, fields = [], rollups = [], goal, onChange }) {
   const types = goalsForInput(substrate, inputMethod)
   const activeType = goal?.type || 'none'
   const [binding, setBinding] = useState(() => resolveBinding(goal, fields, rollups))
@@ -38,6 +38,12 @@ export default function GoalPicker({ substrate, inputMethod, scale = 0, unit = '
   const needsBinding = substrate === 'dataset' && activeType !== 'none' && activeType !== 'streak'
   const effScale = substrate === 'number' ? scale : needsBinding ? binding?.scale || 0 : 0
   const effUnit = substrate === 'number' ? unit : needsBinding ? binding?.unit || '' : ''
+  // A rating input bounds its numeric goals to [min,max]; used to seed in-range
+  // defaults and clamp the goal inputs (GoalParamsForm).
+  const effBounds =
+    substrate === 'number' && inputMethod === 'rating' && rating && Number.isFinite(Number(rating.min)) && Number.isFinite(Number(rating.max))
+      ? { min: Number(rating.min), max: Number(rating.max) }
+      : null
   const effBasis = needsBinding ? binding?.basis : undefined
   const effKey = needsBinding ? binding?.key : undefined
 
@@ -79,6 +85,7 @@ export default function GoalPicker({ substrate, inputMethod, scale = 0, unit = '
               inputMethod={inputMethod}
               scale={effScale}
               unit={effUnit}
+              bounds={effBounds}
               basis={effBasis}
               key={`${activeType}:${effBasis || ''}:${effKey || ''}`}
               bindKey={effKey}
