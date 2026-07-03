@@ -28,6 +28,13 @@
 .sk-row { display: flex; align-items: center; gap: 11px; }
 .sk-circle { width: 38px; height: 38px; border-radius: var(--radius-tile); flex: none; }
 
+/* An <img> (avatar, banner, …) eases in once it decodes, so the real photo
+   cross-dissolves over the solid placeholder beneath it instead of snapping in.
+   FadeImg.jsx toggles .is-loaded on load. */
+.img-fade { opacity: 0; transition: opacity 0.4s var(--ease-out); }
+.img-fade.is-loaded { opacity: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   .skel::after { animation: none; }
+  .img-fade { transition: none; }
 }
