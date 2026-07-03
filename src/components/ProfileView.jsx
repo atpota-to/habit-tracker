@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
-import { Settings, ExternalLink, Pencil } from 'lucide-react'
+import { ExternalLink, Pencil } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadFollowCounts, loadSupporterSet } from '../services/feedService.js'
@@ -98,9 +97,6 @@ export default function ProfileView() {
           <button className="btn btn-icon btn-ghost" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile">
             <Pencil size={17} />
           </button>
-          <Link className="btn btn-icon btn-ghost" to="/settings" title="Settings" aria-label="Settings">
-            <Settings size={18} />
-          </Link>
         </div>
       </div>
 
