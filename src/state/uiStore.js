@@ -44,6 +44,14 @@ export function openNotifications() {
   state = { sheet: { type: 'notifications' } }
   emit()
 }
+// The Bluesky composer/preview. `payload` carries the editable message, optional
+// @mention chips, a link-card embed, and a `kind` ('log' | 'challenge' | 'invite')
+// for the header/copy. Used both to preview a first auto-post and to share
+// challenge invites / referral links to Bluesky.
+export function openBskyCompose(payload = {}) {
+  state = { sheet: { type: 'bskyCompose', payload } }
+  emit()
+}
 // uri null = create a new dashboard; otherwise edit an existing one's metadata.
 export function openDashboardEdit(uri = null) {
   state = { sheet: { type: 'dashboardEdit', uri } }

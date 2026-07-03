@@ -15,6 +15,7 @@ import StructuredDetail from './StructuredDetail.jsx'
 import ProjectDetail from './ProjectDetail.jsx'
 import NumberEntryBar from './NumberEntryBar.jsx'
 import ChoiceBar from './ChoiceBar.jsx'
+import ShareSettings from './ShareSettings.jsx'
 import { SUBSTRATE_META, substrateStyle, substrateOf, inputMethodOf, isConnectable, usesDayRkey } from '../constants/kinds.js'
 import {
   useTrackers,
@@ -368,6 +369,7 @@ function Settings({ tracker, onClose, confirm, setConfirm }) {
       {substrate === 'list' && <ListConfigSettings tracker={tracker} />}
       {substrate === 'dataset' && <StructuredSchemaSettings tracker={tracker} />}
       {connectable && <ConnectionSettings tracker={tracker} />}
+      <ShareSettings tracker={tracker} />
       <div className="field">
         <label>Folders</label>
         <div className="row wrap" style={{ gap: 8 }}>

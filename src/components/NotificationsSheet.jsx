@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Bell, Trophy, UserPlus, MessageCircle, Heart } from 'lucide-react'
+import { Bell, Trophy, UserPlus, MessageCircle, Heart, Gift } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import { useNotifications, refreshNotifications, markAllRead, tsOf } from '../state/notificationStore.js'
 import { openChallengeDetail, openDetail, openActivity } from '../state/uiStore.js'
@@ -25,6 +25,7 @@ function iconFor(type) {
   if (type === 'challenge_join') return <UserPlus size={16} />
   if (type === 'follow') return <UserPlus size={16} />
   if (type === 'like') return <Heart size={16} />
+  if (type === 'referral') return <Gift size={16} />
   return <MessageCircle size={16} />
 }
 
@@ -35,12 +36,15 @@ function textFor(n) {
   if (n.type === 'follow') return `${who} followed you`
   if (n.type === 'like') return `${who} liked your activity`
   if (n.type === 'comment') return `${who} replied: ${n.record?.text || ''}`
+  if (n.type === 'referral') return `${who} joined through your invite — nice! 🎉`
   return `${who} sent you a notification`
 }
 
 function navigate(n) {
   // Nothing to open for a follow yet (no standalone profile surface).
   if (n.type === 'follow') return
+  // A referral has no detail surface — it's just a celebratory ping.
+  if (n.type === 'referral') return
   const uri = n.subject_uri
   if (!uri) return
   if (n.type === 'challenge_invite' || n.type === 'challenge_join' || n.subject_collection === NS_CHALLENGE) {

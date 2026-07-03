@@ -38,6 +38,7 @@ export const TRACKER_COLLECTIONS = {
   dashboardWidget: `${NS}.dashboard.widget`,
   preferences: `${NS}.preferences`,
   progress: `${NS}.progress`,
+  referral: `${NS}.referral`,
 }
 // The four tracker substrates that carry their own collection.
 export const TRACKER_SUBSTRATES = ['number', 'list', 'dataset', 'project']
@@ -190,6 +191,20 @@ export async function loadPreferences(agent, did) {
 // always derived from activity records regardless of whether this exists).
 export async function loadProgress(agent, did) {
   const collection = TRACKER_COLLECTIONS.progress
+  try {
+    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
+    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+  } catch (e) {
+    return null
+  }
+}
+
+// ---------- referral (singleton per user, rkey 'self') ----------
+
+// Read the user's referral record (who referred them). Returns null when none
+// exists — the common case (most users weren't referred). Never throws.
+export async function loadReferral(agent, did) {
+  const collection = TRACKER_COLLECTIONS.referral
   try {
     const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
     return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }

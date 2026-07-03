@@ -15,7 +15,7 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 | R7 | Challenge/connection eligibility | **Number-only for v1.** `isConnectable` and `isChallengeEligible` are separate predicates, both `=== 'number'` today. | List/Dataset are TID-many-per-day; day-rkey reconcile would corrupt them. |
 | R8 | §10 id naming | **Locked to `number`/`list`/`dataset`/`project`** — the authored lexicons validate under these ids. | Settled on disk. |
 | R9 | Toggle-as-habit | **Toggle stays Number, habit-flavored copy** (streak-first, good/bad polarity, Done/Missed). | Avoids habit UX regression. |
-| R10 | SQL migration number | **`sql/018_substrate_recut.sql`** | Two `017_*.sql` exist; 018 next. |
+| R10 | SQL migration number | **`sql/019_substrate_recut.sql`** | Two `017_*.sql` exist; 018 next. |
 | **R11** | **Multi-per-day habits (floss 2×/day)** | **Route to Counter + Streak** with `cadence.timesPerPeriod`. Toggle stores strictly 1/0 (drop the "multi/day" toggle control). `perDayMax` is retired (accept the loss). | Toggle can't store a count; cadence.timesPerPeriod is the clean home. No habit shape orphaned. |
 | **R12** | **`deriveGoalStatus` no-goal result** | **Returns a distinct sentinel** `{type:'none', met:null, progress:null, current:<latest\|null>, target:null}` — **never `met:true`.** | A `met:true` no-goal result makes goalless/linked trackers show "100% / complete" and flips linked milestones to permanent false-complete (the exact thing the design forbids). |
 | **R13** | **Limit goal period** | **Reuse `#cadence` for `limit`** (broaden its description from "streak only" to "streak and limit window"). Default window = daily when cadence absent. | Doc §4 defines Limit as (cap, period); `#goal` otherwise can't express "≤10/week". |
@@ -405,7 +405,7 @@ Replace the 5 tracker defs with 4; `mapper.js`/`db.js` need **no code change** (
 - **Entry def:** add `choice:'choice'` to fields; in `derive` add `fields: record?.fields ?? null`. `tracker_kind` now carries the substrate. `value` optional → mapper writes null.
 - **Sequencing (hard dep):** `db.js` treats a missing column as a real upsert error — promoted columns MUST exist (apply `018`) **before** the consumer redeploys.
 
-### 4b. SQL — NEW `sql/018_substrate_recut.sql` (idempotent, `trackerapp` schema, house header)
+### 4b. SQL — NEW `sql/019_substrate_recut.sql` (idempotent, `trackerapp` schema, house header)
 1. `trackerapp_tracker_records`: `ADD COLUMN IF NOT EXISTS input_method TEXT, goal JSONB, rating JSONB, vocabulary JSONB, fields JSONB, rollups JSONB`. Leave old promoted columns nullable. Update `kind` comment to `number|list|dataset|project`.
 2. `trackerapp_entry_records`: `ADD COLUMN IF NOT EXISTS choice TEXT, fields JSONB`.
 3. **Rewrite `trackerapp_levels`** (`CREATE OR REPLACE VIEW`): (a) milestones CTE keeps `(m->>'done')::boolean IS TRUE` **AND adds `(m->>'trackerUri') IS NULL`** so linked completions earn no XP (parity with `leveling.js`); (b) **for entry-based XP, de-dupe `(tracker,date)` per DID for list/dataset (value=1/null) so many-per-day rows score per active-day, not per-entry (R14)** — mirror the exact rule in `leveling.js`. All weights unchanged. Header reasserts the WEIGHT PARITY + per-active-day contract.
@@ -492,7 +492,7 @@ Each existing sheet is assigned to exactly one cluster; each cluster needing new
 
 ### WAVE 3 — Backend (independent of frontend files; can overlap Waves 0–2; depends only on authored+corrected lexicons)
 - **B1 consumer:** `jetstream-consumer/src/collections.js`
-- **B2 sql:** `sql/018_substrate_recut.sql` (new)
+- **B2 sql:** `sql/019_substrate_recut.sql` (new)
 - **B3 mcp:** `mcp/src/rkey.js`, `mcp/src/atproto.js`, `mcp/src/server.js`
 - **B4 agent docs:** `src/utils/agentInstructions.js` (+ any `mcp` SKILL doc)
 
@@ -531,5 +531,5 @@ Each existing sheet is assigned to exactly one cluster; each cluster needing new
 ### Key file references (absolute)
 - Lexicons (authoritative post-§1f): `/home/user/habit-tracker/lexicons/to.atpota.tracker.{number,list,dataset,entry,project}.json`
 - Wave 1: `/home/user/habit-tracker/src/services/trackerService.js`, `/src/state/{trackerStore.js,outbox.js,uiStore.js}`, `/src/constants/kinds.js`, `/src/utils/{goals.js(new),metrics.js,quicklog.js,pace.js}`, `/public/theme.css`
-- Wave 3: `/home/user/habit-tracker/jetstream-consumer/src/collections.js`, `/sql/018_substrate_recut.sql` (new), `/mcp/src/{rkey,atproto,server}.js`
+- Wave 3: `/home/user/habit-tracker/jetstream-consumer/src/collections.js`, `/sql/019_substrate_recut.sql` (new), `/mcp/src/{rkey,atproto,server}.js`
 - Parity anchors: `sql/017_leveling.sql` `trackerapp_levels` weights ⇄ `src/utils/leveling.js` `XP` (now incl. per-active-day de-dupe for list/dataset); the `#goal`/`#cadence` defs byte-identical across the three tracker lexicons.

@@ -16,6 +16,9 @@ import NavOrderEditor from './NavOrderEditor.jsx'
 import AgentAccess from './AgentAccess.jsx'
 import SupporterSection from './SupporterSection.jsx'
 import AchievementsSection from './AchievementsSection.jsx'
+import ReferralSection from './ReferralSection.jsx'
+import SharingSection from './SharingSection.jsx'
+import { PREMIUM_SCHEMES_AT } from '../services/referralService.js'
 
 const { version, commit, buildTime } = getVersionInfo()
 
@@ -23,7 +26,7 @@ export default function SettingsView() {
   const { session, logout } = useAuth()
   const store = useTrackers()
   const { preferences } = store
-  const { level } = useLeveling()
+  const { level, referralPerks } = useLeveling()
   const [checking, setChecking] = useState(false)
 
   const downloadData = () => {
@@ -73,6 +76,9 @@ export default function SettingsView() {
       <div className="stack gap-16">
         {/* Support the app — optional financial support (top of settings) */}
         <SupporterSection />
+
+        {/* Invite friends — referral program */}
+        <ReferralSection />
 
         {/* Account */}
         <div className="card stack">
@@ -154,7 +160,7 @@ export default function SettingsView() {
             <div className="scheme-grid" role="radiogroup" aria-label="Color scheme">
               {COLOR_SCHEMES.map((s) => {
                 const active = scheme === s.id
-                const unlocked = isSchemeUnlocked(s.id, level)
+                const unlocked = isSchemeUnlocked(s.id, level, referralPerks?.premiumSchemes)
                 return (
                   <button
                     key={s.id}
@@ -162,7 +168,7 @@ export default function SettingsView() {
                     role="radio"
                     aria-checked={active}
                     className={`scheme-swatch${active ? ' active' : ''}${unlocked ? '' : ' locked'}`}
-                    onClick={() => (unlocked ? changeScheme(s.id) : pushToast(`Reach Level ${s.unlockLevel} to unlock ${s.label}`))}
+                    onClick={() => (unlocked ? changeScheme(s.id) : pushToast(`Reach Level ${s.unlockLevel} (or refer ${PREMIUM_SCHEMES_AT} friends) to unlock ${s.label}`))}
                     title={unlocked ? s.label : `Unlocks at Level ${s.unlockLevel}`}
                   >
                     <span className="scheme-dot" style={{ background: s.swatch }} />
@@ -174,6 +180,9 @@ export default function SettingsView() {
             <p className="tiny muted">Sets the app’s color palette. Works with either theme and syncs across your devices. Some schemes unlock as you level up.</p>
           </div>
         </div>
+
+        {/* Auto-share to Bluesky — global master switch */}
+        <SharingSection />
 
         {/* Level & achievements */}
         <AchievementsSection />

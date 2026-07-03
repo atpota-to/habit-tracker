@@ -1,5 +1,10 @@
 -- ============================================================================
--- 018_substrate_recut.sql — Substrate × input × goal recut (trackerapp schema)
+-- 019_substrate_recut.sql — Substrate × input × goal recut (trackerapp schema)
+--
+-- Runs AFTER 018_referrals.sql: both re-create the trackerapp_levels view, so
+-- this one wins (last CREATE OR REPLACE) and therefore folds in BOTH the referral
+-- XP term (from 018) AND the substrate per-active-day de-dupe. It also references
+-- trackerapp_referral_records, which 018 creates — hence 019 must run after 018.
 --
 -- The tracker model was recut from five kinds (habit/target/average/logbook/
 -- project) into FOUR substrates: number | list | dataset | project. Input method
@@ -117,6 +122,7 @@ challenges AS (SELECT did, COUNT(*) AS challenges_created FROM trackerapp.tracke
 parts      AS (SELECT did, COUNT(*) AS challenges_joined  FROM trackerapp.trackerapp_challenge_participant_records GROUP BY did),
 follows    AS (SELECT did, COUNT(*) AS follows            FROM trackerapp.trackerapp_follow_records GROUP BY did),
 likes      AS (SELECT did, COUNT(*) AS likes              FROM trackerapp.trackerapp_like_records GROUP BY did),
+referrals  AS (SELECT referrer_did AS did, COUNT(*) AS referrals FROM trackerapp.trackerapp_referral_records GROUP BY referrer_did),
 handles AS (
   SELECT did, MAX(handle) AS handle FROM (
     SELECT did, handle FROM trackerapp.trackerapp_tracker_records
@@ -134,6 +140,7 @@ universe AS (
   UNION SELECT did FROM parts
   UNION SELECT did FROM follows
   UNION SELECT did FROM likes
+  UNION SELECT did FROM referrals
 )
 SELECT
   u.did,
@@ -149,7 +156,9 @@ SELECT
   COALESCE(fo.follows, 0)            AS follows,
   COALESCE(li.likes, 0)             AS likes,
   pr.equipped_badge,
-  -- ⚠ Weights mirror src/utils/leveling.js `XP` — keep in sync.
+  -- ⚠ Weights mirror src/utils/leveling.js `XP` — keep in sync. `referrals` is an
+  -- AppView-only term (the client can't see its own referral count offline), like
+  -- in 018_referrals; every other term also matches the leveling.js de-dupe rules.
   ( COALESCE(e.manual_entries, 0)     * 12
   + COALESCE(e.auto_entries, 0)       * 3
   + COALESCE(e.active_days, 0)        * 4
@@ -160,7 +169,9 @@ SELECT
   + COALESCE(p.challenges_joined, 0)  * 30
   + COALESCE(fo.follows, 0)           * 6
   + COALESCE(li.likes, 0)            * 2
-  ) AS xp
+  + COALESCE(rf.referrals, 0)         * 100
+  ) AS xp,
+  COALESCE(rf.referrals, 0)           AS referrals
 FROM universe u
 LEFT JOIN entries    e  ON e.did  = u.did
 LEFT JOIN trackers   t  ON t.did  = u.did
@@ -169,6 +180,7 @@ LEFT JOIN challenges c  ON c.did  = u.did
 LEFT JOIN parts      p  ON p.did  = u.did
 LEFT JOIN follows    fo ON fo.did = u.did
 LEFT JOIN likes      li ON li.did = u.did
+LEFT JOIN referrals  rf ON rf.did = u.did
 LEFT JOIN handles    h  ON h.did  = u.did
 LEFT JOIN trackerapp.trackerapp_progress_records pr ON pr.did = u.did;
 

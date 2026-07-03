@@ -30,6 +30,7 @@ import LogComposerSheet from './LogComposerSheet.jsx'
 import FormComposerSheet from './FormComposerSheet.jsx'
 import LogDetailSheet from './LogDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
+import BskyComposeSheet from './BskyComposeSheet.jsx'
 import DashboardSheet from './DashboardSheet.jsx'
 import WidgetSheet from './WidgetSheet.jsx'
 import SettingsSync from './SettingsSync.jsx'
@@ -49,7 +50,7 @@ export default function Layout({ children }) {
 
   useEffect(() => {
     if (isAuthenticated && oauthClient?.agent && session?.did) {
-      initTrackers(oauthClient.agent, session.did)
+      initTrackers(oauthClient.agent, session.did, session.handle)
       initNotifications(session.did)
     }
   }, [isAuthenticated, oauthClient, session])
@@ -325,6 +326,7 @@ function Sheets() {
       <LogComposerSheet open={sheet?.type === 'logComposer'} uri={sheet?.type === 'logComposer' ? sheet.uri : null} onClose={closeSheet} />
       <FormComposerSheet open={sheet?.type === 'formComposer'} uri={sheet?.type === 'formComposer' ? sheet.uri : null} onClose={closeSheet} />
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
+      <BskyComposeSheet open={sheet?.type === 'bskyCompose'} payload={sheet?.type === 'bskyCompose' ? sheet.payload : null} onClose={closeSheet} />
       <DashboardSheet open={sheet?.type === 'dashboardEdit'} uri={sheet?.type === 'dashboardEdit' ? sheet.uri : null} onClose={closeSheet} />
       <WidgetSheet
         open={sheet?.type === 'widgetEdit'}

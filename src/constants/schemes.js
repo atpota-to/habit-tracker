@@ -30,9 +30,11 @@ export const SCHEME_IDS = COLOR_SCHEMES.map((s) => s.id)
 // The premium (unlockable) schemes, in unlock order.
 export const UNLOCKABLE_SCHEMES = COLOR_SCHEMES.filter((s) => s.unlockLevel)
 
-// A scheme is available if it's free or the user's level meets its unlockLevel.
-export function isSchemeUnlocked(scheme, level = 1) {
+// A scheme is available if it's free, the user's level meets its unlockLevel, or
+// `referralPremium` is set (referring enough friends unlocks ALL premium schemes
+// for free — see referralService.referralPerks).
+export function isSchemeUnlocked(scheme, level = 1, referralPremium = false) {
   const s = COLOR_SCHEMES.find((x) => x.id === scheme)
   if (!s) return false
-  return !s.unlockLevel || level >= s.unlockLevel
+  return !s.unlockLevel || level >= s.unlockLevel || !!referralPremium
 }

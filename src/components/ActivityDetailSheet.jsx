@@ -139,9 +139,6 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
           <Send size={16} />
         </button>
       </div>
-      <p className="tiny muted" style={{ marginTop: 10 }}>
-        Likes and replies are public AT Protocol records. Others’ engagement appears here once the AppView is live.
-      </p>
     </Sheet>
   )
 }

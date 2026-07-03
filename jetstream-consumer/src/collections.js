@@ -58,7 +58,7 @@ export const COLLECTIONS = [
   // rollups) is promoted to its own jsonb column via derive, and the full record
   // is kept in `record` (native jsonb). `kind` tags the substrate. Old promoted
   // columns (unit/scale/direction/aggregation/target_value/period/scope) are left
-  // nullable — read them from `record` jsonb; see sql/018_substrate_recut.sql.
+  // nullable — read them from `record` jsonb; see sql/019_substrate_recut.sql.
   // ---------------------------------------------------------------------------
 
   // to.atpota.tracker.number — a number per day (toggle/counter/value/rating/timer);
@@ -131,7 +131,7 @@ export const COLLECTIONS = [
   // LINKED milestones (rows with `trackerUri`) ride inside the `milestones` jsonb
   // VERBATIM — their completion is derived at read time and NOT stored (no
   // done/doneAt on a linked row); the AppView/leveling view ignores `done` when
-  // `trackerUri` is set (see sql/018_substrate_recut.sql). No Axis-2 goal.
+  // `trackerUri` is set (see sql/019_substrate_recut.sql). No Axis-2 goal.
   {
     nsid: 'to.atpota.tracker.project',
     table: 'trackerapp_tracker_records',
@@ -399,6 +399,43 @@ export const COLLECTIONS = [
       updatedAt: 'updated_at',
     },
     derive: ({ record }) => ({ record }),
+  },
+
+  // ---------------------------------------------------------------------------
+  // Referral -> referral_records  (SINGLETON: one row per user, rkey 'self').
+  // Attribution: the record's author (`did`) is the NEW user; `referrer` is the
+  // DID of whoever invited them. The trackerapp_referrals view counts these per
+  // referrer to credit them (XP/badges/rewards) and the trackerapp_levels view
+  // folds a referral XP term in. Keyed on `did` (one referral per user — you can
+  // only be referred once). Notifies the referrer of the new signup.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.referral',
+    table: 'trackerapp_referral_records',
+    conflictKey: 'did',
+    fields: {
+      referrer: 'referrer_did',
+      ...same('via'),
+    },
+    derive: ({ record }) => ({ record }),
+    notify: ({ record, did, handle, uri }) => {
+      const target = record?.referrer;
+      if (!target || typeof target !== 'string' || target === did) return [];
+      return [
+        {
+          key: uri, // one notification per referral record
+          recipient_did: target,
+          type: 'referral',
+          actor_did: did,
+          actor_handle: handle,
+          subject_uri: uri,
+          subject_collection: 'to.atpota.tracker.referral',
+          reason_uri: uri,
+          created_at: record?.createdAt || null,
+          record: {},
+        },
+      ];
+    },
   },
 ];
 

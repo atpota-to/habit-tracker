@@ -12,20 +12,30 @@ import * as connSvc from '../services/connectionService.js'
 import { hasConnection, deriveEntries, localDateOf } from '../utils/connection.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
-import { todayValueScaled } from '../utils/metrics.js'
-import { substrateOf, usesDayRkey, isConnectable } from '../constants/kinds.js'
+import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
+import { substrateOf, usesDayRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
+import { fromStored } from '../utils/scale.js'
+import { formatNum } from '../utils/format.js'
 import { pushToast } from './toastStore.js'
 import * as outbox from './outbox.js'
+import * as shareStore from './shareStore.js'
+import { openBskyCompose } from './uiStore.js'
+import { sendComposedPost } from '../services/postService.js'
+import { logPostText, logCardEmbed } from '../utils/shareText.js'
+import { getPendingRef, clearPendingRef } from '../services/referralService.js'
+import { ogImageUrl, shareUrl } from '../utils/og.js'
+import { resolveHandleToDid } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
 
 let agent = null
 let did = null
+let myHandle = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, pendingReferrer: null, error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -68,16 +78,18 @@ function persist() {
         widgets: state.widgets,
         preferences: state.preferences,
         progress: state.progress,
+        referral: state.referral,
       }),
     )
   } catch {}
 }
 
 // ---- lifecycle ----
-export function initTrackers(agentArg, didArg) {
+export function initTrackers(agentArg, didArg, handleArg) {
   if (!agentArg || !didArg) return
   agent = agentArg
   did = didArg
+  if (handleArg) myHandle = handleArg
   if (loadedFor === did) return
   loadedFor = did
 
@@ -96,10 +108,11 @@ export function initTrackers(agentArg, didArg) {
       widgets: cached.widgets || [],
       preferences: cached.preferences || null,
       progress: cached.progress || null,
+      referral: cached.referral || null,
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, error: null })
   }
 
   attachConnectivityListeners()
@@ -132,7 +145,7 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, referral] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -144,9 +157,15 @@ export async function load() {
       svc.loadDashboardWidgets(agent, did).catch(() => state.widgets || []),
       svc.loadPreferences(agent, did).catch(() => state.preferences || null),
       svc.loadProgress(agent, did).catch(() => state.progress || null),
+      svc.loadReferral(agent, did).catch(() => state.referral || null),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, referral, error: null })
     persist()
+    // If we arrived through someone's invite link, resolve who invited us so the
+    // UI can OFFER to accept the referral — but don't write anything yet. The
+    // record is only created when the user explicitly accepts (onboarding or the
+    // Settings referral card). No auto-attribution.
+    resolvePendingReferrer().catch(() => {})
     // Then, in the background, sync every connected tracker forward: read its
     // source collection and materialize real …entry records for any days since it
     // was connected that we don't already have (fills gaps from time away). Writes
@@ -409,6 +428,199 @@ function refuseArchived(tracker) {
   return true
 }
 
+// ---- auto cross-post to Bluesky (public accountability) --------------------
+// After a genuinely NEW log on a share-enabled tracker, count toward the
+// tracker's "post every N logs" cadence and, when a window completes, publish an
+// app.bsky.feed.post to the user's own Bluesky account with a link back to the
+// app (carrying their referral code, so accountability posts double as referral
+// drivers). The FIRST post per tracker opens a PREVIEW so the user sees exactly
+// what gets shared; later ones post silently. A global kill switch
+// (preferences.autoShareEnabled === false) pauses all of it. Connected/auto and
+// archived trackers never auto-post. A share failure never disrupts logging.
+// Compose the message + link-card embed for a tracker's accountability post.
+// `event` selects the framing ('log' | 'goal' | 'record' | 'streak'); an explicit
+// `valueScaled` overrides the auto-derived value text (used for a record's value).
+function logShareContent(tracker, { note, event = 'log', valueScaled } = {}) {
+  const cur = currentTracker(tracker.uri) || tracker
+  const v = cur.value || {}
+  const substrate = substrateOf(cur)
+  const goal = goalOf(cur)
+  const scale = v.scale || 0
+  const unit = v.unit || ''
+  const entries = state.entriesByTracker[tracker.uri] || []
+  const withUnit = (scaled) => `${formatNum(fromStored(scaled, scale))}${unit ? ` ${unit}` : ''}`
+  let valueText = ''
+  let streak = 0
+  // Derive the shared value/label from the tracker's GOAL (substrate model). A
+  // streak goal drives the streak count; a reach goal drives the value text via
+  // its aggregation; open (no-goal) number trackers fall back to the derived
+  // current reading. List/dataset carry no numeric value (the note snippet does).
+  if (substrate === 'number') {
+    const gt = goal?.type
+    if (gt === 'streak') {
+      streak = habitStreak(entries, habitPeriod(cur), habitTarget(cur))
+    } else if (gt === 'reach') {
+      valueText =
+        goal.aggregation === 'mean'
+          ? `${withUnit(meanScaled(entries))} avg`
+          : withUnit(targetCurrentScaled(entries, goal.aggregation, goal.startValue || 0))
+    } else {
+      const s = deriveGoalStatus(cur, entries)
+      if (s && s.current != null) valueText = `${formatNum(s.current)}${unit ? ` ${unit}` : ''}`
+    }
+  }
+  if (valueScaled != null) valueText = withUnit(valueScaled)
+  // Build the OG card params + a /s landing link (unfurls anywhere, carries the
+  // referral code, and doubles as the card image uploaded to the Bluesky embed).
+  const og = { kind: event, title: v.name || 'My tracker', handle: myHandle, subtitle: 'Public accountability on the AT Protocol' }
+  if (event === 'streak') {
+    og.value = String(streak)
+    og.unit = 'days'
+  } else if (valueText) {
+    og.value = valueText
+  }
+  const link = shareUrl({ ...og, ref: myHandle || did, to: '/' })
+  const ogImage = ogImageUrl(og)
+  const message = logPostText({
+    trackerName: v.name,
+    kind: substrate,
+    valueText,
+    streak,
+    note,
+    event,
+    custom: v.share?.message,
+    includeStreak: v.share?.includeStreak !== false,
+  })
+  const embed = logCardEmbed({ link, trackerName: v.name, event, valueText, streak })
+  return { message, embed, link, ogImageUrl: ogImage }
+}
+
+// Decide whether a fresh log should publish, based on the tracker's chosen
+// trigger. `valueScaled` is the just-logged value; `prevMaxScaled` is the best
+// value BEFORE it (for personal-record detection). Event-triggered shares latch
+// so they fire once per milestone, not on every subsequent log.
+async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled } = {}) {
+  try {
+    if (!isNew || !agent || !did) return
+    const cur = currentTracker(tracker.uri) || tracker
+    const share = cur.value?.share
+    if (!share?.enabled) return
+    if (state.preferences?.value?.autoShareEnabled === false) return // global pause
+    if (hasConnection(cur) || cur.value?.archivedAt) return
+    const entries = state.entriesByTracker[tracker.uri] || []
+    const trigger = share.trigger || 'cadence'
+    let fire = false
+    let event = 'log'
+    let contentOpts = { note }
+    if (trigger === 'cadence') {
+      const every = Math.max(1, Math.floor(share.every) || 1)
+      fire = shareStore.bumpAndShouldShare(did, tracker.uri, every).fire
+    } else if (trigger === 'goal') {
+      if (goalReached(cur, entries) && !shareStore.hasFiredMilestone(did, tracker.uri, 'goal')) {
+        shareStore.markMilestone(did, tracker.uri, 'goal')
+        fire = true
+        event = 'goal'
+      }
+    } else if (trigger === 'record') {
+      // A new all-time best: strictly beats the prior max, and there WAS a prior
+      // value (so the first-ever log isn't a "record").
+      if (valueScaled != null && prevMaxScaled > 0 && valueScaled > prevMaxScaled) {
+        fire = true
+        event = 'record'
+        contentOpts = { note, valueScaled }
+      }
+    } else if (trigger === 'streak') {
+      const m = streakMilestone(habitStreak(entries, habitPeriod(cur), habitTarget(cur)))
+      if (m && !shareStore.hasFiredMilestone(did, tracker.uri, `streak-${m}`)) {
+        shareStore.markMilestone(did, tracker.uri, `streak-${m}`)
+        fire = true
+        event = 'streak'
+      }
+    }
+    if (!fire) return
+    const content = logShareContent(cur, { ...contentOpts, event })
+    if (!shareStore.hasSharedBefore(did, tracker.uri)) {
+      // First auto-post for this tracker: preview + confirm before publishing.
+      openBskyCompose({ kind: 'log', trackerUri: tracker.uri, firstRun: true, message: content.message, embed: content.embed, link: content.link, ogImageUrl: content.ogImageUrl })
+      return
+    }
+    await sendComposedPost(agent, did, { message: content.message, embed: content.embed, ogImageUrl: content.ogImageUrl })
+    pushToast('Shared to Bluesky', 'success', 2500)
+  } catch {
+    // The log already succeeded; a failed share must not surface as a log error.
+  }
+}
+
+// Project milestone completions don't go through logValue, so they share via
+// their own path: cadence = every Nth completion, goal = when the project hits
+// 100%. Called from toggleMilestone when a milestone flips to done.
+async function maybeAutoShareMilestone(tracker) {
+  try {
+    if (!agent || !did) return
+    const cur = currentTracker(tracker.uri) || tracker
+    const share = cur.value?.share
+    if (!share?.enabled) return
+    if (state.preferences?.value?.autoShareEnabled === false) return
+    if (cur.value?.archivedAt) return
+    const ms = cur.value?.milestones || []
+    const done = ms.filter((m) => m.done).length
+    const total = ms.length || 1
+    const pct = Math.round((done / total) * 100)
+    const trigger = share.trigger || 'cadence'
+    let fire = false
+    let event = 'log'
+    if (trigger === 'goal') {
+      if (done >= total && total > 0 && !shareStore.hasFiredMilestone(did, tracker.uri, 'goal')) {
+        shareStore.markMilestone(did, tracker.uri, 'goal')
+        fire = true
+        event = 'goal'
+      }
+    } else {
+      const every = Math.max(1, Math.floor(share.every) || 1)
+      fire = shareStore.bumpAndShouldShare(did, tracker.uri, every).fire
+    }
+    if (!fire) return
+    const valueText = `${pct}% complete`
+    const og = { kind: event, title: cur.value?.name || 'My project', value: valueText, handle: myHandle, subtitle: 'Public accountability on the AT Protocol' }
+    const link = shareUrl({ ...og, ref: myHandle || did, to: '/' })
+    const ogImage = ogImageUrl(og)
+    const message = logPostText({ trackerName: cur.value?.name, kind: 'project', valueText, event, custom: share.message })
+    const embed = logCardEmbed({ link, trackerName: cur.value?.name, event, valueText })
+    if (!shareStore.hasSharedBefore(did, tracker.uri)) {
+      openBskyCompose({ kind: 'log', trackerUri: tracker.uri, firstRun: true, message, embed, link, ogImageUrl: ogImage })
+      return
+    }
+    await sendComposedPost(agent, did, { message, embed, ogImageUrl: ogImage })
+    pushToast('Shared to Bluesky', 'success', 2500)
+  } catch {
+    // Share failure must not disrupt the milestone toggle.
+  }
+}
+
+// Save/clear a tracker's auto-share config (per-tracker opt-in). Also seeds the
+// "posted before" flag off so the first real post previews.
+export function saveShareConfig(tracker, cfg) {
+  return updateTracker(tracker, { share: cfg && cfg.enabled ? cfg : { ...(cfg || {}), enabled: false } })
+}
+// The compose sheet calls this after the user confirms a tracker's first
+// auto-post, so subsequent posts for that tracker go out silently.
+export function markTrackerShared(trackerUri) {
+  shareStore.markSharedBefore(did, trackerUri)
+}
+// Global pause/resume for all auto-sharing (synced via preferences).
+export function setAutoShareEnabled(enabled) {
+  return savePreferences({ autoShareEnabled: !!enabled })
+}
+export function isAutoShareEnabled() {
+  return state.preferences?.value?.autoShareEnabled !== false
+}
+// Open the composer with a sample accountability post for this tracker (so the
+// user can see/tweak/publish it now). Doesn't touch the auto-post cadence.
+export function previewTrackerShare(tracker) {
+  const content = logShareContent(tracker, {})
+  openBskyCompose({ kind: 'log', message: content.message, embed: content.embed, link: content.link, ogImageUrl: content.ogImageUrl })
+}
+
 // ---- Number entry mutations (deterministic day rkey; one datapoint per day) ----
 // opts.op === 'add' adds `value` to the existing datapoint for that date (for
 // increment-style presets like "+1 coffee"); the default overwrites it. All
@@ -448,9 +660,16 @@ export async function logNumber(tracker, value, opts = {}) {
     createdAt: nowIso(),
   }
   if (opts.note) record.note = opts.note
+  // A brand-new day entry (not a re-log / +add on an existing day) is what
+  // counts toward the auto-share cadence, so a day's increments don't spam. The
+  // prior all-time max (before this entry) drives personal-record detection.
+  const priorList = state.entriesByTracker[tracker.uri] || []
+  const isNewDay = !priorList.some((x) => x.value?.date === date)
+  const prevMaxScaled = allTimeMaxScaled(priorList)
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
   persist()
   await enqueuePut(collection, rkey, record)
+  maybeAutoShare(tracker, { isNew: isNewDay, note: opts.note, valueScaled: next, prevMaxScaled }).catch(() => {})
   return { ok: true }
 }
 
@@ -547,7 +766,13 @@ async function _writeCounter(tracker, date, value, opts) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, date)
   const cur = currentTracker(tracker.uri) || tracker
-  const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
+  const priorList = state.entriesByTracker[tracker.uri] || []
+  const existing = priorList.find((x) => x.value?.date === date)
+  // A counter climbs within a day; only the FIRST write of a new day is a fresh
+  // datapoint for the auto-share cadence (so incrementing doesn't spam). The prior
+  // all-time max excludes today so a personal-record check isn't self-comparing.
+  const isNewDay = !existing
+  const prevMaxScaled = allTimeMaxScaled(priorList.filter((x) => x.value?.date !== date))
   const record = {
     $type: collection,
     tracker: tracker.uri,
@@ -563,6 +788,7 @@ async function _writeCounter(tracker, date, value, opts) {
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
   persist()
   await enqueuePut(collection, rkey, record)
+  if (isNewDay) maybeAutoShare(tracker, { isNew: true, note: opts.note, valueScaled: value, prevMaxScaled }).catch(() => {})
   return { ok: true, value }
 }
 
@@ -630,6 +856,8 @@ export async function addListEntry(tracker, { text, title, choice, date, images 
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
   await enqueuePut(collection, rkey, record)
+  // Every logbook page is a new entry — eligible for the auto-share cadence.
+  maybeAutoShare(tracker, { isNew: true, note: body }).catch(() => {})
   return { ok: true, rkey }
 }
 
@@ -693,6 +921,8 @@ export async function addRow(tracker, { fields, date, note, images } = {}) {
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
   await enqueuePut(collection, rkey, record)
+  // Every row is a fresh datapoint — eligible for the auto-share cadence.
+  maybeAutoShare(tracker, { isNew: true, note: body }).catch(() => {})
   return { ok: true, rkey }
 }
 
@@ -757,10 +987,15 @@ export function toggleMilestone(tracker, milestoneId) {
     pushToast('This milestone completes automatically from its linked tracker.')
     return Promise.resolve({ ok: false })
   }
+  const becomingDone = target && !target.done
   const ms = (cur.value.milestones || []).map((m) =>
     m.id === milestoneId ? { ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined } : m,
   )
-  return putProject(cur, ms)
+  const res = putProject(cur, ms)
+  // Completing a milestone can trigger an accountability share (state is already
+  // updated by putProject's synchronous set()).
+  if (becomingDone) maybeAutoShareMilestone(cur).catch(() => {})
+  return res
 }
 export function addMilestone(tracker, title) {
   const cur = currentTracker(tracker.uri) || tracker
@@ -1285,6 +1520,61 @@ export function equipBadge(badgeId) {
 // it). Also used to silently initialize claimedLevel for existing accounts.
 export function markLevelClaimed(level) {
   return saveProgress({ claimedLevel: Math.max(0, Math.floor(level) || 0) })
+}
+
+// ---- referral attribution (synced singleton, rkey 'self') ------------------
+// Records who referred this account (the inviter's DID). Written once, when a
+// new user arrives through an invite link. World-readable/social — the AppView
+// counts these per referrer to credit them. Idempotent: you can only be referred
+// once, so an existing record is never overwritten.
+export async function recordReferral(referrerDid, via = 'link') {
+  if (!did || !referrerDid) return { ok: false }
+  if (referrerDid === did) return { ok: false } // can't refer yourself
+  if (state.referral?.value?.referrer) return { ok: false } // already attributed
+  const collection = svc.TRACKER_COLLECTIONS.referral
+  const rkey = 'self'
+  const record = { $type: collection, referrer: referrerDid, via, createdAt: nowIso() }
+  set({ referral: { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  return { ok: true }
+}
+
+// If a `?ref=` invite code was captured before sign-in and we haven't recorded a
+// referrer yet, resolve it (handle → DID) into state.pendingReferrer so the UI
+// can offer an accept/decline choice. Does NOT write the record and does NOT
+// clear the pending code — acceptReferral / declineReferral own that.
+async function resolvePendingReferrer() {
+  if (!did) return
+  if (state.referral?.value?.referrer) {
+    // Already attributed — nothing to offer; drop any stale pending code.
+    clearPendingRef()
+    if (state.pendingReferrer) set({ pendingReferrer: null })
+    return
+  }
+  const ref = getPendingRef()
+  if (!ref) return
+  const referrerDid = ref.startsWith('did:') ? ref : await resolveHandleToDid(ref).catch(() => null)
+  if (!referrerDid || referrerDid === did) {
+    clearPendingRef() // unresolvable or self-referral → discard silently
+    return
+  }
+  set({ pendingReferrer: { did: referrerDid, ref } })
+}
+
+// User accepted the referral: write the attribution record and clear the offer.
+export async function acceptReferral() {
+  const pending = state.pendingReferrer
+  clearPendingRef()
+  set({ pendingReferrer: null })
+  if (!pending?.did) return { ok: false }
+  return recordReferral(pending.did, 'link')
+}
+
+// User declined: discard the pending code so we don't ask again.
+export function declineReferral() {
+  clearPendingRef()
+  set({ pendingReferrer: null })
 }
 
 // ---- first-run onboarding ----
