@@ -1,12 +1,15 @@
 import { useEffect, useState, useRef } from 'react'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
-import { NavLink, Link, useLocation } from 'react-router-dom'
-import { Plus, Bell, Sun, Moon, Settings, CloudOff, RefreshCw } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { Plus, Bell, Sun, Moon, Settings, CloudOff, RefreshCw, Award } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
 import { toggleMode, getMode } from '../utils/theme.js'
 import { getHand } from '../utils/hand.js'
-import { TABS, displayOrder } from '../utils/navConfig.js'
+import { TABS, displayOrder, canonicalOrder } from '../utils/navConfig.js'
+import { classifyLocation } from '../utils/sheetRoutes.js'
+import RouterBridge from './RouterBridge.jsx'
 import { haptic } from '../utils/haptics.js'
 import { initTrackers, savePreferences, useTrackers } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
@@ -98,13 +101,16 @@ export default function Layout() {
 // the reason this lives above the route boundary (in a stable Shell) instead of
 // wrapping already-resolved children, which had no exit to animate. mode="wait"
 // keeps the two pages from overlapping in the document scroll flow.
-function RoutedPages() {
-  const location = useLocation()
+// Renders the routed page content against `baseLoc` — the location the page tree
+// should resolve to. In sheet-overlay mode that's the retained background page (so
+// the page underneath a sheet is preserved and doesn't slide/scroll); otherwise
+// it's the real location (a tab, or a record/profile standalone page).
+function RoutedPages({ baseLoc }) {
   const { preferences } = useTrackers()
   const reduce = useReducedMotion()
   const hand = preferences?.value?.hand || getHand()
   const order = displayOrder(preferences?.value?.navOrder, hand)
-  const key = Object.keys(TABS).find((k) => TABS[k].to === location.pathname)
+  const key = Object.keys(TABS).find((k) => TABS[k].to === baseLoc.pathname)
   const idx = key ? (order.indexOf(key) === -1 ? order.length : order.indexOf(key)) : order.length + 1
   const prev = useRef(idx)
   const dir = idx >= prev.current ? 1 : -1
@@ -112,17 +118,17 @@ function RoutedPages() {
     prev.current = idx
   }, [idx])
 
-  if (reduce) return <AppRoutes location={location} />
+  if (reduce) return <AppRoutes location={baseLoc} />
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
-        key={location.pathname}
+        key={baseLoc.pathname}
         initial={{ opacity: 0, x: 24 * dir }}
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, x: -20 * dir, transition: { duration: 0.13, ease: 'easeIn' } }}
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       >
-        <AppRoutes location={location} />
+        <AppRoutes location={baseLoc} />
       </motion.div>
     </AnimatePresence>
   )
@@ -132,18 +138,27 @@ function RoutedPages() {
 // them. Shared by the live app and the boot skeleton so the chrome is identical
 // the instant the app opens.
 function Shell({ override }) {
-  const pathname = useLocation().pathname
-  const onSettings = pathname === '/settings'
+  const location = useLocation()
+  const isMobile = useIsMobile()
+  // Which location the page tree resolves to: in sheet-overlay mode the retained
+  // background page, otherwise the real location. Everything chrome-related (scroll
+  // reset, active tab, the Settings toggle, the FAB) keys off THIS, not the raw
+  // location — so opening a sheet doesn't drop the active tab or scroll the page.
+  const { mode } = classifyLocation(location, isMobile)
+  const baseLoc = mode === 'overlay' ? location.state?.background || { pathname: '/' } : location
+  const basePath = baseLoc.pathname
+  const onSettings = basePath === '/settings'
 
   // The document is the scroll region and the .page container persists across
   // route changes, so a tab switch would otherwise inherit the previous page's
-  // scroll offset. Reset to the top whenever the route changes.
+  // scroll offset. Reset to the top whenever the underlying page changes.
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [pathname])
+  }, [basePath])
 
   return (
     <>
+      <RouterBridge />
       <div className="app">
         <header className="app-header">
           <div className="app-header-inner">
@@ -166,13 +181,14 @@ function Shell({ override }) {
           </div>
         </header>
 
-        <main className="page">{override || <RoutedPages />}</main>
+        <main className="page">{override || <RoutedPages baseLoc={baseLoc} />}</main>
 
-        <BottomNav />
+        <BottomNav activePath={basePath} />
       </div>
 
       {/* Fixed overlays live OUTSIDE .app so the shell's overflow:hidden can
-          never clip them. */}
+          never clip them. The desktop side rail is fixed too (hidden < 1000px). */}
+      <SideNav activePath={basePath} />
       {!onSettings && (
         <button className="fab" onClick={openQuickLog} aria-label="Quick log">
           <Plus size={26} />
@@ -190,11 +206,19 @@ function Shell({ override }) {
   )
 }
 
+// Is `to` the active tab given the current underlying page path? Tabs are exact
+// routes; '/' must match exactly (not every path).
+function tabActive(to, activePath) {
+  return to === '/' ? activePath === '/' : activePath === to
+}
+
 // Bottom tab bar. Order is user-customizable (Settings) and adapts to
 // handedness: the saved order is a right-hand frame, mirrored for left hand.
 // Reads from the synced preferences (reactive), falling back to the local hand
-// cache before the record loads.
-function BottomNav() {
+// cache before the record loads. Active state keys off `activePath` (the
+// underlying page) rather than the raw router location, so an open sheet keeps
+// its originating tab lit. Hidden on desktop (the side rail takes over).
+function BottomNav({ activePath }) {
   const { preferences } = useTrackers()
   const prefs = preferences?.value
   const hand = prefs?.hand || getHand()
@@ -206,30 +230,67 @@ function BottomNav() {
           const t = TABS[key]
           if (!t) return null
           const Icon = t.Icon
+          const isActive = tabActive(t.to, activePath)
           return (
-            <NavLink
+            <Link
               key={key}
               to={t.to}
-              end={t.end}
-              className={({ isActive }) => `tab${isActive ? ' active' : ''}`}
+              className={`tab${isActive ? ' active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => haptic('select')}
             >
-              {({ isActive }) => (
-                <>
-                  {isActive && (
-                    <motion.span
-                      className="tab-indicator"
-                      layoutId="tab-indicator"
-                      transition={{ type: 'spring', stiffness: 480, damping: 40 }}
-                    />
-                  )}
-                  <span className="tab-body">
-                    <Icon size={20} />
-                    <span>{t.label}</span>
-                  </span>
-                </>
+              {isActive && (
+                <motion.span
+                  className="tab-indicator"
+                  layoutId="tab-indicator"
+                  transition={{ type: 'spring', stiffness: 480, damping: 40 }}
+                />
               )}
-            </NavLink>
+              <span className="tab-body">
+                <Icon size={20} />
+                <span>{t.label}</span>
+              </span>
+            </Link>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}
+
+// Desktop-only left rail (fixed; hidden < 1000px via 11-desktop.css). Reuses the
+// tab set in canonical order, then Leaderboard + Settings. Same manual active
+// logic as the bottom bar so an open sheet keeps its tab lit.
+function SideNav({ activePath }) {
+  const { preferences } = useTrackers()
+  const order = canonicalOrder(preferences?.value?.navOrder)
+  const links = [
+    ...order.map((k) => TABS[k]).filter(Boolean),
+    { key: 'leaderboard', to: '/leaderboard', label: 'Leaderboard', Icon: Award },
+    { key: 'settings', to: '/settings', label: 'Settings', Icon: Settings },
+  ]
+  return (
+    <nav className="side-nav" aria-label="Primary">
+      <div className="side-nav-brand">
+        <span className="wordmark">
+          <span className="wordmark-dot" /> tracker
+        </span>
+      </div>
+      <div className="side-nav-links">
+        {links.map((t) => {
+          const Icon = t.Icon
+          const isActive = tabActive(t.to, activePath)
+          return (
+            <Link
+              key={t.key || t.to}
+              to={t.to}
+              className={`side-tab${isActive ? ' active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => haptic('select')}
+            >
+              <Icon size={20} />
+              <span>{t.label}</span>
+            </Link>
           )
         })}
       </div>

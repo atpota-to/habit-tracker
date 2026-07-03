@@ -178,7 +178,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             </button>
           )}
 
-          <Settings tracker={tracker} onClose={onClose} confirm={confirm} setConfirm={setConfirm} />
+          <TrackerSettings tracker={tracker} onClose={onClose} confirm={confirm} setConfirm={setConfirm} />
         </div>
       )}
     </Sheet>
@@ -343,7 +343,7 @@ function DetailsSettings({ tracker, substrate }) {
   )
 }
 
-function Settings({ tracker, onClose, confirm, setConfirm }) {
+export function TrackerSettings({ tracker, onClose, confirm, setConfirm }) {
   const { folders, preferences, entriesByTracker } = useTrackers()
   const v = tracker.value || {}
   const archived = !!v.archivedAt

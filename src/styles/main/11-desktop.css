@@ -1,0 +1,136 @@
+/* Standalone record/profile permalink pages + the desktop side rail.
+   Record-page styles apply at every width (a permalink renders as a page on a
+   cold load / shared link even on mobile); the side rail + wider layout switch
+   in at the 1000px desktop breakpoint (kept in sync with hooks/useIsMobile.js). */
+
+/* ===== Standalone record / profile pages (all widths) ===== */
+.record-page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.record-back {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+.record-page-title {
+  font-size: 1.4rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.record-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 6px;
+}
+.record-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+}
+.record-field {
+  display: grid;
+  grid-template-columns: minmax(96px, 32%) 1fr;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.record-field dt {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.record-field dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.record-field code {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+/* ===== Desktop side rail — hidden below the breakpoint ===== */
+.side-nav {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .side-nav {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 240px;
+    z-index: 25;
+    padding: calc(16px + env(safe-area-inset-top)) 14px 18px;
+    background: var(--color-bg);
+    border-right: 1px solid var(--color-border);
+  }
+  .side-nav-brand {
+    padding: 8px 10px 18px;
+  }
+  .side-nav-links {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .side-tab {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-secondary);
+    font-weight: 600;
+    font-size: 0.94rem;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .side-tab:hover {
+    background: var(--color-surface-2);
+    color: var(--color-text);
+  }
+  .side-tab.active {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+  }
+
+  /* Make room for the fixed rail and widen the centered content + chrome. */
+  .app {
+    padding-left: 240px;
+  }
+  .bottom-nav {
+    display: none;
+  }
+  .app-header-inner,
+  .page {
+    max-width: 900px;
+  }
+  /* The sidebar carries the wordmark on desktop; drop the duplicate in the
+     header and right-align its controls. */
+  .app-header .wordmark {
+    display: none;
+  }
+  .app-header-inner {
+    justify-content: flex-end;
+  }
+
+  /* Roomier multi-column tracker grid. */
+  .tracker-grid {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+
+  /* No bottom bar on desktop — float the FAB in the content column's corner. */
+  .fab {
+    right: 28px;
+    bottom: 28px;
+  }
+}
