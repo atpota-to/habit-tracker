@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react'
 import { Check, Pencil, Trash2, ArrowLeft, X, CalendarPlus } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
+import SwipeRow from './SwipeRow.jsx'
 import { substrateStyle, substrateOf, inputMethodOf, usesTidRkey } from '../constants/kinds.js'
-import { useTrackers, editDay, clearDay, logNumber } from '../state/trackerStore.js'
+import { useTrackers, editDay, clearDay, logNumber, restoreEntry } from '../state/trackerStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
@@ -305,9 +307,8 @@ export default function HistorySheet({ open, uri, onClose }) {
             <div className="hist-list">
               {rows.map((entry) => {
                 const date = entry.value?.date
-                return (
+                const item = (
                   <HistoryItem
-                    key={entry.rkey || date}
                     tracker={tracker}
                     entry={entry}
                     readOnly={readOnly}
@@ -325,6 +326,28 @@ export default function HistorySheet({ open, uri, onClose }) {
                     onCancelConfirm={() => setConfirmDate(null)}
                     onCancel={() => setEditDate(null)}
                   />
+                )
+                // Auto-tracked history is view-only; the inline editor owns the row
+                // while a row is expanded for editing — no swipe in either case.
+                if (readOnly || editDate === date) return <div key={entry.rkey || date}>{item}</div>
+                return (
+                  <SwipeRow
+                    key={entry.rkey || date}
+                    actions={[
+                      {
+                        icon: <Trash2 size={17} />,
+                        label: 'Delete',
+                        danger: true,
+                        onAction: async () => {
+                          setConfirmDate(null)
+                          await clearDay(tracker, date)
+                          pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
+                        },
+                      },
+                    ]}
+                  >
+                    {item}
+                  </SwipeRow>
                 )
               })}
             </div>

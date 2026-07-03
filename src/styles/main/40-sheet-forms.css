@@ -60,6 +60,13 @@
   overflow: hidden;
   will-change: transform;
 }
+/* The panel is a programmatic focus target (tabIndex=-1) for screen-reader/keyboard
+   containment, not an interactive control — suppress the global :focus-visible accent
+   outline so opening a sheet via keyboard doesn't ring the whole sheet. */
+.sheet:focus,
+.sheet:focus-visible {
+  outline: none;
+}
 @media (min-width: 600px) {
   .sheet { border-radius: var(--radius-lg); max-height: 86dvh; }
 }
