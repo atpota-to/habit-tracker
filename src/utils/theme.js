@@ -6,9 +6,11 @@
 // via the --color-* tokens in public/theme.css.
 
 import { DEFAULT_SCHEME, SCHEME_IDS } from '../constants/schemes.js'
+import { DEFAULT_UI_STYLE, UI_STYLE_IDS } from '../constants/uiStyles.js'
 
 const MODE_KEY = 'tracker-color-mode'
 const SCHEME_KEY = 'tracker-color-scheme'
+const STYLE_KEY = 'tracker-ui-style'
 const VALID = ['light', 'dark']
 
 export function getMode() {
@@ -78,6 +80,34 @@ export function initScheme() {
   document.documentElement.setAttribute('data-color-scheme', SCHEME_IDS.includes(saved) ? saved : DEFAULT_SCHEME)
 }
 
+// ---- ui style (aesthetic identity; orthogonal to scheme + light/dark) ----
+export function getUiStyle() {
+  const el = document.documentElement
+  const current = el.getAttribute('data-ui-style')
+  if (UI_STYLE_IDS.includes(current)) return current
+  try {
+    const s = localStorage.getItem(STYLE_KEY)
+    if (UI_STYLE_IDS.includes(s)) return s
+  } catch {}
+  return DEFAULT_UI_STYLE
+}
+
+export function setUiStyle(style) {
+  if (!UI_STYLE_IDS.includes(style)) return
+  document.documentElement.setAttribute('data-ui-style', style)
+  try {
+    localStorage.setItem(STYLE_KEY, style)
+  } catch {}
+}
+
+export function initUiStyle() {
+  let saved = null
+  try {
+    saved = localStorage.getItem(STYLE_KEY)
+  } catch {}
+  document.documentElement.setAttribute('data-ui-style', UI_STYLE_IDS.includes(saved) ? saved : DEFAULT_UI_STYLE)
+}
+
 function prefersLight() {
   return typeof window !== 'undefined' && window.matchMedia
     ? window.matchMedia('(prefers-color-scheme: light)').matches
@@ -87,6 +117,7 @@ function prefersLight() {
 // Apply the saved/OS mode on boot and keep following the OS until the user picks.
 export function initTheme() {
   initScheme()
+  initUiStyle()
   let saved = null
   try {
     saved = localStorage.getItem(MODE_KEY)

@@ -117,6 +117,36 @@
   --scheme-on: #1a1204;
 }
 
+/* ---------------------------------------------------------------------------
+ * UI style — an AESTHETIC axis (shape + type) orthogonal to the color scheme
+ * and light/dark mode. Set via [data-ui-style] on <html> (see utils/theme.js).
+ * 'default' (no attribute) keeps the app's rounded, sans-serif look. 'anisota'
+ * borrows the sibling app's aesthetic: square edges everywhere and a serif face.
+ * It only reshapes GEOMETRY and TYPOGRAPHY — every color still comes from the
+ * active scheme/mode tokens, so all schemes work in either style.
+ * ------------------------------------------------------------------------- */
+:root[data-ui-style='anisota'] {
+  /* square edges: the whole radius scale collapses to 0 (incl. pills + tiles) */
+  --radius-sm: 0px;
+  --radius: 0px;
+  --radius-lg: 0px;
+  --radius-pill: 0px;
+  --radius-tile: 0px;
+
+  /* serif primary face; --font-mono (data/numbers) is deliberately untouched */
+  --font-sans: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, 'Times New Roman', serif;
+}
+
+/* Most surfaces round via the --radius-* tokens above, but a handful of rules
+   hardcode a radius (pills at 999px, circular avatars at 50%, one-off px). This
+   scoped catch-all enforces "square edges, no exceptions" for the Anisota style
+   without touching the default look. */
+:root[data-ui-style='anisota'] *,
+:root[data-ui-style='anisota'] *::before,
+:root[data-ui-style='anisota'] *::after {
+  border-radius: 0 !important;
+}
+
 /* ---- dark mode (also the no-attribute default) ---- */
 :root,
 :root[data-theme-mode='dark'] {
