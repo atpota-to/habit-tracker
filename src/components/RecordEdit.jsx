@@ -1,0 +1,47 @@
+import { useState } from 'react'
+import { useParams, useNavigate, Link } from 'react-router-dom'
+import RecordPage from './RecordPage.jsx'
+import { TrackerSettings } from './TrackerDetailSheet.jsx'
+import { useAuth } from '../hooks/useAuth.js'
+import { useResolvedDid } from '../hooks/useResolvedDid.js'
+import { useTrackers } from '../state/trackerStore.js'
+import { recordUri, recordPathForUri } from '../utils/sheetRoutes.js'
+
+// The standalone edit page: /profile/:actor/:nsid/:rkey/edit. Reuses the same
+// settings block the mobile detail sheet renders (name/goal/config/visibility/
+// folders/…). Only the owner of a tracker record can edit; anything else routes
+// back to the read-only view.
+export default function RecordEdit() {
+  const { actor, nsid, rkey } = useParams()
+  const navigate = useNavigate()
+  const { session } = useAuth()
+  const { trackers } = useTrackers()
+  const did = useResolvedDid(actor)
+  const uri = did ? recordUri(did, nsid, rkey) : null
+  const isMe = did && did === session?.did
+  const tracker = uri ? trackers.find((t) => t.uri === uri) : null
+  const [confirm, setConfirm] = useState(false)
+
+  if (!isMe || !tracker) {
+    return (
+      <RecordPage title="Not editable">
+        <div className="empty">
+          <h3>This record can’t be edited here</h3>
+          <p className="muted" style={{ marginTop: 6 }}>
+            {uri ? (
+              <Link to={recordPathForUri(uri)}>Back to the record</Link>
+            ) : (
+              <Link to="/">Back home</Link>
+            )}
+          </p>
+        </div>
+      </RecordPage>
+    )
+  }
+
+  return (
+    <RecordPage title={`Edit ${tracker.value?.name || 'tracker'}`}>
+      <TrackerSettings tracker={tracker} onClose={() => navigate('/')} confirm={confirm} setConfirm={setConfirm} />
+    </RecordPage>
+  )
+}
