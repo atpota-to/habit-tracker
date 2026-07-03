@@ -31,6 +31,11 @@
             "ref": "#share",
             "description": "auto cross-post this tracker's milestone completions to Bluesky for public accountability"
           },
+          "engagement": {
+            "type": "string",
+            "enum": ["everyone", "followers", "following", "mutuals", "nobody"],
+            "description": "who may engage (like/comment) with this project and its milestones on the app's social surfaces. Absent = inherit the account-wide default (preferences.defaultEngagement, itself defaulting to everyone). everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one. Advisory discoverability control like visibility — NOT encryption (all PDS records are world-readable)."
+          },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
           "archivedAt": { "type": "string", "format": "datetime" },
           "createdAt": { "type": "string", "format": "datetime" },

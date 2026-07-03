@@ -35,7 +35,7 @@ let myHandle = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, pendingReferrer: null, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, pendingReferrer: null, error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -74,6 +74,7 @@ function persist() {
         participations: state.participations,
         follows: state.follows,
         likes: state.likes,
+        blocks: state.blocks,
         dashboards: state.dashboards,
         widgets: state.widgets,
         preferences: state.preferences,
@@ -104,6 +105,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       participations: cached.participations || [],
       follows: cached.follows || [],
       likes: cached.likes || [],
+      blocks: cached.blocks || [],
       dashboards: cached.dashboards || [],
       widgets: cached.widgets || [],
       preferences: cached.preferences || null,
@@ -112,7 +114,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, error: null })
   }
 
   attachConnectivityListeners()
@@ -145,7 +147,7 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, referral] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -153,13 +155,14 @@ export async function load() {
       svc.loadParticipations(agent, did).catch(() => state.participations || []),
       svc.loadFollows(agent, did).catch(() => state.follows || []),
       svc.loadLikes(agent, did).catch(() => state.likes || []),
+      svc.loadBlocks(agent, did).catch(() => state.blocks || []),
       svc.loadDashboards(agent, did).catch(() => state.dashboards || []),
       svc.loadDashboardWidgets(agent, did).catch(() => state.widgets || []),
       svc.loadPreferences(agent, did).catch(() => state.preferences || null),
       svc.loadProgress(agent, did).catch(() => state.progress || null),
       svc.loadReferral(agent, did).catch(() => state.referral || null),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, referral, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, error: null })
     persist()
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -1129,6 +1132,13 @@ export async function createTracker(substrate, fields) {
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, visibility: 'unlisted', ...fields, createdAt: t0, updatedAt: t0 }
+  // New trackers inherit the account-wide engagement default (unless the create
+  // flow set one explicitly). 'everyone' is the implicit default, so only a
+  // stricter default is stamped — keeping records clean and the gate honest.
+  if (record.engagement === undefined) {
+    const def = state.preferences?.value?.defaultEngagement
+    if (def && def !== 'everyone') record.engagement = def
+  }
   const tracker = { substrate, uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
   set({ trackers: [tracker, ...state.trackers] })
   persist()
@@ -1403,6 +1413,58 @@ export async function unlikeSubject(subjectUri) {
   await enqueueDelete(collection, rkey)
 }
 
+// ---- moderation: blocks (accounts I've blocked) ----
+// An app-scoped block written to my own repo (a public record like follow, but
+// the app hides each account's content from the other on its social surfaces).
+// Deterministic rkey per (me, subject) → re-blocking upserts; unblock deletes.
+// Mirrors followUser/unfollowUser exactly. Blocking someone I follow also drops
+// the follow (you can't block-and-follow) — matching Bluesky's block semantics.
+export async function blockUser(subjectDid) {
+  if (!subjectDid || subjectDid === did || isBlocked(subjectDid)) return
+  const collection = svc.TRACKER_COLLECTIONS.block
+  const rkey = await deterministicRkey(`${did}|${subjectDid}`)
+  const record = { $type: collection, subject: subjectDid, createdAt: nowIso() }
+  const block = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  set({ blocks: [block, ...state.blocks.filter((b) => b.value?.subject !== subjectDid)] })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  // Drop any follow of a blocked account (best-effort; ignore if not following).
+  if (isFollowing(subjectDid)) unfollowUser(subjectDid).catch(() => {})
+}
+
+export async function unblockUser(subjectDid) {
+  const collection = svc.TRACKER_COLLECTIONS.block
+  const mine = state.blocks.find((b) => b.value?.subject === subjectDid)
+  const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectDid}`))
+  set({ blocks: state.blocks.filter((b) => b.value?.subject !== subjectDid) })
+  persist()
+  await enqueueDelete(collection, rkey)
+}
+
+// ---- moderation: engagement gate defaults ----
+// Account-wide default for who may like/comment on my trackers (applied to any
+// tracker without its own `engagement`). Personal UI setting on the singleton
+// preferences record. Per-tracker overrides go through setTrackerEngagement.
+export function setDefaultEngagement(mode) {
+  return savePreferences({ defaultEngagement: mode || 'everyone' })
+}
+// Set (or clear, with a falsy mode → inherit the account default) a single
+// tracker's engagement gate.
+export function setTrackerEngagement(tracker, mode) {
+  return updateTracker(tracker, { engagement: mode || undefined })
+}
+// Stamp the given engagement mode onto EVERY tracker (the "apply across all
+// trackers" action). Overwrites any per-tracker override — a deliberate bulk set.
+// Returns the number of trackers touched. Rides the offline-first outbox.
+export async function applyEngagementToAll(mode) {
+  const m = mode || 'everyone'
+  const list = state.trackers.slice()
+  for (const t of list) {
+    await updateTracker(t, { engagement: m })
+  }
+  return list.length
+}
+
 // ---- analytics dashboards + widgets (report layouts) ----
 // A dashboard is a titled report holding an ORDERED list of widget AT-URIs (like
 // a folder holds members). Each widget is its own record backlinking to the
@@ -1656,6 +1718,20 @@ export function isFollowing(subjectDid) {
 }
 export function isLiked(subjectUri) {
   return state.likes.some((l) => l.value?.subject === subjectUri)
+}
+export function isBlocked(subjectDid) {
+  return state.blocks.some((b) => b.value?.subject === subjectDid)
+}
+// The set of DIDs the viewer has blocked (their OUTGOING blocks) — passed to the
+// feed/notification services so a just-tapped Block hides content immediately,
+// before the record is indexed. The reverse direction (who blocked me) is only
+// knowable from the AppView and is added there.
+export function blockedDids() {
+  return state.blocks.map((b) => b.value?.subject).filter(Boolean)
+}
+// The account-wide engagement default (falls back to 'everyone').
+export function getDefaultEngagement() {
+  return state.preferences?.value?.defaultEngagement || 'everyone'
 }
 export function useTrackers() {
   return useSyncExternalStore(subscribe, () => state)

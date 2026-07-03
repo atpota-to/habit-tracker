@@ -499,6 +499,40 @@ posts additionally fetch the OG PNG and upload it as the embed **thumb** blob
 (`postService`, best-effort ≤1 MB). All OG surfaces degrade gracefully when the
 functions aren't deployed.
 
-Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`
-+ the `trackerapp_levels`/`trackerapp_referrals` views), reminders/web-push
-delivery, final name/theme/brand. Put planning docs in `docs/`, not the repo root.
+**Moderation & safety** (`sql/020`, `docs/MODERATION.md`): a first pass of
+moderation on the app + AppView, three parts. **(1) Private reports**: the ONE
+sensitive artifact that is deliberately NOT a PDS record (those are world-readable
+on the firehose) — `services/reportService.js` POSTs to a new BFF endpoint
+(`backend/api/moderation/report.js`, authenticated → service-role insert) into the
+PRIVATE `trackerapp_reports` table (RLS on, NO select policy, revoked from
+anon/authenticated; moderators read via the Supabase dashboard). A `ReportSheet`
+(reason taxonomy + note) is reached from a `⋯` `ModerationMenu` on profiles,
+activity threads, tracker cards, and challenges. **(2) Engagement gates**: an
+advisory `engagement` enum (`everyone`/`followers`/`following`/`mutuals`/`nobody`)
+on the four tracker lexicons — who may like/comment on a tracker + its entries on
+social surfaces (like `visibility`, NOT encryption). Absent = inherit
+`preferences.defaultEngagement` (the account-wide default: stamped onto new
+trackers at create, bulk-appliable to all in Settings). Pure `utils/engagement.js#
+canEngage` decides (owner always allowed; followers uses the local follow store;
+following/mutuals need the AppView owner→viewer edge via
+`feedService.loadRelationship`, unknown⇒deny fail-safe); the consumer promotes
+`engagement` to `trackerapp_tracker_records`, `enrichEntries` exposes it, and
+`FeedActivityCard`/`ActivityDetailSheet` hide/disable like+reply with a gentle
+note. Edited per-tracker (`EngagementSettings`) or globally (`ModerationSection`).
+**(3) Blocks**: `to.atpota.tracker.block` (mirrors `follow` — subject=DID,
+deterministic one-per-subject rkey, offline-first `blockUser`/`unblockUser`/
+`isBlocked`; blocking drops any follow; no notify). The consumer indexes
+`trackerapp_block_records`; enforcement lives at the READ surfaces in BOTH
+directions (`feedService.loadBlockExclusion` unions outgoing `did=viewer` +
+incoming `subject_did=viewer`, seeded with local optimistic blocks) — feeds,
+engagement counts, threads, and notifications all drop the set, so a blocked pair
+never sees each other. Managed via `BlockedAccountsSheet` (Settings) + a
+blocked-state banner on the profile sheet. All cross-user enforcement is
+authoritative once the consumer deploys; the local outgoing-block + follow-graph
+paths work now. Deploy `sql/020` BEFORE the consumer (missing column/table = a
+real upsert error).
+
+Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`/
+`…block` + the `trackerapp_levels`/`trackerapp_referrals` views), an in-app owner
+report queue (read via Supabase dashboard for now), reminders/web-push delivery,
+final name/theme/brand. Put planning docs in `docs/`, not the repo root.

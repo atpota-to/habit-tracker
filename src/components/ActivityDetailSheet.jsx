@@ -6,10 +6,12 @@ import FollowButton from './FollowButton.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import { Avatar, ActivityValue, subLabel, isTextPayload } from './FeedActivityCard.jsx'
 import { openUserProfile } from '../state/uiStore.js'
+import ModerationMenu from './ModerationMenu.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers, likeSubject, unlikeSubject, postComment } from '../state/trackerStore.js'
-import { loadEngagement, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
+import { useTrackers, likeSubject, unlikeSubject, postComment, isFollowing, blockedDids } from '../state/trackerStore.js'
+import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
+import { canEngage, needsOwnerEdge, engagementBlockedReason } from '../utils/engagement.js'
 import { substrateStyle } from '../constants/kinds.js'
 import { relativeTime } from '../utils/format.js'
 
@@ -23,16 +25,35 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
   const [mine, setMine] = useState([]) // my optimistic replies this session
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [ownerFollowsViewer, setOwnerFollowsViewer] = useState(null) // AppView edge (null = unknown)
+
+  const ownerDid = item?.actorDid
+  const isMine = ownerDid && ownerDid === session?.did
+  const mode = item?.engagement || 'everyone'
+  // Viewer→owner edge is reliable from the local follow store; owner→viewer is
+  // fetched from the AppView (needed only for following/mutuals gates).
+  const allowed = canEngage({
+    ownerDid,
+    viewerDid: session?.did,
+    mode,
+    rel: { viewerFollowsOwner: isFollowing(ownerDid), ownerFollowsViewer },
+  })
 
   useEffect(() => {
     if (!open || !uri) return
     let alive = true
     setMine([])
     setEng({ likeCount: 0, likedByMe: false, comments: [] })
-    loadEngagement(uri, session?.did).then((e) => alive && setEng(e))
+    setOwnerFollowsViewer(null)
+    loadEngagement(uri, session?.did, blockedDids()).then((e) => alive && setEng(e))
+    // Only fetch the owner→viewer edge when a gate actually needs it.
+    if (!isMine && needsOwnerEdge(mode) && ownerDid && session?.did) {
+      loadRelationship(session.did, ownerDid).then((r) => alive && setOwnerFollowsViewer(r.ownerFollowsViewer))
+    }
     return () => {
       alive = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, uri, session?.did])
 
   const likedLocal = likes.some((l) => l.value?.subject === uri)
@@ -40,6 +61,10 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
   const likeCount = Math.max(0, (eng.likeCount || 0) + delta)
 
   const toggleLike = () => {
+    if (!allowed) {
+      pushToast(engagementBlockedReason(mode) || 'Engagement is limited here', 'info')
+      return
+    }
     if (likedLocal) unlikeSubject(uri)
     else likeSubject({ subjectUri: uri, subjectDid: item?.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }
@@ -47,6 +72,10 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
   const submit = async () => {
     const t = text.trim()
     if (!t || busy) return
+    if (!allowed) {
+      pushToast(engagementBlockedReason(mode) || 'Engagement is limited here', 'info')
+      return
+    }
     setBusy(true)
     try {
       await postComment({ subjectUri: uri, subjectDid: item?.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION, text: t })
@@ -91,7 +120,21 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
                 </div>
               </div>
             </div>
-            {item.actorDid !== session?.did && <FollowButton did={item.actorDid} />}
+            {item.actorDid !== session?.did && (
+              <div className="row" style={{ gap: 4 }}>
+                <FollowButton did={item.actorDid} />
+                <ModerationMenu
+                  target={{
+                    type: 'entry',
+                    uri,
+                    did: item.actorDid,
+                    collection: FEED_SUBJECT_COLLECTION,
+                    handle: item.actorHandle,
+                    label: 'this activity',
+                  }}
+                />
+              </div>
+            )}
           </div>
           <div className="activity-body">
             <div className="activity-glyph">
@@ -106,12 +149,14 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
         </div>
       )}
 
-      <div className="activity-like-row">
-        <button className={`act-btn lg${likedLocal ? ' liked' : ''}`} onClick={toggleLike} aria-pressed={likedLocal}>
-          <Heart size={17} fill={likedLocal ? 'currentColor' : 'none'} />
-          {likeCount > 0 ? likeCount : ''} {likedLocal ? 'Liked' : 'Like'}
-        </button>
-      </div>
+      {allowed && (
+        <div className="activity-like-row">
+          <button className={`act-btn lg${likedLocal ? ' liked' : ''}`} onClick={toggleLike} aria-pressed={likedLocal}>
+            <Heart size={17} fill={likedLocal ? 'currentColor' : 'none'} />
+            {likeCount > 0 ? likeCount : ''} {likedLocal ? 'Liked' : 'Like'}
+          </button>
+        </div>
+      )}
 
       <div className="thread">
         {comments.length === 0 ? (
@@ -127,18 +172,24 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
         )}
       </div>
 
-      <div className="comment-compose" style={{ marginTop: 12 }}>
-        <input
-          className="input"
-          placeholder="Write a reply…"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-        />
-        <button className="btn btn-primary" onClick={submit} disabled={!text.trim() || busy} aria-label="Post reply">
-          <Send size={16} />
-        </button>
-      </div>
+      {allowed ? (
+        <div className="comment-compose" style={{ marginTop: 12 }}>
+          <input
+            className="input"
+            placeholder="Write a reply…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
+          />
+          <button className="btn btn-primary" onClick={submit} disabled={!text.trim() || busy} aria-label="Post reply">
+            <Send size={16} />
+          </button>
+        </div>
+      ) : (
+        <p className="gate-note" style={{ marginTop: 12 }}>
+          {engagementBlockedReason(mode) || 'Engagement is limited here.'}
+        </p>
+      )}
     </Sheet>
   )
 }

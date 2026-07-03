@@ -5,7 +5,10 @@
 
 import { supabase } from './supabase.js'
 
-export async function loadNotifications(did, limit = 50) {
+// `blockedDids` is the viewer's local block set; notifications whose actor is
+// blocked are suppressed (the consumer can't do this at derive time — it processes
+// events in isolation, so block-suppression lives at this read surface).
+export async function loadNotifications(did, limit = 50, blockedDids = []) {
   if (!supabase || !did) return []
   try {
     const { data, error } = await supabase
@@ -15,7 +18,10 @@ export async function loadNotifications(did, limit = 50) {
       .order('indexed_at', { ascending: false })
       .limit(limit)
     if (error) return []
-    return data || []
+    const rows = data || []
+    if (!blockedDids || !blockedDids.length) return rows
+    const blocked = new Set(blockedDids)
+    return rows.filter((n) => !blocked.has(n.actor_did))
   } catch {
     return []
   }

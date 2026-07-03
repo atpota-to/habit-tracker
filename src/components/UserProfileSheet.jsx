@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react'
-import { ExternalLink, Radio } from 'lucide-react'
+import { ExternalLink, Radio, UserX } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import FollowButton from './FollowButton.jsx'
+import ModerationMenu from './ModerationMenu.jsx'
 import FeedActivityCard, { Avatar } from './FeedActivityCard.jsx'
 import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers } from '../state/trackerStore.js'
+import { useTrackers, unblockUser, blockedDids } from '../state/trackerStore.js'
 import { openUserProfile } from '../state/uiStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import {
   loadFollowCounts,
@@ -92,8 +94,9 @@ function PeopleList({ title, dids, emptyCopy }) {
 // Degrades gracefully while the AppView consumer is dark.
 export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
   const { session } = useAuth()
-  const { follows } = useTrackers()
+  const { follows, blocks } = useTrackers()
   const isMe = did && did === session?.did
+  const blocked = !!did && !isMe && blocks.some((b) => b.value?.subject === did)
 
   const [profile, setProfile] = useState(null)
   const [counts, setCounts] = useState({ followers: 0, following: 0 })
@@ -123,7 +126,7 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
       getProfiles([did]),
       loadFollowCounts(did),
       loadSupporterSet([did]),
-      loadUserFeed({ did, viewerDid: session?.did, limit: FEED_PAGE }),
+      loadUserFeed({ did, viewerDid: session?.did, blockedDids: blockedDids(), limit: FEED_PAGE }),
       loadPublicTrackers(did),
       loadFollowerDids(did),
       loadFollowingDids(did),
@@ -148,7 +151,7 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
   const loadOlder = async () => {
     const cursor = feed[feed.length - 1]?.indexedAt
     if (!cursor) return
-    const page = await loadUserFeed({ did, viewerDid: session?.did, limit: FEED_PAGE, before: cursor })
+    const page = await loadUserFeed({ did, viewerDid: session?.did, blockedDids: blockedDids(), limit: FEED_PAGE, before: cursor })
     setFeed((prev) => {
       const seen = new Set(prev.map((i) => i.id))
       return [...prev, ...page.filter((i) => !seen.has(i.id))]
@@ -190,20 +193,47 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
                 </a>
               )}
             </div>
-            <FollowButton did={did} />
+            {!isMe && (
+              <div className="row" style={{ gap: 4 }}>
+                {!blocked && <FollowButton did={did} />}
+                <ModerationMenu target={{ type: 'account', did, handle }} />
+              </div>
+            )}
           </div>
 
-          <Segmented
-            value={section}
-            onChange={setSection}
-            options={[
-              { value: 'activity', label: 'Activity' },
-              { value: 'trackers', label: 'Trackers' },
-              { value: 'people', label: 'People' },
-            ]}
-          />
+          {blocked ? (
+            <div className="empty">
+              <div className="empty-icon">
+                <UserX size={24} />
+              </div>
+              <h3>You’ve blocked this account</h3>
+              <p className="muted" style={{ marginTop: 6 }}>
+                They can’t see your activity on this app, and you won’t see theirs. You can unblock anytime.
+              </p>
+              <button
+                className="btn"
+                style={{ marginTop: 12 }}
+                onClick={() => {
+                  unblockUser(did)
+                  pushToast('Unblocked', 'success')
+                }}
+              >
+                Unblock
+              </button>
+            </div>
+          ) : (
+            <>
+              <Segmented
+                value={section}
+                onChange={setSection}
+                options={[
+                  { value: 'activity', label: 'Activity' },
+                  { value: 'trackers', label: 'Trackers' },
+                  { value: 'people', label: 'People' },
+                ]}
+              />
 
-          {dark ? (
+              {dark ? (
             <div className="empty">
               <div className="empty-icon">
                 <Radio size={24} />
@@ -255,6 +285,8 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
                 emptyCopy={loading ? 'Loading…' : 'No followers indexed yet.'}
               />
             </div>
+          )}
+            </>
           )}
         </div>
       )}
