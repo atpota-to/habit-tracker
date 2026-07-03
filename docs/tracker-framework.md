@@ -41,7 +41,7 @@ goal**, and the substrate is recorded through an **input method**.
                                                    (optional)
 ```
 
-- **Substrate** — what a single entry fundamentally *is*. Three of them.
+- **Substrate** — what a single entry fundamentally *is*. Four of them.
 - **Input method** — how you enter that value (a toggle, a counter, a keypad, a
   slider, a timer, a text composer…). Purely a UX affordance over the substrate.
 - **Goal** — an *optional* objective layered on top. "None" is a first-class,
@@ -51,7 +51,7 @@ This is the whole reframe. Everything below is detail.
 
 ## 3. Axis 1 — Substrates
 
-Three substrates cover everything the app tracks.
+Four substrates cover everything the app tracks.
 
 ### Number
 A scaled number per period (`utils/scale.js` — ATProto has no float). This one
@@ -94,20 +94,64 @@ other substrate produces — not in storage. Ordered scales (mood faces) are **n
 Choice; they're the **Rating** input on Number, because they map to numbers you can
 average. Only unordered/nominal categories are Choice, and they ride List.
 
+### Structured
+A **typed, multi-field entry** — each entry is a row with several defined columns
+rather than a single value. A workout (`exercise` · `sets` · `reps` · `weight`), a
+meal (`item` · `calories`), a mood log (`feeling` · `energy` · `note`). The tracker
+record defines the **schema** (an ordered list of fields, each with its own type —
+number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary); each entry
+stores a value per field.
+
+Structured shares **List's plumbing** — many entries per day, **TID rkey**, a
+sheet-based composer — but the composer is a **form** (one control per field) and
+the analytics are per-field. It differs from List only in that an entry is
+structured data instead of a text note; it differs from Number in that it's *many*
+numbers with labels. Native views: a table/timeline of rows + a chart per numeric
+field, and **computed rollups** (e.g. `volume = reps × weight`) that a goal can
+target.
+
+Input methods: **Form** (the multi-field sheet). Individual fields reuse the Number
+and List input methods internally (a field can be a counter, a value, a rating, a
+choice, a toggle, or text).
+
 ### Project
 A bounded checklist of milestones with completion state. Genuinely different — it's
-not a time series, so it takes **no Axis-2 goal** (its objective is intrinsic:
-finish the milestones, optional target date). Unchanged from today.
+not a time series, so **the project itself takes no Axis-2 goal** (its objective is
+intrinsic: finish the milestones, optional target date). What's new: a milestone can
+be **linked to another tracker** (see below), so Project becomes a *composition
+layer* over the other substrates.
+
+**Linked-tracker milestones.** A milestone is normally a manual checklist item you
+tick off. Optionally, a milestone can instead **backlink another tracker's AT-URI**
+(a Number/List/Structured tracker that carries a goal). That milestone's done-state
+is then **derived live from whether the linked tracker's goal is currently met** —
+it auto-completes when you hit the goal, with no manual tick. A single project can
+freely mix manual milestones and linked ones:
+
+```
+  ▢  Book the venue                     (manual)
+  ▣  Run 100 miles          ← linked → Number goal met, auto-checked
+  ▢  Read 12 books          ← linked → List/count goal, 7/12 in progress
+  ▢  Sign the contract                  (manual)
+```
+
+So you can build a project that is part task list, part goal dashboard, and it
+completes itself as the underlying trackers hit their targets. Linking requires the
+target tracker to **have a goal** (that goal *is* the completion signal); linking an
+open tracker isn't offered. Completion is **derived, never stored** for linked
+milestones (mirroring the leveling "derive, never store" principle) — only manual
+milestones persist a `done` flag — so it can't drift and recomputes identically
+on any device / offline.
 
 ### Why not more substrates
-Everything else people ask for reduces to one of these three plus an input method:
+Everything else people ask for reduces to one of these four plus an input method:
 
 - **Duration / time** → Number + Timer input.
 - **Rating / scale** (mood, energy, pain) → Number + Rating input.
 - **Photos** (plant growth, progress pics) → List + Composer (text optional).
 - **Category / pick-one** → List + Choice mode.
-- **Structured multi-field** (a workout of sets×reps×weight) → deferred; a
-  genuine future substrate, out of scope for v1.
+- **Workout / meal / any multi-column log** → Structured.
+- **Location / GPS, maps** → deferred (needs device APIs; out of scope for v1).
 
 ## 4. Axis 2 — Goals
 
@@ -143,9 +187,14 @@ Nice-to-haves folded into the above rather than added as new goals:
 | **Number** (toggle)|  ✓   |   ✓    |   △ (N total)  |       |   ✓   |
 | **Number** (counter/value/rating/timer) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **List**           |  ✓   |   ✓    | ✓ (count of items) |   |       |
+| **Structured**     |  ✓   |   ✓    | ✓ (on a field / rollup) | ✓ (on a field) | ✓ (on a field) |
 | **Project**        |  —   |   —    |       —        |   —   |   —   |
 
 The create flow only ever offers the goals valid for the chosen substrate + input.
+A **Structured** goal attaches to a chosen numeric **field or computed rollup**
+(e.g. "total `volume` reaches 10,000/week", "keep `calories` under 2,200/day"), or
+to the count of rows; Streak = "logged a row on schedule." Project has no goal of
+its own — it *aggregates* the goals of the trackers its milestones link to.
 
 ## 6. How today's kinds re-cut (nothing is lost)
 
@@ -159,10 +208,12 @@ The create flow only ever offers the goals valid for the chosen substrate + inpu
 | "words learned" (new) | List · Quick note · **Reach a number** (count) |
 | "tally / clicker" (new) | Number · Counter · **None** (or any goal) |
 | "open numeric" (new) | Number · Value · **None** |
-| `project` | Project (unchanged) |
+| "workout / meal" (new) | Structured · Form · **Reach a number** on a field/rollup |
+| `project` | Project + optional **linked-tracker milestones** |
 
-Five overlapping kinds → **3 substrates × several input methods × 5 optional
-goals**, which is far more expressive with fewer top-level concepts.
+Five overlapping kinds → **4 substrates × several input methods × 5 optional
+goals**, plus Project as a composition layer over all of them — far more
+expressive with fewer top-level concepts.
 
 ## 7. UX flow — creating a tracker
 
@@ -179,19 +230,28 @@ A grid of **recognizable presets** (each pre-fills substrate + input method):
   Rating          Timer           Choice
   1–5 / mood      time spent      pick from a list
 
-  Text log        Checklist
-  a journal       milestones
+  Text log        Multi-field     Project
+  a journal       a form / table  tasks & goals
 ```
 
 Each preset maps to `(substrate, inputMethod)`:
 - Yes/No → Number/Toggle · Counter → Number/Counter · Measurement → Number/Value
 - Rating → Number/Rating · Timer → Number/Timer
-- Choice → List/Choice · Text log → List/Composer · Checklist → Project
+- Choice → List/Choice · Text log → List/Composer
+- Multi-field → Structured/Form · Project → Project
 
 ### Step 2 — "How do you record it?" *(skippable; pre-filled from step 1)*
 Fine-tune the input method and its config: unit, scale, presets (quick-log
 buttons), counter step size, rating range + labels, the Choice vocabulary, etc.
 This is where **Counter ↔ Measurement** is a toggle, not a different tracker.
+
+- **Structured** shows a **field builder** here: add/order fields, each with a name
+  + type (number/text/choice/rating/duration/toggle) + unit/scale, and optionally
+  define a **computed rollup** (e.g. `volume = reps × weight`) for charts and goals.
+- **Project** shows a **milestone builder**: add manual checklist items *and* **link
+  existing trackers** (a searchable picker of your goal-carrying trackers) as
+  auto-completing milestones. This can also live in the project's Settings so a
+  project grows over time.
 
 ### Step 3 — "Any goal?" *(optional — skip = open tracker)*
 Shows only the goals valid for this substrate (§5). Picking one reveals its
@@ -205,7 +265,7 @@ optional `connection` for auto-tracking) — unchanged from today.
 
 Because there's no data to preserve, collapse to the clean shape directly.
 
-**Collections: 4 → replaces 5.**
+**Tracker substrate collections: 4 (+ `entry`) → replaces 5.**
 
 - **`to.atpota.tracker.number`** — absorbs `habit` + `target` + `average`.
   - `inputMethod`: `toggle | counter | value | rating | timer`
@@ -216,11 +276,20 @@ Because there's no data to preserve, collapse to the clean shape directly.
   - `inputMethod`: `note | composer | choice`
   - `vocabulary?`: `string[]` (when `inputMethod = choice`)
   - `goal?`: embedded `#goal` (only `none | streak | reach(count)`)
-- **`to.atpota.tracker.project`** — unchanged.
+- **`to.atpota.tracker.dataset`** — Structured. *(id is an open decision, §10)*
+  - `fields`: ordered array of `#field` — `{ key, label, type, unit?, scale?,
+    vocabulary?, required? }` where `type` ∈ `number|text|choice|rating|duration|toggle`
+  - `rollups?`: array of `#rollup` — `{ key, label, expr }` (e.g. `reps * weight`)
+  - `goal?`: embedded `#goal` bound to a `field`/`rollup` key or row count
+- **`to.atpota.tracker.project`** — milestones gain optional linking.
+  - each milestone: `{ id, label, order, done?, trackerUri? }`. When `trackerUri`
+    is set the milestone is **linked** — `done` is *not* stored; completion is
+    derived from the linked tracker's goal status at read time.
 - **`to.atpota.tracker.entry`** — near-unchanged; already carries `value`
-  (Number), `note` / `title` / images (List). Add optional **`choice`** (string)
-  for Choice entries. `auto` / `backfill` stay. Number → deterministic day rkey;
-  List → TID rkey (both already supported).
+  (Number), `note` / `title` / images (List). Add optional **`choice`** (string,
+  Choice) and **`fields`** (array of `{ key, value?/text?/choice? }`, Structured).
+  `auto` / `backfill` stay. Number → deterministic day rkey; List & Structured →
+  TID rkey (all already supported).
 
 **Embedded `#goal` object** (one shape, shared across Number & List):
 
@@ -239,11 +308,15 @@ Because there's no data to preserve, collapse to the clean shape directly.
 **Touch points** (per the centralized-namespace convention in `CLAUDE.md`):
 `TRACKER_COLLECTIONS` (`src/services/trackerService.js`), the consumer registry
 (`jetstream-consumer/src/collections.js`), the MCP server (`mcp/src/rkey.js`), and
-the SQL `collection` filters all shrink from 5 entries to 4. `TRACKER_KINDS`,
+the SQL `collection` filters all move from the old 5 kinds to the 4 substrate
+collections (`number` / `list` / `dataset` / `project`). `TRACKER_KINDS`,
 `buildFields` (`CreateTrackerSheet`), `GoalSettings.jsx`, the onboarding preset
 catalog (`constants/onboardingPresets.js`), the detail sheets, and the analytics
-(`utils/analytics.js` — a Number renders by input method; List by count/distribution)
-all move to the substrate + input + goal model.
+(`utils/analytics.js` — Number by input method; List by count/distribution;
+Structured per-field + rollups) all move to the substrate + input + goal model.
+Project's `mutateProject` read-merge-write chain gains linked milestones, and goal
+progress is evaluated by a shared pure `deriveGoalStatus(tracker, entries)` helper
+(reused for tracker goal badges **and** linked-milestone completion).
 
 ## 9. Migration
 
@@ -256,7 +329,9 @@ collections flow.)
 ## 10. Open decisions
 
 1. **Naming.** `number` as a collection id vs. something friendlier
-   (`metric`, `quantity`). User-facing, the preset labels never say "number."
+   (`metric`, `quantity`); likewise `dataset` for Structured vs. `record` (collides
+   with the ATProto term), `form`, `table`, or `entryset`. User-facing, the preset
+   labels never say "number" or "dataset."
 2. **Toggle as Number vs. its own type.** Storage says it's Number; some users'
    mental model says "a habit isn't a number." Recommendation: keep it Number
    (one lexicon) but let the "Yes/No" preset and the Toggle input carry
@@ -268,14 +343,36 @@ collections flow.)
 4. **Goal presets in the picker.** Show "Reach a number" as one entry, or keep the
    familiar **Target / Total / Average** as three presets that all write the one
    `reach` goal object. Recommendation: three presets, one object.
+5. **Linked-milestone threshold override.** v1: a linked milestone completes when
+   the linked tracker's *own* goal is met (simplest). Future: let the milestone
+   define its own threshold ("this project needs tracker X at 50, even though X's
+   own goal is 100"), and allow linking open (goal-less) trackers with a
+   milestone-supplied condition. Recommendation: ship the simple version first.
+6. **Structured goal binding UX.** Attaching a goal to a *field or rollup* is more
+   complex than the single-value case — the goal picker needs a "which field?" step
+   for Structured. Keep it to one numeric field / rollup per goal in v1
+   (no multi-field composite goals).
+7. **Cross-substrate composition scope.** Linked milestones make Project a
+   composition layer; decide whether folders/challenges should eventually compose
+   the same way, or whether that stays Project-only. v1: Project-only.
 
 ## 11. Suggested phasing
 
-1. **Lexicons + registry** — author `number` / `list`, retire the old three,
-   add `entry.choice` and the `#goal` def; update the four namespace touch points.
-2. **Create flow** — the three-step, preset-forward sheet (§7).
-3. **Detail + Settings** — per-input-method entry bars; goal as an editable
-   embedded object (add/remove/change anytime).
-4. **Analytics** — Number-by-input-method; List count; Choice distribution chart.
-5. **Onboarding presets** — re-express the catalog in the new model.
-6. **Consumer + SQL** — 4-collection registry; AppView refreshes from firehose.
+1. **Lexicons + registry** — author `number` / `list` / `dataset`, retire the old
+   kinds, add `entry.choice` + `entry.fields`, the `#goal` def, and project's
+   `trackerUri` milestones; update the four namespace touch points.
+2. **Create flow** — the three-step, preset-forward sheet (§7), incl. the
+   Structured field builder and Project milestone/link builder.
+3. **Detail + Settings** — per-input-method entry bars; the Structured form entry;
+   goal as an editable embedded object (add/remove/change anytime); linked
+   milestones auto-completing via `deriveGoalStatus`.
+4. **Analytics** — Number-by-input-method; List count; Choice distribution chart;
+   Structured per-field series + rollups.
+5. **Onboarding presets** — re-express the catalog in the new model (incl. a
+   starter workout/Structured preset).
+6. **Consumer + SQL** — 4-collection registry; index `dataset` + `entry.fields`;
+   AppView refreshes from firehose.
+
+> Structured and linked-milestone Projects are the two heaviest items — if v1 needs
+> to slim down, they're the natural first cut, but both are designed here so the
+> lexicons can be authored right the first time and not re-migrated later.
