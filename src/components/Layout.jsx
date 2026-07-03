@@ -88,7 +88,15 @@ export default function Layout({ children }) {
 // them. Shared by the live app and the boot skeleton so the chrome is identical
 // the instant the app opens.
 function Shell({ children }) {
-  const onSettings = useLocation().pathname === '/settings'
+  const pathname = useLocation().pathname
+  const onSettings = pathname === '/settings'
+
+  // The document is the scroll region and the .page container persists across
+  // route changes, so a tab switch would otherwise inherit the previous page's
+  // scroll offset. Reset to the top whenever the route changes.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
 
   return (
     <>
