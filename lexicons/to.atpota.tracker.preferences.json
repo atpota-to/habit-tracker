@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "The signed-in user's app preferences, kept as a singleton record (rkey 'self') so device-local settings sync across devices. Handedness (which thumb the log/save controls and FAB sit under), color theme (light/dark mode), color scheme (hue identity), and the Quick Log layout are the source of truth here; local storage is only a fast pre-paint cache that this record overwrites on sign-in. These are personal UI settings, not social data — the AppView/consumer ignores this collection.",
+      "description": "The signed-in user's app preferences, kept as a singleton record (rkey 'self') so device-local settings sync across devices. Handedness (which thumb the log/save controls and FAB sit under), color theme (light/dark mode), color scheme (hue identity), UI style (aesthetic — shape + typeface), and the Quick Log layout are the source of truth here; local storage is only a fast pre-paint cache that this record overwrites on sign-in. These are personal UI settings, not social data — the AppView/consumer ignores this collection.",
       "key": "literal:self",
       "record": {
         "type": "object",
@@ -27,6 +27,12 @@
             "enum": ["indigo", "violet", "ocean", "emerald", "rose", "amber", "slate", "sunset", "nebula", "aurora", "gold"],
             "default": "indigo",
             "description": "Color scheme (hue identity). Independent of the light/dark theme mode — each scheme works in both. Drives the accent and the monochromatic-plus-complementary palette. The last four (sunset/nebula/aurora/gold) are unlockable rewards from the leveling system; the client only offers them once the user's level qualifies, but any value is accepted here."
+          },
+          "uiStyle": {
+            "type": "string",
+            "enum": ["default", "anisota"],
+            "default": "default",
+            "description": "UI style (aesthetic identity). Independent of the color scheme and light/dark mode — it changes only the shape language (corner radii) and typeface, not colors. 'default' is the app's rounded, sans-serif look; 'anisota' is square-edged with a serif face."
           },
           "quickLog": {
             "type": "ref",

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { LogOut, Hand, RefreshCw, LayoutList, Rocket, Download, Vibrate } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { openOnboarding } from '../state/onboardingStore.js'
-import { getThemeChoice, setThemeChoice, getScheme, setScheme } from '../utils/theme.js'
+import { getThemeChoice, setThemeChoice, getScheme, setScheme, getUiStyle, setUiStyle } from '../utils/theme.js'
 import { getHand, setHand } from '../utils/hand.js'
 import { COLOR_SCHEMES, isSchemeUnlocked } from '../constants/schemes.js'
+import { UI_STYLES } from '../constants/uiStyles.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { getVersionInfo, checkForUpdates } from '../utils/versionService.js'
 import { relativeTime } from '../utils/format.js'
@@ -41,6 +42,7 @@ export default function SettingsView() {
   const theme = prefs?.theme || getThemeChoice()
   const hand = prefs?.hand || getHand()
   const scheme = prefs?.scheme || getScheme()
+  const uiStyle = prefs?.uiStyle || getUiStyle()
   const hapticsOn = prefs?.haptics !== false
   const changeHaptics = (v) => {
     const on = v === 'on'
@@ -61,6 +63,10 @@ export default function SettingsView() {
   const changeScheme = (v) => {
     setScheme(v)
     savePreferences({ scheme: v })
+  }
+  const changeStyle = (v) => {
+    setUiStyle(v)
+    savePreferences({ uiStyle: v })
   }
 
   async function onCheckUpdates() {
@@ -183,6 +189,15 @@ export default function SettingsView() {
                 { value: 'dark', label: 'Dark' },
               ]}
             />
+          </div>
+          <div className="field">
+            <label>Style</label>
+            <Segmented
+              value={uiStyle}
+              onChange={changeStyle}
+              options={UI_STYLES.map((s) => ({ value: s.id, label: s.label }))}
+            />
+            <p className="tiny muted">Changes the app’s aesthetic — corner shape and typeface — not its colors. “Anisota” squares every edge and switches to a serif face. Syncs across your devices.</p>
           </div>
           <div className="field">
             <label>Color scheme</label>
