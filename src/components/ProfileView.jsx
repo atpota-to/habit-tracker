@@ -100,13 +100,14 @@ export default function ProfileView() {
         </div>
       </div>
 
-      {bannerUrl && (
-        <div className="profile-banner">
-          <img src={bannerUrl} alt="" />
-        </div>
-      )}
+      <div className={`profile-card${bannerUrl ? ' has-banner' : ''}`}>
+        {bannerUrl && (
+          <div className="profile-banner">
+            <img src={bannerUrl} alt="" />
+          </div>
+        )}
 
-      <div className={`profile-head card${bannerUrl ? ' profile-head-under-banner' : ''}`}>
+        <div className="profile-head">
         {avatarUrl ? (
           <img className="profile-avatar" src={avatarUrl} alt="" />
         ) : (
@@ -135,9 +136,10 @@ export default function ProfileView() {
             </a>
           )}
         </div>
-      </div>
+        </div>
 
-      {eff.description && <p className="profile-bio">{eff.description}</p>}
+        {eff.description && <p className="profile-bio">{eff.description}</p>}
+      </div>
 
       <LevelProgressCard />
 

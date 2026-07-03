@@ -6,6 +6,28 @@ import { X } from 'lucide-react'
 const DISMISS_OFFSET = 120
 const DISMISS_VELOCITY = 700
 
+// Body-scroll lock shared across all open sheets. Without it, touch-scrolling a
+// sheet whose body doesn't need to scroll chains through to the page behind it
+// (the panel is a fixed overlay but the window is still the scroll root). A ref
+// count keeps stacked sheets (a sheet opening another) from unlocking early.
+let _lockCount = 0
+function lockBodyScroll() {
+  if (typeof document === 'undefined') return
+  if (_lockCount === 0) {
+    document.documentElement.style.overflow = 'hidden'
+    document.body.style.overflow = 'hidden'
+  }
+  _lockCount++
+}
+function unlockBodyScroll() {
+  if (typeof document === 'undefined') return
+  _lockCount = Math.max(0, _lockCount - 1)
+  if (_lockCount === 0) {
+    document.documentElement.style.overflow = ''
+    document.body.style.overflow = ''
+  }
+}
+
 // A sheet PANEL — bottom-sheet on mobile, centered modal on desktop (CSS handles
 // the difference). The dim backdrop is NOT drawn here: it's a single shared layer
 // owned by <SheetBackdrop> in Layout so that swapping one sheet for another
@@ -50,6 +72,14 @@ export default function Sheet({ open, onClose, title, header, children, footer }
     const prev = restoreRef.current
     if (prev && typeof prev.focus === 'function' && document.contains(prev)) prev.focus()
     restoreRef.current = null
+  }, [open])
+
+  // Lock the page behind the sheet while it's open so touch scrolls stay in the
+  // sheet instead of scrolling the page underneath.
+  useEffect(() => {
+    if (!open) return
+    lockBodyScroll()
+    return unlockBodyScroll
   }, [open])
 
   return (

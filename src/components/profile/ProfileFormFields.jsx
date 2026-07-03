@@ -63,7 +63,10 @@ export default function ProfileFormFields({
           )}
           <input ref={avatarInput} type="file" accept="image/*" hidden onChange={(e) => onFile(e, onPickAvatar)} />
         </div>
-        {handle && <div className="small muted truncate">@{handle}</div>}
+        <div className="pe-ident">
+          <div className="pe-ident-name truncate">{displayName || name || handle || 'Your name'}</div>
+          {handle && <div className="small muted truncate">@{handle}</div>}
+        </div>
       </div>
 
       <div className="field">
