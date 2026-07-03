@@ -59,7 +59,8 @@
   white-space: pre-wrap;
 }
 
-/* Wide header image above the identity card. */
+/* Wide header image. Standalone (rounded) in the profile sheet; the Profile
+   tab nests it in .profile-card where the card clips its corners instead. */
 .profile-banner {
   border-radius: var(--radius);
   overflow: hidden;
@@ -73,13 +74,22 @@
   object-fit: cover;
   display: block;
 }
-/* Nudge the identity card up so the avatar overlaps the banner. */
-.profile-head-under-banner {
-  margin-top: -30px;
-  position: relative;
+
+/* The Profile tab identity card: optional banner + head + bio as one connected
+   card. overflow:hidden clips the banner's bottom corners to the card radius, so
+   the banner and the profile body read as a single card. */
+.profile-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
-.profile-head-under-banner .profile-avatar {
-  box-shadow: 0 0 0 3px var(--color-bg);
+.profile-card .profile-head { padding: 16px; }
+.profile-card .profile-bio { padding: 0 16px 16px; }
+/* Banner inside the card is full-bleed and square-cornered — the card rounds it. */
+.profile-card .profile-banner {
+  border: none;
+  border-radius: 0;
 }
 
 /* ---- profile editor (Edit profile sheet + onboarding step) ---- */
@@ -110,6 +120,15 @@
   align-items: flex-end;
   gap: 12px;
   padding-left: 4px;
+}
+.pe-ident {
+  min-width: 0;
+  padding-bottom: 4px;
+}
+.pe-ident-name {
+  font-weight: 650;
+  font-size: 1.02rem;
+  letter-spacing: -0.01em;
 }
 .pe-avatar-wrap {
   position: relative;
