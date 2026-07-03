@@ -216,6 +216,40 @@ function startOfWeek(d) {
   return x
 }
 
+// ---- share-trigger helpers -------------------------------------------------
+// Whether a numeric goal-style tracker has reached its goal. Direction-aware for
+// targets (increase = climb to / decrease = bring down to); averages meet their
+// `target`. Habits/logbooks/projects don't have a single numeric goal here.
+export function goalReached(tracker, entries) {
+  const v = tracker?.value || {}
+  if (tracker?.kind === 'target') {
+    if (v.targetValue == null) return false
+    const cur = targetCurrentScaled(entries, v.aggregation, v.startValue || 0)
+    return v.direction === 'decrease' ? cur <= v.targetValue : cur >= v.targetValue
+  }
+  if (tracker?.kind === 'average') {
+    if (v.target == null) return false
+    return meanScaled(entriesInScope(entries, v)) >= v.target
+  }
+  return false
+}
+
+// Highest single scaled value ever logged (0 if none).
+export function allTimeMaxScaled(entries) {
+  let m = 0
+  for (const e of entries || []) {
+    const x = Number(e.value?.value) || 0
+    if (x > m) m = x
+  }
+  return m
+}
+
+// The streak length just reached IF it's a celebration milestone, else 0.
+export const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 150, 200, 365, 500, 1000]
+export function streakMilestone(streak) {
+  return STREAK_MILESTONES.includes(streak) ? streak : 0
+}
+
 // Entries within the current period window (for average scope='current').
 export function entriesInScope(entries, { period, scope, rollingWindowDays } = {}) {
   if (scope !== 'current') return entries || []

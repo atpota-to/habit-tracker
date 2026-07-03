@@ -15,8 +15,8 @@ import {
 } from '../state/trackerStore.js'
 import { openChallengeCreate, openBskyCompose } from '../state/uiStore.js'
 import { getRecordFromPds, resolveDidToHandle } from '../utils/didResolver.js'
-import { buildInviteLink } from '../services/referralService.js'
 import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
+import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { useUserLevel } from '../hooks/useUserLevel.js'
 import { levelingFromXp } from '../utils/leveling.js'
 import { fromStored } from '../utils/scale.js'
@@ -125,13 +125,15 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     const mentions = (
       await Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || '' })))
     ).filter((m) => m.handle)
-    const link = buildInviteLink({ handle: session?.handle, did: session?.did, path: '/challenges', params: { c: uri } })
+    const og = { kind: 'challenge', title: v?.name || 'Challenge', subtitle: v?.description || `Compete on ${v?.metric?.unit || 'progress'}`, handle: session?.handle }
+    const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: '/challenges' })
     openBskyCompose({
       kind: 'challenge',
       message: challengeInviteText({ challengeName: v?.name, unit: v?.metric?.unit, rule: v?.rule }),
       mentions,
       embed: challengeCardEmbed({ link, challengeName: v?.name, description: v?.description }),
       link,
+      ogImageUrl: ogImageUrl(og),
     })
   }
 

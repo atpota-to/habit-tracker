@@ -396,9 +396,14 @@ resolved DID→handle) so people not yet on the app get notified, plus a challen
 link card. **(3) Referral program**: every shared link (accountability posts,
 invites, and the Settings `ReferralSection` "copy link") is `?ref=<handle>` — the
 app captures it before the OAuth redirect (`referralService.captureRefFromUrl` in
-`main.jsx`) and, after sign-in, writes a singleton **`to.atpota.tracker.referral`**
-record (rkey `self`, `referrer` DID) via `trackerStore.recordReferral` /
-`maybeRecordReferral` (idempotent — you can only be referred once). The consumer
+`main.jsx`) and, after sign-in, **resolves** the referrer (`resolvePendingReferrer`
+→ `state.pendingReferrer`) but writes **nothing** automatically. Attribution is a
+**choice**: a `ReferralInvitePrompt` (shown in the onboarding welcome step when a
+referral is pending, and in the Settings referral card) lets the user
+**accept/decline** (with an optional "also follow them"); only on accept does
+`trackerStore.acceptReferral` write the singleton **`to.atpota.tracker.referral`**
+record (rkey `self`, `referrer` DID; idempotent — you can only be referred once).
+`declineReferral` discards the pending code. The consumer
 indexes it into `trackerapp_referral_records` (`conflictKey:'did'`, notifies the
 referrer) and a `trackerapp_referrals` view counts referrals per referrer.
 **Rewards** are a parallel ladder: XP (`XP.referral = 100`, folded into the
@@ -410,6 +415,25 @@ AppView-authoritative XP source, documented parity in `sql/018`), referral
 (`isSchemeUnlocked(…, referralPremium)`) and supporter-tier perks at 10
 (`referralService.referralPerks`). All the cross-user counts light up once the
 consumer is deployed; the link, the record write, and the local fallback work now.
+
+**Growth-loop refinements.** Auto-share is trigger-driven, not just cadence: the
+`share.trigger` enum (`cadence`|`goal`|`record`|`streak`, per-kind options in
+`ShareSettings`) is evaluated in `trackerStore.maybeAutoShare` — **cadence**
+(every N), **goal reached** (`metrics.goalReached`), **new personal record**
+(beats the prior all-time max, `metrics.allTimeMaxScaled`), and **streak
+milestone** (`metrics.streakMilestone`: 7/30/100…). Event triggers latch once per
+milestone (`shareStore.hasFiredMilestone`); project milestone completions share
+via `maybeAutoShareMilestone` (cadence / on-completion). **Insights sharing:**
+per-widget and per-report **Share to Bluesky** buttons (`DashboardWidget` /
+`InsightsView`) compose a post from the widget's headline stat. **Dynamic OG
+images** (`docs/OG.md`): two frontend Vercel functions — `api/og.js` (Edge,
+`@vercel/og`) renders a 1200×630 card, and `api/share.js` (served at `/s` via a
+`vercel.json` rewrite) emits route-specific `og:*`/`twitter:*` meta then redirects
+into the app preserving `?ref=`. `utils/og.js` builds both URLs; shared links go
+through `/s` (unfurl anywhere + carry the referral code), and composed Bluesky
+posts additionally fetch the OG PNG and upload it as the embed **thumb** blob
+(`postService`, best-effort ≤1 MB). All OG surfaces degrade gracefully when the
+functions aren't deployed.
 
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`
 + the `trackerapp_levels`/`trackerapp_referrals` views), reminders/web-push

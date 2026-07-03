@@ -45,18 +45,19 @@ export function buildRichText(segments = []) {
   return facets.length ? { text, facets } : { text }
 }
 
-// An external link-card embed (app.bsky.embed.external). No thumbnail blob —
-// a title/description card renders fine without one and needs no blob upload.
-export function externalEmbed({ uri, title, description }) {
+// An external link-card embed (app.bsky.embed.external). `thumb` (optional) is a
+// pre-uploaded blob ref for the card image; without it the card still renders as
+// a title/description. A card is self-contained in the record, so the thumb blob
+// is how our composed posts show a custom OG image (fetched + uploaded first).
+export function externalEmbed({ uri, title, description, image }) {
   if (!uri) return null
-  return {
-    $type: 'app.bsky.embed.external',
-    external: {
-      uri,
-      title: String(title || '').slice(0, 300),
-      description: String(description || '').slice(0, 1000),
-    },
+  const external = {
+    uri,
+    title: String(title || '').slice(0, 300),
+    description: String(description || '').slice(0, 1000),
   }
+  if (image) external.thumb = image
+  return { $type: 'app.bsky.embed.external', external }
 }
 
 // Truncate post text to Bluesky's 300-GRAPHEME limit (approximated by code

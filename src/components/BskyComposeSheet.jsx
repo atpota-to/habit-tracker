@@ -48,7 +48,7 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
     if (!agent || !session?.did || posting) return
     setPosting(true)
     try {
-      await sendComposedPost(agent, session.did, { message, mentions, embed: p.embed })
+      await sendComposedPost(agent, session.did, { message, mentions, embed: p.embed, ogImageUrl: p.ogImageUrl })
       if (p.trackerUri) markTrackerShared(p.trackerUri) // first-run tracker → silent after this
       pushToast('Posted to Bluesky', 'success', 2500)
       onClose()

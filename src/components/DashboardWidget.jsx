@@ -1,6 +1,10 @@
 import { useMemo } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2, Share2 } from 'lucide-react'
 import { useTrackers } from '../state/trackerStore.js'
+import { useAuth } from '../hooks/useAuth.js'
+import { openBskyCompose } from '../state/uiStore.js'
+import { widgetPostText, widgetCardEmbed } from '../utils/shareText.js'
+import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { KIND_META } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
@@ -76,6 +80,7 @@ function computeStat(stat, entries, tracker) {
 
 export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
   const { trackers, entriesByTracker } = useTrackers()
+  const { session } = useAuth()
   const cfg = widget.value?.config || EMPTY_CFG
   const type = widget.value?.type || 'line'
   const trackerUri = widget.value?.tracker
@@ -123,6 +128,24 @@ export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
     return <LineChart points={pts} area={type === 'area'} goal={cfg.showGoal ? goalFor(tracker) : null} color={color} />
   }, [tracker, type, cfg, entries, scale, color])
 
+  // Share this widget's headline stat to Bluesky (with an OG card image).
+  const shareWidget = () => {
+    if (!tracker) return
+    const statKind = type === 'stat' ? cfg.stat || 'total' : tracker.kind === 'habit' ? 'streak' : 'total'
+    const s = computeStat(statKind, entries, tracker)
+    const valueText = `${s.value}${s.unit ? ` ${s.unit}` : ''}`.trim()
+    const og = { kind: 'log', title: heading, value: valueText, subtitle: s.sublabel || undefined, handle: session?.handle }
+    const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: '/insights' })
+    const ogImage = ogImageUrl(og)
+    openBskyCompose({
+      kind: 'log',
+      message: widgetPostText({ title: heading, valueText, sublabel: s.sublabel }),
+      embed: widgetCardEmbed({ link, title: heading, valueText }),
+      link,
+      ogImageUrl: ogImage,
+    })
+  }
+
   return (
     <div className="widget card">
       <div className="widget-head">
@@ -130,16 +153,23 @@ export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
           <div className="widget-title truncate">{heading}</div>
           <div className="widget-sub tiny muted truncate">{subtitle}</div>
         </div>
-        {editing && (
-          <div className="row" style={{ gap: 2 }}>
-            <button className="btn btn-icon btn-ghost" onClick={onEdit} title="Edit widget" aria-label="Edit widget">
-              <Pencil size={15} />
+        <div className="row" style={{ gap: 2 }}>
+          {tracker && (
+            <button className="btn btn-icon btn-ghost" onClick={shareWidget} title="Share to Bluesky" aria-label="Share to Bluesky">
+              <Share2 size={15} />
             </button>
-            <button className="btn btn-icon btn-ghost" onClick={onDelete} title="Remove widget" aria-label="Remove widget">
-              <Trash2 size={15} />
-            </button>
-          </div>
-        )}
+          )}
+          {editing && (
+            <>
+              <button className="btn btn-icon btn-ghost" onClick={onEdit} title="Edit widget" aria-label="Edit widget">
+                <Pencil size={15} />
+              </button>
+              <button className="btn btn-icon btn-ghost" onClick={onDelete} title="Remove widget" aria-label="Remove widget">
+                <Trash2 size={15} />
+              </button>
+            </>
+          )}
+        </div>
       </div>
       <div className="widget-body">{body}</div>
     </div>

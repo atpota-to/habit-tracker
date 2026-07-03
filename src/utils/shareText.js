@@ -14,22 +14,28 @@ const TAGLINE = 'Track your habits & goals on the AT Protocol.'
 // Icon per tracker kind for the accountability post's lead.
 const KIND_ICON = { habit: '✅', target: '📈', average: '📊', project: '🏁', logbook: '📓' }
 
-// Accountability post body for a fresh log. `valueText` is the already-formatted
-// datapoint (e.g. "5 km", "30 min", "Meditation"), `streak` an optional day
-// count. Kept short — the link card carries the call-to-action.
-export function logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true } = {}) {
+// Accountability post body. `event` selects the framing — a routine log, a goal
+// reached, a new personal record, or a streak milestone. `valueText` is the
+// already-formatted datapoint (e.g. "5 km"), `streak` an optional day count.
+export function logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log' } = {}) {
   const icon = KIND_ICON[kind] || '•'
   const lines = []
   if (custom && String(custom).trim()) lines.push(String(custom).trim())
   const name = trackerName || 'my tracker'
-  if (kind === 'logbook') {
+  const val = valueText ? `${valueText}` : ''
+  if (event === 'goal') {
+    lines.push(`🎯 Goal reached — ${name}!${val ? ` (${val})` : ''}`)
+  } else if (event === 'record') {
+    lines.push(`🏆 New personal record on ${name}${val ? `: ${val}` : ''}!`)
+  } else if (event === 'streak') {
+    lines.push(`🔥 ${streak}-day streak on ${name}!`)
+  } else if (kind === 'logbook') {
     const snippet = note ? `: “${String(note).replace(/\s+/g, ' ').trim().slice(0, 140)}”` : ''
     lines.push(`${icon} New entry in ${name}${snippet}`)
   } else if (kind === 'project') {
-    lines.push(`${icon} Milestone done — ${valueText ? `${valueText} · ` : ''}${name}`)
+    lines.push(`${icon} Milestone done — ${val ? `${val} · ` : ''}${name}`)
   } else {
-    const val = valueText ? `${valueText} · ` : ''
-    let head = `${icon} ${val}${name}`
+    let head = `${icon} ${val ? `${val} · ` : ''}${name}`
     if (includeStreak && streak >= 2) head += ` — ${streak}-day streak 🔥`
     lines.push(head)
   }
@@ -38,12 +44,19 @@ export function logPostText({ trackerName, kind, valueText, streak, note, custom
   return lines.join('\n')
 }
 
-// External link card for an accountability post.
-export function logCardEmbed({ link, trackerName }) {
+// External link card for an accountability post. `event`/`valueText`/`streak`
+// tune the card copy; `image` (optional) is a pre-uploaded thumb blob ref.
+export function logCardEmbed({ link, trackerName, event = 'log', valueText, streak, image }) {
+  const name = trackerName || 'My tracker'
+  let title = `${name} · ${APP_NAME}`
+  if (event === 'goal') title = `🎯 Goal reached — ${name}`
+  else if (event === 'record') title = `🏆 Personal record — ${name}`
+  else if (event === 'streak') title = `🔥 ${streak}-day streak — ${name}`
   return externalEmbed({
     uri: link,
-    title: `${trackerName || 'My tracker'} · ${APP_NAME}`,
-    description: `${TAGLINE} Your data lives in your own AT Protocol repo.`,
+    title,
+    description: valueText ? `${valueText} · ${TAGLINE}` : `${TAGLINE} Your data lives in your own AT Protocol repo.`,
+    image,
   })
 }
 
@@ -73,5 +86,19 @@ export function inviteCardEmbed({ link, handle }) {
     uri: link,
     title: `Join ${handle ? `@${handle}` : ''} on ${APP_NAME}`.trim(),
     description: `${TAGLINE} No lock-in — your records live in your own repo.`,
+  })
+}
+
+// Sharing an Insights widget / report stat.
+export function widgetPostText({ title, valueText, sublabel } = {}) {
+  const head = `📊 ${title || 'My progress'}${valueText ? `: ${valueText}` : ''}${sublabel ? ` (${sublabel})` : ''}`
+  return `${head}\n\nTracking on ${APP_NAME}. Follow along 👇`
+}
+export function widgetCardEmbed({ link, title, valueText, image }) {
+  return externalEmbed({
+    uri: link,
+    title: `${title || 'My progress'} · ${APP_NAME}`,
+    description: valueText ? `${valueText} · ${TAGLINE}` : TAGLINE,
+    image,
   })
 }

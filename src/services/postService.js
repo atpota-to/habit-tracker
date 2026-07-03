@@ -14,6 +14,25 @@ import { generateRkey } from '../utils/tid.js'
 import { buildRichText, clampPostText } from '../utils/richtext.js'
 
 const BSKY_POST = 'app.bsky.feed.post'
+// Bluesky PDS blob limit is ~1 MB; stay comfortably under it.
+const MAX_THUMB_BYTES = 976 * 1024
+
+// Best-effort: fetch a (same-origin) OG image and upload it as a blob so it can
+// be a card thumbnail. Returns a blob ref or null (any failure → no thumb).
+async function uploadImageFromUrl(agent, url) {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return null
+    const type = res.headers.get('content-type') || 'image/png'
+    if (!/^image\//.test(type)) return null
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (!bytes.length || bytes.length > MAX_THUMB_BYTES) return null
+    const up = await agent.uploadBlob(bytes, { encoding: type })
+    return up?.data?.blob || null
+  } catch {
+    return null
+  }
+}
 
 // Low-level: create one post. `text` is plain; `facets`/`embed` are optional
 // pre-built objects (see utils/richtext.js). Returns { uri, rkey, cid }.
@@ -38,8 +57,10 @@ export async function createBskyPost(agent, did, { text, facets, embed, langs } 
 // plus an appended list of `mentions` ({ did, handle }) and an optional link
 // `embed`. The message stays a single plain segment and mentions are appended
 // after it, so facet byte-offsets are computed exactly regardless of what the
-// user typed. Clamps the message to leave room for the mention line.
-export async function sendComposedPost(agent, did, { message, mentions = [], embed, langs } = {}) {
+// user typed. Clamps the message to leave room for the mention line. If
+// `ogImageUrl` is given (and the embed has no thumb yet), the OG card is fetched
+// and uploaded as the card image — best-effort, never blocks the post.
+export async function sendComposedPost(agent, did, { message, mentions = [], embed, ogImageUrl, langs } = {}) {
   const clean = (mentions || []).filter((m) => m && m.did && m.handle)
   const reserve = clean.length ? 40 + clean.reduce((n, m) => n + m.handle.length + 2, 0) : 0
   const body = clampPostText(String(message || '').trim(), Math.max(60, 300 - reserve))
@@ -51,5 +72,10 @@ export async function sendComposedPost(agent, did, { message, mentions = [], emb
     segments.push({ text: body })
   }
   const { text, facets } = buildRichText(segments)
-  return createBskyPost(agent, did, { text, facets, embed, langs })
+  let finalEmbed = embed
+  if (ogImageUrl && embed?.external && !embed.external.thumb) {
+    const thumb = await uploadImageFromUrl(agent, ogImageUrl)
+    if (thumb) finalEmbed = { ...embed, external: { ...embed.external, thumb } }
+  }
+  return createBskyPost(agent, did, { text, facets, embed: finalEmbed, langs })
 }

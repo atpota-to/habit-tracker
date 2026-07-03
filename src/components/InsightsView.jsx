@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { Plus, ChevronLeft, Pencil, BarChart3 } from 'lucide-react'
+import { Plus, ChevronLeft, Pencil, BarChart3, Share2 } from 'lucide-react'
 import { useTrackers, widgetsForDashboard, deleteWidget } from '../state/trackerStore.js'
-import { openDashboardEdit, openWidgetEdit } from '../state/uiStore.js'
+import { openDashboardEdit, openWidgetEdit, openBskyCompose } from '../state/uiStore.js'
+import { useAuth } from '../hooks/useAuth.js'
 import { pluralize } from '../utils/format.js'
+import { widgetPostText, widgetCardEmbed } from '../utils/shareText.js'
+import { ogImageUrl, shareUrl } from '../utils/og.js'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import DashboardWidget from './DashboardWidget.jsx'
 
@@ -62,7 +65,22 @@ export default function InsightsView() {
 function DashboardDetail({ dashboard, onBack }) {
   // Re-read widgets reactively so adds/edits/deletes reflect immediately.
   useTrackers()
+  const { session } = useAuth()
   const widgets = widgetsForDashboard(dashboard.uri)
+
+  const shareReport = () => {
+    const title = dashboard.value?.title || 'My report'
+    const sub = pluralize(widgets.length, 'chart')
+    const og = { kind: 'log', title, subtitle: sub, handle: session?.handle }
+    const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: '/insights' })
+    openBskyCompose({
+      kind: 'log',
+      message: widgetPostText({ title, sublabel: sub }),
+      embed: widgetCardEmbed({ link, title, valueText: sub }),
+      link,
+      ogImageUrl: ogImageUrl(og),
+    })
+  }
 
   return (
     <div className="stack gap-16">
@@ -73,6 +91,11 @@ function DashboardDetail({ dashboard, onBack }) {
         <h1 className="grow truncate" style={{ fontSize: '1.3rem' }}>
           {dashboard.value?.title || 'Untitled'}
         </h1>
+        {widgets.length > 0 && (
+          <button className="btn btn-icon btn-ghost" onClick={shareReport} title="Share report to Bluesky" aria-label="Share report to Bluesky">
+            <Share2 size={17} />
+          </button>
+        )}
         <button
           className="btn btn-icon btn-ghost"
           onClick={() => openDashboardEdit(dashboard.uri)}

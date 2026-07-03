@@ -4,15 +4,16 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { openBskyCompose } from '../state/uiStore.js'
 import {
-  buildInviteLink,
   PREMIUM_SCHEMES_AT,
   SUPPORTER_AT,
   REFERRAL_XP,
   referralTier,
   nextReferralReward,
 } from '../services/referralService.js'
-import { referralInviteText, inviteCardEmbed } from '../utils/shareText.js'
+import { referralInviteText, inviteCardEmbed, APP_NAME } from '../utils/shareText.js'
+import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { pushToast } from '../state/toastStore.js'
+import ReferralInvitePrompt from './ReferralInvitePrompt.jsx'
 
 // Settings card: invite friends and earn rewards. Sharing your personal invite
 // link attributes anyone who signs up through it to you; the AppView counts your
@@ -22,7 +23,15 @@ export default function ReferralSection() {
   const { referrals = 0 } = useLeveling()
   const [copied, setCopied] = useState(false)
 
-  const link = buildInviteLink({ handle: session?.handle, did: session?.did })
+  // An unfurling /s landing link (og card + redirect) that carries the ref code.
+  const ogFields = {
+    kind: 'referral',
+    title: `Join ${session?.handle ? `@${session.handle}` : 'me'} on ${APP_NAME}`,
+    subtitle: 'Track your habits & goals on the AT Protocol — your data, your account.',
+    handle: session?.handle,
+  }
+  const link = shareUrl({ ...ogFields, ref: session?.handle || session?.did, to: '/' })
+  const ogImage = ogImageUrl(ogFields)
   const tier = referralTier(referrals)
   const next = nextReferralReward(referrals)
 
@@ -43,6 +52,7 @@ export default function ReferralSection() {
       message: referralInviteText(),
       embed: inviteCardEmbed({ link, handle: session?.handle }),
       link,
+      ogImageUrl: ogImage,
     })
   }
 
@@ -67,6 +77,10 @@ export default function ReferralSection() {
         <Gift size={16} className="muted" />
         <div className="small strong secondary">Invite friends</div>
       </div>
+
+      {/* If this user themselves arrived via an invite and hasn't decided yet,
+          let them accept/decline right here (also shown in onboarding). */}
+      <ReferralInvitePrompt />
 
       <p className="tiny muted" style={{ marginTop: -4 }}>
         Share your link. Anyone who joins through it counts as your referral — you earn {REFERRAL_XP} XP each, unlock

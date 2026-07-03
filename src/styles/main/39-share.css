@@ -86,6 +86,21 @@
 .ref-reward .ref-reward-body { flex: 1 1 auto; min-width: 0; }
 .ref-reward.locked { opacity: 0.72; }
 
+/* "You were invited by X" accept/decline prompt. */
+.ref-invite-card {
+  border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-border));
+  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+}
+.ref-invite {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+
 /* A thin XP/progress meter reused for "N more to unlock". */
 .ref-meter {
   height: 6px;

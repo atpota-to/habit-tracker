@@ -5,16 +5,48 @@ import { useTrackers, saveShareConfig, previewTrackerShare, isAutoShareEnabled }
 import { hasConnection } from '../utils/connection.js'
 import { pushToast } from '../state/toastStore.js'
 
+// Auto-share triggers offered per tracker kind. "cadence" (every N) is universal;
+// the event triggers depend on what the kind can measure.
+const TRIGGERS = {
+  habit: [
+    { value: 'cadence', label: 'Every N logs' },
+    { value: 'streak', label: 'Streak milestones' },
+  ],
+  target: [
+    { value: 'cadence', label: 'Every N logs' },
+    { value: 'goal', label: 'Hit the goal' },
+    { value: 'record', label: 'New record' },
+  ],
+  average: [
+    { value: 'cadence', label: 'Every N logs' },
+    { value: 'goal', label: 'Hit the target' },
+    { value: 'record', label: 'New record' },
+  ],
+  logbook: [{ value: 'cadence', label: 'Every N entries' }],
+  project: [
+    { value: 'cadence', label: 'Every milestone' },
+    { value: 'goal', label: 'When complete' },
+  ],
+}
+
+const TRIGGER_HELP = {
+  cadence: 'Posts on a fixed cadence as you log.',
+  goal: 'Posts once, the moment you reach your goal.',
+  record: 'Posts when a log beats your all-time best.',
+  streak: 'Posts when you hit a streak milestone (7, 30, 100 days…).',
+}
+
 // Per-tracker "auto cross-post to Bluesky" config, shown in the tracker detail
-// sheet's Settings. Opt-in per tracker: enabling it makes each Nth new log
-// publish an accountability post to the user's Bluesky (the first previews).
-// Connected (auto-tracked) trackers can't manual-log, so sharing is disabled
-// for them.
+// sheet's Settings. Opt-in per tracker; connected (auto-tracked) trackers can't
+// manual-log so sharing is disabled for them.
 export default function ShareSettings({ tracker }) {
   const { trackers } = useTrackers()
   const cur = trackers.find((t) => t.uri === tracker.uri) || tracker
   const share = cur.value?.share || {}
   const connected = hasConnection(cur)
+  const kind = cur.kind
+  const triggers = TRIGGERS[kind] || TRIGGERS.logbook
+  const trigger = share.trigger && triggers.some((t) => t.value === share.trigger) ? share.trigger : 'cadence'
 
   const [every, setEvery] = useState(String(share.every || 1))
   useEffect(() => {
@@ -23,20 +55,21 @@ export default function ShareSettings({ tracker }) {
 
   const enabled = !!share.enabled
   const globalOff = !isAutoShareEnabled()
+  const isLog = kind === 'logbook'
+  const isProject = kind === 'project'
+  const unitWord = isLog ? 'entries' : isProject ? 'milestones' : 'logs'
 
   const setEnabled = (on) => {
-    saveShareConfig(cur, { ...share, enabled: on, every: Math.max(1, Number(every) || 1) })
+    saveShareConfig(cur, { ...share, enabled: on, trigger, every: Math.max(1, Number(every) || 1) })
     if (on && globalOff) pushToast('Auto-sharing is paused app-wide — turn it on in Settings', 'info', 4000)
   }
+  const setTrigger = (t) => saveShareConfig(cur, { ...share, trigger: t })
   const commitEvery = () => {
     const n = Math.max(1, Math.min(365, Math.floor(Number(every) || 1)))
     setEvery(String(n))
     if (enabled) saveShareConfig(cur, { ...share, every: n })
   }
   const setIncludeStreak = (v) => saveShareConfig(cur, { ...share, includeStreak: v })
-
-  const isLog = cur.kind === 'logbook'
-  const unitWord = isLog ? 'entries' : 'logs'
 
   return (
     <div className="card stack">
@@ -70,34 +103,46 @@ export default function ShareSettings({ tracker }) {
 
           {enabled && (
             <>
-              <div className="field">
-                <label>Post every</label>
-                <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                  <input
-                    className="input tnum"
-                    type="number"
-                    min="1"
-                    max="365"
-                    style={{ width: 90 }}
-                    value={every}
-                    onChange={(e) => setEvery(e.target.value)}
-                    onBlur={commitEvery}
-                  />
-                  <span className="small muted">{unitWord} (1 = every time)</span>
+              {triggers.length > 1 && (
+                <div className="field">
+                  <label>Post when</label>
+                  <Segmented value={trigger} onChange={setTrigger} options={triggers} />
+                  <p className="tiny muted">{TRIGGER_HELP[trigger]}</p>
                 </div>
-              </div>
+              )}
 
-              <div className="field">
-                <label>{isLog ? 'Include a text snippet' : 'Include streak / value'}</label>
-                <Segmented
-                  value={share.includeStreak === false ? 'no' : 'yes'}
-                  onChange={(v) => setIncludeStreak(v === 'yes')}
-                  options={[
-                    { value: 'yes', label: 'Yes' },
-                    { value: 'no', label: 'Just the name' },
-                  ]}
-                />
-              </div>
+              {trigger === 'cadence' && (
+                <div className="field">
+                  <label>Post every</label>
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <input
+                      className="input tnum"
+                      type="number"
+                      min="1"
+                      max="365"
+                      style={{ width: 90 }}
+                      value={every}
+                      onChange={(e) => setEvery(e.target.value)}
+                      onBlur={commitEvery}
+                    />
+                    <span className="small muted">{unitWord} (1 = every time)</span>
+                  </div>
+                </div>
+              )}
+
+              {trigger === 'cadence' && !isProject && (
+                <div className="field">
+                  <label>{isLog ? 'Include a text snippet' : 'Include streak / value'}</label>
+                  <Segmented
+                    value={share.includeStreak === false ? 'no' : 'yes'}
+                    onChange={(v) => setIncludeStreak(v === 'yes')}
+                    options={[
+                      { value: 'yes', label: 'Yes' },
+                      { value: 'no', label: 'Just the name' },
+                    ]}
+                  />
+                </div>
+              )}
 
               <button className="btn" onClick={() => previewTrackerShare(cur)}>
                 <Send size={16} /> Preview a post

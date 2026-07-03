@@ -6,8 +6,8 @@ import HandleTypeahead from './HandleTypeahead.jsx'
 import { useTrackers, createChallenge, updateChallenge } from '../state/trackerStore.js'
 import { openBskyCompose } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
-import { buildInviteLink } from '../services/referralService.js'
 import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
+import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { resolveDidToHandle } from '../utils/didResolver.js'
 import { isTouchDevice } from '../utils/device.js'
@@ -94,13 +94,15 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         // Fresh challenge with invitees → offer to announce it on Bluesky right
         // away (@-mentioning them). This opening replaces this sheet.
         if (invited.length && session?.did) {
-          const link = buildInviteLink({ handle: session.handle, did: session.did, path: '/challenges', params: { c: created.uri } })
+          const og = { kind: 'challenge', title: fields.name, subtitle: fields.description || `Compete on ${fields.metric?.unit || 'progress'}`, handle: session.handle }
+          const link = shareUrl({ ...og, ref: session.handle || session.did, to: '/challenges' })
           openBskyCompose({
             kind: 'challenge',
             message: challengeInviteText({ challengeName: fields.name, unit: fields.metric?.unit, rule: fields.rule }),
             mentions: invited.filter((a) => a.handle).map((a) => ({ did: a.did, handle: a.handle })),
             embed: challengeCardEmbed({ link, challengeName: fields.name, description: fields.description }),
             link,
+            ogImageUrl: ogImageUrl(og),
           })
         } else {
           onClose()

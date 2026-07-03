@@ -47,3 +47,17 @@ export function markSharedBefore(did, trackerUri) {
   data.posted[trackerUri] = true
   write(did, data)
 }
+
+// One-shot milestone latches (goal reached / a given streak length), so an
+// event-triggered share fires ONCE per milestone rather than on every log after
+// the milestone is crossed. `event` is a stable key (e.g. 'goal', 'streak-30').
+export function hasFiredMilestone(did, trackerUri, event) {
+  return !!read(did).milestones?.[`${trackerUri}::${event}`]
+}
+export function markMilestone(did, trackerUri, event) {
+  if (!did || !trackerUri) return
+  const data = read(did)
+  data.milestones = data.milestones || {}
+  data.milestones[`${trackerUri}::${event}`] = true
+  write(did, data)
+}
