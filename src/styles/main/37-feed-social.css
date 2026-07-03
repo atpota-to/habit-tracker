@@ -143,6 +143,16 @@
 .act-btn:hover { background: var(--color-surface-2); color: var(--color-text-secondary); }
 .act-btn:active { transform: scale(0.94); }
 .act-btn.liked { color: var(--color-negative); }
+/* Like heart: the icon pops on toggle; a burst heart radiates on like. */
+.act-heart-wrap { position: relative; display: inline-flex; align-items: center; }
+.act-heart-burst {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--color-negative);
+}
 .act-btn.lg {
   font-size: 0.9rem;
   padding: 9px 16px;
