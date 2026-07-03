@@ -113,10 +113,10 @@ function RoutedPages() {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={location.pathname}
-        initial={{ opacity: 0, x: 18 * dir }}
+        initial={{ opacity: 0, x: 24 * dir }}
         animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: -14 * dir }}
-        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        exit={{ opacity: 0, x: -20 * dir, transition: { duration: 0.13, ease: 'easeIn' } }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       >
         <AppRoutes location={location} />
       </motion.div>
@@ -219,8 +219,10 @@ function BottomNav() {
                       transition={{ type: 'spring', stiffness: 480, damping: 40 }}
                     />
                   )}
-                  <Icon size={20} />
-                  <span>{t.label}</span>
+                  <span className="tab-body">
+                    <Icon size={20} />
+                    <span>{t.label}</span>
+                  </span>
                 </>
               )}
             </NavLink>
