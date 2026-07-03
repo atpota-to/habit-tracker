@@ -91,7 +91,7 @@ export default function ProfileView() {
 
   return (
     <div className="stack gap-16">
-      <div className="page-title">
+      <div className="page-title" style={{ marginBottom: 0 }}>
         <h1>Profile</h1>
         <div className="row" style={{ gap: 6 }}>
           <button className="btn btn-icon btn-ghost" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile">
