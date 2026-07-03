@@ -51,6 +51,132 @@
   color: var(--color-accent);
 }
 
+.profile-bio {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+/* Wide header image above the identity card. */
+.profile-banner {
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  aspect-ratio: 3 / 1;
+}
+.profile-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* Nudge the identity card up so the avatar overlaps the banner. */
+.profile-head-under-banner {
+  margin-top: -30px;
+  position: relative;
+}
+.profile-head-under-banner .profile-avatar {
+  box-shadow: 0 0 0 3px var(--color-bg);
+}
+
+/* ---- profile editor (Edit profile sheet + onboarding step) ---- */
+.profile-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pe-banner {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  aspect-ratio: 3 / 1;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+.pe-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pe-banner-empty {
+  background: var(--color-surface-2);
+}
+.pe-avatar-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding-left: 4px;
+}
+.pe-avatar-wrap {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  flex: none;
+}
+.pe-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--color-surface-2);
+  border: 3px solid var(--color-bg);
+  box-shadow: 0 0 0 1px var(--color-border);
+  font-weight: 700;
+  font-size: 1.8rem;
+  color: var(--color-text-secondary);
+}
+/* Camera / remove overlay buttons on the avatar & banner. */
+.pe-cam,
+.pe-remove {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.pe-cam {
+  right: -2px;
+  bottom: -2px;
+  width: 30px;
+  height: 30px;
+}
+.pe-cam:hover {
+  background: var(--color-surface-2);
+}
+.pe-remove {
+  right: -6px;
+  top: -6px;
+  width: 22px;
+  height: 22px;
+  background: var(--color-bg);
+}
+.pe-cam-banner {
+  right: 8px;
+  bottom: 8px;
+}
+.pe-remove-banner {
+  right: 8px;
+  top: 8px;
+}
+.pe-import {
+  margin-bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 /* actor block on activity cards is tappable → profile sheet */
 .activity-actor-hit {
   cursor: pointer;

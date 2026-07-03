@@ -36,7 +36,7 @@ let myHandle = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, pendingReferrer: null, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, pendingReferrer: null, error: null }
 const listeners = new Set()
 
 function set(patch) {
@@ -80,6 +80,7 @@ function persist() {
         preferences: state.preferences,
         progress: state.progress,
         referral: state.referral,
+        profile: state.profile,
       }),
     )
   } catch {}
@@ -110,10 +111,11 @@ export function initTrackers(agentArg, didArg, handleArg) {
       preferences: cached.preferences || null,
       progress: cached.progress || null,
       referral: cached.referral || null,
+      profile: cached.profile || null,
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, error: null })
   }
 
   attachConnectivityListeners()
@@ -146,7 +148,7 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, referral] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, referral, profile] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -159,8 +161,9 @@ export async function load() {
       svc.loadPreferences(agent, did).catch(() => state.preferences || null),
       svc.loadProgress(agent, did).catch(() => state.progress || null),
       svc.loadReferral(agent, did).catch(() => state.referral || null),
+      svc.loadProfile(agent, did).catch(() => state.profile || null),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, referral, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, widgets, preferences, progress, referral, profile, error: null })
     persist()
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -1541,6 +1544,52 @@ export async function savePreferences(fields = {}) {
   set({ preferences: { uri: svc.buildAtUri(did, collection, rkey), cid: state.preferences?.cid || null, rkey, value: record } })
   persist()
   await enqueuePut(collection, rkey, record)
+}
+
+// ---- custom app profile (synced singleton, rkey 'self') ----
+// The app's own identity record (displayName / bio / avatar / banner), mirroring
+// app.bsky.actor.profile so users without a Bluesky profile still have one. When
+// this record is absent the UI falls back to the Bluesky profile per-field.
+// Merge-write, offline-first like every other singleton. A field passed as `null`
+// is REMOVED from the record (so avatar/banner can be cleared); other fields
+// merge over what's there. Blob refs (avatar/banner) must already be uploaded —
+// the caller uploads the blob (needs a connection), then the record write itself
+// rides the outbox.
+export async function saveProfile(fields = {}) {
+  if (!did) return
+  const collection = svc.TRACKER_COLLECTIONS.profile
+  const rkey = 'self'
+  const cur = state.profile?.value || {}
+  const record = { ...cur, ...fields }
+  for (const k of Object.keys(fields)) if (fields[k] == null) delete record[k]
+  record.$type = collection
+  record.createdAt = cur.createdAt || nowIso()
+  record.updatedAt = nowIso()
+  set({ profile: { uri: svc.buildAtUri(did, collection, rkey), cid: state.profile?.cid || null, rkey, value: record } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+}
+
+// Read the user's raw Bluesky profile record (or null). Onboarding uses this to
+// detect whether they already have a Bluesky profile before offering to import.
+export async function getBskyProfileRecord() {
+  if (!agent || !did) return null
+  return svc.loadBskyProfileRecord(agent, did).catch(() => null)
+}
+
+// Copy the user's existing Bluesky profile into our custom profile record. The
+// avatar/banner blobs are re-referenced by CID from the same repo (no re-upload).
+// Returns { ok, empty } — `empty` when there was no Bluesky profile to import.
+export async function importBskyProfile() {
+  const bsky = await getBskyProfileRecord()
+  if (!bsky) return { ok: false, empty: true }
+  const fields = {}
+  if (bsky.displayName) fields.displayName = bsky.displayName
+  if (bsky.description) fields.description = bsky.description
+  if (bsky.avatar) fields.avatar = bsky.avatar
+  if (bsky.banner) fields.banner = bsky.banner
+  await saveProfile(fields)
+  return { ok: true }
 }
 
 // ---- leveling / progression (synced singleton, rkey 'self') ----

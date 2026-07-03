@@ -55,6 +55,21 @@ export async function uploadEntryImages(oauthClient, drafts) {
   return out
 }
 
+// Upload a single prepared image and return its raw blob ref (for profile
+// avatar/banner and anything else that embeds one blob directly). Like
+// uploadEntryImages this needs a live connection — the record can only be
+// written once we hold the server's blob ref.
+export async function uploadBlobImage(oauthClient, file) {
+  const agent = oauthClient?.agent
+  if (!agent?.uploadBlob) throw new Error('Not signed in.')
+  const prepared = await prepareImage(file)
+  const bytes = new Uint8Array(await prepared.arrayBuffer())
+  const res = await agent.uploadBlob(bytes, { encoding: prepared.type || 'image/jpeg' })
+  const blob = res?.data?.blob
+  if (!blob) throw new Error('Upload failed.')
+  return blob
+}
+
 // The CID string inside a blob ref, tolerating both the JSON wire shape
 // ({ ref: { $link } }) and typed refs.
 export function imageCid(img) {
