@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { Plus, LayoutGrid, FolderPlus, Pencil, Sparkles, Search, X, Archive, ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react'
+import { Plus, LayoutGrid, FolderPlus, Pencil, Rocket, Search, X, Archive, ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react'
 import { useTrackers, refresh } from '../state/trackerStore.js'
 import { openCreate, openFolder } from '../state/uiStore.js'
 import { openOnboarding } from '../state/onboardingStore.js'
@@ -240,7 +240,7 @@ export default function TrackersView() {
                 </p>
                 <div className="row center" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                   <button className="btn btn-primary" onClick={openOnboarding}>
-                    <Sparkles size={16} /> Get started
+                    <Rocket size={16} /> Get started
                   </button>
                   <button className="btn" onClick={openCreate}>
                     <Plus size={16} /> New tracker

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { BarChart3, ArrowLeft, ArrowRight, Sparkles, PartyPopper } from 'lucide-react'
+import { BarChart3, ArrowLeft, ArrowRight, Star, PartyPopper } from 'lucide-react'
 import { PERSONAS, ESSENTIALS, getPreset, buildPresetFields } from '../../constants/onboardingPresets.js'
 import { seedOnboarding, completeOnboarding, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding, closeOnboarding } from '../../state/onboardingStore.js'
@@ -239,7 +239,7 @@ export default function Onboarding() {
                   onClick={() => setEssentials((v) => !v)}
                   aria-pressed={essentials}
                 >
-                  <Sparkles size={15} />
+                  <Star size={15} />
                   {essentials ? 'Essentials added' : 'Or start with a few essentials'}
                 </button>
               </div>

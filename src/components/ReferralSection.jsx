@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Gift, Copy, Check, Share2, Palette, Heart, Sparkles, Users } from 'lucide-react'
+import { Gift, Copy, Check, Share2, Palette, Heart, Crown, Users } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { openBskyCompose } from '../state/uiStore.js'
@@ -102,7 +102,7 @@ export default function ReferralSection() {
         <Users size={18} className="muted" />
         <span className="ref-count">{referrals}</span>
         <span className="small muted">referral{referrals === 1 ? '' : 's'}</span>
-        {tier && <span className="chip chip-active" style={{ marginLeft: 'auto' }}><Sparkles size={12} /> {tier}</span>}
+        {tier && <span className="chip chip-active" style={{ marginLeft: 'auto' }}><Crown size={12} /> {tier}</span>}
       </div>
 
       <div className="ref-ladder">

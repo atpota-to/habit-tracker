@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { Sparkles } from 'lucide-react'
+import { TrendingUp } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import { useLevelUp, closeLevelUp } from '../state/levelStore.js'
 
@@ -70,7 +70,7 @@ export default function LevelUpSheet() {
         </div>
 
         <div className="levelup-kicker">
-          <Sparkles size={14} /> Level up!
+          <TrendingUp size={14} /> Level up!
         </div>
         <h2 className="levelup-title">You reached Level {to}</h2>
         {title && <div className="muted">You’re now {title}</div>}

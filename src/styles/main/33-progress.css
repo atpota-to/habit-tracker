@@ -96,6 +96,14 @@
   margin-top: 2px;
   text-decoration: none;
   color: inherit;
+  /* Renders as a <button> now — strip the default button chrome. */
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .badge-chips {
   display: flex;
@@ -112,7 +120,7 @@
   font-size: 0.95rem;
 }
 
-/* ---- achievements section (Settings) ---- */
+/* ---- achievements sheet ---- */
 .level-summary {
   display: flex;
   align-items: center;

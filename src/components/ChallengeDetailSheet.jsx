@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Trophy, Trash2, Pencil, LogOut, Users, Calendar, Share2, Check, Sparkles } from 'lucide-react'
+import { Trophy, Trash2, Pencil, LogOut, Users, Calendar, Share2, Check, Plus } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import CommentBox from './CommentBox.jsx'
@@ -137,7 +137,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     if (!joined) {
       footer = (
         <button className="btn btn-primary btn-lg grow" onClick={doClone} disabled={joining}>
-          <Sparkles size={18} /> {joining ? 'Joining…' : isOwner ? 'Join with a new tracker' : 'Get the tracker & join'}
+          <Plus size={18} /> {joining ? 'Joining…' : isOwner ? 'Join with a new tracker' : 'Get the tracker & join'}
         </button>
       )
     } else {
