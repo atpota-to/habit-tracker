@@ -48,12 +48,48 @@ PDS; aggregated social reads will come from the Supabase AppView.
 - **Identity** is user-configurable — never hardcode `plc.directory` or the AppView;
   go through `src/utils/plcDirectoryService.js` / `appViewService.js`.
 
+## Tracker data model (substrate × input method × goal)
+
+Trackers were recut from five "kinds" (habit/target/average/project/logbook) into a
+**two-axis model**. Read `docs/tracker-framework.md` (design rationale) and
+`docs/tracker-framework-build-spec.md` (the definitive implementation contract —
+resolved decisions R1–R16, final API, file ownership) before touching any
+tracker/entry/goal code.
+
+- **Substrate** — what an entry fundamentally *is*; the tracker "type", each with its
+  own collection. Four: **`number`** (`to.atpota.tracker.number`, absorbs the old
+  habit/target/average), **`list`** (`to.atpota.tracker.list`, absorbs logbook + adds
+  a Choice/vocabulary mode), **`dataset`** (`to.atpota.tracker.dataset`, NEW — typed
+  multi-field rows via `#field`/`#rollup`), and **`project`** (unchanged, now with
+  optional linked milestones).
+- **Input method** — a UX affordance *over* a substrate, never a separate type:
+  number = toggle/counter/value/rating/timer; list = note/composer/choice;
+  dataset = form. Count-vs-measure is just an input method. `src/constants/kinds.js`
+  (filename kept by design) exports `SUBSTRATE_META`/`SUBSTRATE_ORDER`/`INPUT_METHODS`/
+  `GOALS_FOR_INPUT` and the predicates (`substrateOf`/`inputMethodOf`/`goalOf`/
+  `usesDayRkey`/`usesTidRkey`/`isConnectable`/`isChallengeEligible`). The in-memory
+  field is **`tracker.substrate`** (was `tracker.kind`); the `entry` lexicon field is
+  still named `trackerKind` but its value is now the substrate string
+  (`number`/`list`/`dataset`).
+- **Goal** — an *optional* embedded `goal` object (shared `#goal`/`#cadence` def,
+  byte-identical across number/list/dataset), editable anytime. Types: **none** (absent)
+  / **streak** / **reach** / **range** / **limit**. Target, Total, and Average are all
+  `reach` with a different `aggregation` (latest/sum/mean). Goal status is **derived,
+  never stored** via the pure `src/utils/goals.js#deriveGoalStatus`; the no-goal
+  sentinel returns `met:null` (never `true`), so open and linked trackers never read as
+  complete.
+
+The old habit/target/average/logbook lexicons are **deleted**. New migration is
+`sql/018_substrate_recut.sql`; the consumer registry and MCP server
+(`log_note`→list, new `log_row`→dataset) move to the four substrate collections.
+
 ## Conventions
 
 - **Colors:** only use the `--color-*` tokens from `public/theme.css`. Never
   hardcode a hex in component CSS — there's no brand yet, and a real theme will
   drop in later.
-- **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`),
+- **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`
+  — now `number`/`list`/`dataset`/`project`/`entry` + the social/UI collections),
   the consumer registry (`jetstream-consumer/src/collections.js`), the MCP server
   (`mcp/src/rkey.js`), and the SQL `collection` filters. Renaming `to.atpota.tracker.*`
   later touches only those places. (The backend OAuth scope is currently the blanket
@@ -67,12 +103,18 @@ PDS; aggregated social reads will come from the Supabase AppView.
   `.rpc('trackerapp_*')` resolve there. The schema must be added to the project's
   API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
 - **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
-- **Entries** for habit/target/average upsert via a deterministic rkey
-  (`utils/tid.js#deterministicEntryRkey`). **Logbook entries are the exception:**
-  they append with fresh TID rkeys (many pages per day) — routing them through
-  the day rkey would overwrite same-day pages.
+- **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
+  rkey (`utils/tid.js#deterministicEntryRkey`). **`list` and `dataset` are the
+  exception:** they append with fresh TID rkeys (many per day) — a `list` entry carries
+  `value:1`, a `dataset` entry OMITS `value` and carries `fields[]` (a phantom `value:1`
+  would corrupt `SUM(value)` leaderboard/leveling math). The `entry` lexicon gained
+  optional `choice` (Choice mode) and `fields[]` (dataset rows).
 - **Project milestone edits** go through the serialized write-chain in
-  `trackerService.mutateProject` (read-merge-write `putRecord`).
+  `trackerService.mutateProject` (read-merge-write `putRecord`). A milestone may carry a
+  `trackerUri` linking a goal-carrying tracker; linked completion is **derived, never
+  stored** (the `stripLinkedDone` chokepoint keeps `done` off linked rows) and
+  auto-completes when the linked goal is met, with a broken-link state when the target is
+  missing/goalless.
 
 ## Privacy
 
@@ -142,14 +184,15 @@ consumer indexes both new collections into `trackerapp_follow_records` /
 `trackerapp_like_records` and derives `follow` + `like` notifications. Your own
 follows/likes live in the offline-first store for instant, optimistic state.
 
-**Auto-tracking (connected lexicons)**: a habit/target/average can pull its data
+**Auto-tracking (connected lexicons)**: a **`number`** tracker (connections are
+Number-substrate-only for v1) can pull its data
 from **another AT Protocol collection in the user's own PDS** instead of manual
 logs — e.g. connect `app.bsky.feed.post` to a "Social posts" tracker, or
 `fm.teal.alpha.feed.play` to a "listen to 100 artists" goal. Config is an embedded
 `connection` object on the tracker record (`collection` NSID + `metric`
 count/distinct/sum + optional `field` dot-path, `dateField`, AND-ed `filters`
-conditions, plus `connectedAt`/`backfilledAt` bookkeeping); the three tracker
-lexicons carry a shared `#connection` / `#connectionFilter` def. A `#connectionFilter`
+conditions, plus `connectedAt`/`backfilledAt` bookkeeping); the `number` lexicon
+carries a `#connection` / `#connectionFilter` def. A `#connectionFilter`
 is `{ path, op, equals }` where `op` is `eq`/`neq`/`contains`/`exists`/`absent`
 (string comparison, arrays element-wise) — e.g. count a post only when
 `embed.$type` **is** `app.bsky.embed.external`. The collection is chosen from a
@@ -180,7 +223,7 @@ from days you didn't open the app; **history** (whole collection, additive only 
 a paging cap must not prune old days) is the opt-in **Backfill history** button in
 a tracker's Settings, which tags pre-`connectedAt` days `backfill:true` and stamps
 `backfilledAt`. A new connected tracker therefore starts at connect time and does
-**not** import the past until you ask. Manual `logValue`/`clearDay` are refused
+**not** import the past until you ask. Manual `logNumber`/`clearDay` are refused
 while connected and the entry bar is hidden; disconnect keeps the already-logged
 data. Connect from the create sheet or Settings (`ConnectionForm`, with a live
 Preview); `connectTracker` / `disconnectTracker` / `refreshConnection` /
@@ -214,7 +257,7 @@ is a later phase). Charts are **D3** (`d3-scale`/`d3-shape`/`d3-array`/`d3-time`
 submodules) rendered as **React SVG** in `components/charts/*` (CalendarHeatmap,
 LineChart, BarChart, StatCard) sized to their container via `useChartWidth`; pure
 `utils/analytics.js` maps entries → real (unscaled) series/period-buckets/calendar
-cells, reusing `utils/metrics.js` for habit streak/rate stats. Dashboards + widgets
+cells, reusing `utils/metrics.js` for streak/rate stats. Dashboards + widgets
 live in the offline-first `trackerStore` (`createDashboard`/`createWidget`/… →
 optimistic + outbox), so authoring works offline like everything else. All state is
 personal-PDS; nothing here depends on the AppView.
