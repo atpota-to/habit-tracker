@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Heart, Send } from 'lucide-react'
+import { Heart, Send, EyeOff, Eye, Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
@@ -8,7 +8,17 @@ import { Avatar, ActivityValue, subLabel, isTextPayload } from './FeedActivityCa
 import { openUserProfile } from '../state/uiStore.js'
 import ModerationMenu from './ModerationMenu.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers, likeSubject, unlikeSubject, postComment, isFollowing, blockedDids } from '../state/trackerStore.js'
+import {
+  useTrackers,
+  likeSubject,
+  unlikeSubject,
+  postComment,
+  isFollowing,
+  blockedDids,
+  setEntryVisibility,
+  deleteListEntry,
+  restoreEntry,
+} from '../state/trackerStore.js'
 import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
 import { canEngage, needsOwnerEdge, engagementBlockedReason } from '../utils/engagement.js'
@@ -20,15 +30,38 @@ import { relativeTime } from '../utils/format.js'
 // AT Protocol records; others' engagement lights up once the consumer is live.
 export default function ActivityDetailSheet({ open, uri, item, onClose }) {
   const { session } = useAuth()
-  const { likes } = useTrackers()
+  const { likes, trackers, entriesByTracker } = useTrackers()
   const [eng, setEng] = useState({ likeCount: 0, likedByMe: false, comments: [] })
   const [mine, setMine] = useState([]) // my optimistic replies this session
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [ownerFollowsViewer, setOwnerFollowsViewer] = useState(null) // AppView edge (null = unknown)
 
   const ownerDid = item?.actorDid
   const isMine = ownerDid && ownerDid === session?.did
+
+  // My own posts get owner controls (delete / unlist from the feed). The entry +
+  // its tracker live in my local store, keyed by the feed item's URIs.
+  const myTracker = isMine && item ? trackers.find((t) => t.uri === item.trackerUri) : null
+  const myEntry = isMine && item ? (entriesByTracker[item.trackerUri] || []).find((e) => e.uri === item.uri) : null
+  const entryPublic = (myEntry?.value?.visibility || 'unlisted') === 'public'
+
+  useEffect(() => setConfirmDelete(false), [uri])
+
+  const toggleVisibility = async () => {
+    if (!myTracker || !myEntry) return
+    const next = entryPublic ? 'unlisted' : 'public'
+    await setEntryVisibility(myTracker, myEntry, next)
+    pushToast(next === 'unlisted' ? 'Unlisted — hidden from the feed' : 'Now public in the feed', 'success')
+  }
+  const doDelete = async () => {
+    if (!myTracker || !myEntry) return
+    const snapshot = myEntry
+    await deleteListEntry(myTracker, snapshot)
+    pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(myTracker, snapshot) })
+    onClose()
+  }
   const mode = item?.engagement || 'everyone'
   // Viewer→owner edge is reliable from the local follow store; owner→viewer is
   // fetched from the AppView (needed only for following/mutuals gates).
@@ -146,6 +179,31 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
             </div>
             <ActivityValue item={item} />
           </div>
+        </div>
+      )}
+
+      {isMine && myTracker && myEntry && (
+        <div className="owner-actions">
+          <button className="btn" onClick={toggleVisibility}>
+            {entryPublic ? (
+              <>
+                <EyeOff size={15} /> Unlist from feed
+              </>
+            ) : (
+              <>
+                <Eye size={15} /> Show in feed
+              </>
+            )}
+          </button>
+          {!confirmDelete ? (
+            <button className="btn danger-text" onClick={() => setConfirmDelete(true)}>
+              <Trash2 size={15} /> Delete
+            </button>
+          ) : (
+            <button className="btn btn-danger" onClick={doDelete}>
+              Delete entry
+            </button>
+          )}
         </div>
       )}
 

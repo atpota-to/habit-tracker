@@ -983,6 +983,22 @@ export async function restoreEntry(tracker, entry) {
   persist()
   await enqueuePut(collection, entry.rkey, entry.value)
 }
+// Flip a single entry's discoverability (feed/profile surfaces filter
+// visibility='public'). Setting 'unlisted' hides just this one post from the
+// broadcast feed without deleting it or touching the tracker's other entries.
+// Substrate-agnostic: every entry is the same …entry collection.
+export async function setEntryVisibility(tracker, entry, visibility) {
+  if (!entry?.rkey || !entry.value) return { ok: false }
+  const vis = visibility === 'public' ? 'public' : 'unlisted'
+  if ((entry.value.visibility || 'unlisted') === vis) return { ok: true }
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const record = { ...entry.value, visibility: vis }
+  const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+  persist()
+  await enqueuePut(collection, entry.rkey, record)
+  return { ok: true }
+}
 
 // ---- project milestone mutations (last-write-wins on the whole record) ----
 // GLOBAL STRIPPING INVARIANT: the persisted milestones array must NEVER carry
