@@ -2,10 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers, addLogbookEntry } from '../state/trackerStore.js'
+import { useTrackers, addListEntry } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { kindStyle } from '../constants/kinds.js'
+import { substrateStyle } from '../constants/kinds.js'
 import { uploadEntryImages, MAX_ENTRY_IMAGES } from '../utils/images.js'
 import { isTouchDevice } from '../utils/device.js'
 
@@ -79,7 +79,7 @@ export default function LogComposerSheet({ open, uri, onClose }) {
         }
         images = await uploadEntryImages(oauthClient, drafts)
       }
-      const res = await addLogbookEntry(tracker, { text, title, images })
+      const res = await addListEntry(tracker, { text, title, images })
       if (res?.ok) {
         pushToast('Entry added', 'success', 2000)
         openDetail(tracker.uri) // back to the timeline, new page on top
@@ -115,7 +115,7 @@ export default function LogComposerSheet({ open, uri, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'New entry'} footer={tracker ? footer : null}>
       {tracker && (
-        <div className="stack gap-16" style={kindStyle('logbook')}>
+        <div className="stack gap-16" style={substrateStyle('list')}>
           <input
             className="input"
             placeholder="Title (optional)"

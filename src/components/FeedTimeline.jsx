@@ -1,16 +1,22 @@
 import { Activity, Check } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import { openLog } from '../state/uiStore.js'
-import { kindStyle } from '../constants/kinds.js'
+import { substrateStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel, pluralize } from '../utils/format.js'
 import { buildFeed } from '../utils/feed.js'
 
+// List + Dataset entries render their text as the row payload (no value badge).
+const isTextPayload = (item) => item.substrate === 'list' || item.substrate === 'dataset'
+
 function subText(item) {
   if (item.type === 'milestone') return `Milestone · ${item.title}`
-  if (item.kind === 'logbook') return [item.title, item.note].filter(Boolean).join(' — ') || 'Wrote an entry'
+  if (isTextPayload(item)) {
+    if (item.choice) return item.choice
+    return [item.title, item.note].filter(Boolean).join(' — ') || (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
+  }
   if (item.note) return item.note
-  if (item.kind === 'habit') return item.value >= 1 ? 'Marked done' : 'Marked missed'
+  if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Marked done' : 'Marked missed'
   return 'Logged'
 }
 
@@ -22,8 +28,8 @@ function ValueBadge({ item }) {
       </span>
     )
   }
-  if (item.kind === 'logbook') return null // the entry's text IS the payload
-  if (item.kind === 'habit') {
+  if (item.substrate !== 'number') return null // the entry's text/rows ARE the payload
+  if (item.inputMethod === 'toggle') {
     return item.value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
@@ -38,13 +44,13 @@ function ValueBadge({ item }) {
 function FeedRow({ item }) {
   const onKey = (e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openLog(item))
   return (
-    <div className="feed-row" style={kindStyle(item.kind)} onClick={() => openLog(item)} onKeyDown={onKey} role="button" tabIndex={0}>
+    <div className="feed-row" style={substrateStyle(item.substrate)} onClick={() => openLog(item)} onKeyDown={onKey} role="button" tabIndex={0}>
       <div className="feed-row-icon">
-        <TrackerGlyph icon={item.icon} kind={item.kind} size={17} />
+        <TrackerGlyph icon={item.icon} substrate={item.substrate} size={17} />
       </div>
       <div className="feed-row-main">
         <div className="feed-row-title">{item.name}</div>
-        <div className={`feed-row-sub${item.kind === 'logbook' ? ' feed-row-sub-text' : ''}`}>{subText(item)}</div>
+        <div className={`feed-row-sub${isTextPayload(item) ? ' feed-row-sub-text' : ''}`}>{subText(item)}</div>
       </div>
       <ValueBadge item={item} />
       <div className="feed-row-time">{timeLabel(item.createdAt)}</div>

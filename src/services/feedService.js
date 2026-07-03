@@ -124,7 +124,7 @@ async function enrichEntries(entries, viewerDid) {
 
   const [trackersRes, likesRes, commentsRes, profiles, levels, supporters] = await Promise.all([
     trackerUris.length
-      ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,unit,scale,color').in('uri', trackerUris)
+      ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,input_method,unit,scale,color,fields').in('uri', trackerUris)
       : Promise.resolve({ data: [] }),
     supabase.from(LIKE_TABLE).select('subject,did').in('subject', entryUris),
     supabase.from(COMMENT_TABLE).select('subject').eq('visibility', 'public').in('subject', entryUris),
@@ -160,7 +160,12 @@ async function enrichEntries(entries, viewerDid) {
       actorFlair: lvl ? lvl.equippedBadge : '',
       actorSupporter: supporters.has(e.did),
       trackerUri: e.tracker_uri,
-      kind: e.tracker_kind || t.kind || 'habit',
+      // `tracker_kind` on the entry row now carries the substrate (number|list|
+      // dataset); the tracker row's `kind` column likewise. Fall back to number.
+      substrate: e.tracker_kind || t.kind || 'number',
+      inputMethod: t.input_method || null,
+      fieldSchema: t.fields || null, // dataset field definitions (labels/scale)
+      fields: e.fields || e.record?.fields || null, // this row's dataset field values
       name: t.name || 'a tracker',
       icon: t.icon || '',
       unit: t.unit || '',
@@ -169,6 +174,7 @@ async function enrichEntries(entries, viewerDid) {
       value: e.value,
       title: e.title || '',
       note: e.note || '',
+      choice: e.choice || '',
       images: e.record?.images || [], // attached image blob refs (full record rides the jsonb column)
       createdAt: e.created_at || e.indexed_at,
       indexedAt: e.indexed_at,

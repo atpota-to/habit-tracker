@@ -9,6 +9,7 @@
 // used to decide when to fire a level-up celebration.
 
 import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
+import { substrateOf, goalOf } from '../constants/kinds.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 
 // ---- XP weights -------------------------------------------------------------
@@ -121,24 +122,51 @@ export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
 export function deriveStats(state = {}) {
   const trackers = state.trackers || []
   const entriesByTracker = state.entriesByTracker || {}
+  const byUri = Object.fromEntries(trackers.map((t) => [t.uri, t]))
   const days = new Set()
   let entries = 0
   let autoEntries = 0
-  for (const list of Object.values(entriesByTracker)) {
+  for (const [uri, list] of Object.entries(entriesByTracker)) {
+    const t = byUri[uri]
+    const sub = t ? substrateOf(t) : 'number'
+    // R14 / sql/018 parity: list & dataset append many rows per day (value=1/
+    // null), so they'd let you farm the per-entry XP. Score them per ACTIVE-DAY
+    // — de-dupe (tracker,date) — matching the trackerapp_levels view de-dupe.
+    // Number already caps at one entry/day (deterministic day rkey).
+    const manyPerDay = sub === 'list' || sub === 'dataset'
+    const seenManual = manyPerDay ? new Set() : null
+    const seenAuto = manyPerDay ? new Set() : null
     for (const e of list || []) {
-      if (e.value?.backfill) continue // imported history doesn't earn XP
-      if (e.value?.auto) autoEntries++
-      else entries++
-      if (e.value?.date) days.add(e.value.date)
+      const v = e.value || {}
+      if (v.backfill) continue // imported history doesn't earn XP
+      if (v.date) days.add(v.date)
+      if (manyPerDay) {
+        const key = v.date || e.rkey
+        if (v.auto) {
+          if (!seenAuto.has(key)) { seenAuto.add(key); autoEntries++ }
+        } else if (!seenManual.has(key)) {
+          seenManual.add(key)
+          entries++
+        }
+      } else if (v.auto) {
+        autoEntries++
+      } else {
+        entries++
+      }
     }
   }
   let milestones = 0
   let streakSum = 0
   for (const t of trackers) {
-    if (t.kind === 'habit') {
+    // Streaks live on a Number tracker carrying a streak goal now.
+    if (substrateOf(t) === 'number' && goalOf(t)?.type === 'streak') {
       streakSum += habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t))
     }
-    if (t.kind === 'project') milestones += (t.value?.milestones || []).filter((m) => m.done).length
+    // Only MANUAL milestones earn XP — linked (derived) completions carry no
+    // stored `done` and grant nothing (parity with sql/018's trackerUri IS NULL).
+    if (substrateOf(t) === 'project') {
+      milestones += (t.value?.milestones || []).filter((m) => m.done && !m.trackerUri).length
+    }
   }
   return {
     entries,
@@ -160,7 +188,7 @@ export function deriveStats(state = {}) {
 function bestStreakOf(trackers, entriesByTracker) {
   let best = 0
   for (const t of trackers) {
-    if (t.kind !== 'habit') continue
+    if (substrateOf(t) !== 'number' || goalOf(t)?.type !== 'streak') continue
     best = Math.max(best, habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t)))
   }
   return best

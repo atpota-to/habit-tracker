@@ -17,10 +17,12 @@ export function parseDay(key) {
   return new Date(`${key}T00:00:00`)
 }
 
-// Collapse many-per-day records (logbook pages) into one count-per-day entry so
-// the numeric pipeline below (series/buckets/calendarCells/stats) reads a
-// logbook as "entries written per day". Values are real counts (scale 0).
-export function dailyCountEntries(entries) {
+// Collapse many-per-day records (list pages / dataset rows) into one
+// count-per-day entry so the numeric pipeline below (series/buckets/
+// calendarCells/stats) reads a List/Dataset as "items written per day". Values
+// are real counts (scale 0). Returns the standard entry shape
+// [{ value:{ date, value } }] so it drops straight into series/metrics.
+export function dailyItemCounts(entries) {
   const byDate = new Map()
   for (const e of entries || []) {
     const d = e.value?.date
@@ -29,6 +31,9 @@ export function dailyCountEntries(entries) {
   }
   return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, n]) => ({ value: { date, value: n } }))
 }
+
+// Back-compat alias (old name) — identical behavior.
+export const dailyCountEntries = dailyItemCounts
 
 // Filter entries to the last `rangeDays` days (0/absent = all history).
 export function withinRange(entries, rangeDays) {
@@ -157,4 +162,218 @@ export function maxValue(items) {
     if (Number.isFinite(v) && v > m) m = v
   }
   return m
+}
+
+// ---- Choice distribution (List / choice input) ----
+
+// Category tally over each entry's `choice` label. [{ label, count, pct }],
+// most-frequent first; `pct` is a 0..1 fraction of all choice-bearing entries.
+export function distributionByChoice(entries) {
+  const counts = new Map()
+  let total = 0
+  for (const e of entries || []) {
+    const ch = e.value?.choice
+    if (ch == null || ch === '') continue
+    counts.set(ch, (counts.get(ch) || 0) + 1)
+    total++
+  }
+  return [...counts.entries()]
+    .map(([label, count]) => ({ label, count, pct: total ? count / total : 0 }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
+// ---- Dataset field / rollup projection ----
+
+// Project each row's value for one dataset field into the standard entry shape
+// [{ value:{ date, value } }] with REAL numbers (fromStored at the field scale).
+// One point per row that carries the field; rows missing it are skipped. The
+// downstream metrics/goal logic runs at outputScale 0 (values already real).
+export function fieldSeries(entries, fieldKey, scale = 0) {
+  const out = []
+  for (const e of entries || []) {
+    const date = e.value?.date
+    if (date == null) continue
+    const fv = (e.value?.fields || []).find((f) => f?.key === fieldKey)
+    if (!fv || fv.value == null) continue
+    out.push({ value: { date, value: fromStored(Number(fv.value) || 0, scale) } })
+  }
+  return out.sort((a, b) => a.value.date.localeCompare(b.value.date))
+}
+
+// Evaluate a rollup definition ({ key, expr, ... }) per row over REAL field
+// values → [{ value:{ date, value } }] (REAL, scale 0). `fieldScales` maps each
+// field key to its scale so scaled ints become real before the expression runs.
+export function rollupSeries(entries, rollupDef, fieldScales = {}) {
+  if (!rollupDef?.expr) return []
+  let ast
+  try {
+    ast = parseRollupExpr(rollupDef.expr, Object.keys(fieldScales))
+  } catch {
+    return []
+  }
+  const out = []
+  for (const e of entries || []) {
+    const date = e.value?.date
+    if (date == null) continue
+    const vals = {}
+    for (const fv of e.value?.fields || []) {
+      if (fv?.key == null || fv.value == null) continue
+      vals[fv.key] = fromStored(Number(fv.value) || 0, fieldScales[fv.key] || 0)
+    }
+    out.push({ value: { date, value: evalRollup(ast, vals) } })
+  }
+  return out.sort((a, b) => a.value.date.localeCompare(b.value.date))
+}
+
+// ---- Rollup expression engine (hand-rolled, CSP-safe: no eval/new Function) ----
+//
+// The ONE parser/evaluator for dataset rollup expressions. Grammar is a strict
+// whitelist — field-key identifiers, numeric literals, `+ - * /`, parentheses,
+// and unary +/-. `RollupEditor` (C1) imports `parseRollupExpr` to validate user
+// input; `rollupSeries`/`deriveGoalStatus` evaluate the resulting AST per row.
+
+function tokenizeRollup(expr) {
+  const s = String(expr || '')
+  const tokens = []
+  let i = 0
+  const isDigit = (c) => c >= '0' && c <= '9'
+  const isIdStart = (c) => /[A-Za-z_]/.test(c)
+  const isIdPart = (c) => /[A-Za-z0-9_]/.test(c)
+  while (i < s.length) {
+    const c = s[i]
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+      i++
+      continue
+    }
+    if (c === '(' || c === ')') {
+      tokens.push({ t: c })
+      i++
+      continue
+    }
+    if (c === '+' || c === '-' || c === '*' || c === '/') {
+      tokens.push({ t: 'op', op: c })
+      i++
+      continue
+    }
+    if (isDigit(c) || c === '.') {
+      let j = i + 1
+      while (j < s.length && (isDigit(s[j]) || s[j] === '.')) j++
+      const num = s.slice(i, j)
+      if (!/^\d*\.?\d+$/.test(num)) throw new Error(`Invalid number "${num}"`)
+      tokens.push({ t: 'num', value: parseFloat(num) })
+      i = j
+      continue
+    }
+    if (isIdStart(c)) {
+      let j = i + 1
+      while (j < s.length && isIdPart(s[j])) j++
+      tokens.push({ t: 'id', name: s.slice(i, j) })
+      i = j
+      continue
+    }
+    throw new Error(`Unexpected character "${c}"`)
+  }
+  return tokens
+}
+
+// Parse a rollup expression into an AST. Throws on malformed input or on an
+// identifier not in `fieldKeys` (when a non-empty key list is supplied).
+export function parseRollupExpr(expr, fieldKeys = []) {
+  const tokens = tokenizeRollup(expr)
+  let pos = 0
+  const peek = () => tokens[pos]
+  const eat = () => tokens[pos++]
+
+  function parseExpr() {
+    let node = parseTerm()
+    while (peek() && peek().t === 'op' && (peek().op === '+' || peek().op === '-')) {
+      const op = eat().op
+      node = { type: 'op', op, left: node, right: parseTerm() }
+    }
+    return node
+  }
+  function parseTerm() {
+    let node = parseFactor()
+    while (peek() && peek().t === 'op' && (peek().op === '*' || peek().op === '/')) {
+      const op = eat().op
+      node = { type: 'op', op, left: node, right: parseFactor() }
+    }
+    return node
+  }
+  function parseFactor() {
+    const tk = peek()
+    if (!tk) throw new Error('Unexpected end of expression')
+    if (tk.t === 'op' && tk.op === '-') {
+      eat()
+      return { type: 'neg', operand: parseFactor() }
+    }
+    if (tk.t === 'op' && tk.op === '+') {
+      eat()
+      return parseFactor()
+    }
+    if (tk.t === '(') {
+      eat()
+      const node = parseExpr()
+      if (!peek() || peek().t !== ')') throw new Error('Expected ")"')
+      eat()
+      return node
+    }
+    if (tk.t === 'num') {
+      eat()
+      return { type: 'num', value: tk.value }
+    }
+    if (tk.t === 'id') {
+      eat()
+      if (fieldKeys && fieldKeys.length && !fieldKeys.includes(tk.name)) {
+        throw new Error(`Unknown field "${tk.name}"`)
+      }
+      return { type: 'var', name: tk.name }
+    }
+    throw new Error('Unexpected token')
+  }
+
+  const ast = parseExpr()
+  if (!ast) throw new Error('Empty expression')
+  if (pos !== tokens.length) throw new Error('Unexpected trailing input')
+  return ast
+}
+
+// Evaluate a parsed rollup AST against a { fieldKey: realNumber } map. Missing
+// vars and division by zero resolve to 0 so charts never show NaN/Infinity.
+export function evalRollup(ast, values = {}) {
+  if (!ast) return 0
+  switch (ast.type) {
+    case 'num':
+      return ast.value
+    case 'var': {
+      const v = Number(values[ast.name])
+      return Number.isFinite(v) ? v : 0
+    }
+    case 'neg':
+      return -evalRollup(ast.operand, values)
+    case 'op': {
+      const a = evalRollup(ast.left, values)
+      const b = evalRollup(ast.right, values)
+      let r
+      switch (ast.op) {
+        case '+':
+          r = a + b
+          break
+        case '-':
+          r = a - b
+          break
+        case '*':
+          r = a * b
+          break
+        case '/':
+          r = b === 0 ? 0 : a / b
+          break
+        default:
+          r = 0
+      }
+      return Number.isFinite(r) ? r : 0
+    }
+    default:
+      return 0
+  }
 }

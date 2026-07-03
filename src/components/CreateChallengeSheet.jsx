@@ -31,7 +31,6 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const [description, setDescription] = useState('')
   const [icon, setIcon] = useState('')
   const [unit, setUnit] = useState('')
-  const [kind, setKind] = useState('target')
   const [scale, setScale] = useState(0)
   const [rule, setRule] = useState('mostTotal')
   const [targetValue, setTargetValue] = useState('')
@@ -47,7 +46,6 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
     setDescription(v?.description || '')
     setIcon(v?.icon || '')
     setUnit(v?.metric?.unit || '')
-    setKind(v?.metric?.kind || 'target')
     setScale(v?.metric?.scale || 0)
     setRule(v?.rule || 'mostTotal')
     setTargetValue(v?.targetValue != null ? String(fromStored(v.targetValue, v?.metric?.scale || 0)) : '')
@@ -62,18 +60,20 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
     }
   }, [open, uri])
 
-  const numericKind = kind === 'target' || kind === 'average'
-
   const submit = async () => {
     if (!name.trim() || !unit.trim() || submitting) return
     setSubmitting(true)
     try {
-      const s = numericKind ? Math.max(0, Math.min(6, Number(scale) || 0)) : 0
+      // Challenges are Number-substrate only for v1 (R7): every participant
+      // binds a Number tracker whose per-day entries are summed. No substrate
+      // picker — list/dataset challenge binding is deferred. `metric.kind` is
+      // omitted (the old habit/target/average distinction is retired).
+      const s = Math.max(0, Math.min(6, Number(scale) || 0))
       const fields = {
         name: name.trim(),
         description: description.trim() || undefined,
         icon: icon || undefined,
-        metric: { unit: unit.trim(), kind, scale: s },
+        metric: { unit: unit.trim(), scale: s },
         rule,
         startDate: dateToIso(startDate) || new Date().toISOString(),
         endDate: dateToIso(endDate) || dateToIso(plusDays(30)),
@@ -112,7 +112,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
 
         <div className="field">
           <label>Icon</label>
-          <EmojiPicker value={icon} onChange={setIcon} kind="target" />
+          <EmojiPicker value={icon} onChange={setIcon} substrate="number" />
         </div>
 
         <div className="field">
@@ -122,29 +122,13 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
 
         <div className="row gap-16">
           <div className="field grow">
-            <label>What's tracked</label>
-            <Segmented
-              value={kind}
-              onChange={setKind}
-              options={[
-                { value: 'habit', label: 'Habit' },
-                { value: 'target', label: 'Number' },
-                { value: 'average', label: 'Average' },
-              ]}
-            />
-          </div>
-        </div>
-        <div className="row gap-16">
-          <div className="field grow">
             <label>Unit</label>
             <input className="input" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="km, min, pages, days…" />
           </div>
-          {numericKind && (
-            <div className="field grow">
-              <label>Decimals</label>
-              <input className="input tnum" type="number" min="0" max="6" value={scale} onChange={(e) => setScale(e.target.value)} />
-            </div>
-          )}
+          <div className="field grow">
+            <label>Decimals</label>
+            <input className="input tnum" type="number" min="0" max="6" value={scale} onChange={(e) => setScale(e.target.value)} />
+          </div>
         </div>
 
         <div className="field">

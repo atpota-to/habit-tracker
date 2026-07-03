@@ -19,6 +19,7 @@ import EmojiPicker from './EmojiPicker.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import { useTrackers, saveQuickLog } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { substrateOf } from '../constants/kinds.js'
 import { formatStored } from '../utils/scale.js'
 import {
   normalizeQuickLog,
@@ -52,13 +53,18 @@ function presetLabel(p, scale, unit) {
   return `${p.op === 'add' ? '+' : ''}${formatStored(p.value || 0, scale)}${unit ? ` ${unit}` : ''}`
 }
 
-// The one-tap action picker for a square button — adapts to the tracker kind:
-// numeric → which preset amount; habit → done/missed; project → next milestone.
+// The one-tap action picker for a square button — adapts to the tracker's
+// substrate + input method: Number presets → which amount; Number toggle →
+// done/missed; List → open to write; Dataset → open to add a row; Project →
+// next milestone. List/Dataset/Project have a single fixed action (static label).
 function OnTapControl({ tracker, item, onChange }) {
+  const substrate = substrateOf(tracker)
   const v = tracker.value || {}
   const scale = v.scale || 0
   const { options } = tapOptions(tracker, (p) => presetLabel(p, scale, v.unit))
-  if (tracker.kind === 'project') return <span className="qle-static">Complete next milestone</span>
+  if (substrate === 'project' || substrate === 'list' || substrate === 'dataset') {
+    return <span className="qle-static">{options[0]?.label || 'Open'}</span>
+  }
   if (options.length === 0) {
     return <span className="tiny muted">No presets yet — add one in the tracker to log an amount in one tap.</span>
   }
@@ -89,7 +95,7 @@ function TrackerEditRow({ tracker, item, folders, folderId, onSize, onTap, onAss
       <div className="qle-row-head">
         {grip}
         <span className="qle-glyph">
-          <TrackerGlyph icon={tracker.value?.icon} kind={tracker.kind} size={16} />
+          <TrackerGlyph icon={tracker.value?.icon} substrate={substrateOf(tracker)} size={16} />
         </span>
         <div className="qle-name truncate">{tracker.value?.name || 'Untitled'}</div>
         <button className="qle-remove" onClick={onRemove} aria-label="Remove from Quick Log">
@@ -372,7 +378,7 @@ export default function QuickLogEditor({ open, onClose }) {
                 return (
                   <button key={uri} className="chip chip-ghost" onClick={() => repin(uri)}>
                     <span className="chip-glyph">
-                      <TrackerGlyph icon={t.value?.icon} kind={t.kind} size={13} />
+                      <TrackerGlyph icon={t.value?.icon} substrate={substrateOf(t)} size={13} />
                     </span>
                     <span className="truncate">{t.value?.name || 'Untitled'}</span>
                     <Plus size={12} strokeWidth={3} />

@@ -1,20 +1,21 @@
 import { useState, useEffect, useRef } from 'react'
 import { ArrowRight, BarChart3, Search, TrendingUp, TrendingDown, Check, Ban, UserPlus, ShieldCheck, ChevronDown } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
-import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
-import KindIcon from './KindIcon.jsx'
+import { SUBSTRATE_ORDER, SUBSTRATE_META } from '../constants/kinds.js'
+import SubstrateIcon from './SubstrateIcon.jsx'
 import TrackerTypesDemo from './TrackerTypesDemo.jsx'
 import FeatureDemos from './FeatureDemos.jsx'
 import PdsHostChooser from './PdsHostChooser.jsx'
 import AtmosphereExplainer from './onboarding/AtmosphereExplainer.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
-// The different goal "shapes" a tracker can take, shown as a small grid.
+// The different goal "shapes" a tracker can take, shown as a small grid. Each
+// borrows a substrate color token (--kind-*) for its accent.
 const GOAL_STYLES = [
-  { icon: TrendingUp, kind: 'target', title: 'Increase', ex: '“Read 24 books this year.”' },
-  { icon: TrendingDown, kind: 'average', title: 'Decrease', ex: '“Cut coffee to one a day.”' },
-  { icon: Check, kind: 'habit', title: 'Build', ex: '“Stretch every morning.”' },
-  { icon: Ban, kind: 'project', title: 'Break', ex: '“No phone after 10pm.”' },
+  { icon: TrendingUp, substrate: 'number', title: 'Increase', ex: '“Read 24 books this year.”' },
+  { icon: TrendingDown, substrate: 'dataset', title: 'Decrease', ex: '“Cut coffee to one a day.”' },
+  { icon: Check, substrate: 'list', title: 'Build', ex: '“Stretch every morning.”' },
+  { icon: Ban, substrate: 'project', title: 'Break', ex: '“No phone after 10pm.”' },
 ]
 
 function TypeaheadAvatar({ actor }) {
@@ -113,10 +114,10 @@ export default function Login() {
         </section>
 
         <ul className="lp-kinds" aria-label="What you can track">
-          {KIND_ORDER.map((k) => (
-            <li key={k} className="lp-kind" style={{ '--k': KIND_META[k].color }}>
-              <KindIcon kind={k} size={15} strokeWidth={2.25} />
-              {KIND_META[k].label}s
+          {SUBSTRATE_ORDER.map((k) => (
+            <li key={k} className="lp-kind" style={{ '--k': SUBSTRATE_META[k].color }}>
+              <SubstrateIcon substrate={k} size={15} strokeWidth={2.25} />
+              {SUBSTRATE_META[k].label}
             </li>
           ))}
         </ul>
@@ -238,10 +239,10 @@ export default function Login() {
       <section className="lp-types" aria-label="Tracker types">
         <div className="lp-glow lp-glow-2" aria-hidden="true" />
         <div className="lp-types-inner">
-          <p className="lp-demos-eyebrow">Five ways to track</p>
-          <h2 className="lp-types-title">Different goals, different trackers</h2>
+          <p className="lp-demos-eyebrow">Four ways to track</p>
+          <h2 className="lp-types-title">Different data, different trackers</h2>
           <p className="lp-types-sub">
-            Habits, targets, averages, projects, and logbooks. Pick one to see how it works.
+            Numbers, lists, multi-field data, and projects. Pick one to see how it works.
           </p>
           <TrackerTypesDemo />
         </div>
@@ -252,8 +253,8 @@ export default function Login() {
         <p className="lp-demos-eyebrow">Flexible by design</p>
         <h2 className="lp-styles-title">Track it the way you think about it</h2>
         <ul className="lp-styles-grid">
-          {GOAL_STYLES.map(({ icon: Icon, kind, title, ex }) => (
-            <li key={title} className="lp-style" style={{ '--k': KIND_META[kind].color }}>
+          {GOAL_STYLES.map(({ icon: Icon, substrate, title, ex }) => (
+            <li key={title} className="lp-style" style={{ '--k': SUBSTRATE_META[substrate].color }}>
               <span className="lp-style-icon"><Icon size={18} strokeWidth={2.25} /></span>
               <span className="lp-style-title">{title}</span>
               <span className="lp-style-ex">{ex}</span>

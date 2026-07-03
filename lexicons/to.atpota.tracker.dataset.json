@@ -279,6 +279,34 @@
           "type": "ref",
           "ref": "#cadence",
           "description": "streak and limit only: for streak, how often the tracker must be met; for limit, the window the cap applies to (default daily)."
+        },
+        "startValue": {
+          "type": "integer",
+          "description": "reach baseline: scaled-int starting value the goal counts up/down from (e.g. current weight). Default 0."
+        },
+        "period": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "rolling"
+          ],
+          "description": "reach(mean) averaging bucket; rolling uses rollingWindowDays. Distinct from cadence.frequency (which is for streak/limit)."
+        },
+        "rollingWindowDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365,
+          "description": "reach(mean) rolling window length in days; only when period=rolling."
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "current",
+            "overall"
+          ],
+          "description": "reach(mean) scope: current=latest bucket/rolling window; overall=all-time mean."
         }
       }
     },

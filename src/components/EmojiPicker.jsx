@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useMotionValue, useTransform, useDragControls, animate } from 'motion/react'
 import { Search, X } from 'lucide-react'
-import KindIcon from './KindIcon.jsx'
+import SubstrateIcon from './SubstrateIcon.jsx'
 import { EMOJI_CATEGORIES, ALL_EMOJIS, isEmojiGlyph } from '../constants/emojis.js'
 import { isTouchDevice } from '../utils/device.js'
 
@@ -14,13 +14,13 @@ const DISMISS_VELOCITY = 700
 // showing the current glyph; tapping it opens a half-height bottom sheet with a
 // searchable, categorized grid. Like the app's other sheets it has a drag handle
 // and can be flung down to dismiss. `value` is the emoji string (or '');
-// `onChange(emoji|'')` updates it. `kind` drives the fallback icon preview when
-// no emoji is chosen.
+// `onChange(emoji|'')` updates it. `substrate` (tolerant `kind` alias) drives the
+// fallback icon preview when no emoji is chosen.
 //
 // The overlay is portaled to document.body because this picker is used inside
 // other sheets, whose motion transform would otherwise clip a fixed-position
 // child to the sheet instead of the viewport.
-export default function EmojiPicker({ value, onChange, kind }) {
+export default function EmojiPicker({ value, onChange, substrate, kind }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState(EMOJI_CATEGORIES[0].id)
@@ -65,7 +65,7 @@ export default function EmojiPicker({ value, onChange, kind }) {
     <div className="emoji-picker">
       <button type="button" className="emoji-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
         <span className="emoji-trigger-glyph">
-          {isEmojiGlyph(value) ? value : <KindIcon kind={kind} size={22} />}
+          {isEmojiGlyph(value) ? value : <SubstrateIcon substrate={substrate ?? kind} size={22} />}
         </span>
         <span className="emoji-trigger-label">{isEmojiGlyph(value) ? 'Change emoji' : 'Choose an emoji'}</span>
         {isEmojiGlyph(value) && (

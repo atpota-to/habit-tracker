@@ -1,31 +1,30 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, X, Plus, Zap } from 'lucide-react'
+import { Check, X, Plus, Minus, Zap } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import ProgressRing from './ProgressRing.jsx'
-import Sparkline from './Sparkline.jsx'
-import { KIND_META, kindStyle } from '../constants/kinds.js'
-import { openDetail, openLogComposer } from '../state/uiStore.js'
-import { logValue, clearDay, toggleMilestone, tapHabit, untapHabit } from '../state/trackerStore.js'
-import { projectPercent, todayLocalDate } from '../services/trackerService.js'
+import { SUBSTRATE_META, substrateStyle, substrateOf, inputMethodOf } from '../constants/kinds.js'
+import { openDetail, openLogComposer, openFormComposer } from '../state/uiStore.js'
+import {
+  logNumber,
+  clearDay,
+  toggleMilestone,
+  tapToggle,
+  stepCounter,
+  projectPercent,
+  projectMilestoneStatus,
+} from '../state/trackerStore.js'
+import { todayLocalDate } from '../services/trackerService.js'
+import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored, toStored } from '../utils/scale.js'
-import { targetPace, projectPace } from '../utils/pace.js'
 import { formatNum, relativeTime, pluralize } from '../utils/format.js'
 import {
   todayState,
   habitStreak,
   habitPeriod,
-  habitTarget,
-  habitMultiPerDay,
-  periodProgress,
   lastNPeriods,
   PERIOD_LABEL,
-  PERIOD_THIS,
-  targetCurrentScaled,
-  meanScaled,
-  recentValues,
   todayValueScaled,
-  entriesInScope,
 } from '../utils/metrics.js'
 
 // Stop a control's click from bubbling to the card (which opens detail).
@@ -35,9 +34,10 @@ const act = (fn) => (e) => {
   e.stopPropagation()
   fn(e)
 }
+const clamp01 = (n) => Math.max(0, Math.min(1, Number(n) || 0))
 
 export default function TrackerCard({ tracker, entries = [] }) {
-  const kind = tracker.kind
+  const substrate = substrateOf(tracker)
   const archived = !!tracker.value?.archivedAt
   return (
     <motion.div
@@ -47,22 +47,22 @@ export default function TrackerCard({ tracker, entries = [] }) {
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
       className={`tcard${archived ? ' archived' : ''}`}
-      style={kindStyle(kind)}
+      style={substrateStyle(substrate)}
       onClick={() => openDetail(tracker.uri)}
       role="button"
       tabIndex={0}
       // Only when the card ITSELF is focused — keydown bubbles from the inner
-      // inputs/buttons (habit check, quick-log field) and must not hijack them.
+      // inputs/buttons (toggle check, quick-log field) and must not hijack them.
       onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
     >
       <div className="tcard-head">
         <div className="tcard-icon">
-          <TrackerGlyph icon={tracker.value?.icon} kind={kind} size={19} />
+          <TrackerGlyph icon={tracker.value?.icon} substrate={substrate} size={19} />
         </div>
         <div className="tcard-title">
           <div className="tcard-name">{tracker.value?.name || 'Untitled'}</div>
           <div className="tcard-kind">
-            {KIND_META[kind]?.label || kind}
+            {SUBSTRATE_META[substrate]?.label || substrate}
             {tracker.value?.connection?.collection && (
               <span className="conn-pip" title={`Auto-tracked from ${tracker.value.connection.collection}`}>
                 <Zap size={11} /> auto
@@ -76,58 +76,55 @@ export default function TrackerCard({ tracker, entries = [] }) {
         />
       </div>
 
-      {kind === 'habit' && <HabitBody tracker={tracker} entries={entries} />}
-      {kind === 'target' && <TargetBody tracker={tracker} entries={entries} />}
-      {kind === 'average' && <AverageBody tracker={tracker} entries={entries} />}
-      {kind === 'project' && <ProjectBody tracker={tracker} />}
-      {kind === 'logbook' && <LogbookBody tracker={tracker} entries={entries} />}
+      {substrate === 'number' && <NumberBody tracker={tracker} entries={entries} />}
+      {substrate === 'list' && <ListBody tracker={tracker} entries={entries} />}
+      {substrate === 'dataset' && <StructuredBody tracker={tracker} entries={entries} />}
+      {substrate === 'project' && <ProjectBody tracker={tracker} />}
     </motion.div>
   )
 }
 
-function LogbookBody({ tracker, entries }) {
-  const last = entries.length ? entries[entries.length - 1] : null
-  const today = entries.filter((e) => e.value?.date === todayLocalDate()).length
+// Compact goal peek shared by all bodies. Renders NOTHING for a goalless tracker
+// (deriveGoalStatus type==='none' → the R12 sentinel), never a false "complete".
+function GoalPeek({ status }) {
+  if (!status || status.type === 'none') return null
+  if (status.indeterminate) {
+    return <div className="goal-peek tiny muted">Goal · loading…</div>
+  }
   return (
-    <div className="stack" style={{ gap: 8 }}>
-      {last ? (
-        <div className="logbook-peek">
-          {last.value?.title && <div className="logbook-peek-title truncate">{last.value.title}</div>}
-          <div className="logbook-peek-text">{last.value?.note || ''}</div>
-          <div className="tiny muted" style={{ marginTop: 4 }}>
-            {relativeTime(last.value?.createdAt)} · {pluralize(entries.length, 'entry', 'entries')}
-          </div>
+    <div className="goal-peek">
+      {status.progress != null && (
+        <div className="progress">
+          <div className="progress-bar" style={{ width: `${Math.round(clamp01(status.progress) * 100)}%` }} />
         </div>
-      ) : (
-        <div className="small muted">No entries yet — tap to write the first one.</div>
       )}
-      <div className="habit-mini-actions">
-        <button className="linklike" onClick={act(() => openLogComposer(tracker.uri))}>
-          Write an entry
-        </button>
-        {today > 0 && <span className="tiny muted">{today} today</span>}
-      </div>
+      <span className={`goal-peek-label${status.met ? ' met' : ''}`}>
+        {status.met && <Check size={12} strokeWidth={3} />}
+        {status.label}
+      </span>
     </div>
   )
 }
 
-function HabitBody({ tracker, entries }) {
+// ---- Number ----
+
+function NumberBody({ tracker, entries }) {
+  const method = inputMethodOf(tracker) || 'value'
+  if (method === 'toggle') return <ToggleBody tracker={tracker} entries={entries} />
+  if (method === 'counter') return <CounterBody tracker={tracker} entries={entries} />
+  return <MeasureBody tracker={tracker} entries={entries} method={method} />
+}
+
+function ToggleBody({ tracker, entries }) {
+  const status = deriveGoalStatus(tracker, entries)
   const period = habitPeriod(tracker)
-  const target = habitTarget(tracker)
-  const multi = habitMultiPerDay(tracker)
-  const showCount = multi || target > 1
-  const state = todayState(entries, period, target)
+  const state = todayState(entries, period, 1)
   const done = state === 'hit'
   const missed = state === 'miss'
-  const streak = habitStreak(entries, period, target)
-  const days = lastNPeriods(entries, period, 7, target)
-  const { count } = periodProgress(entries, period, target)
-  const today = todayValueScaled(entries)
-  const loggedToday = today !== undefined
-  // Once-a-day habits toggle; multi-per-day habits add. tapHabit encapsulates
-  // this so a tap never removes a completion just because the goal is met.
-  const onCheck = act(() => tapHabit(tracker, entries))
-  const progressLabel = target > 1 ? `${count}/${target} ${PERIOD_THIS[period]}` : `${count} ${PERIOD_THIS[period]}`
+  const streak = habitStreak(entries, period, 1)
+  const days = lastNPeriods(entries, period, 7, 1)
+  const loggedToday = todayValueScaled(entries) !== undefined
+  const onCheck = act(() => tapToggle(tracker, entries))
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="habit-row">
@@ -136,7 +133,7 @@ function HabitBody({ tracker, entries }) {
           className={`habit-check${done ? ' done' : ''}${missed ? ' miss' : ''}`}
           whileTap={{ scale: 0.85 }}
           onClick={onCheck}
-          aria-label={done ? (multi ? 'Log another' : 'Logged. Tap to clear') : multi ? 'Log one' : 'Mark done today'}
+          aria-label={done ? 'Logged. Tap to clear' : 'Mark done today'}
         >
           {done ? (
             <motion.span
@@ -150,8 +147,6 @@ function HabitBody({ tracker, entries }) {
             </motion.span>
           ) : missed ? (
             <X size={22} strokeWidth={2.4} />
-          ) : multi ? (
-            <Plus size={22} strokeWidth={2.6} />
           ) : (
             <Check size={22} />
           )}
@@ -166,7 +161,7 @@ function HabitBody({ tracker, entries }) {
               <div
                 key={d.key}
                 className={`daycell${d.state === 'hit' ? ' hit' : d.state === 'partial' ? ' partial' : d.state === 'miss' ? ' miss' : ''}${d.current ? ' today' : ''}`}
-                title={showCount ? `${d.key} · ${d.count}/${target}` : d.key}
+                title={d.key}
               />
             ))}
           </div>
@@ -178,150 +173,79 @@ function HabitBody({ tracker, entries }) {
             Clear today
           </button>
         ) : (
-          <button className="linklike" onClick={act(() => logValue(tracker, 0))}>
+          <button className="linklike" onClick={act(() => logNumber(tracker, 0))}>
             Mark missed
           </button>
         )}
-        {multi && today > 0 && (
-          <button className="linklike" onClick={act(() => untapHabit(tracker, entries))}>
-            Remove one
-          </button>
-        )}
-        {showCount && <span className="tiny muted">{progressLabel}</span>}
         {tracker.value?.polarity === 'bad' && <span className="tiny muted">avoid-it habit</span>}
       </div>
+      {/* streak goals already surface as the streak header above */}
+      {status.type !== 'streak' && <GoalPeek status={status} />}
     </div>
   )
 }
 
-function targetFraction(current, start, target, direction) {
-  const denom = direction === 'increase' ? target - start : start - target
-  const numer = direction === 'increase' ? current - start : start - current
-  if (denom === 0) return current >= target ? 1 : 0
-  return Math.max(0, Math.min(1, numer / denom))
-}
-
-function TargetBody({ tracker, entries }) {
+function CounterBody({ tracker, entries }) {
+  const status = deriveGoalStatus(tracker, entries)
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const isSum = v.aggregation === 'sum'
-  const [input, setInput] = useState('')
-
-  const curS = targetCurrentScaled(entries, v.aggregation, v.startValue || 0)
-  const cur = fromStored(curS, scale)
-  const target = fromStored(v.targetValue || 0, scale)
-  const start = fromStored(v.startValue || 0, scale)
-  const frac = targetFraction(cur, start, target, v.direction || 'increase')
-  const pace = targetPace({
-    startValue: start,
-    targetValue: target,
-    startDate: v.startDate,
-    targetDate: v.targetDate,
-    direction: v.direction || 'increase',
-    current: cur,
-  })
+  const step = Math.max(1, Number(v.entry?.step) || 1)
   const todayS = todayValueScaled(entries) || 0
-
-  const addToToday = (incReal) => logValue(tracker, todayS + toStored(incReal, scale))
-  const setToday = (valReal) => logValue(tracker, toStored(valReal, scale))
-  const submit = () => {
-    if (input === '') return
-    const n = Number(input)
-    if (Number.isNaN(n)) return
-    isSum ? addToToday(n) : setToday(n)
-    setInput('')
-  }
-
+  const today = fromStored(todayS, scale)
+  const dec = act(() => stepCounter(tracker, -toStored(step, scale)))
+  const inc = act(() => stepCounter(tracker, toStored(step, scale)))
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <div className="row spread" style={{ alignItems: 'flex-end' }}>
-        <div>
-          <div className="metric">
-            <span className="metric-value tnum">{formatNum(cur)}</span>
-            <span className="metric-unit">{v.unit || ''}</span>
-          </div>
-          <div className="metric-sub">
-            of {formatNum(target)} {v.unit || ''}
-          </div>
+      <div className="row spread" style={{ alignItems: 'center' }}>
+        <div className="metric">
+          <span className="metric-value tnum">{formatNum(today)}</span>
+          <span className="metric-unit">{v.unit || 'today'}</span>
         </div>
-        {pace.hasPace && (
-          <span className={`pace-chip ${pace.onPace ? 'on' : 'off'}`}>{pace.onPace ? 'on track' : 'behind'}</span>
-        )}
-      </div>
-      <div className="progress">
-        <div className="progress-bar" style={{ width: `${Math.round(frac * 100)}%` }} />
-      </div>
-      <div className="quick-log">
-        <input
-          className="log-input tnum"
-          type="number"
-          inputMode="decimal"
-          placeholder={isSum ? 'add amount' : "today's value"}
-          value={input}
-          onClick={stop}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-        />
-        <button className="log-btn" onClick={act(submit)} disabled={input === ''}>
-          {isSum ? 'Add' : 'Log'}
-        </button>
-      </div>
-      {isSum && (
-        <div className="quick-chips">
-          {[1, 5, 10].map((n) => (
-            <button key={n} className="quick-chip" onClick={act(() => addToToday(n))}>
-              +{n}
-            </button>
-          ))}
+        <div className="stepper" onClick={stop}>
+          <button type="button" onClick={dec} disabled={todayS <= 0} aria-label="Decrease">
+            <Minus size={18} />
+          </button>
+          <button type="button" onClick={inc} aria-label="Increase">
+            <Plus size={18} />
+          </button>
         </div>
-      )}
+      </div>
+      {status.type !== 'streak' && <GoalPeek status={status} />}
     </div>
   )
 }
 
-function AverageBody({ tracker, entries }) {
+function MeasureBody({ tracker, entries, method }) {
+  const status = deriveGoalStatus(tracker, entries)
   const v = tracker.value || {}
   const scale = v.scale || 0
+  const unit = v.unit || status.unit || ''
   const [input, setInput] = useState('')
-
-  const scoped = entriesInScope(entries, v)
-  const mean = fromStored(meanScaled(scoped), scale)
-  const target = v.target != null ? fromStored(v.target, scale) : null
-  const pts = recentValues(entries, 16).map((s) => fromStored(s, scale))
+  const current = status.current
 
   const submit = () => {
     if (input === '') return
     const n = Number(input)
     if (Number.isNaN(n)) return
-    logValue(tracker, toStored(n, scale))
+    logNumber(tracker, toStored(n, scale))
     setInput('')
   }
 
   return (
     <div className="stack" style={{ gap: 10 }}>
       <div className="row spread" style={{ alignItems: 'flex-end' }}>
-        <div>
-          <div className="metric">
-            <span className="metric-value tnum">{formatNum(Math.round(mean * 100) / 100)}</span>
-            <span className="metric-unit">{v.unit || ''}</span>
-          </div>
-          <div className="metric-sub">
-            {v.scope === 'current' ? 'current' : 'overall'} avg · {v.period}
-          </div>
+        <div className="metric">
+          <span className="metric-value tnum">{current != null ? formatNum(current) : '—'}</span>
+          <span className="metric-unit">{unit}</span>
         </div>
-        {target != null && <span className="chip">goal {formatNum(target)}</span>}
       </div>
-      {pts.length > 1 && (
-        <div>
-          <Sparkline points={pts} goal={target != null ? target : undefined} />
-        </div>
-      )}
+      <GoalPeek status={status} />
       <div className="quick-log">
         <input
           className="log-input tnum"
           type="number"
           inputMode="decimal"
-          placeholder="today's value"
+          placeholder={method === 'rating' ? 'rating' : method === 'timer' ? 'duration' : "today's value"}
           value={input}
           onClick={stop}
           onChange={(e) => setInput(e.target.value)}
@@ -335,20 +259,96 @@ function AverageBody({ tracker, entries }) {
   )
 }
 
+// ---- List ----
+
+function ListBody({ tracker, entries }) {
+  const status = deriveGoalStatus(tracker, entries)
+  const method = inputMethodOf(tracker)
+  const last = entries.length ? entries[entries.length - 1] : null
+  const today = entries.filter((e) => e.value?.date === todayLocalDate()).length
+  const isChoice = method === 'choice'
+  const write = () => (isChoice ? openDetail(tracker.uri) : openLogComposer(tracker.uri))
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {last ? (
+        <div className="logbook-peek">
+          {last.value?.title && <div className="logbook-peek-title truncate">{last.value.title}</div>}
+          <div className="logbook-peek-text">{last.value?.choice || last.value?.note || ''}</div>
+          <div className="tiny muted" style={{ marginTop: 4 }}>
+            {relativeTime(last.value?.createdAt)} · {pluralize(entries.length, 'entry', 'entries')}
+          </div>
+        </div>
+      ) : (
+        <div className="small muted">No entries yet — tap to add the first one.</div>
+      )}
+      <div className="habit-mini-actions">
+        <button className="linklike" onClick={act(write)}>
+          {isChoice ? 'Log a choice' : 'Write an entry'}
+        </button>
+        {today > 0 && <span className="tiny muted">{today} today</span>}
+      </div>
+      <GoalPeek status={status} />
+    </div>
+  )
+}
+
+// ---- Dataset (structured) ----
+
+function summarizeRow(entry, fields) {
+  const fvs = entry.value?.fields || []
+  if (!fvs.length) return entry.value?.note || '—'
+  return fvs
+    .slice(0, 3)
+    .map((fv) => {
+      const f = fields.find((x) => x.key === fv.key)
+      const label = f?.label || fv.key
+      const val = fv.choice ?? fv.text ?? (fv.value != null ? fromStored(fv.value, f?.scale || 0) : '')
+      return `${label}: ${val}`
+    })
+    .join(' · ')
+}
+
+function StructuredBody({ tracker, entries }) {
+  const status = deriveGoalStatus(tracker, entries)
+  const fields = tracker.value?.fields || []
+  const last = entries.length ? entries[entries.length - 1] : null
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {last ? (
+        <div className="logbook-peek">
+          <div className="logbook-peek-text truncate">{summarizeRow(last, fields)}</div>
+          <div className="tiny muted" style={{ marginTop: 4 }}>
+            {relativeTime(last.value?.createdAt)} · {pluralize(entries.length, 'row', 'rows')}
+          </div>
+        </div>
+      ) : (
+        <div className="small muted">No rows yet — tap to add the first one.</div>
+      )}
+      <div className="habit-mini-actions">
+        <button className="linklike" onClick={act(() => openFormComposer(tracker.uri))}>
+          Add a row
+        </button>
+      </div>
+      <GoalPeek status={status} />
+    </div>
+  )
+}
+
+// ---- Project ----
+
 function ProjectBody({ tracker }) {
-  const v = tracker.value || {}
-  const ms = v.milestones || []
-  const pct = projectPercent(v)
-  const next = ms.find((m) => !m.done)
-  const done = ms.filter((m) => m.done).length
-  const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: pct })
+  const rows = projectMilestoneStatus(tracker)
+  const pp = projectPercent(tracker)
+  const pct = pp.percent
+  const next = rows.find((r) => !r.done && !r.broken)
+  const doneCount = rows.filter((r) => r.done).length
 
   return (
     <div className="stack" style={{ gap: 12 }}>
       <div className="proj-row">
-        <ProgressRing value={pct} size={52} stroke={5}>
+        <ProgressRing value={pp.indeterminate ? 0 : pct} size={52} stroke={5}>
           <span className="pct tnum" style={{ fontSize: '0.78rem' }}>
-            {Math.round(pct * 100)}%
+            {pp.indeterminate ? '—' : `${Math.round(pct * 100)}%`}
           </span>
         </ProgressRing>
         <div className="next-ms">
@@ -360,11 +360,12 @@ function ProjectBody({ tracker }) {
           ) : (
             <>
               <div className="next-ms-label">Status</div>
-              <div className="next-ms-title secondary">{ms.length ? 'All milestones done' : 'No milestones yet'}</div>
+              <div className="next-ms-title secondary">{rows.length ? 'All milestones done' : 'No milestones yet'}</div>
             </>
           )}
         </div>
-        {next && (
+        {/* Only manual milestones can be checked off — toggleMilestone refuses linked rows. */}
+        {next && !next.linked && (
           <motion.button
             type="button"
             className="ms-check"
@@ -378,13 +379,8 @@ function ProjectBody({ tracker }) {
       </div>
       <div className="tcard-foot">
         <span>
-          {done}/{ms.length} milestones
+          {doneCount}/{rows.length} milestones
         </span>
-        {pace.hasPace && (
-          <span className={`pace-chip ${pace.onPace ? 'on' : 'off'}`} style={{ marginLeft: 'auto' }}>
-            {pace.onPace ? 'on track' : 'behind'}
-          </span>
-        )}
       </div>
     </div>
   )

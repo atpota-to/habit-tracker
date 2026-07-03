@@ -4,7 +4,7 @@ import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import CommentBox from './CommentBox.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
-import { NUMERIC_ENTRY_KINDS } from '../constants/kinds.js'
+import { isChallengeEligible, substrateOf } from '../constants/kinds.js'
 import { useAuth } from '../hooks/useAuth.js'
 import {
   useTrackers,
@@ -92,16 +92,13 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const isOwner = !!session?.did && ownerDid === session.did
   const mine = participationForChallenge(uri)
   const joined = !!mine
-  const metricKind = v?.metric?.kind
   const scale = v?.metric?.scale || 0
 
-  // Challenges score numeric per-day entries, so only those kinds can bind —
-  // logbooks (free-text pages) and projects (milestones) are never eligible.
+  // Challenges score numeric per-day entries, so only Number-substrate trackers
+  // can bind (v1) — list (free-text pages) and project (milestones) are never
+  // eligible. List/Dataset challenge binding is deferred (R7).
   const eligible = trackers.filter(
-    (t) =>
-      !t.value?.archivedAt &&
-      NUMERIC_ENTRY_KINDS.includes(t.kind) &&
-      (!metricKind || t.kind === metricKind),
+    (t) => !t.value?.archivedAt && isChallengeEligible(t),
   )
   const boundTracker = mine ? trackers.find((t) => t.uri === mine.value?.tracker) : null
 
@@ -109,7 +106,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     joinChallenge({
       challengeUri: uri,
       trackerUri: tracker.uri,
-      trackerKind: tracker.kind,
+      trackerKind: substrateOf(tracker),
       displayName: session?.displayName || session?.handle,
     })
     setPicking(false)
@@ -137,7 +134,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     } else if (!joined) {
       footer = (
         <button className="btn btn-primary btn-lg grow" onClick={() => setPicking((p) => !p)} disabled={eligible.length === 0}>
-          {eligible.length === 0 ? `Create a ${metricKind || ''} tracker to join` : 'Join challenge'}
+          {eligible.length === 0 ? 'Create a number tracker to join' : 'Join challenge'}
         </button>
       )
     } else {
@@ -204,7 +201,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 {eligible.map((t) => (
                   <button key={t.uri} type="button" className="folder-pick" onClick={() => doJoin(t)}>
                     <span className="folder-pick-glyph">
-                      <TrackerGlyph icon={t.value?.icon} kind={t.kind} size={16} />
+                      <TrackerGlyph icon={t.value?.icon} substrate={substrateOf(t)} size={16} />
                     </span>
                     <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
                   </button>
@@ -218,7 +215,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
               <div className="small strong secondary">Your progress</div>
               <div className="row" style={{ gap: 10 }}>
                 <span className="folder-pick-glyph">
-                  <TrackerGlyph icon={boundTracker.value?.icon} kind={boundTracker.kind} size={16} />
+                  <TrackerGlyph icon={boundTracker.value?.icon} substrate={substrateOf(boundTracker)} size={16} />
                 </span>
                 <span className="grow truncate">{boundTracker.value?.name}</span>
                 <span className="tnum strong">

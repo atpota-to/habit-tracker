@@ -7,7 +7,7 @@ import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, likeSubject, unlikeSubject } from '../state/trackerStore.js'
 import { openActivity, openUserProfile } from '../state/uiStore.js'
-import { kindStyle } from '../constants/kinds.js'
+import { substrateStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, relativeTime } from '../utils/format.js'
 import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
@@ -24,11 +24,15 @@ export function Avatar({ src, name, size = 34 }) {
   )
 }
 
-// The value chip: Done/Missed for habits, formatted number + unit otherwise.
-// Logbook entries have no chip — their text is the payload.
+// List + Dataset entries carry text/rows as their payload — no value chip, and
+// their note renders as body text (like the old logbook branch).
+export const isTextPayload = (item) => item.substrate === 'list' || item.substrate === 'dataset'
+
+// The value chip: Done/Missed for a Number/toggle entry, formatted number + unit
+// for other Number inputs; List/Dataset/Project entries have no chip.
 export function ActivityValue({ item }) {
-  if (item.kind === 'logbook') return null
-  if (item.kind === 'habit') {
+  if (item.substrate !== 'number') return null
+  if (item.inputMethod === 'toggle') {
     return item.value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
@@ -41,9 +45,12 @@ export function ActivityValue({ item }) {
 }
 
 export function subLabel(item) {
-  if (item.kind === 'logbook') return [item.title, item.note].filter(Boolean).join(' — ') || 'Wrote an entry'
+  if (isTextPayload(item)) {
+    if (item.choice) return item.choice
+    return [item.title, item.note].filter(Boolean).join(' — ') || (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
+  }
   if (item.note) return item.note
-  if (item.kind === 'habit') return item.value >= 1 ? 'Marked done' : 'Marked missed'
+  if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Marked done' : 'Marked missed'
   return 'Logged'
 }
 
@@ -72,7 +79,7 @@ export default function FeedActivityCard({ item }) {
   return (
     <div
       className="activity-card"
-      style={kindStyle(item.kind)}
+      style={substrateStyle(item.substrate)}
       onClick={open}
       // Only when the card ITSELF is focused — bubbled keydown from the
       // like/reply/follow buttons must keep their native activation.
@@ -117,12 +124,12 @@ export default function FeedActivityCard({ item }) {
 
       <div className="activity-body">
         <div className="activity-glyph">
-          <TrackerGlyph icon={item.icon} kind={item.kind} size={18} />
+          <TrackerGlyph icon={item.icon} substrate={item.substrate} size={18} />
         </div>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="activity-title">{item.name}</div>
-          <div className={`activity-note${item.kind === 'logbook' ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
-          {item.kind === 'logbook' && <EntryImages did={item.actorDid} images={item.images} size={72} />}
+          <div className={`activity-note${isTextPayload(item) ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
+          {isTextPayload(item) && <EntryImages did={item.actorDid} images={item.images} size={72} />}
         </div>
         <ActivityValue item={item} />
       </div>

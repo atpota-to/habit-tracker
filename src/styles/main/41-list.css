@@ -1,5 +1,6 @@
-/* Logbook timeline (tracker detail body for kind 'logbook') + composer bar.
-   Pages are day-grouped, newest first, with a thin rail like the feed. */
+/* List timeline (tracker detail body for the 'list' substrate) + composer bar.
+   Pages are day-grouped, newest first, with a thin rail like the feed. The
+   .lb-* / .lc-* class names are retained (list absorbs the old logbook). */
 
 .lb-timeline {
   display: flex;

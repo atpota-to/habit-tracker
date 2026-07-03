@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { Compass, Search } from 'lucide-react'
 import Segmented from './Segmented.jsx'
 import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
-import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
+import { SUBSTRATE_ORDER, SUBSTRATE_META } from '../constants/kinds.js'
 import { loadDiscoverTrackers, isDiscoveryConfigured } from '../services/discoveryService.js'
 
-const FILTERS = ['all', ...KIND_ORDER]
+const FILTERS = ['all', ...SUBSTRATE_ORDER]
 
 export default function DiscoverView() {
   const [kind, setKind] = useState('all')
@@ -68,9 +68,9 @@ export default function DiscoverView() {
             key={f}
             className={`chip${kind === f ? ' chip-active' : ''}`}
             onClick={() => setKind(f)}
-            style={f !== 'all' ? { '--k': KIND_META[f].color } : undefined}
+            style={f !== 'all' ? { '--k': SUBSTRATE_META[f].color } : undefined}
           >
-            {f === 'all' ? 'All' : KIND_META[f].label}
+            {f === 'all' ? 'All' : SUBSTRATE_META[f].label}
           </button>
         ))}
         <div style={{ marginLeft: 'auto' }}>

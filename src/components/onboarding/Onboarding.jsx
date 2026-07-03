@@ -132,7 +132,7 @@ export default function Onboarding() {
       for (const p of g.presets) {
         if (!enabled.has(p.id) || seen.has(p.id)) continue
         seen.add(p.id)
-        items.push({ id: p.id, kind: p.kind, fields: buildPresetFields(p) })
+        items.push({ id: p.id, substrate: p.substrate, fields: buildPresetFields(p) })
       }
     }
     const folderDefs = groups

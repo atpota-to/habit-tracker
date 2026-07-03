@@ -11,6 +11,12 @@
 // CreateTrackerSheet.buildFields so seeded trackers behave exactly like
 // hand-made ones. Numbers stay unscaled here so tweaking a preset's `scale`
 // never corrupts its values.
+//
+// Framework recut: a tracker is now substrate · inputMethod · optional goal.
+//   - number  → toggle | counter | value | rating | timer  (+ streak/reach/… goal)
+//   - list    → note | composer | choice
+//   - dataset → form (fields[] + rollups[])
+//   - project → milestones[]
 
 import { toStored } from '../utils/scale.js'
 import { generateRkey } from '../utils/tid.js'
@@ -19,63 +25,95 @@ const clampScale = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isoNow = () => new Date().toISOString()
 const isoInDays = (days) => new Date(Date.now() + days * 86400000).toISOString()
 
-// A preset -> a clean field set ready for createTracker(kind, fields).
+// Build the embedded #goal object from a preset's (unscaled) goal descriptor.
+// targetValue is scaled into the record's units via toStored (using `scale`);
+// count/rollup-count targets are plain integers. Deadlines are FULL ISO
+// datetimes (never a bare YYYY-MM-DD), per the datetime-writer contract.
+function buildGoal(g, scale = 0) {
+  if (!g || !g.type) return undefined
+
+  if (g.type === 'streak') {
+    const cadence = { frequency: g.frequency || 'daily' }
+    if (g.timesPerPeriod > 1) cadence.timesPerPeriod = g.timesPerPeriod
+    if (g.rate != null) cadence.rate = g.rate
+    return { type: 'streak', cadence }
+  }
+
+  if (g.type === 'reach') {
+    const basis = g.basis || 'value'
+    const goal = { type: 'reach', basis, aggregation: g.aggregation || 'sum', direction: g.direction || 'increase' }
+    if (g.key) goal.key = g.key
+    if (g.targetValue != null) {
+      // count-based reach (list rows / dataset row-count) is a plain integer;
+      // value/field/rollup targets are scaled into the bound units.
+      goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : toStored(g.targetValue, scale)
+    }
+    if (g.dueInDays) goal.deadline = isoInDays(g.dueInDays)
+    return goal
+  }
+
+  return undefined
+}
+
+// A preset -> a clean field set ready for createTracker(substrate, fields).
 // createTracker() supplies $type / visibility:'unlisted' / timestamps, so we
-// only return the per-kind configuration.
+// only return the per-substrate configuration.
 export function buildPresetFields(p) {
   const base = { name: p.name }
   if (p.icon) base.icon = p.icon
 
-  if (p.kind === 'habit') {
-    const schedule = { type: p.schedule?.type || 'daily' }
-    if (p.schedule?.target > 1) schedule.target = p.schedule.target
-    if (p.schedule?.multiPerDay) {
-      schedule.multiPerDay = true
-      if (p.schedule.perDayMax >= 1) schedule.perDayMax = p.schedule.perDayMax
-    }
-    return { ...base, polarity: p.polarity || 'good', schedule }
-  }
-
-  if (p.kind === 'target') {
+  if (p.substrate === 'number') {
     const s = clampScale(p.scale)
-    const fields = {
-      ...base,
-      startValue: toStored(p.startValue || 0, s),
-      targetValue: toStored(p.targetValue || 0, s),
-      direction: p.direction || 'increase',
-      aggregation: p.aggregation || 'sum',
-      scale: s,
-      startDate: isoNow(),
-    }
+    const fields = { ...base, inputMethod: p.inputMethod }
     if (p.unit) fields.unit = p.unit
-    if (p.dueInDays) fields.targetDate = isoInDays(p.dueInDays)
+    // toggle is strictly 1/0 and needs no scale; every other input method is a
+    // scaled integer, so record scale (0 is meaningful — counter/steps).
+    if (p.inputMethod !== 'toggle') fields.scale = s
+    if (p.inputMethod === 'rating' && p.rating) {
+      fields.rating = {
+        min: p.rating.min ?? 1,
+        max: p.rating.max ?? 5,
+        ...(p.rating.labels ? { labels: p.rating.labels } : {}),
+      }
+    }
+    if (Array.isArray(p.presets) && p.presets.length) fields.presets = p.presets
+    // rating targets are plain integers on the rating scale (scale 0).
+    const goal = buildGoal(p.goal, p.inputMethod === 'rating' ? 0 : s)
+    if (goal) fields.goal = goal
     return fields
   }
 
-  if (p.kind === 'average') {
-    const s = clampScale(p.scale)
-    const fields = {
-      ...base,
-      period: p.period || 'day',
-      scope: p.scope || 'current',
-      scale: s,
-    }
-    if (p.unit) fields.unit = p.unit
-    if (p.period === 'rolling') fields.rollingWindowDays = p.rollingWindowDays || 7
-    if (p.avgTarget != null) fields.target = toStored(p.avgTarget, s)
-    return fields
-  }
-
-  if (p.kind === 'logbook') {
-    const fields = { ...base }
+  if (p.substrate === 'list') {
+    const fields = { ...base, inputMethod: p.inputMethod || 'composer' }
     if (p.description) fields.description = p.description
+    if (Array.isArray(p.vocabulary) && p.vocabulary.length) fields.vocabulary = p.vocabulary
+    // A list goal is only meaningful as streak or reach(basis:count).
+    const goal = buildGoal(p.goal, 0)
+    if (goal) {
+      if (goal.type === 'reach') goal.basis = 'count'
+      fields.goal = goal
+    }
+    return fields
+  }
+
+  if (p.substrate === 'dataset') {
+    const fields = {
+      ...base,
+      inputMethod: 'form',
+      fields: (p.fields || []).map((f) => ({ ...f })),
+    }
+    if (Array.isArray(p.rollups) && p.rollups.length) fields.rollups = p.rollups.map((r) => ({ ...r }))
+    // A dataset goal binds to a field/rollup/row-count; targetValue is scaled by
+    // the bound key's own scale (carried on the goal descriptor, default 0).
+    const goal = buildGoal(p.goal, clampScale(p.goal?.scale))
+    if (goal) fields.goal = goal
     return fields
   }
 
   // project
   return {
     ...base,
-    milestones: (p.milestones || []).map((title, i) => ({ id: generateRkey(), title, done: false, order: i })),
+    milestones: (p.milestones || []).map((title, i) => ({ id: generateRkey(), title, order: i })),
     startDate: isoNow(),
   }
 }
@@ -83,81 +121,101 @@ export function buildPresetFields(p) {
 // ---- preset catalog (id -> definition) ----
 // Shared "essentials" (gen-*) are referenced by multiple personas so selecting,
 // say, athlete + parent + student yields one Sleep tracker, not three.
+//
+// substrate + inputMethod set the data shape; `goal` (unscaled) is optional and
+// scaled at build time. Habits are number/toggle + a streak; measurable targets
+// are number/value + reach(sum|latest); averages are number/value + reach(mean);
+// a multi-per-day habit is number/counter + streak(timesPerPeriod); mood is
+// number/rating; journals are list/composer; the strength log is a dataset/form.
 const RAW_PRESETS = {
   // --- shared essentials ---
-  'gen-water': { kind: 'average', name: 'Water', icon: '💧', unit: 'glasses', period: 'day', avgTarget: 8, blurb: 'Glasses of water a day' },
-  'gen-sleep': { kind: 'average', name: 'Sleep', icon: '😴', unit: 'hrs', period: 'day', scale: 1, avgTarget: 8, blurb: 'Hours of sleep a night' },
-  'gen-mood': { kind: 'average', name: 'Mood', icon: '🙂', unit: '/5', period: 'day', scope: 'current', blurb: 'Rate each day 1 to 5' },
-  'gen-meditate': { kind: 'habit', name: 'Meditate', icon: '🧘', blurb: 'A few mindful minutes daily' },
-  'gen-steps': { kind: 'average', name: 'Steps', icon: '👟', unit: 'steps', period: 'day', avgTarget: 8000, blurb: 'Daily step count' },
+  'gen-water': { substrate: 'number', inputMethod: 'counter', name: 'Water', icon: '💧', unit: 'glasses', goal: { type: 'streak', frequency: 'daily', timesPerPeriod: 8 }, blurb: 'Tap a glass each time; aim for 8 a day' },
+  'gen-sleep': { substrate: 'number', inputMethod: 'value', name: 'Sleep', icon: '😴', unit: 'hrs', scale: 1, goal: { type: 'reach', aggregation: 'mean', targetValue: 8 }, blurb: 'Hours of sleep a night' },
+  'gen-mood': { substrate: 'number', inputMethod: 'rating', name: 'Mood', icon: '🙂', rating: { min: 1, max: 5, labels: ['awful', 'bad', 'ok', 'good', 'great'] }, goal: { type: 'reach', aggregation: 'mean', direction: 'increase', targetValue: 4 }, blurb: 'Rate each day 1 to 5' },
+  'gen-meditate': { substrate: 'number', inputMethod: 'toggle', name: 'Meditate', icon: '🧘', goal: { type: 'streak', frequency: 'daily' }, blurb: 'A few mindful minutes daily' },
+  'gen-steps': { substrate: 'number', inputMethod: 'value', name: 'Steps', icon: '👟', unit: 'steps', goal: { type: 'reach', aggregation: 'mean', targetValue: 8000 }, blurb: 'Daily step count' },
 
   // --- farmer ---
-  'farmer-chores': { kind: 'habit', name: 'Morning livestock check', icon: '🐄', blurb: 'Daily rounds done' },
-  'farmer-harvest': { kind: 'target', name: 'Harvest 500 kg', icon: '🧺', unit: 'kg', targetValue: 500, blurb: 'Weigh in each haul' },
-  'farmer-rain': { kind: 'average', name: 'Rainfall', icon: '🌧️', unit: 'mm', period: 'day', scope: 'current', blurb: 'Log the gauge daily' },
-  'farmer-planting': { kind: 'project', name: 'Spring planting', icon: '🌱', milestones: ['Prep the soil', 'Order seed', 'Plant the field', 'First irrigation', 'First sprouts'], blurb: 'Season kickoff checklist' },
+  'farmer-chores': { substrate: 'number', inputMethod: 'toggle', name: 'Morning livestock check', icon: '🐄', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Daily rounds done' },
+  'farmer-harvest': { substrate: 'number', inputMethod: 'value', name: 'Harvest 500 kg', icon: '🧺', unit: 'kg', goal: { type: 'reach', aggregation: 'sum', targetValue: 500 }, blurb: 'Weigh in each haul' },
+  'farmer-rain': { substrate: 'number', inputMethod: 'value', name: 'Rainfall', icon: '🌧️', unit: 'mm', blurb: 'Log the gauge daily' },
+  'farmer-planting': { substrate: 'project', name: 'Spring planting', icon: '🌱', milestones: ['Prep the soil', 'Order seed', 'Plant the field', 'First irrigation', 'First sprouts'], blurb: 'Season kickoff checklist' },
 
   // --- gardener ---
-  'gardener-log': { kind: 'logbook', name: 'Garden log', icon: '🌱', description: 'What went in the ground, what came up, what the weather did.', blurb: 'A running record of the garden' },
-  'gardener-water': { kind: 'habit', name: 'Water the garden', icon: '🚿', blurb: 'Keep the beds watered' },
-  'gardener-seedlings': { kind: 'target', name: 'Plant 50 seedlings', icon: '🌿', unit: 'seedlings', targetValue: 50, blurb: 'Count as you go' },
-  'gardener-harvest': { kind: 'average', name: 'Daily harvest', icon: '🥕', unit: 'kg', scale: 1, period: 'day', blurb: 'Weigh what you pick' },
-  'gardener-beds': { kind: 'project', name: 'Build raised beds', icon: '🪵', milestones: ['Design the layout', 'Buy lumber', 'Assemble frames', 'Fill with soil', 'Plant them out'], blurb: 'One-time build' },
+  'gardener-log': { substrate: 'list', inputMethod: 'composer', name: 'Garden log', icon: '🌱', description: 'What went in the ground, what came up, what the weather did.', blurb: 'A running record of the garden' },
+  'gardener-water': { substrate: 'number', inputMethod: 'toggle', name: 'Water the garden', icon: '🚿', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Keep the beds watered' },
+  'gardener-seedlings': { substrate: 'number', inputMethod: 'value', name: 'Plant 50 seedlings', icon: '🌿', unit: 'seedlings', goal: { type: 'reach', aggregation: 'sum', targetValue: 50 }, blurb: 'Count as you go' },
+  'gardener-harvest': { substrate: 'number', inputMethod: 'value', name: 'Daily harvest', icon: '🥕', unit: 'kg', scale: 1, blurb: 'Weigh what you pick' },
+  'gardener-beds': { substrate: 'project', name: 'Build raised beds', icon: '🪵', milestones: ['Design the layout', 'Buy lumber', 'Assemble frames', 'Fill with soil', 'Plant them out'], blurb: 'One-time build' },
 
   // --- writer ---
-  'writer-log': { kind: 'logbook', name: 'Writing log', icon: '📓', description: 'What you worked on, ideas, snags — a page per session.', blurb: 'Notes from every session' },
-  'writer-daily': { kind: 'habit', name: 'Write every day', icon: '✍️', blurb: "Don't break the chain" },
-  'writer-words': { kind: 'target', name: 'Write 50,000 words', icon: '📝', unit: 'words', targetValue: 50000, blurb: 'Novel-length goal' },
-  'writer-wpd': { kind: 'average', name: 'Words per day', icon: '📈', unit: 'words', period: 'day', avgTarget: 1000, blurb: 'Keep your pace up' },
-  'writer-draft': { kind: 'project', name: 'Finish the first draft', icon: '📖', milestones: ['Outline', 'Act I', 'Act II', 'Act III', 'Type "The End"'], blurb: 'Draft milestones' },
+  'writer-log': { substrate: 'list', inputMethod: 'composer', name: 'Writing log', icon: '📓', description: 'What you worked on, ideas, snags — a page per session.', blurb: 'Notes from every session' },
+  'writer-daily': { substrate: 'number', inputMethod: 'toggle', name: 'Write every day', icon: '✍️', goal: { type: 'streak', frequency: 'daily' }, blurb: "Don't break the chain" },
+  'writer-words': { substrate: 'number', inputMethod: 'value', name: 'Write 50,000 words', icon: '📝', unit: 'words', goal: { type: 'reach', aggregation: 'sum', targetValue: 50000 }, blurb: 'Novel-length goal' },
+  'writer-wpd': { substrate: 'number', inputMethod: 'value', name: 'Words per day', icon: '📈', unit: 'words', goal: { type: 'reach', aggregation: 'mean', targetValue: 1000 }, blurb: 'Keep your pace up' },
+  'writer-draft': { substrate: 'project', name: 'Finish the first draft', icon: '📖', milestones: ['Outline', 'Act I', 'Act II', 'Act III', 'Type "The End"'], blurb: 'Draft milestones' },
 
   // --- artist ---
-  'artist-sketch': { kind: 'habit', name: 'Sketch daily', icon: '✏️', blurb: 'A drawing a day' },
-  'artist-sketchbook': { kind: 'target', name: 'Fill a sketchbook', icon: '📓', unit: 'pages', targetValue: 100, blurb: '100 pages to go' },
-  'artist-hours': { kind: 'average', name: 'Studio hours', icon: '🖌️', unit: 'hrs', scale: 1, period: 'week', avgTarget: 10, blurb: 'Time at the easel weekly' },
-  'artist-series': { kind: 'project', name: 'Finish a series', icon: '🖼️', milestones: ['Concept', 'Studies', 'Piece 1', 'Piece 2', 'Piece 3'], blurb: 'A body of work' },
+  'artist-sketch': { substrate: 'number', inputMethod: 'toggle', name: 'Sketch daily', icon: '✏️', goal: { type: 'streak', frequency: 'daily' }, blurb: 'A drawing a day' },
+  'artist-sketchbook': { substrate: 'number', inputMethod: 'value', name: 'Fill a sketchbook', icon: '📓', unit: 'pages', goal: { type: 'reach', aggregation: 'sum', targetValue: 100 }, blurb: '100 pages to go' },
+  'artist-hours': { substrate: 'number', inputMethod: 'value', name: 'Studio hours', icon: '🖌️', unit: 'hrs', scale: 1, goal: { type: 'reach', aggregation: 'mean', targetValue: 10 }, blurb: 'Time at the easel' },
+  'artist-series': { substrate: 'project', name: 'Finish a series', icon: '🖼️', milestones: ['Concept', 'Studies', 'Piece 1', 'Piece 2', 'Piece 3'], blurb: 'A body of work' },
 
   // --- engineer ---
-  'engineer-log': { kind: 'logbook', name: 'Build log', icon: '🛠️', description: 'Decisions, progress, and dead ends — a running project journal.', blurb: 'A journal of the work' },
-  'engineer-ship': { kind: 'habit', name: 'Ship something', icon: '🚀', blurb: 'Commit / push daily' },
-  'engineer-problems': { kind: 'target', name: 'Solve 100 problems', icon: '🧩', unit: 'problems', targetValue: 100, blurb: 'Practice reps' },
-  'engineer-focus': { kind: 'average', name: 'Focus hours', icon: '🎯', unit: 'hrs', scale: 1, period: 'day', avgTarget: 4, blurb: 'Deep-work time a day' },
-  'engineer-side': { kind: 'project', name: 'Launch a side project', icon: '💡', milestones: ['Idea', 'Scope the MVP', 'Build it', 'Ship v1', 'Tell people'], blurb: '0 → launch' },
+  'engineer-log': { substrate: 'list', inputMethod: 'composer', name: 'Build log', icon: '🛠️', description: 'Decisions, progress, and dead ends — a running project journal.', blurb: 'A journal of the work' },
+  'engineer-ship': { substrate: 'number', inputMethod: 'toggle', name: 'Ship something', icon: '🚀', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Commit / push daily' },
+  'engineer-problems': { substrate: 'number', inputMethod: 'value', name: 'Solve 100 problems', icon: '🧩', unit: 'problems', goal: { type: 'reach', aggregation: 'sum', targetValue: 100 }, blurb: 'Practice reps' },
+  'engineer-focus': { substrate: 'number', inputMethod: 'value', name: 'Focus hours', icon: '🎯', unit: 'hrs', scale: 1, goal: { type: 'reach', aggregation: 'mean', targetValue: 4 }, blurb: 'Deep-work time a day' },
+  'engineer-side': { substrate: 'project', name: 'Launch a side project', icon: '💡', milestones: ['Idea', 'Scope the MVP', 'Build it', 'Ship v1', 'Tell people'], blurb: '0 → launch' },
 
   // --- parent ---
-  'parent-read': { kind: 'habit', name: 'Read to my kid', icon: '📚', blurb: 'Bedtime story' },
-  'parent-dinner': { kind: 'habit', name: 'Family dinner', icon: '🍽️', blurb: 'Eat together' },
-  'parent-outings': { kind: 'target', name: '12 family outings', icon: '🎡', unit: 'outings', targetValue: 12, dueInDays: 365, blurb: 'One a month' },
-  'parent-party': { kind: 'project', name: 'Plan a birthday party', icon: '🎉', milestones: ['Guest list', 'Book the venue', 'Order the cake', 'Send invites', 'Decorate'], blurb: 'Party planning' },
+  'parent-read': { substrate: 'number', inputMethod: 'toggle', name: 'Read to my kid', icon: '📚', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Bedtime story' },
+  'parent-dinner': { substrate: 'number', inputMethod: 'toggle', name: 'Family dinner', icon: '🍽️', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Eat together' },
+  'parent-outings': { substrate: 'number', inputMethod: 'value', name: '12 family outings', icon: '🎡', unit: 'outings', goal: { type: 'reach', aggregation: 'sum', targetValue: 12, dueInDays: 365 }, blurb: 'One a month' },
+  'parent-party': { substrate: 'project', name: 'Plan a birthday party', icon: '🎉', milestones: ['Guest list', 'Book the venue', 'Order the cake', 'Send invites', 'Decorate'], blurb: 'Party planning' },
 
   // --- athlete ---
-  'athlete-workout': { kind: 'habit', name: 'Workout', icon: '💪', blurb: 'Move your body' },
-  'athlete-run': { kind: 'target', name: 'Run 100 km this month', icon: '🏃', unit: 'km', targetValue: 100, scale: 1, dueInDays: 30, blurb: 'Log every run' },
-  'athlete-rhr': { kind: 'average', name: 'Resting heart rate', icon: '❤️', unit: 'bpm', period: 'day', scope: 'current', blurb: 'Track recovery' },
-  'athlete-race': { kind: 'project', name: 'Race training plan', icon: '🏅', milestones: ['Base building', 'Build phase', 'Peak week', 'Taper', 'Race day'], blurb: 'Peak for the day' },
+  'athlete-workout': { substrate: 'number', inputMethod: 'toggle', name: 'Workout', icon: '💪', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Move your body' },
+  'athlete-run': { substrate: 'number', inputMethod: 'value', name: 'Run 100 km this month', icon: '🏃', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 100, dueInDays: 30 }, blurb: 'Log every run' },
+  'athlete-strength': {
+    substrate: 'dataset',
+    name: 'Strength log',
+    icon: '🏋️',
+    fields: [
+      { key: 'exercise', label: 'Exercise', type: 'text', required: true },
+      { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
+      { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+      { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 0 },
+    ],
+    rollups: [{ key: 'volume', label: 'Volume', expr: 'reps * weight' }],
+    goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', direction: 'increase', targetValue: 10000, scale: 0 },
+    blurb: 'Log sets, reps & weight per lift',
+  },
+  'athlete-rhr': { substrate: 'number', inputMethod: 'value', name: 'Resting heart rate', icon: '❤️', unit: 'bpm', blurb: 'Track recovery' },
+  'athlete-race': { substrate: 'project', name: 'Race training plan', icon: '🏅', milestones: ['Base building', 'Build phase', 'Peak week', 'Taper', 'Race day'], blurb: 'Peak for the day' },
 
   // --- student ---
-  'student-study': { kind: 'habit', name: 'Study session', icon: '📖', blurb: 'Show up daily' },
-  'student-books': { kind: 'target', name: 'Read 30 books this year', icon: '📚', unit: 'books', targetValue: 30, dueInDays: 365, blurb: 'Year-long goal' },
-  'student-hours': { kind: 'average', name: 'Study hours per day', icon: '⏱️', unit: 'hrs', scale: 1, period: 'day', avgTarget: 3, blurb: 'Keep a steady pace' },
-  'student-paper': { kind: 'project', name: 'Term paper', icon: '🧾', milestones: ['Pick a topic', 'Research', 'Outline', 'Draft', 'Final edit'], blurb: 'From topic to turn-in' },
+  'student-study': { substrate: 'number', inputMethod: 'toggle', name: 'Study session', icon: '📖', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Show up daily' },
+  'student-books': { substrate: 'number', inputMethod: 'value', name: 'Read 30 books this year', icon: '📚', unit: 'books', goal: { type: 'reach', aggregation: 'sum', targetValue: 30, dueInDays: 365 }, blurb: 'Year-long goal' },
+  'student-hours': { substrate: 'number', inputMethod: 'value', name: 'Study hours per day', icon: '⏱️', unit: 'hrs', scale: 1, goal: { type: 'reach', aggregation: 'mean', targetValue: 3 }, blurb: 'Keep a steady pace' },
+  'student-paper': { substrate: 'project', name: 'Term paper', icon: '🧾', milestones: ['Pick a topic', 'Research', 'Outline', 'Draft', 'Final edit'], blurb: 'From topic to turn-in' },
 
   // --- musician ---
-  'musician-practice': { kind: 'habit', name: 'Practice', icon: '🎸', blurb: 'Daily reps' },
-  'musician-minutes': { kind: 'average', name: 'Practice minutes', icon: '⏲️', unit: 'min', period: 'day', avgTarget: 30, blurb: 'Minutes a day' },
-  'musician-songs': { kind: 'target', name: 'Learn 12 songs', icon: '🎵', unit: 'songs', targetValue: 12, blurb: 'Grow your set' },
-  'musician-ep': { kind: 'project', name: 'Record an EP', icon: '🎚️', milestones: ['Write the songs', 'Demo', 'Track', 'Mix', 'Master'], blurb: 'Studio to release' },
+  'musician-practice': { substrate: 'number', inputMethod: 'toggle', name: 'Practice', icon: '🎸', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Daily reps' },
+  'musician-minutes': { substrate: 'number', inputMethod: 'value', name: 'Practice minutes', icon: '⏲️', unit: 'min', goal: { type: 'reach', aggregation: 'mean', targetValue: 30 }, blurb: 'Minutes a day' },
+  'musician-songs': { substrate: 'number', inputMethod: 'value', name: 'Learn 12 songs', icon: '🎵', unit: 'songs', goal: { type: 'reach', aggregation: 'sum', targetValue: 12 }, blurb: 'Grow your set' },
+  'musician-ep': { substrate: 'project', name: 'Record an EP', icon: '🎚️', milestones: ['Write the songs', 'Demo', 'Track', 'Mix', 'Master'], blurb: 'Studio to release' },
 
   // --- cook / homesteader ---
-  'cook-home': { kind: 'habit', name: 'Cook at home', icon: '🍳', blurb: 'Skip the takeout' },
-  'cook-recipes': { kind: 'target', name: 'Try 24 new recipes', icon: '🥘', unit: 'recipes', targetValue: 24, dueInDays: 365, blurb: 'Two a month' },
-  'cook-grocery': { kind: 'average', name: 'Weekly grocery spend', icon: '🧾', unit: '$', period: 'week', scale: 2, blurb: 'Watch the budget' },
-  'cook-preserve': { kind: 'project', name: 'Preserve the harvest', icon: '🫙', milestones: ['Plan', 'Buy jars', 'Can tomatoes', 'Make jam', 'Label & store'], blurb: 'Put food up' },
+  'cook-home': { substrate: 'number', inputMethod: 'toggle', name: 'Cook at home', icon: '🍳', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Skip the takeout' },
+  'cook-recipes': { substrate: 'number', inputMethod: 'value', name: 'Try 24 new recipes', icon: '🥘', unit: 'recipes', goal: { type: 'reach', aggregation: 'sum', targetValue: 24, dueInDays: 365 }, blurb: 'Two a month' },
+  'cook-grocery': { substrate: 'number', inputMethod: 'value', name: 'Weekly grocery spend', icon: '🧾', unit: '$', scale: 2, blurb: 'Watch the budget' },
+  'cook-preserve': { substrate: 'project', name: 'Preserve the harvest', icon: '🫙', milestones: ['Plan', 'Buy jars', 'Can tomatoes', 'Make jam', 'Label & store'], blurb: 'Put food up' },
 
   // --- reader ---
-  'reader-daily': { kind: 'habit', name: 'Read 20 minutes', icon: '📖', blurb: 'A little every day' },
-  'reader-books': { kind: 'target', name: 'Read 24 books this year', icon: '📚', unit: 'books', targetValue: 24, dueInDays: 365, blurb: 'Two a month' },
-  'reader-pages': { kind: 'average', name: 'Pages per day', icon: '📄', unit: 'pages', period: 'day', avgTarget: 30, blurb: 'Keep turning pages' },
+  'reader-daily': { substrate: 'number', inputMethod: 'toggle', name: 'Read 20 minutes', icon: '📖', goal: { type: 'streak', frequency: 'daily' }, blurb: 'A little every day' },
+  'reader-books': { substrate: 'number', inputMethod: 'value', name: 'Read 24 books this year', icon: '📚', unit: 'books', goal: { type: 'reach', aggregation: 'sum', targetValue: 24, dueInDays: 365 }, blurb: 'Two a month' },
+  'reader-pages': { substrate: 'number', inputMethod: 'value', name: 'Pages per day', icon: '📄', unit: 'pages', goal: { type: 'reach', aggregation: 'mean', targetValue: 30 }, blurb: 'Keep turning pages' },
 }
 
 // Freeze each preset with its own id baked in for convenient lookups.
@@ -173,7 +231,7 @@ export function getPreset(id) {
 // Ordered; each references preset ids (its own + shared essentials). The order
 // of ids is the order shown in the review step.
 export const PERSONAS = [
-  { id: 'athlete', label: 'Athlete', emoji: '🏃', blurb: 'Training, runs & recovery', presetIds: ['athlete-workout', 'athlete-run', 'athlete-rhr', 'gen-sleep', 'athlete-race'] },
+  { id: 'athlete', label: 'Athlete', emoji: '🏃', blurb: 'Training, runs & recovery', presetIds: ['athlete-workout', 'athlete-run', 'athlete-strength', 'athlete-rhr', 'gen-sleep', 'athlete-race'] },
   { id: 'writer', label: 'Writer', emoji: '✍️', blurb: 'Daily words & drafts', presetIds: ['writer-daily', 'writer-log', 'writer-wpd', 'writer-words', 'writer-draft'] },
   { id: 'artist', label: 'Artist', emoji: '🎨', blurb: 'Practice & finished work', presetIds: ['artist-sketch', 'artist-hours', 'artist-sketchbook', 'artist-series', 'gen-mood'] },
   { id: 'engineer', label: 'Engineer', emoji: '🛠️', blurb: 'Shipping & deep work', presetIds: ['engineer-ship', 'engineer-log', 'engineer-focus', 'engineer-problems', 'engineer-side'] },

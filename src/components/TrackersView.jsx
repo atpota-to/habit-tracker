@@ -4,14 +4,14 @@ import { Plus, LayoutGrid, FolderPlus, Pencil, Sparkles, Search, X, Archive, Che
 import { useTrackers, refresh } from '../state/trackerStore.js'
 import { openCreate, openFolder } from '../state/uiStore.js'
 import { openOnboarding } from '../state/onboardingStore.js'
-import { KIND_ORDER, KIND_META } from '../constants/kinds.js'
+import { SUBSTRATE_ORDER, SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import TrackerCard from './TrackerCard.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import Segmented from './Segmented.jsx'
 import DiscoverView from './DiscoverView.jsx'
 
-const FILTERS = ['all', ...KIND_ORDER]
+const FILTERS = ['all', ...SUBSTRATE_ORDER]
 
 // Skeleton→content crossfade: the skeleton fades out, the real content fades and
 // rises gently in — no abrupt swap. The <AnimatePresence initial={false}> means a
@@ -64,7 +64,7 @@ export default function TrackersView() {
 
   const q = query.trim().toLowerCase()
   const matches = (t) =>
-    (filter === 'all' || t.kind === filter) &&
+    (filter === 'all' || substrateOf(t) === filter) &&
     (!memberSet || memberSet.has(t.uri)) &&
     (!q || String(t.value?.name || '').toLowerCase().includes(q) || String(t.value?.description || '').toLowerCase().includes(q))
 
@@ -133,7 +133,7 @@ export default function TrackersView() {
                       onClick={() => setFolderUri(f.uri)}
                     >
                       <span className="chip-glyph">
-                        <TrackerGlyph icon={f.value?.icon} kind="project" size={13} />
+                        <TrackerGlyph icon={f.value?.icon} substrate="project" size={13} />
                       </span>
                       <span>{f.value?.name || 'Folder'}</span>
                     </button>
@@ -154,9 +154,9 @@ export default function TrackersView() {
                       key={f}
                       className={`chip${filter === f ? ' chip-active' : ''}`}
                       onClick={() => setFilter(f)}
-                      style={f !== 'all' ? { '--k': KIND_META[f].color } : undefined}
+                      style={f !== 'all' ? { '--k': SUBSTRATE_META[f].color } : undefined}
                     >
-                      {f === 'all' ? 'All' : KIND_META[f].label}
+                      {f === 'all' ? 'All' : SUBSTRATE_META[f].label}
                     </button>
                   ))}
                 </div>
@@ -197,7 +197,7 @@ export default function TrackersView() {
                 ) : active.length === 0 ? (
                   <p className="muted">Everything is archived — see the Archived section below.</p>
                 ) : (
-                  <p className="muted">No {KIND_META[filter]?.label.toLowerCase()} trackers.</p>
+                  <p className="muted">No {SUBSTRATE_META[filter]?.label.toLowerCase()} trackers.</p>
                 )}
               </div>
             ) : (

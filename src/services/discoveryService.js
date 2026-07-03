@@ -13,6 +13,8 @@ export function isDiscoveryConfigured() {
 
 // Returns { configured, items }. items are rows of the discovery view including
 // the full `record` JSONB (needed to copy the tracker into the user's repo).
+// `kind` is a SUBSTRATE filter now (number|list|dataset|project, or 'all'); the
+// discovery view's `kind` column stores the substrate value.
 export async function loadDiscoverTrackers({ kind = 'all', search = '', sort = 'popular', limit = 60 } = {}) {
   if (!supabase) return { configured: false, items: [] }
   let q = supabase.from(DISCOVERY_VIEW).select('uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record')

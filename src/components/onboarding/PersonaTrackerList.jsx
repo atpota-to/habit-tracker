@@ -1,5 +1,5 @@
 import { Check, Plus, FolderPlus } from 'lucide-react'
-import { KIND_META, kindStyle } from '../../constants/kinds.js'
+import { SUBSTRATE_META, substrateStyle } from '../../constants/kinds.js'
 
 // The review step: recommended trackers grouped by the personas the user picked,
 // already de-duplicated (each tracker shows once, under the first persona that
@@ -50,7 +50,7 @@ export default function PersonaTrackerList({ groups, enabled, folders, onToggleP
                       <span className="otr-body">
                         <span className="otr-name">
                           {p.name}
-                          <span className="otr-kind" style={kindStyle(p.kind)}>{KIND_META[p.kind].label}</span>
+                          <span className="otr-kind" style={substrateStyle(p.substrate)}>{SUBSTRATE_META[p.substrate].label}</span>
                         </span>
                         {p.blurb && <span className="otr-blurb">{p.blurb}</span>}
                       </span>

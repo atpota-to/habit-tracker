@@ -15,6 +15,8 @@ const METRIC_HELP = {
 }
 
 // Controlled editor for a tracker.connection object. `value` may be null.
+// Connections are Number-only (R7): the CALLER gates rendering on
+// `isConnectable(tracker)` — this form assumes it's only mounted for numbers.
 export default function ConnectionForm({ value, onChange, scale = 0 }) {
   const conn = value || {}
   const [preview, setPreview] = useState(null)

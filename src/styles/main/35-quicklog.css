@@ -79,6 +79,50 @@
 }
 .ql-num .log-btn:disabled { opacity: 0.4; cursor: default; }
 
+/* counter stepper (− count +) in the control slot */
+.ql-counter { display: flex; align-items: center; gap: 8px; }
+.ql-counter .ql-step {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--color-border-strong);
+  background: transparent;
+  color: var(--k, var(--color-text-secondary));
+  cursor: pointer;
+  transition: transform 0.12s var(--ease-out), background 0.16s ease, border-color 0.16s ease;
+}
+.ql-counter .ql-step:active { transform: scale(0.88); }
+.ql-counter .ql-step:disabled { opacity: 0.35; cursor: default; }
+.ql-counter .ql-count {
+  min-width: 32px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* open-composer trigger (List choice / Dataset row) in the control slot */
+.ql-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-strong);
+  background: var(--k-soft);
+  color: var(--k, var(--color-text));
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: filter 0.14s ease;
+}
+.ql-open:hover { filter: brightness(0.97); }
+
 /* inline alternative controls (dropdown / cycle) in the control slot */
 .ql-alt { display: flex; align-items: center; }
 .ql-alt .log-select { min-height: 40px; max-width: 148px; }

@@ -310,7 +310,7 @@
   background: var(--color-warning);
 }
 .levelup-spark-dot:nth-child(3n) {
-  background: var(--kind-average);
+  background: var(--kind-dataset);
 }
 .levelup-kicker {
   display: inline-flex;

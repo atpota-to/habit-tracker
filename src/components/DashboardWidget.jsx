@@ -1,10 +1,18 @@
 import { useMemo } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useTrackers } from '../state/trackerStore.js'
-import { KIND_META } from '../constants/kinds.js'
-import { fromStored } from '../utils/scale.js'
+import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { formatNum } from '../utils/format.js'
-import { series, buckets, calendarCells, dailyCountEntries } from '../utils/analytics.js'
+import {
+  series,
+  buckets,
+  calendarCells,
+  dailyItemCounts,
+  fieldSeries,
+  rollupSeries,
+  distributionByChoice,
+} from '../utils/analytics.js'
+import { deriveGoalStatus } from '../utils/goals.js'
 import {
   habitStreak,
   habitPeriod,
@@ -16,8 +24,16 @@ import LineChart from './charts/LineChart.jsx'
 import BarChart from './charts/BarChart.jsx'
 import CalendarHeatmap from './charts/CalendarHeatmap.jsx'
 import StatCard from './charts/StatCard.jsx'
+import DistributionChart from './charts/DistributionChart.jsx'
 
-const TYPE_LABEL = { heatmap: 'Heatmap', line: 'Line', area: 'Area', bar: 'Bar', stat: 'Stat' }
+const TYPE_LABEL = {
+  heatmap: 'Heatmap',
+  line: 'Line',
+  area: 'Area',
+  bar: 'Bar',
+  stat: 'Stat',
+  distribution: 'Distribution',
+}
 // Stable identities for absent data, so the useMemos below actually hold for
 // widgets whose tracker has no entries (a fresh `[]` per render would bust them).
 const EMPTY_ENTRIES = []
@@ -32,20 +48,37 @@ const STAT_LABEL = {
   rate: 'Success rate',
 }
 
-// Real (unscaled) goal line for a tracker, or null when it has none.
-function goalFor(tracker) {
+// Project a tracker's raw entries into the numeric series the charts consume,
+// per substrate. Returns { entries, scale, unit } where `entries` is the
+// standard [{ value:{ date, value } }] shape and `scale` decodes value.value.
+//   - number:  raw entries at the tracker scale
+//   - list:    items-written-per-day (real counts, scale 0)
+//   - dataset: cfg.basis selects row count | a field | a rollup (all real, scale 0)
+function projectSeries(substrate, rawEntries, tracker, cfg) {
   const v = tracker?.value || {}
-  const scale = v.scale || 0
-  if (tracker.kind === 'target' && v.targetValue != null) return fromStored(v.targetValue, scale)
-  if (tracker.kind === 'average' && v.target != null) return fromStored(v.target, scale)
-  if (tracker.kind === 'habit') return 1
-  return null
+  if (substrate === 'list') {
+    return { entries: dailyItemCounts(rawEntries), scale: 0, unit: 'entries' }
+  }
+  if (substrate === 'dataset') {
+    const basis = cfg.basis || 'count'
+    if (basis === 'field' && cfg.fieldKey) {
+      const f = (v.fields || []).find((x) => x.key === cfg.fieldKey)
+      return { entries: fieldSeries(rawEntries, cfg.fieldKey, f?.scale || 0), scale: 0, unit: f?.unit || '' }
+    }
+    if (basis === 'rollup' && cfg.fieldKey) {
+      const r = (v.rollups || []).find((x) => x.key === cfg.fieldKey)
+      const fieldScales = {}
+      for (const f of v.fields || []) fieldScales[f.key] = f.scale || 0
+      return { entries: r ? rollupSeries(rawEntries, r, fieldScales) : EMPTY_ENTRIES, scale: 0, unit: r?.unit || '' }
+    }
+    return { entries: dailyItemCounts(rawEntries), scale: 0, unit: 'rows' }
+  }
+  // number (default)
+  return { entries: rawEntries, scale: v.scale || 0, unit: v.unit || '' }
 }
 
 // Compute a stat widget's headline { value, unit, sublabel }.
-function computeStat(stat, entries, tracker) {
-  const scale = tracker.value?.scale || 0
-  const unit = tracker.value?.unit || ''
+function computeStat(stat, entries, scale, unit, tracker) {
   const pts = series(entries, { scale })
   const vals = pts.map((p) => p.value)
   const sum = vals.reduce((s, v) => s + v, 0)
@@ -81,11 +114,24 @@ export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
   const trackerUri = widget.value?.tracker
   const tracker = trackers.find((t) => t.uri === trackerUri) || null
   const rawEntries = entriesByTracker[trackerUri] || EMPTY_ENTRIES
-  // A logbook charts as entries-written-per-day; numeric kinds chart raw values.
-  const logbook = tracker?.kind === 'logbook'
-  const entries = useMemo(() => (logbook ? dailyCountEntries(rawEntries) : rawEntries), [logbook, rawEntries])
-  const scale = logbook ? 0 : tracker?.value?.scale || 0
-  const color = cfg.color || KIND_META[tracker?.kind]?.color || 'var(--color-accent)'
+  const substrate = substrateOf(tracker)
+
+  // Real goal target line (reach/limit) or null. Renders nothing for no-goal
+  // (deriveGoalStatus returns type==='none' with target null) per R12.
+  const goalLine = useMemo(() => {
+    if (!tracker) return null
+    const s = deriveGoalStatus(tracker, rawEntries)
+    if (!s || s.type === 'none' || s.indeterminate) return null
+    return s.target != null ? s.target : null
+  }, [tracker, rawEntries])
+
+  const projected = useMemo(
+    () => (tracker ? projectSeries(substrate, rawEntries, tracker, cfg) : { entries: EMPTY_ENTRIES, scale: 0, unit: '' }),
+    [substrate, rawEntries, tracker, cfg]
+  )
+  const entries = projected.entries
+  const scale = projected.scale
+  const color = cfg.color || SUBSTRATE_META[substrate]?.color || 'var(--color-accent)'
 
   const heading = widget.value?.title || tracker?.value?.name || TYPE_LABEL[type] || 'Widget'
   const subtitle = tracker
@@ -98,8 +144,12 @@ export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
     if (!tracker) {
       return <div className="widget-empty tiny muted">This tracker was deleted. Edit or remove this widget.</div>
     }
+    if (type === 'distribution') {
+      const dist = distributionByChoice(rawEntries)
+      return <DistributionChart data={dist} color={color} />
+    }
     if (type === 'stat') {
-      const s = computeStat(cfg.stat || 'total', entries, tracker)
+      const s = computeStat(cfg.stat || 'total', entries, scale, projected.unit, tracker)
       return <StatCard value={s.value} unit={s.unit} label={STAT_LABEL[cfg.stat || 'total']} sublabel={s.sublabel} color={color} />
     }
     if (type === 'heatmap') {
@@ -120,8 +170,8 @@ export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
     // line / area
     const pts = series(entries, { rangeDays: cfg.rangeDays || 0, scale })
     if (!pts.length) return <div className="widget-empty tiny muted">No data logged yet.</div>
-    return <LineChart points={pts} area={type === 'area'} goal={cfg.showGoal ? goalFor(tracker) : null} color={color} />
-  }, [tracker, type, cfg, entries, scale, color])
+    return <LineChart points={pts} area={type === 'area'} goal={cfg.showGoal ? goalLine : null} color={color} />
+  }, [tracker, type, cfg, entries, scale, color, rawEntries, projected.unit, goalLine])
 
   return (
     <div className="widget card">

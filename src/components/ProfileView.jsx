@@ -6,6 +6,7 @@ import { useTrackers } from '../state/trackerStore.js'
 import { loadFollowCounts, loadSupporterSet } from '../services/feedService.js'
 import { openUserProfile } from '../state/uiStore.js'
 import { habitStreak, habitPeriod, habitTarget } from '../utils/metrics.js'
+import { substrateOf, goalOf } from '../constants/kinds.js'
 import { pluralize } from '../utils/format.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { BADGES_BY_ID } from '../utils/leveling.js'
@@ -37,8 +38,12 @@ function useProfileStats(trackers, entriesByTracker) {
   let doneMilestones = 0
   let bestStreak = 0
   for (const t of trackers) {
-    if (t.kind === 'habit') bestStreak = Math.max(bestStreak, habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t)))
-    if (t.kind === 'project') doneMilestones += (t.value?.milestones || []).filter((m) => m.done).length
+    // A streak lives on a Number tracker carrying a streak goal now.
+    if (substrateOf(t) === 'number' && goalOf(t)?.type === 'streak') {
+      bestStreak = Math.max(bestStreak, habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t)))
+    }
+    // Only manual milestones persist `done`; linked ones derive it (no trackerUri).
+    if (substrateOf(t) === 'project') doneMilestones += (t.value?.milestones || []).filter((m) => m.done && !m.trackerUri).length
   }
   return {
     trackers: active.length,

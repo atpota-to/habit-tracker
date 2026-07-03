@@ -1,0 +1,177 @@
+/* Per-input-method footer entry bars (Number: counter / rating / timer; List:
+   choice) + shared detail-body bits (goal line, dataset row fields) + the form
+   composer. Colors ride --k (the tracker's substrate hue) / --color-* tokens. */
+
+/* ---- Counter stepper ---- */
+.counter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.counter-step {
+  flex: 0 0 auto;
+  min-width: 52px;
+  display: grid;
+  place-items: center;
+}
+.counter-readout {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+}
+.counter-num {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.counter-unit {
+  font-size: 0.82rem;
+  color: var(--color-text-secondary);
+}
+
+/* ---- Rating faces ---- */
+.rating-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rating-face {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  font-size: 1.02rem;
+  font-weight: 650;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.08s ease;
+}
+.rating-face:hover {
+  border-color: var(--k, var(--color-accent));
+}
+.rating-face:active {
+  transform: scale(0.96);
+}
+.rating-face.active {
+  background: var(--k, var(--color-accent));
+  border-color: var(--k, var(--color-accent));
+  color: var(--color-on-accent, #fff);
+}
+.rating-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---- Timer ---- */
+.timer-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.timer-readout {
+  flex: 0 0 auto;
+  min-width: 76px;
+  font-size: 1.4rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Choice chips ---- */
+.choice-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.choice-chip {
+  cursor: pointer;
+}
+
+/* ---- Goal status line (shared by every detail body; hidden for open trackers) ---- */
+.goal-line {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border-left: 3px solid var(--k, var(--color-border-strong));
+}
+.goal-line.met {
+  border-left-color: var(--color-positive, var(--k));
+}
+.goal-line.indeterminate {
+  border-left-color: var(--color-border-strong);
+}
+
+/* ---- Dataset (Structured) detail: mini charts + per-row field grid ---- */
+.ds-charts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ds-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+.ds-row-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 4px;
+}
+.ds-field {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ds-field-label {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+}
+.ds-field-val {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* ---- Project: linked / derived milestone rows ---- */
+.ms-item.linked .ms-check.derived {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  background: transparent;
+}
+.ms-item.linked .ms-check.derived.done {
+  background: var(--k, var(--color-accent));
+  border-color: var(--k, var(--color-accent));
+  color: var(--color-on-accent, #fff);
+}
+.ms-item.broken {
+  border-color: var(--color-negative, var(--color-border-strong));
+}
+.ms-item.broken .ms-check.derived {
+  color: var(--color-negative, var(--color-text-muted));
+  border-color: var(--color-negative, var(--color-border-strong));
+}

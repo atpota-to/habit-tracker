@@ -8,45 +8,109 @@
       "key": "tid",
       "record": {
         "type": "object",
-        "required": ["name", "metric", "startDate", "endDate", "createdAt"],
+        "required": [
+          "name",
+          "metric",
+          "startDate",
+          "endDate",
+          "createdAt"
+        ],
         "properties": {
-          "name": { "type": "string", "maxLength": 200, "maxGraphemes": 100 },
-          "description": { "type": "string", "maxLength": 3000, "maxGraphemes": 1500 },
-          "metric": { "type": "ref", "ref": "#metric" },
-          "startDate": { "type": "string", "format": "datetime" },
-          "endDate": { "type": "string", "format": "datetime" },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 3000,
+            "maxGraphemes": 1500
+          },
+          "metric": {
+            "type": "ref",
+            "ref": "#metric"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "datetime"
+          },
           "rule": {
             "type": "string",
-            "enum": ["mostTotal", "mostDaysLogged", "longestStreak", "firstToTarget"],
+            "enum": [
+              "mostTotal",
+              "mostDaysLogged",
+              "longestStreak",
+              "firstToTarget"
+            ],
             "description": "how the leaderboard ranks participants"
           },
-          "targetValue": { "type": "integer", "description": "for rule=firstToTarget. Scaled integer." },
+          "targetValue": {
+            "type": "integer",
+            "description": "for rule=firstToTarget. Scaled integer."
+          },
           "allowlist": {
             "type": "array",
             "maxLength": 500,
             "description": "DIDs invited/allowed to participate. Absent or empty = open to anyone. Advisory-only: enforced by the AppView, which scores only listed DIDs.",
-            "items": { "type": "string", "format": "did" }
+            "items": {
+              "type": "string",
+              "format": "did"
+            }
           },
-          "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph or lucide icon name" },
+          "icon": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "emoji glyph or lucide icon name"
+          },
           "visibility": {
             "type": "string",
-            "enum": ["public", "unlisted"],
+            "enum": [
+              "public",
+              "unlisted"
+            ],
             "default": "public",
             "description": "public = surfaced by the AppView's challenge discovery. unlisted = joinable by direct link but not listed. NOTE: all PDS records are world-readable regardless."
           },
-          "createdAt": { "type": "string", "format": "datetime" },
-          "updatedAt": { "type": "string", "format": "datetime" }
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
         }
       }
     },
     "metric": {
       "type": "object",
       "description": "What participants must track. Each joins with their own tracker matching this unit/kind.",
-      "required": ["unit"],
+      "required": [
+        "unit"
+      ],
       "properties": {
-        "unit": { "type": "string", "maxLength": 32 },
-        "kind": { "type": "string", "enum": ["habit", "target", "average"] },
-        "scale": { "type": "integer", "minimum": 0, "maximum": 6, "default": 0 }
+        "unit": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "number",
+            "list",
+            "dataset"
+          ]
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 0
+        }
       }
     }
   }

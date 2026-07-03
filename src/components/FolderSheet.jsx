@@ -4,7 +4,7 @@ import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
-import { KIND_META } from '../constants/kinds.js'
+import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { useTrackers, createFolder, updateFolder, deleteFolder } from '../state/trackerStore.js'
 import { isTouchDevice } from '../utils/device.js'
 
@@ -76,7 +76,7 @@ export default function FolderSheet({ open, uri, onClose }) {
 
         <div className="field">
           <label>Icon</label>
-          <EmojiPicker value={icon} onChange={setIcon} kind="project" />
+          <EmojiPicker value={icon} onChange={setIcon} substrate="project" />
         </div>
 
         <div className="field">
@@ -95,10 +95,10 @@ export default function FolderSheet({ open, uri, onClose }) {
                     onClick={() => toggle(t.uri)}
                   >
                     <span className="folder-pick-glyph">
-                      <TrackerGlyph icon={t.value?.icon} kind={t.kind} size={16} />
+                      <TrackerGlyph icon={t.value?.icon} substrate={substrateOf(t)} size={16} />
                     </span>
                     <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
-                    <span className="tiny muted">{KIND_META[t.kind]?.label}</span>
+                    <span className="tiny muted">{SUBSTRATE_META[substrateOf(t)]?.label}</span>
                     <span className={`folder-pick-check${on ? ' on' : ''}`}>{on && <Check size={13} strokeWidth={3} />}</span>
                   </button>
                 )

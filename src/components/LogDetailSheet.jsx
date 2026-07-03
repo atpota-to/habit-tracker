@@ -4,33 +4,34 @@ import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { KIND_META, kindStyle } from '../constants/kinds.js'
-import { useTrackers, clearDay, toggleMilestone, deleteLogbookEntry } from '../state/trackerStore.js'
+import { SUBSTRATE_META, substrateStyle, substrateOf, inputMethodOf } from '../constants/kinds.js'
+import { useTrackers, clearDay, toggleMilestone, deleteListEntry, deleteRow } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
-// Renders the logged value the way the timeline does (habit done/missed,
-// milestone done, or a formatted numeric datapoint).
-function ValueBadge({ item, value }) {
-  if (item.type === 'milestone') {
+// Renders the logged value the way the timeline does: a milestone completion, a
+// toggle Done/Missed, or a formatted numeric datapoint. List/Dataset entries have
+// no value chip — their text / fields below are the payload.
+function ValueBadge({ isMilestone, substrate, input, value, scale, unit }) {
+  if (isMilestone) {
     return (
       <span className="feed-val success">
         <Check size={13} strokeWidth={3} /> Done
       </span>
     )
   }
-  if (item.kind === 'logbook') return null // the entry text below is the payload
-  if (item.kind === 'habit') {
+  if (substrate === 'list' || substrate === 'dataset') return null
+  if (input === 'toggle') {
     return value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
   }
-  const n = formatNum(round3(fromStored(value || 0, item.scale)))
+  const n = formatNum(round3(fromStored(value || 0, scale)))
   return (
     <span className="feed-val">
       {n}
-      {item.unit ? ` ${item.unit}` : ''}
+      {unit ? ` ${unit}` : ''}
     </span>
   )
 }
@@ -49,13 +50,20 @@ export default function LogDetailSheet({ open, item, onClose }) {
 
   const tracker = trackers.find((t) => t.uri === item.uri) || null
   const isMilestone = item.type === 'milestone'
-  const isLogbook = item.kind === 'logbook'
+  const substrate = isMilestone ? 'project' : tracker ? substrateOf(tracker) : substrateOf(item)
+  const input = tracker ? inputMethodOf(tracker) : null
+  // List + Dataset entries append many pages per day (TID rkey) → identified by
+  // rkey; Number kinds hold one datapoint per day → identified by date.
+  const isTid = substrate === 'list' || substrate === 'dataset'
+  const v = tracker?.value || {}
+  const scale = v.scale ?? item.scale ?? 0
+  const unit = v.unit ?? item.unit ?? ''
+
   // Read the live datapoint so the value/note reflect any edit since the row was
-  // built; fall back to the snapshot carried on the item. Logbook entries are
-  // identified by rkey (a day holds many); numeric kinds by date (one per day).
+  // built; fall back to the snapshot carried on the item.
   const liveEntry =
     !isMilestone && tracker
-      ? (entriesByTracker[tracker.uri] || []).find((e) => (isLogbook ? e.rkey === item.rkey : e.value?.date === item.date))
+      ? (entriesByTracker[tracker.uri] || []).find((e) => (isTid ? e.rkey === item.rkey : e.value?.date === item.date))
       : null
   const value = liveEntry ? liveEntry.value?.value : item.value
   const note = liveEntry ? liveEntry.value?.note : item.note
@@ -67,7 +75,8 @@ export default function LogDetailSheet({ open, item, onClose }) {
       return
     }
     if (isMilestone) await toggleMilestone(tracker, item.milestoneId)
-    else if (isLogbook) await deleteLogbookEntry(tracker, liveEntry || { rkey: item.rkey })
+    else if (substrate === 'list') await deleteListEntry(tracker, liveEntry || { rkey: item.rkey })
+    else if (substrate === 'dataset') await deleteRow(tracker, liveEntry || { rkey: item.rkey })
     else await clearDay(tracker, item.date)
     onClose()
   }
@@ -77,18 +86,24 @@ export default function LogDetailSheet({ open, item, onClose }) {
     openDetail(item.uri)
   }
 
+  const entryLabel = isMilestone
+    ? item.title
+    : isTid
+      ? title || (substrate === 'dataset' ? 'Row' : 'Log entry')
+      : 'Logged'
+
   return (
     <Sheet open={open} onClose={onClose} title="Log">
-      <div className="stack gap-16" style={kindStyle(item.kind)}>
+      <div className="stack gap-16" style={substrateStyle(substrate)}>
         <div className="detail-hero">
           <div className="tcard-icon">
-            <TrackerGlyph icon={item.icon} kind={item.kind} size={22} />
+            <TrackerGlyph icon={item.icon} substrate={substrate} size={22} />
           </div>
           <div className="grow">
             <div className="strong">{item.name}</div>
-            <div className="tcard-kind">{KIND_META[item.kind]?.label || 'Tracker'}</div>
+            <div className="tcard-kind">{SUBSTRATE_META[substrate]?.label || 'Tracker'}</div>
           </div>
-          <ValueBadge item={item} value={value} />
+          <ValueBadge isMilestone={isMilestone} substrate={substrate} input={input} value={value} scale={scale} unit={unit} />
         </div>
 
         <div className="log-detail-meta">
@@ -101,14 +116,14 @@ export default function LogDetailSheet({ open, item, onClose }) {
           </div>
           <div className="row spread">
             <span className="small muted">{isMilestone ? 'Milestone' : 'Entry'}</span>
-            <span className="small strong">{isMilestone ? item.title : isLogbook ? title || 'Logbook entry' : 'Logged'}</span>
+            <span className="small strong">{entryLabel}</span>
           </div>
           {note && (
             <p className="small secondary" style={{ marginTop: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {note}
             </p>
           )}
-          {isLogbook && <EntryImages did={session?.did} images={(liveEntry ? liveEntry.value?.images : item.images) || []} />}
+          {isTid && <EntryImages did={session?.did} images={(liveEntry ? liveEntry.value?.images : item.images) || []} />}
         </div>
 
         <button className="btn btn-block" onClick={openTracker}>

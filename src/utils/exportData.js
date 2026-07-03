@@ -2,6 +2,7 @@
 // helpers just serialize what the store holds into a local download.
 
 import { fromStored } from './scale.js'
+import { substrateOf } from '../constants/kinds.js'
 
 export function downloadFile(filename, mime, content) {
   const blob = new Blob([content], { type: mime })
@@ -27,23 +28,57 @@ function csvCell(v) {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-// One row per entry: real (unscaled) values for numeric kinds, text for logbooks.
+// Local wall-clock time (HH:MM:SS) from an ISO timestamp, matching the date
+// column (a local civil date) and every timestamp shown in the app.
+const localTime = (iso) => (iso ? new Date(iso).toTimeString().slice(0, 8) : '')
+
+// One CSV per tracker, columns shaped by substrate: Number is one row/day of
+// real (unscaled) values; List is a text timeline; Dataset spreads its fields
+// into dynamic columns (each unscaled by its own field scale); Project lists
+// its milestones (there are no entries — the milestones ARE the data).
 export function exportTrackerCsv(tracker, entries) {
-  const scale = tracker.value?.scale || 0
-  const logbook = tracker.kind === 'logbook'
-  const head = logbook ? ['date', 'time', 'title', 'text'] : ['date', 'value', 'unit', 'note', 'auto', 'backfill']
-  const rows = (entries || []).map((e) => {
-    const v = e.value || {}
-    if (logbook) {
-      // Local wall-clock time, matching the date column (a local civil date)
-      // and every timestamp shown in the app.
-      const t = v.createdAt ? new Date(v.createdAt).toTimeString().slice(0, 8) : ''
-      return [v.date, t, v.title || '', v.note || '']
-    }
-    return [v.date, fromStored(v.value || 0, scale), tracker.value?.unit || '', v.note || '', v.auto ? 'true' : '', v.backfill ? 'true' : '']
-  })
+  const substrate = substrateOf(tracker)
+  const v = tracker.value || {}
+  let head
+  let rows
+
+  if (substrate === 'list') {
+    head = ['date', 'time', 'title', 'text', 'choice']
+    rows = (entries || []).map((e) => {
+      const ev = e.value || {}
+      return [ev.date, localTime(ev.createdAt), ev.title || '', ev.note || '', ev.choice || '']
+    })
+  } else if (substrate === 'dataset') {
+    const fields = v.fields || []
+    const keys = fields.map((f) => f.key)
+    const scaleByKey = Object.fromEntries(fields.map((f) => [f.key, f.scale || 0]))
+    head = ['date', 'time', ...keys, 'note']
+    rows = (entries || []).map((e) => {
+      const ev = e.value || {}
+      const byKey = Object.fromEntries((ev.fields || []).map((fv) => [fv.key, fv]))
+      const cells = keys.map((k) => {
+        const fv = byKey[k]
+        if (!fv) return ''
+        if (fv.value != null) return fromStored(fv.value, scaleByKey[k] || 0)
+        return fv.text ?? fv.choice ?? ''
+      })
+      return [ev.date, localTime(ev.createdAt), ...cells, ev.note || '']
+    })
+  } else if (substrate === 'project') {
+    head = ['title', 'done', 'linkedTrackerUri']
+    rows = (v.milestones || []).map((m) => [m.title || '', m.done ? 'true' : '', m.trackerUri || ''])
+  } else {
+    // number
+    const scale = v.scale || 0
+    head = ['date', 'value', 'unit', 'note', 'auto', 'backfill']
+    rows = (entries || []).map((e) => {
+      const ev = e.value || {}
+      return [ev.date, fromStored(ev.value || 0, scale), v.unit || '', ev.note || '', ev.auto ? 'true' : '', ev.backfill ? 'true' : '']
+    })
+  }
+
   const csv = [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')
-  downloadFile(`${slug(tracker.value?.name)}.csv`, 'text/csv;charset=utf-8', csv)
+  downloadFile(`${slug(v.name)}.csv`, 'text/csv;charset=utf-8', csv)
 }
 
 // The raw records (tracker + entries) exactly as they live in the PDS.

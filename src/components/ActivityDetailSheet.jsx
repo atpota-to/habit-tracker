@@ -4,13 +4,13 @@ import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
-import { Avatar, ActivityValue, subLabel } from './FeedActivityCard.jsx'
+import { Avatar, ActivityValue, subLabel, isTextPayload } from './FeedActivityCard.jsx'
 import { openUserProfile } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, likeSubject, unlikeSubject, postComment } from '../state/trackerStore.js'
 import { loadEngagement, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
-import { kindStyle } from '../constants/kinds.js'
+import { substrateStyle } from '../constants/kinds.js'
 import { relativeTime } from '../utils/format.js'
 
 // The thread view for a single feed activity: the entry, a like toggle, its
@@ -64,7 +64,7 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title="Activity">
       {item && (
-        <div className="activity-card static" style={kindStyle(item.kind)}>
+        <div className="activity-card static" style={substrateStyle(item.substrate)}>
           <div className="activity-head">
             <div
               className="row activity-actor-hit"
@@ -95,11 +95,11 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
           </div>
           <div className="activity-body">
             <div className="activity-glyph">
-              <TrackerGlyph icon={item.icon} kind={item.kind} size={18} />
+              <TrackerGlyph icon={item.icon} substrate={item.substrate} size={18} />
             </div>
             <div className="grow" style={{ minWidth: 0 }}>
               <div className="activity-title">{item.name}</div>
-              <div className={`activity-note${item.kind === 'logbook' ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
+              <div className={`activity-note${isTextPayload(item) ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
             </div>
             <ActivityValue item={item} />
           </div>

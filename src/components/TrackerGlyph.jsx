@@ -1,10 +1,12 @@
-import KindIcon from './KindIcon.jsx'
+import SubstrateIcon from './SubstrateIcon.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
 
-// Renders a tracker's chosen emoji glyph, falling back to the per-kind lucide
-// icon when no emoji is set. `icon` is the tracker record's `icon` field.
+// Renders a tracker's chosen emoji glyph, falling back to the per-substrate
+// lucide icon when no emoji is set. `icon` is the tracker record's `icon` field.
 // Used anywhere a tracker is represented (cards, detail hero, feed, quick-log).
-export default function TrackerGlyph({ icon, kind, size = 19 }) {
+// `substrate` selects the fallback glyph; `kind` is a tolerant alias so callers
+// still mid-sweep keep working.
+export default function TrackerGlyph({ icon, substrate, kind, size = 19 }) {
   if (isEmojiGlyph(icon)) {
     return (
       <span className="glyph-emoji" style={{ fontSize: Math.round(size * 0.92) }} aria-hidden="true">
@@ -12,5 +14,5 @@ export default function TrackerGlyph({ icon, kind, size = 19 }) {
       </span>
     )
   }
-  return <KindIcon kind={kind} size={size} />
+  return <SubstrateIcon substrate={substrate ?? kind} size={size} />
 }

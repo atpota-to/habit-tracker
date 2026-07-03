@@ -1,6 +1,6 @@
 /* Social Feed tab: global/following activity, engagement (like/reply), follow
    buttons, people search. Reuses .feed-val (30-feed.css) for value chips and the
-   --k / --k-soft kind tokens set by kindStyle(). Colors come only from tokens. */
+   --k / --k-soft substrate tokens set by substrateStyle(). Colors come only from tokens. */
 
 /* segmented control (Global / Following) */
 .seg {

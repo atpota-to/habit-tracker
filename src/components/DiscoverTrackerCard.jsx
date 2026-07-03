@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Download, Check } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
-import { KIND_META, kindStyle } from '../constants/kinds.js'
+import { SUBSTRATE_META, substrateStyle } from '../constants/kinds.js'
 import { copyTracker } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 
@@ -10,7 +10,8 @@ import { pushToast } from '../state/toastStore.js'
 export default function DiscoverTrackerCard({ item }) {
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
-  const kind = item.kind || 'habit'
+  // The discovery view's `kind` column stores the substrate now.
+  const substrate = item.kind || 'number'
   const record = item.record || {}
   const handle = item.handle || (item.did ? `${item.did.slice(0, 18)}…` : 'someone')
 
@@ -18,7 +19,7 @@ export default function DiscoverTrackerCard({ item }) {
     if (saving || saved) return
     setSaving(true)
     try {
-      await copyTracker(kind, record, { uri: item.uri, did: item.did, handle: item.handle })
+      await copyTracker(substrate, record, { uri: item.uri, did: item.did, handle: item.handle })
       setSaved(true)
       pushToast('Saved to your trackers', 'success')
     } catch {
@@ -29,15 +30,15 @@ export default function DiscoverTrackerCard({ item }) {
   }
 
   return (
-    <div className="disc-card" style={kindStyle(kind)}>
+    <div className="disc-card" style={substrateStyle(substrate)}>
       <div className="disc-head">
         <div className="tcard-icon">
-          <TrackerGlyph icon={record.icon || item.icon} kind={kind} size={20} />
+          <TrackerGlyph icon={record.icon || item.icon} substrate={substrate} size={20} />
         </div>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="disc-name truncate">{item.name || 'Untitled'}</div>
           <div className="tiny muted truncate">
-            {KIND_META[kind]?.label} · @{handle}
+            {SUBSTRATE_META[substrate]?.label} · @{handle}
           </div>
         </div>
       </div>

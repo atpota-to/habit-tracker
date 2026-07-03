@@ -3,18 +3,21 @@ import { Check } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import DashboardWidget from './DashboardWidget.jsx'
-import { KIND_META } from '../constants/kinds.js'
+import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { useTrackers, createWidget, updateWidget, deleteWidget } from '../state/trackerStore.js'
 
-// Chart kinds a widget can be. Projects have no datapoints, so widgets bind to
-// the data-bearing kinds (habit/target/average).
-const TYPES = [
+// Chart kinds a widget can be. Widgets bind to the data-bearing substrates
+// (number/list/dataset); projects carry no datapoints.
+const CHARTABLE_SUBSTRATES = ['number', 'list', 'dataset']
+const BASE_TYPES = [
   { value: 'heatmap', label: 'Calendar heatmap' },
   { value: 'line', label: 'Line chart' },
   { value: 'area', label: 'Area chart' },
   { value: 'bar', label: 'Bar chart' },
   { value: 'stat', label: 'Big number' },
 ]
+// Choice distribution only makes sense for List trackers (per-entry `choice`).
+const DISTRIBUTION_TYPE = { value: 'distribution', label: 'Choice distribution' }
 const RANGES = [
   { value: 0, label: 'All time' },
   { value: 30, label: '30 days' },
@@ -25,12 +28,24 @@ const RANGES = [
 const PERIODS = ['day', 'week', 'month', 'year']
 const AGGS = ['sum', 'mean', 'max', 'min', 'last', 'count']
 const STATS = ['total', 'average', 'current', 'best', 'days', 'streak', 'rate']
-const CHARTABLE = ['habit', 'target', 'average', 'logbook']
+const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
+
+// The dataset source picker encodes basis+key as a single select value:
+// 'count' | 'field:<key>' | 'rollup:<key>'.
+function datasetSourceOptions(tracker) {
+  const v = tracker?.value || {}
+  const opts = [{ value: 'count', label: 'Row count' }]
+  for (const f of v.fields || []) {
+    if (NUMERIC_FIELD_TYPES.includes(f.type)) opts.push({ value: `field:${f.key}`, label: f.label || f.key })
+  }
+  for (const r of v.rollups || []) opts.push({ value: `rollup:${r.key}`, label: `${r.label || r.key} (rollup)` })
+  return opts
+}
 
 export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const { trackers, widgets } = useTrackers()
   const editing = widgets.find((w) => w.uri === uri) || null
-  const options = trackers.filter((t) => !t.value?.archivedAt && CHARTABLE.includes(t.kind))
+  const options = trackers.filter((t) => !t.value?.archivedAt && CHARTABLE_SUBSTRATES.includes(substrateOf(t)))
 
   const [type, setType] = useState('heatmap')
   const [trackerUri, setTrackerUri] = useState('')
@@ -40,6 +55,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const [aggregation, setAggregation] = useState('sum')
   const [stat, setStat] = useState('total')
   const [showGoal, setShowGoal] = useState(false)
+  const [datasetSource, setDatasetSource] = useState('count')
   const [confirm, setConfirm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
@@ -55,21 +71,43 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
     setAggregation(c.aggregation || 'sum')
     setStat(c.stat || 'total')
     setShowGoal(!!c.showGoal)
+    setDatasetSource(c.basis === 'field' || c.basis === 'rollup' ? `${c.basis}:${c.fieldKey || ''}` : 'count')
     setConfirm(false)
   }, [open, uri])
+
+  const selected = trackers.find((t) => t.uri === trackerUri) || null
+  const selSubstrate = substrateOf(selected)
+  const isDataset = selSubstrate === 'dataset'
+  const isList = selSubstrate === 'list'
+
+  const types = useMemo(() => (isList ? [...BASE_TYPES, DISTRIBUTION_TYPE] : BASE_TYPES), [isList])
+  const sourceOpts = useMemo(() => (isDataset ? datasetSourceOptions(selected) : []), [isDataset, selected])
+
+  // Keep `type`/`datasetSource` valid when the chosen tracker changes.
+  useEffect(() => {
+    if (!isList && type === 'distribution') setType('heatmap')
+  }, [isList, type])
+  useEffect(() => {
+    if (isDataset && !sourceOpts.some((o) => o.value === datasetSource)) setDatasetSource('count')
+  }, [isDataset, sourceOpts, datasetSource])
 
   // Build the config object for the current type (only the relevant keys).
   const config = useMemo(() => {
     const c = {}
-    if (type !== 'stat') c.rangeDays = rangeDays || undefined
+    if (type !== 'stat' && type !== 'distribution') c.rangeDays = rangeDays || undefined
     if (type === 'bar') {
       c.period = period
       c.aggregation = aggregation
     }
     if (type === 'line' || type === 'area') c.showGoal = showGoal || undefined
     if (type === 'stat') c.stat = stat
+    if (isDataset && type !== 'distribution') {
+      const [basis, key] = datasetSource.split(':')
+      c.basis = basis
+      if (key) c.fieldKey = key
+    }
     return c
-  }, [type, rangeDays, period, aggregation, stat, showGoal])
+  }, [type, rangeDays, period, aggregation, stat, showGoal, isDataset, datasetSource])
 
   const preview = trackerUri
     ? { uri: 'preview', value: { type, tracker: trackerUri, title: title.trim() || undefined, config } }
@@ -107,7 +145,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         <div className="field">
           <label>Chart type</label>
           <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
-            {TYPES.map((t) => (
+            {types.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
               </option>
@@ -118,11 +156,12 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         <div className="field">
           <label>Tracker</label>
           {options.length === 0 ? (
-            <p className="tiny muted">Create a habit, target, average, or logbook tracker first — those carry the datapoints charts read.</p>
+            <p className="tiny muted">Create a Number, List, or Multi-field tracker first — those carry the datapoints charts read.</p>
           ) : (
             <div className="folder-picklist">
               {options.map((t) => {
                 const on = trackerUri === t.uri
+                const sub = substrateOf(t)
                 return (
                   <button
                     key={t.uri}
@@ -131,10 +170,10 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
                     onClick={() => setTrackerUri(t.uri)}
                   >
                     <span className="folder-pick-glyph">
-                      <TrackerGlyph icon={t.value?.icon} kind={t.kind} size={16} />
+                      <TrackerGlyph icon={t.value?.icon} substrate={sub} size={16} />
                     </span>
                     <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
-                    <span className="tiny muted">{KIND_META[t.kind]?.label}</span>
+                    <span className="tiny muted">{SUBSTRATE_META[sub]?.label}</span>
                     <span className={`folder-pick-check${on ? ' on' : ''}`}>{on && <Check size={13} strokeWidth={3} />}</span>
                   </button>
                 )
@@ -143,7 +182,21 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
           )}
         </div>
 
-        {type !== 'stat' && (
+        {isDataset && type !== 'distribution' && (
+          <div className="field">
+            <label>Measure</label>
+            <select className="input" value={datasetSource} onChange={(e) => setDatasetSource(e.target.value)}>
+              {sourceOpts.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <p className="tiny muted">Which field, rollup, or the count of rows this chart plots.</p>
+          </div>
+        )}
+
+        {type !== 'stat' && type !== 'distribution' && (
           <div className="field">
             <label>Date range</label>
             <select className="input" value={rangeDays} onChange={(e) => setRangeDays(Number(e.target.value))}>
@@ -191,8 +244,12 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
                 </option>
               ))}
             </select>
-            <p className="tiny muted">Streak &amp; success rate apply to habits and logbooks (days written). Logbook charts count entries per day.</p>
+            <p className="tiny muted">Streak &amp; success rate apply to streak goals. List &amp; Multi-field charts count items per day.</p>
           </div>
+        )}
+
+        {type === 'distribution' && (
+          <p className="tiny muted">Tallies each choice logged in this List tracker.</p>
         )}
 
         {(type === 'line' || type === 'area') && (

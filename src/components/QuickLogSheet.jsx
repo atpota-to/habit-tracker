@@ -1,16 +1,26 @@
 import { useState } from 'react'
-import { Check, Plus, LayoutGrid, SlidersHorizontal, Folder, ChevronDown } from 'lucide-react'
+import { Check, Plus, Minus, LayoutGrid, SlidersHorizontal, Folder, ChevronDown, PenLine, Table2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
-import EntryControl, { entryMethod, isBlockControl } from './LogControls.jsx'
-import { kindStyle } from '../constants/kinds.js'
-import { useTrackers, logValue, applyPreset, toggleMilestone, tapHabit, addLogbookEntry } from '../state/trackerStore.js'
-import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit } from '../state/uiStore.js'
+import { substrateStyle, substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
+import {
+  useTrackers,
+  logNumber,
+  applyPreset,
+  toggleMilestone,
+  tapToggle,
+  untapToggle,
+  stepCounter,
+  addListEntry,
+  projectMilestoneStatus,
+} from '../state/trackerStore.js'
+import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit, openLogComposer, openFormComposer } from '../state/uiStore.js'
 import { normalizeQuickLog, resolveLayout, resolveTap } from '../utils/quicklog.js'
 import { todayLocalDate } from '../services/trackerService.js'
+import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { todayState, todayValueScaled, habitStreak, habitPeriod, habitTarget, habitMultiPerDay, periodProgress, PERIOD_LABEL, PERIOD_THIS, targetCurrentScaled } from '../utils/metrics.js'
+import { todayValueScaled } from '../utils/metrics.js'
 
 const stop = (e) => e.stopPropagation()
 
@@ -19,36 +29,64 @@ function presetLabel(p, scale, unit) {
   return `${p.op === 'add' ? '+' : ''}${formatStored(p.value || 0, scale)}${unit ? ` ${unit}` : ''}`
 }
 
-// ---- per-kind quick control (right side of a FULL row) ----
+// The next not-yet-complete milestone of a project, resolving linked-milestone
+// completion (derived) so an auto-checked linked row isn't offered as "next".
+function nextMilestone(tracker) {
+  return projectMilestoneStatus(tracker).find((m) => !m.done && !m.broken) || null
+}
 
-function HabitQuick({ tracker, entries }) {
-  const period = habitPeriod(tracker)
-  const target = habitTarget(tracker)
-  const multi = habitMultiPerDay(tracker)
-  const done = todayState(entries, period, target) === 'hit'
+// ---- per-substrate quick control (right side of a FULL row) ----
+
+function ToggleQuick({ tracker, entries }) {
+  const done = (todayValueScaled(entries) || 0) >= 1
   return (
     <button
       type="button"
       className={`ql-check${done ? ' done' : ''}`}
-      onClick={() => tapHabit(tracker, entries)}
-      aria-label={done ? (multi ? 'Log another' : 'Logged today — tap to clear') : multi ? 'Log one' : 'Mark done today'}
+      onClick={() => (done ? untapToggle(tracker, entries) : tapToggle(tracker, entries))}
+      aria-label={done ? 'Logged today — tap to clear' : 'Mark done today'}
     >
-      {done || !multi ? <Check size={20} strokeWidth={2.8} /> : <Plus size={20} strokeWidth={2.8} />}
+      <Check size={20} strokeWidth={2.8} />
     </button>
   )
 }
 
-function NumericQuick({ tracker, entries }) {
+function CounterQuick({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const isSum = tracker.kind === 'target' && v.aggregation === 'sum'
-  const [input, setInput] = useState('')
+  const step = Number(v.entry?.step) || 1
+  const delta = toStored(step, scale)
   const todayS = todayValueScaled(entries) || 0
+  return (
+    <div className="ql-counter" onClick={stop}>
+      <button
+        type="button"
+        className="ql-step"
+        onClick={() => stepCounter(tracker, -delta)}
+        disabled={todayS <= 0}
+        aria-label="Decrease"
+      >
+        <Minus size={16} strokeWidth={2.8} />
+      </button>
+      <span className="ql-count tnum">{formatNum(fromStored(todayS, scale))}</span>
+      <button type="button" className="ql-step" onClick={() => stepCounter(tracker, delta)} aria-label="Increase">
+        <Plus size={16} strokeWidth={2.8} />
+      </button>
+    </div>
+  )
+}
+
+function ValueQuick({ tracker, entries }) {
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const goal = goalOf(tracker)
+  const isSum = goal?.type === 'reach' && goal?.aggregation === 'sum'
+  const [input, setInput] = useState('')
   const submit = async () => {
     if (input === '') return
     const n = Number(input)
     if (Number.isNaN(n)) return
-    const res = await logValue(tracker, isSum ? todayS + toStored(n, scale) : toStored(n, scale))
+    const res = await logNumber(tracker, toStored(n, scale), isSum ? { op: 'add' } : {})
     if (res?.ok !== false) setInput('') // keep the value if a guardrail blocked it
   }
   return (
@@ -69,16 +107,16 @@ function NumericQuick({ tracker, entries }) {
   )
 }
 
-function LogbookQuick({ tracker }) {
+function ListQuick({ tracker }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
-  // Guarded: logbook entries APPEND (fresh TID rkey each write), so a held
-  // Enter key would create duplicates — unlike the idempotent numeric upserts.
+  // Guarded: list entries APPEND (fresh TID rkey each write), so a held Enter key
+  // would create duplicates — unlike the idempotent Number upserts.
   const submit = async () => {
     if (!input.trim() || busy) return
     setBusy(true)
     try {
-      const res = await addLogbookEntry(tracker, { text: input })
+      const res = await addListEntry(tracker, { text: input })
       if (res?.ok) setInput('')
     } finally {
       setBusy(false)
@@ -102,9 +140,16 @@ function LogbookQuick({ tracker }) {
   )
 }
 
+function OpenComposerQuick({ onOpen, label, icon }) {
+  return (
+    <button type="button" className="ql-open" onClick={onOpen}>
+      {icon} {label}
+    </button>
+  )
+}
+
 function ProjectQuick({ tracker }) {
-  const ms = tracker.value?.milestones || []
-  const next = ms.find((m) => !m.done)
+  const next = nextMilestone(tracker)
   if (!next) return <span className="tiny muted">Done ✓</span>
   return (
     <button
@@ -119,56 +164,58 @@ function ProjectQuick({ tracker }) {
   )
 }
 
+function FullControl({ tracker, entries }) {
+  const substrate = substrateOf(tracker)
+  const input = inputMethodOf(tracker)
+  if (substrate === 'project') return <ProjectQuick tracker={tracker} />
+  if (substrate === 'dataset') {
+    return <OpenComposerQuick onOpen={() => openFormComposer(tracker.uri)} label="Add row" icon={<Table2 size={15} />} />
+  }
+  if (substrate === 'list') {
+    // note/composer get an inline write box; choice opens the composer to pick.
+    if (input === 'choice') {
+      return <OpenComposerQuick onOpen={() => openLogComposer(tracker.uri)} label="Log" icon={<PenLine size={15} />} />
+    }
+    return <ListQuick tracker={tracker} />
+  }
+  // number
+  if (input === 'toggle') return <ToggleQuick tracker={tracker} entries={entries} />
+  if (input === 'counter') return <CounterQuick tracker={tracker} entries={entries} />
+  return <ValueQuick tracker={tracker} entries={entries} />
+}
+
 // ---- status subtitle ----
 
 function statusText(tracker, entries) {
+  const substrate = substrateOf(tracker)
   const v = tracker.value || {}
-  const scale = v.scale || 0
-  if (tracker.kind === 'habit') {
-    const period = habitPeriod(tracker)
-    const target = habitTarget(tracker)
-    const multi = habitMultiPerDay(tracker)
-    const st = todayState(entries, period, target)
-    const now = PERIOD_THIS[period]
-    if (target > 1) {
-      const { count } = periodProgress(entries, period, target)
-      return st === 'hit' ? `Done ${now} · ${count}/${target}` : `${count}/${target} ${now}`
-    }
-    if (multi) {
-      const { count } = periodProgress(entries, period, target)
-      return count > 0 ? `${count} ${now}` : `Not logged ${now}`
-    }
-    const s = habitStreak(entries, period, target)
-    return st === 'hit' ? `Done ${now}` : st === 'miss' ? `Missed ${now}` : s > 0 ? `${s} ${PERIOD_LABEL[period]} streak` : `Not logged ${now}`
+  if (substrate === 'project') {
+    const rows = projectMilestoneStatus(tracker)
+    return `${rows.filter((m) => m.done).length}/${rows.length} milestones`
   }
-  if (tracker.kind === 'target') {
-    const cur = fromStored(targetCurrentScaled(entries, v.aggregation, v.startValue || 0), scale)
-    const target = fromStored(v.targetValue || 0, scale)
-    return `${formatNum(cur)} / ${formatNum(target)}${v.unit ? ` ${v.unit}` : ''}`
-  }
-  if (tracker.kind === 'average') {
-    const today = todayValueScaled(entries)
-    return today != null ? `Today: ${formatNum(fromStored(today, scale))}${v.unit ? ` ${v.unit}` : ''}` : 'No value today'
-  }
-  if (tracker.kind === 'logbook') {
+  if (substrate === 'list' || substrate === 'dataset') {
     const today = entries.filter((e) => e.value?.date === todayLocalDate()).length
-    return today > 0 ? `${today} ${today === 1 ? 'entry' : 'entries'} today` : 'Nothing logged today'
+    const word = substrate === 'dataset' ? (today === 1 ? 'row' : 'rows') : today === 1 ? 'entry' : 'entries'
+    return today > 0 ? `${today} ${word} today` : 'Nothing logged today'
   }
-  const ms = v.milestones || []
-  return `${ms.filter((m) => m.done).length}/${ms.length} milestones`
+  // number — prefer the goal status label when a goal exists.
+  const status = deriveGoalStatus(tracker, entries)
+  if (status.type !== 'none' && status.label) return status.label
+  const scale = v.scale || 0
+  if (inputMethodOf(tracker) === 'toggle') {
+    return (todayValueScaled(entries) || 0) >= 1 ? 'Done today' : 'Not logged today'
+  }
+  const today = todayValueScaled(entries)
+  return today != null ? `Today: ${formatNum(fromStored(today, scale))}${v.unit ? ` ${v.unit}` : ''}` : 'No value today'
 }
 
 function QuickRow({ tracker, entries }) {
-  const kind = tracker.kind
-  const numeric = kind === 'target' || kind === 'average'
-  const presets = numeric ? tracker.value?.presets || [] : []
+  const substrate = substrateOf(tracker)
+  const input = inputMethodOf(tracker)
+  const presets = substrate === 'number' && input !== 'toggle' ? tracker.value?.presets || [] : []
   const scale = tracker.value?.scale || 0
-  // Alternative input methods: inline controls (dropdown/cycle) sit in the control
-  // slot; a slider needs its own full-width row beneath the tracker line.
-  const method = numeric ? entryMethod(tracker) : 'manual'
-  const block = numeric && isBlockControl(method)
   return (
-    <div className="ql-item" style={kindStyle(kind)}>
+    <div className="ql-item" style={substrateStyle(substrate)}>
       <div
         className="ql-row"
         onClick={() => openDetail(tracker.uri)}
@@ -179,29 +226,16 @@ function QuickRow({ tracker, entries }) {
         tabIndex={0}
       >
         <div className="ql-glyph">
-          <TrackerGlyph icon={tracker.value?.icon} kind={kind} size={18} />
+          <TrackerGlyph icon={tracker.value?.icon} substrate={substrate} size={18} />
         </div>
         <div className="ql-main">
           <div className="ql-name truncate">{tracker.value?.name || 'Untitled'}</div>
           <div className="ql-sub">{statusText(tracker, entries)}</div>
         </div>
         <div className="ql-control">
-          {kind === 'habit' && <HabitQuick tracker={tracker} entries={entries} />}
-          {numeric && method === 'manual' && <NumericQuick tracker={tracker} entries={entries} />}
-          {numeric && !block && method !== 'manual' && (
-            <span className="ql-alt" onClick={stop}>
-              <EntryControl tracker={tracker} entries={entries} variant="quick" />
-            </span>
-          )}
-          {kind === 'project' && <ProjectQuick tracker={tracker} />}
-          {kind === 'logbook' && <LogbookQuick tracker={tracker} />}
+          <FullControl tracker={tracker} entries={entries} />
         </div>
       </div>
-      {block && (
-        <div className="ql-entry" onClick={stop}>
-          <EntryControl tracker={tracker} entries={entries} variant="quick" />
-        </div>
-      )}
       {presets.length > 0 && (
         <div className="ql-presets" onClick={stop}>
           {presets.map((p) => (
@@ -218,65 +252,67 @@ function QuickRow({ tracker, entries }) {
 // ---- compact one-tap square button ----
 
 function QuickSquare({ tracker, entries, item }) {
-  const kind = tracker.kind
+  const substrate = substrateOf(tracker)
+  const input = inputMethodOf(tracker)
   const v = tracker.value || {}
   const scale = v.scale || 0
   const [flash, setFlash] = useState(false)
   const tapVal = resolveTap(tracker, item)
-  const numeric = kind === 'target' || kind === 'average'
-  const preset = numeric && tapVal ? (v.presets || []).find((p) => p.id === tapVal) : null
-  const period = kind === 'habit' ? habitPeriod(tracker) : 'daily'
-  const target = kind === 'habit' ? habitTarget(tracker) : 1
-  const multi = kind === 'habit' ? habitMultiPerDay(tracker) : false
-  // "Done" highlight only when a habit's tap action is the (default) done toggle.
-  const done = kind === 'habit' && tapVal === 'done' && todayState(entries, period, target) === 'hit'
+  const preset = substrate === 'number' && input !== 'toggle' && tapVal ? (v.presets || []).find((p) => p.id === tapVal) : null
+  // "Done" highlight only when a toggle's tap action is the (default) done toggle.
+  const done = substrate === 'number' && input === 'toggle' && tapVal === 'done' && (todayValueScaled(entries) || 0) >= 1
 
   const tap = () => {
-    if (kind === 'habit') {
-      if (tapVal === 'missed') logValue(tracker, 0)
-      else tapHabit(tracker, entries)
-    } else if (kind === 'project') {
-      const next = (v.milestones || []).find((m) => !m.done)
-      if (!next) return
-      toggleMilestone(tracker, next.id)
-    } else {
-      // numeric — needs a preset amount to log in one tap; otherwise open detail.
+    if (substrate === 'number' && input === 'toggle') {
+      if (tapVal === 'missed') logNumber(tracker, 0)
+      else if (done) untapToggle(tracker, entries)
+      else tapToggle(tracker, entries)
+    } else if (substrate === 'number') {
+      // counter/value/rating/timer — need a preset amount to log in one tap.
       if (!preset) return openDetail(tracker.uri)
       applyPreset(tracker, preset)
+    } else if (substrate === 'list') {
+      return openLogComposer(tracker.uri)
+    } else if (substrate === 'dataset') {
+      return openFormComposer(tracker.uri)
+    } else if (substrate === 'project') {
+      const next = nextMilestone(tracker)
+      if (!next) return
+      toggleMilestone(tracker, next.id)
     }
     setFlash(true)
     setTimeout(() => setFlash(false), 420)
   }
 
   const sub =
-    kind === 'habit'
+    substrate === 'number' && input === 'toggle'
       ? tapVal === 'missed'
         ? 'Missed'
         : done
           ? 'Done ✓'
-          : target > 1
-            ? `${periodProgress(entries, period, target).count}/${target}`
-            : multi
-              ? `${periodProgress(entries, period, target).count} logged`
-              : 'Tap'
-      : kind === 'project'
-        ? 'Next'
-        : kind === 'logbook'
+          : 'Tap'
+      : substrate === 'number'
+        ? preset
+          ? presetLabel(preset, scale, v.unit)
+          : 'Open'
+        : substrate === 'list'
           ? 'Write'
-          : preset
-            ? presetLabel(preset, scale, v.unit)
-            : 'Open'
+          : substrate === 'dataset'
+            ? 'Add row'
+            : nextMilestone(tracker)
+              ? 'Next'
+              : 'Done ✓'
 
   return (
     <button
       type="button"
       className={`ql-square${done ? ' done' : ''}${flash ? ' flash' : ''}`}
-      style={kindStyle(kind)}
+      style={substrateStyle(substrate)}
       onClick={tap}
       title={v.name || 'Untitled'}
     >
       <span className="ql-square-glyph">
-        <TrackerGlyph icon={v.icon} kind={kind} size={24} />
+        <TrackerGlyph icon={v.icon} substrate={substrate} size={24} />
       </span>
       <span className="ql-square-name truncate">{v.name || 'Untitled'}</span>
       <span className="ql-square-sub truncate">{sub}</span>

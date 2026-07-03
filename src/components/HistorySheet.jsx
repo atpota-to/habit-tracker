@@ -2,21 +2,21 @@ import { useState, useEffect } from 'react'
 import { Check, Pencil, Trash2, ArrowLeft, X, CalendarPlus } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
-import { kindStyle } from '../constants/kinds.js'
-import { useTrackers, editEntry, clearDay, logValue } from '../state/trackerStore.js'
+import { substrateStyle, substrateOf, inputMethodOf, usesTidRkey } from '../constants/kinds.js'
+import { useTrackers, editDay, clearDay, logNumber } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
-import { habitTarget, habitMultiPerDay } from '../utils/metrics.js'
 import { hasConnection } from '../utils/connection.js'
 import { todayLocalDate } from '../services/trackerService.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
-// How the day's stored value reads, matching the timeline/detail badges.
-function ValueBadge({ kind, value, scale, unit }) {
-  if (kind === 'habit') {
-    return value ? <span className="feed-val success">Done{value > 1 ? ` ×${value}` : ''}</span> : <span className="feed-val miss">Missed</span>
+// How the day's stored value reads, matching the timeline/detail badges. A
+// toggle Number renders Done/Missed; every other Number input renders the value.
+function ValueBadge({ input, value, scale, unit }) {
+  if (input === 'toggle') {
+    return value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
   }
   return (
     <span className="feed-val">
@@ -26,20 +26,17 @@ function ValueBadge({ kind, value, scale, unit }) {
   )
 }
 
-// Which input a tracker's day-value needs: a number field for numeric kinds and
-// counted / multi-per-day habits (a Done/Missed toggle would collapse a day of 3
-// down to 1), or the Done/Missed toggle for simple yes/no habits.
-function entryInputKind(tracker) {
-  const counted = tracker.kind === 'habit' && habitTarget(tracker) > 1
-  const multi = habitMultiPerDay(tracker)
-  return { numericInput: tracker.kind !== 'habit' || counted || multi, counted: counted || multi }
+// Which input a tracker's day-value needs: a number field for measurement /
+// counter / rating / timer Numbers, or a Done/Missed toggle for a yes/no Number.
+function numericInputFor(tracker) {
+  return inputMethodOf(tracker) !== 'toggle'
 }
 
 // The shared value + note fields for one day's datapoint — used by both the
 // inline row editor and the log-a-past-day form so their input semantics can't
 // drift apart. Value/note state lives in the caller.
 function EntryValueFields({ tracker, num, setNum, done, setDone, note, setNote, onSubmit, autoFocus }) {
-  const { numericInput, counted } = entryInputKind(tracker)
+  const numericInput = numericInputFor(tracker)
   return (
     <>
       {numericInput ? (
@@ -47,7 +44,7 @@ function EntryValueFields({ tracker, num, setNum, done, setDone, note, setNote, 
           className="log-input tnum"
           type="number"
           inputMode="decimal"
-          placeholder={counted ? 'times' : 'value'}
+          placeholder="value"
           value={num}
           onChange={(e) => setNum(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
@@ -73,7 +70,7 @@ function EntryValueFields({ tracker, num, setNum, done, setDone, note, setNote, 
 function EditRow({ tracker, entry, onDone }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const { numericInput } = entryInputKind(tracker)
+  const numericInput = numericInputFor(tracker)
 
   const stored = entry.value?.value || 0
   const [num, setNum] = useState(() => (numericInput ? String(round3(fromStored(stored, scale))) : ''))
@@ -89,7 +86,7 @@ function EditRow({ tracker, entry, onDone }) {
     } else {
       next = done === 'done' ? 1 : 0
     }
-    const res = await editEntry(tracker, entry.value.date, next, { note })
+    const res = await editDay(tracker, entry.value.date, next, { note })
     if (res?.ok !== false) onDone()
   }
 
@@ -120,11 +117,11 @@ function EditRow({ tracker, entry, onDone }) {
 
 // Log a value for a day that has no entry yet (missed days aren't rows, so the
 // inline editor can't reach them). Same controls as EditRow; writes through
-// logValue's deterministic per-day rkey, so it's a plain upsert.
+// logNumber's deterministic per-day rkey, so it's a plain upsert.
 function AddPastDay({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const { numericInput } = entryInputKind(tracker)
+  const numericInput = numericInputFor(tracker)
 
   const [open, setOpen] = useState(false)
   const [date, setDate] = useState('')
@@ -147,7 +144,7 @@ function AddPastDay({ tracker, entries }) {
   const save = async () => {
     if (!canSave) return
     const value = numericInput ? toStored(Number(num), scale) : done === 'done' ? 1 : 0
-    const res = await logValue(tracker, value, { date, note: note.trim() || undefined })
+    const res = await logNumber(tracker, value, { date, note: note.trim() || undefined })
     if (res?.ok !== false) {
       setOpen(false)
       setDate('')
@@ -224,7 +221,7 @@ function HistoryItem({ tracker, entry, readOnly, editing, onEdit, confirming, on
         </div>
         {entry.value?.note && <div className="small secondary" style={{ marginTop: 2 }}>{entry.value.note}</div>}
       </div>
-      <ValueBadge kind={tracker.kind} value={entry.value?.value} scale={scale} unit={v.unit} />
+      <ValueBadge input={inputMethodOf(tracker)} value={entry.value?.value} scale={scale} unit={v.unit} />
       {readOnly ? null : confirming ? (
         <div className="hist-actions">
           <button className="btn btn-icon btn-ghost" onClick={onCancelConfirm} aria-label="Cancel delete">
@@ -249,7 +246,8 @@ function HistoryItem({ tracker, entry, readOnly, editing, onEdit, confirming, on
 }
 
 // The full log-history sheet for one tracker: every datapoint newest-first, each
-// editable and deletable in place. Reachable from the tracker detail sheet.
+// editable and deletable in place. Reachable from the tracker detail sheet — only
+// Number trackers keep a per-day history (list/dataset append many pages per day).
 export default function HistorySheet({ open, uri, onClose }) {
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
@@ -269,17 +267,17 @@ export default function HistorySheet({ open, uri, onClose }) {
     setConfirmDate(null)
   }
 
-  // Logbook entries are timestamped pages living on the tracker's own timeline
-  // (the detail sheet); this per-day sheet doesn't apply to them.
-  if (tracker?.kind === 'logbook') {
+  // List/Dataset entries are timestamped pages living on the tracker's own
+  // timeline (the detail sheet); this per-day sheet doesn't apply to them.
+  if (tracker && usesTidRkey(tracker)) {
     return (
-      <Sheet open={open} onClose={onClose} title={`${tracker.value?.name || 'Logbook'} · History`}>
-        <div className="stack gap-16" style={kindStyle('logbook')}>
+      <Sheet open={open} onClose={onClose} title={`${tracker.value?.name || 'Tracker'} · History`}>
+        <div className="stack gap-16" style={substrateStyle(substrateOf(tracker))}>
           <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => openDetail(tracker.uri)}>
-            <ArrowLeft size={16} /> Back to logbook
+            <ArrowLeft size={16} /> Back to tracker
           </button>
           <p className="muted small" style={{ margin: 0 }}>
-            Logbook entries live on the logbook’s own timeline — open it to read, edit, or delete them.
+            These entries live on the tracker’s own timeline — open it to read, edit, or delete them.
           </p>
         </div>
       </Sheet>
@@ -289,7 +287,7 @@ export default function HistorySheet({ open, uri, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title={tracker ? `${tracker.value?.name || 'Tracker'} · History` : 'History'}>
       {tracker && (
-        <div className="stack gap-16" style={kindStyle(tracker.kind)}>
+        <div className="stack gap-16" style={substrateStyle(substrateOf(tracker))}>
           <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => openDetail(tracker.uri)}>
             <ArrowLeft size={16} /> Back to tracker
           </button>

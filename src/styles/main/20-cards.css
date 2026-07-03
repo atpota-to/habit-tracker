@@ -1,4 +1,4 @@
-/* Tracker cards. Each card sets --k (kind color) and --k-soft inline. */
+/* Tracker cards. Each card sets --k (substrate color) and --k-soft inline. */
 
 .tracker-grid {
   display: grid;
@@ -145,6 +145,24 @@
   border-radius: inherit;
   background: var(--k);
   transition: width 0.5s var(--ease-out);
+}
+
+/* compact goal peek (renders nothing for a goalless tracker) */
+.goal-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.goal-peek-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.goal-peek-label.met {
+  color: var(--color-positive);
 }
 
 .pace-chip {

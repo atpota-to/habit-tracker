@@ -1,0 +1,64 @@
+/* Structured (dataset) field builder, rollup editor, vocabulary editor, and the
+   project milestone builder rows — the create-flow schema editors (cluster C1). */
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+/* one field row in the dataset schema builder */
+.field-row,
+.rollup-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+/* stacked reorder arrows beside a field/vocab row */
+.field-move-col {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+/* vocabulary chips (Choice list + choice-typed dataset fields) */
+.vocab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vocab-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+.vocab-move {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.vocab-move:hover { color: var(--color-text); background: var(--color-surface-2); }
+.vocab-move:disabled { opacity: 0.3; cursor: default; }
+
+/* project milestone builder row */
+.ms-build-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
