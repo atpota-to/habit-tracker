@@ -20,14 +20,69 @@ const FOLLOW_TABLE = 'trackerapp_follow_records'
 const LIKE_TABLE = 'trackerapp_like_records'
 const COMMENT_TABLE = 'trackerapp_comment_records'
 const SUPPORTER_TABLE = 'trackerapp_supporters'
+const BLOCK_TABLE = 'trackerapp_block_records'
+
+// ---- moderation: block exclusion --------------------------------------------
+
+// The set of DIDs to hide from `viewerDid` on social surfaces: the union of the
+// viewer's OUTGOING blocks (accounts they blocked) and INCOMING blocks (accounts
+// that blocked them) — a blocked pair must not see each other in EITHER
+// direction. `extra` seeds the set with the viewer's local optimistic blocks (so
+// a just-tapped Block hides content before the record is indexed). Degrades to
+// just `extra` when the AppView is dark.
+export async function loadBlockExclusion(viewerDid, extra = []) {
+  const set = new Set((extra || []).filter(Boolean))
+  if (!supabase || !viewerDid) return set
+  try {
+    const { data, error } = await supabase
+      .from(BLOCK_TABLE)
+      .select('did,subject_did')
+      .or(`did.eq.${viewerDid},subject_did.eq.${viewerDid}`)
+    if (error) return set
+    for (const r of data || []) {
+      if (r.did === viewerDid && r.subject_did) set.add(r.subject_did) // I blocked them
+      else if (r.subject_did === viewerDid && r.did) set.add(r.did) // they blocked me
+    }
+    return set
+  } catch {
+    return set
+  }
+}
+
+// The follow relationship between a viewer and a tracker owner, for engagement
+// gates: { viewerFollowsOwner, ownerFollowsViewer }. Each is null when unknown
+// (AppView dark) — canEngage() treats null as "deny" for following/mutuals gates.
+// The client should still trust its LOCAL follow store for viewerFollowsOwner.
+export async function loadRelationship(viewerDid, ownerDid) {
+  const rel = { viewerFollowsOwner: null, ownerFollowsViewer: null }
+  if (!supabase || !viewerDid || !ownerDid || viewerDid === ownerDid) return rel
+  try {
+    const [a, b] = await Promise.all([
+      supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('did', viewerDid).eq('subject_did', ownerDid),
+      supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('did', ownerDid).eq('subject_did', viewerDid),
+    ])
+    rel.viewerFollowsOwner = (a.count || 0) > 0
+    rel.ownerFollowsViewer = (b.count || 0) > 0
+    return rel
+  } catch {
+    return rel
+  }
+}
+
+// Add a `did NOT IN (...)` clause for the block-exclusion set (no-op when empty).
+function excludeAuthors(query, excludeSet) {
+  if (excludeSet && excludeSet.size) query = query.not('did', 'in', `(${[...excludeSet].join(',')})`)
+  return query
+}
 
 // ---- feeds ----------------------------------------------------------------
 
 // Global feed: everyone's public activity, newest first. `before` is an
 // indexed_at cursor (the last item of the previous page) for older pages.
-export async function loadGlobalFeed({ viewerDid = null, limit = 40, before = null } = {}) {
+export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], limit = 40, before = null } = {}) {
   if (!supabase) return []
   try {
+    const exclude = await loadBlockExclusion(viewerDid, blockedDids)
     let q = supabase
       .from(ENTRY_TABLE)
       .select('*')
@@ -35,10 +90,11 @@ export async function loadGlobalFeed({ viewerDid = null, limit = 40, before = nu
       .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
       .order('indexed_at', { ascending: false })
       .limit(limit)
+    q = excludeAuthors(q, exclude)
     if (before) q = q.lt('indexed_at', before)
     const { data, error } = await q
     if (error) return []
-    return enrichEntries(data || [], viewerDid)
+    return enrichEntries(data || [], viewerDid, exclude)
   } catch {
     return []
   }
@@ -49,14 +105,16 @@ export async function loadGlobalFeed({ viewerDid = null, limit = 40, before = nu
 // counts immediately, instead of waiting for the follow record to be indexed;
 // falls back to the AppView graph. Returns { items, followingCount } so the
 // caller can tell "you follow nobody" from "your follows haven't logged yet".
-export async function loadFollowingFeed({ did, followees = null, limit = 40, before = null } = {}) {
+export async function loadFollowingFeed({ did, followees = null, blockedDids = [], limit = 40, before = null } = {}) {
   if (!supabase) return { items: [], followingCount: (followees || []).filter(Boolean).length }
   try {
-    const targets =
+    const exclude = await loadBlockExclusion(did, blockedDids)
+    const targets = (
       followees && followees.length
         ? [...new Set(followees.filter(Boolean))]
         : await loadFollowingDids(did)
-    if (!targets.length) return { items: [], followingCount: 0 }
+    ).filter((d) => !exclude.has(d)) // never surface a blocked account, even if followed
+    if (!targets.length) return { items: [], followingCount: targets.length }
     let q = supabase
       .from(ENTRY_TABLE)
       .select('*')
@@ -68,7 +126,7 @@ export async function loadFollowingFeed({ did, followees = null, limit = 40, bef
     if (before) q = q.lt('indexed_at', before)
     const { data, error } = await q
     if (error) return { items: [], followingCount: targets.length }
-    const items = await enrichEntries(data || [], did)
+    const items = await enrichEntries(data || [], did, exclude)
     return { items, followingCount: targets.length }
   } catch {
     return { items: [], followingCount: 0 }
@@ -77,9 +135,12 @@ export async function loadFollowingFeed({ did, followees = null, limit = 40, bef
 
 // One user's public activity, newest first — the profile sheet's Activity tab.
 // Same query shape as the global feed, scoped to a single actor DID.
-export async function loadUserFeed({ did, viewerDid = null, limit = 30, before = null } = {}) {
+export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], limit = 30, before = null } = {}) {
   if (!supabase || !did) return []
   try {
+    const exclude = await loadBlockExclusion(viewerDid, blockedDids)
+    // If the profile being viewed is on either side of a block, show nothing.
+    if (exclude.has(did)) return []
     let q = supabase
       .from(ENTRY_TABLE)
       .select('*')
@@ -91,7 +152,7 @@ export async function loadUserFeed({ did, viewerDid = null, limit = 30, before =
     if (before) q = q.lt('indexed_at', before)
     const { data, error } = await q
     if (error) return []
-    return enrichEntries(data || [], viewerDid)
+    return enrichEntries(data || [], viewerDid, exclude)
   } catch {
     return []
   }
@@ -116,18 +177,21 @@ export async function loadSupporterSet(dids = []) {
 // Turn raw entry rows into feed items: attach the parent tracker's name/icon/
 // unit/scale, the actor's profile (avatar/name), engagement counts, and the
 // actor's supporter badge.
-async function enrichEntries(entries, viewerDid) {
-  if (!entries.length) return []
-  const trackerUris = [...new Set(entries.map((e) => e.tracker_uri).filter(Boolean))]
-  const entryUris = entries.map((e) => e.uri)
-  const actorDids = [...new Set(entries.map((e) => e.did).filter(Boolean))]
+async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
+  // Defense in depth: the feed queries already exclude blocked authors, but drop
+  // any that slipped through (e.g. a stale cursor page) before enriching.
+  const rows = excludeDids && excludeDids.size ? entries.filter((e) => !excludeDids.has(e.did)) : entries
+  if (!rows.length) return []
+  const trackerUris = [...new Set(rows.map((e) => e.tracker_uri).filter(Boolean))]
+  const entryUris = rows.map((e) => e.uri)
+  const actorDids = [...new Set(rows.map((e) => e.did).filter(Boolean))]
 
   const [trackersRes, likesRes, commentsRes, profiles, levels, supporters] = await Promise.all([
     trackerUris.length
-      ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,input_method,unit,scale,color,fields').in('uri', trackerUris)
+      ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,input_method,unit,scale,color,fields,engagement').in('uri', trackerUris)
       : Promise.resolve({ data: [] }),
     supabase.from(LIKE_TABLE).select('subject,did').in('subject', entryUris),
-    supabase.from(COMMENT_TABLE).select('subject').eq('visibility', 'public').in('subject', entryUris),
+    supabase.from(COMMENT_TABLE).select('subject,did').eq('visibility', 'public').in('subject', entryUris),
     getProfiles(actorDids),
     loadLevels(actorDids), // author levels for the level badge on each card
     loadSupporterSet(actorDids),
@@ -136,16 +200,21 @@ async function enrichEntries(entries, viewerDid) {
   primeUserLevels(levels)
 
   const trackerByUri = Object.fromEntries((trackersRes.data || []).map((t) => [t.uri, t]))
+  const hidden = (d) => excludeDids && excludeDids.size && excludeDids.has(d) // a blocked actor's engagement
   const likeCount = {}
   const likedByMe = {}
   const commentCount = {}
   for (const l of likesRes.data || []) {
+    if (hidden(l.did)) continue // don't count a blocked user's like
     likeCount[l.subject] = (likeCount[l.subject] || 0) + 1
     if (viewerDid && l.did === viewerDid) likedByMe[l.subject] = true
   }
-  for (const c of commentsRes.data || []) commentCount[c.subject] = (commentCount[c.subject] || 0) + 1
+  for (const c of commentsRes.data || []) {
+    if (hidden(c.did)) continue // don't count a blocked user's comment
+    commentCount[c.subject] = (commentCount[c.subject] || 0) + 1
+  }
 
-  return entries.map((e) => {
+  return rows.map((e) => {
     const t = trackerByUri[e.tracker_uri] || {}
     const p = profiles.get(e.did) || {}
     const lvl = levels.get(e.did) || null
@@ -160,6 +229,9 @@ async function enrichEntries(entries, viewerDid) {
       actorFlair: lvl ? lvl.equippedBadge : '',
       actorSupporter: supporters.has(e.did),
       trackerUri: e.tracker_uri,
+      // The parent tracker's engagement gate (who may like/comment); null = the
+      // owner's account default (treated as 'everyone' by other viewers).
+      engagement: t.engagement || null,
       // `tracker_kind` on the entry row now carries the substrate (number|list|
       // dataset); the tracker row's `kind` column likewise. Fall back to number.
       substrate: e.tracker_kind || t.kind || 'number',
@@ -252,29 +324,36 @@ export async function loadFollowCounts(did) {
 // ---- engagement (single subject, for the activity thread) -----------------
 
 // Likes + public comments on one subject at-uri, for the activity detail sheet.
-export async function loadEngagement(subjectUri, viewerDid = null) {
+// Blocked accounts (either direction) are excluded from counts and the thread.
+export async function loadEngagement(subjectUri, viewerDid = null, blockedDids = []) {
   if (!supabase || !subjectUri) return { likeCount: 0, likedByMe: false, comments: [] }
   try {
-    const [likesRes, commentsRes] = await Promise.all([
-      supabase.from(LIKE_TABLE).select('did').eq('subject', subjectUri),
-      supabase
-        .from(COMMENT_TABLE)
-        .select('uri,did,handle,text,created_at,indexed_at')
-        .eq('visibility', 'public')
-        .eq('subject', subjectUri)
-        .order('indexed_at', { ascending: true }),
+    const [exclude, [likesRes, commentsRes]] = await Promise.all([
+      loadBlockExclusion(viewerDid, blockedDids),
+      Promise.all([
+        supabase.from(LIKE_TABLE).select('did').eq('subject', subjectUri),
+        supabase
+          .from(COMMENT_TABLE)
+          .select('uri,did,handle,text,created_at,indexed_at')
+          .eq('visibility', 'public')
+          .eq('subject', subjectUri)
+          .order('indexed_at', { ascending: true }),
+      ]),
     ])
-    const likes = likesRes.data || []
+    const hidden = (d) => exclude.size && exclude.has(d)
+    const likes = (likesRes.data || []).filter((l) => !hidden(l.did))
     return {
       likeCount: likes.length,
       likedByMe: !!viewerDid && likes.some((l) => l.did === viewerDid),
-      comments: (commentsRes.data || []).map((c) => ({
-        uri: c.uri,
-        did: c.did,
-        handle: c.handle,
-        text: c.text,
-        createdAt: c.created_at || c.indexed_at,
-      })),
+      comments: (commentsRes.data || [])
+        .filter((c) => !hidden(c.did))
+        .map((c) => ({
+          uri: c.uri,
+          did: c.did,
+          handle: c.handle,
+          text: c.text,
+          createdAt: c.created_at || c.indexed_at,
+        })),
     }
   } catch {
     return { likeCount: 0, likedByMe: false, comments: [] }

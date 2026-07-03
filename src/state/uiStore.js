@@ -106,6 +106,23 @@ export function openLog(item) {
   state = { sheet: { type: 'log', item } }
   emit()
 }
+// Moderation action sheet (Report / Block) for a target:
+//   { type:'account', did, handle }
+//   { type:'tracker'|'entry'|'challenge', uri, did, collection, handle, label }
+export function openModeration(target) {
+  state = { sheet: { type: 'moderation', target } }
+  emit()
+}
+// The report reason picker for a target (same shape as openModeration).
+export function openReport(target) {
+  state = { sheet: { type: 'report', target } }
+  emit()
+}
+// Manage the accounts you've blocked.
+export function openBlockedAccounts() {
+  state = { sheet: { type: 'blockedAccounts' } }
+  emit()
+}
 export function closeSheet() {
   state = { sheet: null }
   emit()

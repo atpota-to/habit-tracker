@@ -39,6 +39,23 @@
           "value": "X-Requested-With, Content-Type, Authorization, X-XRPC-Method, X-Atproto-Proxy"
         }
       ]
+    },
+    {
+      "source": "/moderation/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, PUT, DELETE, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "X-Requested-With, Content-Type, Authorization"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -65,6 +82,10 @@
     {
       "source": "/oauth/upload-blob",
       "destination": "/api/oauth/upload-blob"
+    },
+    {
+      "source": "/moderation/report",
+      "destination": "/api/moderation/report"
     },
     {
       "source": "/oauth-client-metadata.json",

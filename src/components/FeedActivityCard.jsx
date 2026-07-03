@@ -7,8 +7,9 @@ import LevelBadge from './LevelBadge.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers, likeSubject, unlikeSubject } from '../state/trackerStore.js'
+import { useTrackers, likeSubject, unlikeSubject, isFollowing } from '../state/trackerStore.js'
 import { openActivity, openUserProfile } from '../state/uiStore.js'
+import { canEngage } from '../utils/engagement.js'
 import { substrateStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, relativeTime } from '../utils/format.js'
@@ -68,6 +69,18 @@ export default function FeedActivityCard({ item }) {
   const likeCount = Math.max(0, (item.likeCount || 0) + delta)
   const isMine = item.actorDid === session?.did
   const handle = item.actorHandle ? `@${item.actorHandle}` : 'someone'
+  // Engagement gate: hide the inline like when the viewer isn't allowed. The
+  // card can only cheaply know the viewer→owner edge (local follow store); the
+  // owner→viewer edge is unknown here, so following/mutuals gates fall back to
+  // deny — the activity thread does the authoritative check with a graph fetch.
+  const canLike =
+    isMine ||
+    canEngage({
+      ownerDid: item.actorDid,
+      viewerDid: session?.did,
+      mode: item.engagement || 'everyone',
+      rel: { viewerFollowsOwner: isFollowing(item.actorDid), ownerFollowsViewer: null },
+    })
   const authorLevel = item.actorXp != null ? levelingFromXp(item.actorXp).level : null
   const authorFlair = item.actorFlair ? BADGES_BY_ID[item.actorFlair]?.icon : undefined
 
@@ -142,34 +155,36 @@ export default function FeedActivityCard({ item }) {
       </div>
 
       <div className="activity-actions">
-        <button className={`act-btn${likedLocal ? ' liked' : ''}`} onClick={toggleLike} aria-label={likedLocal ? 'Unlike' : 'Like'}>
-          <span className="act-heart-wrap">
-            <motion.span
-              key={likedLocal ? 'on' : 'off'}
-              style={{ display: 'inline-flex' }}
-              initial={{ scale: 0.6 }}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 600, damping: 15 }}
-            >
-              <Heart size={15} fill={likedLocal ? 'currentColor' : 'none'} />
-            </motion.span>
-            <AnimatePresence>
-              {burst && (
-                <motion.span
-                  className="act-heart-burst"
-                  initial={{ scale: 0.4, opacity: 0.9 }}
-                  animate={{ scale: 2.1, opacity: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.6, ease: 'easeOut' }}
-                >
-                  <Heart size={15} fill="currentColor" />
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </span>
-          {likeCount > 0 && <span>{likeCount}</span>}
-        </button>
-        <button className="act-btn" onClick={(e) => { e.stopPropagation(); open() }} aria-label="Reply">
+        {canLike && (
+          <button className={`act-btn${likedLocal ? ' liked' : ''}`} onClick={toggleLike} aria-label={likedLocal ? 'Unlike' : 'Like'}>
+            <span className="act-heart-wrap">
+              <motion.span
+                key={likedLocal ? 'on' : 'off'}
+                style={{ display: 'inline-flex' }}
+                initial={{ scale: 0.6 }}
+                animate={{ scale: 1 }}
+                transition={{ type: 'spring', stiffness: 600, damping: 15 }}
+              >
+                <Heart size={15} fill={likedLocal ? 'currentColor' : 'none'} />
+              </motion.span>
+              <AnimatePresence>
+                {burst && (
+                  <motion.span
+                    className="act-heart-burst"
+                    initial={{ scale: 0.4, opacity: 0.9 }}
+                    animate={{ scale: 2.1, opacity: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.6, ease: 'easeOut' }}
+                  >
+                    <Heart size={15} fill="currentColor" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
+            {likeCount > 0 && <span>{likeCount}</span>}
+          </button>
+        )}
+        <button className="act-btn" onClick={(e) => { e.stopPropagation(); open() }} aria-label={canLike ? 'Reply' : 'View thread'}>
           <MessageCircle size={15} />
           {item.commentCount > 0 && <span>{item.commentCount}</span>}
         </button>

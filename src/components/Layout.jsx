@@ -31,6 +31,9 @@ import LogComposerSheet from './LogComposerSheet.jsx'
 import FormComposerSheet from './FormComposerSheet.jsx'
 import LogDetailSheet from './LogDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
+import ModerationSheet from './ModerationSheet.jsx'
+import ReportSheet from './ReportSheet.jsx'
+import BlockedAccountsSheet from './BlockedAccountsSheet.jsx'
 import BskyComposeSheet from './BskyComposeSheet.jsx'
 import DashboardSheet from './DashboardSheet.jsx'
 import WidgetSheet from './WidgetSheet.jsx'
@@ -383,6 +386,9 @@ function Sheets() {
       <LogComposerSheet open={sheet?.type === 'logComposer'} uri={sheet?.type === 'logComposer' ? sheet.uri : null} onClose={closeSheet} />
       <FormComposerSheet open={sheet?.type === 'formComposer'} uri={sheet?.type === 'formComposer' ? sheet.uri : null} onClose={closeSheet} />
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
+      <ModerationSheet open={sheet?.type === 'moderation'} target={sheet?.type === 'moderation' ? sheet.target : null} onClose={closeSheet} />
+      <ReportSheet open={sheet?.type === 'report'} target={sheet?.type === 'report' ? sheet.target : null} onClose={closeSheet} />
+      <BlockedAccountsSheet open={sheet?.type === 'blockedAccounts'} onClose={closeSheet} />
       <BskyComposeSheet open={sheet?.type === 'bskyCompose'} payload={sheet?.type === 'bskyCompose' ? sheet.payload : null} onClose={closeSheet} />
       <DashboardSheet open={sheet?.type === 'dashboardEdit'} uri={sheet?.type === 'dashboardEdit' ? sheet.uri : null} onClose={closeSheet} />
       <WidgetSheet

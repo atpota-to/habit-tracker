@@ -4,6 +4,7 @@
 // consumer/AppView is deployed — the UI degrades gracefully.
 import { useSyncExternalStore } from 'react'
 import { loadNotifications } from '../services/notificationService.js'
+import { blockedDids } from './trackerStore.js'
 
 let state = { items: [], lastSeen: 0, loading: false }
 let _did = null
@@ -48,7 +49,7 @@ export async function refreshNotifications() {
   if (!_did) return
   state = { ...state, loading: true }
   emit()
-  const items = await loadNotifications(_did)
+  const items = await loadNotifications(_did, 50, blockedDids())
   state = { ...state, items, loading: false }
   emit()
 }

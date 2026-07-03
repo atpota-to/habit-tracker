@@ -75,6 +75,7 @@ export const COLLECTIONS = [
     },
     derive: ({ record }) => ({
       kind: 'number',
+      engagement: record?.engagement ?? null,
       input_method: record?.inputMethod ?? null,
       goal: record?.goal ?? null,
       rating: record?.rating ?? null,
@@ -96,6 +97,7 @@ export const COLLECTIONS = [
     },
     derive: ({ record }) => ({
       kind: 'list',
+      engagement: record?.engagement ?? null,
       input_method: record?.inputMethod ?? null,
       vocabulary: record?.vocabulary ?? null,
       goal: record?.goal ?? null,
@@ -117,6 +119,7 @@ export const COLLECTIONS = [
     },
     derive: ({ record }) => ({
       kind: 'dataset',
+      engagement: record?.engagement ?? null,
       input_method: record?.inputMethod ?? 'form',
       fields: record?.fields ?? null,
       rollups: record?.rollups ?? null,
@@ -142,7 +145,7 @@ export const COLLECTIONS = [
       targetDate: 'target_date',
       archivedAt: 'archived_at',
     },
-    derive: ({ record }) => ({ kind: 'project', milestones: record?.milestones ?? null, ...sourceCols(record), record }),
+    derive: ({ record }) => ({ kind: 'project', engagement: record?.engagement ?? null, milestones: record?.milestones ?? null, ...sourceCols(record), record }),
   },
 
   // ---------------------------------------------------------------------------
@@ -345,6 +348,26 @@ export const COLLECTIONS = [
         },
       ];
     },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Blocks -> block_records  (app-scoped account blocks). The record author
+  // (`did`, a BASE column) is the BLOCKER; `subject` is the blocked account's
+  // DID, promoted to `subject_did`. A deterministic rkey keeps one block per
+  // (blocker, subject), so a re-block upserts on `uri` and unblock deletes.
+  // NO notify() — a block must never notify the blocked account. Enforcement
+  // (hiding content in BOTH directions) happens at the READ surfaces
+  // (feedService / notificationService), never here: the consumer processes
+  // firehose events in isolation and can't cross-reference existing rows.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.block',
+    table: 'trackerapp_block_records',
+    conflictKey: 'uri',
+    fields: {
+      subject: 'subject_did', // the DID being blocked
+    },
+    derive: ({ record }) => ({ record }),
   },
 
   // ---------------------------------------------------------------------------

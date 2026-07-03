@@ -19,6 +19,7 @@ import SupporterSection from './SupporterSection.jsx'
 import AchievementsSection from './AchievementsSection.jsx'
 import ReferralSection from './ReferralSection.jsx'
 import SharingSection from './SharingSection.jsx'
+import ModerationSection from './ModerationSection.jsx'
 import { PREMIUM_SCHEMES_AT } from '../services/referralService.js'
 
 const { version, commit, buildTime } = getVersionInfo()
@@ -212,6 +213,9 @@ export default function SettingsView() {
 
         {/* Auto-share to Bluesky — global master switch */}
         <SharingSection />
+
+        {/* Safety & moderation — default engagement gate + blocked accounts */}
+        <ModerationSection />
 
         {/* Level & achievements */}
         <AchievementsSection />

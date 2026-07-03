@@ -47,6 +47,12 @@
             "format": "datetime",
             "description": "When the user finished (or skipped) first-run onboarding. Absent means the welcome/persona wizard is shown on next sign-in; set once so it doesn't reappear (and so it stays dismissed across devices)."
           },
+          "defaultEngagement": {
+            "type": "string",
+            "enum": ["everyone", "followers", "following", "mutuals", "nobody"],
+            "default": "everyone",
+            "description": "Account-wide default for who may engage (like/comment) with your trackers on the app's social surfaces, applied to every tracker that doesn't set its own `engagement`. Personal UI setting — the consumer ignores this record. everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one."
+          },
           "haptics": {
             "type": "boolean",
             "default": true,

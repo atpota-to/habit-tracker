@@ -49,8 +49,9 @@ function FeedSkeleton() {
 export default function FeedView() {
   const { session } = useAuth()
   const did = session?.did
-  const { follows } = useTrackers()
+  const { follows, blocks } = useTrackers()
   const followeeDids = follows.map((f) => f.value?.subject).filter(Boolean)
+  const blockedList = blocks.map((b) => b.value?.subject).filter(Boolean)
 
   const PAGE = 40
   const [tab, setTab] = useState('global')
@@ -65,19 +66,20 @@ export default function FeedView() {
   const fetchPage = useCallback(
     async (before) => {
       if (tab === 'global') {
-        return { page: await loadGlobalFeed({ viewerDid: did, limit: PAGE, before }) }
+        return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: blockedList, limit: PAGE, before }) }
       }
       const { items: page, followingCount: n } = await loadFollowingFeed({
         did,
         followees: followeeDids,
+        blockedDids: blockedList,
         limit: PAGE,
         before,
       })
       return { page, followingCount: n }
     },
-    // followDep (below) re-runs the following feed when your follow set changes.
+    // Re-run when the follow set (following feed) OR the block set changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tab, did, tab === 'following' ? followeeDids.join(',') : ''],
+    [tab, did, tab === 'following' ? followeeDids.join(',') : '', blockedList.join(',')],
   )
 
   const refresh = useCallback(async () => {

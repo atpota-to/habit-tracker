@@ -1,0 +1,54 @@
+/* Moderation & safety: the report-reason picker, engagement-gate option cards,
+   the moderation action-sheet rows, and blocked-account rows. Colors from tokens
+   only; radius uses the shared --radius scale. */
+
+/* Vertical option card — a full-width radio button used by the report reason
+   list and the engagement-gate picker (too many options for a segmented row). */
+.opt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.opt-card:hover { border-color: var(--color-border-strong); }
+.opt-card.selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+/* Moderation action-sheet rows (Report / Block-Unblock). */
+.mod-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.mod-action:hover { border-color: var(--color-border-strong); }
+.mod-action.danger-text { color: var(--color-negative); }
+
+/* A gentle note shown where an engagement gate has closed the like/reply
+   controls to the current viewer. */
+.gate-note {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding: 8px 4px;
+}

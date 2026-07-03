@@ -3,6 +3,7 @@ import { Trophy, Trash2, Pencil, LogOut, Users, Calendar, Share2, Check, Sparkle
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import CommentBox from './CommentBox.jsx'
+import ModerationMenu from './ModerationMenu.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
 import { substrateOf, substrateStyle, SUBSTRATE_META } from '../constants/kinds.js'
 import { useAuth } from '../hooks/useAuth.js'
@@ -167,6 +168,9 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
               </div>
               {v.description && <div className="small secondary">{v.description}</div>}
             </div>
+            <ModerationMenu
+              target={{ type: 'challenge', uri, did: ownerDid, collection: 'to.atpota.tracker.challenge', label: 'this challenge' }}
+            />
           </div>
 
           <div className="ch-meta">

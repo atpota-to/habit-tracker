@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Download, Check } from 'lucide-react'
 import TrackerGlyph from './TrackerGlyph.jsx'
+import ModerationMenu from './ModerationMenu.jsx'
 import { SUBSTRATE_META, substrateStyle } from '../constants/kinds.js'
 import { copyTracker } from '../state/trackerStore.js'
+import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { pushToast } from '../state/toastStore.js'
 
 // A public tracker surfaced on the Discover tab. "Save" copies it into the
@@ -41,6 +43,16 @@ export default function DiscoverTrackerCard({ item }) {
             {SUBSTRATE_META[substrate]?.label} · @{handle}
           </div>
         </div>
+        <ModerationMenu
+          target={{
+            type: 'tracker',
+            uri: item.uri,
+            did: item.did,
+            collection: TRACKER_COLLECTIONS[substrate],
+            handle: item.handle,
+            label: 'this tracker',
+          }}
+        />
       </div>
       {item.description && <p className="small secondary disc-desc">{item.description}</p>}
       <div className="disc-foot">
