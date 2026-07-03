@@ -499,6 +499,29 @@ posts additionally fetch the OG PNG and upload it as the embed **thumb** blob
 (`postService`, best-effort ≤1 MB). All OG surfaces degrade gracefully when the
 functions aren't deployed.
 
+**Custom profile lexicon (own your identity)**: a singleton
+**`to.atpota.tracker.profile`** record (rkey `self`, consumer-ignored like
+`preferences`/`progress`) mirroring `app.bsky.actor.profile` — `displayName`,
+`description` (bio), `avatar` + `banner` blobs (≤1MB, downscaled via
+`utils/images.js#uploadBlobImage`) — so users **without a Bluesky profile** still
+get a real identity, and the app owns a profile independent of Bluesky. Display is
+**per-field fallback** (`utils/profile.js#effectiveProfile`): the custom record
+wins field-by-field, else the Bluesky profile (the session for your own view,
+`getProfiles`/a public `getRecordFromPds` read for others). Avatar/banner blob refs
+resolve to `getBlob` URLs via `hooks/useAvatarUrl.js`. It's offline-first like every
+singleton: `trackerService.loadProfile`, `trackerStore.saveProfile` (merge-write; a
+`null` field clears it — blob uploaded first, then the record write rides the
+outbox), plus `importBskyProfile` (copies the bsky record's fields, re-referencing
+its avatar/banner blob CIDs — no re-upload) and `getBskyProfileRecord` (detect).
+The **Profile** tab gains an **Edit** button → `EditProfileSheet` (shared
+`profile/ProfileFormFields` for avatar/banner/name/bio, plus an "Import from
+Bluesky" shortcut), renders the effective avatar/banner/bio, and `UserProfileSheet`
+prefers a viewed user's custom profile too. **Onboarding** gains a **profile step**
+(`onboarding/ProfileStep.jsx`, after the Atmosphere explainer): if a Bluesky
+profile exists it offers **Use Bluesky** (sync — writes nothing) / **Import & edit**
+/ **Start fresh**; otherwise the fresh avatar+name+bio editor. All personal-PDS;
+nothing here depends on the AppView.
+
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`
 + the `trackerapp_levels`/`trackerapp_referrals` views), reminders/web-push
 delivery, final name/theme/brand. Put planning docs in `docs/`, not the repo root.

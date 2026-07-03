@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Settings, ExternalLink } from 'lucide-react'
+import { Settings, ExternalLink, Pencil } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadFollowCounts, loadSupporterSet } from '../services/feedService.js'
@@ -10,10 +10,13 @@ import { substrateOf, goalOf } from '../constants/kinds.js'
 import { pluralize } from '../utils/format.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { BADGES_BY_ID } from '../utils/leveling.js'
+import { effectiveProfile } from '../utils/profile.js'
+import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import FeedTimeline from './FeedTimeline.jsx'
 import LevelBadge from './LevelBadge.jsx'
 import LevelProgressCard from './LevelProgressCard.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
+import EditProfileSheet from './EditProfileSheet.jsx'
 
 function Stat({ val, label }) {
   return (
@@ -56,12 +59,16 @@ function useProfileStats(trackers, entriesByTracker) {
 
 export default function ProfileView() {
   const { session } = useAuth()
-  const { trackers, entriesByTracker, follows } = useTrackers()
+  const { trackers, entriesByTracker, follows, profile } = useTrackers()
   const stats = useProfileStats(trackers, entriesByTracker)
   const { level, title, equippedBadge } = useLeveling()
   const flair = BADGES_BY_ID[equippedBadge]?.icon
+  const eff = useMemo(() => effectiveProfile(profile?.value, session), [profile, session])
   const handle = session?.handle
-  const name = session?.displayName || handle || 'You'
+  const name = eff.displayName || 'You'
+  const avatarUrl = useAvatarUrl(session?.did, eff.avatarBlob, eff.bskyAvatarUrl)
+  const bannerUrl = useAvatarUrl(session?.did, eff.bannerBlob, null)
+  const [editing, setEditing] = useState(false)
 
   // Following is authoritative from your own follow records (instant); followers
   // come from the AppView (0 until the consumer is live — degrades gracefully).
@@ -87,14 +94,25 @@ export default function ProfileView() {
     <div className="stack gap-16">
       <div className="page-title">
         <h1>Profile</h1>
-        <Link className="btn btn-icon btn-ghost" to="/settings" title="Settings" aria-label="Settings">
-          <Settings size={18} />
-        </Link>
+        <div className="row" style={{ gap: 6 }}>
+          <button className="btn btn-icon btn-ghost" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile">
+            <Pencil size={17} />
+          </button>
+          <Link className="btn btn-icon btn-ghost" to="/settings" title="Settings" aria-label="Settings">
+            <Settings size={18} />
+          </Link>
+        </div>
       </div>
 
-      <div className="profile-head card">
-        {session?.avatar ? (
-          <img className="profile-avatar" src={session.avatar} alt="" />
+      {bannerUrl && (
+        <div className="profile-banner">
+          <img src={bannerUrl} alt="" />
+        </div>
+      )}
+
+      <div className={`profile-head card${bannerUrl ? ' profile-head-under-banner' : ''}`}>
+        {avatarUrl ? (
+          <img className="profile-avatar" src={avatarUrl} alt="" />
         ) : (
           <div className="profile-avatar center" style={{ display: 'flex', fontWeight: 700, fontSize: '1.4rem' }}>
             {(name || '?')[0]?.toUpperCase()}
@@ -123,6 +141,8 @@ export default function ProfileView() {
         </div>
       </div>
 
+      {eff.description && <p className="profile-bio">{eff.description}</p>}
+
       <LevelProgressCard />
 
       <div className="profile-stats">
@@ -143,6 +163,8 @@ export default function ProfileView() {
           emptyHint="Log to a tracker and it shows up here as a timeline."
         />
       </div>
+
+      <EditProfileSheet open={editing} onClose={() => setEditing(false)} />
     </div>
   )
 }
