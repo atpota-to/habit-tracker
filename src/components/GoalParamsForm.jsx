@@ -39,17 +39,20 @@ function reachAggFor(substrate, inputMethod) {
   return REACH_AGG_FOR_INPUT[substrate] || ['latest']
 }
 
-export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0, unit = '', basis, bindKey, goal, onChange }) {
+export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0, unit = '', bounds = null, basis, bindKey, goal, onChange }) {
   const isCount = basis === 'count' || substrate === 'list'
   const aggs = reachAggFor(substrate, inputMethod)
+  // A bounded input (a rating scale) makes "Average" the meaningful reach default —
+  // e.g. "average mood ≥ 4" — rather than "latest reading".
+  const defaultAgg = bounds && aggs.includes('mean') ? 'mean' : aggs[0] || 'latest'
   const sig = `${type}|${basis || ''}|${bindKey || ''}|${scale}`
 
-  const [form, setForm] = useState(() => initForm(goal, type, scale))
+  const [form, setForm] = useState(() => initForm(goal, type, scale, bounds, defaultAgg))
   // Reinitialize when the type or binding changes (a different scale/basis means the
   // stored ints mean something else). Deliberately NOT keyed on `goal` — that would
   // clobber in-progress edits when the parent re-emits our own output.
   useEffect(() => {
-    const f = initForm(goal, type, scale)
+    const f = initForm(goal, type, scale, bounds, defaultAgg)
     setForm(f)
     // Emit a complete goal for the new type/binding immediately, so selecting a
     // goal type (or a dataset field) yields a fully-formed object without waiting
@@ -74,7 +77,7 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
         g.basis = 'count'
         g.targetValue = Math.max(0, Math.floor(Number(f.targetValue) || 0))
       } else {
-        g.aggregation = f.aggregation || aggs[0] || 'latest'
+        g.aggregation = f.aggregation || defaultAgg
         g.direction = f.direction || 'increase'
         g.targetValue = toStored(Number(f.targetValue) || 0, scale)
         if (String(f.startValue).trim() !== '') g.startValue = toStored(Number(f.startValue) || 0, scale)
@@ -109,6 +112,8 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
   }
 
   const unitSuffix = unit ? ` (${unit})` : ''
+  // A rating scale bounds the numeric goal inputs (integer steps within [min,max]).
+  const boundAttrs = bounds ? { min: bounds.min, max: bounds.max, step: 1 } : {}
 
   if (type === 'streak') {
     return (
@@ -154,7 +159,7 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
             <div className="row gap-16">
               <div className="field grow">
                 <label>Target value{unitSuffix}</label>
-                <input className="input tnum" type="number" inputMode="decimal" value={form.targetValue} onChange={(e) => set({ targetValue: e.target.value })} placeholder="e.g. 100" />
+                <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.targetValue} onChange={(e) => set({ targetValue: e.target.value })} placeholder={bounds ? `${bounds.min}–${bounds.max}` : 'e.g. 100'} />
               </div>
               <div className="field grow">
                 <label>Direction</label>
@@ -192,7 +197,7 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
             ) : (
               <div className="field">
                 <label>Start value{unitSuffix} (optional)</label>
-                <input className="input tnum" type="number" inputMode="decimal" value={form.startValue} onChange={(e) => set({ startValue: e.target.value })} placeholder="0" style={{ maxWidth: 160 }} />
+                <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.startValue} onChange={(e) => set({ startValue: e.target.value })} placeholder={bounds ? String(bounds.min) : '0'} style={{ maxWidth: 160 }} />
               </div>
             )}
           </>
@@ -210,11 +215,11 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
       <div className="row gap-16">
         <div className="field grow">
           <label>At least{unitSuffix}</label>
-          <input className="input tnum" type="number" inputMode="decimal" value={form.min} onChange={(e) => set({ min: e.target.value })} placeholder="min" />
+          <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.min} onChange={(e) => set({ min: e.target.value })} placeholder={bounds ? String(bounds.min) : 'min'} />
         </div>
         <div className="field grow">
           <label>At most{unitSuffix}</label>
-          <input className="input tnum" type="number" inputMode="decimal" value={form.max} onChange={(e) => set({ max: e.target.value })} placeholder="max" />
+          <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.max} onChange={(e) => set({ max: e.target.value })} placeholder={bounds ? String(bounds.max) : 'max'} />
         </div>
       </div>
     )
@@ -226,7 +231,7 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
         <div className="row gap-16">
           <div className="field grow">
             <label>Cap{unitSuffix}</label>
-            <input className="input tnum" type="number" inputMode="decimal" value={form.targetValue} onChange={(e) => set({ targetValue: e.target.value })} placeholder="e.g. 2" />
+            <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.targetValue} onChange={(e) => set({ targetValue: e.target.value })} placeholder={bounds ? `${bounds.min}–${bounds.max}` : 'e.g. 2'} />
           </div>
           <div className="field grow">
             <label>Per</label>
@@ -243,19 +248,22 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
   return null
 }
 
-function initForm(goal, type, scale) {
+function initForm(goal, type, scale, bounds = null, defaultAgg = undefined) {
   const g = goal && goal.type === type ? goal : {}
   const cadence = g.cadence || {}
+  // For a bounded (rating) input, seed reach/range targets to the top / full span
+  // of the scale so a fresh pick lands in range instead of at 0 (out of bounds).
+  const reachDefault = bounds && type === 'reach' ? String(bounds.max) : ''
   return {
     frequency: cadence.frequency || (type === 'limit' ? 'daily' : 'daily'),
     timesPerPeriod: cadence.timesPerPeriod ? String(cadence.timesPerPeriod) : '1',
     rate: cadence.rate ? String(cadence.rate) : '',
-    aggregation: g.aggregation || undefined,
+    aggregation: g.aggregation || defaultAgg,
     direction: g.direction || (type === 'limit' ? 'decrease' : 'increase'),
-    targetValue: type === 'reach' && g.basis === 'count' ? (g.targetValue == null ? '' : String(g.targetValue)) : numStr(g.targetValue, scale),
+    targetValue: type === 'reach' && g.basis === 'count' ? (g.targetValue == null ? '' : String(g.targetValue)) : numStr(g.targetValue, scale) || reachDefault,
     startValue: numStr(g.startValue, scale),
-    min: numStr(g.min, scale),
-    max: numStr(g.max, scale),
+    min: numStr(g.min, scale) || (bounds && type === 'range' ? String(bounds.min) : ''),
+    max: numStr(g.max, scale) || (bounds && type === 'range' ? String(bounds.max) : ''),
     deadline: isoToDate(g.deadline),
     scope: g.scope || 'current',
     period: g.period || 'week',

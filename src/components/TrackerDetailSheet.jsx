@@ -115,39 +115,56 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
 
   const meta = substrate ? SUBSTRATE_META[substrate] || SUBSTRATE_META.number : null
 
+  // Compact sheet header: glyph + name + type + visibility, all in one row so the
+  // detail body starts higher (replaces the old standalone .detail-hero block).
+  const header = tracker ? (
+    <div className="detail-head" style={substrateStyle(substrate)}>
+      <div className="tcard-icon">
+        <TrackerGlyph icon={tracker.value?.icon} substrate={substrate} size={20} />
+      </div>
+      <div className="grow detail-head-text">
+        <div className="detail-head-name">{tracker.value?.name || 'Tracker'}</div>
+        <div className="detail-head-kind">
+          <span>{meta?.label}</span>
+          <span
+            className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`}
+            title={tracker.value?.visibility === 'public' ? 'Public' : 'Unlisted'}
+          />
+        </div>
+      </div>
+    </div>
+  ) : null
+
+  // Slim status notes that used to sit under the hero — only rendered when present.
+  const hasNotes =
+    !!tracker &&
+    (!!tracker.value?.description || !!tracker.value?.source?.uri || hasConnection(tracker) || archivedTracker)
+
   return (
-    <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'Tracker'} footer={footer}>
+    <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'Tracker'} header={header} footer={footer}>
       {tracker && (
         <div className="stack gap-16" style={substrateStyle(substrate)}>
-          <div className="detail-hero">
-            <div className="tcard-icon">
-              <TrackerGlyph icon={tracker.value?.icon} substrate={substrate} size={22} />
-            </div>
-            <div className="grow">
-              <div className="tcard-kind">{meta?.label}</div>
+          {hasNotes && (
+            <div className="stack" style={{ gap: 4 }}>
               {tracker.value?.description && <div className="small secondary">{tracker.value.description}</div>}
               {tracker.value?.source?.uri && (
-                <div className="tiny muted" style={{ marginTop: 2 }}>
+                <div className="tiny muted">
                   Copied from {tracker.value.source.handle ? `@${tracker.value.source.handle}` : 'another user'}
                 </div>
               )}
               {hasConnection(tracker) && (
-                <div className="conn-tag" style={{ marginTop: 4 }}>
+                <div className="conn-tag">
                   <Zap size={12} /> Auto-tracked from {tracker.value.connection.collection}
                 </div>
               )}
               {archivedTracker && (
-                <div className="tiny muted" style={{ marginTop: 4 }}>
+                <div className="tiny muted">
                   <Archive size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
                   Archived — unarchive below to log again.
                 </div>
               )}
             </div>
-            <span
-              className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`}
-              title={tracker.value?.visibility === 'public' ? 'Public' : 'Unlisted'}
-            />
-          </div>
+          )}
 
           {substrate === 'number' && <NumberDetail tracker={tracker} entries={entries} />}
           {substrate === 'list' && <ListDetail tracker={tracker} entries={entries} />}
