@@ -52,7 +52,13 @@ names; only the values changed):
 - `--color-border` / `--color-border-strong` — hairlines on glass.
 - `--color-text` / `-secondary` / `-muted` — as before.
 - `--color-accent` / `-strong` / `-soft` / `--color-on-accent` — the signal.
-  Gold `hsl(42 …)` on the default scheme; other color schemes keep their hue.
+  Every scheme is an **Observatory atmosphere** (theme.css): a full kit of
+  night/day accent pair + glass tint + kind family + a `--sky-filter` sky
+  condition (Mist = overcast, Nebula = violet-rotated, …). Scheme IDs are
+  stable for the preferences lexicon; the designs are Observatory-native.
+  Night accents are luminous (L 72–84%); day accents pick a warmer/deeper
+  HUE at L 28–40% — never just a darkened night tint (the mustard-brown
+  trap).
 - `--glow-accent` — the one sanctioned glow (`box-shadow` value). Use on
   primary buttons, the active dot, "met goal" marks. Sparingly.
 - `--color-data` — neutral chart-line blue (dark `#9fb8ff`-ish, day

@@ -70,11 +70,19 @@
   --on-accent-light: #ffffff;
 }
 
-/* ---- color schemes: each just sets the hue seeds; tokens derive below ----
-   'indigo' is the DEFAULT Starlight scheme (id kept for lexicon/preferences
-   compatibility): indigo sky seeds with the Observatory's gold accent. Every
-   other scheme keeps its own hue as the accent, so picking a scheme still
-   changes the signal color. */
+/* ---- color schemes = OBSERVATORY ATMOSPHERES ----
+   Redesigned from scratch for the Observatory (the pre-sky hue-swap themes
+   ported badly). Each scheme is a full kit designed against the living sky:
+     - accent PAIR: a luminous night tone + a deep day tone (never the same
+       lightness — day accents pick a WARMER/DEEPER hue, not a darkened tint)
+     - glass tint (--scheme-h/s) + kind complement (--scheme-ch)
+     - a sky condition: --sky-filter tints the backdrop itself (05-sky.css),
+       so a theme changes the WORLD, not just the buttons.
+   IDs are STABLE (preferences lexicon enum + synced records); only the
+   design behind each id changed. Labels live in constants/schemes.js. */
+
+/* STARLIGHT (id: indigo, default) — the reference sky: indigo glass, gold
+   by night, sun amber by day. */
 [data-color-scheme='indigo'] {
   --scheme-h: 245;
   --scheme-s: 90%;
@@ -88,95 +96,188 @@
   --accent-l-light: 37%;
   --on-accent-dark: #1c1408;
   --on-accent-light: #ffffff;
+  --sky-filter: none;
 }
+
+/* TWILIGHT (id: violet) — moonlit lilac by night, plum by day; the sky leans
+   violet. */
 [data-color-scheme='violet'] {
-  --scheme-h: 272;
-  --scheme-s: 82%;
-  --scheme-ch: 44;
+  --scheme-h: 268;
+  --scheme-s: 55%;
+  --scheme-ch: 45;
   --scheme-on: #ffffff;
+  --accent-h: 278;
+  --accent-s: 70%;
+  --accent-l-dark: 82%;
+  --accent-h-light: 285;
+  --accent-s-light: 60%;
+  --accent-l-light: 38%;
+  --on-accent-dark: #1a1026;
+  --on-accent-light: #ffffff;
+  --sky-filter: hue-rotate(10deg) saturate(1.06);
 }
+
+/* MOONTIDE (id: ocean) — moon-silver cyan by night, deep teal by day; a
+   cooler sea sky. */
 [data-color-scheme='ocean'] {
-  --scheme-h: 200;
-  --scheme-s: 80%;
-  --scheme-ch: 28;
+  --scheme-h: 210;
+  --scheme-s: 45%;
+  --scheme-ch: 180;
   --scheme-on: #ffffff;
+  --accent-h: 190;
+  --accent-s: 55%;
+  --accent-l-dark: 80%;
+  --accent-h-light: 200;
+  --accent-s-light: 65%;
+  --accent-l-light: 33%;
+  --on-accent-dark: #06181d;
+  --on-accent-light: #ffffff;
+  --sky-filter: hue-rotate(-12deg) saturate(0.95);
 }
+
+/* VERDANT (id: emerald) — firefly green by night, moss by day. */
 [data-color-scheme='emerald'] {
-  --scheme-h: 160;
-  --scheme-s: 62%;
-  --scheme-ch: 8;
-  --scheme-on: #04140d;
-}
-[data-color-scheme='rose'] {
-  --scheme-h: 346;
-  --scheme-s: 78%;
-  --scheme-ch: 172;
+  --scheme-h: 170;
+  --scheme-s: 30%;
+  --scheme-ch: 90;
   --scheme-on: #ffffff;
+  --accent-h: 95;
+  --accent-s: 55%;
+  --accent-l-dark: 76%;
+  --accent-h-light: 130;
+  --accent-s-light: 55%;
+  --accent-l-light: 30%;
+  --on-accent-dark: #0c1608;
+  --on-accent-light: #ffffff;
+  --sky-filter: hue-rotate(-8deg) saturate(0.96);
 }
+
+/* AFTERGLOW (id: rose) — rose-gold by night, terracotta by day; a warmed
+   sky. (Day accent sits at terracotta, not crimson, so it never reads as
+   the error semantic.) */
+[data-color-scheme='rose'] {
+  --scheme-h: 335;
+  --scheme-s: 40%;
+  --scheme-ch: 20;
+  --scheme-on: #ffffff;
+  --accent-h: 345;
+  --accent-s: 70%;
+  --accent-l-dark: 82%;
+  --accent-h-light: 12;
+  --accent-s-light: 70%;
+  --accent-l-light: 38%;
+  --on-accent-dark: #24090d;
+  --on-accent-light: #ffffff;
+  --sky-filter: hue-rotate(6deg) saturate(1.1);
+}
+
+/* EMBER (id: amber) — candlelight by night, burnt sienna by day. */
 [data-color-scheme='amber'] {
-  --scheme-h: 32;
-  --scheme-s: 90%;
+  --scheme-h: 20;
+  --scheme-s: 20%;
   --scheme-ch: 210;
-  --scheme-on: #1a1204;
+  --scheme-on: #ffffff;
+  --accent-h: 32;
+  --accent-s: 95%;
+  --accent-l-dark: 72%;
+  --accent-h-light: 18;
+  --accent-s-light: 85%;
+  --accent-l-light: 38%;
+  --on-accent-dark: #1f1204;
+  --on-accent-light: #ffffff;
+  --sky-filter: hue-rotate(4deg) saturate(1.08);
 }
+
+/* MIST (id: slate) — a fogged-in observatory: silver by night, graphite by
+   day, the sky itself desaturated to overcast. */
 [data-color-scheme='slate'] {
-  /* near-monochrome: a low-saturation cool grey with a barely-there complement */
   --scheme-h: 222;
-  --scheme-s: 24%;
+  --scheme-s: 12%;
   --scheme-ch: 222;
   --scheme-on: #ffffff;
+  --accent-h: 215;
+  --accent-s: 15%;
+  --accent-l-dark: 84%;
+  --accent-h-light: 220;
+  --accent-s-light: 18%;
+  --accent-l-light: 32%;
+  --on-accent-dark: #10141c;
+  --on-accent-light: #ffffff;
+  --sky-filter: saturate(0.35);
 }
 
-/* Non-default schemes fall back to their own hue for the accent. Explicit
-   resets so switching AWAY from the default clears the gold seeds. */
-[data-color-scheme='violet'],
-[data-color-scheme='ocean'],
-[data-color-scheme='emerald'],
-[data-color-scheme='rose'],
-[data-color-scheme='amber'],
-[data-color-scheme='slate'],
-[data-color-scheme='sunset'],
-[data-color-scheme='nebula'],
-[data-color-scheme='aurora'],
-[data-color-scheme='gold'] {
-  --accent-h: var(--scheme-h);
-  --accent-s: var(--scheme-s);
-  --accent-l-dark: 74%;
-  --accent-h-light: var(--scheme-h);
-  --accent-s-light: var(--scheme-s);
-  --accent-l-light: 47%;
-  --on-accent-dark: var(--scheme-on);
-  --on-accent-light: var(--scheme-on);
-}
+/* ---- unlockable atmospheres (earned by leveling up) ---- */
 
-/* ---- unlockable premium schemes (earned by leveling up) ---- */
+/* HORIZON (id: sunset, Lv 3) — coral by night, vermilion by day; the warm
+   band of the sky turned up. */
 [data-color-scheme='sunset'] {
-  /* warm orange-coral with a gold complement */
-  --scheme-h: 16;
-  --scheme-s: 88%;
-  --scheme-ch: 42;
+  --scheme-h: 350;
+  --scheme-s: 35%;
+  --scheme-ch: 45;
   --scheme-on: #ffffff;
+  --accent-h: 14;
+  --accent-s: 90%;
+  --accent-l-dark: 76%;
+  --accent-h-light: 10;
+  --accent-s-light: 80%;
+  --accent-l-light: 40%;
+  --on-accent-dark: #230b04;
+  --on-accent-light: #ffffff;
+  --sky-filter: hue-rotate(6deg) saturate(1.18);
 }
+
+/* NEBULA (id: nebula, Lv 6) — orchid by night, deep magenta by day; the sky
+   rotated toward violet-pink interstellar dust. */
 [data-color-scheme='nebula'] {
-  /* vivid magenta-purple with a cyan complement */
-  --scheme-h: 291;
-  --scheme-s: 78%;
+  --scheme-h: 285;
+  --scheme-s: 55%;
   --scheme-ch: 190;
   --scheme-on: #ffffff;
+  --accent-h: 300;
+  --accent-s: 80%;
+  --accent-l-dark: 80%;
+  --accent-h-light: 300;
+  --accent-s-light: 70%;
+  --accent-l-light: 36%;
+  --on-accent-dark: #1f0a1f;
+  --on-accent-light: #ffffff;
+  --sky-filter: hue-rotate(24deg) saturate(1.25);
 }
+
+/* AURORA (id: aurora, Lv 10) — ice green by night, spruce by day; the sky
+   rotated toward the green curtain. */
 [data-color-scheme='aurora'] {
-  /* bright teal-green with a violet complement */
-  --scheme-h: 172;
-  --scheme-s: 68%;
+  --scheme-h: 200;
+  --scheme-s: 50%;
   --scheme-ch: 280;
-  --scheme-on: #04140d;
+  --scheme-on: #ffffff;
+  --accent-h: 160;
+  --accent-s: 70%;
+  --accent-l-dark: 76%;
+  --accent-h-light: 165;
+  --accent-s-light: 75%;
+  --accent-l-light: 28%;
+  --on-accent-dark: #06180f;
+  --on-accent-light: #ffffff;
+  --sky-filter: hue-rotate(-26deg) saturate(1.12);
 }
+
+/* SOLSTICE (id: gold, Lv 16) — maximal starlight: brilliant gold by night,
+   brass by day, the whole sky a touch more luminous. */
 [data-color-scheme='gold'] {
-  /* rich gold with a deep-indigo complement */
-  --scheme-h: 44;
-  --scheme-s: 92%;
+  --scheme-h: 245;
+  --scheme-s: 60%;
   --scheme-ch: 250;
-  --scheme-on: #1a1204;
+  --scheme-on: #ffffff;
+  --accent-h: 46;
+  --accent-s: 95%;
+  --accent-l-dark: 76%;
+  --accent-h-light: 33;
+  --accent-s-light: 95%;
+  --accent-l-light: 38%;
+  --on-accent-dark: #1c1408;
+  --on-accent-light: #ffffff;
+  --sky-filter: saturate(1.15) brightness(1.02);
 }
 
 /* ---------------------------------------------------------------------------

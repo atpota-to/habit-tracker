@@ -17,6 +17,12 @@
   pointer-events: none;
   transform: translateZ(0);
   overflow: hidden;
+  /* the scheme's SKY CONDITION (theme.css atmospheres): Mist desaturates to
+     overcast, Nebula rotates violet, etc. A static filter on this fixed,
+     never-resizing layer stays on the GPU; its children are absolute, so the
+     containing-block side effect of `filter` changes nothing here. (The
+     <meta theme-color> tint reads the raw zenith token — close enough.) */
+  filter: var(--sky-filter, none);
 }
 
 .sky-backdrop > * {
