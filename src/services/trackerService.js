@@ -99,7 +99,7 @@ export async function loadTrackersOfKind(agent, did, substrate) {
   return out
 }
 
-// Load all trackers (all four substrates), newest first.
+// Load all trackers (all five substrates), newest first.
 export async function loadAllTrackers(agent, did) {
   const lists = await Promise.all(TRACKER_SUBSTRATES.map((s) => loadTrackersOfKind(agent, did, s).catch(() => [])))
   return lists
