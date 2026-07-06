@@ -15,7 +15,7 @@ import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
 import { substrateOf, usesDayRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { dailyDurationTotals, dailyItemCounts } from '../utils/analytics.js'
+import { dailyDurationTotals, dailyItemCounts, findSessionConflicts } from '../utils/analytics.js'
 import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored } from '../utils/scale.js'
@@ -38,7 +38,11 @@ let myHandle = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, pendingReferrer: null, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, error: null }
+// Single-flight guard for stopping the clock (see stopClock): concurrent
+// stop/switch/double-tap callers share one in-flight promise so a running
+// session commits exactly once.
+let stopping = null
 const listeners = new Set()
 
 function set(patch) {
@@ -84,6 +88,7 @@ function persist() {
         progress: state.progress,
         referral: state.referral,
         profile: state.profile,
+        runningTimer: state.runningTimer,
       }),
     )
   } catch {}
@@ -116,10 +121,12 @@ export function initTrackers(agentArg, didArg, handleArg) {
       progress: cached.progress || null,
       referral: cached.referral || null,
       profile: cached.profile || null,
+      runningTimer: cached.runningTimer || null,
+      timerConflicts: findSessionConflicts(cached.entriesByTracker || {}),
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], error: null })
   }
 
   attachConnectivityListeners()
@@ -152,7 +159,7 @@ export async function load() {
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, timerRec] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -167,8 +174,18 @@ export async function load() {
       svc.loadProgress(agent, did).catch(() => state.progress || null),
       svc.loadReferral(agent, did).catch(() => state.referral || null),
       svc.loadProfile(agent, did).catch(() => state.profile || null),
+      svc.loadRunningTimer(agent, did).catch(() => null),
     ])
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, error: null })
+    // The running clock is the PDS singleton (source of truth across devices);
+    // map it to the UI shape. Absent ⇒ no clock running (also clears a local
+    // running timer that was stopped/cancelled on another device). resync()
+    // flushes before load(), so a just-started local timer's put is already on
+    // the PDS before we read it back here.
+    const runningTimer = timerRec?.value?.tracker
+      ? { trackerUri: timerRec.value.tracker, startedAt: timerRec.value.startedAt, category: timerRec.value.category || null, note: timerRec.value.note || null }
+      : null
+    const timerConflicts = findSessionConflicts(entriesByTracker)
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, timerConflicts, error: null })
     persist()
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -945,6 +962,146 @@ export async function deleteTimeEntry(tracker, entry) {
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
   persist()
   await enqueueDelete(collection, entry.rkey)
+}
+
+// ---- Running clock (the ONE global timer; a PDS singleton, rkey 'self') --------
+// The running session is a to.atpota.tracker.timer record so it syncs across
+// devices: start on one device, keep using the app while it runs, continue/stop
+// on another. It exists only while running and is deleted on stop/cancel; on stop
+// the client turns it into a completed …entry session (addTimeEntry). State is
+// mirrored locally (state.runningTimer, in the offline snapshot) for instant UI;
+// load() treats the PDS singleton as the source of truth. useClock() feeds the
+// header chip / Quick Log banner / entry bars.
+
+// Write (or overwrite) the running-clock singleton from a UI-shape running object.
+async function putRunningTimer(running) {
+  const collection = svc.TRACKER_COLLECTIONS.timer
+  const record = {
+    $type: collection,
+    tracker: running.trackerUri,
+    startedAt: running.startedAt,
+    createdAt: running.startedAt,
+  }
+  if (running.category) record.category = running.category
+  if (running.note) record.note = running.note
+  await enqueuePut(collection, 'self', record)
+}
+
+// Clear the running clock locally + delete the PDS singleton. (Put→delete on the
+// shared did::timer::self key coalesces, so a start+stop while offline nets to a
+// delete — correct: the session entry is written separately.)
+async function clearRunningTimer() {
+  set({ runningTimer: null })
+  persist()
+  await enqueueDelete(svc.TRACKER_COLLECTIONS.timer, 'self')
+}
+
+// Start the clock on a tracker. One global timer: if a clock is already running
+// (this device or another, via the loaded singleton), stop+commit it first. The
+// startedAt captured here is persisted to the PDS so another device can continue.
+export async function startClock(tracker, { category, note } = {}) {
+  if (!tracker?.uri) return null
+  const prior = state.runningTimer ? await stopClock() : null
+  // If the prior clock couldn't be committed (e.g. archived → kept alive), don't
+  // clobber it with a new one.
+  if (state.runningTimer) return prior
+  const startedAt = nowIso()
+  const running = { trackerUri: tracker.uri, startedAt, category: category ?? null, note: note ?? null }
+  set({ runningTimer: running })
+  persist()
+  await putRunningTimer(running)
+  return prior
+}
+
+// Stop the clock and commit the session. Single-flight: a concurrent stop/switch/
+// double-tap rides the same in-flight promise, so the session commits once.
+export function stopClock() {
+  if (stopping) return stopping
+  if (!state.runningTimer) return Promise.resolve(null)
+  stopping = doStopClock().finally(() => {
+    stopping = null
+  })
+  return stopping
+}
+
+async function doStopClock() {
+  const running = state.runningTimer
+  if (!running) return null
+  const seconds = Math.round((Date.now() - Date.parse(running.startedAt)) / 1000)
+  if (seconds < 1) {
+    await clearRunningTimer() // a sub-second blip: discard, nothing to commit
+    return null
+  }
+  const tracker = currentTracker(running.trackerUri)
+  if (!tracker) {
+    // Only discard for a genuinely-gone tracker (store loaded). Before hydration,
+    // keep the session so a reload doesn't destroy it.
+    if (state.status === 'ready') await clearRunningTimer()
+    return null
+  }
+  if (tracker.value?.archivedAt) {
+    // Archived mid-session: addTimeEntry would refuse and the elapsed time would
+    // be lost. Keep the clock running so the user can unarchive and stop it.
+    pushToast('Unarchive this tracker to save the running session', 'info', 4000)
+    return null
+  }
+  const result = await addTimeEntry(tracker, {
+    startedAt: running.startedAt,
+    endedAt: nowIso(),
+    category: running.category,
+    note: running.note,
+  })
+  // Only clear once the session is safely committed; on a hard refusal keep it.
+  if (result?.ok) await clearRunningTimer()
+  return result
+}
+
+// Abandon the running session without committing an entry.
+export async function cancelClock() {
+  if (!state.runningTimer) return
+  await clearRunningTimer()
+}
+
+// Change the running clock's category/note mid-session; re-put the singleton so
+// the change syncs across devices (coalesces on the self key).
+export function setClockCategory(category) {
+  if (!state.runningTimer) return
+  const running = { ...state.runningTimer, category: category ?? null }
+  set({ runningTimer: running })
+  persist()
+  putRunningTimer(running).catch(() => {})
+}
+
+export function setClockNote(note) {
+  if (!state.runningTimer) return
+  const running = { ...state.runningTimer, note: note ?? null }
+  set({ runningTimer: running })
+  persist()
+  putRunningTimer(running).catch(() => {})
+}
+
+// Resolve a multi-device double-stop: keep one session entry, delete the others
+// (the ones the user didn't pick as official). Recomputes remaining conflicts.
+export async function resolveTimerConflict(trackerUri, dropRkeys = []) {
+  const tracker = currentTracker(trackerUri)
+  if (!tracker) return
+  for (const rkey of dropRkeys) {
+    const entry = (state.entriesByTracker[trackerUri] || []).find((e) => e.rkey === rkey)
+    if (entry) await deleteTimeEntry(tracker, entry)
+  }
+  set({ timerConflicts: findSessionConflicts(state.entriesByTracker) })
+}
+
+// Reactive hook for the running clock (header chip, Quick Log banner, bars).
+export function useClock() {
+  const s = useSyncExternalStore(subscribe, () => state)
+  return { running: s.runningTimer }
+}
+
+// Reactive hook for pending double-stop conflicts (the reconcile banner/sheet).
+export function useTimerConflicts() {
+  const s = useSyncExternalStore(subscribe, () => state)
+  return s.timerConflicts
 }
 
 // ---- List pages (timestamped entries; many per day; TID rkey) ----

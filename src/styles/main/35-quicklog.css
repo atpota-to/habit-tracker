@@ -192,6 +192,72 @@
   color: var(--color-text-muted);
 }
 
+/* Pinned "recording now" banner in the Quick Log header — one-tap access to the
+   active timer while the list scrolls beneath. Accent-tinted, mono reading. */
+.ql-running {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-accent);
+  background: var(--color-accent-soft);
+  overflow: hidden;
+}
+.ql-running-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.ql-running-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: var(--glow-accent);
+}
+.ql-running-name {
+  min-width: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.ql-running-time {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+.ql-running-stop {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 14px;
+  border: none;
+  border-left: 1px solid var(--color-border-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ql-running-stop:active {
+  transform: scale(0.97);
+}
+
 /* still-open rows carry a gold-tinted hairline — the day's remaining work.
    Tint, not fill: the accent stays the signal, the glass stays glass. */
 .ql-row.undone { border-color: var(--color-border-accent); }

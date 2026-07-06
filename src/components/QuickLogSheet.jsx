@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { Check, Plus, Minus, LayoutGrid, SlidersHorizontal, Folder, ChevronDown, PenLine, Table2 } from 'lucide-react'
+import { Check, Plus, Minus, LayoutGrid, SlidersHorizontal, Folder, ChevronDown, PenLine, Table2, Square } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import { substrateStyle, substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
@@ -14,6 +14,7 @@ import {
   stepCounter,
   addListEntry,
   projectMilestoneStatus,
+  trackerByUri,
 } from '../state/trackerStore.js'
 import { useClock, startClock, stopClock } from '../state/clockStore.js'
 import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit, openLogComposer, openFormComposer } from '../state/uiStore.js'
@@ -66,6 +67,32 @@ function todayTimeSecs(entries) {
     if (e.value?.date === today) s += Number(e.value?.value) || 0
   }
   return s
+}
+
+// Pinned "recording now" banner at the top of Quick Log — quick access to the
+// active timer regardless of where its row sits (or if it's archived/filtered).
+// Self-ticking so only the banner re-renders each second, not the whole sheet.
+function RunningBanner({ running }) {
+  useSecondTick(true)
+  const tracker = trackerByUri(running.trackerUri)
+  const secs = elapsedSeconds(running.startedAt)
+  const stopNow = async () => {
+    const logged = secs
+    const res = await stopClock()
+    if (res?.ok) pushToast(`Logged ${formatDuration(logged)}`, 'success', 2500)
+  }
+  return (
+    <div className="ql-running">
+      <button type="button" className="ql-running-main" onClick={() => openDetail(running.trackerUri)}>
+        <span className="ql-running-dot" aria-hidden="true" />
+        <span className="ql-running-name truncate">{tracker?.value?.name || 'Timer'}</span>
+        <span className="ql-running-time tnum" aria-live="off">{formatClock(secs)}</span>
+      </button>
+      <button type="button" className="ql-running-stop" onClick={stopNow}>
+        <Square size={14} strokeWidth={2.4} /> Stop
+      </button>
+    </div>
+  )
 }
 
 // ---- per-substrate quick control (right side of a FULL row) ----
@@ -630,6 +657,7 @@ export default function QuickLogSheet({ open, onClose }) {
         // voice; the honest Close button carries that meaning now.)
         <p className="ql-head-sub">{openCount} still open</p>
       )}
+      {running && <RunningBanner running={running} />}
     </div>
   )
 

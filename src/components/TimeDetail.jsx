@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Trash2, History } from 'lucide-react'
+import { Trash2, History, AlertTriangle } from 'lucide-react'
 import SwipeRow from './SwipeRow.jsx'
 import Segmented from './Segmented.jsx'
 import { Stat, GoalStatus } from './NumberDetail.jsx'
 import DayTimeline from './charts/DayTimeline.jsx'
 import BarChart from './charts/BarChart.jsx'
 import DistributionChart from './charts/DistributionChart.jsx'
-import { deleteTimeEntry, restoreEntry } from '../state/trackerStore.js'
-import { openTimeEntry } from '../state/uiStore.js'
+import { deleteTimeEntry, restoreEntry, useTimerConflicts } from '../state/trackerStore.js'
+import { openTimeEntry, openReconcileTimer } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { habitStreak } from '../utils/metrics.js'
@@ -83,6 +83,7 @@ export default function TimeDetail({ tracker, entries }) {
   const kColor = SUBSTRATE_META.time.color
   const status = deriveGoalStatus(tracker, entries)
   const todayKey = todayLocalDate()
+  const hasConflict = useTimerConflicts().some((c) => c.trackerUri === tracker.uri)
 
   // Sessions collapse to one summed-seconds entry per day, then ride the same
   // numeric pipeline every other substrate uses (series/streaks, scale 0).
@@ -128,6 +129,13 @@ export default function TimeDetail({ tracker, entries }) {
 
   return (
     <div className="stack">
+      {hasConflict && (
+        <button type="button" className="reconcile-card" onClick={openReconcileTimer}>
+          <AlertTriangle size={16} />
+          <span className="reconcile-card-text">A session was stopped on two devices. Pick the official stop time.</span>
+          <span className="reconcile-card-cta">Resolve</span>
+        </button>
+      )}
       <GoalStatus status={status} />
       <div className="detail-stats">
         <Stat val={formatDuration(todaySecs)} label="today" />

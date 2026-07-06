@@ -247,14 +247,15 @@
   white-space: nowrap;
 }
 
-/* ---- RunningClockChip: floating chrome above the bottom nav ---- */
-/* Chrome, not a card — elevated glass with the sanctioned blur (header/nav/
-   sheet/FAB budget), pill geometry like the toasts. Sits clear of the two
-   dock rows on mobile; sheets (z 50+) and toasts (z 60) still cover it. */
+/* ---- RunningClockChip: the active-timer telltale, top-right on the sky ---- */
+/* The one intentional exception to "the sky owns the top": a small always-visible
+   running-clock display pinned to the top-right corner. Chrome, not a card —
+   elevated glass with the sanctioned blur (header/nav/sheet/FAB budget), pill
+   geometry like the toasts. Sheets (z 50+) and toasts (z 60) still cover it. */
 .clock-chip {
   position: fixed;
-  left: 16px;
-  bottom: calc(110px + env(safe-area-inset-bottom));
+  right: 16px;
+  top: calc(8px + env(safe-area-inset-top));
   z-index: 31;
   display: inline-flex;
   align-items: stretch;
@@ -323,18 +324,113 @@
 .clock-chip-stop:active {
   transform: scale(0.94);
 }
-/* handedness: mirror to the reachable side */
+/* handedness: mirror to the reachable top corner */
 [data-hand='left'] .clock-chip {
-  left: auto;
-  right: 16px;
+  right: auto;
+  left: 16px;
 }
-/* desktop rail layout: no bottom dock — tuck the chip into the content
-   column's corner, opposite the FAB */
+/* desktop: a touch more inset from the top-right corner (mouse, not thumb, so it
+   stays top-right regardless of handedness) */
 @media (min-width: 1000px) {
   .clock-chip,
   [data-hand='left'] .clock-chip {
-    left: calc(240px + 28px);
-    right: auto;
-    bottom: 28px;
+    top: 20px;
+    right: 24px;
+    left: auto;
   }
+}
+
+/* ---- Reconcile: double-stop resolver (card in detail + sheet options) ---- */
+/* A durable nudge at the top of a time tracker's detail when a session was
+   stopped on two devices; taps open ReconcileTimerSheet. */
+.reconcile-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-warning);
+  background: var(--color-warning-soft);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.reconcile-card svg {
+  flex: 0 0 auto;
+  color: var(--color-warning);
+}
+.reconcile-card-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+.reconcile-card-cta {
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+.reconcile-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.reconcile-glyph {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+  padding-top: 1px;
+}
+.reconcile-name {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.reconcile-when {
+  letter-spacing: 0.02em;
+}
+.reconcile-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reconcile-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  cursor: pointer;
+  font: inherit;
+  color: var(--color-text);
+}
+.reconcile-option:hover {
+  border-color: var(--color-border-accent);
+}
+.reconcile-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+/* the duration reads as the instrument value */
+.reconcile-option-dur {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.reconcile-option-keep {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-accent);
 }
