@@ -51,7 +51,8 @@ This is the whole reframe. Everything below is detail.
 
 ## 3. Axis 1 — Substrates
 
-Four substrates cover everything the app tracks.
+Four substrates cover everything the app tracks. (A fifth, **Time**, was added
+after the recut shipped — see the addendum below Structured.)
 
 ### Number
 A scaled number per period (`utils/scale.js` — ATProto has no float). This one
@@ -143,10 +144,25 @@ milestones (mirroring the leveling "derive, never store" principle) — only man
 milestones persist a `done` flag — so it can't drift and recomputes identically
 on any device / offline.
 
-### Why not more substrates
-Everything else people ask for reduces to one of these four plus an input method:
+### Time (addendum — added after the recut)
+`to.atpota.tracker.time`: **start/stop-clock sessions** bucketed into per-tracker
+preset **categories** — Toggl-style time tracking. This is genuinely a fifth data
+shape, not an input method: a session is a *timestamped interval* (many per day,
+TID rkey) whose entry carries `value` = duration in whole seconds (scale 0, a real
+value that sums cleanly), the category in `choice`, and `startedAt`/`endedAt` for
+timeline rendering. Number + Timer still exists and still fits "one duration per
+day" (meditation minutes); Time is for *sessions* — several intervals a day, each
+categorized, visualized on a 24h timeline and a per-category distribution. One
+input method (**clock**); the running clock is device-local state (never a PDS
+record until stopped); goals evaluate on summed seconds per local day
+(streak / reach sum|mean / limit — no range).
 
-- **Duration / time** → Number + Timer input.
+### Why not more substrates
+Everything else people ask for reduces to one of these plus an input method:
+
+- **One duration per day** → Number + Timer input. **Sessions with categories +
+  a timeline** → the Time substrate (see addendum — the one case that outgrew
+  this table).
 - **Rating / scale** (mood, energy, pain) → Number + Rating input.
 - **Photos** (plant growth, progress pics) → List + Composer (text optional).
 - **Category / pick-one** → List + Choice mode.

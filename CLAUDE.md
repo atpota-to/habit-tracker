@@ -57,22 +57,23 @@ resolved decisions R1–R16, final API, file ownership) before touching any
 tracker/entry/goal code.
 
 - **Substrate** — what an entry fundamentally *is*; the tracker "type", each with its
-  own collection. Four: **`number`** (`to.atpota.tracker.number`, absorbs the old
-  habit/target/average), **`list`** (`to.atpota.tracker.list`, absorbs logbook + adds
-  a Choice/vocabulary mode), **`dataset`** (`to.atpota.tracker.dataset`, NEW — typed
-  multi-field rows via `#field`/`#rollup`), and **`project`** (unchanged, now with
-  optional linked milestones).
+  own collection. Five: **`number`** (`to.atpota.tracker.number`, absorbs the old
+  habit/target/average), **`time`** (`to.atpota.tracker.time`, start/stop-clock
+  sessions bucketed by category), **`list`** (`to.atpota.tracker.list`, absorbs
+  logbook + adds a Choice/vocabulary mode), **`dataset`** (`to.atpota.tracker.dataset`,
+  NEW — typed multi-field rows via `#field`/`#rollup`), and **`project`** (unchanged,
+  now with optional linked milestones).
 - **Input method** — a UX affordance *over* a substrate, never a separate type:
-  number = toggle/counter/value/rating/timer; list = note/composer/choice;
+  number = toggle/counter/value/rating/timer; time = clock; list = note/composer/choice;
   dataset = form. Count-vs-measure is just an input method. `src/constants/kinds.js`
   (filename kept by design) exports `SUBSTRATE_META`/`SUBSTRATE_ORDER`/`INPUT_METHODS`/
   `GOALS_FOR_INPUT` and the predicates (`substrateOf`/`inputMethodOf`/`goalOf`/
   `usesDayRkey`/`usesTidRkey`/`isConnectable`/`isChallengeEligible`). The in-memory
   field is **`tracker.substrate`** (was `tracker.kind`); the `entry` lexicon field is
   still named `trackerKind` but its value is now the substrate string
-  (`number`/`list`/`dataset`).
+  (`number`/`time`/`list`/`dataset`).
 - **Goal** — an *optional* embedded `goal` object (shared `#goal`/`#cadence` def,
-  byte-identical across number/list/dataset), editable anytime. Types: **none** (absent)
+  byte-identical across number/time/list/dataset), editable anytime. Types: **none** (absent)
   / **streak** / **reach** / **range** / **limit**. Target, Total, and Average are all
   `reach` with a different `aggregation` (latest/sum/mean). Goal status is **derived,
   never stored** via the pure `src/utils/goals.js#deriveGoalStatus`; the no-goal
@@ -91,7 +92,7 @@ The old habit/target/average/logbook lexicons are **deleted**. New migration is
   read `docs/observatory.md` (the design contract: recipes, blur budget, the
   five rules) BEFORE touching any stylesheet.
 - **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`
-  — now `number`/`list`/`dataset`/`project`/`entry` + the social/UI collections),
+  — now `number`/`time`/`list`/`dataset`/`project`/`entry` + the social/UI collections),
   the consumer registry (`jetstream-consumer/src/collections.js`), the MCP server
   (`mcp/src/rkey.js`), and the SQL `collection` filters. Renaming `to.atpota.tracker.*`
   later touches only those places. (The backend OAuth scope is currently the blanket
@@ -106,11 +107,14 @@ The old habit/target/average/logbook lexicons are **deleted**. New migration is
   API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
 - **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
 - **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
-  rkey (`utils/tid.js#deterministicEntryRkey`). **`list` and `dataset` are the
-  exception:** they append with fresh TID rkeys (many per day) — a `list` entry carries
+  rkey (`utils/tid.js#deterministicEntryRkey`). **`time`, `list`, and `dataset` are the
+  exception:** they append with fresh TID rkeys (many per day) — a `time` session carries
+  `value` = duration in whole seconds (scale 0, a REAL value that sums cleanly) plus
+  `startedAt`/`endedAt` and its category in `choice`, a `list` entry carries
   `value:1`, a `dataset` entry OMITS `value` and carries `fields[]` (a phantom `value:1`
   would corrupt `SUM(value)` leaderboard/leveling math). The `entry` lexicon gained
-  optional `choice` (Choice mode) and `fields[]` (dataset rows).
+  optional `choice` (Choice mode + time categories), `fields[]` (dataset rows), and
+  `startedAt`/`endedAt` (time sessions).
 - **Project milestone edits** go through the serialized write-chain in
   `trackerService.mutateProject` (read-merge-write `putRecord`). A milestone may carry a
   `trackerUri` linking a goal-carrying tracker; linked completion is **derived, never
@@ -610,7 +614,36 @@ Profile: `OrbitAvatar` identity directly on the sky, 4-up stat strip, year
 dot-grid. `?skyt=HH:MM` freezes the WHOLE sky system (captured once at module
 load — sheet routing rewrites the URL).
 
+**Time substrate (start/stop time tracking)** (`to.atpota.tracker.time`,
+`sql/022`): a fifth substrate — Toggl-style **sessions** with a start/stop clock,
+bucketed into per-tracker preset **categories**. One input method (`clock`); the
+create preset is **Stopwatch**. Entries reuse `…entry` with a **TID rkey** (many
+per day), `trackerKind:'time'`, **`value` = duration in whole seconds (scale 0,
+a real value — sums cleanly into `SUM(value)` leaderboards)**, the category in
+`choice`, and new optional `startedAt`/`endedAt` datetimes (a session crossing
+midnight belongs wholly to `startedAt`'s local day). The **running clock is
+device-local** (`state/clockStore.js`, localStorage keyed by DID like
+`shareStore`) — never a PDS record until stopped; **one global timer** (starting
+anywhere auto-stops+logs the previous clock), surviving reload/offline, with the
+committed session riding the offline-first outbox (`trackerStore.addTimeEntry`/
+`editTimeEntry`/`deleteTimeEntry`, clones of the list writers). A global
+`RunningClockChip` (Layout) ticks the elapsed anywhere in the app. Detail =
+chart-first `TimeDetail` (today's 24h **`DayTimeline`** session chart → daily
+totals → category `DistributionChart` via `durationByCategory` → day-grouped
+session list); the footer is `ClockBar` (category chips + Start/Stop/switch);
+manual past sessions via `TimeEntrySheet` (`openTimeEntry`); categories are
+edited in create (`TimeInputConfig`) or Settings (`TimeConfigSettings`). Goals
+evaluate on **summed seconds per local day** (`goals.js#resolveSeries` `time`
+branch → `analytics.dailyDurationTotals`): streak / reach(sum|mean) / limit — no
+range; surfaces format seconds via `utils/duration.js#formatDuration`. Time is
+challenge-eligible and NOT connectable; no images on sessions. XP parity: time
+sessions score **per active-day** (de-duped `(tracker,date)`) in BOTH
+`utils/leveling.js` and the `trackerapp_levels` rewrite in `sql/022` — sessions
+can't be farmed. The consumer indexes the new collection + promotes
+`started_at`/`ended_at`/`categories`; MCP gains `log_session`. Cross-user
+surfaces stay dark until the consumer deploys, as usual.
+
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`/
-`…block` + the `trackerapp_levels`/`trackerapp_referrals` views), an in-app owner
-report queue (read via Supabase dashboard for now), reminders/web-push delivery,
-final name/brand. Put planning docs in `docs/`, not the repo root.
+`…block` + `…time` + the `trackerapp_levels`/`trackerapp_referrals` views), an
+in-app owner report queue (read via Supabase dashboard for now), reminders/web-push
+delivery, final name/brand. Put planning docs in `docs/`, not the repo root.
