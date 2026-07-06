@@ -384,6 +384,13 @@
   color-scheme: light;
 }
 
+/* The "this is you / this still needs you" hairline — ONE recipe, everywhere
+   (home hero, Quick Log open rows, the challenge YOU panel and your
+   leaderboard row). Derives lazily from the active mode's accent + border. */
+:root {
+  --color-border-accent: color-mix(in srgb, var(--color-accent) 38%, var(--color-border));
+}
+
 /* The html canvas holds the opaque fallback; body is transparent so the
    .sky-backdrop element (position:fixed; z-index:-1 — 05-sky.css) paints
    between them. No flash, and the sky shows through everything. */

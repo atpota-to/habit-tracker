@@ -1,0 +1,146 @@
+/* Tracker detail sheet — Observatory phase 2 (chart-first data view, settings
+   behind the header ⋯). Owns ONLY the d*-prefixed classes plus the one scoped
+   override at the bottom; the shared sheet chrome / entry bars / chart classes
+   stay in 40-sheet-forms.css, 42-entry-bars.css and 50-viz.css. */
+
+/* mono config line under the name — parts are joined with '·' in JS; truncate
+   rather than wrap so the header stays one compressed row */
+.detail-head-cfg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- hero chart panel: goal gauge + line/area chart on one glass panel ---- */
+.dhero {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dhero-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dhero-goal-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+/* mono label voice */
+.dhero-goal-k {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+/* the live goal summary is a reading */
+.dhero-goal-v {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 0.82rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+/* ---- stat quartet: 2×2 glass tiles (`.two` = the list substrate's 2-up) ---- */
+.dquartet {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.dq-tile {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  text-align: center;
+}
+.dq-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--color-text);
+}
+.dq-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
+
+/* ---- month calendar: one big tap target into the day editor (HistorySheet) ---- */
+.dcal-btn {
+  display: block;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 12px 12px 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.12s var(--ease-out);
+}
+.dcal-btn:hover {
+  border-color: var(--color-border-strong);
+}
+.dcal-btn:active {
+  transform: scale(0.99);
+}
+.dcal-hint {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+/* ---- quiet empty state: mono label + one sans sentence, no illustration ---- */
+.dempty {
+  padding: 26px 0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dempty-k {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.dempty-s {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+/* The sheet's List data view renders its own 2-up quartet above the timeline;
+   hide the shared body's built-in stat row ONLY inside this sheet so the
+   timeline is the primary body (RecordView's use of ListDetail is untouched). */
+.ddata-list .detail-stats {
+  display: none;
+}

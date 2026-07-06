@@ -303,8 +303,11 @@ function SideNav({ activePath }) {
 function PageSkeleton() {
   return (
     <>
-      <div className="page-title">
-        <h1>Trackers</h1>
+      {/* Greeting bones (kicker + score line) — plain skels, so the boot shell
+          needs no live store/sky reads before auth resolves. */}
+      <div className="page-greeting" aria-hidden="true">
+        <div className="skel" style={{ height: 10, width: 150, marginBottom: 8 }} />
+        <div className="skel" style={{ height: 26, width: '70%' }} />
       </div>
       <TrackersSkeleton />
     </>

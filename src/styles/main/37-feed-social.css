@@ -4,6 +4,23 @@
    tokens. Cards are glass panels; names/notes speak sans, meta/counts mono; the
    accent is the one signal (a lit like is gold, not red). */
 
+/* greeting row: the PageGreeting sits directly on the sky; the manual refresh
+   control rides beside it (pull-to-refresh still works — this is the visible
+   affordance). */
+.feed-greet-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.feed-greet-row .page-greeting {
+  flex: 1;
+  min-width: 0;
+}
+.feed-greet-row > .btn {
+  flex: none;
+  margin-top: 2px;
+}
+
 /* segmented control (Global / Following) — a glass pill; labels take the mono
    instrument voice like the dock; active = the standard accent-soft fill */
 .seg {
@@ -51,7 +68,9 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  padding: 14px;
+  /* meta-first telemetry cards are deliberately tight — the phase-2 layout cut
+     the avatar/title stack to one line, and the padding follows it down */
+  padding: 10px 12px;
   cursor: pointer;
   transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s var(--ease-out);
 }
@@ -100,6 +119,82 @@
   white-space: nowrap;
 }
 
+/* ---- phase-2 header line: avatar orb · name · chips · mono meta run ---- */
+/* The actor cluster yields to the meta run but its name never vanishes; the
+   negative margin grows the tap area without growing the line. */
+.activity-actor-line {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 6px;
+  padding: 5px 4px;
+  margin: -5px -4px;
+}
+.activity-actor-line > .truncate {
+  max-width: 34vw;
+}
+.activity-actor-line .feed-avatar.center {
+  font-size: 0.6rem;
+}
+/* the entry's telemetry: KEPT WATER · 5 KM · 2H — mono-label voice (uppercase
+   rides on .activity-meta's mono/tabular base); the tiny glyph keeps the
+   tracker's substrate/emoji identity on the card */
+.activity-meta-run {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.activity-meta-run > * {
+  flex: none;
+}
+.activity-meta-run > .truncate {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* ---- phase-2 payload: large mono reading / prose quote ---- */
+.activity-payload {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  min-width: 0;
+}
+/* the reading — the Observatory "reading" recipe at display size */
+.activity-reading {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 1.3rem;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+.activity-reading-unit {
+  margin-left: 6px;
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  color: var(--color-text-muted);
+}
+/* toggle Done/Missed keep the fixed semantic colors (contract rule 3) */
+.activity-reading.success { color: var(--color-positive); }
+.activity-reading.miss { color: var(--color-negative); }
+/* prose entries lead with the words — a quiet quote against a hairline */
+.activity-quote {
+  border-left: 2px solid var(--color-border-strong);
+  padding-left: 10px;
+  font-size: 0.88rem;
+  color: var(--color-text-secondary);
+}
+/* the payload's own gap spaces the week gauge; drop the primitive's default */
+.activity-payload .instr-seg {
+  margin-top: 0;
+}
+
 .activity-body {
   display: flex;
   align-items: center;
@@ -136,8 +231,8 @@
 .activity-actions {
   display: flex;
   gap: 8px;
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--color-border);
 }
 /* like / reply — ghost pills; the count is data, so the button speaks mono.

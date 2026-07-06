@@ -5,6 +5,7 @@ import { useTrackers } from '../state/trackerStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
 import { supabase } from '../services/supabase.js'
 import FeedActivityCard from './FeedActivityCard.jsx'
+import PageGreeting from './PageGreeting.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
 import Crossfade from './Crossfade.jsx'
@@ -163,8 +164,12 @@ export default function FeedView() {
 
   return (
     <PullToRefresh onRefresh={refresh}>
-      <div className="page-title">
-        <h1>Feed</h1>
+      {/* Greeting sits directly on the sky (contract rule 1); the manual
+          refresh keeps a visible control alongside pull-to-refresh. */}
+      <div className="feed-greet-row">
+        <PageGreeting>
+          Your people <b>kept going.</b>
+        </PageGreeting>
         <button className="btn btn-icon btn-ghost" onClick={refresh} title="Refresh" aria-label="Refresh feed">
           <RefreshCw size={18} className={loading ? 'spin' : ''} />
         </button>

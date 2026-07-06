@@ -233,3 +233,276 @@
   -webkit-tap-highlight-color: transparent;
 }
 .activity-actor-hit:hover .activity-actor { text-decoration: underline; }
+
+/* ================= Observatory phase 2 — Profile tab (pf-*) =================
+   Identity on the sky, records on glass. The identity block replaces the old
+   .profile-card header on the Profile tab; the .profile-* selectors above stay
+   for the shared UserProfileBody + skeletons. */
+
+.pf-identity {
+  position: relative;
+  /* new stacking context so the banner band can sit at z-index:-1 without
+     dropping behind the sky backdrop */
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 10px 0 2px;
+}
+/* Custom banner = a soft masked band BEHIND the identity, not a photo box: the
+   sky must still read through (reduced opacity + fade-out mask). Rendered only
+   when the user actually set one — no banner, pure sky. */
+.pf-identity-banner {
+  position: absolute;
+  z-index: -1;
+  inset: -10px -6px auto;
+  aspect-ratio: 3 / 1;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  opacity: 0.4;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 25%, transparent 95%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 25%, transparent 95%);
+}
+.pf-identity-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* the name is a human word — sans voice */
+.pf-name {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+/* "@HANDLE · ♥ SUPPORTER" — one mono telemetry line */
+.pf-handle {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.pf-supporter { color: var(--color-accent); }
+/* rank + level chip — the gold-bordered pill; taps through to Achievements */
+.pf-level-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pf-level-chip:active { transform: scale(0.97); }
+.pf-level-flair { font-size: 0.85rem; line-height: 1; }
+.pf-bio {
+  margin: 4px 0 0;
+  max-width: 46ch;
+  color: var(--color-text);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+/* quiet ghost actions under the identity block */
+.pf-ident-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.pf-ident-actions .pf-ghost {
+  min-height: 34px;
+  padding: 7px 14px;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+/* ---- glass panels (contract recipe) ---- */
+.pf-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+/* mono label (section headers, metas) */
+.pf-label,
+.pf-mono {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* a reading the user cares about (the XP total) */
+.pf-reading {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+/* NEXT UNLOCK line — nested glass step, mono label + sans reward name */
+.pf-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+}
+.pf-next-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* ---- 4-up stat strip: tappable glass tiles, mono readings ---- */
+.pf-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.pf-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--tap);
+  padding: 12px 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s var(--ease-out), background 0.16s ease;
+}
+.pf-stat:hover { background: var(--color-surface-2); }
+.pf-stat:active { transform: scale(0.97); }
+.pf-stat-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 1.2rem; /* matches the detail quartet's reading size */
+  letter-spacing: -0.01em;
+}
+.pf-stat-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem; /* the contract mono-label recipe, same as .dq-label */
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+/* ---- YOUR YEAR: ~26 weekday-aligned columns of glowing day-dots ---- */
+.pf-year-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, auto);
+  gap: 3px;
+  justify-content: center;
+  padding: 2px 0;
+}
+.pf-year-grid i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-ring-track);
+}
+.pf-year-grid i.pad { background: transparent; }
+/* active day = the accent with the faint sanctioned bloom (heatmap-dot recipe) */
+.pf-year-grid i.on {
+  background: var(--color-accent);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+
+/* ============ Observatory phase 2 — profile SHEET scope (.pf-sheet) =========
+   The shared UserProfileBody markup is untouched (ProfilePage renders it too);
+   inside the sheet this scope gives it the identity treatment: transparent
+   header region on the sheet surface, banner blended to a soft band, an orbit
+   ring on the avatar, and the counts as stat tiles. */
+
+/* Banner becomes a soft band: no glass box, faded image masked to nothing. */
+.pf-sheet .profile-banner {
+  border: none;
+  background: transparent;
+}
+.pf-sheet .profile-banner img {
+  opacity: 0.4;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 25%, transparent 95%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 25%, transparent 95%);
+}
+/* No banner set → no reserved 3:1 box; the head sits straight on the sheet
+   surface. (Old glass-placeholder behavior remains where :has() is missing.) */
+.pf-sheet .profile-banner:not(:has(img)) {
+  aspect-ratio: auto;
+  height: 0;
+  margin-bottom: -16px; /* swallow the stack gap the empty box would leave */
+}
+/* With a banner, the identity overlaps the fading band (transparent header
+   region — the band reads behind, not above). */
+.pf-sheet .profile-banner:has(img) + .profile-head {
+  position: relative;
+  margin-top: calc(-16px - 12%);
+}
+/* Orbit-ring echo on the body's avatar (track ring; no percent known here). */
+.pf-sheet .profile-head > .feed-avatar {
+  outline: 2px solid var(--color-ring-track);
+  outline-offset: 3px;
+}
+.pf-sheet .profile-name { font-weight: 650; }
+/* handle line joins the mono telemetry voice */
+.pf-sheet .profile-head .small.muted.truncate {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+}
+/* Following / Followers counts → mini stat tiles (value over mono label) */
+.pf-sheet .profile-head .row > .small {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.pf-sheet .profile-head .row > .small .strong.tnum {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 0.95rem;
+  letter-spacing: -0.01em;
+}
+.pf-sheet .profile-head .row > .small .muted {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}

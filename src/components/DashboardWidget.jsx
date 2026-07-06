@@ -111,7 +111,9 @@ function computeStat(stat, entries, scale, unit, tracker) {
   }
 }
 
-export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
+// `hero` marks the report's headline widget (index 0 of the dashboard's
+// ordered widgets array) — it spans the full grid width via .widget-hero.
+export default function DashboardWidget({ widget, hero, editing, onEdit, onDelete }) {
   const { trackers, entriesByTracker } = useTrackers()
   const { session } = useAuth()
   const cfg = widget.value?.config || EMPTY_CFG
@@ -197,7 +199,7 @@ export default function DashboardWidget({ widget, editing, onEdit, onDelete }) {
   }
 
   return (
-    <div className="widget card">
+    <div className={`widget card${hero ? ' widget-hero' : ''}`}>
       <div className="widget-head">
         <div className="grow truncate">
           <div className="widget-title truncate">{heading}</div>

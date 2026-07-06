@@ -82,6 +82,56 @@
   color: var(--color-text);
 }
 
+/* ---- orbit avatar (components/OrbitAvatar.jsx): the shared identity
+   instrument — avatar or level reading inside an SVG XP ring. Replaces the
+   conic .level-ring everywhere except the Achievements sheet, whose markup
+   still uses it (rules above stay). ---- */
+.orbit-avatar {
+  position: relative;
+  flex: none;
+}
+.orbit-ring {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.orbit-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+.orbit-ring-track {
+  stroke: var(--color-ring-track);
+}
+.orbit-ring-fill {
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+}
+/* Anisota squares ring caps app-wide — same override 50-viz.css applies to
+   .ring-fill (its round caps read as radii the style resets). */
+:root[data-ui-style='anisota'] .orbit-ring-fill {
+  stroke-linecap: butt;
+}
+/* the face sits inside the ring with a small air gap */
+.orbit-avatar-img {
+  position: absolute;
+  inset: 6px;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--color-surface-2);
+}
+/* fallback face: an initial (no photo) or the level number — a mono reading */
+.orbit-avatar-fallback {
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
 /* ---- profile level card ---- */
 .level-card {
   display: flex;

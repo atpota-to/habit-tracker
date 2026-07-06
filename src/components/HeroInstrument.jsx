@@ -1,0 +1,249 @@
+import { motion } from 'motion/react'
+import { Minus, Plus, Zap } from 'lucide-react'
+import TickRuler from './instruments/TickRuler.jsx'
+import { substrateOf, substrateStyle, inputMethodOf } from '../constants/kinds.js'
+import { openDetail } from '../state/uiStore.js'
+import { stepCounter, tapToggle, clearDay, projectMilestoneStatus } from '../state/trackerStore.js'
+import { deriveGoalStatus } from '../utils/goals.js'
+import { fromStored, toStored } from '../utils/scale.js'
+import { formatNum } from '../utils/format.js'
+import { todayLocalDate } from '../services/trackerService.js'
+import {
+  todayValueScaled,
+  allTimeMaxScaled,
+  habitPeriod,
+  habitTarget,
+  habitStreak,
+  PERIOD_LABEL,
+  PERIOD_THIS,
+} from '../utils/metrics.js'
+
+// The Trackers home hero: the one tracker that needs the user most, promoted to
+// a full-width instrument (mono label row, big reading, TickRuler, inline ±
+// steppers). Picked by TrackersView's heuristic; this component only renders +
+// mutates. The steppers reuse the store's serialized counter mutation (the same
+// path the old card steppers used), so rapid taps never lose increments; a
+// connected tracker is auto-tracked, so its steppers are hidden, not disabled.
+
+const stop = (e) => e.stopPropagation()
+const act = (fn) => (e) => {
+  e.stopPropagation()
+  fn(e)
+}
+const clampPct = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0)
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
+
+// Reduce the tracker + goal status to the gauge inputs. Every branch is
+// defensive: zero targets, empty entries and indeterminate goals all land on a
+// quiet 0% bar rather than NaN.
+function heroModel(tracker, entries, status) {
+  const substrate = substrateOf(tracker)
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const unit = v.unit || status.unit || ''
+  const todayS = todayValueScaled(entries)
+  const today = fromStored(todayS || 0, scale)
+
+  if (substrate === 'number') {
+    if (status.type === 'streak' && !status.indeterminate) {
+      const period = habitPeriod(tracker)
+      const streak = habitStreak(entries, period, habitTarget(tracker))
+      return {
+        reading: formatNum(streak),
+        unit: `${PERIOD_LABEL[period] || 'day'} streak`,
+        statusText: status.met ? 'kept' : `due ${PERIOD_THIS[period] || 'today'}`,
+        pct: clampPct((status.progress ?? 0) * 100),
+        notch: 100,
+      }
+    }
+    if (status.type === 'reach' && !status.indeterminate) {
+      const cur = Number(status.current) || 0
+      const tgt = Number(status.target) || 0
+      let statusText
+      if (status.met) statusText = 'goal met'
+      else if (status.direction === 'decrease') statusText = `${formatNum(Math.max(0, round2(cur - tgt)))} to go`
+      else statusText = `needs ${formatNum(Math.max(0, round2(tgt - cur)))} more`
+      // Increase goals scale the ruler to max(current, target) so an overshoot
+      // pushes the bar past the notch instead of pinning both at 100.
+      if (status.direction !== 'decrease' && tgt > 0) {
+        const span = Math.max(cur, tgt)
+        return {
+          reading: formatNum(cur),
+          unit,
+          statusText,
+          pct: span > 0 ? clampPct((cur / span) * 100) : 0,
+          notch: span > 0 ? clampPct((tgt / span) * 100) : 100,
+        }
+      }
+      return { reading: formatNum(cur), unit, statusText, pct: clampPct((status.progress ?? 0) * 100), notch: 100 }
+    }
+    if (status.type === 'limit' && !status.indeterminate) {
+      // Read the goal's own WINDOW count (status.current — today for a daily
+      // cap, the week/month tally otherwise) so reading, label and bar all
+      // describe the same window.
+      return {
+        reading: formatNum(Number(status.current) || 0),
+        unit: unit || 'today',
+        statusText: status.label || null,
+        pct: clampPct((status.progress ?? 0) * 100),
+        notch: status.target ? 100 : null,
+      }
+    }
+    // No goal (or range / not-yet-resolvable): today's reading vs the best day
+    // ever logged — no target notch, per the contract.
+    const best = allTimeMaxScaled(entries)
+    return {
+      reading: todayS != null ? formatNum(today) : status.current != null ? formatNum(status.current) : '0',
+      unit: unit || 'today',
+      statusText: status.type === 'range' && !status.indeterminate ? status.label : null,
+      pct: best > 0 ? clampPct(((todayS || 0) / best) * 100) : 0,
+      notch: null,
+    }
+  }
+
+  if (substrate === 'project') {
+    const rows = projectMilestoneStatus(tracker)
+    const done = rows.filter((r) => r.done).length
+    return {
+      reading: `${done}/${rows.length}`,
+      unit: 'milestones',
+      statusText: rows.length ? null : 'no milestones yet',
+      pct: rows.length ? clampPct((done / rows.length) * 100) : 0,
+      notch: null,
+    }
+  }
+
+  // list / dataset fallback (only reachable when they're the sole trackers):
+  // today's item count vs the busiest day on record.
+  const todayKey = todayLocalDate()
+  const counts = {}
+  let best = 0
+  for (const e of entries || []) {
+    const d = e.value?.date
+    if (!d) continue
+    counts[d] = (counts[d] || 0) + 1
+    if (counts[d] > best) best = counts[d]
+  }
+  const todayCount = counts[todayKey] || 0
+  return {
+    reading: formatNum(todayCount),
+    unit: substrate === 'dataset' ? 'rows today' : 'entries today',
+    statusText: null,
+    pct: best > 0 ? clampPct((todayCount / best) * 100) : 0,
+    notch: null,
+  }
+}
+
+export default function HeroInstrument({ tracker, entries = [] }) {
+  const substrate = substrateOf(tracker)
+  const v = tracker.value || {}
+  const name = v.name || 'Untitled'
+  const status = deriveGoalStatus(tracker, entries)
+  const scale = v.scale || 0
+  const connected = !!v.connection?.collection
+  const method = inputMethodOf(tracker) || 'value'
+  const todayS = todayValueScaled(entries) || 0
+  const done = todayS >= 1
+
+  const { reading, unit, statusText, pct, notch } = heroModel(tracker, entries, status)
+
+  // Steppers ride the exact store mutations the old card used: toggle taps go
+  // through tapToggle (log-1 / clear pair), counters through the serialized
+  // stepCounter accumulator (honoring the configured step). value/rating/timer
+  // methods had SET semantics (a typed input), never additive steppers — their
+  // hero is glance-only and logging lives in the detail sheet's entry bar.
+  const step = method === 'counter' ? Math.max(1, Number(v.entry?.step) || 1) : 1
+  const showSteppers = substrate === 'number' && !connected && (method === 'toggle' || method === 'counter')
+  // "Anything logged today" — a toggle's explicit 0 (a recorded miss) must
+  // still be clearable from the board, not a dead-end state.
+  const loggedToday = todayValueScaled(entries) !== undefined
+
+  return (
+    <motion.section
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97 }}
+      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+      className="hero-instr"
+      style={substrateStyle(substrate)}
+      onClick={() => openDetail(tracker.uri)}
+      role="button"
+      tabIndex={0}
+      aria-label={`${name} — open details`}
+      // Only when the panel ITSELF is focused — keydown bubbles from the
+      // steppers and must not hijack them.
+      onKeyDown={(e) =>
+        e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))
+      }
+    >
+      <div className="hero-head">
+        <span className="hero-label truncate">
+          {name}
+          {statusText ? ` — ${statusText}` : ''}
+        </span>
+        {connected && (
+          <span className="conn-pip" title={`Auto-tracked from ${v.connection.collection}`}>
+            <Zap size={11} /> auto
+          </span>
+        )}
+      </div>
+
+      <div className="hero-row">
+        <div className="hero-reading-wrap">
+          <span className="hero-reading tnum">{reading}</span>
+          {unit && <span className="hero-unit">{unit}</span>}
+        </div>
+
+        {showSteppers && (
+          <div className="hero-steppers" onClick={stop}>
+            {method === 'toggle' ? (
+              <>
+                <button
+                  type="button"
+                  className="hero-step"
+                  onClick={act(() => (done ? tapToggle(tracker, entries) : clearDay(tracker)))}
+                  disabled={!loggedToday}
+                  aria-label="Clear today"
+                >
+                  <Minus size={20} />
+                </button>
+                <button
+                  type="button"
+                  className="hero-step"
+                  onClick={act(() => tapToggle(tracker, entries))}
+                  disabled={done}
+                  aria-label="Mark done today"
+                >
+                  <Plus size={20} />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="hero-step"
+                  onClick={act(() => stepCounter(tracker, -toStored(step, scale)))}
+                  disabled={todayS <= 0}
+                  aria-label="Decrease today"
+                >
+                  <Minus size={20} />
+                </button>
+                <button
+                  type="button"
+                  className="hero-step"
+                  onClick={act(() => stepCounter(tracker, toStored(step, scale)))}
+                  aria-label="Increase today"
+                >
+                  <Plus size={20} />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <TickRuler percent={pct} target={notch} />
+    </motion.section>
+  )
+}

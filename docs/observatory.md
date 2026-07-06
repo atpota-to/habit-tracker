@@ -103,6 +103,16 @@ color: var(--color-text);
 **Ghost button**: transparent, `1px solid var(--color-border-strong)`,
 `--color-text`. **Active pill** (tabs, segmented): `--color-accent-soft` fill +
 accent text (the existing `.tab-indicator` pattern is already correct).
+**"Needs you" hairline** (home hero, Quick Log open rows, the challenge YOU
+panel / your leaderboard row): `border-color: var(--color-border-accent)` —
+one token, never a bespoke color-mix.
+
+**Instrument-label exception to rule 4**: on GAUGES — the home hero's label
+row and instrument tiles — the tracker name is part of a composed mono reading
+("WATER — NEEDS 750 MORE") and deliberately wears the instrument voice. On
+rows, cards, sheets and anywhere the name stands alone as a human word (list
+rows, feed cards, profile, detail headers) it stays sans. Don't "fix" either
+direction.
 
 ## Hard constraints
 

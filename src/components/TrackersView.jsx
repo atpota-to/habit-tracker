@@ -5,13 +5,19 @@ import { useTrackers, refresh } from '../state/trackerStore.js'
 import { openCreate, openFolder } from '../state/uiStore.js'
 import { openOnboarding } from '../state/onboardingStore.js'
 import { SUBSTRATE_ORDER, SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
+import { deriveGoalStatus } from '../utils/goals.js'
+import { todayValueScaled } from '../utils/metrics.js'
+import { hasConnection } from '../utils/connection.js'
+import { todayLocalDate } from '../services/trackerService.js'
+import PageGreeting from './PageGreeting.jsx'
+import HeroInstrument from './HeroInstrument.jsx'
+import InstrumentTile from './InstrumentTile.jsx'
 import TrackerCard from './TrackerCard.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import Segmented from './Segmented.jsx'
 import DiscoverView from './DiscoverView.jsx'
-import SkyKicker from './SkyKicker.jsx'
 import { RISE } from './Crossfade.jsx'
 import { isDiscoveryConfigured } from '../services/discoveryService.js'
 
@@ -30,6 +36,41 @@ const PANEL = {
   transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
 }
 
+// A tracker "keeps" its day when it has real activity today: numbers need a
+// positive value (a toggle's explicit 0 is a logged miss, not a keep);
+// list/dataset count any entry today. Projects carry no daily-shaped
+// expectation, so they sit outside the score entirely.
+function keptToday(tracker, entries, todayKey) {
+  if (substrateOf(tracker) === 'number') return (todayValueScaled(entries) || 0) > 0
+  return (entries || []).some((e) => e.value?.date === todayKey)
+}
+
+// The hero heuristic: (a) a number tracker whose reach/streak goal is still
+// open today, (b) else the most recently logged number tracker, (c) else the
+// first tracker on the board. Works over the FILTERED list so the hero always
+// belongs to what's on screen.
+function pickHero(list, entriesByTracker) {
+  const numbers = list.filter((t) => substrateOf(t) === 'number')
+  for (const t of numbers) {
+    const st = deriveGoalStatus(t, entriesByTracker[t.uri] || [])
+    if ((st.type === 'reach' || st.type === 'streak') && !st.indeterminate && st.met === false) {
+      return { tracker: t, reason: 'goal' }
+    }
+  }
+  let best = null
+  let bestDate = ''
+  for (const t of numbers) {
+    const es = entriesByTracker[t.uri] || []
+    const last = es.reduce((m, e) => (String(e.value?.date || '') > m ? String(e.value.date) : m), '')
+    if (last && last > bestDate) {
+      best = t
+      bestDate = last
+    }
+  }
+  if (best) return { tracker: best, reason: 'recent' }
+  return list.length ? { tracker: list[0], reason: 'first' } : null
+}
+
 export default function TrackersView() {
   const { status, trackers, entriesByTracker, folders } = useTrackers()
   const [filter, setFilter] = useState('all')
@@ -41,10 +82,63 @@ export default function TrackersView() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
 
-  // Search + folder/substrate filters collapse behind two icons on the Mine/Discover
-  // row, so the header is a single compact toolbar until you reach for a tool. A dot
-  // on the filter icon flags that a non-default filter is quietly applied.
-  const filterActive = filter !== 'all' || !!folderUri
+  const active = trackers.filter((t) => !t.value?.archivedAt)
+  const archived = trackers.filter((t) => !!t.value?.archivedAt)
+  const selectedFolder = folders.find((f) => f.uri === folderUri) || null
+  const memberSet = selectedFolder ? new Set(selectedFolder.value?.members || []) : null
+
+  const q = query.trim().toLowerCase()
+  const matches = (t) =>
+    (filter === 'all' || substrateOf(t) === filter) &&
+    (!memberSet || memberSet.has(t.uri)) &&
+    (!q || String(t.value?.name || '').toLowerCase().includes(q) || String(t.value?.description || '').toLowerCase().includes(q))
+
+  const visible = active.filter(matches)
+  const archivedVisible = archived.filter(matches)
+
+  // The store starts at 'idle' and only flips to 'loading'/'ready' once
+  // initTrackers runs in Layout's effect — i.e. one render AFTER this view first
+  // mounts post-auth. Treat 'idle' as loading too, otherwise that first render
+  // falls through to the "No trackers yet" empty state and flashes it (a wrong
+  // intermediate view) between the skeleton and the real content.
+  const loading = (status === 'idle' || status === 'loading') && trackers.length === 0
+  const errored = status === 'error' && trackers.length === 0
+
+  // ---- glance zone: the score sentence on the sky ----
+  // The denominator counts only trackers the USER can keep today: projects
+  // have no daily shape, and connected/auto trackers log themselves (Quick Log
+  // classifies them 'hold' for the same reason) — neither may deflate the score.
+  const todayKey = todayLocalDate()
+  const daily = active.filter((t) => substrateOf(t) !== 'project' && !hasConnection(t))
+  const keptCount = daily.filter((t) => keptToday(t, entriesByTracker[t.uri], todayKey)).length
+  const hero = pickHero(visible, entriesByTracker)
+  const heroName = hero?.tracker.value?.name || 'One'
+  const greeting =
+    loading || errored ? (
+      <>Welcome back.</>
+    ) : trackers.length === 0 ? (
+      <>
+        Let’s <b>get you set up</b>.
+      </>
+    ) : daily.length === 0 ? (
+      <>Nothing on the clock today.</>
+    ) : (
+      <>
+        {keptCount} of {daily.length} kept.
+        {hero?.reason === 'goal' && (
+          <>
+            {' '}
+            <b>{heroName}’s short.</b>
+          </>
+        )}
+      </>
+    )
+
+  // Search + the substrate filter collapse behind two icons on the Mine/Discover
+  // row, so the header is a single compact toolbar until you reach for a tool. A
+  // dot on the filter icon flags a hidden non-default filter (the folder choice
+  // moved out to the always-visible chip strip, so it doesn't count anymore).
+  const filterActive = filter !== 'all'
   const closeSearch = () => {
     setSearchOpen(false)
     setQuery('')
@@ -96,46 +190,25 @@ export default function TrackersView() {
   if (tab === 'discover') {
     return (
       <div>
-        <SkyKicker />
-        <div className="page-title">
-          <h1>Trackers</h1>
-        </div>
+        <PageGreeting>{greeting}</PageGreeting>
         {toolbar}
         <DiscoverView sort={discoverSort} />
       </div>
     )
   }
 
-  const active = trackers.filter((t) => !t.value?.archivedAt)
-  const archived = trackers.filter((t) => !!t.value?.archivedAt)
-  const selectedFolder = folders.find((f) => f.uri === folderUri) || null
-  const memberSet = selectedFolder ? new Set(selectedFolder.value?.members || []) : null
-
-  const q = query.trim().toLowerCase()
-  const matches = (t) =>
-    (filter === 'all' || substrateOf(t) === filter) &&
-    (!memberSet || memberSet.has(t.uri)) &&
-    (!q || String(t.value?.name || '').toLowerCase().includes(q) || String(t.value?.description || '').toLowerCase().includes(q))
-
-  const visible = active.filter(matches)
-  const archivedVisible = archived.filter(matches)
-
-  // The store starts at 'idle' and only flips to 'loading'/'ready' once
-  // initTrackers runs in Layout's effect — i.e. one render AFTER this view first
-  // mounts post-auth. Treat 'idle' as loading too, otherwise that first render
-  // falls through to the "No trackers yet" empty state and flashes it (a wrong
-  // intermediate view) between the skeleton and the real content.
-  const loading = (status === 'idle' || status === 'loading') && trackers.length === 0
-  const errored = status === 'error' && trackers.length === 0
+  // Everything below the hero splits into the tile grid (number/dataset/
+  // project) and full-width list rows; the hero is pulled out of both.
+  const heroUri = hero?.tracker.uri
+  const tiles = visible.filter((t) => t.uri !== heroUri && substrateOf(t) !== 'list')
+  const listRows = visible.filter((t) => t.uri !== heroUri && substrateOf(t) === 'list')
+  const archivedTiles = archivedVisible.filter((t) => substrateOf(t) !== 'list')
+  const archivedRows = archivedVisible.filter((t) => substrateOf(t) === 'list')
 
   return (
     <PullToRefresh onRefresh={refresh}>
-      {/* Title stays put across the swap so only the body crossfades under it. */}
-      <SkyKicker />
-      <div className="page-title">
-        <h1>Trackers</h1>
-        {!loading && !errored && <span className="count tnum">{active.length}</span>}
-      </div>
+      {/* Greeting stays put across the swap so only the body crossfades under it. */}
+      <PageGreeting>{greeting}</PageGreeting>
 
       {toolbar}
 
@@ -153,6 +226,37 @@ export default function TrackersView() {
           </motion.div>
         ) : (
           <motion.div key="content" {...RISE}>
+            {/* Folder chips: always visible (the old filter-panel folder select,
+                promoted to a scrollable strip). The count chip rides its end. */}
+            {trackers.length > 0 && (
+              <div className="trk-strip">
+                <button className={`chip${!folderUri ? ' chip-active' : ''}`} onClick={() => setFolderUri(null)}>
+                  All
+                </button>
+                {folders.map((f) => (
+                  <button
+                    key={f.uri}
+                    className={`chip${folderUri === f.uri ? ' chip-active' : ''}`}
+                    onClick={() => setFolderUri(f.uri)}
+                  >
+                    <span className="chip-glyph">
+                      <TrackerGlyph icon={f.value?.icon} substrate="project" size={13} />
+                    </span>
+                    <span>{f.value?.name || 'Folder'}</span>
+                  </button>
+                ))}
+                <button className="chip chip-ghost" onClick={() => openFolder(null)} aria-label="New folder">
+                  <FolderPlus size={13} />
+                </button>
+                {selectedFolder && (
+                  <button className="chip chip-ghost" onClick={() => openFolder(selectedFolder.uri)}>
+                    <Pencil size={12} /> Edit
+                  </button>
+                )}
+                <span className="trk-strip-count tnum">{active.length} trackers</span>
+              </div>
+            )}
+
             {trackers.length > 0 && (
               <AnimatePresence initial={false}>
                 {searchOpen && (
@@ -179,32 +283,6 @@ export default function TrackersView() {
 
                 {filterOpen && (
                   <motion.div key="filter-panel" {...PANEL}>
-                    <div className="row wrap folder-row">
-                      <button className={`chip${!folderUri ? ' chip-active' : ''}`} onClick={() => setFolderUri(null)}>
-                        All
-                      </button>
-                      {folders.map((f) => (
-                        <button
-                          key={f.uri}
-                          className={`chip${folderUri === f.uri ? ' chip-active' : ''}`}
-                          onClick={() => setFolderUri(f.uri)}
-                        >
-                          <span className="chip-glyph">
-                            <TrackerGlyph icon={f.value?.icon} substrate="project" size={13} />
-                          </span>
-                          <span>{f.value?.name || 'Folder'}</span>
-                        </button>
-                      ))}
-                      <button className="chip chip-ghost" onClick={() => openFolder(null)}>
-                        <FolderPlus size={13} /> New folder
-                      </button>
-                      {selectedFolder && (
-                        <button className="chip chip-ghost" onClick={() => openFolder(selectedFolder.uri)}>
-                          <Pencil size={12} /> Edit
-                        </button>
-                      )}
-                    </div>
-
                     <div className="row wrap" style={{ gap: 8, marginBottom: 16 }}>
                       {FILTERS.map((f) => (
                         <button
@@ -217,7 +295,7 @@ export default function TrackersView() {
                         </button>
                       ))}
                       {filterActive && (
-                        <button className="chip chip-ghost" onClick={() => { setFilter('all'); setFolderUri(null) }} aria-label="Clear filters">
+                        <button className="chip chip-ghost" onClick={() => setFilter('all')} aria-label="Clear filters">
                           <X size={12} /> Clear
                         </button>
                       )}
@@ -265,13 +343,27 @@ export default function TrackersView() {
                 )}
               </div>
             ) : (
-              <div className="tracker-grid">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {visible.map((t) => (
-                    <TrackerCard key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
-                  ))}
-                </AnimatePresence>
-              </div>
+              <>
+                {hero && <HeroInstrument tracker={hero.tracker} entries={entriesByTracker[hero.tracker.uri] || []} />}
+                {tiles.length > 0 && (
+                  <div className="instr-grid">
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      {tiles.map((t) => (
+                        <InstrumentTile key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
+                      ))}
+                    </AnimatePresence>
+                  </div>
+                )}
+                {listRows.length > 0 && (
+                  <div className="trow-list">
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      {listRows.map((t) => (
+                        <TrackerCard key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
+                      ))}
+                    </AnimatePresence>
+                  </div>
+                )}
+              </>
             )}
 
             {/* Archived trackers stay reachable (the detail sheet is the only
@@ -296,10 +388,21 @@ export default function TrackersView() {
                       <span className="tiny muted tnum">{archivedVisible.length}</span>
                     </button>
                     {expanded && (
-                      <div className="tracker-grid" style={{ marginTop: 10 }}>
-                        {archivedVisible.map((t) => (
-                          <TrackerCard key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
-                        ))}
+                      <div style={{ marginTop: 10 }}>
+                        {archivedTiles.length > 0 && (
+                          <div className="instr-grid">
+                            {archivedTiles.map((t) => (
+                              <InstrumentTile key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
+                            ))}
+                          </div>
+                        )}
+                        {archivedRows.length > 0 && (
+                          <div className="trow-list">
+                            {archivedRows.map((t) => (
+                              <TrackerCard key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

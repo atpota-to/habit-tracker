@@ -422,6 +422,281 @@
 .ms-check:active { transform: scale(0.88); }
 .ms-check.done { background: var(--k); border-color: var(--k); color: var(--color-on-accent); }
 
+/* ============ Trackers home: the instrument panel (phase 2) ============ */
+/* Layout order on the page: greeting on the sky → hero instrument → tile grid
+   → list rows. The legacy .tcard/.tracker-grid recipes above stay — detail
+   sheets, Quick Log and Discover still speak them. */
+
+/* ---- folder chip strip: the old filter-panel folder select, promoted to an
+   always-visible horizontal scroller; the tracker count rides its end ---- */
+.trk-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  margin-bottom: 12px;
+  padding-bottom: 2px;
+}
+.trk-strip::-webkit-scrollbar { display: none; }
+.trk-strip .chip { flex: none; white-space: nowrap; }
+.trk-strip-count {
+  flex: none;
+  margin-left: auto;
+  padding-left: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+/* ---- hero instrument: the one full-width panel that needs you most. Glass
+   with the accent mixed into the hairline — the only gold-tinted border on
+   the page (it IS the signal), still no shadow, no blur. ---- */
+.hero-instr {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-accent);
+  border-radius: var(--radius);
+  padding: 14px 15px 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
+}
+@media (hover: hover) {
+  .hero-instr:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
+    background: var(--color-surface-2);
+  }
+}
+.hero-instr:active { transform: scale(0.995); }
+.hero-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* "WATER — NEEDS 750 MORE" — one mono-label telemetry line */
+.hero-label {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+.hero-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hero-reading-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+/* the big reading — mono, tabular, the number the day hinges on */
+.hero-reading {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 2.3rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--color-text);
+}
+.hero-unit {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+/* − / ＋ live inline at full tap size — circular ghost buttons (the Quick Log
+   stepper recipe), sitting under the thumb at the row's end */
+.hero-steppers { display: flex; align-items: center; gap: 8px; flex: none; }
+.hero-step {
+  width: var(--tap);
+  height: var(--tap);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  transition: transform 0.12s var(--ease-out), background 0.16s ease, border-color 0.16s ease;
+}
+.hero-step:hover { background: var(--color-surface-2); }
+.hero-step:active { transform: scale(0.88); }
+.hero-step:disabled { opacity: 0.35; cursor: default; }
+/* left-hand mirror: steppers move under the left thumb */
+[data-hand='left'] .hero-row { flex-direction: row-reverse; }
+
+/* ---- instrument tile grid: everything else, two-up and glanceable ---- */
+.instr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+@media (min-width: 1000px) {
+  .instr-grid { grid-template-columns: 1fr 1fr 1fr; }
+}
+.itile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 11px 12px 10px;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
+}
+/* the substrate's one structural mark — same hairline tint as .tcard */
+.itile::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--k, transparent);
+  opacity: 0.6;
+}
+@media (hover: hover) {
+  .itile:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-2);
+  }
+}
+.itile:active { transform: translateY(0) scale(0.99); }
+.itile.archived { opacity: 0.55; }
+.itile-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* the name reads as an instrument label up here — mono, uppercase */
+.itile-name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+.itile-auto { flex: none; display: inline-flex; color: var(--k, var(--color-accent)); }
+.itile-reading-wrap { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.itile-reading {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--color-text);
+}
+.itile-unit {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.itile-viz { margin-top: auto; }
+/* thin goal-progress underline (the tile-sized GoalPeek): accent on the ring
+   track, no glow — the tile stays glanceable-quiet. */
+.itile-goal {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-ring-track);
+  overflow: hidden;
+}
+.itile-goal i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+/* ---- list-substrate rows: full-width glass, journal voice ---- */
+.trow-list { display: flex; flex-direction: column; gap: 9px; margin-top: 9px; }
+.trow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 11px 12px;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
+}
+@media (hover: hover) {
+  .trow:hover { border-color: var(--color-border-strong); background: var(--color-surface-2); }
+}
+.trow:active { transform: scale(0.995); }
+.trow.archived { opacity: 0.55; }
+/* orb glyph — the list's round tinted mark */
+.trow-orb {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--k-soft);
+  color: var(--k);
+}
+.trow-main { flex: 1; min-width: 0; }
+/* the name is a human word — sans voice */
+.trow-name { font-weight: 640; letter-spacing: -0.01em; font-size: 0.94rem; }
+.trow-peek {
+  margin-top: 2px;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* time + count on the right — telemetry column */
+.trow-meta {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+.trow-sub { display: inline-flex; align-items: center; gap: 6px; }
+
 /* footer meta (counts · dates) — pure telemetry */
 .tcard-foot {
   display: flex;

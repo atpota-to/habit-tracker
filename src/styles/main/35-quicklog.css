@@ -175,6 +175,57 @@
   gap: 8px;
   margin-bottom: 10px;
 }
+.ql-topbar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---- undone first, done sinks ---- */
+/* sheet header: "Today"/"Tonight" + a mono telemetry subline. The h2 rides the
+   shared .sheet-head h2 sizing; only the subline is styled here. */
+.ql-head-sub {
+  margin: 3px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+/* still-open rows carry a gold-tinted hairline — the day's remaining work.
+   Tint, not fill: the accent stays the signal, the glass stays glass. */
+.ql-row.undone { border-color: var(--color-border-accent); }
+.ql-row.undone:hover { border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border)); }
+
+/* the kept mark (✓ + log time) prefixing a sunk row's status line */
+.ql-sub .ql-kept-mark { color: var(--color-accent); }
+
+/* collapsible mono divider above the KEPT stratum — quiet by design (the day's
+   settled business), full tap height so the toggle stays thumbable */
+.ql-kept-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--tap);
+  margin-top: 2px;
+  padding: 0 2px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  opacity: 0.66;
+  text-align: left;
+}
+.ql-kept-divider span:first-child { white-space: nowrap; }
+.ql-kept-rule { flex: 1; height: 1px; background: var(--color-border); }
+.ql-kept-chev { flex: none; transition: transform 0.18s ease; }
+.ql-kept-divider.collapsed .ql-kept-chev { transform: rotate(-90deg); }
 
 /* ---- one-tap square buttons + grid ---- */
 .ql-grid {
