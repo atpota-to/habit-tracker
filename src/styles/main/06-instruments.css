@@ -80,10 +80,8 @@
   box-shadow: 0 0 5px color-mix(in srgb, var(--color-accent) 28%, transparent);
 }
 
-/* ---- mini sparkline: neutral data line, accent end-dot ---- */
+/* ---- mini sparkline: the tracker's own metric in the accent (tracks the
+   scheme; a fixed --color-data blue clashed on cool schemes) ---- */
 .instr-spark polyline {
-  stroke: var(--color-data);
-}
-.instr-spark circle {
-  fill: var(--color-accent);
+  stroke: var(--color-accent);
 }

@@ -1,6 +1,9 @@
-// A tiny neutral sparkline (--color-data stroke, accent end-dot) for
-// instrument tiles and feed cards. `points` is an array of numbers,
-// oldest→newest; degenerate inputs render a quiet baseline.
+// A tiny accent sparkline of a tracker's own metric (for instrument tiles and
+// feed cards). `points` is an array of numbers, oldest→newest; degenerate
+// inputs render a quiet baseline. The line is the accent so it tracks the
+// scheme — a fixed blue (--color-data) clashed on cool schemes. No end-dot:
+// the SVG is width-stretched (preserveAspectRatio:none), which warps a <circle>
+// into a triangle at the edge.
 export default function MiniSpark({ points = [], height = 20 }) {
   const W = 100
   const H = 24
@@ -18,7 +21,6 @@ export default function MiniSpark({ points = [], height = 20 }) {
       })
       .join(' ')
   }
-  const last = poly.trim().split(' ').pop().split(',')
   return (
     <svg
       className="instr-spark"
@@ -28,8 +30,7 @@ export default function MiniSpark({ points = [], height = 20 }) {
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      <polyline points={poly} fill="none" strokeWidth="1.5" />
-      <circle cx={last[0]} cy={last[1]} r="2.2" />
+      <polyline points={poly} fill="none" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
