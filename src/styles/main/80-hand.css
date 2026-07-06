@@ -35,3 +35,7 @@
   right: auto;
   left: max(18px, calc(50% - 340px + 18px));
 }
+/* the dock row mirrors too: the quick-log square lands under the left thumb */
+[data-hand='left'] .dock-row-main { flex-direction: row-reverse; }
+[data-hand='left'] .dock-sub { flex-direction: row-reverse; }
+[data-hand='left'] .dock-sub-tools { flex-direction: row-reverse; }

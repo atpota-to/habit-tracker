@@ -160,31 +160,18 @@ function Shell({ override }) {
     <>
       <RouterBridge />
       <div className="app">
-        <header className="app-header">
-          <div className="app-header-inner">
-            <StatusStrip />
-            <div className="row" style={{ gap: 2 }}>
-              <NotifBell />
-              <ThemeToggle />
-              <Link
-                className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
-                to={onSettings ? '/' : '/settings'}
-                title="Settings"
-                aria-label="Settings"
-              >
-                <Settings size={18} />
-              </Link>
-            </div>
-          </div>
-        </header>
-
+        {/* No top chrome: the sky owns the top of the screen. Every control —
+            tabs, quick log, telemetry strip, bell/theme/settings — lives in
+            the bottom dock (thumb-first, all reachable one-handed). */}
         <main className="page">{override || <RoutedPages baseLoc={baseLoc} />}</main>
 
         <BottomNav activePath={basePath} />
       </div>
 
       {/* Fixed overlays live OUTSIDE .app so the shell's overflow:hidden can
-          never clip them. The desktop side rail is fixed too (hidden < 1000px). */}
+          never clip them. The desktop side rail is fixed too (hidden < 1000px).
+          The floating FAB survives ONLY on desktop (no bottom dock there); on
+          mobile the quick-log square lives in the dock row. */}
       <SideNav activePath={basePath} />
       {!onSettings && (
         <button className="fab" onClick={openQuickLog} aria-label="Quick log">
@@ -220,38 +207,69 @@ function BottomNav({ activePath }) {
   const prefs = preferences?.value
   const hand = prefs?.hand || getHand()
   const order = displayOrder(prefs?.navOrder, hand)
-  // The DOCK (docs/observatory.md): a floating glass pill centered above the
-  // home indicator, speaking compact mono codes — not a full-width bar. The
-  // sticky <nav> wrapper still owns the iOS positioning mechanics (sticky +
-  // safe-area, see 10-shell.css); only the visual inside changed.
+  // The DOCK (docs/observatory.md): ALL the app's chrome, at the thumb. Row 1
+  // is the floating glass tab dock plus the separated quick-log square (a gap
+  // apart, accent-filled — in line with the nav but unmistakably the action).
+  // Row 2 is the former top chrome: the telemetry status strip and the
+  // bell/theme/settings cluster, sitting naked on the sky beneath the dock.
+  // The sticky <nav> wrapper still owns the iOS positioning mechanics
+  // (sticky + safe-area, see 10-shell.css).
+  const onSettings = activePath === '/settings'
   return (
     <nav className="bottom-nav">
       <div className="bottom-nav-inner">
-        <div className="dock">
-          {order.map((key) => {
-            const t = TABS[key]
-            if (!t) return null
-            const isActive = tabActive(t.to, activePath)
-            return (
-              <Link
-                key={key}
-                to={t.to}
-                className={`tab${isActive ? ' active' : ''}`}
-                aria-current={isActive ? 'page' : undefined}
-                aria-label={t.label}
-                onClick={() => haptic('select')}
-              >
-                {isActive && (
-                  <motion.span
-                    className="tab-indicator"
-                    layoutId="tab-indicator"
-                    transition={{ type: 'spring', stiffness: 480, damping: 40 }}
-                  />
-                )}
-                <span className="tab-body">{t.short || t.label}</span>
-              </Link>
-            )
-          })}
+        <div className="dock-row-main">
+          <div className="dock">
+            {order.map((key) => {
+              const t = TABS[key]
+              if (!t) return null
+              const isActive = tabActive(t.to, activePath)
+              return (
+                <Link
+                  key={key}
+                  to={t.to}
+                  className={`tab${isActive ? ' active' : ''}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  aria-label={t.label}
+                  onClick={() => haptic('select')}
+                >
+                  {isActive && (
+                    <motion.span
+                      className="tab-indicator"
+                      layoutId="tab-indicator"
+                      transition={{ type: 'spring', stiffness: 480, damping: 40 }}
+                    />
+                  )}
+                  <span className="tab-body">{t.short || t.label}</span>
+                </Link>
+              )
+            })}
+          </div>
+          <button
+            className="dock-add"
+            onClick={() => {
+              haptic('select')
+              openQuickLog()
+            }}
+            aria-label="Quick log"
+          >
+            <Plus size={22} />
+          </button>
+        </div>
+        <div className="dock-sub">
+          <StatusStrip />
+          <div className="dock-sub-tools">
+            <NotifBell />
+            <ThemeToggle />
+            <Link
+              className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
+              to={onSettings ? '/' : '/settings'}
+              title="Settings"
+              aria-label="Settings"
+            >
+              <Settings size={17} />
+            </Link>
+          </div>
         </div>
       </div>
     </nav>
