@@ -52,21 +52,22 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --tap: 44px;
 
-  /* default color scheme (Starlight: indigo sky seeds + a gold accent by
-     night, SUN AMBER by day — darkened gold reads mustard-brown on daylight
-     glass, so the light mode shifts the accent hue warmer instead of just
-     darker) — overridden by [data-color-scheme] below */
-  --scheme-h: 245;
-  --scheme-s: 90%;
-  --scheme-ch: 30;
+  /* default color scheme = SKY (cerulean glass + a gold accent by night, SUN
+     AMBER by day — a warm accent contrasts against the blue daytime sky and
+     glows on the night sky, so it pops at every sky interval). These are the
+     first-paint fallbacks before [data-color-scheme='sky'] hydrates; keep them
+     in sync with that block. */
+  --scheme-h: 208;
+  --scheme-s: 72%;
+  --scheme-ch: 34;
   --scheme-on: #ffffff;
-  --accent-h: 42;
-  --accent-s: 82%;
-  --accent-l-dark: 78%;
-  --accent-h-light: 27;
-  --accent-s-light: 90%;
-  --accent-l-light: 37%;
-  --on-accent-dark: #1c1408;
+  --accent-h: 45;
+  --accent-s: 92%;
+  --accent-l-dark: 76%;
+  --accent-h-light: 32;
+  --accent-s-light: 94%;
+  --accent-l-light: 39%;
+  --on-accent-dark: #1b1305;
   --on-accent-light: #ffffff;
 }
 
@@ -95,6 +96,28 @@
   --accent-s-light: 90%;
   --accent-l-light: 37%;
   --on-accent-dark: #1c1408;
+  --on-accent-light: #ffffff;
+  --sky-filter: none;
+}
+
+/* SKY (id: sky, DEFAULT) — the reference daylight scheme, tuned for optimal
+   contrast at EVERY sky interval. Clean cerulean glass; the accent is the SUN
+   itself — luminous gold by night, deep sun-amber by day. A warm accent is
+   deliberate: it is complementary to the blue daytime sky (max contrast when
+   light-mode is active) and glows against the dark night sky, so the one
+   signal color pops at dawn, noon, golden hour and midnight alike. */
+[data-color-scheme='sky'] {
+  --scheme-h: 208;
+  --scheme-s: 72%;
+  --scheme-ch: 34;
+  --scheme-on: #ffffff;
+  --accent-h: 45;
+  --accent-s: 92%;
+  --accent-l-dark: 76%;
+  --accent-h-light: 32;
+  --accent-s-light: 94%;
+  --accent-l-light: 39%;
+  --on-accent-dark: #1b1305;
   --on-accent-light: #ffffff;
   --sky-filter: none;
 }
