@@ -8,6 +8,7 @@ import {
   Ruler,
   Star,
   Timer,
+  Clock,
   Tags,
   PenLine,
 } from 'lucide-react'
@@ -37,6 +38,7 @@ const ICONS = {
   Ruler,
   Star,
   Timer,
+  Clock,
   Tags,
   PenLine,
 }
@@ -44,6 +46,7 @@ const ICONS = {
 // Base glyph per substrate.
 const SUBSTRATE_MAP = {
   number: Hash,
+  time: Clock,
   list: NotebookPen,
   dataset: Table2,
   project: ListChecks,

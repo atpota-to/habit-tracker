@@ -12,12 +12,13 @@
 
 export const SUBSTRATES = {
   NUMBER: 'number',
+  TIME: 'time',
   LIST: 'list',
   DATASET: 'dataset',
   PROJECT: 'project',
 }
 
-export const SUBSTRATE_ORDER = ['number', 'list', 'dataset', 'project']
+export const SUBSTRATE_ORDER = ['number', 'time', 'list', 'dataset', 'project']
 
 export const SUBSTRATE_META = {
   number: {
@@ -25,6 +26,12 @@ export const SUBSTRATE_META = {
     color: 'var(--kind-number)',
     soft: 'var(--kind-number-soft)',
     blurb: 'A number per day',
+  },
+  time: {
+    label: 'Time',
+    color: 'var(--kind-time)',
+    soft: 'var(--kind-time-soft)',
+    blurb: 'Start / stop the clock',
   },
   list: {
     label: 'List',
@@ -49,6 +56,7 @@ export const SUBSTRATE_META = {
 // Input methods available per substrate. Project has none (milestones only).
 export const INPUT_METHODS = {
   number: ['toggle', 'counter', 'value', 'rating', 'timer'],
+  time: ['clock'],
   list: ['note', 'composer', 'choice'],
   dataset: ['form'],
   project: [],
@@ -87,6 +95,12 @@ export const INPUT_METHOD_META = {
     label: 'Timer',
     blurb: 'Time spent',
     icon: 'Timer',
+  },
+  clock: {
+    substrate: 'time',
+    label: 'Stopwatch',
+    blurb: 'Start / stop the clock',
+    icon: 'Clock',
   },
   note: {
     substrate: 'list',
@@ -130,6 +144,7 @@ export const GOALS_FOR_INPUT = {
   'number:value': ['none', 'streak', 'reach', 'range', 'limit'],
   'number:rating': ['none', 'streak', 'reach', 'range', 'limit'], // reach agg: latest|mean only
   'number:timer': ['none', 'streak', 'reach', 'range', 'limit'], // reach agg: all three
+  'time:clock': ['none', 'streak', 'reach', 'limit'], // no range; value = summed daily seconds
   'list:note': ['none', 'streak', 'reach'], // reach basis forced to count
   'list:composer': ['none', 'streak', 'reach'],
   'list:choice': ['none', 'streak', 'reach'],
@@ -145,6 +160,7 @@ export const REACH_AGG_FOR_INPUT = {
   'number:value': ['latest', 'sum', 'mean'],
   'number:rating': ['latest', 'mean'],
   'number:timer': ['latest', 'sum', 'mean'],
+  time: ['sum', 'mean'], // summed daily duration or average per day
   list: ['count'], // basis=count, no agg picker
   dataset: ['latest', 'sum', 'mean'],
 }
@@ -199,6 +215,15 @@ export const PRESET_CATALOG = [
     defaults: { unit: 'min', scale: 0 },
   },
   {
+    id: 'stopwatch',
+    label: 'Stopwatch',
+    blurb: 'Start / stop the clock',
+    icon: 'Clock',
+    substrate: 'time',
+    inputMethod: 'clock',
+    defaults: { categories: [] },
+  },
+  {
     id: 'choice',
     label: 'Choice',
     blurb: 'Pick from a list',
@@ -249,24 +274,28 @@ export const goalOf = (t) => t?.value?.goal ?? null
 // A goal object with an absent `type` is OPEN (no active goal), NOT active.
 export const hasActiveGoal = (t) => goalOf(t)?.type != null
 
-// Number entries use the deterministic per-day rkey (upsert); list/dataset
+// Number entries use the deterministic per-day rkey (upsert); time/list/dataset
 // append with fresh TID rkeys (many per day).
 export const usesDayRkey = (t) => substrateOf(t) === 'number'
-export const usesTidRkey = (t) => ['list', 'dataset'].includes(substrateOf(t))
+export const usesTidRkey = (t) =>
+  ['time', 'list', 'dataset'].includes(substrateOf(t))
 
-// Connections stay Number-only (R7): list/dataset are TID-many-per-day and a
-// day-rkey reconcile would corrupt them.
+// Connections stay Number-only (R7): time/list/dataset are TID-many-per-day and
+// a day-rkey reconcile would corrupt them.
 export const isConnectable = (t) => substrateOf(t) === 'number'
 // Challenges are goal-driven and rank via deriveGoalStatus, which supports every
-// substrate: number/list/dataset compete on their goal; project competes on
-// milestone completion. (Cross-user leaderboard SQL is goal-driven for the
-// number/list SUM-feasible cases; dataset/project standings are on-device
-// self-progress until a later migration — see sql/020.)
+// substrate: number/time/list/dataset compete on their goal; project competes on
+// milestone completion. Time sessions carry a real duration `value`, so they
+// contribute to SUM(value) leaderboards like number. (Cross-user leaderboard SQL
+// is goal-driven for the SUM-feasible cases; dataset/project standings are
+// on-device self-progress until a later migration — see sql/020.)
 export const isChallengeEligible = (t) =>
-  ['number', 'list', 'dataset', 'project'].includes(substrateOf(t))
+  ['number', 'time', 'list', 'dataset', 'project'].includes(substrateOf(t))
 
-// Images attach to the append-style substrates (list + dataset).
-export const canAttachImages = (t) => usesTidRkey(t)
+// Images attach to list + dataset entries only (NOT time — a session's payload
+// is its interval + category; keep the composer surface out of the clock flow).
+export const canAttachImages = (t) =>
+  ['list', 'dataset'].includes(substrateOf(t))
 
 export function goalsForInput(substrate, inputMethod) {
   return (

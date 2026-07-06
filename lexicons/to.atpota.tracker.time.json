@@ -1,0 +1,299 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.time",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A time tracker: start/stop-clock sessions about one subject (deep work, practice, reading, freelance projects), each optionally bucketed into a category. Each session is a to.atpota.tracker.entry record with trackerKind 'time', a TID rkey (many per day, time-sortable), `value` = the session duration in whole seconds (scale 0), the picked category in `choice`, and `startedAt`/`endedAt` timestamps for timeline rendering. The running clock is device-local state — a session only becomes a record when it is stopped (or logged manually). `inputMethod` is always `clock`. `categories` is the fixed set of buckets to pick from (same role as a choice list's vocabulary). An optional embedded `goal` (#goal) may be a streak (log time on schedule), a reach on summed/average daily duration, or a limit (cap time per window); omit for an open tracker.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "name",
+          "visibility",
+          "createdAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "maxGraphemes": 1000
+          },
+          "inputMethod": {
+            "type": "string",
+            "enum": [
+              "clock"
+            ],
+            "default": "clock",
+            "description": "clock = start/stop stopwatch (plus manual add/edit of past sessions). The single input method for the time substrate."
+          },
+          "categories": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "string",
+              "maxLength": 80,
+              "maxGraphemes": 40
+            },
+            "description": "the fixed set of buckets a session may be filed under (stored in entry.choice). Unordered/nominal categories, same role as a choice list's vocabulary."
+          },
+          "goal": {
+            "type": "ref",
+            "ref": "#goal",
+            "description": "optional objective; for a time tracker streak (log time on schedule), reach on summed or average daily duration (seconds, scale 0), or limit (cap per window) are meaningful. Absent = open tracker."
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "semantic palette token or hex; UI maps to --color-*"
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "emoji glyph or lucide icon name"
+          },
+          "source": {
+            "type": "ref",
+            "ref": "#source",
+            "description": "backlink to the tracker this was copied/saved from, if any"
+          },
+          "reminders": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "ref",
+              "ref": "#reminder"
+            }
+          },
+          "share": {
+            "type": "ref",
+            "ref": "#share",
+            "description": "auto cross-post this tracker's logged sessions to Bluesky for public accountability"
+          },
+          "engagement": {
+            "type": "string",
+            "enum": ["everyone", "followers", "following", "mutuals", "nobody"],
+            "description": "who may engage (like/comment) with this tracker and its entries on the app's social surfaces. Absent = inherit the account-wide default (preferences.defaultEngagement, itself defaulting to everyone). everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one. Advisory discoverability control like visibility, enforced at the AppView surface + client affordances — NOT encryption (all PDS records are world-readable)."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "default": "unlisted",
+            "description": "public = surfaced by the app's AppView/social features. unlisted = the AppView skips it and the app does not surface it. NOTE: all PDS records are world-readable; unlisted is NOT privacy/encryption."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "description": "An optional objective layered on a tracker's data. Shared shape across number/time/list/dataset. `type` absent = open (no goal). streak = do it on a cadence (see #cadence); reach = hit a value via `aggregation` (latest=today's target, sum=cumulative total, mean=average) in `direction`, optional `deadline`; range = keep the value between min and max; limit = stay at or under `targetValue` (a cap; direction=decrease, 'days since'/quit is limit with cap 0). `basis` selects what is measured: value (the number substrate's scaled value, default), count (entries/rows/items per period), or field/rollup (a dataset key named by `key`). All scaled ints use the tracker's scale (or the bound field's scale for dataset).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "streak",
+            "reach",
+            "range",
+            "limit"
+          ],
+          "description": "omit for an open tracker (no goal)"
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "value",
+            "count",
+            "field",
+            "rollup"
+          ],
+          "default": "value",
+          "description": "value = the number tracker's scaled value; count = number of entries/rows/items per period (list count goals, dataset row count); field/rollup = a dataset field or computed rollup named by `key`"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "for dataset goals: the #field or #rollup key this goal is evaluated against (required when basis=field or basis=rollup)"
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "latest",
+            "sum",
+            "mean"
+          ],
+          "description": "reach only: latest = most recent value is current (e.g. weight); sum = values add up (cumulative total); mean = average of values"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "increase",
+            "decrease"
+          ],
+          "description": "reach/limit: increase = climbing up to target; decrease = bringing a value down to / under target"
+        },
+        "targetValue": {
+          "type": "integer",
+          "description": "reach/limit target; scaled integer"
+        },
+        "min": {
+          "type": "integer",
+          "description": "range lower bound (scaled integer)"
+        },
+        "max": {
+          "type": "integer",
+          "description": "range upper bound (scaled integer)"
+        },
+        "deadline": {
+          "type": "string",
+          "format": "datetime",
+          "description": "reach only: optional date to hit the target by"
+        },
+        "cadence": {
+          "type": "ref",
+          "ref": "#cadence",
+          "description": "streak and limit only: for streak, how often the tracker must be met; for limit, the window the cap applies to (default daily)."
+        },
+        "startValue": {
+          "type": "integer",
+          "description": "reach baseline: scaled-int starting value the goal counts up/down from (e.g. current weight). Default 0."
+        },
+        "period": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "rolling"
+          ],
+          "description": "reach(mean) averaging bucket; rolling uses rollingWindowDays. Distinct from cadence.frequency (which is for streak/limit)."
+        },
+        "rollingWindowDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365,
+          "description": "reach(mean) rolling window length in days; only when period=rolling."
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "current",
+            "overall"
+          ],
+          "description": "reach(mean) scope: current=latest bucket/rolling window; overall=all-time mean."
+        }
+      }
+    },
+    "cadence": {
+      "type": "object",
+      "description": "A cadence schedule used by streak and limit goals. `frequency` sets the period; `timesPerPeriod` is how many completions are expected within each period (default 1); for a limit goal it is the window the cap applies to. Optional `rate` (0-100) enables a forgiving streak: the streak holds as long as at least `rate` percent of periods are met.",
+      "required": [
+        "frequency"
+      ],
+      "properties": {
+        "frequency": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly",
+            "yearly"
+          ]
+        },
+        "timesPerPeriod": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "completions expected per period"
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "optional forgiving-streak target: percent of periods that must be met (e.g. 80 = 'hit 80% of days')"
+        }
+      }
+    },
+    "reminder": {
+      "type": "object",
+      "description": "A local reminder time. Delivery (web push) is a later feature; this only stores intent.",
+      "required": [
+        "time"
+      ],
+      "properties": {
+        "time": {
+          "type": "string",
+          "maxLength": 5,
+          "description": "HH:MM, 24-hour, local time"
+        },
+        "daysOfWeek": {
+          "type": "array",
+          "maxLength": 7,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          }
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "share": {
+      "type": "object",
+      "description": "Auto cross-post to Bluesky. When enabled, logging a session on this tracker publishes an app.bsky.feed.post to the user's own Bluesky account (framed as public accountability), with a link back to the app. Personal automation config — the consumer ignores it. Posts are only created by explicit per-tracker opt-in and can be paused app-wide from Settings.",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": false, "description": "auto-post this tracker's logs to Bluesky" },
+        "every": { "type": "integer", "minimum": 1, "default": 1, "description": "post once per this many new logs (e.g. 3 = every third log)" },
+        "includeStreak": { "type": "boolean", "default": true, "description": "include streak/progress detail in the post text" },
+        "message": { "type": "string", "maxLength": 300, "maxGraphemes": 200, "description": "optional custom line prepended to the post" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "Provenance backlink to the public tracker this record was copied from.",
+      "required": [
+        "uri"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "AT-URI of the original tracker record"
+        },
+        "did": {
+          "type": "string",
+          "format": "did",
+          "description": "DID of the original creator (denormalized)"
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 253,
+          "description": "handle of the original creator (denormalized; may go stale)"
+        }
+      }
+    }
+  }
+}
