@@ -168,7 +168,7 @@ function AddPastDay({ tracker, entries }) {
         <div className="field">
           <label>Day</label>
           <input className="input" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
-          {taken && <p className="tiny muted" style={{ margin: 0 }}>That day is already logged — edit its row below.</p>}
+          {taken && <p className="tiny muted" style={{ margin: 0 }}>That day is already logged. Edit its row below.</p>}
         </div>
         <EntryValueFields
           tracker={tracker}

@@ -88,7 +88,7 @@ export default function ShareSettings({ tracker }) {
 
   const setEnabled = (on) => {
     saveShareConfig(cur, { ...share, enabled: on, trigger, every: Math.max(1, Number(every) || 1) })
-    if (on && globalOff) pushToast('Auto-sharing is paused app-wide — turn it on in Settings', 'info', 4000)
+    if (on && globalOff) pushToast('Auto-sharing is paused app-wide. Turn it on in Settings.', 'info', 4000)
   }
   const setTrigger = (t) => saveShareConfig(cur, { ...share, trigger: t })
   const commitEvery = () => {
@@ -107,14 +107,14 @@ export default function ShareSettings({ tracker }) {
 
       {connected ? (
         <p className="tiny muted">
-          This tracker auto-tracks from a connected lexicon, so there’s nothing to hand-log — Bluesky accountability
+          This tracker auto-tracks from a connected lexicon, so there’s nothing to hand-log. Bluesky accountability
           posts aren’t available here.
         </p>
       ) : (
         <>
           <p className="tiny muted" style={{ marginTop: -4 }}>
-            Auto-post your progress to your Bluesky account for public accountability, with a link back so friends can
-            follow along (and join). Your first post shows a preview before anything is published.
+            Auto-post your progress to Bluesky, with a link back so friends can follow along and join. Your first post
+            shows a preview before anything publishes.
           </p>
 
           <div className="field">
@@ -175,7 +175,7 @@ export default function ShareSettings({ tracker }) {
                 <Send size={16} /> Preview a post
               </button>
               {globalOff && (
-                <p className="tiny muted">Note: auto-sharing is currently paused for the whole app (see Settings → Share to Bluesky).</p>
+                <p className="tiny muted">Auto-sharing is paused for the whole app (see Settings → Share to Bluesky).</p>
               )}
             </>
           )}

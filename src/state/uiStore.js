@@ -163,6 +163,12 @@ export function openReport(target) {
 export function openBlockedAccounts() {
   open({ type: 'blockedAccounts' })
 }
+// Edit the user's own app profile. Routed through the shared sheet flow (like
+// every other sheet) so it renders OUTSIDE the page's transform — a sheet
+// rendered locally inside a transformed/padded page can't fill the viewport.
+export function openEditProfile() {
+  open({ type: 'editProfile' })
+}
 // Level, badges & XP breakdown — the progression home, opened from the Profile
 // level card (not buried in Settings).
 export function openAchievements() {

@@ -90,7 +90,7 @@ export default function LevelUpSheet() {
             {schemes.map((s) => (
               <div className="levelup-reward" key={s.id}>
                 <span className="scheme-dot" style={{ background: s.swatch }} />
-                <span className="small"><strong>{s.label}</strong> theme — pick it in Settings</span>
+                <span className="small"><strong>{s.label}</strong> theme, pick it in Settings</span>
               </div>
             ))}
           </div>

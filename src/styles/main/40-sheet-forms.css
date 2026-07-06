@@ -340,9 +340,9 @@
 .ms-move:hover { color: var(--color-text); background: var(--color-surface-2); }
 .ms-move:disabled { opacity: 0.3; cursor: default; }
 
-/* Drag-to-reorder milestone rows (dnd-kit): whole row is the drag source (long-
-   press on touch), with a grip affordance; the title is a tap-to-edit input. */
-.ms-item { touch-action: manipulation; }
+/* Drag-to-reorder milestone rows (dnd-kit): the GRIP is the drag handle; the
+   rest of the row scrolls the sheet and the title is a tap-to-edit input. */
+.ms-item { touch-action: pan-y; }
 .ms-item.dragging { background: var(--color-surface-2); border-radius: var(--radius-sm); border-bottom-color: transparent; }
 /* the floating drag ghost is popover-grade chrome: opaque elevated glass +
    the token shadow so the row stays legible while it travels */
@@ -357,11 +357,21 @@
   flex: none;
   display: grid;
   place-items: center;
+  width: 30px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  background: none;
   color: var(--color-text-muted);
   cursor: grab;
   opacity: 0.5;
-  margin-left: -2px;
+  margin-left: -4px;
+  /* the handle owns the touch: no browser panning here, so a drag can't turn
+     into a sheet scroll (the rest of the row keeps pan-y for scrolling) */
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
 }
+.ms-grip:active { cursor: grabbing; }
 .ms-item.overlay .ms-grip { cursor: grabbing; }
 .ms-title-input {
   flex: 1;

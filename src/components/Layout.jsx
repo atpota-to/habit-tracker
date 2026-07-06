@@ -42,6 +42,7 @@ import ModerationSheet from './ModerationSheet.jsx'
 import ReportSheet from './ReportSheet.jsx'
 import BlockedAccountsSheet from './BlockedAccountsSheet.jsx'
 import AchievementsSheet from './AchievementsSheet.jsx'
+import EditProfileSheet from './EditProfileSheet.jsx'
 import BskyComposeSheet from './BskyComposeSheet.jsx'
 import DashboardSheet from './DashboardSheet.jsx'
 import WidgetSheet from './WidgetSheet.jsx'
@@ -369,7 +370,7 @@ function PageSkeleton() {
 // control (both go through setThemeChoice, which dispatches it).
 const THEME_CYCLE = ['system', 'light', 'dark']
 const THEME_META = {
-  system: { Icon: SunMoon, label: 'Live sky — follows your local time' },
+  system: { Icon: SunMoon, label: 'Live sky · follows your local time' },
   light: { Icon: Sun, label: 'Always day' },
   dark: { Icon: Moon, label: 'Always night' },
 }
@@ -534,6 +535,7 @@ function Sheets() {
       <ReportSheet open={sheet?.type === 'report'} target={sheet?.type === 'report' ? sheet.target : null} onClose={closeSheet} />
       <BlockedAccountsSheet open={sheet?.type === 'blockedAccounts'} onClose={closeSheet} />
       <AchievementsSheet open={sheet?.type === 'achievements'} onClose={closeSheet} />
+      <EditProfileSheet open={sheet?.type === 'editProfile'} onClose={closeSheet} />
       <BskyComposeSheet open={sheet?.type === 'bskyCompose'} payload={sheet?.type === 'bskyCompose' ? sheet.payload : null} onClose={closeSheet} />
       <DashboardSheet open={sheet?.type === 'dashboardEdit'} uri={sheet?.type === 'dashboardEdit' ? sheet.uri : null} onClose={closeSheet} />
       <WidgetSheet

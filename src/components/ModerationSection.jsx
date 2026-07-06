@@ -35,8 +35,7 @@ export default function ModerationSection() {
       <div className="field">
         <label>Default engagement for your trackers</label>
         <p className="tiny muted" style={{ marginTop: -2 }}>
-          Who can like or comment on your trackers on this app’s social surfaces. New trackers use this; each tracker can
-          still override it in its own settings.
+          Who can like or comment on your trackers. New trackers use this; each can override it in its own settings.
         </p>
         <div className="stack" style={{ gap: 6 }} role="radiogroup" aria-label="Default engagement">
           {ENGAGEMENT_OPTIONS.map((o) => (

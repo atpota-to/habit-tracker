@@ -53,8 +53,8 @@ export default function LeaderboardView() {
         </div>
         <h3 style={{ color: 'var(--color-text)' }}>Leaderboard is coming online</h3>
         <p className="muted" style={{ marginTop: 6 }}>
-          Rankings are computed by the AppView from everyone’s public activity. They light up once it’s deployed — your own
-          level already shows on your profile.
+          The AppView ranks accounts from everyone’s public activity. It lights up once deployed; your own level already
+          shows on your profile.
         </p>
       </div>
     )

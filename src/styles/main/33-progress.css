@@ -1,7 +1,7 @@
 /* Leveling / progression: level card, XP bar, ring, badges, level-up sheet.
    Observatory: every reading (XP, levels, ranks) speaks in the mono
    instrument voice; the accent is the only progress color; badges are
-   circular glass medallions. All colors reference --color-* tokens only. */
+   square glass medallions. All colors reference --color-* tokens only. */
 
 /* ---- level badge (chip beside the profile name) — a mono telemetry pill ---- */
 .level-badge {
@@ -172,13 +172,14 @@
   display: flex;
   gap: 4px;
 }
-/* mini earned-badge medallions — circular glass */
+/* mini earned-badge medallions — square glass (the Observatory is square-edged;
+   circles are reserved for dials/points, not badges) */
 .badge-chip {
   width: 28px;
   height: 28px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   font-size: 0.95rem;
@@ -227,13 +228,13 @@
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
 }
-/* The badge itself: a circular glass medallion inside the quiet tile. */
+/* The badge itself: a square glass medallion inside the quiet tile. */
 .badge-tile-icon {
   width: 46px;
   height: 46px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   font-size: 1.35rem;

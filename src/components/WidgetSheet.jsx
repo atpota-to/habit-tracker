@@ -162,7 +162,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         <div className="field">
           <label>Tracker</label>
           {options.length === 0 ? (
-            <p className="tiny muted">Create a Number, Time, List, or Multi-field tracker first — those carry the datapoints charts read.</p>
+            <p className="tiny muted">Create a Number, Time, List, or Multi-field tracker first. Those carry the datapoints charts read.</p>
           ) : (
             <div className="folder-picklist">
               {options.map((t) => {
@@ -257,7 +257,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         {type === 'distribution' && (
           <p className="tiny muted">
             {isTime
-              ? 'Where the time went — total tracked time per category.'
+              ? 'Where the time went: total tracked time per category.'
               : 'Tallies each choice logged in this List tracker.'}
           </p>
         )}

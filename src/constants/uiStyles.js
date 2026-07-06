@@ -16,12 +16,12 @@ export const UI_STYLES = [
   {
     id: 'default',
     label: 'Observatory',
-    description: 'Square-edged glass over the living sky — the app’s own look.',
+    description: 'Square-edged glass over the living sky: the app’s own look.',
   },
   {
     id: 'anisota',
     label: 'Anisota',
-    description: 'Serif type, and even the round dials go square — the sibling app’s absolutist edge.',
+    description: 'Serif type, and even the round dials go square: the sibling app’s absolutist edge.',
   },
 ]
 

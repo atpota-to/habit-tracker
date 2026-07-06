@@ -92,7 +92,7 @@ function heroReading(status, fmt = formatNum) {
 function paceLine(status, lifecycle, win, fmt = formatNum) {
   if (!status || status.indeterminate) return null
   const cur = Number(status.current)
-  if (lifecycle === 'ended') return Number.isFinite(cur) ? `Ended — final ${fmt(cur)}` : 'Ended'
+  if (lifecycle === 'ended') return Number.isFinite(cur) ? `Ended, final ${fmt(cur)}` : 'Ended'
   // Before the start there's no elapsed window to project from (the status
   // area already says "starts in Nd") — a "/day" figure would be fiction.
   if (lifecycle === 'upcoming') return null
@@ -402,7 +402,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
           {/* ---- YOU: the hero instrument (or the join panel when not in) ---- */}
           {joined && boundTracker && status ? (
             <section className="ch-you" aria-label="Your standing">
-              <div className="ch-you-label">You{myRank != null ? ` — rank ${myRank}` : ''}</div>
+              <div className="ch-you-label">You{myRank != null ? `, rank ${myRank}` : ''}</div>
               <div className="ch-you-reading-row">
                 <span className="ch-you-reading tnum">{reading.big}</span>
                 {reading.unit && <span className="ch-you-unit">{reading.unit}</span>}
@@ -496,7 +496,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 on-device self-progress until a later migration. */}
             <p className="tiny muted">
               {substrate === 'number' || substrate === 'time' || substrate === 'list'
-                ? 'Standings are computed by the AppView from participants’ public entries — they appear here once the consumer/AppView is deployed. Keep your bound tracker public so your entries count.'
+                ? 'Standings are computed by the AppView from participants’ public entries; they appear here once the consumer/AppView is deployed. Keep your bound tracker public so your entries count.'
                 : 'Cross-user standings for this substrate are on the roadmap; for now everyone tracks their own progress above.'}
             </p>
           </section>

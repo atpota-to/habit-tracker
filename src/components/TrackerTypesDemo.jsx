@@ -30,7 +30,7 @@ export default function TrackerTypesDemo() {
   const [days, setDays] = useState([true, true, true, false, true, true, true])
   const [logs, setLogs] = useState([
     { t: '8:12 AM', text: 'Planted the tomato starts' },
-    { t: '6:40 PM', text: 'Frost warning tonight — covered the beds' },
+    { t: '6:40 PM', text: 'Frost warning tonight, covered the beds' },
   ])
   const [logInput, setLogInput] = useState('')
   const [rows, setRows] = useState([

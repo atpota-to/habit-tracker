@@ -4,7 +4,7 @@ import { Award, ChevronRight, ExternalLink, Pencil, Trophy } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadFollowCounts, loadSupporterSet } from '../services/feedService.js'
-import { openUserProfile, openAchievements } from '../state/uiStore.js'
+import { openUserProfile, openAchievements, openEditProfile } from '../state/uiStore.js'
 import { habitStreak, habitPeriod, habitTarget } from '../utils/metrics.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { pluralize } from '../utils/format.js'
@@ -16,7 +16,6 @@ import { todayLocalDate } from '../services/trackerService.js'
 import FeedTimeline from './FeedTimeline.jsx'
 import FadeImg from './FadeImg.jsx'
 import OrbitAvatar from './OrbitAvatar.jsx'
-import EditProfileSheet from './EditProfileSheet.jsx'
 import { SHOW_PROFILE_BANNER } from '../constants/features.js'
 
 // Aggregate a few headline numbers from the user's trackers + entries.
@@ -89,7 +88,6 @@ export default function ProfileView() {
   const name = eff.displayName || 'You'
   const avatarUrl = useAvatarUrl(session?.did, eff.avatarBlob, eff.bskyAvatarUrl)
   const bannerUrl = useAvatarUrl(session?.did, eff.bannerBlob, null)
-  const [editing, setEditing] = useState(false)
 
   const yearCells = useMemo(() => buildYearCells(entriesByTracker), [entriesByTracker])
   const yearActive = yearCells.reduce((n, c) => n + (c?.active ? 1 : 0), 0)
@@ -140,7 +138,7 @@ export default function ProfileView() {
         </button>
         {eff.description && <p className="pf-bio">{eff.description}</p>}
         <div className="pf-ident-actions">
-          <button type="button" className="btn btn-ghost pf-ghost" onClick={() => setEditing(true)}>
+          <button type="button" className="btn btn-ghost pf-ghost" onClick={openEditProfile}>
             <Pencil size={14} /> Edit profile
           </button>
           {handle && (
@@ -213,7 +211,7 @@ export default function ProfileView() {
           <button type="button" onClick={openAchievements} className="level-badges-row" title="View achievements">
             <div className="badge-chips">
               {earnedBadges.slice(0, 6).map((b) => (
-                <span key={b.id} className="badge-chip" title={`${b.name} — ${b.desc}`}>
+                <span key={b.id} className="badge-chip" title={`${b.name}: ${b.desc}`}>
                   {b.icon}
                 </span>
               ))}
@@ -257,8 +255,6 @@ export default function ProfileView() {
           emptyHint="Log to a tracker and it shows up here as a timeline."
         />
       </div>
-
-      <EditProfileSheet open={editing} onClose={() => setEditing(false)} />
     </div>
   )
 }

@@ -4,7 +4,7 @@ import VocabularyEditor from './VocabularyEditor.jsx'
 // help line); choice reveals the vocabulary editor. Writes into the draft `config`
 // bag via `patch(partial)`.
 const HELP = {
-  note: 'A one-line inline write box — jot quick lines through the day. Reads newest-first as a timeline.',
+  note: 'A one-line inline write box: jot quick lines through the day. Reads newest-first as a timeline.',
   composer: 'A full journal entry: optional title, a long body, and up to 4 photos. Great for a garden log, a diary, or progress pics.',
 }
 

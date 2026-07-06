@@ -25,8 +25,8 @@ export default function EngagementSettings({ tracker }) {
         <div className="sec-label">Engagement</div>
       </div>
       <p className="tiny muted" style={{ marginTop: -4 }}>
-        Who can like or comment on this tracker and its entries. Everything you log is still public on the network — this
-        controls responses on this app’s social surfaces.
+        Who can like or comment on this tracker and its entries. Everything you log stays public on the network; this
+        only controls responses on this app.
       </p>
       <div className="stack" style={{ gap: 6 }} role="radiogroup" aria-label="Who can engage">
         {options.map((o) => (

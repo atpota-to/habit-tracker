@@ -27,7 +27,7 @@ export default function ReferralSection() {
   const ogFields = {
     kind: 'referral',
     title: `Join ${session?.handle ? `@${session.handle}` : 'me'} on ${APP_NAME}`,
-    subtitle: 'Track your habits & goals on the AT Protocol — your data, your account.',
+    subtitle: 'Track your habits & goals on the AT Protocol: your data, your account.',
     handle: session?.handle,
   }
   const link = shareUrl({ ...ogFields, ref: session?.handle || session?.did, to: '/' })
@@ -42,7 +42,7 @@ export default function ReferralSection() {
       pushToast('Invite link copied', 'success', 2000)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      pushToast('Couldn’t copy — select the link to copy it manually')
+      pushToast('Couldn’t copy. Select the link to copy it manually')
     }
   }
 
@@ -60,7 +60,7 @@ export default function ReferralSection() {
     {
       icon: <Palette size={16} />,
       title: 'All premium color schemes',
-      desc: `Refer ${PREMIUM_SCHEMES_AT} people to unlock every premium scheme — free, no leveling required.`,
+      desc: `Refer ${PREMIUM_SCHEMES_AT} people to unlock every premium scheme, free and with no leveling.`,
       at: PREMIUM_SCHEMES_AT,
     },
     {
@@ -83,8 +83,8 @@ export default function ReferralSection() {
       <ReferralInvitePrompt />
 
       <p className="tiny muted" style={{ marginTop: -4 }}>
-        Share your link. Anyone who joins through it counts as your referral — you earn {REFERRAL_XP} XP each, unlock
-        badges and a rank, and can unlock premium features for free.
+        Anyone who joins through your link counts as a referral. Each earns {REFERRAL_XP} XP and moves you toward badges,
+        a rank, and free premium features.
       </p>
 
       <div className="ref-link-row">
@@ -131,12 +131,11 @@ export default function ReferralSection() {
           </p>
         </>
       ) : (
-        <p className="tiny muted">You’ve unlocked every referral reward — thank you for spreading the word! 🎉</p>
+        <p className="tiny muted">You’ve unlocked every referral reward. Thanks for spreading the word! 🎉</p>
       )}
 
       <p className="tiny muted">
-        Referral counts come online once the AppView consumer is deployed. Your link works now; credit appears when the
-        firehose is indexed.
+        Your link works now. Referral counts appear once the firehose is indexed.
       </p>
     </div>
   )

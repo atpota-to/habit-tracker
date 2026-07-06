@@ -36,7 +36,7 @@ function textFor(n) {
   if (n.type === 'follow') return `${who} followed you`
   if (n.type === 'like') return `${who} liked your activity`
   if (n.type === 'comment') return `${who} replied: ${n.record?.text || ''}`
-  if (n.type === 'referral') return `${who} joined through your invite — nice! 🎉`
+  if (n.type === 'referral') return `${who} joined through your invite. Nice! 🎉`
   return `${who} sent you a notification`
 }
 

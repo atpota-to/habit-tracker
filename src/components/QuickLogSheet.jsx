@@ -77,7 +77,7 @@ function ToggleQuick({ tracker, entries }) {
       type="button"
       className={`ql-check${done ? ' done' : ''}`}
       onClick={() => (done ? untapToggle(tracker, entries) : tapToggle(tracker, entries))}
-      aria-label={done ? 'Logged today — tap to clear' : 'Mark done today'}
+      aria-label={done ? 'Logged today, tap to clear' : 'Mark done today'}
     >
       <Check size={20} strokeWidth={2.8} />
     </button>

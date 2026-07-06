@@ -207,7 +207,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
         {step === 3 && substrate !== 'project' && (
           <div className="stack gap-16">
             <p className="muted" style={{ margin: 0 }}>
-              Any goal? <span className="tiny muted">(optional — leave on None for an open tracker)</span>
+              Any goal? <span className="tiny muted">(optional; leave on None for an open tracker)</span>
             </p>
             <GoalPicker
               substrate={substrate}

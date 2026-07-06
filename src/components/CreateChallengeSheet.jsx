@@ -304,8 +304,8 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         <label>Invite people (allowlist)</label>
         <HandleTypeahead selected={invited} onChange={setInvited} />
         <p className="tiny muted">
-          Only listed people are scored on the leaderboard. Leave empty to let anyone join. This is advisory — AT Protocol records are
-          world-readable, so the allowlist is enforced by the AppView, not privacy.
+          Only listed people are scored on the leaderboard; leave empty to let anyone join. The list is advisory: AT
+          Protocol records are world-readable, so the AppView enforces it, not privacy.
         </p>
       </div>
     </div>
@@ -321,7 +321,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
             <p className="muted" style={{ margin: 0 }}>How do you want to set it up?</p>
             <button className="ch-entry" onClick={() => setMode(eligible.length ? 'tracker' : 'scratch')} disabled={!eligible.length} type="button">
               <div className="ch-entry-title">From one of my trackers</div>
-              <div className="ch-entry-sub">{eligible.length ? 'Reuse a tracker’s setup + goal. Others can clone it in one tap.' : 'No eligible trackers yet — build one from scratch.'}</div>
+              <div className="ch-entry-sub">{eligible.length ? 'Reuse a tracker’s setup and goal. Others can clone it in one tap.' : 'No eligible trackers yet. Build one from scratch.'}</div>
             </button>
             <button className="ch-entry" onClick={() => setMode('scratch')} type="button">
               <div className="ch-entry-title">From scratch</div>

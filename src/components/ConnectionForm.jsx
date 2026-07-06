@@ -9,7 +9,7 @@ import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 
 const METRIC_HELP = {
-  count: 'One point per record — e.g. posts per day. Pair with a Sum target for a running total.',
+  count: 'One point per record (e.g. posts per day). Pair with a Sum target for a running total.',
   distinct: 'Counts newly-seen values of the field below. With a Sum target this becomes a cumulative unique total (e.g. artists heard).',
   sum: 'Adds up the numeric field below per day (e.g. minutes listened).',
 }
