@@ -184,11 +184,16 @@ One screen, one signal. Concretely:
 
 - **There is NO top chrome on mobile** — the sky owns the top of the screen;
   every control lives at the thumb. The dock (sticky bottom, existing iOS
-  mechanics) is two rows: (1) the floating glass tab dock with mono codes +
-  a separated accent SQUARE quick-log button (a deliberate gap apart, dock
-  height, `--glow-accent`); (2) the former top chrome — the telemetry status
-  strip (`● SYNCED hh:mm` / `OFFLINE·n`) and the bell/theme/settings icons —
-  naked on the sky beneath. Handedness mirrors both rows.
+  mechanics) is two rows: (1) the floating glass tab dock with one lucide
+  icon per tab (`navConfig` `Icon`; active = accent icon over the sliding
+  `--color-accent-soft` pill) + a separated accent SQUARE quick-log button (a
+  deliberate gap apart, dock height, `--glow-accent`); (2) the former top
+  chrome — the telemetry status strip (`● SYNCED hh:mm` / `OFFLINE·n`) and the
+  bell/theme/settings icons — naked on the sky beneath. Handedness mirrors both
+  rows. The dock stands in a **cloud bank**: a `::before` on `.bottom-nav`,
+  solid `--sky-cloud` (a per-mode, live-sky-derived, `--sky-filter`-weathered
+  token) behind the rows, masked to taper fully transparent at its top — NO
+  horizontal bleed (a negative inset there scrolls the whole page sideways).
 - **FAB**: desktop-only (accent circle + `--glow-accent`); mobile's quick-log
   affordance is the dock square.
 - **Sheets**: `--color-bg-elevated` glass, `--radius-lg` top corners, grab

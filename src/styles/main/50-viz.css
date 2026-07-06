@@ -12,8 +12,11 @@
 }
 .ring-wrap svg { display: block; transform: rotate(-90deg); }
 .ring-track { stroke: var(--color-ring-track); fill: none; }
+/* Progress fill is the ACCENT — the one signal (docs/observatory.md: kind tint
+   NEVER on progress fills). Uses --ring-color, NOT the inherited --k, so a ring
+   sitting inside a substrate-tinted container doesn't pick up the kind hue. */
 .ring-fill {
-  stroke: var(--k, var(--color-accent));
+  stroke: var(--ring-color, var(--color-accent));
   fill: none;
   stroke-linecap: round;
   transition: stroke-dashoffset 0.6s var(--ease-out);

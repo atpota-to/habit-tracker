@@ -5,8 +5,11 @@ export default function Heatmap({ days = [], color }) {
   return (
     <div className="heatmap" style={style}>
       {days.map((d) => {
-        const bg = d.state === 'hit' ? 'var(--k)' : d.state === 'miss' ? 'var(--color-negative)' : undefined
-        const op = d.state === 'miss' ? 0.55 : undefined
+        // hit = the kind tint; a MISS is a quiet neutral, never red — red is
+        // destructive-only (docs/observatory.md), and a missed day isn't an
+        // error. Matches .daycell.miss (--color-ring-track).
+        const bg = d.state === 'hit' ? 'var(--k)' : d.state === 'miss' ? 'var(--color-ring-track)' : undefined
+        const op = d.state === 'miss' ? 0.9 : undefined
         return (
           <div
             key={d.date}

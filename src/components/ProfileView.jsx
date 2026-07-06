@@ -17,6 +17,7 @@ import FeedTimeline from './FeedTimeline.jsx'
 import FadeImg from './FadeImg.jsx'
 import OrbitAvatar from './OrbitAvatar.jsx'
 import EditProfileSheet from './EditProfileSheet.jsx'
+import { SHOW_PROFILE_BANNER } from '../constants/features.js'
 
 // Aggregate a few headline numbers from the user's trackers + entries.
 function useProfileStats(trackers, entriesByTracker) {
@@ -119,7 +120,7 @@ export default function ProfileView() {
           banner shows only as a soft masked band behind it — the sky must still
           read through. ---- */}
       <header className="pf-identity">
-        {bannerUrl && (
+        {SHOW_PROFILE_BANNER && bannerUrl && (
           <div className="pf-identity-banner" aria-hidden="true">
             <FadeImg src={bannerUrl} alt="" />
           </div>

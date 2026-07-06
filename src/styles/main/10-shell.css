@@ -173,23 +173,24 @@
    --sky-* tokens per mode (theme.css) — night gives moonlit haze, day gives
    white cloud, dawn/dusk tint it — and the scheme's --sky-filter is applied
    here too, so Mist/Nebula/etc. weather the cloud exactly like the sky
-   behind it. Sides overshoot the viewport so the puffs never show an edge. */
+   behind it. NO horizontal bleed — the ::before spans exactly the nav width
+   (left/right:0); a negative horizontal inset used to poke past the viewport
+   and make the whole page scroll sideways. The solid base fills the box and a
+   single vertical MASK tapers EVERYTHING (base + puffs) from transparent at
+   the top down to fully opaque before the dock rows, so no layer — not even a
+   puff clipped at the box edge — can leave a hard line. */
 .bottom-nav::before {
   content: '';
   position: absolute;
-  inset: -76px -60px 0;
+  inset: -104px 0 0;
   z-index: -1;
   background:
-    radial-gradient(52% 84px at 12% 46px, var(--sky-cloud-soft), transparent 68%),
-    radial-gradient(60% 104px at 46% 30px, var(--sky-cloud-soft), transparent 70%),
-    radial-gradient(56% 92px at 82% 42px, var(--sky-cloud-soft), transparent 68%),
-    linear-gradient(
-      180deg,
-      transparent 0%,
-      color-mix(in srgb, var(--sky-cloud) 45%, transparent) 44px,
-      var(--sky-cloud) 76px,
-      var(--sky-cloud) 100%
-    );
+    radial-gradient(58% 120px at 16% 74px, var(--sky-cloud-soft), transparent 72%),
+    radial-gradient(66% 150px at 50% 58px, var(--sky-cloud-soft), transparent 74%),
+    radial-gradient(60% 128px at 84% 70px, var(--sky-cloud-soft), transparent 72%),
+    var(--sky-cloud);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 104px, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 104px, #000 100%);
   filter: var(--sky-filter, none);
   pointer-events: none;
 }
@@ -273,19 +274,12 @@
   align-items: center;
   justify-content: center;
   min-height: 40px;
-  padding: 0 13px;
+  padding: 0 14px;
   border-radius: var(--radius-pill);
   background: none;
   border: none;
   cursor: pointer;
   color: var(--color-text-muted);
-  /* dock codes take the mono instrument voice (short labels from navConfig
-     `short`, so five fit across the narrowest phones) */
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   -webkit-tap-highlight-color: transparent;
   transition: color 0.16s ease;
 }

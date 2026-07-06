@@ -8,6 +8,7 @@ import { effectiveProfile } from '../utils/profile.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import { uploadBlobImage } from '../utils/images.js'
 import { pushToast } from '../state/toastStore.js'
+import { SHOW_PROFILE_BANNER } from '../constants/features.js'
 
 // Edit the user's custom app profile (to.atpota.tracker.profile). Avatar/banner
 // picks are uploaded as blobs on save (needs a connection); the record write
@@ -131,6 +132,7 @@ export default function EditProfileSheet({ open, onClose }) {
         handle={eff.handle}
         avatarUrl={avatarUrl}
         bannerUrl={bannerUrl}
+        showBanner={SHOW_PROFILE_BANNER}
         displayName={displayName}
         onDisplayName={setDisplayName}
         description={description}
