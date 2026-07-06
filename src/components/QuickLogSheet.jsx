@@ -23,6 +23,9 @@ import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { haptic } from '../utils/haptics.js'
 import { todayValueScaled } from '../utils/metrics.js'
+import { hasConnection } from '../utils/connection.js'
+import { skyForChoice } from '../utils/sky.js'
+import { getThemeChoice } from '../utils/theme.js'
 
 const stop = (e) => e.stopPropagation()
 
@@ -186,6 +189,60 @@ function FullControl({ tracker, entries }) {
   return <ValueQuick tracker={tracker} entries={entries} />
 }
 
+// ---- open/kept partition (undone first, done sinks) ----
+
+// Local civil day of an ISO timestamp — kept-today checks compare against
+// todayLocalDate(), which is local, so a late-night UTC date must not leak.
+function localDayOf(iso) {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  return todayLocalDate(d)
+}
+
+// Log-time label for the KEPT divider stratum; null when the entry carries no
+// parseable timestamp (the row then shows just the ✓).
+function timeLabel(iso) {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+}
+
+// Classify a tracker for the sheet's strata: 'open' (nothing qualifying today),
+// 'kept' (logged today, sinks below the divider), or 'hold' (neither — keeps
+// its plain treatment in arranged order). The kept predicates mirror what the
+// store/cards already use: number = a day-entry exists (todayValueScaled, so an
+// explicit "missed" 0 still counts as logged — honest); list/dataset = any
+// entry dated today; project = a manual milestone checked today (linked rows
+// never persist doneAt), else open while a milestone remains. Connected
+// trackers log themselves, so they are never "still open" and never claim a
+// kept mark. Returns { s, at? } where `at` is the log timestamp if known.
+function classifyTracker(tracker, entries) {
+  if (hasConnection(tracker)) return { s: 'hold' }
+  const substrate = substrateOf(tracker)
+  const today = todayLocalDate()
+  if (substrate === 'project') {
+    const doneToday = projectMilestoneStatus(tracker).filter((m) => m.done && !m.linked && localDayOf(m.doneAt) === today)
+    if (doneToday.length) return { s: 'kept', at: doneToday.map((m) => m.doneAt).sort().pop() }
+    return nextMilestone(tracker) ? { s: 'open' } : { s: 'hold' }
+  }
+  if (substrate === 'list' || substrate === 'dataset') {
+    const todays = (entries || []).filter((e) => e.value?.date === today)
+    if (!todays.length) return { s: 'open' }
+    return { s: 'kept', at: todays.map((e) => e.value?.createdAt).filter(Boolean).sort().pop() }
+  }
+  // number
+  const todayS = todayValueScaled(entries)
+  if (todayS === undefined) return { s: 'open' }
+  const e = (entries || []).find((x) => x.value?.date === today)
+  // An explicit toggle "missed" (logged 0) still settles the day (it sinks
+  // below the divider), but carries `miss` so the row wears an honest ×
+  // instead of a success ✓ under the "Kept today" label.
+  const miss = inputMethodOf(tracker) === 'toggle' && todayS === 0
+  return { s: 'kept', miss, at: e?.value?.updatedAt || e?.value?.createdAt }
+}
+
 // ---- status subtitle ----
 
 function statusText(tracker, entries) {
@@ -211,15 +268,17 @@ function statusText(tracker, entries) {
   return today != null ? `Today: ${formatNum(fromStored(today, scale))}${v.unit ? ` ${v.unit}` : ''}` : 'No value today'
 }
 
-function QuickRow({ tracker, entries }) {
+function QuickRow({ tracker, entries, status }) {
   const substrate = substrateOf(tracker)
   const input = inputMethodOf(tracker)
   const presets = substrate === 'number' && input !== 'toggle' ? tracker.value?.presets || [] : []
   const scale = tracker.value?.scale || 0
+  const kept = status?.s === 'kept'
+  const keptTime = kept ? timeLabel(status.at) : null
   return (
     <div className="ql-item" style={substrateStyle(substrate)}>
       <div
-        className="ql-row"
+        className={`ql-row${status?.s === 'open' ? ' undone' : ''}`}
         onClick={() => openDetail(tracker.uri)}
         // Only when the row ITSELF is focused — keydown bubbling from the inline
         // inputs/buttons must not hijack typing (Space) or submits (Enter).
@@ -232,7 +291,15 @@ function QuickRow({ tracker, entries }) {
         </div>
         <div className="ql-main">
           <div className="ql-name truncate">{tracker.value?.name || 'Untitled'}</div>
-          <div className="ql-sub">{statusText(tracker, entries)}</div>
+          <div className="ql-sub">
+            {kept && (
+              <span className={status.miss ? 'ql-missed-mark' : 'ql-kept-mark'}>
+                {status.miss ? '×' : '✓'}
+                {keptTime ? ` ${keptTime}` : ''} ·{' '}
+              </span>
+            )}
+            {statusText(tracker, entries)}
+          </div>
         </div>
         <div className="ql-control">
           <FullControl tracker={tracker} entries={entries} />
@@ -253,7 +320,7 @@ function QuickRow({ tracker, entries }) {
 
 // ---- compact one-tap square button ----
 
-function QuickSquare({ tracker, entries, item }) {
+function QuickSquare({ tracker, entries, item, status }) {
   const substrate = substrateOf(tracker)
   const input = inputMethodOf(tracker)
   const v = tracker.value || {}
@@ -309,11 +376,18 @@ function QuickSquare({ tracker, entries, item }) {
   return (
     <button
       type="button"
-      className={`ql-square${done ? ' done' : ''}${flash ? ' flash' : ''}`}
+      className={`ql-square${done ? ' done' : ''}${flash ? ' flash' : ''}${status?.s === 'open' ? ' undone' : ''}`}
       style={substrateStyle(substrate)}
       onClick={tap}
       title={v.name || 'Untitled'}
     >
+      {/* same undone/kept treatment the full rows get — squares (incl. inside
+          folders) mustn't read as settled while the tracker is still open */}
+      {status?.s === 'kept' && !done && (
+        <span className={`ql-square-kept${status.miss ? ' miss' : ''}`} aria-hidden="true">
+          {status.miss ? '×' : '✓'}
+        </span>
+      )}
       <span className="ql-square-glyph">
         <TrackerGlyph icon={v.icon} substrate={substrate} size={24} />
       </span>
@@ -338,10 +412,13 @@ function QuickSquare({ tracker, entries, item }) {
 
 // ---- collapsible folder of square buttons ----
 
-function QuickFolder({ folder, byUri, entriesByTracker }) {
+function QuickFolder({ folder, byUri, entriesByTracker, statusByUri }) {
   const [open, setOpen] = useState(false)
   const children = (folder.items || []).map((c) => ({ item: c, tracker: byUri[c.uri] })).filter((x) => x.tracker)
   if (children.length === 0) return null
+  // Folders hold their arranged slot, so the head surfaces how many of their
+  // children still need the user — the closed folder mustn't hide open work.
+  const openInside = children.filter(({ tracker }) => statusByUri?.[tracker.uri]?.s === 'open').length
   return (
     <div className={`ql-folder${open ? ' open' : ''}`}>
       <button type="button" className="ql-folder-head" onClick={() => setOpen((o) => !o)}>
@@ -349,13 +426,20 @@ function QuickFolder({ folder, byUri, entriesByTracker }) {
           {folder.icon ? <span className="glyph-emoji" style={{ fontSize: 18 }}>{folder.icon}</span> : <Folder size={18} />}
         </span>
         <span className="ql-folder-name truncate">{folder.name}</span>
+        {openInside > 0 && <span className="ql-folder-open tnum">{openInside} open</span>}
         <span className="tiny muted">{children.length}</span>
         <ChevronDown size={16} className="ql-folder-chev" />
       </button>
       {open && (
         <div className="ql-grid ql-folder-grid">
           {children.map(({ item, tracker }) => (
-            <QuickSquare key={tracker.uri} tracker={tracker} entries={entriesByTracker[tracker.uri] || []} item={item} />
+            <QuickSquare
+              key={tracker.uri}
+              tracker={tracker}
+              entries={entriesByTracker[tracker.uri] || []}
+              item={item}
+              status={statusByUri?.[tracker.uri]}
+            />
           ))}
         </div>
       )}
@@ -385,25 +469,101 @@ function toBlocks(layout) {
 
 export default function QuickLogSheet({ open, onClose }) {
   const { trackers, entriesByTracker, preferences } = useTrackers()
+  // null = auto (expanded while KEPT ≤ 3); a tap pins an explicit choice.
+  const [keptChoice, setKeptChoice] = useState(null)
   const active = trackers.filter((t) => !t.value?.archivedAt)
   const byUri = Object.fromEntries(active.map((t) => [t.uri, t]))
   const config = normalizeQuickLog(preferences?.value?.quickLog)
   const layout = resolveLayout(config, active)
-  const blocks = toBlocks(layout)
 
-  const footer = (
-    <>
-      <button className="btn btn-lg grow" onClick={() => openChallengeCreate()}>
-        <Plus size={18} /> Challenge
-      </button>
-      <button className="btn btn-lg grow" onClick={openCreate}>
-        <Plus size={18} /> Tracker
-      </button>
-    </>
+  // Re-partition on every store change: a row logged while the sheet is open
+  // sinks to the KEPT stratum on the next render. Folders stay put in arranged
+  // order (their children may be mixed); connected/settled trackers hold their
+  // arranged slot too, just without the still-open border.
+  const statusByUri = {}
+  for (const t of active) statusByUri[t.uri] = classifyTracker(t, entriesByTracker[t.uri] || [])
+  const upperItems = []
+  const keptItems = []
+  for (const it of layout) {
+    if (it.type === 'tracker' && statusByUri[it.uri]?.s === 'kept') keptItems.push(it)
+    else upperItems.push(it)
+  }
+  // The count is a plain numeric claim, so it must see INSIDE folders too —
+  // folders hold their slot in the strata, but their children still count.
+  const openCount = layout
+    .flatMap((it) => (it.type === 'folder' ? it.items || [] : [it]))
+    .filter((c) => c.type === 'tracker' && statusByUri[c.uri]?.s === 'open').length
+  const keptCollapsed = keptChoice ?? keptItems.length > 3
+
+  // Dusk and night greet the evening pass; every other phase is a day sheet.
+  const phase = skyForChoice(getThemeChoice()).phase
+  const tonight = phase === 'dusk' || phase === 'night'
+
+  const header = (
+    <div className="ql-head">
+      <h2>{tonight ? 'Tonight' : 'Today'}</h2>
+      {active.length > 0 && (
+        // Mono telemetry only — the count is a reading. (The old "each row
+        // saves instantly" reassurance was a sentence wearing the instrument
+        // voice; the honest Close button carries that meaning now.)
+        <p className="ql-head-sub">{openCount} still open</p>
+      )}
+    </div>
   )
 
+  // The one bottom action only dismisses — every row already saved itself.
+  const footer = (
+    <button className="btn btn-primary btn-lg grow" onClick={onClose}>
+      Close
+    </button>
+  )
+
+  const renderBlocks = (items) =>
+    toBlocks(items).map((b) => {
+      if (b.type === 'grid') {
+        return (
+          <div key={`grid-${b.items[0]?.uri}`} className="ql-grid">
+            {b.items.map((it) => (
+              <QuickSquare key={it.uri} tracker={byUri[it.uri]} entries={entriesByTracker[it.uri] || []} item={it} />
+            ))}
+          </div>
+        )
+      }
+      if (b.type === 'folder') {
+        return <QuickFolder key={b.item.id} folder={b.item} byUri={byUri} entriesByTracker={entriesByTracker} />
+      }
+      const t = byUri[b.item.uri]
+      return (
+        // layout="position": a keyed row sliding between strata / closing gaps
+        // animates its travel without stretching the glass panel.
+        <motion.div key={t.uri} layout="position">
+          <QuickRow tracker={t} entries={entriesByTracker[t.uri] || []} status={statusByUri[t.uri]} />
+        </motion.div>
+      )
+    })
+
+  // One flat keyed array so React keeps row identity as items cross the
+  // divider (open → kept) and motion can animate the reshuffle.
+  const children = renderBlocks(upperItems)
+  if (keptItems.length > 0) {
+    children.push(
+      <button
+        key="kept-divider"
+        type="button"
+        className={`ql-kept-divider${keptCollapsed ? ' collapsed' : ''}`}
+        aria-expanded={!keptCollapsed}
+        onClick={() => setKeptChoice(!keptCollapsed)}
+      >
+        <span>Kept today — {keptItems.length}</span>
+        <span className="ql-kept-rule" aria-hidden="true" />
+        <ChevronDown size={14} className="ql-kept-chev" aria-hidden="true" />
+      </button>,
+    )
+    if (!keptCollapsed) children.push(...renderBlocks(keptItems))
+  }
+
   return (
-    <Sheet open={open} onClose={onClose} title="Quick log" footer={active.length ? footer : null}>
+    <Sheet open={open} onClose={onClose} title="Quick log" header={header} footer={active.length ? footer : null}>
       {active.length === 0 ? (
         <div className="empty">
           <div className="empty-icon">
@@ -420,29 +580,19 @@ export default function QuickLogSheet({ open, onClose }) {
       ) : (
         <>
           <div className="ql-topbar">
-            <span className="tiny muted">Tap to log</span>
+            <div className="ql-topbar-actions">
+              <button type="button" className="chip chip-ghost" onClick={openCreate}>
+                <Plus size={14} /> Tracker
+              </button>
+              <button type="button" className="chip chip-ghost" onClick={() => openChallengeCreate()}>
+                <Plus size={14} /> Challenge
+              </button>
+            </div>
             <button type="button" className="chip chip-ghost" onClick={openQuickLogEdit}>
               <SlidersHorizontal size={14} /> Customize
             </button>
           </div>
-          <div className="ql-list">
-            {blocks.map((b, i) => {
-              if (b.type === 'grid') {
-                return (
-                  <div key={`grid-${i}`} className="ql-grid">
-                    {b.items.map((it) => (
-                      <QuickSquare key={it.uri} tracker={byUri[it.uri]} entries={entriesByTracker[it.uri] || []} item={it} />
-                    ))}
-                  </div>
-                )
-              }
-              if (b.type === 'folder') {
-                return <QuickFolder key={b.item.id} folder={b.item} byUri={byUri} entriesByTracker={entriesByTracker} />
-              }
-              const t = byUri[b.item.uri]
-              return <QuickRow key={t.uri} tracker={t} entries={entriesByTracker[t.uri] || []} />
-            })}
-          </div>
+          <div className="ql-list">{children}</div>
         </>
       )}
     </Sheet>

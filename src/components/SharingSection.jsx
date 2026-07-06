@@ -15,7 +15,7 @@ export default function SharingSection() {
     <div className="card stack">
       <div className="row" style={{ gap: 8 }}>
         <Share2 size={16} className="muted" />
-        <div className="small strong secondary">Share to Bluesky</div>
+        <div className="sec-label">Share to Bluesky</div>
       </div>
       <p className="tiny muted" style={{ marginTop: -4 }}>
         Some trackers can auto-post your progress to your Bluesky account for public accountability (turn it on per

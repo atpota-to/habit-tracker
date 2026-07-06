@@ -45,22 +45,25 @@
   background: var(--color-bg);
 }
 
-/* header — sticky chrome pinned to the top of the viewport as the page scrolls */
+/* header — sticky chrome pinned to the top of the viewport as the page scrolls.
+   Observatory: NOT a bar. The status strip + icons sit directly on the sky;
+   legibility while scrolled comes from a soft scrim GRADIENT that fades to
+   nothing (no border, no blur — the mockups' top chrome is open sky). */
 .app-header {
   position: sticky;
   top: 0;
   z-index: 20;
   flex: 0 0 auto;
   /* iOS standalone PWA (black-translucent + viewport-fit=cover): the web view
-     fills the whole screen, so pad the top by the status-bar inset. The blurred
-     bar extends up behind the status bar; the content row sits below the notch. */
+     fills the whole screen, so pad the top by the status-bar inset. The scrim
+     extends up behind the status bar; the content row sits below the notch. */
   padding-top: env(safe-area-inset-top);
-  /* Observatory status bar: translucent enough that the sky reads through the
-     blur; a hairline closes it against the page. */
-  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
-  backdrop-filter: saturate(180%) blur(18px);
-  border-bottom: 1px solid var(--color-border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-bg) 82%, transparent) 0%,
+    color-mix(in srgb, var(--color-bg) 48%, transparent) 62%,
+    transparent 100%
+  );
   /* Own compositor layer: keeps the sticky offset stable when the page height
      changes under it (see .bottom-nav). */
   transform: translateZ(0);
@@ -76,6 +79,7 @@
   align-items: center;
   justify-content: space-between;
 }
+/* .wordmark survives only on the desktop rail brand (11-desktop.css). */
 .wordmark {
   display: inline-flex;
   align-items: center;
@@ -92,6 +96,32 @@
   border-radius: 50%;
   background: var(--color-accent);
   box-shadow: var(--glow-accent);
+}
+
+/* the observatory status strip — the header's left side is pure telemetry
+   in the mono voice, directly on the sky. The gold dot is the "all well"
+   state; OFFLINE flips to the warning semantic. */
+.status-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+.status-strip .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: var(--glow-accent);
+}
+.status-strip.offline {
+  color: var(--color-warning);
 }
 
 .avatar {
@@ -165,55 +195,62 @@
   bottom: 0;
   z-index: 20;
   flex: 0 0 auto;
-  /* Pad under the iPhone home indicator; the bar background fills that inset so
-     it always reaches the physical bottom edge. */
+  /* Pad under the iPhone home indicator so the DOCK floats above it; the
+     wrapper itself is OPEN SKY (no bar background, no border) — the floating
+     pill inside is the chrome. */
   padding-bottom: env(safe-area-inset-bottom);
-  /* The dock: same glass as the status bar, sky glowing through the blur. */
-  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
-  backdrop-filter: saturate(180%) blur(18px);
-  border-top: 1px solid var(--color-border);
+  background: transparent;
+  pointer-events: none; /* only the dock itself catches taps */
 }
 .bottom-nav-inner {
   max-width: 680px;
   margin: 0 auto;
-  height: 58px;
+  padding: 8px 12px 10px;
   display: flex;
-  align-items: stretch;
+  justify-content: center;
+}
+/* THE DOCK — a floating glass pill (docs/observatory.md): blurred (bottom-nav
+   chrome is on the blur budget), one hairline, mono telemetry codes. */
+.dock {
+  pointer-events: auto;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .tab {
   position: relative;
-  flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
   background: none;
   border: none;
   cursor: pointer;
   color: var(--color-text-muted);
-  /* dock labels take the mono instrument voice (sized/tracked so the longest
-     tab name still fits five-across on the narrowest phones) */
+  /* dock codes take the mono instrument voice (short labels from navConfig
+     `short`, so five fit across the narrowest phones) */
   font-family: var(--font-mono);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   -webkit-tap-highlight-color: transparent;
   transition: color 0.16s ease;
 }
 .tab.active { color: var(--color-accent); }
-/* Active-tab pill: an accent-tinted background that slides between tabs (layoutId).
-   Sits BEHIND the icon/label, which are lifted via .tab-body (a bare `.tab span`
-   rule would otherwise also match the indicator span and collapse it). */
+/* Active-tab pill: an accent-tinted fill that slides between tabs (layoutId).
+   Sits BEHIND the label, which is lifted via .tab-body. */
 .tab-indicator {
   position: absolute;
-  top: 6px;
-  bottom: 6px;
-  left: 8px;
-  right: 8px;
-  border-radius: var(--radius-sm);
+  inset: 0;
+  border-radius: var(--radius-pill);
   background: var(--color-accent-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 24%, transparent);
   z-index: 0;
@@ -222,42 +259,23 @@
   position: relative;
   z-index: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
 }
-.tab svg { transition: transform 0.18s var(--ease-out); }
 @media (hover: hover) {
   .tab:hover { color: var(--color-text-secondary); }
   .tab.active:hover { color: var(--color-accent); }
 }
-.tab.active svg { transform: translateY(-1px); }
 /* Anisota style: thin ALL lucide icon strokes app-wide (lucide defaults to 2)
    so they read as light as the app's 1px borders instead of looking bold
    against them. Scoped to the `.lucide` class lucide-react stamps on every
    icon, so the charts/rings/sparklines (their own classes) keep their strokes. */
 :root[data-ui-style='anisota'] .lucide { stroke-width: 1.5; }
 
-/* Anisota style: give the tab bar the app's bordered-box language — close the
-   bar with a bottom border, divide the tabs with full-height rules, and let the
-   active fill span the whole button cell (a selected grid cell) instead of the
-   default inset pill. */
-/* A plain border-bottom sits BELOW the safe-area padding (off at the physical
-   bottom edge, under the home indicator). Draw the closing rule as a full-width
-   line pinned to the TOP of the safe-area inset instead, so it lands right under
-   the tab row — mirroring the full-width border-top. */
-:root[data-ui-style='anisota'] .bottom-nav::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: env(safe-area-inset-bottom);
-  height: 1px;
-  background: var(--color-border);
-}
+/* Anisota style: the floating dock squares off via the global radius collapse;
+   divide its cells with rules and let the active fill be a plain selected
+   cell (no inset ring). */
 :root[data-ui-style='anisota'] .tab + .tab { border-left: 1px solid var(--color-border); }
 :root[data-ui-style='anisota'] .tab-indicator {
-  inset: 0;
   box-shadow: none;
 }
 
@@ -287,28 +305,6 @@
 
 /* sync / offline indicator — reads like telemetry (● SYNCED / OFFLINE):
    full mono-label voice on a glass pill */
-.sync-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  line-height: 1;
-  margin-right: 4px;
-  border-radius: var(--radius-pill);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  border: 1px solid var(--color-border);
-}
-.sync-chip.offline {
-  color: var(--color-warning);
-  background: var(--color-warning-soft);
-  border-color: transparent;
-}
 .spin {
   animation: spin 1s linear infinite;
 }
@@ -318,7 +314,8 @@
   }
 }
 @media (max-width: 380px) {
-  .sync-chip-label {
+  /* the tightest phones drop the strip's words and keep the state dot/icon */
+  .status-strip-label {
     display: none;
   }
 }

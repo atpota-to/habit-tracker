@@ -77,7 +77,7 @@ export default function DiscoverView({ sort = 'popular' }) {
 
       <Crossfade id={status === 'loading' ? 'load' : status === 'error' ? 'error' : items.length === 0 ? 'empty' : 'rows'}>
         {status === 'loading' ? (
-          <TrackersSkeleton />
+          <TrackersSkeleton variant="cards" />
         ) : status === 'error' ? (
           <div className="empty">
             <p className="muted">Couldn’t reach the AppView. Try again shortly.</p>

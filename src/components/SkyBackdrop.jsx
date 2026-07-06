@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { skyForChoice } from '../utils/sky.js'
+import { skyForChoice, skyDebugDate } from '../utils/sky.js'
 import { getThemeChoice } from '../utils/theme.js'
 
 // The living sky (docs/observatory.md). Mounted ONCE at the app root — behind
@@ -10,27 +10,9 @@ import { getThemeChoice } from '../utils/theme.js'
 // minute, on tab focus/visibility, and when the theme choice changes
 // (utils/theme.js dispatches 'tracker:themechoice').
 //
-// Dev/screenshot override: ?skyt=HH:MM (or decimal hours, e.g. ?skyt=19.5)
-// freezes the sky at that local time.
-
-function debugDate() {
-  try {
-    const raw = new URLSearchParams(window.location.search).get('skyt')
-    if (!raw) return null
-    const d = new Date()
-    if (raw.includes(':')) {
-      const [h, m] = raw.split(':').map(Number)
-      if (Number.isFinite(h)) d.setHours(h, Number.isFinite(m) ? m : 0, 0, 0)
-    } else {
-      const h = Number(raw)
-      if (!Number.isFinite(h)) return null
-      d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0)
-    }
-    return d
-  } catch {
-    return null
-  }
-}
+// Dev/screenshot override: ?skyt=HH:MM freezes the whole sky system at that
+// local time — sky.js#skyDebugDate is shared with SkyKicker and Quick Log so
+// the backdrop, the kicker phase, and the day/night copy always agree.
 
 export function applySkyFrame(frame) {
   const el = document.documentElement
@@ -57,7 +39,7 @@ export function applySkyFrame(frame) {
 
 export default function SkyBackdrop() {
   useEffect(() => {
-    const frozen = debugDate()
+    const frozen = skyDebugDate()
     const tick = () => applySkyFrame(skyForChoice(getThemeChoice(), frozen || new Date()))
 
     tick()

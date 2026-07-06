@@ -590,6 +590,26 @@ persist the clock-derived mode or auto silently becomes a pin). Blur budget:
 chrome only (header/nav/sheets/FAB) — cards are plain translucency.
 `data-ui-style` ('anisota') still overlays geometry/type on top.
 
+**Observatory phase 2 (layout grammar)**: every tab opens with a glance zone
+on the sky (`PageGreeting` = `SkyKicker` + one light sentence; home's answers
+"how am I doing" — "4 of 6 kept. Water's short."), instruments on glass below,
+actions at the thumb. Shared gauges live in `components/instruments/*`
+(`TickRuler`/`WeekSegments`/`MiniSpark`) — never roll bespoke ones. Home =
+`HeroInstrument` (the needs-you-most tracker: unmet-goal → last-logged →
+first; inline ± steppers for toggle/counter only) + a 2-col `InstrumentTile`
+grid (glance-only, tap→detail, thin goal underline) + full-width list rows
+(`TrackerCard`). Quick Log partitions OPEN (gold `--color-border-accent`
+hairline) above a collapsible KEPT stratum; its one button is an honest
+"Close" (rows save instantly). Detail is chart-first (range segmented → hero
+chart w/ goal line → 2×2 quartet → tappable calendar dots) with ALL settings
+behind a header ⋯ view. Feed cards lead with a one-line mono telemetry header
+(verb varies: Kept/Missed). Challenge detail: YOU hero (ruler + derived pace
+line) → compressed field rows → sticky bottom action bar. Insights: dashboard
+chips, widget[0] full-width hero, rest in a 2-col grid + dashed add tile.
+Profile: `OrbitAvatar` identity directly on the sky, 4-up stat strip, year
+dot-grid. `?skyt=HH:MM` freezes the WHOLE sky system (captured once at module
+load — sheet routing rewrites the URL).
+
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`/
 `…block` + the `trackerapp_levels`/`trackerapp_referrals` views), an in-app owner
 report queue (read via Supabase dashboard for now), reminders/web-push delivery,

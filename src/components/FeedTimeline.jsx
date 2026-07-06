@@ -16,7 +16,7 @@ function subText(item) {
     return [item.title, item.note].filter(Boolean).join(' — ') || (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
   }
   if (item.note) return item.note
-  if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Marked done' : 'Marked missed'
+  if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Kept' : 'Missed'
   return 'Logged'
 }
 
@@ -30,7 +30,7 @@ function ValueBadge({ item }) {
   }
   if (item.substrate !== 'number') return null // the entry's text/rows ARE the payload
   if (item.inputMethod === 'toggle') {
-    return item.value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
+    return item.value >= 1 ? <span className="feed-val success">Kept</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
   return (

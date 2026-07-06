@@ -82,7 +82,7 @@ export default function ShareSettings({ tracker }) {
     <div className="card stack">
       <div className="row" style={{ gap: 8 }}>
         <Share2 size={16} className="muted" />
-        <div className="small strong secondary">Share to Bluesky</div>
+        <div className="sec-label">Share to Bluesky</div>
       </div>
 
       {connected ? (

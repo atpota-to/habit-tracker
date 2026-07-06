@@ -29,7 +29,7 @@ export default function ModerationSection() {
     <div className="card stack">
       <div className="row" style={{ gap: 8 }}>
         <Shield size={16} className="muted" />
-        <div className="small strong secondary">Safety &amp; moderation</div>
+        <div className="sec-label">Safety &amp; moderation</div>
       </div>
 
       <div className="field">

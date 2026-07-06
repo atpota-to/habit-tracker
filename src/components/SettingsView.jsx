@@ -95,7 +95,7 @@ export default function SettingsView() {
 
         {/* Account */}
         <div className="card stack">
-          <div className="small strong secondary">Account</div>
+          <div className="sec-label">Account</div>
           <div className="row" style={{ gap: 11 }}>
             {session?.avatar ? (
               <img className="avatar" style={{ width: 40, height: 40 }} src={session.avatar} alt="" />
@@ -121,7 +121,7 @@ export default function SettingsView() {
         <div className="card stack">
           <div className="row" style={{ gap: 8 }}>
             <Hand size={16} className="muted" />
-            <div className="small strong secondary">Handedness</div>
+            <div className="sec-label">Handedness</div>
           </div>
           <div className="field">
             <Segmented
@@ -144,7 +144,7 @@ export default function SettingsView() {
           <div className="card stack">
             <div className="row" style={{ gap: 8 }}>
               <Vibrate size={16} className="muted" />
-              <div className="small strong secondary">Haptics</div>
+              <div className="sec-label">Haptics</div>
             </div>
             <div className="field">
               <Segmented
@@ -164,7 +164,7 @@ export default function SettingsView() {
         <div className="card stack">
           <div className="row" style={{ gap: 8 }}>
             <LayoutList size={16} className="muted" />
-            <div className="small strong secondary">Tab bar</div>
+            <div className="sec-label">Tab bar</div>
           </div>
           <div className="field">
             <NavOrderEditor />
@@ -177,7 +177,7 @@ export default function SettingsView() {
 
         {/* Appearance */}
         <div className="card stack">
-          <div className="small strong secondary">Appearance</div>
+          <div className="sec-label">Appearance</div>
           <div className="field">
             <label>Sky</label>
             <Segmented
@@ -242,7 +242,7 @@ export default function SettingsView() {
         <div className="card stack">
           <div className="row" style={{ gap: 8 }}>
             <Rocket size={16} className="muted" />
-            <div className="small strong secondary">Get started</div>
+            <div className="sec-label">Get started</div>
           </div>
           <p className="tiny muted">
             Add a starter set of trackers for what you do, and revisit how your data works.
@@ -254,7 +254,7 @@ export default function SettingsView() {
 
         {/* About */}
         <div className="card stack">
-          <div className="small strong secondary">About</div>
+          <div className="sec-label">About</div>
           <div className="small">
             tracker · v{version}
             {commit && commit !== 'dev' ? ` · ${commit}` : ''}

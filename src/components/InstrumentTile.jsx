@@ -1,0 +1,164 @@
+import { motion } from 'motion/react'
+import { Zap } from 'lucide-react'
+import WeekSegments from './instruments/WeekSegments.jsx'
+import MiniSpark from './instruments/MiniSpark.jsx'
+import { substrateOf, substrateStyle } from '../constants/kinds.js'
+import { openDetail } from '../state/uiStore.js'
+import { projectMilestoneStatus } from '../state/trackerStore.js'
+import { deriveGoalStatus } from '../utils/goals.js'
+import { fromStored } from '../utils/scale.js'
+import { formatNum } from '../utils/format.js'
+import { todayLocalDate } from '../services/trackerService.js'
+import { habitPeriod, habitTarget, habitStreak, lastNPeriods, todayValueScaled, recentValues, PERIOD_LABEL } from '../utils/metrics.js'
+
+// Compact glanceable instrument tile (Trackers home grid): mono name, one
+// reading, one micro-viz. Deliberately NO logging affordances — the whole tile
+// is one tap target into the detail sheet; logging lives on the hero, the Quick
+// Log sheet and the detail entry bar. The substrate tint stays as the thin
+// left-edge mark (shared ::before recipe with the old cards).
+
+const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
+
+// Dense per-day item counts for the last n LOCAL days (oldest→today) — list/
+// dataset entries are many-per-day TID appends, so presence is the signal.
+function lastNDayCounts(entries, n = 7) {
+  const byDate = new Map()
+  for (const e of entries || []) {
+    const d = e.value?.date
+    if (d) byDate.set(d, (byDate.get(d) || 0) + 1)
+  }
+  const out = []
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date()
+    d.setDate(d.getDate() - i)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    out.push(byDate.get(key) || 0)
+  }
+  return out
+}
+
+// Milestones → WeekSegments cells: one cell per milestone while it stays
+// readable, else a 7-cell proportional fill (partial last cell).
+function milestoneCells(rows) {
+  if (!rows.length) return []
+  if (rows.length <= 14) return rows.map((r) => (r.done ? 1 : 0))
+  const frac = rows.filter((r) => r.done).length / rows.length
+  return Array.from({ length: 7 }, (_, i) => clamp01(frac * 7 - i))
+}
+
+// Reading + micro-viz per substrate. Defensive on empty entries everywhere.
+function tileModel(tracker, entries) {
+  const substrate = substrateOf(tracker)
+  const v = tracker.value || {}
+
+  if (substrate === 'number') {
+    const status = deriveGoalStatus(tracker, entries)
+    if (status.type === 'streak' && !status.indeterminate) {
+      const period = habitPeriod(tracker)
+      const target = habitTarget(tracker)
+      const streak = habitStreak(entries, period, target)
+      const cells = lastNPeriods(entries, period, 7, target).map((d) =>
+        d.state === 'hit' ? 1 : d.state === 'partial' ? 0.5 : 0
+      )
+      return {
+        reading: formatNum(streak),
+        unit: `${PERIOD_LABEL[period] || 'day'} streak`,
+        viz: <WeekSegments cells={cells} />,
+      }
+    }
+    const scale = v.scale || 0
+    const todayS = todayValueScaled(entries)
+    // Non-streak goals (reach/range/limit) keep their at-a-glance progress as
+    // a thin accent underline — the tile-sized stand-in for the old GoalPeek.
+    const goalPct =
+      status.type !== 'none' && !status.indeterminate && status.progress != null
+        ? clamp01(status.progress) * 100
+        : null
+    // A cumulative (sum/mean) reach goal's meaningful reading is the CLIMB —
+    // "14/24", not today's raw delta (usually "—"). Per-day readings stay
+    // today-centric.
+    const cumulative =
+      status.type === 'reach' &&
+      !status.indeterminate &&
+      (v.goal?.aggregation === 'sum' || v.goal?.aggregation === 'mean' || v.goal?.basis === 'count') &&
+      status.current != null &&
+      status.target != null
+    return {
+      reading: cumulative
+        ? `${formatNum(status.current)}/${formatNum(status.target)}`
+        : todayS != null
+          ? formatNum(fromStored(todayS, scale))
+          : '—',
+      unit: v.unit || 'today',
+      viz: <MiniSpark points={recentValues(entries, 10).map((n) => fromStored(n, scale))} />,
+      goalPct,
+    }
+  }
+
+  if (substrate === 'project') {
+    const rows = projectMilestoneStatus(tracker)
+    const done = rows.filter((r) => r.done).length
+    return {
+      reading: `${done}/${rows.length}`,
+      unit: 'milestones',
+      viz: <WeekSegments cells={milestoneCells(rows)} />,
+    }
+  }
+
+  // dataset (and, defensively, list): rows logged today + a 7-day activity trail.
+  const todayKey = todayLocalDate()
+  const todayCount = (entries || []).filter((e) => e.value?.date === todayKey).length
+  return {
+    reading: formatNum(todayCount),
+    unit: substrate === 'dataset' ? 'rows today' : 'today',
+    viz: <WeekSegments cells={lastNDayCounts(entries, 7).map((c) => (c > 0 ? 1 : 0))} />,
+  }
+}
+
+export default function InstrumentTile({ tracker, entries = [] }) {
+  const substrate = substrateOf(tracker)
+  const v = tracker.value || {}
+  const archived = !!v.archivedAt
+  const connected = !!v.connection?.collection
+  const { reading, unit, viz, goalPct } = tileModel(tracker, entries)
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97 }}
+      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+      className={`itile${archived ? ' archived' : ''}`}
+      style={substrateStyle(substrate)}
+      onClick={() => openDetail(tracker.uri)}
+      role="button"
+      tabIndex={0}
+      aria-label={`${v.name || 'Untitled'} — open details`}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
+    >
+      <div className="itile-head">
+        <span className="itile-name truncate">{v.name || 'Untitled'}</span>
+        {connected && (
+          <span className="itile-auto" title={`Auto-tracked from ${v.connection.collection}`}>
+            <Zap size={11} />
+          </span>
+        )}
+        <span
+          className={`vis-dot${v.visibility === 'public' ? ' public' : ''}`}
+          title={v.visibility === 'public' ? 'Public' : 'Unlisted'}
+        />
+      </div>
+      <div className="itile-reading-wrap">
+        <span className="itile-reading tnum">{reading}</span>
+        {unit && <span className="itile-unit">{unit}</span>}
+      </div>
+      <div className="itile-viz">{viz}</div>
+      {goalPct != null && (
+        <div className="itile-goal" aria-hidden="true">
+          <i style={{ width: `${goalPct}%` }} />
+        </div>
+      )}
+    </motion.div>
+  )
+}

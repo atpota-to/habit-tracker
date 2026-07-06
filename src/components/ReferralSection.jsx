@@ -75,7 +75,7 @@ export default function ReferralSection() {
     <div className="card stack">
       <div className="row" style={{ gap: 8 }}>
         <Gift size={16} className="muted" />
-        <div className="small strong secondary">Invite friends</div>
+        <div className="sec-label">Invite friends</div>
       </div>
 
       {/* If this user themselves arrived via an invite and hasn't decided yet,

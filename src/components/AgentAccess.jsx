@@ -64,7 +64,7 @@ export default function AgentAccess() {
     <div className="card stack">
       <div className="row" style={{ gap: 8 }}>
         <Bot size={16} className="muted" />
-        <div className="small strong secondary">Agent access</div>
+        <div className="sec-label">Agent access</div>
       </div>
 
       <p className="tiny muted" style={{ marginTop: -4 }}>

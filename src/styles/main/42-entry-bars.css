@@ -84,16 +84,17 @@
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.08s ease;
 }
 .rating-face:hover {
-  border-color: var(--k, var(--color-accent));
+  border-color: var(--color-accent);
 }
 .rating-face:active {
   transform: scale(0.96);
 }
-/* selected value — the active-segment recipe: soft fill + hue text */
+/* selected value — entry controls carry the one signal color, never the
+   substrate hue (color discipline) */
 .rating-face.active {
-  background: color-mix(in srgb, var(--k, var(--color-accent)) 16%, transparent);
-  border-color: var(--k, var(--color-accent));
-  color: var(--k, var(--color-accent));
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
   font-weight: 650;
 }
 .rating-slider {
@@ -217,8 +218,8 @@
   background: transparent;
 }
 .ms-item.linked .ms-check.derived.done {
-  background: var(--k, var(--color-accent));
-  border-color: var(--k, var(--color-accent));
+  background: var(--color-accent);
+  border-color: var(--color-accent);
   color: var(--color-on-accent);
 }
 /* broken link keeps its semantic (negative) meaning */

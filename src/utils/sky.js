@@ -120,13 +120,44 @@ export function skyAt(date) {
   }
 }
 
+// Dev/screenshot override: ?skyt=HH:MM (or decimal hours, e.g. ?skyt=19.5)
+// freezes the whole sky system — the backdrop, the kicker's phase, and the
+// Quick Log day/night title all read the SAME frozen clock. Captured ONCE at
+// module load: sheet-overlay navigation rewrites the URL and would otherwise
+// thaw some readers mid-session while the backdrop stayed frozen. Returns
+// null in normal use (and outside a browser) so callers fall back to real time.
+function readSkyDebugDate() {
+  try {
+    if (typeof window === 'undefined') return null
+    const raw = new URLSearchParams(window.location.search).get('skyt')
+    if (!raw) return null
+    const d = new Date()
+    if (raw.includes(':')) {
+      const [h, m] = raw.split(':').map(Number)
+      if (Number.isFinite(h)) d.setHours(h, Number.isFinite(m) ? m : 0, 0, 0)
+    } else {
+      const h = Number(raw)
+      if (!Number.isFinite(h)) return null
+      d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0)
+    }
+    return d
+  } catch {
+    return null
+  }
+}
+const SKY_DEBUG_DATE = readSkyDebugDate()
+export function skyDebugDate() {
+  return SKY_DEBUG_DATE
+}
+
 // Resolve the user's theme choice to a frame. 'system' (the stored value kept
 // for lexicon compatibility) means AUTO — the live local-time sky. 'dark' and
-// 'light' pin a fixed sky.
-export function skyForChoice(choice, date = new Date()) {
+// 'light' pin a fixed sky. The ?skyt debug freeze applies to every caller so
+// all sky-derived UI agrees on the hour.
+export function skyForChoice(choice, date) {
   if (choice === 'dark') return PINNED_DARK
   if (choice === 'light') return PINNED_LIGHT
-  return skyAt(date)
+  return skyAt(date || skyDebugDate() || new Date())
 }
 
 // A short human phrase for the current phase — used by greetings.

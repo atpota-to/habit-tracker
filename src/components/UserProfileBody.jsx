@@ -76,7 +76,7 @@ function PeopleList({ title, dids, emptyCopy }) {
   const rows = useProfileRows(dids)
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <div className="small strong secondary">
+      <div className="sec-label">
         {title} <span className="muted tnum">{dids.length}</span>
       </div>
       {dids.length === 0 ? (

@@ -100,7 +100,7 @@ export default function SupporterSection() {
     <div className="card stack support-card">
       <div className="row" style={{ gap: 8 }}>
         <Heart size={16} className="support-heart" />
-        <div className="small strong secondary">Support the app</div>
+        <div className="sec-label">Support the app</div>
         {isSupporter && (
           <span className="support-badge">
             <BadgeCheck size={13} /> Supporter

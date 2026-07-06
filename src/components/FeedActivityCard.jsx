@@ -6,6 +6,7 @@ import FollowButton from './FollowButton.jsx'
 import LevelBadge from './LevelBadge.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import EntryImages from './EntryImages.jsx'
+import WeekSegments from './instruments/WeekSegments.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, likeSubject, unlikeSubject, isFollowing } from '../state/trackerStore.js'
 import { openActivity, openUserProfile } from '../state/uiStore.js'
@@ -32,11 +33,12 @@ export function Avatar({ src, name, size = 34 }) {
 export const isTextPayload = (item) => item.substrate === 'list' || item.substrate === 'dataset'
 
 // The value chip: Done/Missed for a Number/toggle entry, formatted number + unit
-// for other Number inputs; List/Dataset/Project entries have no chip.
+// for other Number inputs; List/Dataset/Project entries have no chip. Still used
+// by ActivityDetailSheet — the feed card itself renders .activity-reading now.
 export function ActivityValue({ item }) {
   if (item.substrate !== 'number') return null
   if (item.inputMethod === 'toggle') {
-    return item.value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
+    return item.value >= 1 ? <span className="feed-val success">Kept</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
   return (
@@ -53,16 +55,55 @@ export function subLabel(item) {
     return [item.title, item.note].filter(Boolean).join(' — ') || (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
   }
   if (item.note) return item.note
-  if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Marked done' : 'Marked missed'
+  if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Kept' : 'Missed'
   return 'Logged'
 }
 
-// One activity row in the global/following feed: who + what they logged, with
-// like and reply actions. Liked-state is read from the local store (reactive +
-// optimistic); the displayed count adjusts the AppView count by the local delta.
+// The card's numeric reading, split for typography: { num, unit } for value
+// inputs, { word, cls } for a toggle's Done/Missed (semantic colors keep their
+// fixed meanings — rule 3). Null-safe: a missing value reads as 0, never NaN.
+function numericReading(item) {
+  if (item.inputMethod === 'toggle') {
+    return item.value >= 1 ? { word: 'Kept', cls: ' success' } : { word: 'Missed', cls: ' miss' }
+  }
+  const num = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
+  return { num, unit: item.unit || '', cls: '' }
+}
+
+const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0))
+
+// 7-day kept/missed cells (oldest→today) for the WeekSegments micro-gauge.
+// Enrichment may someday attach `weekCells`; until then the only history that
+// exists client-side is the viewer's OWN store — entriesByTracker is keyed by
+// at-uri (which embeds the DID), so it can only ever match the viewer's own
+// trackers. No AppView query is added; returns null when there's nothing to
+// draw so the card omits the viz cleanly for other actors / empty history.
+function weekCellsFor(item, entriesByTracker) {
+  if (Array.isArray(item.weekCells) && item.weekCells.length) return item.weekCells.map(clamp01)
+  const list = entriesByTracker?.[item.trackerUri]
+  if (!Array.isArray(list) || !list.length) return null
+  const kept = new Set()
+  for (const e of list) {
+    if (e?.value?.date && Number(e.value.value) > 0) kept.add(e.value.date)
+  }
+  const cells = []
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date()
+    d.setDate(d.getDate() - i)
+    cells.push(kept.has(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`) ? 1 : 0)
+  }
+  return cells
+}
+
+// One activity card in the global/following feed, meta-first telemetry shape:
+// ONE header line (avatar orb · name · chips · a mono "KEPT {TRACKER} ·
+// {READING} · {TIME}" run), then the payload (large mono reading or the prose
+// quote), then the facts row (like/reply). Liked-state is read from the local
+// store (reactive + optimistic); the displayed count adjusts the AppView count
+// by the local delta.
 export default function FeedActivityCard({ item }) {
   const { session } = useAuth()
-  const { likes } = useTrackers()
+  const { likes, entriesByTracker } = useTrackers()
 
   const likedLocal = likes.some((l) => l.value?.subject === item.uri)
   const delta = (likedLocal ? 1 : 0) - (item.likedByMe ? 1 : 0)
@@ -84,8 +125,23 @@ export default function FeedActivityCard({ item }) {
   const authorLevel = item.actorXp != null ? levelingFromXp(item.actorXp).level : null
   const authorFlair = item.actorFlair ? BADGES_BY_ID[item.actorFlair]?.icon : undefined
 
+  const reading = item.substrate === 'number' ? numericReading(item) : null
+  const readingLabel = reading ? reading.word || `${reading.num}${reading.unit ? ` ${reading.unit}` : ''}` : null
+  // The mono meta run — CSS uppercases it into the instrument voice. The verb
+  // must match the reading: a recorded miss (toggle 0) is "Missed", never
+  // "KEPT X · MISSED".
+  const missed = reading?.word === 'Missed'
+  const metaText = reading
+    ? missed
+      ? `Missed ${item.name} · ${relativeTime(item.createdAt)}`
+      : `Kept ${item.name} · ${readingLabel} · ${relativeTime(item.createdAt)}`
+    : `${item.name} · ${relativeTime(item.createdAt)}`
+  const cells = reading ? weekCellsFor(item, entriesByTracker) : null
+
   const [burst, setBurst] = useState(false)
   const open = () => openActivity(item.uri, item)
+  const openProfile = () =>
+    openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar })
   const toggleLike = (e) => {
     e.stopPropagation()
     if (likedLocal) unlikeSubject(item.uri)
@@ -108,51 +164,56 @@ export default function FeedActivityCard({ item }) {
       tabIndex={0}
     >
       <div className="activity-head">
-        {/* The actor block opens their profile; stopPropagation keeps the card's
-            own click (the activity thread) from firing too. */}
+        {/* The actor cluster opens their profile; stopPropagation keeps the
+            card's own click (the activity thread) from firing too. The handle
+            no longer has its own line — it rides the aria-label/title. */}
         <div
-          className="row activity-actor-hit"
-          style={{ gap: 10, minWidth: 0, flex: 1 }}
+          className="activity-actor-hit activity-actor activity-actor-line"
           onClick={(e) => {
             e.stopPropagation()
-            openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar })
+            openProfile()
           }}
           onKeyDown={(e) =>
             e.target === e.currentTarget &&
             (e.key === 'Enter' || e.key === ' ') &&
-            (e.preventDefault(), e.stopPropagation(), openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar }))
+            (e.preventDefault(), e.stopPropagation(), openProfile())
           }
           role="button"
           tabIndex={0}
-          aria-label={`View ${item.actorName || handle}'s profile`}
+          aria-label={`View ${item.actorName || handle}'s profile${item.actorName && item.actorHandle ? ` (${handle})` : ''}`}
+          title={item.actorName && item.actorHandle ? handle : undefined}
         >
-          <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
-          <div className="grow" style={{ minWidth: 0 }}>
-            <div className="activity-actor row" style={{ gap: 5 }}>
-              <span className="truncate">{item.actorName || handle}</span>
-              {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
-              <SupporterBadge show={!!item.actorSupporter} />
-            </div>
-            <div className="activity-meta">
-              {item.actorName && item.actorHandle ? `${handle} · ` : ''}
-              {relativeTime(item.createdAt)}
-            </div>
-          </div>
+          <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} size={22} />
+          <span className="truncate">{item.actorName || handle}</span>
+          {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
+          <SupporterBadge show={!!item.actorSupporter} />
+        </div>
+        <div className="activity-meta activity-meta-run">
+          <TrackerGlyph icon={item.icon} substrate={item.substrate} size={12} />
+          <span className="truncate">{metaText}</span>
         </div>
         {!isMine && <FollowButton did={item.actorDid} />}
       </div>
 
-      <div className="activity-body">
-        <div className="activity-glyph">
-          <TrackerGlyph icon={item.icon} substrate={item.substrate} size={18} />
+      {reading ? (
+        <div className="activity-payload">
+          <div className={`activity-reading${reading.cls}`}>
+            {reading.word || (
+              <>
+                {reading.num}
+                {reading.unit && <span className="activity-reading-unit">{reading.unit}</span>}
+              </>
+            )}
+          </div>
+          {item.note && <div className="activity-note">{item.note}</div>}
+          {cells && <WeekSegments cells={cells} />}
         </div>
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="activity-title">{item.name}</div>
-          <div className={`activity-note${isTextPayload(item) ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
-          {isTextPayload(item) && <EntryImages did={item.actorDid} images={item.images} size={72} />}
+      ) : (
+        <div className="activity-payload">
+          <div className="activity-note activity-note-text activity-quote">{subLabel(item)}</div>
+          <EntryImages did={item.actorDid} images={item.images} size={72} />
         </div>
-        <ActivityValue item={item} />
-      </div>
+      )}
 
       <div className="activity-actions">
         {canLike && (

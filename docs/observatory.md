@@ -62,8 +62,17 @@ names; only the values changed):
 - `--color-overlay` — sheet scrim (deep night-navy, not pure black).
 - `--shadow-sm/--shadow/--shadow-lg` — retained but soft-to-none; only sheets,
   popovers and the FAB should reference shadows at all.
-- `--radius-sm: 9px; --radius: 12px; --radius-lg: 18px; --radius-tile: 10px;
-  --radius-pill: 999px` — squarer than before; pills stay pills.
+- **Radius scale is 0** — the Observatory is square-edged: panels, chips,
+  buttons, sheets, the dock and every gauge bar/segment are hard rectangles
+  (all `--radius-*` tokens resolve to 0; never hardcode a px radius).
+  **Circles are reserved for points and dials** — day-dots, orbs, avatars,
+  rings, the status dot, steppers and the FAB set `border-radius: 50%`
+  directly and deliberately stay round. Substrate spines (`::before` edge
+  marks) run flush top-to-bottom on the square panel edge.
+- **Day accent is SUN AMBER, not darkened gold** — gold dimmed to text-legible
+  lightness reads mustard-brown on daylight glass, so light mode shifts the
+  accent hue warmer via the `--accent-h-light/--accent-s-light` seeds (default
+  scheme: hue 27 at 37% lightness). Night keeps starlight gold.
 - `--font-mono` — the instrument voice (system mono stack).
 - `--font-sans` — unchanged system sans.
 
@@ -103,6 +112,40 @@ color: var(--color-text);
 **Ghost button**: transparent, `1px solid var(--color-border-strong)`,
 `--color-text`. **Active pill** (tabs, segmented): `--color-accent-soft` fill +
 accent text (the existing `.tab-indicator` pattern is already correct).
+**"Needs you" hairline** (home hero, Quick Log open rows, the challenge YOU
+panel / your leaderboard row): `border-color: var(--color-border-accent)` —
+one token, never a bespoke color-mix.
+
+**Instrument-label exception to rule 4**: on GAUGES — the home hero's label
+row and instrument tiles — the tracker name is part of a composed mono reading
+("WATER — NEEDS 750 MORE") and deliberately wears the instrument voice. On
+rows, cards, sheets and anywhere the name stands alone as a human word (list
+rows, feed cards, profile, detail headers) it stays sans. Don't "fix" either
+direction.
+
+## Color discipline (the competing-colors rules)
+
+One screen, one signal. Concretely:
+
+- **Semantic colors are for stakes, not states.** `--color-negative` =
+  errors/destructive only. `--color-warning` = offline/risky only.
+  `--color-positive` = success TOASTS only. A completed thing — done
+  milestone, kept day, met goal, "DONE" chip, a ✓ anywhere — is the ACCENT,
+  never green. Green next to gold is exactly the competition this rule kills.
+- **Kind tint is identity, not decoration.** `--kind-*`/`--k` may appear in
+  exactly three places: the glyph tile (soft fill + icon), the thin left-edge
+  mark on cards/tiles, and chart series. Never on chips, buttons, progress
+  fills, focus rings or text outside those.
+- **Day-group / section labels sit NAKED on the sky** — the mono-label recipe,
+  no band, no pill, no full-width translucent strip behind them. Bands read as
+  the old design and die in day-mode contrast.
+- **No halo rings.** Never fake a gap with `box-shadow: 0 0 0 Npx
+  var(--color-bg)` around tiles/avatars (it renders as a white blob over the
+  day sky). Timeline rails are a 1px `--color-border` line that simply stops
+  at the tile; tiles get at most their own 1px border.
+- **Muted text never sits on translucent mid-tones.** `--color-text-muted` is
+  legal on the sky and on `--color-surface`; anything lighter/busier needs
+  `-secondary` or the naked-label treatment above.
 
 ## Hard constraints
 

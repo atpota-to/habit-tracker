@@ -22,7 +22,7 @@ export default function EngagementSettings({ tracker }) {
     <div className="card stack">
       <div className="row" style={{ gap: 8 }}>
         <Shield size={16} className="muted" />
-        <div className="small strong secondary">Engagement</div>
+        <div className="sec-label">Engagement</div>
       </div>
       <p className="tiny muted" style={{ marginTop: -4 }}>
         Who can like or comment on this tracker and its entries. Everything you log is still public on the network — this
