@@ -6,6 +6,7 @@ import TrackerGlyph from './TrackerGlyph.jsx'
 import NumberDetail from './NumberDetail.jsx'
 import ListDetail from './ListDetail.jsx'
 import StructuredDetail from './StructuredDetail.jsx'
+import TimeDetail from './TimeDetail.jsx'
 import ProjectDetail from './ProjectDetail.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useResolvedDid } from '../hooks/useResolvedDid.js'
@@ -17,6 +18,7 @@ import { SUBSTRATE_META, substrateStyle, substrateOf } from '../constants/kinds.
 
 const NSID_TO_SUBSTRATE = {
   [TRACKER_COLLECTIONS.number]: 'number',
+  [TRACKER_COLLECTIONS.time]: 'time',
   [TRACKER_COLLECTIONS.list]: 'list',
   [TRACKER_COLLECTIONS.dataset]: 'dataset',
   [TRACKER_COLLECTIONS.project]: 'project',
@@ -82,6 +84,7 @@ export default function RecordView() {
         </div>
         <div className="stack gap-16" style={substrateStyle(sub)}>
           {sub === 'number' && <NumberDetail tracker={ownTracker} entries={entries} />}
+          {sub === 'time' && <TimeDetail tracker={ownTracker} entries={entries} />}
           {sub === 'list' && <ListDetail tracker={ownTracker} entries={entries} />}
           {sub === 'dataset' && <StructuredDetail tracker={ownTracker} entries={entries} />}
           {sub === 'project' && <ProjectDetail tracker={ownTracker} />}

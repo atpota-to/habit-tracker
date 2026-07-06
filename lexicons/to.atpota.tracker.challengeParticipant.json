@@ -22,7 +22,7 @@
           },
           "trackerKind": {
             "type": "string",
-            "enum": ["number", "list", "dataset", "project"],
+            "enum": ["number", "time", "list", "dataset", "project"],
             "description": "substrate of the bound tracker (denormalized for the leaderboard)"
           },
           "joinedVia": {

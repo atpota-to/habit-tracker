@@ -4,6 +4,7 @@
 //
 // Substrate recut (see docs/tracker-framework-build-spec.md §2a/§2b):
 //   number  — one scalar per day (absorbs habit/target/average)
+//   time    — start/stop-clock sessions, many per day (duration seconds in value)
 //   list    — a running log, many timestamped pages per day (absorbs logbook)
 //   dataset — a structured multi-field form/table, many rows per day
 //   project — milestones (manual + linked), no per-day entries
@@ -12,8 +13,8 @@
 // - trackers use TID rkeys.
 // - NUMBER entries use a deterministic rkey so re-logging a day upserts the same
 //   record (one datapoint per tracker per day).
-// - LIST/DATASET entries append with fresh TID rkeys (many per day) and share the
-//   `entry` collection with number; the two rkey spaces are disjoint (no collision).
+// - TIME/LIST/DATASET entries append with fresh TID rkeys (many per day) and share
+//   the `entry` collection with number; the two rkey spaces are disjoint (no collision).
 // - project milestone edits are serialized read-merge-write putRecords so two
 //   quick toggles can't clobber each other (playerStateService write-chain). The
 //   same chokepoint strips derived `done`/`doneAt` off any LINKED milestone row.
@@ -24,6 +25,7 @@ import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
 export const NS = 'to.atpota.tracker'
 export const TRACKER_COLLECTIONS = {
   number: `${NS}.number`,
+  time: `${NS}.time`,
   list: `${NS}.list`,
   dataset: `${NS}.dataset`,
   project: `${NS}.project`,
@@ -42,8 +44,8 @@ export const TRACKER_COLLECTIONS = {
   referral: `${NS}.referral`,
   profile: `${NS}.profile`,
 }
-// The four tracker substrates that carry their own collection.
-export const TRACKER_SUBSTRATES = ['number', 'list', 'dataset', 'project']
+// The five tracker substrates that carry their own collection.
+export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'project']
 // @deprecated alias — remove after the substrate sweep lands everywhere.
 export const TRACKER_KINDS = TRACKER_SUBSTRATES
 
@@ -97,7 +99,7 @@ export async function loadTrackersOfKind(agent, did, substrate) {
   return out
 }
 
-// Load all trackers (all four substrates), newest first.
+// Load all trackers (all five substrates), newest first.
 export async function loadAllTrackers(agent, did) {
   const lists = await Promise.all(TRACKER_SUBSTRATES.map((s) => loadTrackersOfKind(agent, did, s).catch(() => [])))
   return lists

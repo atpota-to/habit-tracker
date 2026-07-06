@@ -35,7 +35,7 @@ export function _setSheet(sheet) {
 function sameSheet(a, b) {
   if (a === b) return true
   if (!a || !b) return false
-  return a.type === b.type && a.uri === b.uri && a.did === b.did && a.tab === b.tab
+  return a.type === b.type && a.uri === b.uri && a.did === b.did && a.tab === b.tab && a.rkey === b.rkey
 }
 
 // Set state directly (for no-URL action sheets), bypassing navigation.
@@ -134,6 +134,13 @@ export function openLogComposer(uri) {
 // entry form + note + images. `uri` is the dataset tracker being written to.
 export function openFormComposer(uri) {
   open({ type: 'formComposer', uri })
+}
+// The Time session sheet: manual add (no rkey) or edit one session in place.
+// `uri` is the time tracker; `rkey` rides the descriptor (the history.state
+// hint — the /log route encodes no extra params), so a cold deep-link opens
+// in add mode.
+export function openTimeEntry(uri, rkey = null) {
+  open({ type: 'timeEntry', uri, rkey })
 }
 // A single log entry (or project milestone) from your own activity timeline —
 // opens a detail sheet where you can review and delete it. `item` is the

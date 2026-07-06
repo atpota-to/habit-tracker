@@ -4,6 +4,7 @@ import { openLog } from '../state/uiStore.js'
 import { substrateStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel, pluralize } from '../utils/format.js'
+import { formatDuration } from '../utils/duration.js'
 import { buildFeed } from '../utils/feed.js'
 
 // List + Dataset entries render their text as the row payload (no value badge).
@@ -15,6 +16,7 @@ function subText(item) {
     if (item.choice) return item.choice
     return [item.title, item.note].filter(Boolean).join(' — ') || (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
   }
+  if (item.substrate === 'time') return item.choice || item.note || 'Tracked'
   if (item.note) return item.note
   if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Kept' : 'Missed'
   return 'Logged'
@@ -27,6 +29,9 @@ function ValueBadge({ item }) {
         <Check size={13} strokeWidth={3} /> Done
       </span>
     )
+  }
+  if (item.substrate === 'time') {
+    return <span className="feed-val">{formatDuration(item.value || 0)}</span>
   }
   if (item.substrate !== 'number') return null // the entry's text/rows ARE the payload
   if (item.inputMethod === 'toggle') {

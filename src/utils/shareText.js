@@ -12,7 +12,7 @@ export const APP_NAME = 'tracker'
 const TAGLINE = 'Track your habits & goals on the AT Protocol.'
 
 // Icon per tracker substrate for the accountability post's lead.
-const KIND_ICON = { number: '📈', list: '📓', dataset: '📊', project: '🏁' }
+const KIND_ICON = { number: '📈', time: '⏱️', list: '📓', dataset: '📊', project: '🏁' }
 
 // Accountability post body. `event` selects the framing — a routine log, a goal
 // reached, a new personal record, or a streak milestone. `valueText` is the
@@ -29,6 +29,12 @@ export function logPostText({ trackerName, kind, valueText, streak, note, custom
     lines.push(`🏆 New personal record on ${name}${val ? `: ${val}` : ''}!`)
   } else if (event === 'streak') {
     lines.push(`🔥 ${streak}-day streak on ${name}!`)
+  } else if (kind === 'time') {
+    // `valueText` is an already-formatted duration (formatDuration) when the
+    // caller supplies one; without it the post still reads honestly.
+    let head = val ? `${icon} ${val} of ${name} today` : `${icon} Logged time on ${name} today`
+    if (includeStreak && streak >= 2) head += ` · ${streak}-day streak 🔥`
+    lines.push(head)
   } else if (kind === 'list') {
     const snippet = note ? `: “${String(note).replace(/\s+/g, ' ').trim().slice(0, 140)}”` : ''
     lines.push(`${icon} New entry in ${name}${snippet}`)

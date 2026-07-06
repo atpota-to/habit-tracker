@@ -15,7 +15,8 @@ export function buildFeed(trackers, entriesByTracker) {
       if (!ev.date) continue
       if (ev.backfill) continue // imported history — keep it out of the activity timeline
       items.push({
-        // rkey (not date) keys the id: list/dataset trackers log many entries per day.
+        // rkey (not date) keys the id: time/list/dataset trackers log many
+        // entries per day (time sessions, list pages, dataset rows).
         id: `${uri}-${e.rkey || ev.date}`,
         type: 'entry',
         uri,

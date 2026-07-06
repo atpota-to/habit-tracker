@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A single datapoint for a tracker. Shared across the number, list, and dataset substrates. NUMBER: one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. `value` is a scaled integer (realValue*10^scale, scale lives on the tracker); a toggle uses 1/0, a counter/value/rating/timer uses its scaled magnitude. LIST: a TID rkey (many per day, time-sortable), text in `note` (+ optional `title` and `images`); for a choice list the picked label is in `choice`. DATASET: a TID rkey too, with the per-field row values in `fields`; `value` may be omitted (there is no single value). `date` is the local civil day of the datapoint. `visibility` is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
+      "description": "A single datapoint for a tracker. Shared across the number, time, list, and dataset substrates. NUMBER: one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. `value` is a scaled integer (realValue*10^scale, scale lives on the tracker); a toggle uses 1/0, a counter/value/rating/timer uses its scaled magnitude. TIME: a TID rkey (many sessions per day, time-sortable); `value` is the session duration in whole seconds (scale 0), the picked category is in `choice`, and `startedAt`/`endedAt` carry the session interval for timeline rendering (`date` is startedAt's local day). LIST: a TID rkey (many per day, time-sortable), text in `note` (+ optional `title` and `images`); for a choice list the picked label is in `choice`. DATASET: a TID rkey too, with the per-field row values in `fields`; `value` may be omitted (there is no single value). `date` is the local civil day of the datapoint. `visibility` is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
       "key": "any",
       "record": {
         "type": "object",
@@ -24,6 +24,7 @@
             "type": "string",
             "enum": [
               "number",
+              "time",
               "list",
               "dataset"
             ],
@@ -36,13 +37,23 @@
           },
           "value": {
             "type": "integer",
-            "description": "scaled integer datapoint for the number substrate (realValue*10^scale; toggle uses 0/1). Optional: list entries conventionally use 1 (their payload is `note`/`choice`) and dataset rows omit it (the payload is `fields`)."
+            "description": "scaled integer datapoint for the number substrate (realValue*10^scale; toggle uses 0/1). A time session stores its duration in whole seconds here (scale 0). Optional: list entries conventionally use 1 (their payload is `note`/`choice`) and dataset rows omit it (the payload is `fields`)."
           },
           "choice": {
             "type": "string",
             "maxLength": 200,
             "maxGraphemes": 100,
-            "description": "for a choice-mode list: the picked label from the tracker's vocabulary"
+            "description": "for a choice-mode list: the picked label from the tracker's vocabulary. For a time session: the picked category from the tracker's categories."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "time substrate: when the session's clock started. With endedAt, defines the interval a timeline renders."
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "time substrate: when the session's clock stopped. endedAt - startedAt should equal `value` (whole seconds)."
           },
           "fields": {
             "type": "array",

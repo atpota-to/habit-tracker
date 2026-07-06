@@ -30,6 +30,7 @@ const PROFILE_TABS = new Set(['activity', 'trackers', 'people'])
 // generic read-only record page.
 const RECORD_SHEET_TYPE = {
   [C.number]: 'detail',
+  [C.time]: 'detail',
   [C.list]: 'detail',
   [C.dataset]: 'detail',
   [C.project]: 'detail',
@@ -74,6 +75,9 @@ export function sheetToPath(sheet) {
       return recordPathForUri(sheet.uri, 'history')
     case 'logComposer':
     case 'formComposer':
+    // timeEntry's optional rkey rides history.state (the hint), not the URL —
+    // the /log suffix encodes no extra params. A cold link opens in add mode.
+    case 'timeEntry':
       return recordPathForUri(sheet.uri, 'log')
     case 'activity': {
       const p = splitAtUri(sheet.uri)
@@ -117,7 +121,11 @@ function sheetFromRecordRoute(rr) {
   const uri = recordUri(rr.actor, rr.nsid, rr.rkey)
   if (rr.kind === 'profile') return { type: 'userProfile', did: rr.actor, tab: rr.tab }
   if (rr.suffix === 'history') return { type: 'history', uri }
-  if (rr.suffix === 'log') return { type: rr.nsid === C.dataset ? 'formComposer' : 'logComposer', uri }
+  if (rr.suffix === 'log') {
+    if (rr.nsid === C.dataset) return { type: 'formComposer', uri }
+    if (rr.nsid === C.time) return { type: 'timeEntry', uri }
+    return { type: 'logComposer', uri }
+  }
   const t = sheetTypeForCollection(rr.nsid)
   return t ? { type: t, uri } : null
 }

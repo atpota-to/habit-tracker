@@ -249,7 +249,8 @@ function HistoryItem({ tracker, entry, readOnly, editing, onEdit, confirming, on
 
 // The full log-history sheet for one tracker: every datapoint newest-first, each
 // editable and deletable in place. Reachable from the tracker detail sheet — only
-// Number trackers keep a per-day history (list/dataset append many pages per day).
+// Number trackers keep a per-day history (time/list/dataset append many
+// TID-keyed entries per day).
 export default function HistorySheet({ open, uri, onClose }) {
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
@@ -269,8 +270,9 @@ export default function HistorySheet({ open, uri, onClose }) {
     setConfirmDate(null)
   }
 
-  // List/Dataset entries are timestamped pages living on the tracker's own
-  // timeline (the detail sheet); this per-day sheet doesn't apply to them.
+  // Time/List/Dataset entries are timestamped records (sessions/pages/rows)
+  // living on the tracker's own timeline (the detail sheet); this per-day
+  // sheet doesn't apply to them.
   if (tracker && usesTidRkey(tracker)) {
     return (
       <Sheet open={open} onClose={onClose} title={`${tracker.value?.name || 'Tracker'} · History`}>

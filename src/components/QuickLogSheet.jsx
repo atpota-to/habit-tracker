@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { Check, Plus, Minus, LayoutGrid, SlidersHorizontal, Folder, ChevronDown, PenLine, Table2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
@@ -15,15 +15,18 @@ import {
   addListEntry,
   projectMilestoneStatus,
 } from '../state/trackerStore.js'
+import { useClock, startClock, stopClock } from '../state/clockStore.js'
 import { openCreate, openChallengeCreate, openDetail, openQuickLogEdit, openLogComposer, openFormComposer } from '../state/uiStore.js'
 import { normalizeQuickLog, resolveLayout, resolveTap } from '../utils/quicklog.js'
 import { todayLocalDate } from '../services/trackerService.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { formatClock, formatDuration } from '../utils/duration.js'
 import { haptic } from '../utils/haptics.js'
 import { todayValueScaled } from '../utils/metrics.js'
 import { hasConnection } from '../utils/connection.js'
+import { pushToast } from '../state/toastStore.js'
 import { skyForChoice } from '../utils/sky.js'
 import { getThemeChoice } from '../utils/theme.js'
 
@@ -38,6 +41,31 @@ function presetLabel(p, scale, unit) {
 // completion (derived) so an auto-checked linked row isn't offered as "next".
 function nextMilestone(tracker) {
   return projectMilestoneStatus(tracker).find((m) => !m.done && !m.broken) || null
+}
+
+// Whole seconds since an ISO start (the running clock's elapsed display).
+const elapsedSeconds = (startedAt) => Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 1000))
+
+// Re-render once a second while `active` — so a "recording <elapsed>" readout
+// that's derived from Date.now() at render time actually ticks (the clock store
+// holds no interval; each surface drives its own).
+function useSecondTick(active) {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const id = setInterval(() => setTick((t) => t + 1), 1000)
+    return () => clearInterval(id)
+  }, [active])
+}
+
+// Today's summed session seconds for a Time tracker (many entries per day).
+function todayTimeSecs(entries) {
+  const today = todayLocalDate()
+  let s = 0
+  for (const e of entries || []) {
+    if (e.value?.date === today) s += Number(e.value?.value) || 0
+  }
+  return s
 }
 
 // ---- per-substrate quick control (right side of a FULL row) ----
@@ -145,6 +173,72 @@ function ListQuick({ tracker }) {
   )
 }
 
+// Time control: the stopwatch in the row's control slot. Running HERE = a mono
+// ticking elapsed (1s local interval — the store holds no interval) + Stop;
+// idle = today's total + Start. When ANOTHER tracker's clock runs, Start simply
+// switches — clockStore stops (and logs) the other session first — and a tiny
+// caption says so. Reuses the counter's mono-reading classes.
+function TimeQuick({ tracker, entries }) {
+  const { running } = useClock()
+  const mine = running?.trackerUri === tracker.uri
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!mine) return
+    const id = setInterval(() => setTick((t) => t + 1), 1000)
+    return () => clearInterval(id)
+  }, [mine])
+
+  if (mine) {
+    const stopNow = async () => {
+      const logged = elapsedSeconds(running.startedAt)
+      const res = await stopClock()
+      if (res?.ok) pushToast(`Logged ${formatDuration(logged)}`, 'success', 2500)
+    }
+    return (
+      <div className="ql-counter" onClick={stop}>
+        <span className="ql-count tnum">{formatClock(elapsedSeconds(running.startedAt))}</span>
+        <button className="log-btn" onClick={stopNow}>
+          Stop
+        </button>
+      </div>
+    )
+  }
+
+  const categories = tracker.value?.categories || []
+  return (
+    <div className="ql-counter" onClick={stop}>
+      <span className="ql-count tnum">{formatDuration(todayTimeSecs(entries))}</span>
+      {running && (
+        <span className="tiny muted" title="Stops the other tracker’s clock and logs it">
+          switches
+        </span>
+      )}
+      <button className="log-btn" onClick={() => startClock(tracker, { category: categories[0] || null })}>
+        Start
+      </button>
+    </div>
+  )
+}
+
+// Category chips under a Time row — one tap starts the clock in that bucket
+// (the Time twin of the Number preset chips). Hidden while THIS tracker's clock
+// runs; if another tracker's clock runs, starting here switches (clockStore
+// stops + logs the other session first).
+function TimeCategoryChips({ tracker }) {
+  const { running } = useClock()
+  const categories = tracker.value?.categories || []
+  if (!categories.length || running?.trackerUri === tracker.uri) return null
+  return (
+    <div className="ql-presets" onClick={stop}>
+      {categories.map((c) => (
+        <button key={c} className="chip preset-chip" onClick={() => startClock(tracker, { category: c })}>
+          {c}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function OpenComposerQuick({ onOpen, label, icon }) {
   return (
     <button type="button" className="ql-open" onClick={onOpen}>
@@ -172,6 +266,7 @@ function ProjectQuick({ tracker }) {
 function FullControl({ tracker, entries }) {
   const substrate = substrateOf(tracker)
   const input = inputMethodOf(tracker)
+  if (substrate === 'time') return <TimeQuick tracker={tracker} entries={entries} />
   if (substrate === 'project') return <ProjectQuick tracker={tracker} />
   if (substrate === 'dataset') {
     return <OpenComposerQuick onOpen={() => openFormComposer(tracker.uri)} label="Add row" icon={<Table2 size={15} />} />
@@ -217,8 +312,10 @@ function timeLabel(iso) {
 // entry dated today; project = a manual milestone checked today (linked rows
 // never persist doneAt), else open while a milestone remains. Connected
 // trackers log themselves, so they are never "still open" and never claim a
-// kept mark. Returns { s, at? } where `at` is the log timestamp if known.
-function classifyTracker(tracker, entries) {
+// kept mark. Time is kept once a session landed today OR its clock is ticking
+// right now (`running` from useClock). Returns { s, at? } where `at` is the
+// log timestamp if known.
+function classifyTracker(tracker, entries, running) {
   if (hasConnection(tracker)) return { s: 'hold' }
   const substrate = substrateOf(tracker)
   const today = todayLocalDate()
@@ -226,6 +323,11 @@ function classifyTracker(tracker, entries) {
     const doneToday = projectMilestoneStatus(tracker).filter((m) => m.done && !m.linked && localDayOf(m.doneAt) === today)
     if (doneToday.length) return { s: 'kept', at: doneToday.map((m) => m.doneAt).sort().pop() }
     return nextMilestone(tracker) ? { s: 'open' } : { s: 'hold' }
+  }
+  if (substrate === 'time') {
+    const todays = (entries || []).filter((e) => e.value?.date === today)
+    if (todays.length) return { s: 'kept', at: todays.map((e) => e.value?.createdAt).filter(Boolean).sort().pop() }
+    return running?.trackerUri === tracker.uri ? { s: 'kept' } : { s: 'open' }
   }
   if (substrate === 'list' || substrate === 'dataset') {
     const todays = (entries || []).filter((e) => e.value?.date === today)
@@ -245,12 +347,18 @@ function classifyTracker(tracker, entries) {
 
 // ---- status subtitle ----
 
-function statusText(tracker, entries) {
+function statusText(tracker, entries, running) {
   const substrate = substrateOf(tracker)
   const v = tracker.value || {}
   if (substrate === 'project') {
     const rows = projectMilestoneStatus(tracker)
     return `${rows.filter((m) => m.done).length}/${rows.length} milestones`
+  }
+  if (substrate === 'time') {
+    // Durations always read through formatDuration — never raw second counts.
+    if (running?.trackerUri === tracker.uri) return `recording ${formatDuration(elapsedSeconds(running.startedAt))}`
+    const secs = todayTimeSecs(entries)
+    return secs > 0 ? `${formatDuration(secs)} today` : 'not yet today'
   }
   if (substrate === 'list' || substrate === 'dataset') {
     const today = entries.filter((e) => e.value?.date === todayLocalDate()).length
@@ -269,6 +377,8 @@ function statusText(tracker, entries) {
 }
 
 function QuickRow({ tracker, entries, status }) {
+  const { running } = useClock()
+  useSecondTick(running?.trackerUri === tracker.uri) // tick the "recording …" subtitle
   const substrate = substrateOf(tracker)
   const input = inputMethodOf(tracker)
   const presets = substrate === 'number' && input !== 'toggle' ? tracker.value?.presets || [] : []
@@ -298,7 +408,7 @@ function QuickRow({ tracker, entries, status }) {
                 {keptTime ? ` ${keptTime}` : ''} ·{' '}
               </span>
             )}
-            {statusText(tracker, entries)}
+            {statusText(tracker, entries, running)}
           </div>
         </div>
         <div className="ql-control">
@@ -314,6 +424,7 @@ function QuickRow({ tracker, entries, status }) {
           ))}
         </div>
       )}
+      {substrate === 'time' && <TimeCategoryChips tracker={tracker} />}
     </div>
   )
 }
@@ -321,6 +432,8 @@ function QuickRow({ tracker, entries, status }) {
 // ---- compact one-tap square button ----
 
 function QuickSquare({ tracker, entries, item, status }) {
+  const { running } = useClock()
+  useSecondTick(running?.trackerUri === tracker.uri) // tick the "recording …" sub-label
   const substrate = substrateOf(tracker)
   const input = inputMethodOf(tracker)
   const v = tracker.value || {}
@@ -341,6 +454,12 @@ function QuickSquare({ tracker, entries, item, status }) {
       if (!preset) return openDetail(tracker.uri)
       haptic('light')
       applyPreset(tracker, preset)
+    } else if (substrate === 'time') {
+      // One-tap stopwatch toggle: stop (and log) when OUR clock runs, else
+      // start — clockStore auto-stops another tracker's clock first.
+      haptic('light')
+      if (running?.trackerUri === tracker.uri) stopClock()
+      else startClock(tracker, { category: (v.categories || [])[0] || null })
     } else if (substrate === 'list') {
       return openLogComposer(tracker.uri)
     } else if (substrate === 'dataset') {
@@ -355,23 +474,25 @@ function QuickSquare({ tracker, entries, item, status }) {
   }
 
   const sub =
-    substrate === 'number' && input === 'toggle'
-      ? tapVal === 'missed'
-        ? 'Missed'
-        : done
-          ? 'Done ✓'
-          : 'Tap'
-      : substrate === 'number'
-        ? preset
-          ? presetLabel(preset, scale, v.unit)
-          : 'Open'
-        : substrate === 'list'
-          ? 'Write'
-          : substrate === 'dataset'
-            ? 'Add row'
-            : nextMilestone(tracker)
-              ? 'Next'
-              : 'Done ✓'
+    substrate === 'time'
+      ? statusText(tracker, entries, running)
+      : substrate === 'number' && input === 'toggle'
+        ? tapVal === 'missed'
+          ? 'Missed'
+          : done
+            ? 'Done ✓'
+            : 'Tap'
+        : substrate === 'number'
+          ? preset
+            ? presetLabel(preset, scale, v.unit)
+            : 'Open'
+          : substrate === 'list'
+            ? 'Write'
+            : substrate === 'dataset'
+              ? 'Add row'
+              : nextMilestone(tracker)
+                ? 'Next'
+                : 'Done ✓'
 
   return (
     <button
@@ -469,6 +590,7 @@ function toBlocks(layout) {
 
 export default function QuickLogSheet({ open, onClose }) {
   const { trackers, entriesByTracker, preferences } = useTrackers()
+  const { running } = useClock() // re-partitions Time rows as the clock starts/stops
   // null = auto (expanded while KEPT ≤ 3); a tap pins an explicit choice.
   const [keptChoice, setKeptChoice] = useState(null)
   const active = trackers.filter((t) => !t.value?.archivedAt)
@@ -481,7 +603,7 @@ export default function QuickLogSheet({ open, onClose }) {
   // order (their children may be mixed); connected/settled trackers hold their
   // arranged slot too, just without the still-open border.
   const statusByUri = {}
-  for (const t of active) statusByUri[t.uri] = classifyTracker(t, entriesByTracker[t.uri] || [])
+  for (const t of active) statusByUri[t.uri] = classifyTracker(t, entriesByTracker[t.uri] || [], running)
   const upperItems = []
   const keptItems = []
   for (const it of layout) {

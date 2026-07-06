@@ -3,6 +3,7 @@ import Segmented from './Segmented.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import ConnectionForm from './ConnectionForm.jsx'
 import NumberInputConfig from './NumberInputConfig.jsx'
+import TimeInputConfig from './TimeInputConfig.jsx'
 import ListInputConfig from './ListInputConfig.jsx'
 import StructuredFieldBuilder, { numericFieldKeys } from './StructuredFieldBuilder.jsx'
 import RollupEditor from './RollupEditor.jsx'
@@ -20,6 +21,7 @@ const NAME_PLACEHOLDER = {
   value: 'e.g. Weight',
   rating: 'e.g. Mood',
   timer: 'e.g. Meditation',
+  clock: 'e.g. Deep work',
   note: 'e.g. Ideas',
   composer: 'e.g. Garden log',
   choice: 'e.g. Workout type',
@@ -59,6 +61,7 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
 
       {/* per-input config fragment */}
       {substrate === 'number' && <NumberInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
+      {substrate === 'time' && <TimeInputConfig config={config} patch={patchConfig} />}
       {substrate === 'list' && <ListInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
       {substrate === 'dataset' && (
         <>

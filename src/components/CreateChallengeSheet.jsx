@@ -6,6 +6,7 @@ import HandleTypeahead from './HandleTypeahead.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import CreatePresetGrid from './CreatePresetGrid.jsx'
 import NumberInputConfig from './NumberInputConfig.jsx'
+import TimeInputConfig from './TimeInputConfig.jsx'
 import ListInputConfig from './ListInputConfig.jsx'
 import StructuredFieldBuilder, { numericFieldKeys, serializeFields } from './StructuredFieldBuilder.jsx'
 import RollupEditor, { serializeRollups } from './RollupEditor.jsx'
@@ -36,7 +37,7 @@ const plusDays = (n) => {
 function templateFromDraft(draft) {
   const rec = buildFields({ ...draft, name: draft.name || ' ', description: '', visibility: 'public' })
   const tpl = {}
-  for (const k of ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'fields', 'rollups', 'milestones']) {
+  for (const k of ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']) {
     if (rec[k] !== undefined) tpl[k] = rec[k]
   }
   return tpl
@@ -45,7 +46,7 @@ function templateFromDraft(draft) {
 function templateFromTracker(tracker) {
   const v = tracker?.value || {}
   const tpl = {}
-  for (const k of ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'fields', 'rollups', 'milestones']) {
+  for (const k of ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']) {
     if (v[k] !== undefined) tpl[k] = v[k]
   }
   return tpl
@@ -351,6 +352,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         {isConfig && (
           <div className="stack gap-16">
             {substrate === 'number' && <NumberInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
+            {substrate === 'time' && <TimeInputConfig config={draft.config} patch={patchConfig} />}
             {substrate === 'list' && <ListInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
             {substrate === 'dataset' && (
               <>

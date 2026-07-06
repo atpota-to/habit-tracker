@@ -48,9 +48,10 @@ const sourceCols = (record) => ({
 
 export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
-  // Trackers (4 substrates) -> tracker_records  [one table, filter by `collection`]
-  // The substrate×input×goal recut: number (absorbs habit/target/average), list
-  // (absorbs logbook), dataset (new, structured multi-field), project. ALL
+  // Trackers (5 substrates) -> tracker_records  [one table, filter by `collection`]
+  // The substrate×input×goal recut: number (absorbs habit/target/average), time
+  // (start/stop clock sessions), list (absorbs logbook), dataset (new,
+  // structured multi-field), project. ALL
   // visibilities are indexed; `visibility` is a discoverability flag the app
   // applies at the surface (feed/profile), not an ingest filter. A small common
   // scalar set (name/description/color/icon/visibility/archived_at) is promoted;
@@ -79,6 +80,30 @@ export const COLLECTIONS = [
       input_method: record?.inputMethod ?? null,
       goal: record?.goal ?? null,
       rating: record?.rating ?? null,
+      ...sourceCols(record),
+      record,
+    }),
+  },
+
+  // to.atpota.tracker.time — start/stop clock sessions (inputMethod 'clock').
+  // Entries are TID-rkey sessions (many per day) carrying the duration in WHOLE
+  // SECONDS as `value` (scale 0), plus startedAt/endedAt timestamps and an
+  // optional `choice` category label. `categories` holds the tracker's category
+  // buckets (same role as the list `vocabulary`).
+  {
+    nsid: 'to.atpota.tracker.time',
+    table: 'trackerapp_tracker_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'color', 'icon', 'visibility'),
+      archivedAt: 'archived_at',
+    },
+    derive: ({ record }) => ({
+      kind: 'time',
+      engagement: record?.engagement ?? null,
+      input_method: record?.inputMethod ?? 'clock',
+      goal: record?.goal ?? null,
+      categories: record?.categories ?? null,
       ...sourceCols(record),
       record,
     }),
@@ -151,12 +176,14 @@ export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
   // Entries -> entry_records
   // A datapoint on a date for a NUMBER tracker (deterministic day rkey, one per
-  // day), or one timestamped LIST page / DATASET row (TID rkey, many per day).
-  // `tracker_kind` now carries the SUBSTRATE (number|list|dataset). List pages set
-  // value=1 (uniform count/streak math); dataset rows OMIT value (null here) and
-  // carry their data in `fields` (#fieldValue[]). `choice` holds a choice-list
-  // label. `tracker` is a durable at-uri STRING (not a strongRef), but we handle
-  // both shapes defensively.
+  // day), or one timestamped TIME session / LIST page / DATASET row (TID rkey,
+  // many per day). `tracker_kind` now carries the SUBSTRATE (number|time|list|
+  // dataset). Time sessions carry the duration in whole seconds as value (plus
+  // startedAt/endedAt, promoted below); list pages set value=1 (uniform count/
+  // streak math); dataset rows OMIT value (null here) and carry their data in
+  // `fields` (#fieldValue[]). `choice` holds a choice-list label OR a time
+  // session's category. `tracker` is a durable at-uri STRING (not a strongRef),
+  // but we handle both shapes defensively.
   // ---------------------------------------------------------------------------
   {
     nsid: 'to.atpota.tracker.entry',
@@ -172,6 +199,10 @@ export const COLLECTIONS = [
       // Structured dataset rows carry their data as an embedded #fieldValue[] array;
       // promote it to its own jsonb column for client-side analytics.
       fields: record?.fields ?? null,
+      // Time sessions carry their start/stop instants; promoted for timeline
+      // reads (null for every other substrate's entries).
+      started_at: record?.startedAt ?? null,
+      ended_at: record?.endedAt ?? null,
       // Normalize the optional auto-tracking flags to real booleans (absent → false)
       // so feed queries can cheaply exclude imported history (backfill=true).
       auto: record?.auto === true,

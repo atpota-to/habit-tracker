@@ -33,16 +33,23 @@ function csvCell(v) {
 const localTime = (iso) => (iso ? new Date(iso).toTimeString().slice(0, 8) : '')
 
 // One CSV per tracker, columns shaped by substrate: Number is one row/day of
-// real (unscaled) values; List is a text timeline; Dataset spreads its fields
-// into dynamic columns (each unscaled by its own field scale); Project lists
-// its milestones (there are no entries — the milestones ARE the data).
+// real (unscaled) values; Time is one row per session (whole seconds, scale 0
+// by definition — no unscaling); List is a text timeline; Dataset spreads its
+// fields into dynamic columns (each unscaled by its own field scale); Project
+// lists its milestones (there are no entries — the milestones ARE the data).
 export function exportTrackerCsv(tracker, entries) {
   const substrate = substrateOf(tracker)
   const v = tracker.value || {}
   let head
   let rows
 
-  if (substrate === 'list') {
+  if (substrate === 'time') {
+    head = ['date', 'startedAt', 'endedAt', 'durationSeconds', 'category', 'note']
+    rows = (entries || []).map((e) => {
+      const ev = e.value || {}
+      return [ev.date, ev.startedAt || ev.createdAt || '', ev.endedAt || '', ev.value ?? '', ev.choice || '', ev.note || '']
+    })
+  } else if (substrate === 'list') {
     head = ['date', 'time', 'title', 'text', 'choice']
     rows = (entries || []).map((e) => {
       const ev = e.value || {}

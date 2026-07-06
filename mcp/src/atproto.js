@@ -10,6 +10,7 @@ import {
   generateTid,
   toStored,
   fromStored,
+  dayInTz,
   todayInTz,
   isValidDate,
 } from './rkey.js'
@@ -62,8 +63,8 @@ export class TrackerRepo {
     return out
   }
 
-  // All loggable trackers (number/list/dataset), normalized. `includeArchived`
-  // off by default.
+  // All loggable trackers (number/time/list/dataset), normalized.
+  // `includeArchived` off by default.
   async listTrackers({ includeArchived = false } = {}) {
     const lists = await Promise.all(
       LOGGABLE.map((substrate) =>
@@ -107,12 +108,12 @@ export class TrackerRepo {
   }
 
   // Upsert one number datapoint (deterministic per-day rkey; re-logging a day
-  // overwrites it). Number substrate only — list appends via log_note and
-  // dataset via log_row (both TID rkeys, no upsert).
+  // overwrites it). Number substrate only — time appends via log_session, list
+  // via log_note and dataset via log_row (all TID rkeys, no upsert).
   async log({ tracker: ref, value, date, note }) {
     const t = await this.resolveTracker(ref)
     if (t.kind !== 'number') {
-      const how = t.kind === 'list' ? 'log_note' : 'log_row'
+      const how = t.kind === 'time' ? 'log_session' : t.kind === 'list' ? 'log_note' : 'log_row'
       throw new Error(`"${t.name}" is a ${t.kind} tracker — use ${how} to append an entry; log is for number trackers.`)
     }
     if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
@@ -167,6 +168,99 @@ export class TrackerRepo {
     }
   }
 
+  // Append one time session (a start/stop clock interval). Time trackers use a
+  // TID rkey (many sessions per day) — NEVER the deterministic per-day rkey.
+  // `value` is the duration in WHOLE SECONDS (scale 0): derived from
+  // endedAt−startedAt when both are given, else minutes×60 (one of the two is
+  // required; minutes-only sessions end "now"). `choice` carries the category
+  // label, validated against the tracker's `categories` when it defines any. A
+  // session crossing midnight belongs wholly to startedAt's local day.
+  async logSession({ tracker: ref, minutes, startedAt, endedAt, category, note, date }) {
+    const t = await this.resolveTracker(ref)
+    if (t.kind !== 'time') {
+      const how = t.kind === 'number' ? 'log' : t.kind === 'list' ? 'log_note' : 'log_row'
+      throw new Error(`"${t.name}" is a ${t.kind} tracker — use ${how}; log_session appends a timed session to time trackers.`)
+    }
+    if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
+
+    let start
+    let end
+    let seconds
+    if (startedAt && endedAt) {
+      start = new Date(startedAt)
+      end = new Date(endedAt)
+      if (Number.isNaN(start.getTime())) throw new Error(`Invalid startedAt "${startedAt}" — expected an ISO-8601 datetime.`)
+      if (Number.isNaN(end.getTime())) throw new Error(`Invalid endedAt "${endedAt}" — expected an ISO-8601 datetime.`)
+      seconds = Math.round((end.getTime() - start.getTime()) / 1000)
+      if (seconds <= 0) throw new Error('endedAt must be after startedAt.')
+    } else if (minutes !== undefined && minutes !== null) {
+      const num = Number(minutes)
+      if (!Number.isFinite(num) || num <= 0) throw new Error('minutes must be a positive number.')
+      seconds = Math.round(num * 60)
+      if (startedAt) {
+        start = new Date(startedAt)
+        if (Number.isNaN(start.getTime())) throw new Error(`Invalid startedAt "${startedAt}" — expected an ISO-8601 datetime.`)
+        end = new Date(start.getTime() + seconds * 1000)
+      } else {
+        end = new Date()
+        start = new Date(end.getTime() - seconds * 1000)
+      }
+    } else {
+      throw new Error('A session needs a duration — provide either minutes, or both startedAt and endedAt (ISO datetimes).')
+    }
+
+    let choice
+    if (category !== undefined && category !== null && String(category).trim()) {
+      // entry `choice` caps: ≤ 100 graphemes AND ≤ 200 bytes. Clamp by code point
+      // then, for heavy multibyte input, trim until the UTF-8 byte length fits.
+      choice = Array.from(String(category).trim()).slice(0, 100)
+      while (Buffer.byteLength(choice.join(''), 'utf8') > 200) choice.pop()
+      choice = choice.join('')
+      const cats = Array.isArray(t.categories) ? t.categories : []
+      if (cats.length > 0 && !cats.includes(choice)) {
+        throw new Error(`Unknown category "${choice}" — "${t.name}" has categories: ${cats.join(', ')}.`)
+      }
+    }
+
+    // A session belongs wholly to startedAt's LOCAL day (no midnight splitting).
+    const day = date ?? dayInTz(start, this.timezone)
+    if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
+
+    const rkey = generateTid()
+    const record = {
+      $type: COLLECTIONS.entry,
+      tracker: t.uri,
+      trackerKind: 'time',
+      date: day,
+      value: seconds,
+      startedAt: start.toISOString(),
+      endedAt: end.toISOString(),
+      visibility: t.visibility || 'unlisted',
+      createdAt: new Date().toISOString(),
+    }
+    if (choice) record.choice = choice
+    if (note) record.note = String(note).slice(0, 3000)
+
+    const res = await this.agent.com.atproto.repo.putRecord({
+      repo: this.did,
+      collection: COLLECTIONS.entry,
+      rkey,
+      record,
+    })
+    return {
+      tracker: t.name,
+      trackerUri: t.uri,
+      kind: 'time',
+      date: day,
+      seconds,
+      startedAt: record.startedAt,
+      endedAt: record.endedAt,
+      ...(choice ? { category: choice } : {}),
+      ...(record.note ? { note: record.note } : {}),
+      uri: res?.data?.uri || `at://${this.did}/${COLLECTIONS.entry}/${rkey}`,
+    }
+  }
+
   // Append one list entry (a text "page"). List trackers use a TID rkey
   // (time-sortable; many entries per day are expected) — NEVER the
   // deterministic per-day rkey — so every note creates a new record instead of
@@ -175,7 +269,8 @@ export class TrackerRepo {
   async logNote({ tracker: ref, text, title, date }) {
     const t = await this.resolveTracker(ref)
     if (t.kind !== 'list') {
-      throw new Error(`"${t.name}" is a ${t.kind} tracker — log_note appends text entries to list trackers.`)
+      const how = t.kind === 'number' ? 'log' : t.kind === 'time' ? 'log_session' : 'log_row'
+      throw new Error(`"${t.name}" is a ${t.kind} tracker — use ${how}; log_note appends text entries to list trackers.`)
     }
     if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
     const body = typeof text === 'string' ? text.trim() : ''
@@ -221,7 +316,7 @@ export class TrackerRepo {
   async logRow({ tracker: ref, fields, date, note }) {
     const t = await this.resolveTracker(ref)
     if (t.kind !== 'dataset') {
-      const how = t.kind === 'list' ? 'log_note' : 'log'
+      const how = t.kind === 'time' ? 'log_session' : t.kind === 'list' ? 'log_note' : 'log'
       throw new Error(`"${t.name}" is a ${t.kind} tracker — use ${how}; log_row appends a structured row to dataset trackers.`)
     }
     if (t.archived) throw new Error(`"${t.name}" is archived; unarchive it in the app before logging.`)
@@ -290,7 +385,8 @@ export class TrackerRepo {
   }
 
   // Recent datapoints for one tracker, unscaled, newest first. Value semantics
-  // vary by substrate: number → unscaled numeric value; list → 1 (payload is
+  // vary by substrate: number → unscaled numeric value; time → duration in
+  // whole seconds (+ category/startedAt/endedAt); list → 1 (payload is
   // note/title/choice); dataset → per-field row values (unscaled per field).
   async getEntries({ tracker: ref, limit = 30, since }) {
     const t = await this.resolveTracker(ref)
@@ -308,6 +404,12 @@ export class TrackerRepo {
         }
         if (t.kind === 'number') {
           row.value = fromStored(v.value ?? 0, t.scale)
+        } else if (t.kind === 'time') {
+          // Whole seconds at scale 0 — no unscaling needed.
+          row.value = v.value ?? 0
+          if (v.choice) row.category = v.choice
+          if (v.startedAt) row.startedAt = v.startedAt
+          if (v.endedAt) row.endedAt = v.endedAt
         } else if (t.kind === 'list') {
           row.value = v.value ?? 1
           if (v.choice) row.choice = v.choice
@@ -330,12 +432,12 @@ export class TrackerRepo {
   }
 
   // Remove a logged day (recomputes the deterministic rkey). Number substrate
-  // only — list/dataset entries are TID-keyed, so there's no per-day record to
-  // clear.
+  // only — time/list/dataset entries are TID-keyed, so there's no per-day
+  // record to clear.
   async clearDay({ tracker: ref, date }) {
     const t = await this.resolveTracker(ref)
     if (t.kind !== 'number') {
-      throw new Error(`"${t.name}" is a ${t.kind} tracker — clear_day only applies to number trackers (list/dataset entries are TID-keyed; delete individual entries in the app).`)
+      throw new Error(`"${t.name}" is a ${t.kind} tracker — clear_day only applies to number trackers (time/list/dataset entries are TID-keyed; delete individual entries in the app).`)
     }
     const day = date ?? this.today()
     if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
@@ -360,7 +462,7 @@ function unscaleFieldValue(fv, schema) {
 }
 
 // Normalize a raw tracker record into a flat shape used by the tools. `kind`
-// carries the substrate ('number' | 'list' | 'dataset').
+// carries the substrate ('number' | 'time' | 'list' | 'dataset').
 function normalizeTracker(substrate, r) {
   const v = r.value || {}
   return {
@@ -368,7 +470,7 @@ function normalizeTracker(substrate, r) {
     uri: r.uri,
     rkey: r.rkey,
     name: v.name || '(unnamed)',
-    inputMethod: v.inputMethod || (substrate === 'dataset' ? 'form' : null),
+    inputMethod: v.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : null),
     unit: v.unit || null,
     scale: v.scale || 0,
     rating: v.rating || undefined,
@@ -376,6 +478,7 @@ function normalizeTracker(substrate, r) {
     fields: v.fields || undefined,
     rollups: v.rollups || undefined,
     vocabulary: v.vocabulary || undefined,
+    categories: v.categories || undefined,
     visibility: v.visibility || 'unlisted',
     archived: Boolean(v.archivedAt),
     connected: Boolean(v.connection),

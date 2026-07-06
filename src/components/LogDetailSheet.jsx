@@ -5,16 +5,18 @@ import TrackerGlyph from './TrackerGlyph.jsx'
 import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { SUBSTRATE_META, substrateStyle, substrateOf, inputMethodOf } from '../constants/kinds.js'
-import { useTrackers, clearDay, toggleMilestone, deleteListEntry, deleteRow } from '../state/trackerStore.js'
+import { useTrackers, clearDay, toggleMilestone, deleteListEntry, deleteRow, deleteTimeEntry } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { fromStored } from '../utils/scale.js'
+import { formatDuration } from '../utils/duration.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
 // Renders the logged value the way the timeline does: a milestone completion, a
-// toggle Done/Missed, or a formatted numeric datapoint. List/Dataset entries have
-// no value chip — their text / fields below are the payload.
+// toggle Done/Missed, a Time session's duration, or a formatted numeric
+// datapoint. List/Dataset entries have no value chip — their text / fields
+// below are the payload.
 function ValueBadge({ isMilestone, substrate, input, value, scale, unit }) {
   if (isMilestone) {
     return (
@@ -23,6 +25,7 @@ function ValueBadge({ isMilestone, substrate, input, value, scale, unit }) {
       </span>
     )
   }
+  if (substrate === 'time') return <span className="feed-val">{formatDuration(value || 0)}</span>
   if (substrate === 'list' || substrate === 'dataset') return null
   if (input === 'toggle') {
     return value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
@@ -52,9 +55,9 @@ export default function LogDetailSheet({ open, item, onClose }) {
   const isMilestone = item.type === 'milestone'
   const substrate = isMilestone ? 'project' : tracker ? substrateOf(tracker) : substrateOf(item)
   const input = tracker ? inputMethodOf(tracker) : null
-  // List + Dataset entries append many pages per day (TID rkey) → identified by
-  // rkey; Number kinds hold one datapoint per day → identified by date.
-  const isTid = substrate === 'list' || substrate === 'dataset'
+  // Time + List + Dataset entries append many records per day (TID rkey) →
+  // identified by rkey; Number kinds hold one datapoint per day → by date.
+  const isTid = substrate === 'time' || substrate === 'list' || substrate === 'dataset'
   const v = tracker?.value || {}
   const scale = v.scale ?? item.scale ?? 0
   const unit = v.unit ?? item.unit ?? ''
@@ -68,6 +71,10 @@ export default function LogDetailSheet({ open, item, onClose }) {
   const value = liveEntry ? liveEntry.value?.value : item.value
   const note = liveEntry ? liveEntry.value?.note : item.note
   const title = liveEntry ? liveEntry.value?.title : item.title
+  const choice = liveEntry ? liveEntry.value?.choice : item.choice
+  // Session interval — only on the live record (feed items don't carry it).
+  const startedAt = liveEntry?.value?.startedAt
+  const endedAt = liveEntry?.value?.endedAt
 
   const remove = async () => {
     if (!tracker) {
@@ -75,6 +82,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
       return
     }
     if (isMilestone) await toggleMilestone(tracker, item.milestoneId)
+    else if (substrate === 'time') await deleteTimeEntry(tracker, liveEntry || { rkey: item.rkey })
     else if (substrate === 'list') await deleteListEntry(tracker, liveEntry || { rkey: item.rkey })
     else if (substrate === 'dataset') await deleteRow(tracker, liveEntry || { rkey: item.rkey })
     else await clearDay(tracker, item.date)
@@ -88,9 +96,11 @@ export default function LogDetailSheet({ open, item, onClose }) {
 
   const entryLabel = isMilestone
     ? item.title
-    : isTid
-      ? title || (substrate === 'dataset' ? 'Row' : 'Log entry')
-      : 'Logged'
+    : substrate === 'time'
+      ? 'Session'
+      : isTid
+        ? title || (substrate === 'dataset' ? 'Row' : 'Log entry')
+        : 'Logged'
 
   return (
     <Sheet open={open} onClose={onClose} title="Log">
@@ -118,6 +128,20 @@ export default function LogDetailSheet({ open, item, onClose }) {
             <span className="small muted">{isMilestone ? 'Milestone' : 'Entry'}</span>
             <span className="small strong">{entryLabel}</span>
           </div>
+          {substrate === 'time' && startedAt && (
+            <div className="row spread">
+              <span className="small muted">Session</span>
+              <span className="small strong tnum">
+                {timeLabel(startedAt)}–{timeLabel(endedAt || startedAt)}
+              </span>
+            </div>
+          )}
+          {substrate === 'time' && choice && (
+            <div className="row spread">
+              <span className="small muted">Category</span>
+              <span className="chip choice-chip">{choice}</span>
+            </div>
+          )}
           {note && (
             <p className="small secondary" style={{ marginTop: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {note}
@@ -132,7 +156,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
 
         {!confirm ? (
           <button className="btn btn-block danger-text" onClick={() => setConfirm(true)}>
-            <Trash2 size={16} /> {isMilestone ? 'Remove completion' : 'Delete log'}
+            <Trash2 size={16} /> {isMilestone ? 'Remove completion' : substrate === 'time' ? 'Delete session' : 'Delete log'}
           </button>
         ) : (
           <button className="btn btn-block btn-danger" onClick={remove}>

@@ -78,6 +78,10 @@ export function buildFields(draft) {
       const presets = serializePresets(config.presets, scale)
       if (presets) base.presets = presets
     }
+  } else if (substrate === 'time') {
+    // Session buckets only — no unit/scale/presets (a time entry's value is
+    // whole seconds, scale 0 by definition).
+    base.categories = (config.categories || []).map((c) => (c || '').trim()).filter(Boolean)
   } else if (substrate === 'list') {
     if (inputMethod === 'choice') {
       const vocab = (config.vocabulary || []).map((v) => (v || '').trim()).filter(Boolean)

@@ -29,7 +29,8 @@ import {
   entriesInScope,
   PERIOD_LABEL,
 } from './metrics.js'
-import { dailyItemCounts, fieldSeries, rollupSeries } from './analytics.js'
+import { dailyItemCounts, dailyDurationTotals, fieldSeries, rollupSeries } from './analytics.js'
+import { formatDuration } from './duration.js'
 
 const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null)
 
@@ -100,6 +101,13 @@ function resolveSeries(tracker, entries, goal) {
     // Entry values are scaled ints at the tracker scale; targets share that scale.
     const scale = v.scale || 0
     return { series: entries, outputScale: scale, targetScale: scale, unit: v.unit || '' }
+  }
+  if (substrate === 'time') {
+    // Sessions collapse to summed seconds per LOCAL day — REAL whole seconds
+    // (scale 0), and goal targets are stored in raw seconds too. Aggregation
+    // stays goal-driven (reach sum = cumulative total, mean = avg/day), so no
+    // basisCount. `fmt` renders second-counts as durations in derived labels.
+    return { series: dailyDurationTotals(entries), outputScale: 0, targetScale: 0, unit: '', fmt: formatDuration }
   }
   if (substrate === 'list') {
     // List has no per-entry value beyond 1 → basis is forced to count (R/§2d).
@@ -183,6 +191,7 @@ function deriveReach(goal, series, outputScale, targetScale, unit) {
   const startReal = fromStored(startScaled, targetScale)
   const direction = goal.direction || 'increase'
   const met = direction === 'increase' ? currentReal >= targetReal : currentReal <= targetReal
+  const disp = series.fmt || round
   return shape({
     type: 'reach',
     met,
@@ -191,7 +200,7 @@ function deriveReach(goal, series, outputScale, targetScale, unit) {
     target: targetReal,
     unit,
     direction,
-    label: `${round(currentReal)} / ${round(targetReal)} ${unit}`.trim(),
+    label: `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim(),
   })
 }
 
@@ -237,6 +246,7 @@ function deriveLimit(goal, series, outputScale, targetScale, unit, now) {
 
   const currentReal = fromStored(periodProgress(series.list, window, 1).count, outputScale)
   const met = currentReal <= targetReal
+  const disp = series.fmt || round
   return shape({
     type: 'limit',
     met,
@@ -245,7 +255,7 @@ function deriveLimit(goal, series, outputScale, targetScale, unit, now) {
     target: targetReal,
     unit,
     direction,
-    label: `${round(currentReal)} / ${round(targetReal)} ${unit}`.trim(),
+    label: `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim(),
   })
 }
 
@@ -287,7 +297,7 @@ export function deriveGoalStatus(tracker, entries, { now = new Date() } = {}) {
     // Dataset bound field/rollup key gone, or basis=value on a dataset.
     return shape({ type: goal.type, indeterminate: true })
   }
-  const bag = { list: resolved.series, basisCount: !!resolved.basisCount }
+  const bag = { list: resolved.series, basisCount: !!resolved.basisCount, fmt: resolved.fmt || null }
   const { outputScale, targetScale, unit } = resolved
 
   if (goal.type === 'reach') return deriveReach(goal, bag, outputScale, targetScale, unit)

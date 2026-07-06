@@ -11,20 +11,22 @@
 // brief, neutral note: any standard AT Protocol sign-in works, reads are public.
 //
 // The data model is substrate × input method × goal:
-//   - substrate = the record collection (number | list | dataset | project),
+//   - substrate = the record collection (number | time | list | dataset | project),
 //   - inputMethod = how a value is captured (a presentational flavor),
 //   - goal = an optional embedded objective on the tracker record.
 // This mirrors the app's own MCP server, whose tools are `log` (number, by
-// inputMethod), `log_note` (list append), and `log_row` (dataset row append).
+// inputMethod), `log_session` (time session append), `log_note` (list append),
+// and `log_row` (dataset row append).
 
 import { NS, TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 
 // Substrates that keep `entry` records: `number` (one per day, deterministic
-// rkey upsert), `list` (many timestamped pages per day, TID rkey), and
-// `dataset` (many structured rows per day, TID rkey). `project` is
-// milestone-based, so it isn't part of the logging flow the agent skill covers.
-const LOGGABLE_SUBSTRATES = ['number', 'list', 'dataset']
+// rkey upsert), `time` (many clock sessions per day, TID rkey), `list` (many
+// timestamped pages per day, TID rkey), and `dataset` (many structured rows
+// per day, TID rkey). `project` is milestone-based, so it isn't part of the
+// logging flow the agent skill covers.
+const LOGGABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
 
 // Trackers an agent should be pointed at: loggable, not archived, and not
 // auto-tracked from a connected lexicon (those entries are owned by the app's
@@ -46,6 +48,10 @@ function valueGuidance(t) {
   const substrate = substrateOf(t)
   const v = t.value || {}
 
+  if (substrate === 'time') {
+    const cats = Array.isArray(v.categories) && v.categories.length > 0
+    return `append a session (TID rkey); \`value\` = the duration in **whole seconds** (scale 0), with \`startedAt\`/\`endedAt\`${cats ? ' + optional `choice` (a category)' : ''}; see the time section`
+  }
   if (substrate === 'list') {
     const choice = inputMethodOf(t) === 'choice'
     return `append a page (TID rkey); \`value\` is always \`1\` — the payload is \`note\`${choice ? ' / `choice`' : ' (+ optional `title`)'} (+ up to 4 images); see the list section`
@@ -134,6 +140,10 @@ The model has three axes: **substrate × input method × goal**.
     unit), \`rating\` (a bounded integer, see the record's \`rating\` bounds), or
     \`timer\` (a duration stored as a scaled integer). This is one collection —
     the old habit/target/average kinds are all \`number\` now.
+  - \`${TRACKER_COLLECTIONS.time}\` (**time**) — a start/stop clock: many
+    appended, timestamped sessions per day, each carrying its duration in
+    **whole seconds**. \`inputMethod\` is \`clock\`. The record's optional
+    \`categories\` array holds bucket labels a session's \`choice\` can pick from.
   - \`${TRACKER_COLLECTIONS.list}\` (**list**) — a running log: many appended,
     timestamped entries. \`inputMethod\` ∈ \`note\` / \`composer\` (title + body +
     images) / \`choice\` (pick from the tracker's \`vocabulary\`). This absorbs
@@ -144,13 +154,13 @@ The model has three axes: **substrate × input method × goal**.
   - \`${TRACKER_COLLECTIONS.project}\` (**project**) — milestone-based; has **no**
     daily entries (skip it for logging). Progress lives in \`milestones\` on the
     record.
-- **Entries** — the datapoints. All three loggable substrates write
+- **Entries** — the datapoints. All four loggable substrates write
   \`${entryCollection}\` records; the record's \`trackerKind\` field carries the
-  **substrate** (\`number\` / \`list\` / \`dataset\`). How they key differs:
+  **substrate** (\`number\` / \`time\` / \`list\` / \`dataset\`). How they key differs:
   - **number** → **one entry per (tracker, day)**, upserted onto a deterministic
     day rkey.
-  - **list** and **dataset** → **appended** entries with fresh TID rkeys (many
-    per day).
+  - **time**, **list**, and **dataset** → **appended** entries with fresh TID
+    rkeys (many per day).
 - **Goals** — each tracker may carry an optional embedded \`goal\` on its own
   record (\`streak\` / \`reach\` / \`range\` / \`limit\`; absent = open, no goal).
   That's how progress is judged — you **don't** touch it when logging; you just
@@ -166,8 +176,8 @@ AT-URI** — that's what links a datapoint to its tracker.
 ${rows || '| _(no manual trackers yet — create one in the app first)_ | | | | |'}
 
 To refresh this list, \`listRecords\` each of \`${TRACKER_COLLECTIONS.number}\`,
-\`${TRACKER_COLLECTIONS.list}\`, and \`${TRACKER_COLLECTIONS.dataset}\` in repo
-\`${did}\`.
+\`${TRACKER_COLLECTIONS.time}\`, \`${TRACKER_COLLECTIONS.list}\`, and
+\`${TRACKER_COLLECTIONS.dataset}\` in repo \`${did}\`.
 
 ## The entry record
 
@@ -177,19 +187,20 @@ A datapoint is a \`${entryCollection}\` record. The common shape:
 {
   "$type": "${entryCollection}",
   "tracker": "<the tracker AT-URI from the table>",
-  "trackerKind": "<number | list | dataset>",
+  "trackerKind": "<number | time | list | dataset>",
   "date": "<YYYY-MM-DD, my local civil date>",
-  "value": <integer — NUMBER substrate only (see below)>,
+  "value": <integer — see the per-substrate rule below>,
   "visibility": "<copy from the parent tracker: public | unlisted>",
   "createdAt": "<current ISO-8601 datetime>"
 }
 \`\`\`
 
-- **\`trackerKind\`** is the parent **substrate** (\`number\` / \`list\` /
+- **\`trackerKind\`** is the parent **substrate** (\`number\` / \`time\` / \`list\` /
   \`dataset\`), denormalized for cheap routing.
-- **\`value\`** is only meaningful for **number** entries (an integer — see the
-  per-input rule below). **list** entries always use \`1\`; **dataset** rows
-  **omit \`value\` entirely** (the payload is \`fields\`).
+- **\`value\`** is an integer for **number** entries (see the per-input rule
+  below) and the duration in **whole seconds** for **time** sessions. **list**
+  entries always use \`1\`; **dataset** rows **omit \`value\` entirely** (the
+  payload is \`fields\`).
 - **\`date\`** is my **local** civil date (\`YYYY-MM-DD\`), not UTC.
 - **\`visibility\`** copies the parent tracker's value (defaults to \`unlisted\`).
 - **\`note\`** is optional for number entries (≤3000 graphemes); for list entries
@@ -241,6 +252,39 @@ The integer to store in \`value\` depends on the tracker's **inputMethod**:
 - **timer** → a duration as a scaled integer (in the tracker's stored unit).
 
 To **clear a day**, \`deleteRecord\` that same deterministic rkey.
+
+### time sessions — appended intervals (TID rkey, never the day rkey)
+
+A **time** entry is one start/stop clock session — an appended record, not a
+per-day upsert. Use a fresh **TID rkey** (like list/dataset below) so every
+session creates a new record; a day can hold many. \`value\` is the duration in
+**whole seconds** (an integer, scale 0), and the session's instants ride along
+as ISO datetimes:
+
+\`\`\`json
+{
+  "$type": "${entryCollection}",
+  "tracker": "<the time tracker AT-URI>",
+  "trackerKind": "time",
+  "date": "<YYYY-MM-DD — the LOCAL day of startedAt>",
+  "value": <duration in whole seconds, e.g. 1500 for 25 minutes>,
+  "startedAt": "<ISO-8601 datetime the session started>",
+  "endedAt": "<ISO-8601 datetime the session ended>",
+  "choice": "<a label from the tracker's categories — optional>",
+  "note": "<optional, ≤3000 graphemes>",
+  "visibility": "<copy from the parent tracker>",
+  "createdAt": "<current ISO-8601 datetime>"
+}
+\`\`\`
+
+- \`date\` is **\`startedAt\`'s local civil day** — a session crossing midnight
+  belongs wholly to the day it started (no splitting).
+- \`choice\` (optional) files the session under one of the tracker record's
+  \`categories\` labels; omit it for an uncategorized session.
+- No \`title\`, \`images\`, or \`fields\` on time entries.
+
+Editing a session = \`putRecord\` on **its existing rkey**; deleting =
+\`deleteRecord\` on that rkey. Never use the deterministic day rkey.
 
 ### list entries — appended pages (TID rkey, never the day rkey)
 
@@ -316,13 +360,16 @@ on its existing rkey (never the day rkey).
 ## Reading my data
 
 - **List trackers:** \`listRecords\` the \`${TRACKER_COLLECTIONS.number}\`,
-  \`${TRACKER_COLLECTIONS.list}\`, \`${TRACKER_COLLECTIONS.dataset}\`, and
-  \`${TRACKER_COLLECTIONS.project}\` collections in repo \`${did}\`.
+  \`${TRACKER_COLLECTIONS.time}\`, \`${TRACKER_COLLECTIONS.list}\`,
+  \`${TRACKER_COLLECTIONS.dataset}\`, and \`${TRACKER_COLLECTIONS.project}\`
+  collections in repo \`${did}\`.
 - **Entries for a tracker:** \`listRecords\` the \`${entryCollection}\` collection
   and keep records whose \`value.tracker\` equals the tracker's AT-URI.
 - **A specific number day:** \`getRecord\` with the deterministic rkey.
 - **A dataset row's data** is in \`value.fields\`; **a list page's text** is in
-  \`value.note\`/\`value.title\`/\`value.choice\`.
+  \`value.note\`/\`value.title\`/\`value.choice\`; **a time session's** duration is
+  \`value.value\` (whole seconds) with \`value.startedAt\`/\`value.endedAt\` and an
+  optional \`value.choice\` category.
 
 ## Logging a datapoint
 
@@ -338,27 +385,28 @@ await agent.com.atproto.repo.putRecord({
 })
 \`\`\`
 
-**List / dataset** (fresh TID rkey → append):
+**Time / list / dataset** (fresh TID rkey → append):
 
 \`\`\`js
 await agent.com.atproto.repo.putRecord({
   repo: '${did}',
   collection: '${entryCollection}',
   rkey: TID.nextStr(),                        // fresh TID — one record per write
-  record,                                     // trackerKind: 'list' | 'dataset'
+  record,                                     // trackerKind: 'time' | 'list' | 'dataset'
 })
 \`\`\`
 
 To **clear a number day**, \`deleteRecord\` its deterministic rkey. To remove a
-list page or dataset row, \`deleteRecord\` that record's own TID rkey.
+time session, list page, or dataset row, \`deleteRecord\` that record's own TID
+rkey.
 
 ## Good to know
 
 - **number:** one datapoint per tracker per day — always upsert with the
   deterministic rkey; never a random rkey, or you'll create duplicates.
-- **list / dataset:** the opposite — always a fresh TID rkey, never the day rkey.
-  List entries store \`value: 1\`; dataset rows **omit \`value\`** (data in
-  \`fields\`).
+- **time / list / dataset:** the opposite — always a fresh TID rkey, never the
+  day rkey. Time sessions store the duration in whole seconds as \`value\`; list
+  entries store \`value: 1\`; dataset rows **omit \`value\`** (data in \`fields\`).
 - Dates are my **local** civil date (\`YYYY-MM-DD\`), not UTC.
 - \`project\` trackers track progress with milestones inside the tracker record,
   not entries — don't write entries for them.
@@ -380,7 +428,7 @@ export function buildSkillFile(ctx = {}) {
   const frontmatter = [
     '---',
     'name: tracker-log',
-    `description: Read and log numbers, lists, and structured datasets stored in ${handle}'s AT Protocol repo as ${NS}.* records. Use when asked to log a habit, record a value, mark something done, add a log entry, fill in a form/row, or check tracker progress.`,
+    `description: Read and log numbers, timed sessions, lists, and structured datasets stored in ${handle}'s AT Protocol repo as ${NS}.* records. Use when asked to log a habit, record a value, mark something done, log time spent, add a log entry, fill in a form/row, or check tracker progress.`,
     '---',
     '',
   ].join('\n')

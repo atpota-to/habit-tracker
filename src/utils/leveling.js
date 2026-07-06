@@ -9,6 +9,7 @@
 // used to decide when to fire a level-up celebration.
 
 import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
+import { dailyItemCounts } from './analytics.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 
@@ -139,11 +140,13 @@ export function deriveStats(state = {}) {
   for (const [uri, list] of Object.entries(entriesByTracker)) {
     const t = byUri[uri]
     const sub = t ? substrateOf(t) : 'number'
-    // R14 / sql/018 parity: list & dataset append many rows per day (value=1/
-    // null), so they'd let you farm the per-entry XP. Score them per ACTIVE-DAY
-    // — de-dupe (tracker,date) — matching the trackerapp_levels view de-dupe.
-    // Number already caps at one entry/day (deterministic day rkey).
-    const manyPerDay = sub === 'list' || sub === 'dataset'
+    // R14 / sql/018 parity: time, list & dataset append many rows per day
+    // (TID rkeys), so they'd let you farm the per-entry XP — a time session must
+    // NEVER score per session or repeatedly running the clock mints XP. Score
+    // them per ACTIVE-DAY — de-dupe (tracker,date) — matching the
+    // trackerapp_levels view de-dupe (SQL⇄JS XP parity). Number already caps at
+    // one entry/day (deterministic day rkey).
+    const manyPerDay = sub === 'time' || sub === 'list' || sub === 'dataset'
     const seenManual = manyPerDay ? new Set() : null
     const seenAuto = manyPerDay ? new Set() : null
     for (const e of list || []) {
@@ -168,9 +171,16 @@ export function deriveStats(state = {}) {
   let milestones = 0
   let streakSum = 0
   for (const t of trackers) {
-    // Streaks live on a Number tracker carrying a streak goal now.
-    if (substrateOf(t) === 'number' && goalOf(t)?.type === 'streak') {
-      streakSum += habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t))
+    // Streaks live on Number or Time trackers carrying a streak goal. (Streaks
+    // feed BADGES only, never XP — so this has no SQL-parity constraint.) Time
+    // counts SESSIONS PER DAY (dailyItemCounts), matching goals.js deriveStreak.
+    if (goalOf(t)?.type === 'streak') {
+      const sub = substrateOf(t)
+      if (sub === 'number') {
+        streakSum += habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t))
+      } else if (sub === 'time') {
+        streakSum += habitStreak(dailyItemCounts(entriesByTracker[t.uri] || []), habitPeriod(t), habitTarget(t))
+      }
     }
     // Only MANUAL milestones earn XP — linked (derived) completions carry no
     // stored `done` and grant nothing (parity with sql/018's trackerUri IS NULL).
@@ -200,8 +210,16 @@ export function deriveStats(state = {}) {
 function bestStreakOf(trackers, entriesByTracker) {
   let best = 0
   for (const t of trackers) {
-    if (substrateOf(t) !== 'number' || goalOf(t)?.type !== 'streak') continue
-    best = Math.max(best, habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t)))
+    if (goalOf(t)?.type !== 'streak') continue
+    const sub = substrateOf(t)
+    const series =
+      sub === 'number'
+        ? entriesByTracker[t.uri] || []
+        : sub === 'time'
+          ? dailyItemCounts(entriesByTracker[t.uri] || [])
+          : null
+    if (!series) continue
+    best = Math.max(best, habitStreak(series, habitPeriod(t), habitTarget(t)))
   }
   return best
 }
