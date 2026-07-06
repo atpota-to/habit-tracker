@@ -161,12 +161,30 @@
   bottom: 0;
   z-index: 20;
   flex: 0 0 auto;
-  /* Pad under the iPhone home indicator so the DOCK floats above it; the
-     wrapper itself is OPEN SKY (no bar background, no border) — the floating
-     pill inside is the chrome. */
+  /* Pad under the iPhone home indicator so the DOCK floats above it. */
   padding-bottom: env(safe-area-inset-bottom);
   background: transparent;
   pointer-events: none; /* only the dock itself catches taps */
+}
+/* The ground the chrome stands on: a sky-synced gradient that is SOLID
+   --color-bg behind the dock rows and only tapers to clear at its very top,
+   so page content scrolling under the nav is concealed instead of ghosting
+   through the glass. It reads as the sky densing toward the ground (the
+   token already tracks the live sky), not as a bar — no border, no blur.
+   The negative top extends the taper zone a little above the nav itself. */
+.bottom-nav::before {
+  content: '';
+  position: absolute;
+  inset: -34px 0 0 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, var(--color-bg) 55%, transparent) 18px,
+    var(--color-bg) 34px,
+    var(--color-bg) 100%
+  );
+  pointer-events: none;
 }
 .bottom-nav-inner {
   /* shares the PAGE's grid: same max-width, same 16px side margins, so the
