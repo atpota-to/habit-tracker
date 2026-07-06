@@ -27,6 +27,7 @@ import {
   loadSupporterSet,
 } from '../services/feedService.js'
 import { supabase } from '../services/supabase.js'
+import { SHOW_PROFILE_BANNER } from '../constants/features.js'
 
 const FEED_PAGE = 30
 
@@ -194,11 +195,14 @@ export default function UserProfileBody({ did, actor, tab, active = true }) {
   if (!did) return null
   return (
     <div className="stack gap-16">
-      {/* Banner box always reserves its 3:1 space — a solid placeholder when
-          there's no banner (or while it loads). */}
-      <div className="profile-banner">
-        {bannerUrl && <FadeImg src={bannerUrl} alt="" />}
-      </div>
+      {/* Banner box reserves its 3:1 space — a solid placeholder when there's
+          no banner (or while it loads). Hidden entirely while SHOW_PROFILE_BANNER
+          is off (the head then sits straight on the sky). */}
+      {SHOW_PROFILE_BANNER && (
+        <div className="profile-banner">
+          {bannerUrl && <FadeImg src={bannerUrl} alt="" />}
+        </div>
+      )}
       <div className="profile-head">
         <Avatar src={avatarUrl} name={name} size={56} />
         <div className="grow" style={{ minWidth: 0 }}>

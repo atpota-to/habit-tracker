@@ -260,7 +260,9 @@ function BottomNav({ activePath }) {
                       transition={{ type: 'spring', stiffness: 480, damping: 40 }}
                     />
                   )}
-                  <span className="tab-body">{t.short || t.label}</span>
+                  <span className="tab-body">
+                    {t.Icon ? <t.Icon size={20} /> : t.short || t.label}
+                  </span>
                 </Link>
               )
             })}

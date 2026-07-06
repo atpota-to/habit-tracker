@@ -8,9 +8,11 @@ import { haptic } from '../utils/haptics.js'
 // level-up sheet this never blocks — pointer-events are off so a log flow keeps
 // going. Fired by GoalWatcher on goal-met / project-complete / streak milestones.
 const N = 16
-// Evenly-spread radial particles (deterministic — no per-render randomness), with
-// three alternating hues from the theme tokens for a festive spread.
-const HUES = ['var(--color-accent)', 'var(--color-positive)', 'var(--color-negative)']
+// Evenly-spread radial particles (deterministic — no per-render randomness).
+// A completion is the ACCENT (docs/observatory.md), so the confetti stays on
+// the signal — accent shades + the neutral data blue for spread — never the
+// fixed-meaning positive(green)/negative(red) tokens.
+const HUES = ['var(--color-accent)', 'var(--color-accent-strong)', 'var(--color-data)']
 const PARTICLES = Array.from({ length: N }, (_, i) => {
   const ang = (i / N) * Math.PI * 2
   const dist = 96 + (i % 3) * 30

@@ -4,7 +4,9 @@ export default function ProgressRing({ value = 0, size = 54, stroke = 5, color, 
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const offset = c * (1 - v)
-  const style = color ? { width: size, height: size, '--k': color } : { width: size, height: size }
+  // `color` overrides the fill via its OWN var — never --k, which is the kind
+  // tint and must not paint progress (docs/observatory.md). Default: accent.
+  const style = color ? { width: size, height: size, '--ring-color': color } : { width: size, height: size }
   return (
     <div className="ring-wrap" style={style}>
       <svg width={size} height={size}>

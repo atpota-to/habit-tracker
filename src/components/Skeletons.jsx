@@ -2,6 +2,8 @@
 // swap to content doesn't shift layout — same avatar sizes, same row padding,
 // same gaps. The shimmer + colors live in CSS (`.skel`, 60-skeleton.css).
 
+import { SHOW_PROFILE_BANNER } from '../constants/features.js'
+
 export function SkLine({ w = '100%', h = 12, style }) {
   return <div className="skel" style={{ width: w, height: h, ...style }} />
 }
@@ -15,7 +17,7 @@ export function SkCircle({ size = 38, style }) {
 export function ProfileHeaderSkeleton() {
   return (
     <div className="stack gap-16 sk-soft" aria-hidden="true">
-      <div className="profile-banner" />
+      {SHOW_PROFILE_BANNER && <div className="profile-banner" />}
       <div className="profile-head">
         <SkCircle size={56} />
         <div className="grow stack" style={{ gap: 8 }}>
