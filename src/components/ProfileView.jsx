@@ -247,7 +247,7 @@ export default function ProfileView() {
 
       <div>
         <div className="row spread" style={{ marginBottom: 10 }}>
-          <h2 style={{ fontSize: '1.05rem' }}>Activity</h2>
+          <h2 className="sec-label">Activity</h2>
           {stats.public > 0 && <span className="chip">{pluralize(stats.public, 'public tracker', 'public trackers')}</span>}
         </div>
         <FeedTimeline

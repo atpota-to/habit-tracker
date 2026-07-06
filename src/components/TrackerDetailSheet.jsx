@@ -643,7 +643,7 @@ export function TrackerSettings({ tracker, onClose, confirm, setConfirm }) {
   }
   return (
     <div className="stack rule-top" style={{ gap: 10, paddingTop: 14 }}>
-      <div className="small strong secondary">Settings</div>
+      <div className="sec-label">Settings</div>
       <DetailsSettings tracker={tracker} substrate={substrate} />
       <GoalSettings tracker={tracker} />
       {substrate !== 'project' && (

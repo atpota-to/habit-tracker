@@ -180,9 +180,10 @@
   letter-spacing: 0.12em;
   color: var(--color-text-muted);
 }
-/* toggle Done/Missed keep the fixed semantic colors (contract rule 3) */
-.activity-reading.success { color: var(--color-positive); }
-.activity-reading.miss { color: var(--color-negative); }
+/* color discipline: a kept day / ✓ is the ACCENT, never green; a missed day
+   is a quiet state, not an error (red = destructive only) */
+.activity-reading.success { color: var(--color-accent); }
+.activity-reading.miss { color: var(--color-text-muted); }
 /* prose entries lead with the words — a quiet quote against a hairline */
 .activity-quote {
   border-left: 2px solid var(--color-border-strong);

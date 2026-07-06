@@ -218,8 +218,9 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
+  /* quiet, but legible: plain muted ink, no extra opacity (double-dimming
+     drops below contrast on the elevated sheet) */
   color: var(--color-text-muted);
-  opacity: 0.66;
   text-align: left;
 }
 .ql-kept-divider span:first-child { white-space: nowrap; }

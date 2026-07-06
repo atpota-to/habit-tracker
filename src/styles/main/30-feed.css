@@ -4,11 +4,9 @@
 .feed { display: flex; flex-direction: column; gap: 22px; }
 
 .feed-day-label {
-  position: sticky;
-  /* The document is the scroll region now, so park these just beneath the sticky
-     app header rather than at the viewport top (where they'd slide under it). */
-  top: var(--header-h, calc(56px + env(safe-area-inset-top)));
-  z-index: 5;
+  /* Day-group labels sit NAKED on the sky (color discipline) — no band, no
+     translucent strip, no sticky scrim. Day groups are short, so the label
+     doesn't need to stick. */
   padding: 7px 0;
   /* dates are telemetry — mono-label voice */
   font-family: var(--font-mono);
@@ -17,15 +15,8 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--color-text-secondary);
-  /* Legibility scrim while stuck: a fade of the opaque deep fallback over the
-     sky. No backdrop blur here — the blur budget is chrome-only (header, nav,
-     sheets, FAB), so the mix is more opaque than the old blurred band was. */
-  background: linear-gradient(
-    color-mix(in srgb, var(--color-bg) 88%, transparent),
-    color-mix(in srgb, var(--color-bg) 55%, transparent)
-  );
 }
-.feed-day-label .dim { color: var(--color-text-muted); font-weight: 500; }
+.feed-day-label .dim { color: var(--color-text-secondary); font-weight: 500; letter-spacing: 0.1em; }
 
 .feed-day-rows {
   position: relative;
@@ -36,10 +27,10 @@
 .feed-day-rows::before {
   content: '';
   position: absolute;
-  left: 18px;
+  left: 18.5px;
   top: 8px;
   bottom: 8px;
-  width: 2px;
+  width: 1px;
   background: var(--color-border);
 }
 
@@ -64,15 +55,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Opaque tile: an opaque base beneath the soft tint so the timeline rail
-     behind the row is hidden by the icon instead of showing through it.
-     --color-bg is the opaque deep fallback, so the tile + its masking ring
-     read as solid night glass over the sky (the ring is structural — it
-     hides the rail — not a decorative shadow). */
-  background-color: var(--color-bg);
+  /* Near-opaque elevated base beneath the soft kind tint so the timeline rail
+     stops visually at the tile. No halo ring (color discipline): the tile gets
+     its own 1px border, never a box-shadow gap faked in --color-bg. */
+  background-color: var(--color-bg-elevated);
   background-image: linear-gradient(var(--k-soft), var(--k-soft));
   color: var(--k);
-  box-shadow: 0 0 0 4px var(--color-bg);
+  border: 1px solid var(--color-border);
   z-index: 1;
 }
 .feed-row-main { flex: 1; min-width: 0; }
@@ -90,7 +79,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* value chip — the row's reading, in the substrate tint (quiet fill, no glow) */
+/* value chip — the row's reading: neutral telemetry (kind identity lives on
+   the glyph tile, never on chips — color discipline) */
 .feed-val {
   flex: none;
   display: inline-flex;
@@ -105,9 +95,11 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
-  background: var(--k-soft);
-  color: var(--k);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
 }
-/* semantic states keep their fixed meanings */
-.feed-val.success { background: var(--color-positive-soft); color: var(--color-positive); }
-.feed-val.miss { background: var(--color-negative-soft); color: var(--color-negative); }
+/* a completed thing is the ACCENT, never green; a missed day is a quiet state,
+   not an error (color discipline) */
+.feed-val.success { background: var(--color-accent-soft); color: var(--color-accent); border-color: transparent; }
+.feed-val.miss { background: var(--color-surface-2); color: var(--color-text-muted); }

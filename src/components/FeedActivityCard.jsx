@@ -38,7 +38,7 @@ export const isTextPayload = (item) => item.substrate === 'list' || item.substra
 export function ActivityValue({ item }) {
   if (item.substrate !== 'number') return null
   if (item.inputMethod === 'toggle') {
-    return item.value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
+    return item.value >= 1 ? <span className="feed-val success">Kept</span> : <span className="feed-val miss">Missed</span>
   }
   const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
   return (
@@ -55,7 +55,7 @@ export function subLabel(item) {
     return [item.title, item.note].filter(Boolean).join(' — ') || (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
   }
   if (item.note) return item.note
-  if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Marked done' : 'Marked missed'
+  if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Kept' : 'Missed'
   return 'Logged'
 }
 
@@ -64,7 +64,7 @@ export function subLabel(item) {
 // fixed meanings — rule 3). Null-safe: a missing value reads as 0, never NaN.
 function numericReading(item) {
   if (item.inputMethod === 'toggle') {
-    return item.value >= 1 ? { word: 'Done', cls: ' success' } : { word: 'Missed', cls: ' miss' }
+    return item.value >= 1 ? { word: 'Kept', cls: ' success' } : { word: 'Missed', cls: ' miss' }
   }
   const num = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
   return { num, unit: item.unit || '', cls: '' }

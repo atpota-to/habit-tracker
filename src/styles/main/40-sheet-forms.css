@@ -320,7 +320,7 @@
   background: none;
   color: var(--color-text-muted);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .ms-move:hover { color: var(--color-text); background: var(--color-surface-2); }
 .ms-move:disabled { opacity: 0.3; cursor: default; }
@@ -357,7 +357,7 @@
   color: var(--color-text);
   font: inherit;
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   outline: none;
 }
 .ms-title-input:focus { background: var(--color-surface-2); box-shadow: 0 0 0 2px var(--color-accent-soft); }

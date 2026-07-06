@@ -291,7 +291,8 @@
   gap: 6px;
   padding: 10px 2px 6px;
 }
-/* the headline reading: mono + tabular, in the widget's --k signal */
+/* the headline reading: mono + tabular in plain ink — kind tint is never on
+   text (it stays on the widget's chart/left edge, per color discipline) */
 .stat-widget-val {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -299,7 +300,7 @@
   font-weight: 650;
   line-height: 1;
   letter-spacing: -0.01em;
-  color: var(--k, var(--color-text));
+  color: var(--color-text);
 }
 /* unit + label take the mono-label voice under/next to the reading */
 .stat-widget-unit {

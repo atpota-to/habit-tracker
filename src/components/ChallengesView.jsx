@@ -111,7 +111,7 @@ export default function ChallengesView() {
         <div className="stack gap-16 fade-in">
           {challenges.length > 0 && (
             <div>
-              <div className="small strong secondary" style={{ marginBottom: 10 }}>
+              <div className="sec-label" style={{ marginBottom: 10 }}>
                 Created by you
               </div>
               <div className="ch-list">
@@ -123,7 +123,7 @@ export default function ChallengesView() {
           )}
           {joinedNotMine.length > 0 && (
             <div>
-              <div className="small strong secondary" style={{ marginBottom: 10 }}>
+              <div className="sec-label" style={{ marginBottom: 10 }}>
                 Joined
               </div>
               <div className="ch-list">

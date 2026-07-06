@@ -131,10 +131,11 @@
   box-shadow: var(--glow-accent);
 }
 .ob-mark-done {
-  /* semantic green keeps its fixed meaning; no colored glow beyond the accent's */
-  background: var(--color-positive);
-  color: var(--color-on-positive);
-  box-shadow: none;
+  /* completing onboarding is a completed thing → the ACCENT, never green
+     (color discipline); the "met goal" glow is sanctioned here */
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: var(--glow-accent);
 }
 .ob-title {
   font-size: 1.6rem;
@@ -389,15 +390,16 @@
   font-weight: 550;
   font-size: 0.92rem;
 }
-/* substrate chip: mono label voice, keeps its --kind-* color (set as --k inline) */
+/* substrate chip: mono label voice — neutral (kind tint never rides chips;
+   identity stays on the row's glyph tile) */
 .otr-kind {
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--k);
-  background: color-mix(in srgb, var(--k) 14%, transparent);
+  color: var(--color-text-muted);
+  background: var(--color-surface-2);
   border-radius: var(--radius-pill);
   padding: 2px 7px;
 }
@@ -574,13 +576,15 @@
   display: grid;
   place-items: center;
 }
+/* one signal in the diagram (color discipline): public — the broadcast tier —
+   carries the accent; unlisted and private stay neutral */
 .atm-tier-public .atm-tier-icon {
-  color: var(--color-positive);
-  background: var(--color-positive-soft);
-}
-.atm-tier-unlisted .atm-tier-icon {
   color: var(--color-accent);
   background: var(--color-accent-soft);
+}
+.atm-tier-unlisted .atm-tier-icon {
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
 }
 .atm-tier-private .atm-tier-icon {
   color: var(--color-text-secondary);

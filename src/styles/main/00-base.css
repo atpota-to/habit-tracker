@@ -114,6 +114,15 @@ textarea {
 .tiny { font-size: 0.72rem; }
 .strong { font-weight: 650; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* section heading label — the mono telemetry voice (matches .sky-kicker recipe) */
+.sec-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
 
 /* ----- card: the glass-panel recipe (one hairline, one fill, --radius corners;
    no box-shadow, no backdrop-filter — depth comes from the sky behind) ----- */
@@ -298,9 +307,10 @@ textarea {
 .chip-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 button.chip { cursor: pointer; transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease; }
 button.chip:active { transform: scale(0.96); }
+/* active pill is always the accent — kind tint never appears on chips */
 .chip.chip-active {
-  color: var(--k, var(--color-accent));
-  background: color-mix(in srgb, var(--k, var(--color-accent)) 16%, transparent);
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
   border-color: transparent;
 }
 
