@@ -35,6 +35,7 @@
   border-radius: var(--radius-tile);
   background: var(--k-soft);
   color: var(--k);
+  border: 1px solid var(--color-border);
 }
 .ql-main { flex: 1; min-width: 0; }
 /* the tracker name is a human word — sans voice */
@@ -285,6 +286,7 @@
   border-radius: var(--radius-tile);
   background: var(--k-soft);
   color: var(--k);
+  border: 1px solid var(--color-border);
 }
 .ql-square.done .ql-square-glyph { background: var(--color-accent); color: var(--color-on-accent); }
 /* name = human word, sans … */
@@ -406,6 +408,7 @@
   border-radius: var(--radius-tile);
   background: var(--color-surface-2);
   color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
 }
 .qle-name { flex: 1; min-width: 0; font-weight: 600; font-size: 0.92rem; }
 .qle-remove {

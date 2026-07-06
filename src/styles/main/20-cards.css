@@ -60,6 +60,8 @@
   justify-content: center;
   background: var(--k-soft);
   color: var(--k);
+  /* glyph tiles always carry their own 1px hairline (docs/observatory.md) */
+  border: 1px solid var(--color-border);
 }
 .tcard-title { min-width: 0; flex: 1; }
 /* the name is a human word — sans voice */
@@ -669,6 +671,7 @@
   justify-content: center;
   background: var(--k-soft);
   color: var(--k);
+  border: 1px solid var(--color-border);
 }
 .trow-main { flex: 1; min-width: 0; }
 /* the name is a human word — sans voice */

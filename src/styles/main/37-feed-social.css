@@ -212,6 +212,7 @@
   justify-content: center;
   background: var(--k-soft);
   color: var(--k);
+  border: 1px solid var(--color-border);
 }
 /* tracker name — sans voice */
 .activity-title {
