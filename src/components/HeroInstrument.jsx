@@ -1,12 +1,16 @@
 import { motion } from 'motion/react'
-import { Minus, Plus, Zap } from 'lucide-react'
+import { Minus, Plus, Play, Square, Zap } from 'lucide-react'
 import TickRuler from './instruments/TickRuler.jsx'
 import { substrateOf, substrateStyle, inputMethodOf } from '../constants/kinds.js'
 import { openDetail } from '../state/uiStore.js'
 import { stepCounter, tapToggle, clearDay, projectMilestoneStatus } from '../state/trackerStore.js'
+import { useClock, startClock, stopClock } from '../state/clockStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { formatDuration } from '../utils/duration.js'
+import { dailyDurationTotals } from '../utils/analytics.js'
 import { todayLocalDate } from '../services/trackerService.js'
 import {
   todayValueScaled,
@@ -101,6 +105,37 @@ function heroModel(tracker, entries, status) {
     }
   }
 
+  if (substrate === 'time') {
+    // Sessions collapse to summed seconds per local day (scale 0); every
+    // second-count reads through formatDuration, never formatNum. Goal labels
+    // are rebuilt here — goals.js prints raw seconds for time.
+    const daily = dailyDurationTotals(entries)
+    const todaySecs = daily.find((d) => d.value.date === todayLocalDate())?.value.value || 0
+    if (status.type !== 'none' && !status.indeterminate) {
+      const tgt = Number(status.target) || 0
+      const line =
+        status.type === 'reach' || (status.type === 'limit' && tgt > 0)
+          ? `${formatDuration(Number(status.current) || 0)} / ${formatDuration(tgt)}`
+          : status.label // streak / days-clean labels count periods, not seconds
+      return {
+        reading: formatDuration(todaySecs),
+        unit: 'today',
+        statusText: status.met ? 'kept' : line,
+        pct: clampPct((status.progress ?? 0) * 100),
+        notch: status.target != null || status.type === 'streak' ? 100 : null,
+      }
+    }
+    // No goal: today vs the best day ever logged, like the number fallback.
+    const best = daily.reduce((m, d) => Math.max(m, Number(d.value.value) || 0), 0)
+    return {
+      reading: formatDuration(todaySecs),
+      unit: 'today',
+      statusText: null,
+      pct: best > 0 ? clampPct((todaySecs / best) * 100) : 0,
+      notch: null,
+    }
+  }
+
   if (substrate === 'project') {
     const rows = projectMilestoneStatus(tracker)
     const done = rows.filter((r) => r.done).length
@@ -132,6 +167,31 @@ function heroModel(tracker, entries, status) {
     pct: best > 0 ? clampPct((todayCount / best) * 100) : 0,
     notch: null,
   }
+}
+
+// The Time hero's single inline control: Start when idle (or when another
+// tracker's clock runs — clockStore switches, stopping + logging that session
+// first), Stop when THIS tracker's clock runs. No ticking readout here — the
+// hero is glance-first; the detail sheet and Quick Log carry the live clock.
+function HeroClock({ tracker }) {
+  const { running } = useClock()
+  const mine = running?.trackerUri === tracker.uri
+  const tap = act(async () => {
+    if (mine) {
+      const secs = Math.max(0, Math.floor((Date.now() - Date.parse(running.startedAt)) / 1000))
+      const res = await stopClock()
+      if (res?.ok) pushToast(`Logged ${formatDuration(secs)}`, 'success', 2500)
+    } else {
+      startClock(tracker, { category: (tracker.value?.categories || [])[0] || null })
+    }
+  })
+  return (
+    <div className="hero-steppers" onClick={stop}>
+      <button type="button" className="hero-step" onClick={tap} aria-label={mine ? 'Stop the clock and log' : 'Start the clock'}>
+        {mine ? <Square size={18} /> : <Play size={18} />}
+      </button>
+    </div>
+  )
 }
 
 export default function HeroInstrument({ tracker, entries = [] }) {
@@ -241,6 +301,8 @@ export default function HeroInstrument({ tracker, entries = [] }) {
             )}
           </div>
         )}
+
+        {substrate === 'time' && <HeroClock tracker={tracker} />}
       </div>
 
       <TickRuler percent={pct} target={notch} />

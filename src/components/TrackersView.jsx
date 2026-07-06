@@ -39,20 +39,20 @@ const PANEL = {
 
 // A tracker "keeps" its day when it has real activity today: numbers need a
 // positive value (a toggle's explicit 0 is a logged miss, not a keep);
-// list/dataset count any entry today. Projects carry no daily-shaped
-// expectation, so they sit outside the score entirely.
+// time/list/dataset count any entry (session/page/row) today. Projects carry
+// no daily-shaped expectation, so they sit outside the score entirely.
 function keptToday(tracker, entries, todayKey) {
   if (substrateOf(tracker) === 'number') return (todayValueScaled(entries) || 0) > 0
   return (entries || []).some((e) => e.value?.date === todayKey)
 }
 
-// The hero heuristic: (a) a number tracker whose reach/streak goal is still
-// open today, (b) else the most recently logged number tracker, (c) else the
-// first tracker on the board. Works over the FILTERED list so the hero always
-// belongs to what's on screen.
+// The hero heuristic: (a) a number/time tracker whose reach/streak goal is
+// still open today, (b) else the most recently logged number/time tracker,
+// (c) else the first tracker on the board. Works over the FILTERED list so the
+// hero always belongs to what's on screen.
 function pickHero(list, entriesByTracker) {
-  const numbers = list.filter((t) => substrateOf(t) === 'number')
-  for (const t of numbers) {
+  const candidates = list.filter((t) => ['number', 'time'].includes(substrateOf(t)))
+  for (const t of candidates) {
     const st = deriveGoalStatus(t, entriesByTracker[t.uri] || [])
     if ((st.type === 'reach' || st.type === 'streak') && !st.indeterminate && st.met === false) {
       return { tracker: t, reason: 'goal' }
@@ -60,7 +60,7 @@ function pickHero(list, entriesByTracker) {
   }
   let best = null
   let bestDate = ''
-  for (const t of numbers) {
+  for (const t of candidates) {
     const es = entriesByTracker[t.uri] || []
     const last = es.reduce((m, e) => (String(e.value?.date || '') > m ? String(e.value.date) : m), '')
     if (last && last > bestDate) {

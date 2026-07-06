@@ -5,9 +5,12 @@ import MiniSpark from './instruments/MiniSpark.jsx'
 import { substrateOf, substrateStyle } from '../constants/kinds.js'
 import { openDetail } from '../state/uiStore.js'
 import { projectMilestoneStatus } from '../state/trackerStore.js'
+import { useClock } from '../state/clockStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { formatDuration } from '../utils/duration.js'
+import { dailyDurationTotals, withinRange } from '../utils/analytics.js'
 import { todayLocalDate } from '../services/trackerService.js'
 import { habitPeriod, habitTarget, habitStreak, lastNPeriods, todayValueScaled, recentValues, PERIOD_LABEL } from '../utils/metrics.js'
 
@@ -95,6 +98,33 @@ function tileModel(tracker, entries) {
     }
   }
 
+  if (substrate === 'time') {
+    // Sessions collapse to summed seconds per local day (scale 0); durations
+    // always read through formatDuration, never as raw numbers.
+    const daily = dailyDurationTotals(entries)
+    const todaySecs = daily.find((d) => d.value.date === todayLocalDate())?.value.value || 0
+    const weekSecs = withinRange(daily, 7).reduce((s, d) => s + (Number(d.value.value) || 0), 0)
+    const status = deriveGoalStatus(tracker, entries)
+    const goalPct =
+      status.type !== 'none' && !status.indeterminate && status.progress != null
+        ? clamp01(status.progress) * 100
+        : null
+    // 7-day spark including zero days (dailyDurationTotals only has logged days).
+    const byDate = new Map(daily.map((d) => [d.value.date, d.value.value]))
+    const points = []
+    for (let i = 6; i >= 0; i--) {
+      const dt = new Date()
+      dt.setDate(dt.getDate() - i)
+      points.push(byDate.get(todayLocalDate(dt)) || 0)
+    }
+    return {
+      reading: formatDuration(todaySecs),
+      unit: `${formatDuration(weekSecs)} this week`,
+      viz: <MiniSpark points={points} />,
+      goalPct,
+    }
+  }
+
   if (substrate === 'project') {
     const rows = projectMilestoneStatus(tracker)
     const done = rows.filter((r) => r.done).length
@@ -116,10 +146,12 @@ function tileModel(tracker, entries) {
 }
 
 export default function InstrumentTile({ tracker, entries = [] }) {
+  const { running } = useClock()
   const substrate = substrateOf(tracker)
   const v = tracker.value || {}
   const archived = !!v.archivedAt
   const connected = !!v.connection?.collection
+  const recording = substrate === 'time' && running?.trackerUri === tracker.uri
   const { reading, unit, viz, goalPct } = tileModel(tracker, entries)
 
   return (
@@ -139,6 +171,15 @@ export default function InstrumentTile({ tracker, entries = [] }) {
     >
       <div className="itile-head">
         <span className="itile-name truncate">{v.name || 'Untitled'}</span>
+        {recording && (
+          // The one signal color marks the live clock; no pulse class exists,
+          // so a quiet static dot (glance-only — the detail sheet ticks).
+          <span
+            title="Clock running"
+            aria-hidden="true"
+            style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--color-accent)', flex: 'none' }}
+          />
+        )}
         {connected && (
           <span className="itile-auto" title={`Auto-tracked from ${v.connection.collection}`}>
             <Zap size={11} />

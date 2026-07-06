@@ -20,12 +20,15 @@ import GoalSettings from './GoalSettings.jsx'
 import NumberConfigSettings from './NumberConfigSettings.jsx'
 import ListConfigSettings from './ListConfigSettings.jsx'
 import StructuredSchemaSettings from './StructuredSchemaSettings.jsx'
+import TimeConfigSettings from './TimeConfigSettings.jsx'
 import ConnectionForm from './ConnectionForm.jsx'
 import ListDetail from './ListDetail.jsx'
 import StructuredDetail from './StructuredDetail.jsx'
+import TimeDetail from './TimeDetail.jsx'
 import ProjectDetail from './ProjectDetail.jsx'
 import NumberEntryBar from './NumberEntryBar.jsx'
 import ChoiceBar from './ChoiceBar.jsx'
+import ClockBar from './ClockBar.jsx'
 import ShareSettings from './ShareSettings.jsx'
 import EngagementSettings from './EngagementSettings.jsx'
 import LineChart from './charts/LineChart.jsx'
@@ -71,6 +74,7 @@ import {
 } from '../utils/metrics.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { formatDuration } from '../utils/duration.js'
 import { openFolder, openDetail, openHistory, openLogComposer, openFormComposer } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 
@@ -291,10 +295,22 @@ function configLine(tracker, entries, substrate, method) {
     }
     return parts
   }
+  if (substrate === 'time') {
+    const cats = tracker.value?.categories || []
+    if (cats.length) parts.push(`${cats.length} ${cats.length === 1 ? 'category' : 'categories'}`)
+  }
   const status = deriveGoalStatus(tracker, entries)
   if (status.type !== 'none') {
+    // A time goal's readings are summed seconds — speak them as durations, not
+    // raw numbers (the limit-0 "days clean" label counts days, so it passes).
+    const timeLabel =
+      substrate === 'time' &&
+      !status.indeterminate &&
+      (status.type === 'reach' || (status.type === 'limit' && status.target > 0))
+        ? `${formatDuration(status.current)} / ${formatDuration(status.target)}`
+        : null
     // A resolvable goal reads its live summary; an unresolved one names its type.
-    parts.push(!status.indeterminate && status.label ? status.label : status.type)
+    parts.push(timeLabel || (!status.indeterminate && status.label ? status.label : status.type))
   }
   if (status.type !== 'streak') {
     // Streak goals already carry the streak in their label — don't repeat it.
@@ -328,6 +344,8 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   if (tracker && !hasConnection(tracker) && !archivedTracker) {
     if (substrate === 'number') {
       footer = <NumberEntryBar tracker={tracker} entries={entries} />
+    } else if (substrate === 'time') {
+      footer = <ClockBar tracker={tracker} />
     } else if (substrate === 'list') {
       footer =
         method === 'choice' ? (
@@ -433,6 +451,9 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             )}
 
             {substrate === 'number' && <NumberData tracker={tracker} entries={entries} />}
+            {/* TimeDetail brings its own goal status + stat row — mounted bare,
+                like StructuredDetail. */}
+            {substrate === 'time' && <TimeDetail tracker={tracker} entries={entries} />}
             {substrate === 'list' && (
               <>
                 {/* 2-up quartet; ListDetail's own stat row is hidden here (44-detail.css)
@@ -667,6 +688,7 @@ export function TrackerSettings({ tracker, onClose, confirm, setConfirm }) {
         </div>
       )}
       {substrate === 'number' && !hasConnection(tracker) && <NumberConfigSettings tracker={tracker} />}
+      {substrate === 'time' && <TimeConfigSettings tracker={tracker} />}
       {substrate === 'list' && <ListConfigSettings tracker={tracker} />}
       {substrate === 'dataset' && <StructuredSchemaSettings tracker={tracker} />}
       {connectable && <ConnectionSettings tracker={tracker} />}

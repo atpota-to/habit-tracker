@@ -7,8 +7,8 @@ import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { useTrackers, createWidget, updateWidget, deleteWidget } from '../state/trackerStore.js'
 
 // Chart kinds a widget can be. Widgets bind to the data-bearing substrates
-// (number/list/dataset); projects carry no datapoints.
-const CHARTABLE_SUBSTRATES = ['number', 'list', 'dataset']
+// (number/time/list/dataset); projects carry no datapoints.
+const CHARTABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
 const BASE_TYPES = [
   { value: 'heatmap', label: 'Calendar heatmap' },
   { value: 'line', label: 'Line chart' },
@@ -16,8 +16,10 @@ const BASE_TYPES = [
   { value: 'bar', label: 'Bar chart' },
   { value: 'stat', label: 'Big number' },
 ]
-// Choice distribution only makes sense for List trackers (per-entry `choice`).
+// Distribution reads the per-entry `choice`: a List's picked vocabulary word,
+// or a Time session's category (summed seconds per bucket).
 const DISTRIBUTION_TYPE = { value: 'distribution', label: 'Choice distribution' }
+const TIME_DISTRIBUTION_TYPE = { value: 'distribution', label: 'Category breakdown' }
 const RANGES = [
   { value: 0, label: 'All time' },
   { value: 30, label: '30 days' },
@@ -79,14 +81,18 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const selSubstrate = substrateOf(selected)
   const isDataset = selSubstrate === 'dataset'
   const isList = selSubstrate === 'list'
+  const isTime = selSubstrate === 'time'
 
-  const types = useMemo(() => (isList ? [...BASE_TYPES, DISTRIBUTION_TYPE] : BASE_TYPES), [isList])
+  const types = useMemo(
+    () => (isList ? [...BASE_TYPES, DISTRIBUTION_TYPE] : isTime ? [...BASE_TYPES, TIME_DISTRIBUTION_TYPE] : BASE_TYPES),
+    [isList, isTime]
+  )
   const sourceOpts = useMemo(() => (isDataset ? datasetSourceOptions(selected) : []), [isDataset, selected])
 
   // Keep `type`/`datasetSource` valid when the chosen tracker changes.
   useEffect(() => {
-    if (!isList && type === 'distribution') setType('heatmap')
-  }, [isList, type])
+    if (!isList && !isTime && type === 'distribution') setType('heatmap')
+  }, [isList, isTime, type])
   useEffect(() => {
     if (isDataset && !sourceOpts.some((o) => o.value === datasetSource)) setDatasetSource('count')
   }, [isDataset, sourceOpts, datasetSource])
@@ -156,7 +162,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         <div className="field">
           <label>Tracker</label>
           {options.length === 0 ? (
-            <p className="tiny muted">Create a Number, List, or Multi-field tracker first — those carry the datapoints charts read.</p>
+            <p className="tiny muted">Create a Number, Time, List, or Multi-field tracker first — those carry the datapoints charts read.</p>
           ) : (
             <div className="folder-picklist">
               {options.map((t) => {
@@ -244,12 +250,16 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
                 </option>
               ))}
             </select>
-            <p className="tiny muted">Streak &amp; success rate apply to streak goals. List &amp; Multi-field charts count items per day.</p>
+            <p className="tiny muted">Streak &amp; success rate apply to streak goals. List &amp; Multi-field charts count items per day; Time charts sum tracked time per day.</p>
           </div>
         )}
 
         {type === 'distribution' && (
-          <p className="tiny muted">Tallies each choice logged in this List tracker.</p>
+          <p className="tiny muted">
+            {isTime
+              ? 'Where the time went — total tracked time per category.'
+              : 'Tallies each choice logged in this List tracker.'}
+          </p>
         )}
 
         {(type === 'line' || type === 'area') && (

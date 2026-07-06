@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 export const NS = 'to.atpota.tracker'
 export const COLLECTIONS = {
   number: `${NS}.number`,
+  time: `${NS}.time`,
   list: `${NS}.list`,
   dataset: `${NS}.dataset`,
   project: `${NS}.project`,
@@ -16,9 +17,10 @@ export const COLLECTIONS = {
 // upsert): logging the same day again overwrites it.
 export const NUMBER_SUBSTRATE = 'number'
 // Substrates that keep entry records at all: number via `log` (deterministic
-// day rkey), list via `log_note` and dataset via `log_row` (both TID rkeys,
-// many entries per day, append-only). Project is milestone-based (no entries).
-export const LOGGABLE = ['number', 'list', 'dataset']
+// day rkey), time via `log_session`, list via `log_note` and dataset via
+// `log_row` (all three TID rkeys, many entries per day, append-only). Project
+// is milestone-based (no entries).
+export const LOGGABLE = ['number', 'time', 'list', 'dataset']
 // Only the number substrate addresses entries by a deterministic per-day rkey.
 export const usesDayRkey = (substrate) => substrate === NUMBER_SUBSTRATE
 
@@ -80,19 +82,24 @@ export function fromStored(stored, scale = 0) {
   return Number(stored) / 10 ** clampScale(scale)
 }
 
-// Local civil date (YYYY-MM-DD) in a given IANA timezone. en-CA formats as
-// YYYY-MM-DD. Falls back to UTC if the tz is invalid.
-export function todayInTz(tz) {
+// Local civil date (YYYY-MM-DD) of an instant in a given IANA timezone. en-CA
+// formats as YYYY-MM-DD. Falls back to the UTC date if the tz is invalid.
+export function dayInTz(at, tz) {
   try {
     return new Intl.DateTimeFormat('en-CA', {
       timeZone: tz || 'UTC',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).format(new Date())
+    }).format(at)
   } catch {
-    return new Date().toISOString().slice(0, 10)
+    return at.toISOString().slice(0, 10)
   }
+}
+
+// Today's local civil date (YYYY-MM-DD) in a given IANA timezone.
+export function todayInTz(tz) {
+  return dayInTz(new Date(), tz)
 }
 
 // Loose YYYY-MM-DD validation.

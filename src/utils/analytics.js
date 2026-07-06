@@ -182,6 +182,74 @@ export function distributionByChoice(entries) {
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
 }
 
+// ---- Time substrate (durations) ----
+
+// Collapse time sessions into one summed-seconds-per-day entry so the numeric
+// pipeline (series/buckets/stats/goals) reads a Time tracker as "seconds
+// tracked per day". Values are REAL whole seconds (scale 0). Returns the
+// standard entry shape [{ value:{ date, value } }], oldest→newest. Entries
+// missing a value are skipped.
+export function dailyDurationTotals(entries) {
+  const byDate = new Map()
+  for (const e of entries || []) {
+    const d = e.value?.date
+    if (!d || e.value?.value == null) continue
+    byDate.set(d, (byDate.get(d) || 0) + (Number(e.value.value) || 0))
+  }
+  return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, v]) => ({ value: { date, value: v } }))
+}
+
+// Where-the-time-went tally over each session's `choice` bucket:
+// [{ label, seconds, count, pct }], biggest share first. `label` is null for
+// uncategorized sessions; `pct` is a 0..1 fraction of total seconds (0 when
+// nothing is logged). `rangeDays` windows like the other analytics helpers.
+export function durationByCategory(entries, { rangeDays = 0 } = {}) {
+  const groups = new Map()
+  let total = 0
+  for (const e of withinRange(entries, rangeDays)) {
+    const ch = e.value?.choice
+    const label = ch == null || ch === '' ? null : ch
+    const secs = Number(e.value?.value) || 0
+    const g = groups.get(label) || { label, seconds: 0, count: 0 }
+    g.seconds += secs
+    g.count++
+    total += secs
+    groups.set(label, g)
+  }
+  return [...groups.values()]
+    .map((g) => ({ ...g, pct: total ? g.seconds / total : 0 }))
+    .sort((a, b) => b.seconds - a.seconds || String(a.label).localeCompare(String(b.label)))
+}
+
+// One local day's sessions, flattened for the day timeline / session list:
+// [{ rkey, startedAt, endedAt, seconds, category, note, entry }] sorted by
+// start. startedAt falls back to createdAt; endedAt falls back to
+// startedAt + seconds (a session crossing midnight stays on startedAt's day).
+export function sessionsForDay(entries, dateKey) {
+  const out = []
+  for (const e of entries || []) {
+    if (e.value?.date !== dateKey) continue
+    const seconds = Number(e.value?.value) || 0
+    const startedAt = e.value?.startedAt || e.value?.createdAt || null
+    let endedAt = e.value?.endedAt || null
+    if (!endedAt && startedAt) {
+      const t = Date.parse(startedAt)
+      if (Number.isFinite(t)) endedAt = new Date(t + seconds * 1000).toISOString()
+    }
+    const ch = e.value?.choice
+    out.push({
+      rkey: e.rkey,
+      startedAt,
+      endedAt,
+      seconds,
+      category: ch == null || ch === '' ? null : ch,
+      note: e.value?.note || null,
+      entry: e,
+    })
+  }
+  return out.sort((a, b) => String(a.startedAt || '').localeCompare(String(b.startedAt || '')))
+}
+
 // ---- Dataset field / rollup projection ----
 
 // Project each row's value for one dataset field into the standard entry shape

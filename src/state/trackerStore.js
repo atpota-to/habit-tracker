@@ -15,6 +15,8 @@ import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
 import { substrateOf, usesDayRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
+import { dailyDurationTotals } from '../utils/analytics.js'
+import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
@@ -475,8 +477,20 @@ function logShareContent(tracker, { note, event = 'log', valueScaled } = {}) {
       const s = deriveGoalStatus(cur, entries)
       if (s && s.current != null) valueText = `${formatNum(s.current)}${unit ? ` ${unit}` : ''}`
     }
+  } else if (substrate === 'time') {
+    // Time sessions: the shared value is today's SUMMED duration (the day total
+    // reads better than one session), streaks count active days.
+    const daily = dailyDurationTotals(entries)
+    if (goal?.type === 'streak') {
+      streak = habitStreak(daily, habitPeriod(cur), habitTarget(cur))
+    }
+    const todayKey = svc.todayLocalDate()
+    const todaySecs = daily.find((e) => e.value?.date === todayKey)?.value?.value || 0
+    if (todaySecs > 0) valueText = formatDuration(todaySecs)
   }
-  if (valueScaled != null) valueText = withUnit(valueScaled)
+  if (valueScaled != null) {
+    valueText = substrate === 'time' ? formatDuration(valueScaled) : withUnit(valueScaled)
+  }
   // Build the OG card params + a /s landing link (unfurls anywhere, carries the
   // referral code, and doubles as the card image uploaded to the Bluesky embed).
   const og = { kind: event, title: v.name || 'My tracker', handle: myHandle, subtitle: 'Public accountability on the AT Protocol' }
@@ -835,6 +849,93 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
       if (_counterState.get(key) === entry) _counterState.delete(key)
     })
   return entry.chain
+}
+
+// ---- Time sessions (start/stop clock; many per day; TID rkey) ----
+// A time session is a regular …entry record with a TID rkey (many per day, like
+// list pages — NEVER the deterministic day rkey), trackerKind 'time', `value` =
+// the session's duration in WHOLE SECONDS (integer, scale 0 — so SUM(value)
+// goal/leaderboard math stays uniform), the interval in startedAt/endedAt (full
+// ISO), and `date` = the LOCAL day of startedAt (a midnight-crossing session
+// belongs wholly to the day it started; no splitting). `choice` carries the
+// category label (same role as a list's vocabulary pick). The RUNNING clock is
+// device-local state in clockStore — a session only becomes a record on stop /
+// manual add, flowing through the same optimistic set + outbox as list entries.
+export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds } = {}) {
+  if (substrateOf(tracker) !== 'time') return { ok: false }
+  if (refuseArchived(tracker)) return { ok: false }
+  const startDate = new Date(startedAt)
+  const endDate = new Date(endedAt)
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return { ok: false }
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = generateRkey()
+  const value = Number.isFinite(durationSeconds)
+    ? Math.max(0, Math.round(durationSeconds))
+    : Math.max(0, Math.round((endDate - startDate) / 1000))
+  const record = {
+    $type: collection,
+    tracker: tracker.uri,
+    trackerKind: 'time',
+    date: svc.todayLocalDate(startDate),
+    value,
+    startedAt: startDate.toISOString(),
+    endedAt: endDate.toISOString(),
+    visibility: tracker.value?.visibility || 'unlisted',
+    createdAt: nowIso(),
+  }
+  const pick = String(category || '').trim()
+  if (pick) record.choice = pick
+  const body = String(note || '').trim()
+  if (body) record.note = body
+  const list = [...(state.entriesByTracker[tracker.uri] || []), { rkey, value: record }].sort(byEntryTime)
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+  // Every stopped/added session is a fresh datapoint — eligible for auto-share.
+  maybeAutoShare(tracker, { isNew: true, note: body, valueScaled: value }).catch(() => {})
+  return { ok: true, rkey }
+}
+
+// Edit one session in place (rkey-addressed, like list pages). New start/end
+// times re-normalize to full ISO and recompute BOTH the duration `value` and the
+// local `date` (the day can move with startedAt). `category`/`note` undefined =
+// leave as-is; '' clears.
+export async function editTimeEntry(tracker, entry, { startedAt, endedAt, category, note } = {}) {
+  if (!entry?.rkey) return { ok: false }
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const record = { ...entry.value }
+  if (startedAt !== undefined || endedAt !== undefined) {
+    const startDate = new Date(startedAt !== undefined ? startedAt : record.startedAt || record.createdAt)
+    const endDate = new Date(endedAt !== undefined ? endedAt : record.endedAt || record.startedAt || record.createdAt)
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return { ok: false }
+    record.startedAt = startDate.toISOString()
+    record.endedAt = endDate.toISOString()
+    record.value = Math.max(0, Math.round((endDate - startDate) / 1000))
+    record.date = svc.todayLocalDate(startDate)
+  }
+  if (category !== undefined) {
+    const pick = String(category || '').trim()
+    if (pick) record.choice = pick
+    else delete record.choice
+  }
+  if (note !== undefined) {
+    const body = String(note || '').trim()
+    if (body) record.note = body
+    else delete record.note
+  }
+  const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+  persist()
+  await enqueuePut(collection, entry.rkey, record)
+  return { ok: true }
+}
+
+export async function deleteTimeEntry(tracker, entry) {
+  if (!entry?.rkey) return
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
+  persist()
+  await enqueueDelete(collection, entry.rkey)
 }
 
 // ---- List pages (timestamped entries; many per day; TID rkey) ----
@@ -1392,8 +1493,11 @@ export async function joinChallengeByClone(challenge, displayName) {
   const tpl = v.template || {}
   const record = { name: v.name || 'Challenge', visibility: 'public' }
   if (v.icon || tpl.icon) record.icon = v.icon || tpl.icon
-  if (substrate !== 'project') record.inputMethod = tpl.inputMethod || (substrate === 'dataset' ? 'form' : 'value')
-  for (const k of ['unit', 'scale', 'rating', 'vocabulary', 'fields', 'rollups']) {
+  if (substrate !== 'project') {
+    record.inputMethod =
+      tpl.inputMethod || (substrate === 'dataset' ? 'form' : substrate === 'time' ? 'clock' : 'value')
+  }
+  for (const k of ['unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups']) {
     if (tpl[k] !== undefined) record[k] = tpl[k]
   }
   if (substrate === 'project') {
@@ -1904,4 +2008,9 @@ export function challengeSelfProgress(challenge) {
 }
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []
+}
+// Non-reactive current-tracker lookup for imperative callers (e.g. clockStore
+// resolving a running clock's tracker at stop time, outside any hook).
+export function trackerByUri(uri) {
+  return currentTracker(uri)
 }

@@ -24,6 +24,20 @@ const TRIGGERS = {
     { value: 'cadence', label: 'Every milestone' },
     { value: 'goal', label: 'When complete' },
   ],
+  // Time sessions: cadence counts sessions; streak/goal ride the same derived
+  // machinery as number. 'record' is deliberately NOT offered — a Time personal
+  // best is a DAY TOTAL, but the store's record detection compares the single
+  // just-logged value against the prior per-entry max, which for time would be
+  // one session's seconds. Needs store-side day-total plumbing first.
+  time: [{ value: 'cadence', label: 'Every N sessions' }],
+  timeStreak: [
+    { value: 'cadence', label: 'Every N sessions' },
+    { value: 'streak', label: 'Streak milestones' },
+  ],
+  timeReach: [
+    { value: 'cadence', label: 'Every N sessions' },
+    { value: 'goal', label: 'Hit the goal' },
+  ],
 }
 
 // Map a tracker's substrate + goal to its offered trigger set.
@@ -32,6 +46,11 @@ function triggersFor(tracker) {
   if (substrate === 'project') return TRIGGERS.project
   if (substrate === 'list' || substrate === 'dataset') return TRIGGERS.list
   const gt = goalOf(tracker)?.type
+  if (substrate === 'time') {
+    if (gt === 'streak') return TRIGGERS.timeStreak
+    if (gt === 'reach') return TRIGGERS.timeReach
+    return TRIGGERS.time
+  }
   if (gt === 'streak') return TRIGGERS.streak
   if (gt === 'reach') return TRIGGERS.reach
   return TRIGGERS.number
@@ -64,7 +83,8 @@ export default function ShareSettings({ tracker }) {
   const globalOff = !isAutoShareEnabled()
   const isLog = substrateOf(cur) === 'list'
   const isProject = substrateOf(cur) === 'project'
-  const unitWord = isLog ? 'entries' : isProject ? 'milestones' : 'logs'
+  const isTime = substrateOf(cur) === 'time'
+  const unitWord = isLog ? 'entries' : isProject ? 'milestones' : isTime ? 'sessions' : 'logs'
 
   const setEnabled = (on) => {
     saveShareConfig(cur, { ...share, enabled: on, trigger, every: Math.max(1, Number(every) || 1) })

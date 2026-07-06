@@ -31,6 +31,9 @@ function tool(getRepo, fn) {
 
 // A tracker's value semantics, keyed by substrate + inputMethod.
 function valueHint(t) {
+  if (t.kind === 'time') {
+    return 'append timed sessions with log_session (minutes, or startedAt+endedAt; duration stored as whole seconds); many per day, nothing is overwritten'
+  }
   if (t.kind === 'dataset') {
     return 'append a structured row with log_row (one value per field in the dataset schema)'
   }
@@ -51,13 +54,16 @@ export function buildServer(getRepo) {
       instructions:
         `Log and read the user's habit / goal / metric trackers, stored as ${NS}.* ` +
         `records in their own AT Protocol repo. Trackers come in substrates: NUMBER ` +
-        `(a scaled number per day — toggle/counter/value/rating/timer input), LIST (a ` +
-        `running log of timestamped text entries), and DATASET (structured multi-field ` +
-        `rows). Use list_trackers to discover what exists, then: log a NUMBER datapoint ` +
-        `(toggles default to 1 = done; other inputs take a real number — one per day, ` +
-        `re-logging overwrites); log_note to APPEND a text entry to a LIST (many per ` +
-        `day, nothing overwritten); log_row to APPEND a structured row to a DATASET ` +
-        `(per-field values, many per day). Dates are the user's local YYYY-MM-DD.`,
+        `(a scaled number per day — toggle/counter/value/rating/timer input), TIME ` +
+        `(start/stop-clock sessions with optional categories), LIST (a running log of ` +
+        `timestamped text entries), and DATASET (structured multi-field rows). Use ` +
+        `list_trackers to discover what exists, then: log a NUMBER datapoint (toggles ` +
+        `default to 1 = done; other inputs take a real number — one per day, ` +
+        `re-logging overwrites); log_session to APPEND a timed session to a TIME ` +
+        `tracker (minutes or startedAt/endedAt, many per day); log_note to APPEND a ` +
+        `text entry to a LIST (many per day, nothing overwritten); log_row to APPEND ` +
+        `a structured row to a DATASET (per-field values, many per day). Dates are ` +
+        `the user's local YYYY-MM-DD.`,
     },
   )
 
@@ -76,7 +82,7 @@ export function buildServer(getRepo) {
     {
       title: 'List trackers',
       description:
-        'List the user\'s loggable trackers (number, list, and dataset substrates) with their AT-URIs, input methods, units, and value semantics. Call this first to find the tracker to log to.',
+        'List the user\'s loggable trackers (number, time, list, and dataset substrates) with their AT-URIs, input methods, units, and value semantics. Call this first to find the tracker to log to.',
       inputSchema: {
         include_archived: z.boolean().optional().describe('Include archived trackers (default false).'),
       },
@@ -95,6 +101,7 @@ export function buildServer(getRepo) {
           visibility: t.visibility,
           ...(t.goal?.type ? { goal: t.goal.type } : {}),
           ...(t.vocabulary ? { vocabulary: t.vocabulary } : {}),
+          ...(t.categories ? { categories: t.categories } : {}),
           ...(t.fields ? { fields: t.fields.map((f) => ({ key: f.key, label: f.label, type: f.type })) } : {}),
           ...(t.connected ? { autoTracked: true, loggable: false } : {}),
           ...(t.archived ? { archived: true } : {}),
@@ -109,7 +116,7 @@ export function buildServer(getRepo) {
     {
       title: 'Log a datapoint',
       description:
-        'Record (upsert) one datapoint for a NUMBER tracker on a date. Toggle trackers default to value 1 ("done"); counter/value/rating/timer trackers require a real number (e.g. 2.5). Omit date to use today. Re-logging the same day overwrites it. Use log_note for list trackers and log_row for dataset trackers.',
+        'Record (upsert) one datapoint for a NUMBER tracker on a date. Toggle trackers default to value 1 ("done"); counter/value/rating/timer trackers require a real number (e.g. 2.5). Omit date to use today. Re-logging the same day overwrites it. Use log_session for time trackers, log_note for list trackers, and log_row for dataset trackers.',
       inputSchema: {
         tracker: z.string().describe('The number tracker name or AT-URI (from list_trackers).'),
         value: z.number().optional().describe('The value. Toggle: 1 = done (default), 0 = clear. Other inputs: the real value, e.g. 2.5.'),
@@ -118,6 +125,25 @@ export function buildServer(getRepo) {
       },
     },
     tool(getRepo, async (repo, a) => repo.log(a)),
+  )
+
+  server.registerTool(
+    'log_session',
+    {
+      title: 'Append a timed session',
+      description:
+        'Append one start/stop-clock session to a TIME tracker. Give the duration as minutes (the session ends "now"), or as startedAt + endedAt ISO datetimes — one of the two is required. The duration is stored as whole seconds; a session crossing midnight belongs to the day it started. Like log_note, nothing is overwritten — many sessions per day. Pass category to file the session under one of the tracker\'s category buckets.',
+      inputSchema: {
+        tracker: z.string().describe('The time tracker name or AT-URI (from list_trackers).'),
+        minutes: z.number().positive().optional().describe('Session length in minutes (e.g. 25). Provide this OR startedAt + endedAt.'),
+        startedAt: z.string().optional().describe('ISO-8601 datetime the session started (e.g. 2026-07-06T14:00:00Z). With endedAt, the duration is derived from the difference.'),
+        endedAt: z.string().optional().describe('ISO-8601 datetime the session ended. Requires startedAt.'),
+        category: z.string().max(200).optional().describe('Category bucket label (must match one of the tracker\'s categories when it defines any).'),
+        note: z.string().max(3000).optional().describe('Optional short note attached to the session.'),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Override the local civil date YYYY-MM-DD; defaults to the day the session started (in the user\'s timezone).'),
+      },
+    },
+    tool(getRepo, async (repo, a) => repo.logSession(a)),
   )
 
   server.registerTool(
@@ -166,7 +192,7 @@ export function buildServer(getRepo) {
     'get_entries',
     {
       title: 'Get recent datapoints',
-      description: 'Read recent datapoints for a tracker (unscaled values), newest first. Number trackers return a numeric value per day; list trackers return text entries; dataset trackers return per-field row values.',
+      description: 'Read recent datapoints for a tracker (unscaled values), newest first. Number trackers return a numeric value per day; time trackers return sessions (whole seconds + category/startedAt/endedAt); list trackers return text entries; dataset trackers return per-field row values.',
       inputSchema: {
         tracker: z.string().describe('The tracker name or AT-URI.'),
         limit: z.number().int().min(1).max(365).optional().describe('Max datapoints to return (default 30).'),
@@ -180,7 +206,7 @@ export function buildServer(getRepo) {
     'clear_day',
     {
       title: 'Clear a logged day',
-      description: 'Delete a NUMBER tracker\'s datapoint for a date (defaults to today). List/dataset entries are TID-keyed, not per-day, so this only applies to number trackers.',
+      description: 'Delete a NUMBER tracker\'s datapoint for a date (defaults to today). Time/list/dataset entries are TID-keyed, not per-day, so this only applies to number trackers.',
       inputSchema: {
         tracker: z.string().describe('The number tracker name or AT-URI.'),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Local civil date YYYY-MM-DD; defaults to today.'),

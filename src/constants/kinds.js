@@ -287,8 +287,9 @@ export const isConnectable = (t) => substrateOf(t) === 'number'
 // substrate: number/time/list/dataset compete on their goal; project competes on
 // milestone completion. Time sessions carry a real duration `value`, so they
 // contribute to SUM(value) leaderboards like number. (Cross-user leaderboard SQL
-// is goal-driven for the SUM-feasible cases; dataset/project standings are
-// on-device self-progress until a later migration — see sql/020.)
+// is goal-driven for the SUM-feasible cases — number/list in sql/020, + time in
+// sql/022; dataset/project standings are on-device self-progress until a later
+// migration.)
 export const isChallengeEligible = (t) =>
   ['number', 'time', 'list', 'dataset', 'project'].includes(substrateOf(t))
 

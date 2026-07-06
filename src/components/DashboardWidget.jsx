@@ -7,11 +7,14 @@ import { openBskyCompose } from '../state/uiStore.js'
 import { widgetPostText, widgetCardEmbed } from '../utils/shareText.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { formatNum } from '../utils/format.js'
+import { formatDuration } from '../utils/duration.js'
 import {
   series,
   buckets,
   calendarCells,
   dailyItemCounts,
+  dailyDurationTotals,
+  durationByCategory,
   fieldSeries,
   rollupSeries,
   distributionByChoice,
@@ -56,10 +59,14 @@ const STAT_LABEL = {
 // per substrate. Returns { entries, scale, unit } where `entries` is the
 // standard [{ value:{ date, value } }] shape and `scale` decodes value.value.
 //   - number:  raw entries at the tracker scale
+//   - time:    summed seconds-per-local-day (real whole seconds, scale 0)
 //   - list:    items-written-per-day (real counts, scale 0)
 //   - dataset: cfg.basis selects row count | a field | a rollup (all real, scale 0)
 function projectSeries(substrate, rawEntries, tracker, cfg) {
   const v = tracker?.value || {}
+  if (substrate === 'time') {
+    return { entries: dailyDurationTotals(rawEntries), scale: 0, unit: '' }
+  }
   if (substrate === 'list') {
     return { entries: dailyItemCounts(rawEntries), scale: 0, unit: 'entries' }
   }
@@ -81,18 +88,20 @@ function projectSeries(substrate, rawEntries, tracker, cfg) {
   return { entries: rawEntries, scale: v.scale || 0, unit: v.unit || '' }
 }
 
-// Compute a stat widget's headline { value, unit, sublabel }.
-function computeStat(stat, entries, scale, unit, tracker) {
+// Compute a stat widget's headline { value, unit, sublabel }. `fmt` renders the
+// value-bearing stats (total/average/current/best) — formatDuration for a Time
+// tracker's seconds, formatNum otherwise; count/percent stats stay formatNum.
+function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum) {
   const pts = series(entries, { scale })
   const vals = pts.map((p) => p.value)
   const sum = vals.reduce((s, v) => s + v, 0)
   switch (stat) {
     case 'average':
-      return { value: formatNum(vals.length ? sum / vals.length : 0), unit, sublabel: `over ${vals.length} days` }
+      return { value: fmt(vals.length ? sum / vals.length : 0), unit, sublabel: `over ${vals.length} days` }
     case 'current':
-      return { value: formatNum(vals.length ? vals[vals.length - 1] : 0), unit, sublabel: pts.length ? pts[pts.length - 1].key : '' }
+      return { value: fmt(vals.length ? vals[vals.length - 1] : 0), unit, sublabel: pts.length ? pts[pts.length - 1].key : '' }
     case 'best':
-      return { value: formatNum(vals.length ? Math.max(...vals) : 0), unit, sublabel: 'best single day' }
+      return { value: fmt(vals.length ? Math.max(...vals) : 0), unit, sublabel: 'best single day' }
     case 'days':
       return { value: formatNum(new Set(pts.map((p) => p.key)).size), unit: '', sublabel: 'days logged' }
     case 'streak': {
@@ -107,7 +116,7 @@ function computeStat(stat, entries, scale, unit, tracker) {
       return { value: logged ? Math.round((100 * done) / logged) : 0, unit: '%', sublabel: `${done}/${logged} ${period}s met` }
     }
     default:
-      return { value: formatNum(sum), unit, sublabel: `over ${new Set(pts.map((p) => p.key)).size} days` }
+      return { value: fmt(sum), unit, sublabel: `over ${new Set(pts.map((p) => p.key)).size} days` }
   }
 }
 
@@ -139,6 +148,10 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   const entries = projected.entries
   const scale = projected.scale
   const color = cfg.color || SUBSTRATE_META[substrate]?.color || 'var(--color-accent)'
+  // Time series are whole seconds — headline stats read as durations, not raw
+  // numbers (the substrate contract: second-counts never print bare).
+  const isTime = substrate === 'time'
+  const fmtValue = isTime ? formatDuration : formatNum
 
   const heading = widget.value?.title || tracker?.value?.name || TYPE_LABEL[type] || 'Widget'
   const subtitle = tracker
@@ -152,11 +165,17 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
       return <div className="widget-empty tiny muted">This tracker was deleted. Edit or remove this widget.</div>
     }
     if (type === 'distribution') {
+      // Time: where-the-time-went by category (seconds, duration-formatted);
+      // List: how often each choice was logged (counts).
+      if (isTime) {
+        const dist = durationByCategory(rawEntries)
+        return <DistributionChart data={dist} color={color} valueKey="seconds" format={formatDuration} />
+      }
       const dist = distributionByChoice(rawEntries)
       return <DistributionChart data={dist} color={color} />
     }
     if (type === 'stat') {
-      const s = computeStat(cfg.stat || 'total', entries, scale, projected.unit, tracker)
+      const s = computeStat(cfg.stat || 'total', entries, scale, projected.unit, tracker, fmtValue)
       return <StatCard value={s.value} unit={s.unit} label={STAT_LABEL[cfg.stat || 'total']} sublabel={s.sublabel} color={color} />
     }
     if (type === 'heatmap') {
@@ -178,13 +197,13 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
     const pts = series(entries, { rangeDays: cfg.rangeDays || 0, scale })
     if (!pts.length) return <div className="widget-empty tiny muted">No data logged yet.</div>
     return <LineChart points={pts} area={type === 'area'} goal={cfg.showGoal ? goalLine : null} color={color} />
-  }, [tracker, type, cfg, entries, scale, color, rawEntries, projected.unit, goalLine])
+  }, [tracker, type, cfg, entries, scale, color, rawEntries, projected.unit, goalLine, isTime, fmtValue])
 
   // Share this widget's headline stat to Bluesky (with an OG card image).
   const shareWidget = () => {
     if (!tracker) return
     const statKind = type === 'stat' ? cfg.stat || 'total' : goalOf(tracker)?.type === 'streak' ? 'streak' : 'total'
-    const s = computeStat(statKind, entries, scale, projected.unit, tracker)
+    const s = computeStat(statKind, entries, scale, projected.unit, tracker, fmtValue)
     const valueText = `${s.value}${s.unit ? ` ${s.unit}` : ''}`.trim()
     const og = { kind: 'log', title: heading, value: valueText, subtitle: s.sublabel || undefined, handle: session?.handle }
     const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: '/insights' })

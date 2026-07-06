@@ -37,6 +37,7 @@ import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { useUserLevel } from '../hooks/useUserLevel.js'
 import { levelingFromXp } from '../utils/leveling.js'
 import { formatNum } from '../utils/format.js'
+import { formatDuration } from '../utils/duration.js'
 
 const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
@@ -74,23 +75,24 @@ function challengeWindow(v, now = new Date()) {
 }
 
 // The hero's big reading: "{current} / {target}" when both resolve, the bare
-// current otherwise, an em-dash when there's nothing to read yet.
-function heroReading(status) {
+// current otherwise, an em-dash when there's nothing to read yet. `fmt` renders
+// the numbers — formatDuration for a Time challenge's seconds, formatNum else.
+function heroReading(status, fmt = formatNum) {
   const cur = Number(status?.current)
   const tgt = Number(status?.target)
   if (Number.isFinite(cur) && status?.target != null && Number.isFinite(tgt))
-    return { big: `${formatNum(cur)} / ${formatNum(tgt)}`, unit: status.unit || '' }
-  if (Number.isFinite(cur)) return { big: formatNum(cur), unit: status.unit || '' }
+    return { big: `${fmt(cur)} / ${fmt(tgt)}`, unit: status.unit || '' }
+  if (Number.isFinite(cur)) return { big: fmt(cur), unit: status.unit || '' }
   return { big: '—', unit: '' }
 }
 
 // Derived mono pace line. Projection only makes sense for cumulative
 // climb-to-a-target goals (reach/increase, project milestones); every other
 // goal type falls back to the derived status label. CSS uppercases the string.
-function paceLine(status, lifecycle, win) {
+function paceLine(status, lifecycle, win, fmt = formatNum) {
   if (!status || status.indeterminate) return null
   const cur = Number(status.current)
-  if (lifecycle === 'ended') return Number.isFinite(cur) ? `Ended — final ${formatNum(cur)}` : 'Ended'
+  if (lifecycle === 'ended') return Number.isFinite(cur) ? `Ended — final ${fmt(cur)}` : 'Ended'
   // Before the start there's no elapsed window to project from (the status
   // area already says "starts in Nd") — a "/day" figure would be fiction.
   if (lifecycle === 'upcoming') return null
@@ -102,7 +104,7 @@ function paceLine(status, lifecycle, win) {
   const projection = (cur / Math.max(1, win.daysElapsed)) * win.totalDays
   const perDay = Math.max(0, tgt - cur) / Math.max(1, win.daysLeft)
   const verb = projection >= tgt ? 'stay ahead' : 'hit it'
-  return `On pace for ${formatNum(round2(projection))} · ${formatNum(round2(perDay))}/day to ${verb}`
+  return `On pace for ${fmt(round2(projection))} · ${fmt(round2(perDay))}/day to ${verb}`
 }
 
 // Resolve a DID to a handle chip (cached in didResolver), with the account's
@@ -214,10 +216,17 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   }
 
   // ---- hero gauge inputs (defensive: no goal / no entries → quiet 0% bar) ----
-  const reading = status ? heroReading(status) : null
+  // Time challenges read in seconds (goals.js resolves the series to summed
+  // seconds/day, unit '') → format as durations. Streak counts and the cap-0
+  // "days clean" limit variant (unit 'days') stay plain numbers.
+  const fmtValue =
+    substrate === 'time' && status && !status.unit && (status.type === 'reach' || status.type === 'limit')
+      ? formatDuration
+      : formatNum
+  const reading = status ? heroReading(status, fmtValue) : null
   const pct = status ? clamp01(status.progress ?? 0) * 100 : 0
   const notch = status && status.progress != null ? 100 : null
-  const pace = status ? paceLine(status, lifecycle, win) : null
+  const pace = status ? paceLine(status, lifecycle, win, fmtValue) : null
 
   // ---- compressed one-row header: back/⋯ ride beside the Sheet's close ----
   const invitedLine = v?.allowlist?.length ? `${v.allowlist.length} invited` : 'open to anyone'
@@ -481,8 +490,12 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 <span className="ch-frow-reading">{reading.big}</span>
               </div>
             )}
+            {/* SUM-scorable substrates ride the goal-driven leaderboard SQL:
+                number + list (sql/020) and time (sql/022 — entry value = whole
+                seconds, so SUM ranks correctly). dataset/project stay on
+                on-device self-progress until a later migration. */}
             <p className="tiny muted">
-              {substrate === 'number' || substrate === 'list'
+              {substrate === 'number' || substrate === 'time' || substrate === 'list'
                 ? 'Standings are computed by the AppView from participants’ public entries — they appear here once the consumer/AppView is deployed. Keep your bound tracker public so your entries count.'
                 : 'Cross-user standings for this substrate are on the roadmap; for now everyone tracks their own progress above.'}
             </p>

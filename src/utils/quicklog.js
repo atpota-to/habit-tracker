@@ -196,13 +196,17 @@ export function assignFolder(items, uri, folderId) {
 // The available one-tap actions for a square button, branched on substrate +
 // inputMethod (not the retired `kind`):
 //   number/toggle → done|missed;  number/{counter,value,rating,timer} → presets
-//   list          → open to write;  dataset → open to add a row;  project → next
+//   time          → start/stop the clock;  list → open to write
+//   dataset       → open to add a row;  project → next
 // `labelFor(preset)` formats a Number preset's label. Returns { options, def }.
 export function tapOptions(tracker, labelFor) {
   const substrate = substrateOf(tracker)
   const input = inputMethodOf(tracker)
   if (substrate === 'number' && input === 'toggle') {
     return { options: [{ value: 'done', label: 'Mark done' }, { value: 'missed', label: 'Mark missed' }], def: 'done' }
+  }
+  if (substrate === 'time') {
+    return { options: [{ value: 'clock', label: 'Start / stop the clock' }], def: 'clock' }
   }
   if (substrate === 'project') {
     return { options: [{ value: 'next', label: 'Complete next milestone' }], def: 'next' }
@@ -227,6 +231,7 @@ export function resolveTap(tracker, item) {
   const input = inputMethodOf(tracker)
   const raw = item?.tap
   if (substrate === 'number' && input === 'toggle') return raw === 'missed' ? 'missed' : 'done'
+  if (substrate === 'time') return 'clock'
   if (substrate === 'project') return 'next'
   if (substrate === 'list') return 'write'
   if (substrate === 'dataset') return 'open'

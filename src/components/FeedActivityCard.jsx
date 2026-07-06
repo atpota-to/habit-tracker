@@ -14,6 +14,7 @@ import { canEngage } from '../utils/engagement.js'
 import { substrateStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, relativeTime } from '../utils/format.js'
+import { formatDuration } from '../utils/duration.js'
 import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
 import { FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 
@@ -36,6 +37,15 @@ export const isTextPayload = (item) => item.substrate === 'list' || item.substra
 // for other Number inputs; List/Dataset/Project entries have no chip. Still used
 // by ActivityDetailSheet — the feed card itself renders .activity-reading now.
 export function ActivityValue({ item }) {
+  // Time sessions read as a duration chip (+ the category, when filed under one).
+  if (item.substrate === 'time') {
+    return (
+      <span className="row" style={{ gap: 6 }}>
+        {item.choice && <span className="chip">{item.choice}</span>}
+        <span className="feed-val">{formatDuration(item.value)}</span>
+      </span>
+    )
+  }
   if (item.substrate !== 'number') return null
   if (item.inputMethod === 'toggle') {
     return item.value >= 1 ? <span className="feed-val success">Kept</span> : <span className="feed-val miss">Missed</span>
@@ -55,6 +65,7 @@ export function subLabel(item) {
     return [item.title, item.note].filter(Boolean).join(' — ') || (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
   }
   if (item.note) return item.note
+  if (item.substrate === 'time') return 'Tracked'
   if (item.substrate === 'number' && item.inputMethod === 'toggle') return item.value >= 1 ? 'Kept' : 'Missed'
   return 'Logged'
 }
@@ -125,16 +136,24 @@ export default function FeedActivityCard({ item }) {
   const authorLevel = item.actorXp != null ? levelingFromXp(item.actorXp).level : null
   const authorFlair = item.actorFlair ? BADGES_BY_ID[item.actorFlair]?.icon : undefined
 
-  const reading = item.substrate === 'number' ? numericReading(item) : null
+  // Time sessions get the same big mono reading treatment as numbers — the
+  // duration IS the datapoint (verb "Tracked", not Kept/Missed).
+  const reading =
+    item.substrate === 'number'
+      ? numericReading(item)
+      : item.substrate === 'time'
+        ? { num: formatDuration(item.value), unit: '', cls: '' }
+        : null
   const readingLabel = reading ? reading.word || `${reading.num}${reading.unit ? ` ${reading.unit}` : ''}` : null
   // The mono meta run — CSS uppercases it into the instrument voice. The verb
   // must match the reading: a recorded miss (toggle 0) is "Missed", never
   // "KEPT X · MISSED".
   const missed = reading?.word === 'Missed'
+  const verb = item.substrate === 'time' ? 'Tracked' : 'Kept'
   const metaText = reading
     ? missed
       ? `Missed ${item.name} · ${relativeTime(item.createdAt)}`
-      : `Kept ${item.name} · ${readingLabel} · ${relativeTime(item.createdAt)}`
+      : `${verb} ${item.name} · ${readingLabel} · ${relativeTime(item.createdAt)}`
     : `${item.name} · ${relativeTime(item.createdAt)}`
   const cells = reading ? weekCellsFor(item, entriesByTracker) : null
 
@@ -205,6 +224,11 @@ export default function FeedActivityCard({ item }) {
               </>
             )}
           </div>
+          {item.substrate === 'time' && item.choice && (
+            <div className="row">
+              <span className="chip">{item.choice}</span>
+            </div>
+          )}
           {item.note && <div className="activity-note">{item.note}</div>}
           {cells && <WeekSegments cells={cells} />}
         </div>

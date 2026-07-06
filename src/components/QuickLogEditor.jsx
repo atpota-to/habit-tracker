@@ -57,14 +57,15 @@ function presetLabel(p, scale, unit) {
 
 // The one-tap action picker for a square button — adapts to the tracker's
 // substrate + input method: Number presets → which amount; Number toggle →
-// done/missed; List → open to write; Dataset → open to add a row; Project →
-// next milestone. List/Dataset/Project have a single fixed action (static label).
+// done/missed; Time → start / stop the clock; List → open to write; Dataset →
+// open to add a row; Project → next milestone. Time/List/Dataset/Project have a
+// single fixed action (static label).
 function OnTapControl({ tracker, item, onChange }) {
   const substrate = substrateOf(tracker)
   const v = tracker.value || {}
   const scale = v.scale || 0
   const { options } = tapOptions(tracker, (p) => presetLabel(p, scale, v.unit))
-  if (substrate === 'project' || substrate === 'list' || substrate === 'dataset') {
+  if (substrate === 'time' || substrate === 'project' || substrate === 'list' || substrate === 'dataset') {
     return <span className="qle-static">{options[0]?.label || 'Open'}</span>
   }
   if (options.length === 0) {
