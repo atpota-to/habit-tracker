@@ -147,8 +147,10 @@
     grid-template-columns: 1fr 1fr 1fr;
   }
 
-  /* No bottom bar on desktop — float the FAB in the content column's corner. */
+  /* No bottom dock on desktop — the FAB returns, floating in the content
+     column's corner. */
   .fab {
+    display: flex;
     right: 28px;
     bottom: 28px;
   }
