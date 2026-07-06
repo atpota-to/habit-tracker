@@ -114,6 +114,30 @@ rows, cards, sheets and anywhere the name stands alone as a human word (list
 rows, feed cards, profile, detail headers) it stays sans. Don't "fix" either
 direction.
 
+## Color discipline (the competing-colors rules)
+
+One screen, one signal. Concretely:
+
+- **Semantic colors are for stakes, not states.** `--color-negative` =
+  errors/destructive only. `--color-warning` = offline/risky only.
+  `--color-positive` = success TOASTS only. A completed thing — done
+  milestone, kept day, met goal, "DONE" chip, a ✓ anywhere — is the ACCENT,
+  never green. Green next to gold is exactly the competition this rule kills.
+- **Kind tint is identity, not decoration.** `--kind-*`/`--k` may appear in
+  exactly three places: the glyph tile (soft fill + icon), the thin left-edge
+  mark on cards/tiles, and chart series. Never on chips, buttons, progress
+  fills, focus rings or text outside those.
+- **Day-group / section labels sit NAKED on the sky** — the mono-label recipe,
+  no band, no pill, no full-width translucent strip behind them. Bands read as
+  the old design and die in day-mode contrast.
+- **No halo rings.** Never fake a gap with `box-shadow: 0 0 0 Npx
+  var(--color-bg)` around tiles/avatars (it renders as a white blob over the
+  day sky). Timeline rails are a 1px `--color-border` line that simply stops
+  at the tile; tiles get at most their own 1px border.
+- **Muted text never sits on translucent mid-tones.** `--color-text-muted` is
+  legal on the sky and on `--color-surface`; anything lighter/busier needs
+  `-secondary` or the naked-label treatment above.
+
 ## Hard constraints
 
 - **Never hardcode a hue.** Every color comes from a token. The only literal
