@@ -111,7 +111,7 @@ export default function FeedView() {
     body = (
       <Notice
         title="Feed is coming online"
-        body="The shared AppView isn’t wired up in this build yet. Your logs, follows, likes, and replies are still saved to your PDS — they’ll appear here once it’s live."
+        body="The shared AppView isn’t running in this build yet. Your logs, follows, likes, and replies still save to your PDS and appear here once it’s live."
       />
     )
   } else if (loading && items.length === 0) {

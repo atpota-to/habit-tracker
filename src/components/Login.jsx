@@ -202,8 +202,8 @@ export default function Login() {
             </button>
           </form>
           <p className="lp-fine">
-            Authenticate with secure OAuth through your hosting provider. We never
-            see or store your password.
+            You sign in with OAuth through your hosting provider. We never see or
+            store your password.
           </p>
 
           <div className="lp-or"><span>new to the Atmosphere?</span></div>
@@ -230,8 +230,8 @@ export default function Login() {
         </div>
 
         <p className="lp-foot">
-          Everything is saved to your portable Atmosphere account so your data
-          can never be held hostage.
+          Everything saves to your own Atmosphere account. Switch apps or hosts
+          later and your data comes with you.
         </p>
       </main>
 
@@ -250,7 +250,7 @@ export default function Login() {
 
       {/* ---- goal-style flexibility ---- */}
       <section className="lp-styles" aria-label="Goal styles">
-        <p className="lp-demos-eyebrow">Flexible by design</p>
+        <p className="lp-demos-eyebrow">Four goal shapes</p>
         <h2 className="lp-styles-title">Track it the way you think about it</h2>
         <ul className="lp-styles-grid">
           {GOAL_STYLES.map(({ icon: Icon, substrate, title, ex }) => (
@@ -270,7 +270,7 @@ export default function Login() {
         <FeatureDemos />
 
         <p className="lp-demos-foot">
-          Open, portable, and yours. Built on the AT&nbsp;Protocol.
+          Built on the AT&nbsp;Protocol. Your data stays in your own repo.
         </p>
       </section>
     </div>

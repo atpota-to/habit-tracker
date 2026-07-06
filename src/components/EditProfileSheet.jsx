@@ -83,7 +83,7 @@ export default function EditProfileSheet({ open, onClose }) {
         pushToast('No Bluesky profile to import', 'info')
       }
     } catch {
-      pushToast('Couldn’t import — try again.')
+      pushToast('Couldn’t import. Try again.')
     } finally {
       setBusy(false)
     }
@@ -103,7 +103,7 @@ export default function EditProfileSheet({ open, onClose }) {
       pushToast('Profile saved', 'success', 2000)
       onClose?.()
     } catch (e) {
-      pushToast(e?.message || 'Couldn’t save your profile — try again.')
+      pushToast(e?.message || 'Couldn’t save your profile. Try again.')
     } finally {
       setBusy(false)
     }

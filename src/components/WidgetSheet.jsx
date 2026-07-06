@@ -156,7 +156,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         <div className="field">
           <label>Tracker</label>
           {options.length === 0 ? (
-            <p className="tiny muted">Create a Number, List, or Multi-field tracker first — those carry the datapoints charts read.</p>
+            <p className="tiny muted">Create a Number, List, or Multi-field tracker first. Those carry the datapoints charts read.</p>
           ) : (
             <div className="folder-picklist">
               {options.map((t) => {

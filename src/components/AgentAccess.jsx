@@ -47,7 +47,7 @@ export default function AgentAccess() {
       pushToast('Agent instructions copied', 'success', 2500)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      pushToast('Couldn’t copy — long-press the preview to select instead')
+      pushToast('Couldn’t copy. Long-press the preview to select instead')
       setOpen(true)
     }
   }
@@ -68,9 +68,9 @@ export default function AgentAccess() {
       </div>
 
       <p className="tiny muted" style={{ marginTop: -4 }}>
-        Give an AI agent (like Claude) a guide to your tracker data so it can help you log and review. The instructions
-        explain how your data is stored in your own AT Protocol repo, list your {count} tracker{count === 1 ? '' : 's'},
-        and show how to read and write entries — so you can just say “log my run” and it knows what to do.
+        Give an AI agent (like Claude) a guide to your data so it can log and review for you. It explains how your AT
+        Protocol repo is stored, lists your {count} tracker{count === 1 ? '' : 's'}, and shows how to read and write
+        entries, so “log my run” just works.
       </p>
 
       <div className="row" style={{ gap: 8 }}>
@@ -83,8 +83,8 @@ export default function AgentAccess() {
       </div>
 
       <p className="tiny muted">
-        Paste the instructions into your agent, or download a <code>SKILL.md</code> for an agent that supports skills.
-        Your agent will need to sign in to your account to write on your behalf; reading your data is public.
+        Paste the instructions into your agent, or download a <code>SKILL.md</code> for agents that support skills. Your
+        agent signs in to write on your behalf; reading is public.
       </p>
 
       <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>

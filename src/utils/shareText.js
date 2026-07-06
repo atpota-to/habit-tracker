@@ -33,10 +33,10 @@ export function logPostText({ trackerName, kind, valueText, streak, note, custom
     const snippet = note ? `: “${String(note).replace(/\s+/g, ' ').trim().slice(0, 140)}”` : ''
     lines.push(`${icon} New entry in ${name}${snippet}`)
   } else if (kind === 'project') {
-    lines.push(`${icon} Milestone done — ${val ? `${val} · ` : ''}${name}`)
+    lines.push(`${icon} Milestone done · ${val ? `${val} · ` : ''}${name}`)
   } else {
     let head = `${icon} ${val ? `${val} · ` : ''}${name}`
-    if (includeStreak && streak >= 2) head += ` — ${streak}-day streak 🔥`
+    if (includeStreak && streak >= 2) head += ` · ${streak}-day streak 🔥`
     lines.push(head)
   }
   lines.push('')
@@ -49,9 +49,9 @@ export function logPostText({ trackerName, kind, valueText, streak, note, custom
 export function logCardEmbed({ link, trackerName, event = 'log', valueText, streak, image }) {
   const name = trackerName || 'My tracker'
   let title = `${name} · ${APP_NAME}`
-  if (event === 'goal') title = `🎯 Goal reached — ${name}`
-  else if (event === 'record') title = `🏆 Personal record — ${name}`
-  else if (event === 'streak') title = `🔥 ${streak}-day streak — ${name}`
+  if (event === 'goal') title = `🎯 Goal reached: ${name}`
+  else if (event === 'record') title = `🏆 Personal record: ${name}`
+  else if (event === 'streak') title = `🔥 ${streak}-day streak: ${name}`
   return externalEmbed({
     uri: link,
     title,
@@ -65,7 +65,7 @@ export function logCardEmbed({ link, trackerName, event = 'log', valueText, stre
 export function challengeInviteText({ challengeName, unit, goalType } = {}) {
   const name = challengeName || 'a challenge'
   const how = goalType === 'streak' ? 'the longest streak' : goalType === 'limit' ? 'staying under the cap' : unit ? `most ${unit}` : 'the top spot'
-  return `I just started “${name}” on ${APP_NAME} — come compete for ${how}! 🏆\n\nJoin me 👇`
+  return `I just started “${name}” on ${APP_NAME}. Come compete for ${how}! 🏆\n\nJoin me 👇`
 }
 
 export function challengeCardEmbed({ link, challengeName, description }) {
@@ -78,14 +78,14 @@ export function challengeCardEmbed({ link, challengeName, description }) {
 
 // Default editable body for a plain "join the app" referral invite.
 export function referralInviteText() {
-  return `I'm tracking my habits & goals on ${APP_NAME} — an open app on the AT Protocol where your data is yours. Come try it 👇`
+  return `I'm tracking my habits & goals on ${APP_NAME}, an open app on the AT Protocol where your data is yours. Come try it 👇`
 }
 
 export function inviteCardEmbed({ link, handle }) {
   return externalEmbed({
     uri: link,
     title: `Join ${handle ? `@${handle}` : ''} on ${APP_NAME}`.trim(),
-    description: `${TAGLINE} No lock-in — your records live in your own repo.`,
+    description: `${TAGLINE} No lock-in; your records live in your own repo.`,
   })
 }
 

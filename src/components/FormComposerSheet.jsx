@@ -106,7 +106,7 @@ export default function FormComposerSheet({ open, uri, onClose }) {
       let images
       if (drafts.length) {
         if (!online) {
-          pushToast('Images need a connection — remove them or reconnect.')
+          pushToast('Images need a connection. Remove them or reconnect.')
           setBusy(false)
           return
         }
@@ -118,7 +118,7 @@ export default function FormComposerSheet({ open, uri, onClose }) {
         openDetail(tracker.uri)
       }
     } catch (e) {
-      pushToast(e?.message || 'Couldn’t upload an image — try again.')
+      pushToast(e?.message || 'Couldn’t upload an image. Try again.')
     } finally {
       setBusy(false)
     }
@@ -150,7 +150,7 @@ export default function FormComposerSheet({ open, uri, onClose }) {
       {tracker && (
         <div className="stack gap-16" style={substrateStyle('dataset')}>
           {fields.length === 0 && (
-            <p className="muted small">This tracker has no fields yet — add some in its schema settings.</p>
+            <p className="muted small">This tracker has no fields yet. Add some in its schema settings.</p>
           )}
           {fields.map((f) => (
             <div className="field" key={f.key}>
@@ -235,7 +235,7 @@ export default function FormComposerSheet({ open, uri, onClose }) {
           )}
           <p className="tiny muted" style={{ margin: 0 }}>
             {canAttach
-              ? `Up to ${MAX_ENTRY_IMAGES} images. Photos are resized before upload and stored in your PDS — world-readable, like the row.`
+              ? `Up to ${MAX_ENTRY_IMAGES} images. Photos are resized before upload and stored in your PDS, world-readable, like the row.`
               : 'Sign in to attach images.'}
             {!online && ' You’re offline: the row still saves and syncs later; images need a connection.'}
           </p>

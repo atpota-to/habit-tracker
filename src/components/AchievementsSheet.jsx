@@ -48,7 +48,7 @@ export default function AchievementsSheet({ open, onClose }) {
                 className={`badge-tile${has ? ' earned' : ' locked'}${equipped ? ' equipped' : ''}`}
                 onClick={() => has && toggleEquip(b.id)}
                 disabled={!has}
-                title={has ? (equipped ? 'Equipped — tap to remove' : 'Tap to equip as flair') : b.desc}
+                title={has ? (equipped ? 'Equipped, tap to remove' : 'Tap to equip as flair') : b.desc}
               >
                 <span className="badge-tile-icon">{b.icon}</span>
                 <span className="badge-tile-name">{b.name}</span>

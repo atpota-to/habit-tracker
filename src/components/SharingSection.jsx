@@ -18,8 +18,8 @@ export default function SharingSection() {
         <div className="sec-label">Share to Bluesky</div>
       </div>
       <p className="tiny muted" style={{ marginTop: -4 }}>
-        Some trackers can auto-post your progress to your Bluesky account for public accountability (turn it on per
-        tracker in that tracker’s Settings). This master switch pauses or resumes all of them.
+        A tracker can auto-post your progress to Bluesky (turn it on in that tracker’s Settings). This switch pauses or
+        resumes all of them.
       </p>
       <div className="field">
         <Segmented
@@ -34,7 +34,7 @@ export default function SharingSection() {
           {activeCount > 0
             ? `${activeCount} tracker${activeCount === 1 ? '' : 's'} set to auto-post.`
             : 'No trackers are auto-posting yet.'}{' '}
-          The first post from any tracker always shows a preview before it’s published.
+          A tracker’s first post always shows a preview before it publishes.
         </p>
       </div>
     </div>

@@ -330,7 +330,7 @@ export default function TrackersView() {
             ) : visible.length === 0 ? (
               <div className="empty">
                 {archivedVisible.length > 0 ? (
-                  <p className="muted">Only archived trackers match — they’re in the Archived section below.</p>
+                  <p className="muted">Only archived trackers match. They’re in the Archived section below.</p>
                 ) : q ? (
                   <p className="muted">Nothing matches “{query.trim()}”.</p>
                 ) : selectedFolder ? (
@@ -341,7 +341,7 @@ export default function TrackersView() {
                     </button>
                   </>
                 ) : active.length === 0 ? (
-                  <p className="muted">Everything is archived — see the Archived section below.</p>
+                  <p className="muted">Everything is archived. See the Archived section below.</p>
                 ) : (
                   <p className="muted">No {SUBSTRATE_META[filter]?.label.toLowerCase()} trackers.</p>
                 )}

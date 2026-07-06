@@ -43,7 +43,7 @@ function ListRow({ tracker, entries }) {
       </div>
       <div className="trow-main">
         <div className="trow-name truncate">{v.name || 'Untitled'}</div>
-        <div className="trow-peek">{peek || (last ? '—' : 'No entries yet — tap to add the first one.')}</div>
+        <div className="trow-peek">{peek || (last ? '—' : 'No entries yet. Tap to add the first one.')}</div>
       </div>
       <div className="trow-meta">
         <span className="trow-time tnum">{last ? relativeTime(last.value?.createdAt) : ''}</span>

@@ -16,7 +16,7 @@ export const ENGAGEMENT_OPTIONS = [
   { value: 'everyone', label: 'Everyone', help: 'Anyone can like or comment.' },
   { value: 'followers', label: 'Followers', help: 'Only accounts that follow you.' },
   { value: 'following', label: 'People you follow', help: 'Only accounts you follow.' },
-  { value: 'mutuals', label: 'Mutuals', help: 'Only accounts you both follow each other.' },
+  { value: 'mutuals', label: 'Mutuals', help: 'Only people you follow who follow you back.' },
   { value: 'nobody', label: 'No one', help: 'Turn off likes and comments entirely.' },
 ]
 

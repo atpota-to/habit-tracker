@@ -32,7 +32,7 @@ export default function ReportSheet({ open, target, onClose }) {
     setBusy(true)
     try {
       await submitReport(oauthClient, target, reason, details)
-      pushToast('Report sent — thank you', 'success')
+      pushToast('Report sent. Thank you', 'success')
       onClose?.()
     } catch (e) {
       setBusy(false)
@@ -58,7 +58,7 @@ export default function ReportSheet({ open, target, onClose }) {
     >
       <div className="stack" style={{ gap: 14 }}>
         <p className="tiny muted" style={{ margin: 0 }}>
-          Your report is private — it goes only to the app’s moderators, never to the person you’re reporting.
+          Your report is private. It goes only to the app’s moderators, never to the person you’re reporting.
         </p>
         {!reportingEnabled && (
           <p className="tiny muted" style={{ margin: 0 }}>

@@ -53,7 +53,7 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
       pushToast('Posted to Bluesky', 'success', 2500)
       onClose()
     } catch (e) {
-      pushToast('Couldn’t post to Bluesky — please try again')
+      pushToast('Couldn’t post to Bluesky. Please try again')
       setPosting(false)
     }
   }
@@ -116,7 +116,7 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
                 </span>
               ))}
             </div>
-            <p className="tiny muted">They’ll be @-mentioned so they’re notified — a friendly nudge to join.</p>
+            <p className="tiny muted">They’ll be @-mentioned so they’re notified, a friendly nudge to join.</p>
           </div>
         )}
 

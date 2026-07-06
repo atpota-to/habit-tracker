@@ -58,7 +58,7 @@ export function RecentList({ entries, scale, unit }) {
 export function GoalStatus({ status }) {
   if (!status || status.type === 'none') return null
   if (status.indeterminate) {
-    return <div className="goal-line indeterminate small muted">Goal — waiting for data…</div>
+    return <div className="goal-line indeterminate small muted">Goal: waiting for data…</div>
   }
   const pct = status.progress != null ? Math.round(status.progress * 100) : null
   return (

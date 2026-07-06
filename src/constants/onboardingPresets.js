@@ -149,7 +149,7 @@ const RAW_PRESETS = {
   'gardener-beds': { substrate: 'project', name: 'Build raised beds', icon: '🪵', milestones: ['Design the layout', 'Buy lumber', 'Assemble frames', 'Fill with soil', 'Plant them out'], blurb: 'One-time build' },
 
   // --- writer ---
-  'writer-log': { substrate: 'list', inputMethod: 'composer', name: 'Writing log', icon: '📓', description: 'What you worked on, ideas, snags — a page per session.', blurb: 'Notes from every session' },
+  'writer-log': { substrate: 'list', inputMethod: 'composer', name: 'Writing log', icon: '📓', description: 'What you worked on, ideas, snags: a page per session.', blurb: 'Notes from every session' },
   'writer-daily': { substrate: 'number', inputMethod: 'toggle', name: 'Write every day', icon: '✍️', goal: { type: 'streak', frequency: 'daily' }, blurb: "Don't break the chain" },
   'writer-words': { substrate: 'number', inputMethod: 'value', name: 'Write 50,000 words', icon: '📝', unit: 'words', goal: { type: 'reach', aggregation: 'sum', targetValue: 50000 }, blurb: 'Novel-length goal' },
   'writer-wpd': { substrate: 'number', inputMethod: 'value', name: 'Words per day', icon: '📈', unit: 'words', goal: { type: 'reach', aggregation: 'mean', targetValue: 1000 }, blurb: 'Keep your pace up' },
@@ -162,7 +162,7 @@ const RAW_PRESETS = {
   'artist-series': { substrate: 'project', name: 'Finish a series', icon: '🖼️', milestones: ['Concept', 'Studies', 'Piece 1', 'Piece 2', 'Piece 3'], blurb: 'A body of work' },
 
   // --- engineer ---
-  'engineer-log': { substrate: 'list', inputMethod: 'composer', name: 'Build log', icon: '🛠️', description: 'Decisions, progress, and dead ends — a running project journal.', blurb: 'A journal of the work' },
+  'engineer-log': { substrate: 'list', inputMethod: 'composer', name: 'Build log', icon: '🛠️', description: 'Decisions, progress, and dead ends: a running project journal.', blurb: 'A journal of the work' },
   'engineer-ship': { substrate: 'number', inputMethod: 'toggle', name: 'Ship something', icon: '🚀', goal: { type: 'streak', frequency: 'daily' }, blurb: 'Commit / push daily' },
   'engineer-problems': { substrate: 'number', inputMethod: 'value', name: 'Solve 100 problems', icon: '🧩', unit: 'problems', goal: { type: 'reach', aggregation: 'sum', targetValue: 100 }, blurb: 'Practice reps' },
   'engineer-focus': { substrate: 'number', inputMethod: 'value', name: 'Focus hours', icon: '🎯', unit: 'hrs', scale: 1, goal: { type: 'reach', aggregation: 'mean', targetValue: 4 }, blurb: 'Deep-work time a day' },
