@@ -12,18 +12,20 @@ import { REACH_AGG_FOR_INPUT } from '../constants/kinds.js'
 // an in-progress number. Reach aggregation is constrained by REACH_AGG_FOR_INPUT;
 // the limit branch exposes a cadence period (R13). `basis`/`key` (dataset binding)
 // pass straight through into the emitted goal.
+// Compact single-letter labels (D/W/M/Y) — the four full words overflow the
+// half-width "PER" column; the full word rides title/aria via Segmented.
 const FREQ_OPTS = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'yearly', label: 'Yearly' },
+  { value: 'daily', label: 'Daily', short: 'D' },
+  { value: 'weekly', label: 'Weekly', short: 'W' },
+  { value: 'monthly', label: 'Monthly', short: 'M' },
+  { value: 'yearly', label: 'Yearly', short: 'Y' },
 ]
 const AGG_LABEL = { latest: 'Latest', sum: 'Total', mean: 'Average' }
 const SCOPE_PERIOD = [
-  { value: 'day', label: 'Day' },
-  { value: 'week', label: 'Week' },
-  { value: 'month', label: 'Month' },
-  { value: 'rolling', label: 'Rolling' },
+  { value: 'day', label: 'Day', short: 'D' },
+  { value: 'week', label: 'Week', short: 'W' },
+  { value: 'month', label: 'Month', short: 'M' },
+  { value: 'rolling', label: 'Rolling', short: 'R' },
 ]
 
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
