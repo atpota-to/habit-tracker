@@ -162,11 +162,8 @@ function Shell({ override }) {
       <div className="app">
         <header className="app-header">
           <div className="app-header-inner">
-            <span className="wordmark">
-              <span className="wordmark-dot" /> tracker
-            </span>
+            <StatusStrip />
             <div className="row" style={{ gap: 2 }}>
-              <SyncChip />
               <NotifBell />
               <ThemeToggle />
               <Link
@@ -223,36 +220,39 @@ function BottomNav({ activePath }) {
   const prefs = preferences?.value
   const hand = prefs?.hand || getHand()
   const order = displayOrder(prefs?.navOrder, hand)
+  // The DOCK (docs/observatory.md): a floating glass pill centered above the
+  // home indicator, speaking compact mono codes — not a full-width bar. The
+  // sticky <nav> wrapper still owns the iOS positioning mechanics (sticky +
+  // safe-area, see 10-shell.css); only the visual inside changed.
   return (
     <nav className="bottom-nav">
       <div className="bottom-nav-inner">
-        {order.map((key) => {
-          const t = TABS[key]
-          if (!t) return null
-          const Icon = t.Icon
-          const isActive = tabActive(t.to, activePath)
-          return (
-            <Link
-              key={key}
-              to={t.to}
-              className={`tab${isActive ? ' active' : ''}`}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => haptic('select')}
-            >
-              {isActive && (
-                <motion.span
-                  className="tab-indicator"
-                  layoutId="tab-indicator"
-                  transition={{ type: 'spring', stiffness: 480, damping: 40 }}
-                />
-              )}
-              <span className="tab-body">
-                <Icon size={20} />
-                <span>{t.label}</span>
-              </span>
-            </Link>
-          )
-        })}
+        <div className="dock">
+          {order.map((key) => {
+            const t = TABS[key]
+            if (!t) return null
+            const isActive = tabActive(t.to, activePath)
+            return (
+              <Link
+                key={key}
+                to={t.to}
+                className={`tab${isActive ? ' active' : ''}`}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={t.label}
+                onClick={() => haptic('select')}
+              >
+                {isActive && (
+                  <motion.span
+                    className="tab-indicator"
+                    layoutId="tab-indicator"
+                    transition={{ type: 'spring', stiffness: 480, damping: 40 }}
+                  />
+                )}
+                <span className="tab-body">{t.short || t.label}</span>
+              </Link>
+            )
+          })}
+        </div>
       </div>
     </nav>
   )
@@ -372,18 +372,36 @@ function NotifBell() {
   )
 }
 
-function SyncChip() {
+// The observatory STATUS STRIP — the header's left side is pure telemetry
+// sitting on the sky (it replaced the wordmark; the app's identity lives in
+// the greeting now). Always on, honest about state: a gold dot + SYNCED and
+// the live clock when all is well; warning-toned OFFLINE/SYNCING with the
+// queued-op count when it isn't.
+function StatusStrip() {
   const { online, pending, syncing } = useSync()
-  if (online && !pending && !syncing) return null
+  const [clock, setClock] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setClock(new Date()), 30_000)
+    return () => clearInterval(id)
+  }, [])
+
   const offline = !online
+  const busy = online && (syncing || pending > 0)
+  const hhmm = clock.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
   return (
     <span
-      className={`sync-chip${offline ? ' offline' : ''}`}
-      title={offline ? 'Offline. Your changes are saved and sync when you reconnect' : 'Syncing changes'}
+      className={`status-strip${offline ? ' offline' : ''}`}
+      title={
+        offline
+          ? 'Offline. Your changes are saved and sync when you reconnect'
+          : busy
+            ? 'Syncing changes to your PDS'
+            : 'All changes synced to your PDS'
+      }
     >
-      {offline ? <CloudOff size={13} /> : <RefreshCw size={13} className="spin" />}
-      <span className="sync-chip-label">
-        {offline ? (pending ? `Offline · ${pending}` : 'Offline') : `Syncing${pending ? ` · ${pending}` : ''}`}
+      {offline ? <CloudOff size={12} /> : busy ? <RefreshCw size={12} className="spin" /> : <span className="status-dot" />}
+      <span className="status-strip-label">
+        {offline ? `offline${pending ? ` · ${pending}` : ''}` : busy ? `syncing${pending ? ` · ${pending}` : ''}` : `synced ${hhmm}`}
       </span>
     </span>
   )

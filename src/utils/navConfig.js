@@ -11,12 +11,16 @@
 import { LayoutGrid, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
 
 // Tab metadata, keyed by a stable id that's what we persist in `navOrder`.
+// `short` is the dock label — the floating pill dock speaks in compact mono
+// codes (docs/observatory.md); `label` stays the full name for aria-labels,
+// the Settings reorder editor, and the desktop rail. The home tab's dock code
+// is SKY: it's the screen where your sky lives.
 export const TABS = {
-  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', Icon: LayoutGrid },
-  feed: { key: 'feed', to: '/feed', label: 'Feed', Icon: Radio },
-  insights: { key: 'insights', to: '/insights', label: 'Insights', Icon: BarChart3 },
-  challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', Icon: Trophy },
-  profile: { key: 'profile', to: '/profile', label: 'Profile', Icon: CircleUser },
+  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Sky', Icon: LayoutGrid },
+  feed: { key: 'feed', to: '/feed', label: 'Feed', short: 'Feed', Icon: Radio },
+  insights: { key: 'insights', to: '/insights', label: 'Insights', short: 'Ins', Icon: BarChart3 },
+  challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', short: 'Chal', Icon: Trophy },
+  profile: { key: 'profile', to: '/profile', label: 'Profile', short: 'You', Icon: CircleUser },
 }
 
 export const TAB_KEYS = Object.keys(TABS)
