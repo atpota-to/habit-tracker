@@ -166,24 +166,31 @@
   background: transparent;
   pointer-events: none; /* only the dock itself catches taps */
 }
-/* The ground the chrome stands on: a sky-synced gradient that is SOLID
-   --color-bg behind the dock rows and only tapers to clear at its very top,
-   so page content scrolling under the nav is concealed instead of ghosting
-   through the glass. It reads as the sky densing toward the ground (the
-   token already tracks the live sky), not as a bar — no border, no blur.
-   The negative top extends the taper zone a little above the nav itself. */
+/* The CLOUD BANK the chrome stands in: low weather hugging the ground of the
+   sky. Solid --sky-cloud behind the dock rows (it must conceal content
+   scrolling beneath), with a soft irregular fringe of puffs breaking the top
+   edge so it reads as cloud, not a bar. --sky-cloud is derived from the live
+   --sky-* tokens per mode (theme.css) — night gives moonlit haze, day gives
+   white cloud, dawn/dusk tint it — and the scheme's --sky-filter is applied
+   here too, so Mist/Nebula/etc. weather the cloud exactly like the sky
+   behind it. Sides overshoot the viewport so the puffs never show an edge. */
 .bottom-nav::before {
   content: '';
   position: absolute;
-  inset: -34px 0 0 0;
+  inset: -76px -60px 0;
   z-index: -1;
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    color-mix(in srgb, var(--color-bg) 55%, transparent) 18px,
-    var(--color-bg) 34px,
-    var(--color-bg) 100%
-  );
+  background:
+    radial-gradient(52% 84px at 12% 46px, var(--sky-cloud-soft), transparent 68%),
+    radial-gradient(60% 104px at 46% 30px, var(--sky-cloud-soft), transparent 70%),
+    radial-gradient(56% 92px at 82% 42px, var(--sky-cloud-soft), transparent 68%),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--sky-cloud) 45%, transparent) 44px,
+      var(--sky-cloud) 76px,
+      var(--sky-cloud) 100%
+    );
+  filter: var(--sky-filter, none);
   pointer-events: none;
 }
 .bottom-nav-inner {
