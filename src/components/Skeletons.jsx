@@ -14,7 +14,7 @@ export function SkCircle({ size = 38, style }) {
 // banner reserves) + avatar + name/handle/counts lines.
 export function ProfileHeaderSkeleton() {
   return (
-    <div className="stack gap-16" aria-hidden="true">
+    <div className="stack gap-16 sk-soft" aria-hidden="true">
       <div className="profile-banner" />
       <div className="profile-head">
         <SkCircle size={56} />
@@ -31,7 +31,7 @@ export function ProfileHeaderSkeleton() {
 // Activity feed rows (mirrors FeedActivityCard's head + one text line).
 export function FeedRowsSkeleton({ rows = 4 }) {
   return (
-    <div className="feed-list" aria-hidden="true">
+    <div className="feed-list sk-soft" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
         <div className="activity-card activity-skel" key={i}>
           <div className="activity-head">
@@ -51,7 +51,7 @@ export function FeedRowsSkeleton({ rows = 4 }) {
 // Followers/Following rows (mirrors PersonRow).
 export function PeopleRowsSkeleton({ rows = 4 }) {
   return (
-    <div className="people-list" aria-hidden="true">
+    <div className="people-list sk-soft" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
         <div className="people-row" key={i}>
           <SkCircle size={32} />
@@ -68,7 +68,7 @@ export function PeopleRowsSkeleton({ rows = 4 }) {
 // Leaderboard rows (mirrors LeaderboardView's lb-row: rank + avatar + name + xp).
 export function LeaderboardSkeleton({ rows = 8 }) {
   return (
-    <div className="leaderboard" aria-hidden="true">
+    <div className="leaderboard sk-soft" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
         <div className="lb-row" key={i}>
           <div className="lb-rank">

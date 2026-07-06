@@ -1,7 +1,7 @@
 // Skeleton mirroring the feed (a day label + a few rows).
 export default function FeedSkeleton({ rows = 6 }) {
   return (
-    <div className="feed" aria-hidden="true">
+    <div className="feed sk-soft" aria-hidden="true">
       <div>
         <div className="skel" style={{ height: 14, width: 80, marginBottom: 12 }} />
         <div className="stack" style={{ gap: 4 }}>

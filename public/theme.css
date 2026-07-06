@@ -327,6 +327,14 @@
      --sky-0 zenith so chrome breathes with the hour. */
   --color-bg: color-mix(in srgb, var(--sky-0) 62%, hsl(var(--scheme-h) 32% 7%));
 
+  /* the CLOUD BANK the bottom dock stands in (10-shell.css): the near-ground
+     sky lifted a step toward a pale scheme-tinted haze — a moonlit cloud, so
+     it reads as weather IN the sky, not a bar over it. Opaque on purpose
+     (it conceals content scrolling beneath the dock); tracks the live
+     --sky-3, so dawn/dusk tint it automatically. */
+  --sky-cloud: color-mix(in srgb, var(--sky-3) 84%, hsl(var(--scheme-h) 26% 78%));
+  --sky-cloud-soft: color-mix(in srgb, var(--sky-cloud) 55%, transparent);
+
   /* GLASS surfaces — darkening night-glass so text stays legible even over
      the bright horizon band of a sunrise/sunset sky. Panels do NOT blur
      (docs/observatory.md blur budget); sheets/chrome do. */
@@ -426,6 +434,11 @@
      update every minute), so chrome and sheets stay in sync with the hour
      instead of sitting as detached flat white */
   --color-bg: color-mix(in srgb, var(--sky-1) 42%, #f2f7fc);
+
+  /* daylight cloud bank (see the dark block's note): near-white, tinted by
+     the live lower sky so golden hour warms it. Opaque for concealment. */
+  --sky-cloud: color-mix(in srgb, var(--sky-2) 26%, #ffffff);
+  --sky-cloud-soft: color-mix(in srgb, var(--sky-cloud) 55%, transparent);
 
   /* frosted daylight glass — fills stay white-alpha (the sky shows through);
      EDGES are ink hairlines: white borders vanish on the near-white sheet

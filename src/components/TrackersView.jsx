@@ -213,9 +213,12 @@ export default function TrackersView() {
 
       {toolbar}
 
-      <AnimatePresence mode="wait" initial={false}>
+      {/* popLayout = the rack focus: the outgoing mist is popped from the
+          layout so the content mounts in place (still blurred) and the two
+          overlap — the switch happens out of focus, then sharpens. */}
+      <AnimatePresence mode="popLayout" initial={false}>
         {loading ? (
-          <motion.div key="loading" animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
+          <motion.div key="loading" animate={{ opacity: 1 }} exit={{ opacity: 0, filter: 'blur(9px)' }} transition={{ duration: 0.3 }}>
             <TrackersSkeleton />
           </motion.div>
         ) : errored ? (

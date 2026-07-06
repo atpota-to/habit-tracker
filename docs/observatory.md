@@ -141,7 +141,9 @@ One screen, one signal. Concretely:
 - **Kind tint is identity, not decoration.** `--kind-*`/`--k` may appear in
   exactly three places: the glyph tile (soft fill + icon), the thin left-edge
   mark on cards/tiles, and chart series. Never on chips, buttons, progress
-  fills, focus rings or text outside those.
+  fills, focus rings or text outside those. Every glyph tile ALWAYS carries
+  its own 1px `--color-border` hairline — a borderless fill floats as a
+  white blob on near-white day sheets.
 - **Day-group / section labels sit NAKED on the sky** — the mono-label recipe,
   no band, no pill, no full-width translucent strip behind them. Bands read as
   the old design and die in day-mode contrast.
@@ -218,11 +220,16 @@ old app's moves. The shared vocabulary lives in `src/utils/motion.js`
   05-sky.css so no edge ever shows). The gradient itself never pans — the
   void has no features to move.
 - **Loading is defocus.** Skeletons are cloud-mist (`.skel`: blurred patches
-  that drift sideways and breathe slowly — never a shimmer sweep), and content
-  arrives by RESOLVING INTO FOCUS: the shared `FOCUS` move (blur 9→0, ~0.5s)
-  used by `Crossfade`/RISE, page entries and empty states (`.fade-in`).
-  Images blur-up (`.img-fade`). Loading should feel like waiting for the sky
-  to clear.
+  that drift sideways and breathe slowly — never a shimmer sweep), and the
+  WHOLE placeholder subtree — panels, borders, bones — wears `.sk-soft`
+  (a slight blur on the skeleton root), so the loading state is one
+  defocused surface, never crisp empty panels. The swap to content is a
+  RACK FOCUS: `Crossfade` overlaps the two (`mode="popLayout"`) and the
+  `FOCUS` exit stays blurred all the way out, so the real content takes the
+  mist's place while still out of focus and then sharpens (blur 9→0, ~0.5s).
+  There is never a crisp empty frame between states. Empty states use
+  `.fade-in`; images blur-up (`.img-fade`). Loading should feel like waiting
+  for the sky to clear.
 - **Sheets are ground objects.** They rise from the bottom edge and drop back
   (unchanged physics); their scrim fades its own dim+blur in from frame zero
   (`sheet-scrim-in` — never animate a parent's opacity over a backdrop-filter,

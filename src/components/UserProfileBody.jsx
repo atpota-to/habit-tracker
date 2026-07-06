@@ -297,7 +297,7 @@ export default function UserProfileBody({ did, actor, tab, active = true }) {
           ) : section === 'trackers' ? (
             <Crossfade id={loading && publicTrackers.length === 0 ? 'load' : 'ready'}>
               {loading && publicTrackers.length === 0 ? (
-                <div className="stack" style={{ gap: 10 }} aria-hidden="true">
+                <div className="stack sk-soft" style={{ gap: 10 }} aria-hidden="true">
                   {[0, 1].map((i) => (
                     <div className="sk-card" key={i}>
                       <div className="sk-row">

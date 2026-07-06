@@ -4,6 +4,14 @@
    (Crossfade's FOCUS move). Loading should feel like waiting for the sky to
    clear, not like a scanner sweeping a form. */
 
+/* Every skeleton ROOT wears .sk-soft: the whole placeholder subtree — glass
+   panels, hairline borders, bones — sits slightly out of focus, so the
+   loading state is one defocused surface (not crisp empty panels holding
+   blurry bones). The rack focus to content happens in Crossfade. */
+.sk-soft {
+  filter: blur(2.5px);
+}
+
 .skel {
   position: relative;
   background:
