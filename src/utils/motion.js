@@ -12,11 +12,15 @@ export const EASE_GLIDE = [0.22, 1, 0.36, 1]
 export const EASE_EXIT = 'easeIn'
 
 // Loading → loaded: the content sharpens into focus out of the skeleton mist.
-// Slowish on purpose — refocusing an instrument takes a beat.
+// Slowish on purpose — refocusing an instrument takes a beat. The exit stays
+// BLURRED all the way out (it deepens, never sharpens) so that under an
+// overlapping AnimatePresence (Crossfade's popLayout) the swap reads as one
+// rack focus: the mist dissolves while the real content, already in place
+// and still blurred, resolves beneath it.
 export const FOCUS = {
   initial: { opacity: 0, filter: 'blur(9px)' },
   animate: { opacity: 1, filter: 'blur(0px)' },
-  exit: { opacity: 0, filter: 'blur(5px)', transition: { duration: 0.18, ease: EASE_EXIT } },
+  exit: { opacity: 0, filter: 'blur(9px)', transition: { duration: 0.3, ease: EASE_EXIT } },
   transition: { duration: 0.5, ease: EASE_GLIDE },
 }
 

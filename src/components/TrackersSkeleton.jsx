@@ -5,7 +5,7 @@
 export default function TrackersSkeleton({ tiles = 4, variant = 'panel' }) {
   if (variant === 'cards') {
     return (
-      <div aria-hidden="true">
+      <div className="sk-soft" aria-hidden="true">
         {Array.from({ length: 4 }).map((_, i) => (
           <div className="sk-card" key={i} style={{ marginBottom: 10 }}>
             <div className="skel" style={{ height: 12, width: '45%' }} />
@@ -16,7 +16,7 @@ export default function TrackersSkeleton({ tiles = 4, variant = 'panel' }) {
     )
   }
   return (
-    <div aria-hidden="true">
+    <div className="sk-soft" aria-hidden="true">
       <div className="sk-card" style={{ marginBottom: 10 }}>
         <div className="skel" style={{ height: 10, width: '55%' }} />
         <div className="skel" style={{ height: 34, width: '40%' }} />
