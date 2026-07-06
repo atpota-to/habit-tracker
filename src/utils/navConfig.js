@@ -8,7 +8,7 @@
 // drag editor in Settings is WYSIWYG: it shows the live order and un-mirrors
 // back to the canonical frame before saving.
 
-import { LayoutGrid, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
+import { Home, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
 
 // Tab metadata, keyed by a stable id that's what we persist in `navOrder`.
 // `short` is the dock label — the floating pill dock speaks in compact mono
@@ -16,7 +16,7 @@ import { LayoutGrid, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
 // the Settings reorder editor, and the desktop rail. The home tab's dock code
 // is SKY: it's the screen where your sky lives.
 export const TABS = {
-  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Sky', Icon: LayoutGrid },
+  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Sky', Icon: Home },
   feed: { key: 'feed', to: '/feed', label: 'Feed', short: 'Feed', Icon: Radio },
   insights: { key: 'insights', to: '/insights', label: 'Insights', short: 'Ins', Icon: BarChart3 },
   challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', short: 'Chal', Icon: Trophy },

@@ -1,4 +1,6 @@
-// Segmented control (iOS-style). Options: [{ value, label }].
+// Segmented control (iOS-style). Options: [{ value, label, short? }].
+// `short` is a compact label (e.g. "D" for "Daily") used when the full words
+// would overflow a narrow column; the full `label` rides title/aria for clarity.
 export default function Segmented({ value, onChange, options }) {
   return (
     <div className="segmented">
@@ -8,8 +10,10 @@ export default function Segmented({ value, onChange, options }) {
           type="button"
           className={value === o.value ? 'selected' : ''}
           onClick={() => onChange(o.value)}
+          title={o.short ? o.label : undefined}
+          aria-label={o.short ? o.label : undefined}
         >
-          {o.label}
+          {o.short || o.label}
         </button>
       ))}
     </div>
