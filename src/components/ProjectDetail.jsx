@@ -88,9 +88,12 @@ function MilestoneTitle({ tracker, m, done }) {
   )
 }
 
-// Presentational row shared by the sortable list and the drag overlay.
+// Presentational row shared by the sortable list and the drag overlay. Only the
+// GRIP is the drag activator (its own touch-action:none): touching the rest of
+// the row scrolls the sheet normally, so a touch-drag can't fight the scroll —
+// which used to scroll the sheet under the finger and drift the drag ghost.
 const MilestoneRow = forwardRef(function MilestoneRow(
-  { tracker, m, derived, dragging, overlay, listeners, attributes, style },
+  { tracker, m, derived, dragging, overlay, listeners, attributes, setActivatorNodeRef, style },
   ref,
 ) {
   const linked = !!m.trackerUri
@@ -101,12 +104,17 @@ const MilestoneRow = forwardRef(function MilestoneRow(
       ref={ref}
       className={`ms-item${done ? ' done' : ''}${linked ? ' linked' : ''}${broken ? ' broken' : ''}${dragging ? ' dragging' : ''}${overlay ? ' overlay' : ''}`}
       style={style}
-      {...attributes}
-      {...listeners}
     >
-      <span className="ms-grip" aria-hidden="true">
+      <button
+        type="button"
+        className="ms-grip"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label="Drag to reorder"
+      >
         <GripVertical size={16} />
-      </span>
+      </button>
       {linked ? (
         <span className={`ms-check derived${done ? ' done' : ''}`} aria-label={done ? 'Complete' : 'Incomplete'}>
           {broken ? <AlertTriangle size={13} /> : done ? <Check size={15} strokeWidth={3} /> : <Link2 size={13} />}
@@ -149,11 +157,12 @@ const MilestoneRow = forwardRef(function MilestoneRow(
 })
 
 function SortableMilestone({ tracker, m, derived }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.id })
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: m.id })
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : undefined }
   return (
     <MilestoneRow
       ref={setNodeRef}
+      setActivatorNodeRef={setActivatorNodeRef}
       tracker={tracker}
       m={m}
       derived={derived}
@@ -192,7 +201,9 @@ export default function ProjectDetail({ tracker }) {
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    // Grip is a dedicated handle now, so no long press-and-hold is needed to
+    // tell a drag from a scroll — a short delay just guards against a stray tap.
+    useSensor(TouchSensor, { activationConstraint: { delay: 100, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
