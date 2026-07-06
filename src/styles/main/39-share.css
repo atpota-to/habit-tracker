@@ -1,5 +1,8 @@
-/* Bluesky sharing + referral surfaces. Colors come only from --color-* tokens
-   (see public/theme.css) — no hardcoded hex. */
+/* Bluesky sharing + referral surfaces. These live inside sheets and settings
+   cards, so panels take the NESTED glass step (--color-surface-2); links,
+   URLs and counts are data, so they speak in the mono voice; the accent marks
+   unlocked rewards and progress — nothing else gets color. Colors come only
+   from --color-* tokens (see public/theme.css) — no hardcoded hue. */
 
 /* Removable @mention chip in the composer. */
 .chip-x {
@@ -18,14 +21,15 @@
 }
 .chip-x:hover { opacity: 1; background: var(--color-surface-3); }
 
-/* Bluesky external-embed (link card) preview. */
+/* Bluesky external-embed (link card) preview — nested glass in the composer
+   sheet; title/description stay sans (human words). */
 .bsky-card {
   display: flex;
   gap: 10px;
   align-items: flex-start;
   padding: 11px 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius);
   background: var(--color-surface-2);
 }
 .bsky-card-desc {
@@ -35,6 +39,10 @@
   overflow: hidden;
   margin: 2px 0;
 }
+/* the URI line is data — mono voice, literal case */
+.bsky-card .tiny.truncate {
+  font-family: var(--font-mono);
+}
 
 /* Referral section: reward ladder + progress. */
 .ref-link-row {
@@ -42,14 +50,15 @@
   gap: 8px;
   align-items: center;
 }
+/* the invite URL is data — a mono readout on nested glass */
 .ref-link-row .ref-link {
   flex: 1 1 auto;
   min-width: 0;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
   padding: 9px 11px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md, 10px);
+  border-radius: var(--radius-sm);
   background: var(--color-surface-2);
   color: var(--color-text-secondary);
   overflow: hidden;
@@ -61,25 +70,28 @@
   align-items: baseline;
   gap: 8px;
 }
+/* the referral count is a reading — mono, tabular digits */
 .ref-stat .ref-count {
+  font-family: var(--font-mono);
   font-size: 1.5rem;
-  font-weight: 800;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--color-text);
 }
 .ref-ladder { display: flex; flex-direction: column; gap: 8px; }
+/* reward ladder rows — nested glass; an unlocked rung lights up accent-soft */
 .ref-reward {
   display: flex;
   gap: 9px;
   align-items: center;
   padding: 8px 10px;
-  border-radius: var(--radius-md, 10px);
+  border-radius: var(--radius);
   border: 1px solid var(--color-border);
   background: var(--color-surface-2);
 }
 .ref-reward.unlocked {
   border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  background: var(--color-accent-soft);
 }
 .ref-reward .ref-reward-icon { flex: 0 0 auto; display: inline-flex; }
 .ref-reward.unlocked .ref-reward-icon { color: var(--color-accent); }
@@ -101,16 +113,17 @@
   border: 1px solid var(--color-border);
 }
 
-/* A thin XP/progress meter reused for "N more to unlock". */
+/* A thin XP/progress meter reused for "N more to unlock" — progress is the
+   accent's job, on a quiet glass track. */
 .ref-meter {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-surface-3);
   overflow: hidden;
 }
 .ref-meter > span {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-accent);
 }

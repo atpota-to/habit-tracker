@@ -1,7 +1,9 @@
 /* Leveling / progression: level card, XP bar, ring, badges, level-up sheet.
-   All colors reference --color-* / --kind-* tokens only. */
+   Observatory: every reading (XP, levels, ranks) speaks in the mono
+   instrument voice; the accent is the only progress color; badges are
+   circular glass medallions. All colors reference --color-* tokens only. */
 
-/* ---- level badge (chip beside the profile name) ---- */
+/* ---- level badge (chip beside the profile name) — a mono telemetry pill ---- */
 .level-badge {
   display: inline-flex;
   align-items: center;
@@ -12,8 +14,12 @@
   background: var(--color-accent-soft);
   border: 1px solid var(--color-accent-soft);
   color: var(--color-accent);
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   vertical-align: middle;
 }
@@ -22,10 +28,12 @@
   line-height: 1;
 }
 .level-badge-lv {
-  letter-spacing: 0.01em;
+  letter-spacing: inherit;
 }
 
-/* ---- XP progress bar ---- */
+/* ---- XP progress bar: solid accent fill on the rounded ring track. The
+   fill carries the sanctioned glow — the track clips it vertically, leaving a
+   faint gold bloom leading the tip. ---- */
 .level-bar {
   height: 8px;
   border-radius: var(--radius-pill);
@@ -35,11 +43,13 @@
 .level-bar-fill {
   height: 100%;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--color-accent-strong), var(--color-accent));
+  background: var(--color-accent);
+  box-shadow: var(--glow-accent);
   transition: width 0.5s var(--ease-out);
 }
 
-/* ---- level ring (conic progress with the level number inside) ---- */
+/* ---- level ring (conic progress — accent stroke over the ring track, the
+   level number reading inside) ---- */
 .level-ring {
   --pct: 0;
   position: relative;
@@ -52,17 +62,23 @@
   display: grid;
   place-items: center;
 }
+/* center knockout — must be OPAQUE (--color-bg, not translucent glass): the
+   conic paints the accent wedge all the way to the center, and this disc is
+   what cuts it back to a 4px annulus so it reads as a true ring. */
 .level-ring::after {
   content: '';
   position: absolute;
   inset: 4px;
   border-radius: 50%;
-  background: var(--color-surface);
+  background: var(--color-bg);
 }
 .level-ring-num {
   position: relative;
-  font-weight: 800;
-  font-size: 1.15rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
   color: var(--color-text);
 }
 
@@ -75,6 +91,7 @@
 .level-card-head {
   align-items: center;
 }
+/* Rank title ("Sprout", "Legendary") is a human word — sans voice. */
 .level-title {
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -109,12 +126,13 @@
   display: flex;
   gap: 4px;
 }
+/* mini earned-badge medallions — circular glass */
 .badge-chip {
   width: 28px;
   height: 28px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-tile);
+  border-radius: 50%;
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   font-size: 0.95rem;
@@ -137,7 +155,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   text-align: center;
   padding: 12px 8px;
   border-radius: var(--radius-sm);
@@ -163,10 +181,24 @@
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
 }
+/* The badge itself: a circular glass medallion inside the quiet tile. */
 .badge-tile-icon {
-  font-size: 1.5rem;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  font-size: 1.35rem;
   line-height: 1.1;
 }
+/* Earned medallions carry the signal: accent ring + the one sanctioned glow. */
+.badge-tile.earned .badge-tile-icon {
+  border-color: var(--color-accent);
+  box-shadow: var(--glow-accent);
+}
+/* Badge names are human words — sans voice. */
 .badge-tile-name {
   font-size: 0.78rem;
   font-weight: 650;
@@ -186,6 +218,7 @@
   border-radius: 50%;
   background: var(--color-accent);
   color: var(--color-on-accent);
+  box-shadow: var(--glow-accent);
 }
 
 .level-breakdown summary {
@@ -209,9 +242,14 @@
 .scheme-swatch.locked .scheme-dot {
   filter: grayscale(0.4);
 }
+/* "Lv 7" unlock reading — mono label voice */
 .scheme-lock {
+  font-family: var(--font-mono);
   font-size: 0.6rem;
-  font-weight: 700;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
 }
 
@@ -232,12 +270,14 @@
   flex: none;
 }
 
-/* level chip appended to a challenge actor chip */
+/* level chip appended to a challenge actor chip (the chip is already the mono
+   voice; this just splits off the level reading in accent) */
 .chip-lv {
   margin-left: 6px;
   padding-left: 6px;
   border-left: 1px solid var(--color-border-strong);
-  font-weight: 700;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--color-accent);
 }
 
@@ -247,6 +287,7 @@
   flex-direction: column;
   gap: 6px;
 }
+/* glass rows; your own row carries the accent ("you" marker) */
 .lb-row {
   display: flex;
   align-items: center;
@@ -264,16 +305,22 @@
   width: 26px;
   flex: none;
   text-align: center;
-  font-weight: 800;
-  font-size: 0.95rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.9rem;
   color: var(--color-text-secondary);
 }
+/* Names stay in the sans voice … */
 .lb-name {
   font-weight: 650;
 }
+/* … XP totals read as instrument values. */
 .lb-xp {
   flex: none;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   color: var(--color-text);
 }
 
@@ -292,20 +339,28 @@
   place-items: center;
   margin-bottom: 6px;
 }
+/* Gold ring on soft gold glass with the sanctioned glow — this lives on a
+   sheet, where the glow is allowed to shine. */
 .levelup-ring {
   width: 104px;
   height: 104px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 40%, var(--color-accent-soft), transparent 70%);
+  background: var(--color-accent-soft);
   border: 3px solid var(--color-accent);
+  box-shadow: var(--glow-accent);
 }
 .levelup-num {
-  font-size: 2.6rem;
-  font-weight: 800;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 2.4rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   color: var(--color-accent);
 }
+/* Starlight sparks: one hue only (the accent), varied by strength — no
+   rainbow confetti; the accent is the only signal. */
 .levelup-spark-dot {
   position: absolute;
   top: 8px;
@@ -316,20 +371,22 @@
   background: var(--color-accent);
 }
 .levelup-spark-dot:nth-child(2n) {
-  background: var(--color-warning);
+  background: var(--color-accent-strong);
 }
 .levelup-spark-dot:nth-child(3n) {
-  background: var(--kind-dataset);
+  background: color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
+/* "LEVEL UP!" kicker — an accent mono label. */
 .levelup-kicker {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   color: var(--color-accent);
-  font-weight: 700;
-  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 0.66rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.14em;
 }
 .levelup-title {
   margin: 0;

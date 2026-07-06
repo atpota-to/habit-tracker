@@ -1,10 +1,14 @@
-/* Profile view: identity header, headline stats, activity timeline. */
+/* Profile view: identity header, headline stats, activity timeline.
+   Observatory reading: the identity block is PAGE IDENTITY, so it may sit
+   directly on the sky (docs/observatory.md rule 1); the headline stats are
+   data, so they sit on glass and speak in the mono voice. */
 
 .profile-head {
   display: flex;
   align-items: center;
   gap: 14px;
 }
+/* Avatar ring = the accent stroke — the one "you" marker on the header. */
 .profile-avatar {
   width: 60px;
   height: 60px;
@@ -12,9 +16,10 @@
   border-radius: 50%;
   object-fit: cover;
   background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
+  border: 2px solid var(--color-accent);
   color: var(--color-text-secondary);
 }
+/* the name is a human word — sans voice */
 .profile-name { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
 .profile-link {
   display: inline-flex;
@@ -30,12 +35,27 @@
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
+/* headline stat tiles — glass panels; the readings are instrument text */
 .profile-stats .stat {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: 12px 8px;
   text-align: center;
+}
+.profile-stats .stat-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500; /* the Reading recipe weight — matches the detail sheet's .stat-val */
+  letter-spacing: -0.01em;
+}
+.profile-stats .stat-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 
 /* ---- supporter badge (public — sql/016) ---- */
@@ -59,11 +79,11 @@
   white-space: pre-wrap;
 }
 
-/* Wide header image. Standalone (rounded) in the profile sheet; the Profile
-   tab nests it in .profile-card where the card clips its corners instead. The
-   banner box ALWAYS renders and reserves its 3:1 space — with no banner image
-   it's just this solid placeholder, so the header never shifts as the photo
-   loads (or when there's none at all). */
+/* Wide header image — rounded glass both standalone (profile sheet) and inside
+   the Profile tab's transparent .profile-card identity block. The banner box
+   ALWAYS renders and reserves its 3:1 space — with no banner image it's just
+   this glass placeholder, so the header never shifts as the photo loads (or
+   when there's none at all). */
 .profile-banner {
   position: relative;
   border-radius: var(--radius);
@@ -81,21 +101,24 @@
   display: block;
 }
 
-/* The Profile tab identity card: optional banner + head + bio as one connected
-   card. overflow:hidden clips the banner's bottom corners to the card radius, so
-   the banner and the profile body read as a single card. */
+/* The Profile tab identity block: optional banner + head + bio as one connected
+   unit. In the Observatory this is page identity, so it sits DIRECTLY on the sky
+   — no glass box behind it (the banner keeps its own glass placeholder).
+   overflow:hidden still clips the banner's corners to the block radius, so the
+   banner and the header read as one piece. */
 .profile-card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: transparent;
+  border: none;
   border-radius: var(--radius);
   overflow: hidden;
 }
 .profile-card .profile-head { padding: 16px; }
 .profile-card .profile-bio { padding: 0 16px 16px; }
-/* Banner inside the card is full-bleed and square-cornered — the card rounds it. */
+/* With the identity block transparent, the banner keeps its own rounded glass
+   (it used to go full-bleed/square so the old filled card could round it). */
 .profile-card .profile-banner {
-  border: none;
-  border-radius: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
 }
 
 /* ---- profile editor (Edit profile sheet + onboarding step) ---- */
@@ -142,6 +165,7 @@
   height: 84px;
   flex: none;
 }
+/* Editor avatar wears the same accent ring as the profile header. */
 .pe-avatar {
   display: flex;
   align-items: center;
@@ -151,13 +175,13 @@
   border-radius: 50%;
   object-fit: cover;
   background: var(--color-surface-2);
-  border: 3px solid var(--color-bg);
-  box-shadow: 0 0 0 1px var(--color-border);
+  border: 2px solid var(--color-accent);
   font-weight: 700;
   font-size: 1.8rem;
   color: var(--color-text-secondary);
 }
-/* Camera / remove overlay buttons on the avatar & banner. */
+/* Camera / remove overlay buttons on the avatar & banner — they float over
+   photos, so they use the most opaque glass step to stay legible. */
 .pe-cam,
 .pe-remove {
   position: absolute;
@@ -166,7 +190,7 @@
   justify-content: center;
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-surface-3);
   color: var(--color-text);
   cursor: pointer;
 }
@@ -177,7 +201,7 @@
   height: 30px;
 }
 .pe-cam:hover {
-  background: var(--color-surface-2);
+  background: var(--color-bg-elevated);
 }
 .pe-remove {
   right: -6px;

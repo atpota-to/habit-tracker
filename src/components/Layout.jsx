@@ -1,11 +1,11 @@
 import { useEffect, useState, useRef } from 'react'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Link, useLocation } from 'react-router-dom'
-import { Plus, Bell, Sun, Moon, Settings, CloudOff, RefreshCw, Award } from 'lucide-react'
+import { Plus, Bell, Sun, Moon, SunMoon, Settings, CloudOff, RefreshCw, Award } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
-import { toggleMode, getMode } from '../utils/theme.js'
+import { getThemeChoice, setThemeChoice } from '../utils/theme.js'
 import { getHand } from '../utils/hand.js'
 import { TABS, displayOrder, canonicalOrder } from '../utils/navConfig.js'
 import { classifyLocation } from '../utils/sheetRoutes.js'
@@ -311,38 +311,40 @@ function PageSkeleton() {
   )
 }
 
-// Sun/moon theme toggle: the glyph reflects the *current* mode (sun in light,
-// moon in dark) and cross-fades when tapped. A MutationObserver keeps it in sync
-// with the Settings segmented control, which flips the same data-theme-mode attr.
+// Sky toggle: cycles the theme CHOICE — live sky (auto, follows the local
+// clock) → always day → always night. The glyph reflects the choice (sun-moon
+// for the live sky) and cross-fades when tapped. Listens for the
+// 'tracker:themechoice' event so it stays in sync with the Settings segmented
+// control (both go through setThemeChoice, which dispatches it).
+const THEME_CYCLE = ['system', 'light', 'dark']
+const THEME_META = {
+  system: { Icon: SunMoon, label: 'Live sky — follows your local time' },
+  light: { Icon: Sun, label: 'Always day' },
+  dark: { Icon: Moon, label: 'Always night' },
+}
 function ThemeToggle() {
-  const [mode, setModeState] = useState(getMode)
+  const [choice, setChoiceState] = useState(getThemeChoice)
 
   useEffect(() => {
-    const el = document.documentElement
-    const obs = new MutationObserver(() => setModeState(getMode()))
-    obs.observe(el, { attributes: true, attributeFilter: ['data-theme-mode'] })
-    return () => obs.disconnect()
+    const onChange = () => setChoiceState(getThemeChoice())
+    window.addEventListener('tracker:themechoice', onChange)
+    return () => window.removeEventListener('tracker:themechoice', onChange)
   }, [])
 
-  // Flip the mode, then sync the pinned choice to the PDS so it follows the user
+  // Advance the cycle, then sync the choice to the PDS so it follows the user
   // across devices (mirrors the Settings segmented control).
   const onToggleTheme = () => {
-    toggleMode()
-    savePreferences({ theme: getMode() })
+    const next = THEME_CYCLE[(THEME_CYCLE.indexOf(choice) + 1) % THEME_CYCLE.length]
+    setThemeChoice(next)
+    savePreferences({ theme: next })
   }
 
-  const isLight = mode === 'light'
-  const Icon = isLight ? Sun : Moon
+  const { Icon, label } = THEME_META[choice] || THEME_META.system
   return (
-    <button
-      className="btn btn-icon btn-ghost"
-      onClick={onToggleTheme}
-      title={isLight ? 'Switch to dark theme' : 'Switch to light theme'}
-      aria-label={isLight ? 'Switch to dark theme' : 'Switch to light theme'}
-    >
+    <button className="btn btn-icon btn-ghost" onClick={onToggleTheme} title={label} aria-label={label}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
-          key={mode}
+          key={choice}
           initial={{ opacity: 0, rotate: -90, scale: 0.5 }}
           animate={{ opacity: 1, rotate: 0, scale: 1 }}
           exit={{ opacity: 0, rotate: 90, scale: 0.5 }}

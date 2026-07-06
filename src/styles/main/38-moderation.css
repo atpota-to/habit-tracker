@@ -1,9 +1,12 @@
 /* Moderation & safety: the report-reason picker, engagement-gate option cards,
-   the moderation action-sheet rows, and blocked-account rows. Colors from tokens
-   only; radius uses the shared --radius scale. */
+   the moderation action-sheet rows, and blocked-account rows. These all live
+   inside sheets, so their panels are the NESTED glass step (--color-surface-2
+   on the sheet's elevated glass); the selected state is the one accent signal.
+   Colors from tokens only; radius uses the shared --radius scale. */
 
 /* Vertical option card — a full-width radio button used by the report reason
-   list and the engagement-gate picker (too many options for a segmented row). */
+   list and the engagement-gate picker (too many options for a segmented row).
+   Nested glass; selecting it lights the accent border + accent-soft fill. */
 .opt-card {
   display: flex;
   flex-direction: column;
@@ -25,7 +28,8 @@
   background: var(--color-accent-soft);
 }
 
-/* Moderation action-sheet rows (Report / Block-Unblock). */
+/* Moderation action-sheet rows (Report / Block-Unblock) — nested glass rows;
+   destructive intent keeps the fixed semantic negative, never the accent. */
 .mod-action {
   display: flex;
   align-items: center;
@@ -45,7 +49,8 @@
 .mod-action.danger-text { color: var(--color-negative); }
 
 /* A gentle note shown where an engagement gate has closed the like/reply
-   controls to the current viewer. */
+   controls to the current viewer — a human sentence, so it stays in the
+   sans voice (muted), not the mono label voice. */
 .gate-note {
   font-size: 0.8rem;
   color: var(--color-text-muted);

@@ -1,14 +1,17 @@
 /* Social Feed tab: global/following activity, engagement (like/reply), follow
    buttons, people search. Reuses .feed-val (30-feed.css) for value chips and the
-   --k / --k-soft substrate tokens set by substrateStyle(). Colors come only from tokens. */
+   --k / --k-soft substrate tokens set by substrateStyle(). Colors come only from
+   tokens. Cards are glass panels; names/notes speak sans, meta/counts mono; the
+   accent is the one signal (a lit like is gold, not red). */
 
-/* segmented control (Global / Following) */
+/* segmented control (Global / Following) — a glass pill; labels take the mono
+   instrument voice like the dock; active = the standard accent-soft fill */
 .seg {
   display: flex;
   gap: 4px;
   padding: 3px;
   margin-bottom: 16px;
-  background: var(--color-surface-2);
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
 }
@@ -19,17 +22,21 @@
   background: none;
   border-radius: var(--radius-pill);
   color: var(--color-text-muted);
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.16s ease, color 0.16s ease;
 }
 .seg-btn:hover { color: var(--color-text-secondary); }
 .seg-btn.active {
-  background: var(--color-bg-elevated);
-  color: var(--color-text);
-  box-shadow: var(--shadow-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  /* same inset hairline as the dock's .tab-indicator — not a drop shadow */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 24%, transparent);
 }
 
 /* activity feed */
@@ -39,18 +46,19 @@
   gap: 12px;
 }
 
+/* activity card — panel glass; hover depth is a surface step, never a shadow */
 .activity-card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: 14px;
   cursor: pointer;
-  transition: border-color 0.14s ease, transform 0.14s var(--ease-out);
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s var(--ease-out);
 }
-.activity-card:hover { border-color: var(--color-border-strong); }
+.activity-card:hover { border-color: var(--color-border-strong); background: var(--color-surface-2); }
 .activity-card:active { transform: scale(0.995); }
 .activity-card.static { cursor: default; margin-bottom: 4px; }
-.activity-card.static:hover { border-color: var(--color-border); }
+.activity-card.static:hover { border-color: var(--color-border); background: var(--color-surface); }
 .activity-card.static:active { transform: none; }
 
 .activity-head { display: flex; align-items: center; gap: 10px; }
@@ -71,6 +79,7 @@
   font-size: 0.9rem;
   color: var(--color-text-secondary);
 }
+/* the actor's name is a human word — sans voice */
 .activity-actor {
   font-weight: 620;
   font-size: 0.9rem;
@@ -78,8 +87,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* handle · relative time — instrument text. Handles are literal identifiers,
+   so no uppercase (same call as .conn-tag's NSIDs); digits stay tabular. */
 .activity-meta {
-  font-size: 0.76rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -103,12 +117,14 @@
   background: var(--k-soft);
   color: var(--k);
 }
+/* tracker name — sans voice */
 .activity-title {
   font-weight: 560;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* notes are human words — sans stays */
 .activity-note {
   font-size: 0.8rem;
   color: var(--color-text-muted);
@@ -124,25 +140,33 @@
   padding-top: 10px;
   border-top: 1px solid var(--color-border);
 }
+/* like / reply — ghost pills; the count is data, so the button speaks mono.
+   A lit like goes GOLD (the accent is the only signal), never red. */
 .act-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   line-height: 1;
-  border: none;
-  background: none;
+  border: 1px solid var(--color-border-strong);
+  background: transparent;
   border-radius: var(--radius-pill);
   color: var(--color-text-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 .act-btn:hover { background: var(--color-surface-2); color: var(--color-text-secondary); }
 .act-btn:active { transform: scale(0.94); }
-.act-btn.liked { color: var(--color-negative); }
+.act-btn.liked {
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+  background: var(--color-accent-soft);
+}
 /* Owner controls on your own activity (delete / unlist) in the thread sheet. */
 .owner-actions {
   display: flex;
@@ -151,7 +175,8 @@
   flex-wrap: wrap;
 }
 .owner-actions .btn { flex: 1; min-width: 120px; }
-/* Like heart: the icon pops on toggle; a burst heart radiates on like. */
+/* Like heart: the icon pops on toggle; a burst heart radiates on like —
+   in the signal gold now, the one sanctioned flash of color. */
 .act-heart-wrap { position: relative; display: inline-flex; align-items: center; }
 .act-heart-burst {
   position: absolute;
@@ -159,17 +184,18 @@
   display: grid;
   place-items: center;
   pointer-events: none;
-  color: var(--color-negative);
+  color: var(--color-accent);
 }
 .act-btn.lg {
-  font-size: 0.9rem;
+  font-size: 0.8rem;
   padding: 9px 16px;
-  background: var(--color-surface-2);
+  background: transparent;
   color: var(--color-text-secondary);
 }
-.act-btn.lg.liked { background: var(--color-negative-soft); color: var(--color-negative); }
+.act-btn.lg.liked { background: var(--color-accent-soft); color: var(--color-accent); }
 
-/* follow / unfollow */
+/* follow / unfollow — the primary-button recipe: solid accent pill + glow;
+   "following" collapses to a ghost (the action is done, the signal rests) */
 .follow-btn {
   flex: none;
   padding: 6px 14px;
@@ -177,11 +203,12 @@
   border: 1px solid var(--color-accent);
   background: var(--color-accent);
   color: var(--color-on-accent);
+  box-shadow: var(--glow-accent);
   font-size: 0.78rem;
   font-weight: 650;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 .follow-btn:hover { background: var(--color-accent-strong); border-color: var(--color-accent-strong); }
 .follow-btn:active { transform: scale(0.96); }
@@ -191,11 +218,13 @@
   background: transparent;
   color: var(--color-text-secondary);
   border-color: var(--color-border-strong);
+  box-shadow: none;
 }
 
 /* activity thread (detail sheet) */
 .activity-like-row { display: flex; gap: 10px; margin: 14px 0; }
 .thread { display: flex; flex-direction: column; gap: 10px; }
+/* reply rows are nested glass — one surface step up, held by a hairline */
 .thread-row {
   display: flex;
   flex-wrap: wrap;
@@ -203,23 +232,36 @@
   gap: 6px;
   padding: 10px 12px;
   background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
 }
+/* the reply body is human words — sans */
 .thread-text { flex: 1 1 100%; font-size: 0.9rem; color: var(--color-text); }
-.thread-time { font-size: 0.72rem; color: var(--color-text-muted); }
+/* its timestamp is telemetry — mono */
+.thread-time {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
 
 /* people search (discovery for the following feed) */
 .people-search { display: flex; flex-direction: column; gap: 12px; }
 .people-list { display: flex; flex-direction: column; gap: 8px; }
+/* result rows are glass panels at row scale */
 .people-row {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
 }
+/* display name — sans voice */
 .people-name {
   font-weight: 600;
   font-size: 0.9rem;
@@ -227,7 +269,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.people-handle { font-size: 0.78rem; color: var(--color-text-muted); }
+/* the handle is a literal identifier — mono, literal case */
+.people-handle {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
 
 /* loading skeleton for the feed (bones use the shared .skel system) */
 .activity-skel { pointer-events: none; }

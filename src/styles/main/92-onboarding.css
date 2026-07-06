@@ -1,7 +1,10 @@
 /* First-run onboarding wizard + persona/preset picker + Atmosphere explainer.
    Full-screen surface shown by Layout on first sign-in (or replayed from
-   Settings / the empty Trackers state). Colors go through --color-* / --kind-*
-   tokens only; thumb-first (primary action in a sticky bottom footer). */
+   Settings / the empty Trackers state). The wizard IS the atmosphere pitch, so
+   it sits directly on the sky: .ob repaints the live --sky-* gradient (it
+   covers the real .sky-backdrop) and every panel is glass. Colors go through
+   --color-* / --kind-* / --sky-* tokens only; thumb-first (primary action in a
+   sticky bottom footer). */
 
 .ob {
   position: fixed;
@@ -9,24 +12,36 @@
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: var(--color-bg);
+  /* the live sky, repainted with the same stops as 05-sky.css — this overlay
+     sits above the real backdrop and the app behind it must not show through */
+  background: linear-gradient(
+    180deg,
+    var(--sky-0) 0%,
+    var(--sky-1) 34%,
+    var(--sky-2) 68%,
+    var(--sky-3) 100%
+  );
   overflow: hidden;
 }
+/* was a decorative accent glow — now the sky's horizon band (mirrors
+   05-sky.css .sky-glow) so the wizard's repainted sky matches the real one */
 .ob-glow {
   position: absolute;
-  top: -20%;
-  left: 50%;
-  width: min(620px, 130vw);
-  height: 460px;
-  transform: translateX(-50%);
-  background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--color-accent) 26%, transparent), transparent 70%);
-  filter: blur(30px);
-  opacity: 0.5;
+  top: 42%;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: auto;
+  transform: none;
+  background: radial-gradient(70% 90% at 50% 88%, var(--sky-horizon), transparent 72%);
+  filter: none;
+  opacity: var(--sky-horizon-a);
   pointer-events: none;
   z-index: 0;
 }
 
-/* ---- top bar: progress dots + skip ---- */
+/* ---- top bar: progress star-dots + skip ---- */
 .ob-bar {
   position: relative;
   z-index: 1;
@@ -40,21 +55,24 @@
 .ob-dots {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
+/* step indicators are stars on the sky: the current step is the lit one
+   (accent + the sanctioned glow), passed steps stay half-gold */
 .ob-dot {
-  width: 22px;
-  height: 5px;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-3);
-  transition: background 0.3s ease, width 0.3s var(--ease-out);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+  transition: background 0.3s ease, box-shadow 0.3s ease, transform 0.3s var(--ease-out);
 }
 .ob-dot-done {
-  background: color-mix(in srgb, var(--color-accent) 55%, var(--color-surface-3));
+  background: color-mix(in srgb, var(--color-accent) 55%, var(--color-border-strong));
 }
 .ob-dot-on {
-  width: 30px;
   background: var(--color-accent);
+  box-shadow: var(--glow-accent);
+  transform: scale(1.25);
 }
 .ob-skip {
   border: none;
@@ -100,20 +118,23 @@
   gap: 14px;
   padding: 6vh 4px 0;
 }
+/* the hero mark is a gold beacon on the sky — a solid accent disc carrying the
+   one sanctioned glow (no gradients, no colored drop-shadows) */
 .ob-mark {
   width: 62px;
   height: 62px;
-  border-radius: 18px;
+  border-radius: var(--radius-pill);
   display: grid;
   place-items: center;
   color: var(--color-on-accent);
-  background: linear-gradient(140deg, var(--color-accent), var(--color-accent-strong));
-  box-shadow: 0 12px 30px color-mix(in srgb, var(--color-accent-strong) 40%, transparent);
+  background: var(--color-accent);
+  box-shadow: var(--glow-accent);
 }
 .ob-mark-done {
-  background: linear-gradient(140deg, var(--color-positive), color-mix(in srgb, var(--color-positive) 70%, var(--color-bg)));
+  /* semantic green keeps its fixed meaning; no colored glow beyond the accent's */
+  background: var(--color-positive);
   color: var(--color-on-positive);
-  box-shadow: 0 12px 30px var(--color-positive-soft);
+  box-shadow: none;
 }
 .ob-title {
   font-size: 1.6rem;
@@ -156,10 +177,11 @@
   border-color: var(--color-accent);
 }
 .ob-essentials-on {
+  /* active pill: accent-soft fill + accent text */
   border-style: solid;
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
-  color: var(--color-text);
+  color: var(--color-accent);
 }
 
 /* ---- sticky footer ---- */
@@ -169,8 +191,11 @@
   flex-shrink: 0;
   padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-bg) 86%, transparent);
-  backdrop-filter: blur(8px);
+  /* elevated glass, NO blur: the footer isn't chrome on the blur budget
+     (00-base.css), and nothing ever scrolls behind it — it sits below the
+     scroll area over the wizard's own opaque sky repaint, so the near-opaque
+     sheet-grade fill is all it needs to hold the primary button. */
+  background: var(--color-bg-elevated);
 }
 .ob-foot-inner {
   max-width: 460px;
@@ -187,7 +212,7 @@
   padding-right: 0;
 }
 
-/* ---- persona grid ---- */
+/* ---- persona grid: glass tiles, accent selected state ---- */
 .persona-grid {
   list-style: none;
   margin: 0;
@@ -289,13 +314,17 @@
 .otr-group-emoji {
   font-size: 1.05rem;
 }
+/* "3/4" — a count, so the mono instrument voice */
 .otr-group-count {
-  font-size: 0.75rem;
-  font-weight: 550;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: var(--color-text-muted);
   background: var(--color-surface-2);
   border-radius: var(--radius-pill);
-  padding: 2px 8px;
+  padding: 3px 8px;
 }
 .otr-all {
   border: none;
@@ -360,10 +389,12 @@
   font-weight: 550;
   font-size: 0.92rem;
 }
+/* substrate chip: mono label voice, keeps its --kind-* color (set as --k inline) */
 .otr-kind {
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--k);
   background: color-mix(in srgb, var(--k) 14%, transparent);
@@ -409,21 +440,24 @@
   color: var(--color-text);
 }
 .otr-folder-on {
+  /* active pill: accent-soft fill + accent text */
   border-style: solid;
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
-  color: var(--color-text);
+  color: var(--color-accent);
 }
 .otr-folder:disabled {
   opacity: 0.5;
   cursor: default;
 }
+/* "ON" / "OFF" — telemetry state, mono label voice */
 .otr-folder-state {
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-text-secondary);
+  letter-spacing: 0.14em;
+  color: var(--color-text-muted);
 }
 
 /* ---- Atmosphere explainer (shared with the sign-in page) ---- */
@@ -473,24 +507,33 @@
   color: var(--color-on-accent);
   background: var(--color-accent);
   border-color: var(--color-accent);
+  /* "your repo" is the signal of the diagram — the sanctioned glow */
+  box-shadow: var(--glow-accent);
 }
 .atm-node-label {
   font-size: 0.78rem;
   font-weight: 600;
   line-height: 1.1;
 }
+/* node captions ("on your host") — mono micro-labels; tracking eased so they
+   fit the narrow centered columns */
 .atm-node-sub {
-  font-size: 0.66rem;
-  color: var(--color-text-secondary);
-  line-height: 1.1;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  line-height: 1.3;
 }
+/* connector: a plain hairline — the accent stays reserved for the signal node */
 .atm-flow-line {
   align-self: center;
   flex-shrink: 0;
   width: 16px;
   height: 2px;
   margin-top: -18px;
-  background: linear-gradient(90deg, var(--color-border-strong), color-mix(in srgb, var(--color-accent) 60%, var(--color-border-strong)));
+  background: var(--color-border-strong);
 }
 
 .atm-tiers {
@@ -498,12 +541,14 @@
   flex-direction: column;
   gap: 10px;
 }
+/* section label — mono voice */
 .atm-tiers-head {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.14em;
 }
 .atm-tier-list {
   list-style: none;
@@ -557,12 +602,14 @@
   font-weight: 600;
   font-size: 0.9rem;
 }
+/* "DEFAULT" / "COMING SOON" — mono chip */
 .atm-tier-tag {
-  font-size: 0.64rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-text-secondary);
+  letter-spacing: 0.12em;
+  color: var(--color-text-muted);
   background: var(--color-surface-2);
   border-radius: var(--radius-pill);
   padding: 2px 7px;
@@ -588,6 +635,8 @@
   padding: 4px;
   margin-bottom: 4px;
 }
+/* same mono voice as every segmented control (.segmented / .seg-btn) —
+   the mode labels are fixed app strings, not the user's words */
 .ob-profile-modes button {
   flex: 1;
   min-height: 38px;
@@ -596,14 +645,17 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 0.85rem;
-  font-weight: 550;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   cursor: pointer;
 }
 .ob-profile-modes button.on {
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  /* active segment: accent-soft fill + accent text; no shadow on glass */
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {

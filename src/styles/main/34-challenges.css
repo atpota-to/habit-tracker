@@ -1,6 +1,11 @@
-/* Challenges: list cards, detail meta, and the Bluesky handle typeahead. */
+/* Challenges: list cards, detail meta, and the Bluesky handle typeahead.
+   Observatory: cards and the meta block are glass panels; goal/date/invitee
+   readouts speak in the mono instrument voice; the lifecycle chip is a
+   telemetry tag whose active state carries the accent — the one signal.
+   All colors are tokens; substrate tint arrives via --k/--k-soft. */
 
 .ch-list { display: flex; flex-direction: column; gap: 8px; }
+/* glass panel card — one hairline, --radius corners, no shadow */
 .ch-card {
   display: flex;
   align-items: center;
@@ -14,6 +19,8 @@
 }
 .ch-card:hover { border-color: var(--color-border-strong); }
 .ch-card:active { transform: scale(0.99); }
+/* substrate-tinted glyph tile (--k/--k-soft set inline by substrateStyle);
+   the quiet surface fallback covers the still-loading card. */
 .ch-card-icon {
   width: 42px;
   height: 42px;
@@ -22,13 +29,25 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-tile);
-  background: var(--kind-target-soft);
-  color: var(--kind-target);
+  background: var(--k-soft, var(--color-surface-2));
+  color: var(--k, var(--color-text-secondary));
 }
+/* the challenge name is a human word — sans voice */
 .ch-card-name { font-weight: 650; }
-.ch-card-sub { font-size: 0.78rem; color: var(--color-text-muted); margin-top: 2px; }
+/* goal · unit · dates — an instrument meta line, mono-label voice */
+.ch-card-sub {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
 .ch-card-sub .dim { color: var(--color-text-muted); }
 
+/* detail meta block — a glass telemetry panel: dates, goal, invitees */
 .ch-meta {
   display: flex;
   flex-direction: column;
@@ -38,10 +57,24 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
 }
-.ch-meta-item { display: flex; align-items: center; gap: 9px; font-size: 0.86rem; }
+/* each item is a readout (date span, rank rule, headcount) — mono voice,
+   tabular digits; the leading icons stay muted via the global .muted */
+.ch-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
 
 /* ---- handle typeahead ---- */
 .ta { display: flex; flex-direction: column; gap: 8px; position: relative; }
+/* glass input; the accent focus ring is the sanctioned signal */
 .ta-input-wrap {
   display: flex;
   align-items: center;
@@ -69,7 +102,11 @@
   flex-direction: column;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  /* popover chrome: blurred bg-mix glass + a soft shadow — both on budget
+     here (a floating popover), unlike in-flow panels. */
+  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
   max-height: 260px;
@@ -89,8 +126,15 @@
 }
 .ta-result:hover { background: var(--color-surface-2); }
 .ta-result-main { display: flex; flex-direction: column; min-width: 0; }
+/* display name = human word, sans voice … */
 .ta-result-name { font-weight: 600; font-size: 0.9rem; }
-.ta-result-handle { font-size: 0.78rem; color: var(--color-text-muted); }
+/* … the handle is a literal identifier — mono, literal case */
+.ta-result-handle {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
 .ta-avatar {
   border-radius: 50%;
   object-fit: cover;
@@ -102,6 +146,8 @@
   font-size: 0.75rem;
 }
 .ta-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* selected-invitee chip — an identifier tag on nested glass: mono, literal
+   case (never uppercase a handle) */
 .ta-chip {
   display: inline-flex;
   align-items: center;
@@ -110,8 +156,9 @@
   border-radius: var(--radius-pill);
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
   max-width: 200px;
 }
 .ta-chip-x {
@@ -129,6 +176,7 @@
 .ta-chip-x:hover { color: var(--color-text); background: var(--color-surface-3); }
 
 /* Goal-driven challenge create wizard + lifecycle + self-progress. */
+/* entry-point choices — glass panels; title/description are human words (sans) */
 .ch-entry {
   display: block;
   width: 100%;
@@ -146,22 +194,24 @@
 .ch-entry-title { font-weight: 650; }
 .ch-entry-sub { font-size: 0.8rem; color: var(--color-text-muted); margin-top: 3px; }
 
-/* Lifecycle chip (upcoming / active / ended). */
+/* Lifecycle chip (upcoming / active / ended) — a mono telemetry tag; only
+   ACTIVE carries the accent (soft fill + accent text, the active-pill recipe). */
 .ch-life {
   display: inline-flex;
   align-items: center;
   margin-left: 8px;
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: var(--radius-pill);
-  font-size: 0.68rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.14em;
   vertical-align: middle;
   background: var(--color-surface-3);
   color: var(--color-text-muted);
 }
-.ch-life-active { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.ch-life-active { background: var(--color-accent-soft); color: var(--color-accent); }
 .ch-life-ended { background: var(--color-surface-2); color: var(--color-text-muted); }
 
 .warn-text { color: var(--color-warning); }

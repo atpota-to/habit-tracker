@@ -105,7 +105,7 @@ export default function Login() {
           <div className="lp-mark" aria-hidden="true">
             <BarChart3 size={30} strokeWidth={2.25} />
           </div>
-          <h1 className="lp-title">Track anything in your life, together with friends or solo</h1>
+          <h1 className="lp-title">Personal telemetry, under an open sky</h1>
           <p className="lp-sub">
             Log habits, goal progress, and any data about your life, from sleep
             to savings to mood. Create challenges with friends and keep each

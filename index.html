@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <meta name="description" content="Track habits, goals, and data on the AT Protocol. Works offline." />
-    <meta name="theme-color" content="#0a0a0c" />
+    <meta name="theme-color" content="#030514" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -19,16 +19,24 @@
 
     <!--
       Pre-paint theme script: set the color mode before first paint to avoid a
-      flash. Reads the saved preference, else the OS preference. The full theme
-      system (src/utils/theme.js) takes over once JS loads.
+      flash. Reads the saved preference; otherwise AUTO — day/night by the
+      local clock (light 08:00–18:30, mirroring src/utils/sky.js). The full
+      sky system (utils/theme.js + SkyBackdrop) takes over once JS loads.
     -->
     <script>
       (function () {
         try {
           var saved = localStorage.getItem('tracker-color-mode');
-          var mode = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+          var mode = saved;
+          if (mode !== 'light' && mode !== 'dark') {
+            var d = new Date();
+            var m = d.getHours() * 60 + d.getMinutes();
+            mode = m >= 480 && m < 1110 ? 'light' : 'dark';
+          }
           document.documentElement.setAttribute('data-theme-mode', mode);
-          document.documentElement.style.background = mode === 'light' ? '#f6f6f8' : '#0a0a0c';
+          document.documentElement.style.background = mode === 'light' ? '#e5edf5' : '#0d0c18';
+          var tc = document.querySelector('meta[name="theme-color"]');
+          if (tc) tc.setAttribute('content', mode === 'light' ? '#6f9cd4' : '#030514');
           var hand = localStorage.getItem('tracker-hand');
           document.documentElement.setAttribute('data-hand', hand === 'left' ? 'left' : 'right');
         } catch (e) {}

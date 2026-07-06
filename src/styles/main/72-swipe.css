@@ -18,6 +18,8 @@
   display: flex;
   align-items: stretch;
 }
+/* Revealed actions are nested glass; only the destructive one takes a solid
+   semantic fill. Labels are button text — the sans voice, never mono. */
 .swipe-action {
   width: 76px;
   display: flex;
@@ -34,6 +36,6 @@
 }
 .swipe-action.danger {
   background: var(--color-negative);
-  color: var(--color-on-accent);
+  color: var(--color-on-negative);
 }
 .swipe-action:active { filter: brightness(0.92); }

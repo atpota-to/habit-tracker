@@ -1,53 +1,85 @@
 /*
- * Design tokens. ALL app colors reference these --color-* / --kind-* variables;
- * never hardcode a hex in component CSS.
+ * Design tokens — THE OBSERVATORY (see docs/observatory.md).
+ * ALL app colors reference these --color-* / --kind-* variables; never
+ * hardcode a hue in component CSS.
  *
- * Two INDEPENDENT axes drive the palette:
- *   1. Color scheme  → [data-color-scheme='…'] sets three hue "seeds":
- *        --scheme-h  (primary hue)      --scheme-s (primary saturation)
- *        --scheme-ch (complementary hue used for accents/kinds)
- *      plus --scheme-on (text drawn on a solid accent fill).
- *   2. Light / dark  → [data-theme-mode='light'|'dark'] maps those seeds to
- *      concrete lightness levels for every token.
+ * The app's background is a LIVE SKY: a time-of-day gradient painted by the
+ * .sky-backdrop element (05-sky.css) from the --sky-* tokens, which
+ * src/utils/sky.js + SkyBackdrop.jsx update every minute (sunrise, day,
+ * golden hour, sunset, dusk, night). Content sits on translucent GLASS
+ * surfaces over that sky; one warm signal color (starlight gold on the
+ * default scheme) carries every action and progress mark.
  *
- * So each scheme works in BOTH modes, and adding a scheme is just three hue
- * values. The palette is deliberately monochromatic-plus-complementary: the
- * neutrals are tinted with the scheme hue, the accent is the scheme hue, and the
- * four tracker "kinds" are two shades of the hue + two of its complement — one
- * tight, cohesive family instead of a rainbow. Semantics (positive / negative /
- * warning) stay fixed per mode so red always reads as red regardless of scheme.
+ * Three independent axes drive the palette:
+ *   1. Color scheme  → [data-color-scheme='…'] sets hue "seeds":
+ *        --scheme-h  (base hue: tints glass fallbacks + kind colors)
+ *        --scheme-s  (base saturation)
+ *        --scheme-ch (complementary hue used for kinds)
+ *        --scheme-on (text drawn on a solid accent fill)
+ *      plus OPTIONAL accent seeds (used by the default Starlight scheme to
+ *      give gold signals over the indigo sky):
+ *        --accent-h / --accent-s          (accent hue/sat; default: scheme hue)
+ *        --accent-l-dark / --accent-l-light  (accent lightness per mode)
+ *        --on-accent-dark / --on-accent-light
+ *   2. Light / dark  → [data-theme-mode='light'|'dark'] — in the Observatory
+ *      this means DAY / NIGHT. In the default "auto" theme choice the mode is
+ *      driven by the local clock (light 08:00–18:30), not the OS.
+ *   3. UI style      → [data-ui-style] — geometry/typography overlay
+ *      ('anisota' = square corners + serif), orthogonal to the above.
+ *
+ * Semantics (positive / negative / warning) stay fixed per mode so red always
+ * reads as red regardless of scheme.
  */
 
 :root {
   /* shape · type · motion — independent of scheme and mode.
-     The radius scale steps evenly (10 → 16 → 22); --radius-tile is the shared
-     corner for icon/glyph tiles (the ~30–44px rounded squares behind emoji /
-     lucide glyphs) so every tile rounds the same regardless of size. */
-  --radius-sm: 10px;
-  --radius: 16px;
-  --radius-lg: 22px;
+     Glass panels are squarer than the old card look; pills stay pills.
+     --radius-tile is the shared corner for icon/glyph tiles. */
+  --radius-sm: 9px;
+  --radius: 12px;
+  --radius-lg: 18px;
   --radius-pill: 999px;
-  --radius-tile: 11px;
+  --radius-tile: 10px;
 
+  /* Two voices (docs/observatory.md rule 4): --font-mono is the INSTRUMENT
+     voice — every label, value, date, unit, count. --font-sans is the HUMAN
+     voice — names, notes, titles, buttons, body text. */
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'IBM Plex Mono', Menlo, Consolas, monospace;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --tap: 44px;
 
-  /* default color scheme (indigo) — overridden by [data-color-scheme] below */
+  /* default color scheme (Starlight: indigo sky seeds + gold accent) —
+     overridden by [data-color-scheme] below */
   --scheme-h: 245;
   --scheme-s: 90%;
   --scheme-ch: 30;
   --scheme-on: #ffffff;
+  --accent-h: 42;
+  --accent-s: 82%;
+  --accent-l-dark: 78%;
+  --accent-l-light: 33%;
+  --on-accent-dark: #1c1408;
+  --on-accent-light: #ffffff;
 }
 
-/* ---- color schemes: each just sets the hue seeds; tokens derive below ---- */
+/* ---- color schemes: each just sets the hue seeds; tokens derive below ----
+   'indigo' is the DEFAULT Starlight scheme (id kept for lexicon/preferences
+   compatibility): indigo sky seeds with the Observatory's gold accent. Every
+   other scheme keeps its own hue as the accent, so picking a scheme still
+   changes the signal color. */
 [data-color-scheme='indigo'] {
   --scheme-h: 245;
   --scheme-s: 90%;
   --scheme-ch: 30;
   --scheme-on: #ffffff;
+  --accent-h: 42;
+  --accent-s: 82%;
+  --accent-l-dark: 78%;
+  --accent-l-light: 33%;
+  --on-accent-dark: #1c1408;
+  --on-accent-light: #ffffff;
 }
 [data-color-scheme='violet'] {
   --scheme-h: 272;
@@ -87,6 +119,26 @@
   --scheme-on: #ffffff;
 }
 
+/* Non-default schemes fall back to their own hue for the accent. Explicit
+   resets so switching AWAY from the default clears the gold seeds. */
+[data-color-scheme='violet'],
+[data-color-scheme='ocean'],
+[data-color-scheme='emerald'],
+[data-color-scheme='rose'],
+[data-color-scheme='amber'],
+[data-color-scheme='slate'],
+[data-color-scheme='sunset'],
+[data-color-scheme='nebula'],
+[data-color-scheme='aurora'],
+[data-color-scheme='gold'] {
+  --accent-h: var(--scheme-h);
+  --accent-s: var(--scheme-s);
+  --accent-l-dark: 74%;
+  --accent-l-light: 47%;
+  --on-accent-dark: var(--scheme-on);
+  --on-accent-light: var(--scheme-on);
+}
+
 /* ---- unlockable premium schemes (earned by leveling up) ---- */
 [data-color-scheme='sunset'] {
   /* warm orange-coral with a gold complement */
@@ -120,10 +172,10 @@
 /* ---------------------------------------------------------------------------
  * UI style — an AESTHETIC axis (shape + type) orthogonal to the color scheme
  * and light/dark mode. Set via [data-ui-style] on <html> (see utils/theme.js).
- * 'default' (no attribute) keeps the app's rounded, sans-serif look. 'anisota'
- * borrows the sibling app's aesthetic: square edges everywhere and a serif face.
- * It only reshapes GEOMETRY and TYPOGRAPHY — every color still comes from the
- * active scheme/mode tokens, so all schemes work in either style.
+ * 'default' (no attribute) is the Observatory look. 'anisota' borrows the
+ * sibling app's aesthetic: square edges everywhere and a serif face. It only
+ * reshapes GEOMETRY and TYPOGRAPHY — every color still comes from the active
+ * scheme/mode tokens, so all schemes work in either style.
  * ------------------------------------------------------------------------- */
 :root[data-ui-style='anisota'] {
   /* square edges: the whole radius scale collapses to 0 (incl. pills + tiles) */
@@ -147,28 +199,52 @@
   border-radius: 0 !important;
 }
 
-/* ---- dark mode (also the no-attribute default) ---- */
+/* ---- dark mode = NIGHT (also the no-attribute default) ---- */
 :root,
 :root[data-theme-mode='dark'] {
-  /* surfaces — tinted with the scheme hue for a cohesive, monochromatic base */
-  --color-bg: hsl(var(--scheme-h) 24% 5%);
-  --color-bg-elevated: hsl(var(--scheme-h) 20% 9%);
-  --color-surface: hsl(var(--scheme-h) 19% 10%);
-  --color-surface-2: hsl(var(--scheme-h) 17% 14%);
-  --color-surface-3: hsl(var(--scheme-h) 16% 18%);
-  --color-border: hsl(var(--scheme-h) 16% 19%);
-  --color-border-strong: hsl(var(--scheme-h) 15% 26%);
+  /* live sky fallbacks — JS refines these every minute (deep night here so
+     first paint before hydration is correct at the most common hours) */
+  --sky-0: #030514;
+  --sky-1: #070b26;
+  --sky-2: #10143a;
+  --sky-3: #0a0d28;
+  --sky-horizon: #8a5344;
+  --sky-horizon-a: 0;
+  --sky-stars: 1;
+  --sky-sun: 0;
+  /* sun/moon halo tint (05-sky.css inner gradient stop) — a static fallback
+     like the stops above; the halo's visibility rides --sky-sun */
+  --sky-sun-color: rgba(255, 244, 214, 0.85);
+
+  /* opaque deep fallback: splash, chrome color-mix base, canvas behind the
+     sky element. NOT the page background — the sky is. */
+  --color-bg: hsl(var(--scheme-h) 32% 7%);
+
+  /* GLASS surfaces — darkening night-glass so text stays legible even over
+     the bright horizon band of a sunrise/sunset sky. Panels do NOT blur
+     (docs/observatory.md blur budget); sheets/chrome do. */
+  --color-surface: color-mix(in srgb, hsl(var(--scheme-h) 45% 9%) 48%, transparent);
+  --color-surface-2: color-mix(in srgb, hsl(var(--scheme-h) 42% 12%) 60%, transparent);
+  --color-surface-3: color-mix(in srgb, hsl(var(--scheme-h) 40% 16%) 70%, transparent);
+  --color-bg-elevated: color-mix(in srgb, hsl(var(--scheme-h) 42% 10%) 92%, transparent);
+  --color-border: rgba(255, 255, 255, 0.13);
+  --color-border-strong: rgba(255, 255, 255, 0.26);
 
   /* text */
-  --color-text: hsl(var(--scheme-h) 22% 97%);
-  --color-text-secondary: hsl(var(--scheme-h) 13% 72%);
-  --color-text-muted: hsl(var(--scheme-h) 10% 50%);
+  --color-text: #eef0ff;
+  --color-text-secondary: hsl(var(--scheme-h) 30% 82%);
+  --color-text-muted: hsl(var(--scheme-h) 20% 62%);
 
-  /* accent (primary action) — the scheme hue itself */
-  --color-accent: hsl(var(--scheme-h) var(--scheme-s) 74%);
-  --color-accent-strong: hsl(var(--scheme-h) var(--scheme-s) 62%);
+  /* accent — the one signal (starlight gold on the default scheme) */
+  --color-accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l-dark));
+  --color-accent-strong: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l-dark) - 12%));
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
-  --color-on-accent: var(--scheme-on);
+  --color-on-accent: var(--on-accent-dark);
+  --glow-accent: 0 0 16px color-mix(in srgb, var(--color-accent) 38%, transparent);
+
+  /* neutral data line for charts (series beyond the first use --kind-*) */
+  --color-data: #9fb8ff;
+  --color-data-soft: rgba(159, 184, 255, 0.16);
 
   /* semantics — fixed per mode so meaning is stable across schemes */
   --color-positive: #34d399;
@@ -186,8 +262,7 @@
 
   /* per-tracker-substrate colors — a cohesive family: the scheme hue (Number),
      a low-saturation ink neutral (List), and two of the complement (Dataset,
-     Project). Number←old habit hue, List←old logbook neutral, Dataset←old
-     average complement, Project unchanged. */
+     Project). */
   --kind-number: hsl(var(--scheme-h) var(--scheme-s) 72%);
   --kind-number-soft: color-mix(in srgb, var(--kind-number) 16%, transparent);
   /* list reads as ink-on-paper: a low-saturation neutral of the scheme hue */
@@ -208,41 +283,60 @@
   --kind-logbook: hsl(var(--scheme-h) 16% 76%);
   --kind-logbook-soft: color-mix(in srgb, var(--kind-logbook) 16%, transparent);
 
-  /* forms */
-  --color-input-bg: hsl(var(--scheme-h) 22% 8%);
-  --color-input-border: hsl(var(--scheme-h) 16% 22%);
+  /* forms — glass inputs */
+  --color-input-bg: color-mix(in srgb, hsl(var(--scheme-h) 40% 6%) 55%, transparent);
+  --color-input-border: rgba(255, 255, 255, 0.18);
 
   /* misc */
-  --color-ring-track: rgba(255, 255, 255, 0.08);
-  --color-skeleton: hsl(var(--scheme-h) 16% 13%);
-  --color-skeleton-highlight: hsl(var(--scheme-h) 15% 19%);
-  --color-overlay: rgba(0, 0, 0, 0.58);
+  --color-ring-track: rgba(255, 255, 255, 0.1);
+  --color-skeleton: rgba(255, 255, 255, 0.07);
+  --color-skeleton-highlight: rgba(255, 255, 255, 0.13);
+  --color-overlay: rgba(4, 6, 20, 0.62);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+  /* shadows — quiet; only sheets/popovers/FAB should reference these */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow: 0 10px 30px rgba(2, 4, 18, 0.35);
+  --shadow-lg: 0 18px 50px rgba(2, 4, 18, 0.5);
 
   color-scheme: dark;
 }
 
-/* ---- light mode ---- */
+/* ---- light mode = DAY ---- */
 :root[data-theme-mode='light'] {
-  --color-bg: hsl(var(--scheme-h) 28% 97%);
-  --color-bg-elevated: hsl(var(--scheme-h) 40% 100%);
-  --color-surface: hsl(var(--scheme-h) 45% 100%);
-  --color-surface-2: hsl(var(--scheme-h) 30% 95%);
-  --color-surface-3: hsl(var(--scheme-h) 28% 91%);
-  --color-border: hsl(var(--scheme-h) 24% 90%);
-  --color-border-strong: hsl(var(--scheme-h) 22% 83%);
+  /* live sky fallbacks — a settled morning (JS refines) */
+  --sky-0: #6f9cd4;
+  --sky-1: #9fc0e4;
+  --sky-2: #cfe1f1;
+  --sky-3: #e9f1f8;
+  --sky-horizon: #fff2cf;
+  --sky-horizon-a: 0.15;
+  --sky-stars: 0;
+  --sky-sun: 0.35;
+  /* sun halo tint — see the dark block's note */
+  --sky-sun-color: rgba(255, 244, 214, 0.85);
 
-  --color-text: hsl(var(--scheme-h) 22% 11%);
-  --color-text-secondary: hsl(var(--scheme-h) 13% 34%);
-  --color-text-muted: hsl(var(--scheme-h) 11% 55%);
+  --color-bg: hsl(212 42% 93%);
 
-  --color-accent: hsl(var(--scheme-h) var(--scheme-s) 47%);
-  --color-accent-strong: hsl(var(--scheme-h) var(--scheme-s) 52%);
-  --color-accent-soft: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  --color-on-accent: var(--scheme-on);
+  /* frosted daylight glass */
+  --color-surface: rgba(255, 255, 255, 0.55);
+  --color-surface-2: rgba(255, 255, 255, 0.7);
+  --color-surface-3: rgba(255, 255, 255, 0.82);
+  --color-bg-elevated: rgba(250, 252, 255, 0.94);
+  --color-border: rgba(255, 255, 255, 0.85);
+  --color-border-strong: rgba(23, 35, 63, 0.22);
+
+  --color-text: #17233f;
+  --color-text-secondary: #3c4c70;
+  --color-text-muted: #64739a;
+
+  --color-accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l-light));
+  --color-accent-strong: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l-light) - 4%));
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  --color-on-accent: var(--on-accent-light);
+  --glow-accent: 0 0 14px color-mix(in srgb, var(--color-accent) 28%, transparent);
+
+  --color-data: #2f5fbf;
+  --color-data-soft: rgba(47, 95, 191, 0.13);
 
   --color-positive: #10b981;
   --color-positive-soft: rgba(16, 185, 129, 0.12);
@@ -275,26 +369,34 @@
   --kind-logbook: hsl(var(--scheme-h) 14% 36%);
   --kind-logbook-soft: color-mix(in srgb, var(--kind-logbook) 12%, transparent);
 
-  --color-input-bg: hsl(var(--scheme-h) 45% 100%);
-  --color-input-border: hsl(var(--scheme-h) 22% 84%);
+  --color-input-bg: rgba(255, 255, 255, 0.72);
+  --color-input-border: rgba(23, 35, 63, 0.2);
 
-  --color-ring-track: rgba(0, 0, 0, 0.08);
-  --color-skeleton: hsl(var(--scheme-h) 24% 92%);
-  --color-skeleton-highlight: hsl(var(--scheme-h) 30% 97%);
-  --color-overlay: rgba(18, 18, 23, 0.35);
+  --color-ring-track: rgba(23, 35, 63, 0.1);
+  --color-skeleton: rgba(255, 255, 255, 0.5);
+  --color-skeleton-highlight: rgba(255, 255, 255, 0.85);
+  --color-overlay: rgba(20, 28, 60, 0.4);
 
-  --shadow-sm: 0 1px 2px rgba(20, 20, 40, 0.06);
-  --shadow: 0 8px 24px rgba(20, 20, 40, 0.09);
-  --shadow-lg: 0 24px 60px rgba(20, 20, 40, 0.15);
+  --shadow-sm: 0 1px 2px rgba(20, 28, 60, 0.06);
+  --shadow: 0 8px 24px rgba(20, 28, 60, 0.1);
+  --shadow-lg: 0 18px 50px rgba(20, 28, 60, 0.18);
 
   color-scheme: light;
 }
 
+/* The html canvas holds the opaque fallback; body is transparent so the
+   .sky-backdrop element (position:fixed; z-index:-1 — 05-sky.css) paints
+   between them. No flash, and the sky shows through everything. */
+html {
+  background: var(--color-bg);
+}
 html,
 body {
   margin: 0;
   padding: 0;
-  background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
+}
+body {
+  background: transparent;
 }

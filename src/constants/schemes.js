@@ -10,7 +10,9 @@
 // options, it never takes away a scheme someone was already using.
 
 export const COLOR_SCHEMES = [
-  { id: 'indigo', label: 'Indigo', swatch: '#7c8cff' },
+  // The Observatory default: indigo sky seeds with the starlight-gold accent.
+  // The id stays 'indigo' for preferences-lexicon/record compatibility.
+  { id: 'indigo', label: 'Starlight', swatch: '#f5d9a0' },
   { id: 'violet', label: 'Violet', swatch: '#b39dfb' },
   { id: 'ocean', label: 'Ocean', swatch: '#4cb8f0' },
   { id: 'emerald', label: 'Emerald', swatch: '#34d399' },

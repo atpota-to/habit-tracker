@@ -1,0 +1,168 @@
+# The Observatory — design system contract
+
+The app's visual identity: **personal telemetry under a living sky**. The
+background is a real-time sky gradient that tracks the user's local clock
+(sunrise, day, golden hour, sunset, dusk, night); content sits on translucent
+glass panels; data speaks in a monospace voice; one warm signal color (starlight
+gold by default) carries every action and every "your progress" mark.
+
+This file is the contract for anyone (human or agent) touching styles. The
+mockups it encodes were approved on 2026-07-06.
+
+## The five rules
+
+1. **The sky holds state, never data.** Time of day, greetings, sync status and
+   page identity may sit directly on the sky. Records, charts, entries, forms
+   and lists always sit on glass.
+2. **Glass replaces cards.** One border weight (1px), one fill, `--radius`
+   corners. No decorative box-shadows and no per-card backdrop blur — depth
+   comes from the sky behind. Blur is reserved for CHROME: header, bottom nav,
+   sheets, popovers, FAB.
+3. **The accent is the only signal.** Progress, streaks, active states, primary
+   buttons, "you" markers. Semantic red/green/amber keep their fixed meanings.
+   Charts' neutral data lines use `--color-data`. Nothing else gets color.
+4. **Two voices, never mixed in one string.** The mono voice
+   (`--font-mono`) speaks every label, value, date, unit and count. The humanist
+   voice (`--font-sans`) speaks names, notes, titles, buttons and body text.
+5. **Light mode is daytime.** The same structure under a morning sky: frosted
+   white glass, dark ink text, the gold deepens to amber. Users can pin
+   always-night or always-day; "auto" follows their local clock.
+
+## Token reference (defined in `public/theme.css`)
+
+Sky (set live by `src/utils/sky.js` via inline custom properties on `:root`;
+static per-mode fallbacks exist in theme.css so first paint is correct):
+
+| Token | Meaning |
+| --- | --- |
+| `--sky-0`..`--sky-3` | Gradient stops, zenith → horizon-ish → ground |
+| `--sky-horizon` / `--sky-horizon-a` | Horizon glow color / alpha |
+| `--sky-stars` | Star-field opacity 0–1 |
+| `--sky-sun` | Sun/moon halo opacity 0–1 |
+| `--sky-sun-color` | Sun/moon halo tint (static fallback in theme.css; the engine may override) |
+
+Surfaces & text (mode-dependent, as today — components keep using the same
+names; only the values changed):
+
+- `--color-bg` — opaque deep fallback (splash, chrome color-mix base). The page
+  background itself is the `.sky-backdrop` element, NOT this token.
+- `--color-surface` — panel glass (dark mode: darkening navy glass; day mode:
+  frosted white). `--color-surface-2/3` step up for nesting/hover.
+- `--color-bg-elevated` — sheet/popover glass, much more opaque for legibility.
+- `--color-border` / `--color-border-strong` — hairlines on glass.
+- `--color-text` / `-secondary` / `-muted` — as before.
+- `--color-accent` / `-strong` / `-soft` / `--color-on-accent` — the signal.
+  Gold `hsl(42 …)` on the default scheme; other color schemes keep their hue.
+- `--glow-accent` — the one sanctioned glow (`box-shadow` value). Use on
+  primary buttons, the active dot, "met goal" marks. Sparingly.
+- `--color-data` — neutral chart-line blue (dark `#9fb8ff`-ish, day
+  `#2f5fbf`-ish). Series beyond the first use `--kind-*`.
+- `--kind-number/list/dataset/project` (+ `-soft`) — unchanged derivation.
+- `--color-input-bg` / `--color-input-border` — glass inputs.
+- `--color-overlay` — sheet scrim (deep night-navy, not pure black).
+- `--shadow-sm/--shadow/--shadow-lg` — retained but soft-to-none; only sheets,
+  popovers and the FAB should reference shadows at all.
+- `--radius-sm: 9px; --radius: 12px; --radius-lg: 18px; --radius-tile: 10px;
+  --radius-pill: 999px` — squarer than before; pills stay pills.
+- `--font-mono` — the instrument voice (system mono stack).
+- `--font-sans` — unchanged system sans.
+
+## Recipes (copy these exactly)
+
+**Glass panel** (any card/tile/row container):
+
+```css
+background: var(--color-surface);
+border: 1px solid var(--color-border);
+border-radius: var(--radius);
+/* no box-shadow, no backdrop-filter */
+```
+
+**Mono label** (section headers, meta rows, chips, units, axis text):
+
+```css
+font-family: var(--font-mono);
+font-size: 0.62rem;
+font-weight: 500;
+letter-spacing: 0.14em;
+text-transform: uppercase;
+color: var(--color-text-muted);
+```
+
+**Reading** (a number the user cares about):
+
+```css
+font-family: var(--font-mono);
+font-variant-numeric: tabular-nums;
+font-weight: 500;
+color: var(--color-text);
+```
+
+**Primary button**: solid `--color-accent` pill (`--radius-pill`), text
+`--color-on-accent`, `box-shadow: var(--glow-accent)`, sans 650 weight.
+**Ghost button**: transparent, `1px solid var(--color-border-strong)`,
+`--color-text`. **Active pill** (tabs, segmented): `--color-accent-soft` fill +
+accent text (the existing `.tab-indicator` pattern is already correct).
+
+## Hard constraints
+
+- **Never hardcode a hue.** Every color comes from a token. The only literal
+  colors permitted in partials are white/black **alpha neutrals**
+  (`rgba(255,255,255,.x)` / `rgba(0,0,0,.x)`) where a token genuinely doesn't
+  fit — prefer tokens first. Sky colors live ONLY in `src/utils/sky.js`.
+- **Never rename or remove a selector** — JSX references them. Restyle in
+  place. Do not edit JSX from a CSS task.
+- **Preserve the iOS PWA chrome mechanics byte-for-byte in spirit**: sticky
+  (not fixed) header/nav, `--header-h`, `--scroll-buffer`, all
+  `env(safe-area-inset-*)` paddings, z-index layering, the `.app` min-height
+  trick, `transform: translateZ(0)` compositor hints. See the comments in
+  `10-shell.css` — they are load-bearing.
+- **Thumb-first**: primary actions live at the bottom (entry bars, sheet
+  footers, FAB). Never migrate a primary control upward. Tap targets ≥
+  `--tap`. The `[data-hand]` mirroring rules must keep working.
+- **Blur budget**: `backdrop-filter` on header, bottom nav, sheets, FAB,
+  popovers ONLY. Cards, list rows, chips, widgets: plain translucency.
+- **Remove** decorative accent gradients (`linear-gradient(...accent...)`),
+  large colored glows, and colored soft shadows wherever found. The sky is the
+  atmosphere now.
+- **Motion**: keep existing transitions; respect `prefers-reduced-motion`.
+  Star twinkle and sky transitions are the SkyBackdrop's job, nobody else's.
+
+## Surface notes
+
+- **Header** = observatory status bar: wordmark + sync chip take the mono-label
+  voice; background is a `color-mix` of `--color-bg` over blur (as today, new
+  values). The sync chip reads like telemetry (`● SYNCED`, `OFFLINE`).
+- **Bottom nav** = the dock: glass bar (existing sticky mechanics), mono
+  uppercase labels, accent-soft active pill. Icons stay.
+- **FAB**: accent circle + `--glow-accent`.
+- **Sheets**: `--color-bg-elevated` glass, `--radius-lg` top corners, grab
+  handle `--color-border-strong`, scrim `--color-overlay`, footer buttons
+  full-width primary.
+- **Charts/viz**: line/area = `--color-accent` for "your metric vs goal",
+  `--color-data` for neutral series; grid lines `--color-border`; goal targets
+  = dashed `--color-border-strong` line with a mono label. Heatmap/calendar
+  cells become glowing dots: `border-radius: 50%`, intensity = muted→data→
+  accent, top intensity may carry a faint accent glow.
+- **Empty states**: quiet mono label + sans sentence; no illustration boxes.
+- **Landing page**: the sky IS the hero (SkyBackdrop renders there too). Kill
+  `.lp-glow` and the gradient logo mark; the wordmark sits directly on the sky
+  with a gold accent dot; sign-in card is sheet-grade glass.
+
+## Sky engine (`src/utils/sky.js`)
+
+Pure module. `skyAt(date)` → `{ stops: [c0,c1,c2,c3], horizon, horizonA,
+stars, sun, mode, phase }` where `mode` is `'light'|'dark'` (flips ~07:10 /
+~19:20 local) and `phase` is a label (`night|dawn|sunrise|morning|day|
+golden|sunset|dusk`) usable for greetings. Keyframes are hand-tuned RGB stops
+interpolated linearly by clock time; pinned modes use the fixed frames
+`PINNED_DARK` (a deep clear night) and `PINNED_LIGHT` (mid-morning).
+`SkyBackdrop` (mounted once at the app root) applies the values as inline
+custom properties on `<html>` and re-renders every minute + on
+visibility/focus. The theme choice `'system'` (storage value kept for
+compatibility) now means **auto / live sky**; `'light'`/`'dark'` pin it.
+
+## What the anisota ui-style means now
+
+`data-ui-style="anisota"` still collapses radii and swaps to serif — it rides
+on top of the Observatory tokens like any scheme. Nothing to do in partials.

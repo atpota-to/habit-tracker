@@ -179,16 +179,20 @@ export default function SettingsView() {
         <div className="card stack">
           <div className="small strong secondary">Appearance</div>
           <div className="field">
-            <label>Theme</label>
+            <label>Sky</label>
             <Segmented
               value={theme}
               onChange={changeTheme}
               options={[
-                { value: 'system', label: 'System' },
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
+                { value: 'system', label: 'Live' },
+                { value: 'light', label: 'Day' },
+                { value: 'dark', label: 'Night' },
               ]}
             />
+            <p className="tiny muted">
+              The background is a living sky. “Live” follows your local time — dawn, daylight, golden hour, dusk, and
+              night as they actually happen. “Day” and “Night” pin one sky. Syncs across your devices.
+            </p>
           </div>
           <div className="field">
             <label>Style</label>

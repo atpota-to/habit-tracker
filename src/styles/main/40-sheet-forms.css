@@ -1,4 +1,8 @@
-/* Bottom-sheet / modal + create + detail forms. */
+/* Bottom-sheet / modal + create + detail forms.
+   Observatory: sheets are CHROME — elevated glass with a real backdrop blur
+   over the sky (the one sanctioned blur besides header/nav/FAB). Everything
+   inside sits flat on the sheet glass: hairline borders, no card shadows,
+   mono voice for labels/readings, gold accent for every active state. */
 
 /* Shared dim/click layer behind every sheet. The Layout sheets share one instance
    that stays put while sheets swap in and out of the .sheet-layer above it. Some
@@ -61,6 +65,9 @@
   display: flex;
   flex-direction: column;
   background: var(--color-bg-elevated);
+  /* sheet-grade chrome: elevated glass blurs the sky/content behind it */
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: var(--shadow-lg);
@@ -125,15 +132,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* substrate/meta line under the name — instrument (mono label) voice */
 .detail-head-kind {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: capitalize;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
-  margin-top: 1px;
+  margin-top: 2px;
 }
 .sheet-body {
   padding: 16px;
@@ -175,6 +185,7 @@
 .btn-note.active {
   color: var(--color-accent);
   border-color: var(--color-accent);
+  background: var(--color-accent-soft);
 }
 
 /* kind picker (create) */
@@ -187,7 +198,8 @@
   text-align: left;
   padding: 13px;
   border-radius: var(--radius);
-  border: 1.5px solid var(--color-border);
+  /* glass panel: one hairline weight everywhere */
+  border: 1px solid var(--color-border);
   background: var(--color-surface);
   cursor: pointer;
   display: flex;
@@ -197,6 +209,8 @@
 }
 .kind-option:hover { border-color: var(--color-border-strong); }
 .kind-option:active { transform: scale(0.98); }
+/* selection keeps the substrate's own --kind-* color: this picker IS the
+   substrate-identity surface (the accent stays reserved for generic actives) */
 .kind-option.selected {
   border-color: var(--k);
   background: var(--k-soft);
@@ -221,23 +235,30 @@
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
 }
+/* option labels are fixed app strings, never the user's own words — so every
+   segmented control speaks the same mono instrument voice as the dock tabs
+   and the feed's .seg-btn (one voice per control kind, rule 4) */
 .segmented button {
   flex: 1;
+  min-height: 36px; /* holds the pre-mono tap height despite the smaller type */
   padding: 8px 6px;
   border: none;
   border-radius: calc(var(--radius-sm) - 3px);
   background: none;
   color: var(--color-text-secondary);
-  font-weight: 600;
-  font-size: 0.86rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   cursor: pointer;
-  text-transform: capitalize;
   transition: background 0.16s ease, color 0.16s ease;
 }
+/* active segment = the standard active-pill treatment: accent-soft + accent
+   text, no lifted shadow (shadows belong to sheets/popovers/FAB only) */
 .segmented button.selected {
-  background: var(--color-bg-elevated);
-  color: var(--color-text);
-  box-shadow: var(--shadow-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
 /* detail */
@@ -259,8 +280,23 @@
   padding: 12px;
   text-align: center;
 }
-.stat-val { font-size: 1.3rem; font-weight: 750; letter-spacing: -0.02em; }
-.stat-label { font-size: 0.72rem; color: var(--color-text-muted); margin-top: 2px; }
+/* value = a reading (mono, tabular); label = mono label voice */
+.stat-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--color-text);
+}
+.stat-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
 
 .ms-list { display: flex; flex-direction: column; gap: 2px; }
 .ms-item {
@@ -293,11 +329,13 @@
    press on touch), with a grip affordance; the title is a tap-to-edit input. */
 .ms-item { touch-action: manipulation; }
 .ms-item.dragging { background: var(--color-surface-2); border-radius: var(--radius-sm); border-bottom-color: transparent; }
+/* the floating drag ghost is popover-grade chrome: opaque elevated glass +
+   the token shadow so the row stays legible while it travels */
 .ms-item.overlay {
-  background: var(--color-surface);
+  background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shadow);
   cursor: grabbing;
 }
 .ms-grip {
@@ -322,7 +360,7 @@
   border-radius: 6px;
   outline: none;
 }
-.ms-title-input:focus { background: var(--color-surface-2); box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+.ms-title-input:focus { background: var(--color-surface-2); box-shadow: 0 0 0 2px var(--color-accent-soft); }
 .ms-title-input.done { color: var(--color-text-muted); text-decoration: line-through; }
 .ms-sub { padding: 0 6px; }
 
@@ -370,12 +408,16 @@
 .log-range {
   flex: 1;
   min-width: 0;
-  accent-color: var(--k, var(--color-accent));
+  /* entry controls carry the one signal color, not the substrate hue */
+  accent-color: var(--color-accent);
 }
+/* live value beside the slider — a reading (mono, tabular) */
 .log-slider-readout {
   min-width: 54px;
   text-align: right;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
   font-size: 1rem;
   color: var(--color-text);
 }
@@ -415,20 +457,24 @@
 }
 
 /* ---- 3-step create wizard ---- */
+/* step indicators read as stars: quiet dots, the current one lit gold */
 .wizard-steps {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   justify-content: center;
   padding: 2px 0 4px;
 }
 .wizard-dot {
-  width: 26px;
-  height: 4px;
-  border-radius: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
   background: var(--color-border);
-  transition: background 0.16s ease;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
 }
-.wizard-dot.active { background: var(--k, var(--color-accent)); }
+.wizard-dot.active {
+  background: var(--color-accent);
+  box-shadow: var(--glow-accent);
+}
 
 /* ---- goal-type chooser (create Step 3 + Settings) ---- */
 .goal-type-grid {
@@ -440,7 +486,8 @@
   text-align: left;
   padding: 11px 12px;
   border-radius: var(--radius-sm);
-  border: 1.5px solid var(--color-border);
+  /* glass panel: one hairline weight everywhere */
+  border: 1px solid var(--color-border);
   background: var(--color-surface);
   cursor: pointer;
   display: flex;
@@ -449,9 +496,10 @@
   transition: border-color 0.16s ease, background 0.16s ease;
 }
 .goal-type:hover { border-color: var(--color-border-strong); }
+/* goal types aren't substrates — selection takes the accent like any active */
 .goal-type.selected {
-  border-color: var(--k, var(--color-accent));
-  background: var(--k-soft, var(--color-surface-2));
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
 }
 .goal-type-name { font-weight: 650; }
 .goal-type-blurb { font-size: 0.74rem; color: var(--color-text-muted); line-height: 1.3; }

@@ -1,5 +1,6 @@
-/* Non-blocking completion celebration (CelebrationOverlay): a centered pill + a
-   radial confetti burst. pointer-events off so it never interrupts a log flow. */
+/* Non-blocking completion celebration (CelebrationOverlay): a centered glass pill
+   + a radial spark burst over the sky. pointer-events off so it never interrupts
+   a log flow. */
 .celebrate-layer {
   position: fixed;
   inset: 0;
@@ -13,22 +14,34 @@
   display: grid;
   place-items: center;
 }
+/* Sparks: token-colored motes (accent/positive/negative set inline by the
+   component). Sizes alternate so the burst reads as a starburst of stars, not
+   uniform confetti; motion drives position/scale/opacity. */
 .celebrate-dot {
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
 }
+.celebrate-dot:nth-child(3n) {
+  width: 4px;
+  height: 4px;
+}
+.celebrate-dot:nth-child(4n) {
+  width: 9px;
+  height: 9px;
+}
+/* Popover-grade chrome: elevated glass, so --shadow is allowed here. */
 .celebrate-pill {
   display: inline-flex;
   align-items: center;
   gap: 9px;
   padding: 11px 18px;
   border-radius: var(--radius-pill);
-  background: var(--color-surface-3);
+  background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-strong);
   box-shadow: var(--shadow);
-  font-weight: 700;
+  font-weight: 650;
   font-size: 0.95rem;
   color: var(--color-text);
   white-space: nowrap;

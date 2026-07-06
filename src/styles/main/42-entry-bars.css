@@ -1,6 +1,9 @@
 /* Per-input-method footer entry bars (Number: counter / rating / timer; List:
    choice) + shared detail-body bits (goal line, dataset row fields) + the form
-   composer. Colors ride --k (the tracker's substrate hue) / --color-* tokens. */
+   composer. Colors ride --k (the tracker's substrate hue) / --color-* tokens.
+   These live in the sheet's sticky footer (chrome + blur belong to the sheet,
+   40-sheet-forms.css): readouts speak the mono instrument voice, steppers are
+   circular ghosts, and the commit button keeps its .btn-primary accent + glow. */
 
 /* ---- Counter stepper ---- */
 .counter-bar {
@@ -8,12 +11,24 @@
   align-items: center;
   gap: 10px;
 }
+/* − / + are circles: a square tap box + the pill radius from .btn. The minus
+   reads as a ghost ring; the plus keeps its .btn-primary accent fill + glow. */
 .counter-step {
   flex: 0 0 auto;
-  min-width: 52px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
   display: grid;
   place-items: center;
+  border-radius: var(--radius-pill);
 }
+.counter-step:not(.btn-primary) {
+  background: transparent;
+}
+.counter-step:not(.btn-primary):hover {
+  background: var(--color-surface-2);
+}
+/* the running total — an instrument readout on nested glass */
 .counter-readout {
   flex: 1 1 auto;
   display: flex;
@@ -24,15 +39,23 @@
   padding: 0 8px;
   border-radius: var(--radius);
   background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
 }
 .counter-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 1.5rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1;
 }
+/* the unit tag — mono-label voice */
 .counter-unit {
-  font-size: 0.82rem;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 
 /* ---- Rating faces ---- */
@@ -42,20 +65,23 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+/* each face is a glass tile; its number is a reading (mono, tabular) */
 .rating-face {
   flex: 1 1 0;
   min-width: 44px;
   min-height: 48px;
   display: grid;
   place-items: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 1.02rem;
-  font-weight: 650;
+  font-weight: 500;
   border-radius: var(--radius);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
   cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease, transform 0.08s ease;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.08s ease;
 }
 .rating-face:hover {
   border-color: var(--k, var(--color-accent));
@@ -63,10 +89,12 @@
 .rating-face:active {
   transform: scale(0.96);
 }
+/* selected value — the active-segment recipe: soft fill + hue text */
 .rating-face.active {
-  background: var(--k, var(--color-accent));
+  background: color-mix(in srgb, var(--k, var(--color-accent)) 16%, transparent);
   border-color: var(--k, var(--color-accent));
-  color: var(--color-on-accent, #fff);
+  color: var(--k, var(--color-accent));
+  font-weight: 650;
 }
 .rating-slider {
   display: flex;
@@ -80,13 +108,15 @@
   align-items: center;
   gap: 10px;
 }
+/* the running clock — an instrument reading */
 .timer-readout {
   flex: 0 0 auto;
   min-width: 76px;
-  font-size: 1.4rem;
-  font-weight: 700;
-  text-align: center;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  font-size: 1.4rem;
+  font-weight: 500;
+  text-align: center;
 }
 
 /* ---- Choice chips ---- */
@@ -96,7 +126,18 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+/* vocabulary chips keep the .chip pill geometry but the labels are the user's
+   OWN words — the sans voice, never mono/uppercase (rule 4; matches the
+   distribution chart's treatment of the same strings). Thumb-height pills:
+   they're PRIMARY taps in the footer. */
 .choice-chip {
+  min-height: var(--tap);
+  padding: 0 14px;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
   cursor: pointer;
 }
 
@@ -108,10 +149,12 @@
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--color-surface-2);
-  border-left: 3px solid var(--k, var(--color-border-strong));
+  border: 1px solid var(--color-border);
+  border-left: 2px solid var(--k, var(--color-border-strong));
 }
+/* met = a "you did it" progress mark — the accent signal, not semantic green */
 .goal-line.met {
-  border-left-color: var(--color-positive, var(--k));
+  border-left-color: var(--color-accent);
 }
 .goal-line.indeterminate {
   border-left-color: var(--color-border-strong);
@@ -123,6 +166,7 @@
   flex-direction: column;
   gap: 12px;
 }
+/* each mini chart sits on nested glass */
 .ds-chart {
   display: flex;
   flex-direction: column;
@@ -130,6 +174,7 @@
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
 }
 .ds-row-fields {
   display: flex;
@@ -142,13 +187,21 @@
   align-items: baseline;
   gap: 6px;
 }
+/* column label — mono-label voice */
 .ds-field-label {
-  font-size: 0.74rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
 }
+/* cell value — a reading: mono, tabular digits */
 .ds-field-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* ---- Project: linked / derived milestone rows ---- */
@@ -166,8 +219,9 @@
 .ms-item.linked .ms-check.derived.done {
   background: var(--k, var(--color-accent));
   border-color: var(--k, var(--color-accent));
-  color: var(--color-on-accent, #fff);
+  color: var(--color-on-accent);
 }
+/* broken link keeps its semantic (negative) meaning */
 .ms-item.broken {
   border-color: var(--color-negative, var(--color-border-strong));
 }

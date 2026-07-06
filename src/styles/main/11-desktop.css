@@ -38,10 +38,16 @@
   padding: 9px 0;
   border-bottom: 1px solid var(--color-border);
 }
+/* field names speak in the mono instrument voice; values stay sans */
 .record-field dt {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
-  font-size: 0.8rem;
-  font-weight: 650;
+  /* optically align the small caps label with the first line of the value */
+  padding-top: 3px;
 }
 .record-field dd {
   margin: 0;
@@ -70,7 +76,15 @@
     width: 240px;
     z-index: 25;
     padding: calc(16px + env(safe-area-inset-top)) 14px 18px;
-    background: var(--color-bg);
+    /* glass rail — the side nav is chrome, so blur is on budget; the sky
+       glows through like the header/dock.
+       NOTE: backdrop-filter makes this rail the CONTAINING BLOCK for
+       fixed/absolute descendants (and a new stacking context) — any future
+       dropdown/popover rendered inside the rail must be portaled to <body>
+       or it will silently anchor to the rail instead of the viewport. */
+    background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    backdrop-filter: saturate(180%) blur(18px);
     border-right: 1px solid var(--color-border);
   }
   .side-nav-brand {
@@ -81,6 +95,8 @@
     flex-direction: column;
     gap: 2px;
   }
+  /* rail tabs match the dock's mono voice; the active state is the same
+     accent-soft pill as .tab-indicator */
   .side-tab {
     display: flex;
     align-items: center;
@@ -88,8 +104,11 @@
     padding: 10px 12px;
     border-radius: var(--radius-sm);
     color: var(--color-text-secondary);
-    font-weight: 600;
-    font-size: 0.94rem;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     text-decoration: none;
     -webkit-tap-highlight-color: transparent;
     transition: background 0.14s ease, color 0.14s ease;
