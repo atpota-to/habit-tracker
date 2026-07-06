@@ -8,14 +8,15 @@
 // data-ui-style and the synced preferences record, so keep it in sync with
 // theme.css and the preferences lexicon enum.
 //
-// 'default' is the app's own rounded, sans-serif look (the no-attribute
+// 'default' is the app's own look — the Observatory: glass panels over the
+// living sky, mono data voice, one warm signal color (the no-attribute
 // baseline). 'anisota' borrows the sibling app's aesthetic: square edges
 // (no border-radius anywhere) and a serif type face.
 export const UI_STYLES = [
   {
     id: 'default',
-    label: 'Default',
-    description: 'The standard look — rounded corners and a sans-serif face.',
+    label: 'Observatory',
+    description: 'Glass over the living sky — the app’s own look.',
   },
   {
     id: 'anisota',

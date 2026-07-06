@@ -11,6 +11,7 @@ import PullToRefresh from './PullToRefresh.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import Segmented from './Segmented.jsx'
 import DiscoverView from './DiscoverView.jsx'
+import SkyKicker from './SkyKicker.jsx'
 import { RISE } from './Crossfade.jsx'
 import { isDiscoveryConfigured } from '../services/discoveryService.js'
 
@@ -95,6 +96,7 @@ export default function TrackersView() {
   if (tab === 'discover') {
     return (
       <div>
+        <SkyKicker />
         <div className="page-title">
           <h1>Trackers</h1>
         </div>
@@ -129,6 +131,7 @@ export default function TrackersView() {
   return (
     <PullToRefresh onRefresh={refresh}>
       {/* Title stays put across the swap so only the body crossfades under it. */}
+      <SkyKicker />
       <div className="page-title">
         <h1>Trackers</h1>
         {!loading && !errored && <span className="count tnum">{active.length}</span>}

@@ -1,0 +1,122 @@
+/* The living sky backdrop (docs/observatory.md). One fixed element behind the
+   whole app (z-index:-1 paints above the html fallback canvas, below all
+   content). SkyBackdrop.jsx drives the --sky-* tokens; everything here just
+   renders them. The layers:
+     .sky-gradient  — the 4-stop time-of-day gradient
+     .sky-glow      — horizon band (sunrise / golden hour / sunset)
+     .sky-sun       — soft daylight halo, upper corner
+     .sky-stars-*   — two tiled star fields; B twinkles
+   Perf: this element never changes size, gets its own compositor layer, and
+   ignores pointer events. Star tiles are plain repeated backgrounds — no JS,
+   no canvas, no per-star nodes. */
+
+.sky-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transform: translateZ(0);
+  overflow: hidden;
+}
+
+.sky-backdrop > * {
+  position: absolute;
+  inset: 0;
+}
+
+.sky-gradient {
+  background: linear-gradient(
+    180deg,
+    var(--sky-0) 0%,
+    var(--sky-1) 34%,
+    var(--sky-2) 68%,
+    var(--sky-3) 100%
+  );
+}
+
+/* horizon glow — a wide soft band rising from about two-thirds down */
+.sky-glow {
+  top: 42%;
+  bottom: 0;
+  background: radial-gradient(70% 90% at 50% 88%, var(--sky-horizon), transparent 72%);
+  opacity: var(--sky-horizon-a);
+}
+
+/* daylight halo — anchored top corner, mirrors with handedness untouched */
+.sky-sun {
+  inset: auto;
+  top: -18vmin;
+  right: -14vmin;
+  width: 64vmin;
+  height: 64vmin;
+  background: radial-gradient(closest-side, rgba(255, 244, 214, 0.85), rgba(255, 244, 214, 0) 72%);
+  opacity: var(--sky-sun);
+}
+
+/* star fields — two offset tiles so the repeat never reads as a grid */
+.sky-stars-wrap {
+  opacity: var(--sky-stars);
+}
+.sky-stars {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+}
+.sky-stars-a {
+  background-image:
+    radial-gradient(1px 1px at 22px 34px, rgba(255, 255, 255, 0.9) 50%, transparent 51%),
+    radial-gradient(1px 1px at 128px 92px, rgba(255, 255, 255, 0.6) 50%, transparent 51%),
+    radial-gradient(1.4px 1.4px at 244px 41px, rgba(255, 255, 255, 0.85) 50%, transparent 51%),
+    radial-gradient(1px 1px at 313px 158px, rgba(255, 255, 255, 0.5) 50%, transparent 51%),
+    radial-gradient(1px 1px at 86px 213px, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 199px 262px, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(1px 1px at 351px 306px, rgba(255, 255, 255, 0.55) 50%, transparent 51%),
+    radial-gradient(1px 1px at 47px 351px, rgba(255, 255, 255, 0.65) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 285px 388px, rgba(255, 255, 255, 0.75) 50%, transparent 51%),
+    radial-gradient(1px 1px at 160px 402px, rgba(255, 255, 255, 0.5) 50%, transparent 51%);
+  background-size: 420px 420px;
+  /* stars live in the UPPER sky — fade them out toward the horizon */
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 38%, transparent 78%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 38%, transparent 78%);
+}
+.sky-stars-b {
+  background-image:
+    radial-gradient(1px 1px at 64px 58px, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 176px 24px, rgba(255, 255, 255, 0.9) 50%, transparent 51%),
+    radial-gradient(1px 1px at 289px 121px, rgba(255, 255, 255, 0.55) 50%, transparent 51%),
+    radial-gradient(1px 1px at 414px 76px, rgba(255, 255, 255, 0.65) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 512px 187px, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(1px 1px at 98px 243px, rgba(255, 255, 255, 0.5) 50%, transparent 51%),
+    radial-gradient(1px 1px at 337px 291px, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 469px 342px, rgba(255, 255, 255, 0.6) 50%, transparent 51%);
+  background-size: 560px 560px;
+  opacity: 0.75;
+  animation: sky-twinkle 7s ease-in-out infinite alternate;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 34%, transparent 72%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 34%, transparent 72%);
+}
+@keyframes sky-twinkle {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-stars-b {
+    animation: none;
+  }
+}
+
+/* The observatory date line above page titles ("Monday, July 6 · Golden hour")
+   — the mono telemetry voice, sitting directly on the sky. */
+.sky-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: 4px;
+}

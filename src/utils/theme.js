@@ -1,12 +1,18 @@
 // Minimal theme controller. Two independent axes drive the palette:
-//   • color mode   → data-theme-mode='light'|'dark' (follows the OS until pinned)
+//   • color mode   → data-theme-mode='light'|'dark'. In the Observatory these
+//     mean DAY / NIGHT: the default choice 'system' is AUTO — the live sky —
+//     so the mode follows the user's local CLOCK (light 08:00–18:30, see
+//     utils/sky.js), not the OS. 'light'/'dark' pin a fixed day/night sky.
+//     ('system' is kept as the stored value for preferences-lexicon compat.)
 //   • color scheme → data-color-scheme='indigo'|… (the hue identity)
 // Both are set on <html>, persisted to localStorage (fast pre-paint cache), and
 // synced across devices via the preferences record. Components must read colors
-// via the --color-* tokens in public/theme.css.
+// via the --color-* tokens in public/theme.css. SkyBackdrop keeps the auto mode
+// current as time passes; this module only sets the boot state + choices.
 
 import { DEFAULT_SCHEME, SCHEME_IDS } from '../constants/schemes.js'
 import { DEFAULT_UI_STYLE, UI_STYLE_IDS } from '../constants/uiStyles.js'
+import { skyAt } from './sky.js'
 
 const MODE_KEY = 'tracker-color-mode'
 const SCHEME_KEY = 'tracker-color-scheme'
@@ -17,7 +23,7 @@ export function getMode() {
   const el = document.documentElement
   const current = el.getAttribute('data-theme-mode')
   if (VALID.includes(current)) return current
-  return prefersLight() ? 'light' : 'dark'
+  return clockMode()
 }
 
 export function setMode(mode) {
@@ -32,7 +38,7 @@ export function toggleMode() {
   setMode(getMode() === 'light' ? 'dark' : 'light')
 }
 
-// 3-way choice for Settings: 'system' follows the OS (no stored override).
+// 3-way choice for Settings: 'system' = auto (the live local-time sky).
 export function getThemeChoice() {
   try {
     const s = localStorage.getItem(MODE_KEY)
@@ -46,10 +52,14 @@ export function setThemeChoice(choice) {
     try {
       localStorage.removeItem(MODE_KEY)
     } catch {}
-    document.documentElement.setAttribute('data-theme-mode', prefersLight() ? 'light' : 'dark')
+    document.documentElement.setAttribute('data-theme-mode', clockMode())
   } else {
     setMode(choice)
   }
+  // SkyBackdrop listens and swaps the gradient (live ↔ pinned) immediately.
+  try {
+    window.dispatchEvent(new Event('tracker:themechoice'))
+  } catch {}
 }
 
 // ---- color scheme (hue identity; orthogonal to light/dark) ----
@@ -108,13 +118,14 @@ export function initUiStyle() {
   document.documentElement.setAttribute('data-ui-style', UI_STYLE_IDS.includes(saved) ? saved : DEFAULT_UI_STYLE)
 }
 
-function prefersLight() {
-  return typeof window !== 'undefined' && window.matchMedia
-    ? window.matchMedia('(prefers-color-scheme: light)').matches
-    : false
+// Day or night, by the user's local clock (the auto mode's authority).
+function clockMode() {
+  return skyAt(new Date()).mode
 }
 
-// Apply the saved/OS mode on boot and keep following the OS until the user picks.
+// Apply the saved/clock mode on boot. SkyBackdrop takes over from here and
+// keeps the auto mode current as the sun moves (a minute-tick, not an OS
+// media-query listener — the sky follows the clock now).
 export function initTheme() {
   initScheme()
   initUiStyle()
@@ -122,21 +133,5 @@ export function initTheme() {
   try {
     saved = localStorage.getItem(MODE_KEY)
   } catch {}
-  setMode(saved || (prefersLight() ? 'light' : 'dark'))
-
-  if (!saved && window.matchMedia) {
-    const mq = window.matchMedia('(prefers-color-scheme: light)')
-    const onChange = (e) => {
-      let stillUnset = null
-      try {
-        stillUnset = localStorage.getItem(MODE_KEY)
-      } catch {}
-      if (!stillUnset) document.documentElement.setAttribute('data-theme-mode', e.matches ? 'light' : 'dark')
-    }
-    try {
-      mq.addEventListener('change', onChange)
-    } catch {
-      mq.addListener?.(onChange)
-    }
-  }
+  setMode(saved || clockMode())
 }
