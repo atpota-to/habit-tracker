@@ -221,9 +221,10 @@
      like the stops above; the halo's visibility rides --sky-sun */
   --sky-sun-color: rgba(255, 244, 214, 0.85);
 
-  /* opaque deep fallback: splash, chrome color-mix base, canvas behind the
-     sky element. NOT the page background — the sky is. */
-  --color-bg: hsl(var(--scheme-h) 32% 7%);
+  /* deep fallback: splash, chrome color-mix base, canvas behind the sky
+     element. NOT the page background — the sky is. Tinted by the live
+     --sky-0 zenith so chrome breathes with the hour. */
+  --color-bg: color-mix(in srgb, var(--sky-0) 62%, hsl(var(--scheme-h) 32% 7%));
 
   /* GLASS surfaces — darkening night-glass so text stays legible even over
      the bright horizon band of a sunrise/sunset sky. Panels do NOT blur
@@ -231,7 +232,7 @@
   --color-surface: color-mix(in srgb, hsl(var(--scheme-h) 45% 9%) 48%, transparent);
   --color-surface-2: color-mix(in srgb, hsl(var(--scheme-h) 42% 12%) 60%, transparent);
   --color-surface-3: color-mix(in srgb, hsl(var(--scheme-h) 40% 16%) 70%, transparent);
-  --color-bg-elevated: color-mix(in srgb, hsl(var(--scheme-h) 42% 10%) 92%, transparent);
+  --color-bg-elevated: color-mix(in srgb, color-mix(in srgb, var(--sky-1) 38%, hsl(var(--scheme-h) 42% 9%)) 93%, transparent);
   --color-border: rgba(255, 255, 255, 0.13);
   --color-border-strong: rgba(255, 255, 255, 0.26);
 
@@ -320,15 +321,20 @@
   /* sun halo tint — see the dark block's note */
   --sky-sun-color: rgba(255, 244, 214, 0.85);
 
-  --color-bg: hsl(212 42% 93%);
+  /* the canvas + sheet tints BREATHE with the live sky (the --sky-* tokens
+     update every minute), so chrome and sheets stay in sync with the hour
+     instead of sitting as detached flat white */
+  --color-bg: color-mix(in srgb, var(--sky-1) 42%, #f2f7fc);
 
-  /* frosted daylight glass */
+  /* frosted daylight glass — fills stay white-alpha (the sky shows through);
+     EDGES are ink hairlines: white borders vanish on the near-white sheet
+     surface, so definition comes from ink, not white-on-white */
   --color-surface: rgba(255, 255, 255, 0.55);
   --color-surface-2: rgba(255, 255, 255, 0.7);
   --color-surface-3: rgba(255, 255, 255, 0.82);
-  --color-bg-elevated: rgba(250, 252, 255, 0.94);
-  --color-border: rgba(255, 255, 255, 0.85);
-  --color-border-strong: rgba(23, 35, 63, 0.22);
+  --color-bg-elevated: color-mix(in srgb, color-mix(in srgb, var(--sky-1) 16%, #ffffff) 95%, transparent);
+  --color-border: rgba(23, 35, 63, 0.14);
+  --color-border-strong: rgba(23, 35, 63, 0.3);
 
   --color-text: #17233f;
   --color-text-secondary: #3c4c70;

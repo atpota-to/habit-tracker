@@ -431,7 +431,7 @@
 .pf-year-grid i {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  /* square cell — calendar grids are square in the square-edged system */
   background: var(--color-ring-track);
 }
 .pf-year-grid i.pad { background: transparent; }

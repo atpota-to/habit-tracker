@@ -378,7 +378,7 @@
   flex: none;
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  /* square cell — day grids are square in the square-edged system */
   background: var(--color-ring-track);
 }
 .daycell.hit { background: var(--k); }

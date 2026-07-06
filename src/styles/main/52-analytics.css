@@ -272,12 +272,10 @@
 }
 
 /* ---- calendar heatmap ---- */
-/* Day cells render as DOTS: the CSS rx geometry property overrides the rect's
-   rx attribute and (per SVG2) clamps to half the cell size, turning each
-   square into a circle. Intensity stays the inline --k opacity ramp set by
-   CalendarHeatmap.jsx. */
+/* Day cells are SQUARE (the square-edged system's data grid); intensity is
+   the inline --k opacity ramp set by CalendarHeatmap.jsx. */
 .heatmap-chart rect {
-  rx: 999px;
+  rx: 0;
 }
 .heatmap-chart rect.hm-today {
   stroke: var(--color-accent);
