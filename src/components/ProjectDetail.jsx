@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, forwardRef } from 'react'
+import { createPortal } from 'react-dom'
 import {
   DndContext,
   DragOverlay,
@@ -256,9 +257,18 @@ export default function ProjectDetail({ tracker }) {
               })}
             </div>
           </SortableContext>
-          <DragOverlay>
-            {activeM ? <MilestoneRow tracker={tracker} m={activeM} derived={derivedFor(activeM)} overlay /> : null}
-          </DragOverlay>
+          {/* Portal the overlay to <body>: dnd-kit positions it `fixed`, but the
+              sheet panel carries a framer-motion transform, which would make
+              `fixed` resolve against the sheet's box instead of the viewport —
+              so the dragged row floated offset from the finger. Outside the
+              sheet subtree there's no transformed ancestor, so it tracks the
+              pointer correctly. */}
+          {createPortal(
+            <DragOverlay>
+              {activeM ? <MilestoneRow tracker={tracker} m={activeM} derived={derivedFor(activeM)} overlay /> : null}
+            </DragOverlay>,
+            document.body,
+          )}
         </DndContext>
       ) : (
         <div className="muted small">No milestones yet. Add one below.</div>

@@ -18,14 +18,11 @@
 .ring-fill {
   stroke: var(--ring-color, var(--color-accent));
   fill: none;
-  stroke-linecap: round;
+  /* butt caps: the progress arc ends in hard radial cuts, not rounded pills —
+     the Observatory is square-edged, so even a dial's fill has flat ends. */
+  stroke-linecap: butt;
   transition: stroke-dashoffset 0.6s var(--ease-out);
 }
-/* Anisota style: flatten the progress arc's caps (round → butt) so the fill
-   ends read as hard edges instead of rounded pills, matching the squared look.
-   (The level ring is a conic gradient — already hard-edged, and its outer circle
-   is squared by the [data-ui-style='anisota'] border-radius reset.) */
-:root[data-ui-style='anisota'] .ring-fill { stroke-linecap: butt; }
 .ring-center {
   position: absolute;
   inset: 0;
