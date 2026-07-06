@@ -45,7 +45,21 @@
 }
 
 /* The dim/blur lives on its own layer so dragging the sheet down can fade it
-   independently of the backdrop's enter/exit opacity. */
+   independently of the backdrop's enter/exit opacity.
+
+   The ENTRY animation is CSS, on the filter itself — not framer opacity on the
+   parent. Safari defers compositing a backdrop-filter that lives inside an
+   opacity-animated stacking context, so the blur used to pop in only after the
+   sheet had landed. Ramping blur(0)→blur(4px) here puts the filter in the
+   compositor tree from frame zero. (Exit still fades the parent backdrop —
+   fading an already-composited blur out is fine.) */
+@keyframes sheet-scrim-in {
+  from {
+    background-color: transparent;
+    -webkit-backdrop-filter: blur(0px);
+    backdrop-filter: blur(0px);
+  }
+}
 .sheet-scrim {
   position: absolute;
   inset: 0;
@@ -53,6 +67,7 @@
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   pointer-events: none;
+  animation: sheet-scrim-in 0.2s ease-out both;
 }
 
 .sheet {

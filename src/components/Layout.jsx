@@ -210,8 +210,9 @@ function BottomNav({ activePath }) {
   // The DOCK (docs/observatory.md): ALL the app's chrome, at the thumb. Row 1
   // is the floating glass tab dock plus the separated quick-log square (a gap
   // apart, accent-filled — in line with the nav but unmistakably the action).
-  // Row 2 is the former top chrome: the telemetry status strip and the
-  // bell/theme/settings cluster, sitting naked on the sky beneath the dock.
+  // Row 2 is the former top chrome: the bell/theme/settings cluster then the
+  // telemetry status strip, packed to the reachable-side margin, naked on the
+  // sky beneath the dock.
   // The sticky <nav> wrapper still owns the iOS positioning mechanics
   // (sticky + safe-area, see 10-shell.css).
   const onSettings = activePath === '/settings'
@@ -257,7 +258,6 @@ function BottomNav({ activePath }) {
           </button>
         </div>
         <div className="dock-sub">
-          <StatusStrip />
           <div className="dock-sub-tools">
             <NotifBell />
             <ThemeToggle />
@@ -270,6 +270,7 @@ function BottomNav({ activePath }) {
               <Settings size={17} />
             </Link>
           </div>
+          <StatusStrip />
         </div>
       </div>
     </nav>
@@ -450,12 +451,15 @@ function SheetBackdrop({ show, onClose }) {
         <motion.div
           className="sheet-backdrop"
           onClick={onClose}
-          initial={{ opacity: 0 }}
+          // Entry is NOT animated here: Safari won't composite the scrim's
+          // backdrop-filter inside an opacity-animated ancestor until the
+          // animation ends, so the blur popped in after the sheet landed. The
+          // scrim fades ITSELF in via the sheet-scrim-in CSS keyframes.
+          initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
           // Exit matches the sheet's 0.3s slide so the dim holds until the
           // panel lands — fading the scrim out faster made the close tail abrupt.
           exit={{ opacity: 0, transition: { duration: 0.3, ease: 'easeIn' } }}
-          transition={{ duration: 0.2 }}
         >
           <div className="sheet-scrim" aria-hidden="true" />
         </motion.div>

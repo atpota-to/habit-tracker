@@ -97,10 +97,12 @@ export default function LexiconPicker({ value, onChange }) {
             <motion.div
               className="sheet-backdrop lex-backdrop"
               onClick={close}
-              initial={{ opacity: 0 }}
+              // No entry fade — Safari defers the scrim/panel backdrop-filter
+              // inside an opacity-animated ancestor (the blur popped in late).
+              // The scrim fades itself in via the sheet-scrim-in keyframes.
+              initial={{ opacity: 1 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, transition: { duration: 0.3, ease: 'easeIn' } }}
-              transition={{ duration: 0.2 }}
             >
               <motion.div className="sheet-scrim" style={{ opacity: scrimOpacity }} aria-hidden="true" />
               <motion.div

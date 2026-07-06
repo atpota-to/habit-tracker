@@ -36,7 +36,10 @@ export default function LevelUpSheet() {
           <motion.div
             className="sheet-backdrop"
             onClick={closeLevelUp}
-            initial={{ opacity: 0 }}
+            // No entry fade — Safari defers the scrim's backdrop-filter inside
+            // an opacity-animated ancestor (the blur popped in late). The scrim
+            // fades itself in via the sheet-scrim-in keyframes.
+            initial={{ opacity: 1 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
