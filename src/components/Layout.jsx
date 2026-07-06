@@ -13,7 +13,6 @@ import RouterBridge from './RouterBridge.jsx'
 import { haptic } from '../utils/haptics.js'
 import { EASE_GLIDE, EASE_EXIT, PAN_DISTANCE, PAN_EXIT_DISTANCE, SKY_PARALLAX_STEP, SKY_PARALLAX_MAX } from '../utils/motion.js'
 import { initTrackers, savePreferences, useTrackers } from '../state/trackerStore.js'
-import { initClock } from '../state/clockStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
 import { openQuickLog, openNotifications, useUI, closeSheet } from '../state/uiStore.js'
@@ -35,6 +34,7 @@ import UserProfileSheet from './UserProfileSheet.jsx'
 import LogComposerSheet from './LogComposerSheet.jsx'
 import FormComposerSheet from './FormComposerSheet.jsx'
 import TimeEntrySheet from './TimeEntrySheet.jsx'
+import ReconcileTimerSheet from './ReconcileTimerSheet.jsx'
 import RunningClockChip from './RunningClockChip.jsx'
 import LogDetailSheet from './LogDetailSheet.jsx'
 import NotificationsSheet from './NotificationsSheet.jsx'
@@ -50,6 +50,7 @@ import SettingsSync from './SettingsSync.jsx'
 import LevelWatcher from './LevelWatcher.jsx'
 import LevelUpSheet from './LevelUpSheet.jsx'
 import GoalWatcher from './GoalWatcher.jsx'
+import ReconcileTimerWatcher from './ReconcileTimerWatcher.jsx'
 import CelebrationOverlay from './CelebrationOverlay.jsx'
 import AppRoutes from './AppRoutes.jsx'
 
@@ -67,7 +68,6 @@ export default function Layout() {
   useEffect(() => {
     if (isAuthenticated && oauthClient?.agent && session?.did) {
       initTrackers(oauthClient.agent, session.did, session.handle)
-      initClock(session.did)
       initNotifications(session.did)
     }
   }, [isAuthenticated, oauthClient, session])
@@ -212,6 +212,7 @@ function Shell({ override }) {
       <SettingsSync />
       <LevelWatcher />
       <GoalWatcher />
+      <ReconcileTimerWatcher />
       <CelebrationOverlay />
       <Toaster />
     </>
@@ -530,6 +531,7 @@ function Sheets() {
         rkey={sheet?.type === 'timeEntry' ? sheet.rkey : null}
         onClose={closeSheet}
       />
+      <ReconcileTimerSheet open={sheet?.type === 'reconcileTimer'} onClose={closeSheet} />
       <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
       <ModerationSheet open={sheet?.type === 'moderation'} target={sheet?.type === 'moderation' ? sheet.target : null} onClose={closeSheet} />
       <ReportSheet open={sheet?.type === 'report'} target={sheet?.type === 'report' ? sheet.target : null} onClose={closeSheet} />

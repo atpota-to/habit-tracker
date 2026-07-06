@@ -621,13 +621,29 @@ create preset is **Stopwatch**. Entries reuse `…entry` with a **TID rkey** (ma
 per day), `trackerKind:'time'`, **`value` = duration in whole seconds (scale 0,
 a real value — sums cleanly into `SUM(value)` leaderboards)**, the category in
 `choice`, and new optional `startedAt`/`endedAt` datetimes (a session crossing
-midnight belongs wholly to `startedAt`'s local day). The **running clock is
-device-local** (`state/clockStore.js`, localStorage keyed by DID like
-`shareStore`) — never a PDS record until stopped; **one global timer** (starting
-anywhere auto-stops+logs the previous clock), surviving reload/offline, with the
-committed session riding the offline-first outbox (`trackerStore.addTimeEntry`/
-`editTimeEntry`/`deleteTimeEntry`, clones of the list writers). A global
-`RunningClockChip` (Layout) ticks the elapsed anywhere in the app. Detail =
+midnight belongs wholly to `startedAt`'s local day). The **running clock is a
+PDS singleton** — `to.atpota.tracker.timer` (rkey `self`, consumer-ignored like
+`preferences`/`progress`) — so it **syncs across devices**: start on one device,
+keep using the app while it runs, continue/stop on another. It's owned by
+`trackerStore` (`state.runningTimer`, loaded in `load()`, in the offline
+snapshot; `clockStore.js` is now a thin re-export shim); `startClock` writes the
+singleton (capturing `startedAt`) via the offline-first outbox, `stopClock`
+(single-flight) turns it into the completed `…entry` session and deletes the
+singleton, `cancelClock` deletes without committing. **One global timer** —
+starting anywhere auto-stops+logs the previous clock (cross-device via the
+singleton). A device that stops a clock started elsewhere reads the singleton's
+`startedAt`; the origin device clears its stale local timer on the next `load()`.
+**Double-stop reconciliation:** if two devices each stop the same clock, both
+write a session sharing the singleton's exact `startedAt` (distinct rkeys);
+`analytics.findSessionConflicts` detects the `(tracker,startedAt)` collision,
+`state.timerConflicts` drives a one-time toast (`ReconcileTimerWatcher`) + a card
+in `TimeDetail`, and `ReconcileTimerSheet` lets the user pick the official stop
+(`resolveTimerConflict` deletes the losers). Start/stop stay instant + offline
+(local mirror + outbox; a start+stop before sync coalesces on the `…timer/self`
+key). A global **`RunningClockChip`** sits **top-right on the sky** (the one
+intentional exception to "the sky owns the top") ticking the elapsed anywhere,
+and Quick Log shows a pinned **"recording now"** banner for one-tap access.
+Detail =
 chart-first `TimeDetail` (today's 24h **`DayTimeline`** session chart → daily
 totals → category `DistributionChart` via `durationByCategory` → day-grouped
 session list); the footer is `ClockBar` (category chips + Start/Stop/switch);

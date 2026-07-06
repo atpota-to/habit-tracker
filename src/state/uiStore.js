@@ -175,6 +175,12 @@ export function openAchievements() {
   state = { sheet: { type: 'achievements' } }
   emit()
 }
+// Resolve a multi-device double-stop: a small sheet listing the two (or more)
+// stop times recorded for one session so the user picks the official one. Reads
+// the conflicts from trackerStore; no payload needed. No-URL action sheet.
+export function openReconcileTimer() {
+  setDirect({ type: 'reconcileTimer' })
+}
 export function closeSheet() {
   const nav = getNavigator()
   const cur = getLocation()

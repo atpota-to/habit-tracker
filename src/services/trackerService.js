@@ -43,6 +43,7 @@ export const TRACKER_COLLECTIONS = {
   progress: `${NS}.progress`,
   referral: `${NS}.referral`,
   profile: `${NS}.profile`,
+  timer: `${NS}.timer`,
 }
 // The five tracker substrates that carry their own collection.
 export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'project']
@@ -189,6 +190,21 @@ export async function loadPreferences(agent, did) {
     return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
   } catch (e) {
     // RecordNotFound (or the whole collection missing) → treat as "no prefs yet".
+    return null
+  }
+}
+
+// ---------- running timer (singleton per user, rkey 'self') ----------
+
+// Read the user's currently-running time clock, if any. Returns null when no
+// clock is running (the record is absent) — expected, not an error. Present ⇒ a
+// session is running (possibly started on another device).
+export async function loadRunningTimer(agent, did) {
+  const collection = TRACKER_COLLECTIONS.timer
+  try {
+    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
+    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+  } catch (e) {
     return null
   }
 }

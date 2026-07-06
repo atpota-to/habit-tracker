@@ -250,6 +250,39 @@ export function sessionsForDay(entries, dateKey) {
   return out.sort((a, b) => String(a.startedAt || '').localeCompare(String(b.startedAt || '')))
 }
 
+// Detect multi-device double-stops: when the same running clock is stopped on two
+// devices, each writes a completed time session sharing the singleton's EXACT
+// startedAt (but a distinct rkey and its own endedAt/duration). Group completed
+// time sessions by (tracker, startedAt); any group with >1 is a conflict the user
+// must resolve (pick the official stop time; the others get deleted). Pure over
+// the store's entriesByTracker map. Returns
+// [{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }] (sessions
+// oldest stop first).
+export function findSessionConflicts(entriesByTracker) {
+  const conflicts = []
+  for (const [trackerUri, list] of Object.entries(entriesByTracker || {})) {
+    const byStart = new Map()
+    for (const e of list || []) {
+      const v = e.value || {}
+      // Only COMPLETED time sessions carry both startedAt and endedAt.
+      if (!v.startedAt || !v.endedAt) continue
+      const arr = byStart.get(v.startedAt) || []
+      arr.push({ rkey: e.rkey, endedAt: v.endedAt, seconds: Number(v.value) || 0 })
+      byStart.set(v.startedAt, arr)
+    }
+    for (const [startedAt, sessions] of byStart) {
+      if (sessions.length > 1) {
+        conflicts.push({
+          trackerUri,
+          startedAt,
+          sessions: sessions.sort((a, b) => String(a.endedAt).localeCompare(String(b.endedAt))),
+        })
+      }
+    }
+  }
+  return conflicts
+}
+
 // ---- Dataset field / rollup projection ----
 
 // Project each row's value for one dataset field into the standard entry shape
