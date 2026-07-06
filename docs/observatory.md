@@ -139,11 +139,13 @@ One screen, one signal. Concretely:
   milestone, kept day, met goal, "DONE" chip, a ✓ anywhere — is the ACCENT,
   never green. Green next to gold is exactly the competition this rule kills.
 - **Kind tint is identity, not decoration.** `--kind-*`/`--k` may appear in
-  exactly three places: the glyph tile (soft fill + icon), the thin left-edge
-  mark on cards/tiles, and chart series. Never on chips, buttons, progress
-  fills, focus rings or text outside those. Every glyph tile ALWAYS carries
-  its own 1px `--color-border` hairline — a borderless fill floats as a
-  white blob on near-white day sheets.
+  exactly two places: the glyph tile (soft fill + icon) and chart series
+  (day-dots, sparklines). Never on chips, buttons, progress fills, focus
+  rings, text — or the card's left-edge SPINE: that spine is the ACCENT (the
+  one signal), because a per-substrate hue there reads as a stray color that
+  clashes with the scheme. Every glyph tile ALWAYS carries its own 1px
+  `--color-border` hairline — a borderless fill floats as a white blob on
+  near-white day sheets.
 - **Day-group / section labels sit NAKED on the sky** — the mono-label recipe,
   no band, no pill, no full-width translucent strip behind them. Bands read as
   the old design and die in day-mode contrast.

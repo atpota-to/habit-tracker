@@ -12,3 +12,7 @@ public/main.css
 
 # jetstream consumer runtime
 *-cursor.txt
+
+# scratch: screenshot-harness copies dropped into the repo to resolve node_modules
+.*.tmp.mjs
+.shoot*.mjs

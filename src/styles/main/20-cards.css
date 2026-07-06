@@ -1,8 +1,10 @@
 /* Tracker cards — the most-seen glass in the Observatory. Each card sets --k
    (substrate color) and --k-soft inline; the per-kind tint stays, but quiet
-   and only in the sanctioned places: the glyph tile, the thin left-edge mark,
-   and the day-dot data series — never on chips, buttons, checks or progress
-   fills (those are the accent). Meta lines speak mono; names stay sans. */
+   and only in the sanctioned places: the glyph tile and the day-dot data
+   series. The left-edge SPINE is the ACCENT (the one signal), not the kind
+   tint — a stray per-type hue there clashed with the scheme. Kind tint never
+   lands on chips, buttons, checks or progress fills (those are the accent).
+   Meta lines speak mono; names stay sans. */
 
 .tracker-grid {
   display: grid;
@@ -26,8 +28,10 @@
   /* glass panels carry no box-shadow — hover depth is a surface step, not a glow */
   transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
 }
-/* the substrate's one structural mark: a hairline tint down the left edge,
-   flush top-to-bottom — a spine on the square panel edge */
+/* the card's one structural mark: a hairline down the left edge, flush
+   top-to-bottom — a spine on the square panel edge. It wears the ACCENT (the
+   theme's single signal), NOT the per-substrate kind tint, so it always reads
+   as "on theme" instead of a stray hue that clashes with the scheme. */
 .tcard::before {
   content: '';
   position: absolute;
@@ -35,8 +39,8 @@
   top: -1px;
   bottom: -1px;
   width: 2px;
-  background: var(--k, transparent);
-  opacity: 0.6;
+  background: var(--color-accent);
+  opacity: 0.55;
 }
 @media (hover: hover) {
   .tcard:hover {
@@ -572,7 +576,7 @@
   cursor: pointer;
   transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
 }
-/* the substrate's one structural mark — same hairline tint as .tcard */
+/* the card's one structural mark — same accent hairline as .tcard */
 .itile::before {
   content: '';
   position: absolute;
@@ -580,8 +584,8 @@
   top: -1px;
   bottom: -1px;
   width: 2px;
-  background: var(--k, transparent);
-  opacity: 0.6;
+  background: var(--color-accent);
+  opacity: 0.55;
 }
 @media (hover: hover) {
   .itile:hover {
