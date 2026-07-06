@@ -23,16 +23,17 @@ import { isDiscoveryConfigured } from '../services/discoveryService.js'
 
 const FILTERS = ['all', ...SUBSTRATE_ORDER]
 
-// Skeleton→content crossfade (shared RISE): the skeleton fades out, the real
-// content fades and rises gently in — no abrupt swap. The <AnimatePresence
+// Skeleton→content crossfade (shared RISE = FOCUS): the mist fades out and the
+// real content resolves into focus — no abrupt swap. The <AnimatePresence
 // initial={false}> means a cache-warm open (content shown immediately) does NOT
 // animate; only the loading→loaded swap does.
 
-// Collapsible toolbar panel (search / filters) reveal.
+// Collapsible toolbar panel (search / filters) reveal — resolves into focus
+// like every other entrance (docs/observatory.md — Motion; no y-slide).
 const PANEL = {
-  initial: { opacity: 0, y: -6 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -6 },
+  initial: { opacity: 0, filter: 'blur(5px)' },
+  animate: { opacity: 1, filter: 'blur(0px)' },
+  exit: { opacity: 0, filter: 'blur(4px)' },
   transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
 }
 

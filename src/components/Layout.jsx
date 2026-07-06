@@ -386,10 +386,10 @@ function ThemeToggle() {
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={choice}
-          initial={{ opacity: 0, rotate: -90, scale: 0.5 }}
-          animate={{ opacity: 1, rotate: 0, scale: 1 }}
-          exit={{ opacity: 0, rotate: 90, scale: 0.5 }}
-          transition={{ duration: 0.2, ease: 'easeInOut' }}
+          initial={{ opacity: 0, filter: 'blur(4px)' }}
+          animate={{ opacity: 1, filter: 'blur(0px)' }}
+          exit={{ opacity: 0, filter: 'blur(3px)' }}
+          transition={{ duration: 0.2, ease: EASE_GLIDE }}
           style={{ display: 'inline-flex' }}
         >
           <Icon size={18} />
