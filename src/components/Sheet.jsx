@@ -94,12 +94,13 @@ export default function Sheet({ open, onClose, title, header, children, footer }
       {open && (
         <motion.div
           className="sheet-layer"
-          initial={{ opacity: 0 }}
+          // The layer never fades: the entrance IS the panel's slide (y below),
+          // and Safari defers compositing the panel's glass backdrop-filter
+          // while an ancestor opacity animation runs — an entry fade here made
+          // the sheet's blur pop in late. Exit likewise holds full opacity so
+          // the slide-out doesn't read as an abrupt blink.
+          initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
-          // Exit holds full opacity: the close is the PANEL sliding off-screen
-          // (the child's y exit below). Fading the layer at the same time made
-          // the sheet mostly transparent within ~150ms, so the slide read as an
-          // abrupt blink instead of a close.
           exit={{ opacity: 1 }}
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
         >

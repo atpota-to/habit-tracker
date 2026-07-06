@@ -169,19 +169,22 @@
   pointer-events: none; /* only the dock itself catches taps */
 }
 .bottom-nav-inner {
+  /* shares the PAGE's grid: same max-width, same 16px side margins, so the
+     dock's left edge and the square's right edge line up with content */
   max-width: 680px;
   margin: 0 auto;
-  padding: 8px 12px 6px;
+  padding: 8px 16px 6px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 5px;
 }
-/* row 1: the tab dock + the separated quick-log square */
+/* row 1: the tab dock flush LEFT, the quick-log square flush RIGHT — the gap
+   between them is whatever the viewport gives */
 .dock-row-main {
   display: flex;
   align-items: stretch;
-  justify-content: center;
+  justify-content: space-between;
   gap: 10px;
   pointer-events: none;
 }
@@ -209,13 +212,16 @@
 .dock-sub {
   pointer-events: auto;
   width: 100%;
-  max-width: 430px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 .dock-sub-tools { display: flex; align-items: center; gap: 0; }
+/* optical alignment: the last icon's GLYPH (not its 36px hit box) lines up
+   with the square's right edge above */
+.dock-sub-tools { margin-right: -9px; }
+[data-hand='left'] .dock-sub-tools { margin-right: 0; margin-left: -9px; }
 .dock-sub .btn-icon { width: 36px; height: 36px; }
 /* THE DOCK — a floating glass pill (docs/observatory.md): blurred (bottom-nav
    chrome is on the blur budget), one hairline, mono telemetry codes. */

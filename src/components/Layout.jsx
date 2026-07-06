@@ -450,12 +450,15 @@ function SheetBackdrop({ show, onClose }) {
         <motion.div
           className="sheet-backdrop"
           onClick={onClose}
-          initial={{ opacity: 0 }}
+          // Entry is NOT animated here: Safari won't composite the scrim's
+          // backdrop-filter inside an opacity-animated ancestor until the
+          // animation ends, so the blur popped in after the sheet landed. The
+          // scrim fades ITSELF in via the sheet-scrim-in CSS keyframes.
+          initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
           // Exit matches the sheet's 0.3s slide so the dim holds until the
           // panel lands — fading the scrim out faster made the close tail abrupt.
           exit={{ opacity: 0, transition: { duration: 0.3, ease: 'easeIn' } }}
-          transition={{ duration: 0.2 }}
         >
           <div className="sheet-scrim" aria-hidden="true" />
         </motion.div>
