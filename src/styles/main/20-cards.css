@@ -1,9 +1,9 @@
 /* Tracker cards — the most-seen glass in the Observatory. Each card sets --k
    (substrate color) and --k-soft inline; the per-kind tint stays, but quiet
    and only in the sanctioned places: the glyph tile and the day-dot data
-   series. The left-edge SPINE is the ACCENT (the one signal), not the kind
-   tint — a stray per-type hue there clashed with the scheme. Kind tint never
-   lands on chips, buttons, checks or progress fills (those are the accent).
+   series. Cards carry NO left-edge spine and NO accent border — the chrome is
+   a muted hairline; the accent is reserved for readings, progress and
+   steppers. Kind tint never lands on chips, buttons, checks or progress fills.
    Meta lines speak mono; names stay sans. */
 
 .tracker-grid {
@@ -28,20 +28,9 @@
   /* glass panels carry no box-shadow — hover depth is a surface step, not a glow */
   transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
 }
-/* the card's one structural mark: a hairline down the left edge, flush
-   top-to-bottom — a spine on the square panel edge. It wears the ACCENT (the
-   theme's single signal), NOT the per-substrate kind tint, so it always reads
-   as "on theme" instead of a stray hue that clashes with the scheme. */
-.tcard::before {
-  content: '';
-  position: absolute;
-  left: -1px;
-  top: -1px;
-  bottom: -1px;
-  width: 2px;
-  background: var(--color-accent);
-  opacity: 0.55;
-}
+/* No left-edge spine: a tracker card is just quiet glass with a muted hairline.
+   (The accent stays reserved for readings/progress/steppers — the chrome
+   itself doesn't carry it.) */
 @media (hover: hover) {
   .tcard:hover {
     transform: translateY(-2px);
@@ -463,16 +452,17 @@
   color: var(--color-text-muted);
 }
 
-/* ---- hero instrument: the one full-width panel that needs you most. Glass
-   with the accent mixed into the hairline — the only gold-tinted border on
-   the page (it IS the signal), still no shadow, no blur. ---- */
+/* ---- hero instrument: the one full-width panel that needs you most. It earns
+   its emphasis from size (full width, the big reading + steppers), NOT from a
+   colored border — the chrome stays a muted/secondary hairline, no accent, no
+   shadow, no blur. The accent lives in the reading and the goal underline. ---- */
 .hero-instr {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
   background: var(--color-surface);
-  border: 1px solid var(--color-border-accent);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
   padding: 14px 15px 12px;
   margin-bottom: 10px;
@@ -481,7 +471,7 @@
 }
 @media (hover: hover) {
   .hero-instr:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
+    border-color: var(--color-border-strong);
     background: var(--color-surface-2);
   }
 }
@@ -576,17 +566,7 @@
   cursor: pointer;
   transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
 }
-/* the card's one structural mark — same accent hairline as .tcard */
-.itile::before {
-  content: '';
-  position: absolute;
-  left: -1px;
-  top: -1px;
-  bottom: -1px;
-  width: 2px;
-  background: var(--color-accent);
-  opacity: 0.55;
-}
+/* No left-edge spine (matches .tcard) — quiet glass, muted hairline only. */
 @media (hover: hover) {
   .itile:hover {
     transform: translateY(-2px);

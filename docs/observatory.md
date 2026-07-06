@@ -73,8 +73,7 @@ names; only the values changed):
   (all `--radius-*` tokens resolve to 0; never hardcode a px radius).
   **Circles are reserved for points and dials** — day-dots, orbs, avatars,
   rings, the status dot, steppers and the FAB set `border-radius: 50%`
-  directly and deliberately stay round. Substrate spines (`::before` edge
-  marks) run flush top-to-bottom on the square panel edge.
+  directly and deliberately stay round.
 - **Day accent is SUN AMBER, not darkened gold** — gold dimmed to text-legible
   lightness reads mustard-brown on daylight glass, so light mode shifts the
   accent hue warmer via the `--accent-h-light/--accent-s-light` seeds (default
@@ -118,9 +117,11 @@ color: var(--color-text);
 **Ghost button**: transparent, `1px solid var(--color-border-strong)`,
 `--color-text`. **Active pill** (tabs, segmented): `--color-accent-soft` fill +
 accent text (the existing `.tab-indicator` pattern is already correct).
-**"Needs you" hairline** (home hero, Quick Log open rows, the challenge YOU
-panel / your leaderboard row): `border-color: var(--color-border-accent)` —
-one token, never a bespoke color-mix.
+**"Needs you" hairline** (Quick Log open rows, the challenge YOU panel / your
+leaderboard row): `border-color: var(--color-border-accent)` — one token, never
+a bespoke color-mix. Tracker CARDS do NOT use it — a card is quiet glass with a
+muted hairline and no left-edge spine; the home hero earns its emphasis from
+size, not a colored border.
 
 **Instrument-label exception to rule 4**: on GAUGES — the home hero's label
 row and instrument tiles — the tracker name is part of a composed mono reading
@@ -141,11 +142,10 @@ One screen, one signal. Concretely:
 - **Kind tint is identity, not decoration.** `--kind-*`/`--k` may appear in
   exactly two places: the glyph tile (soft fill + icon) and chart series
   (day-dots, sparklines). Never on chips, buttons, progress fills, focus
-  rings, text — or the card's left-edge SPINE: that spine is the ACCENT (the
-  one signal), because a per-substrate hue there reads as a stray color that
-  clashes with the scheme. Every glyph tile ALWAYS carries its own 1px
-  `--color-border` hairline — a borderless fill floats as a white blob on
-  near-white day sheets.
+  rings or text. Cards carry NO left-edge spine at all (neither kind nor
+  accent) — just a muted hairline; a per-type or accent edge read as a stray
+  colored bar. Every glyph tile ALWAYS carries its own 1px `--color-border`
+  hairline — a borderless fill floats as a white blob on near-white day sheets.
 - **Day-group / section labels sit NAKED on the sky** — the mono-label recipe,
   no band, no pill, no full-width translucent strip behind them. Bands read as
   the old design and die in day-mode contrast.
