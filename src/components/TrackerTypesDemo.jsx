@@ -1,13 +1,15 @@
-import { useState } from 'react'
-import { Check, Plus, Flame } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Check, Plus, Flame, Play, Square } from 'lucide-react'
 import { SUBSTRATE_ORDER, SUBSTRATE_META } from '../constants/kinds.js'
+import { formatClock, formatDuration } from '../utils/duration.js'
 import SubstrateIcon from './SubstrateIcon.jsx'
 
-// A small, self-contained interactive showcase of the four tracker substrates.
-// Each preview is live-tappable (toggle days for a Number, jot a List note, add a
-// row to a Dataset, check off Project milestones) but backed by throwaway local
-// state — no auth/store, so it works on the logged-out landing page. The active
-// substrate's color drives the whole panel via a --k custom property.
+// A small, self-contained interactive showcase of the five tracker substrates.
+// Each preview is live-tappable (toggle days for a Number, run the stopwatch for
+// Time, jot a List note, add a row to a Dataset, check off Project milestones)
+// but backed by throwaway local state — no auth/store, so it works on the
+// logged-out landing page. The active substrate's color drives the whole panel
+// via a --k custom property.
 
 const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const PROJECT_STEPS = ['Sketch the idea', 'Build the MVP', 'Get feedback', 'Ship it']
@@ -36,6 +38,33 @@ export default function TrackerTypesDemo() {
     { exercise: 'Bench', reps: 8, weight: 70 },
   ])
   const [proj, setProj] = useState([true, true, false, false])
+
+  // Time: a live stopwatch. Start accumulates seconds; Stop files the elapsed
+  // session under the picked category (throwaway state — a real one commits to
+  // the PDS via clockStore).
+  const [clockCat, setClockCat] = useState('Deep work')
+  const [clockRunning, setClockRunning] = useState(false)
+  const [clockSecs, setClockSecs] = useState(0)
+  const [sessions, setSessions] = useState([
+    { cat: 'Reading', secs: 1500 },
+    { cat: 'Deep work', secs: 3300 },
+  ])
+
+  useEffect(() => {
+    if (!clockRunning) return
+    const id = setInterval(() => setClockSecs((s) => s + 1), 1000)
+    return () => clearInterval(id)
+  }, [clockRunning])
+
+  const toggleClock = () => {
+    if (clockRunning) {
+      if (clockSecs > 0) setSessions((ss) => [...ss.slice(-2), { cat: clockCat, secs: clockSecs }])
+      setClockSecs(0)
+      setClockRunning(false)
+    } else {
+      setClockRunning(true)
+    }
+  }
 
   const toggleDay = (i) => setDays((d) => d.map((v, j) => (j === i ? !v : v)))
   const addLog = () => {
@@ -95,6 +124,44 @@ export default function TrackerTypesDemo() {
             <div className="lt-stat">
               <Flame size={14} /> {trailingStreak(days)}-day streak
             </div>
+          </div>
+        )}
+
+        {substrate === 'time' && (
+          <div className="lt-clock">
+            <div className="lt-clock-cats">
+              {['Deep work', 'Reading'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`lt-clock-cat${clockCat === c ? ' on' : ''}`}
+                  onClick={() => setClockCat(c)}
+                  aria-pressed={clockCat === c}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+            <div className="lt-clock-main">
+              <span className="lt-clock-readout tnum">{formatClock(clockSecs)}</span>
+              <button
+                type="button"
+                className={`lt-clock-btn${clockRunning ? ' running' : ''}`}
+                onClick={toggleClock}
+                aria-label={clockRunning ? 'Stop the clock' : 'Start the clock'}
+              >
+                {clockRunning ? <Square size={14} strokeWidth={2.5} /> : <Play size={14} strokeWidth={2.5} />}
+                {clockRunning ? 'Stop' : 'Start'}
+              </button>
+            </div>
+            <ul className="lt-clock-list">
+              {sessions.map((s, i) => (
+                <li key={i} className="lt-clock-item">
+                  <span className="lt-clock-cat-lbl">{s.cat}</span>
+                  <span className="lt-clock-dur tnum">{formatDuration(s.secs)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

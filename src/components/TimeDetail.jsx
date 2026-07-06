@@ -46,7 +46,7 @@ function SessionRow({ tracker, session }) {
       role="button"
       tabIndex={0}
       onClick={edit}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), edit())}
+      onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), edit())}
       aria-label={`Edit session — ${formatDuration(session.seconds)}${session.category ? `, ${session.category}` : ''}`}
     >
       <span className="time-session-range tnum">
@@ -109,17 +109,21 @@ export default function TimeDetail({ tracker, entries }) {
 
   // Day-grouped session list, newest day first, sessions in start order within
   // the day (the natural timeline read). Paged like ListDetail.
-  const { groups, total } = useMemo(() => {
+  const { groups, total, truncated } = useMemo(() => {
     const dates = [...new Set((entries || []).map((e) => e.value?.date).filter(Boolean))].sort((a, b) => b.localeCompare(a))
     const groups = []
     let count = 0
+    let truncated = false
     for (const d of dates) {
-      if (!showAll && count >= INITIAL_SESSIONS) break
+      if (!showAll && count >= INITIAL_SESSIONS) {
+        truncated = true // at least one day was withheld — the button has work to do
+        break
+      }
       const sessions = sessionsForDay(entries, d)
       groups.push({ date: d, sessions, seconds: sessions.reduce((s, x) => s + x.seconds, 0) })
       count += sessions.length
     }
-    return { groups, total: (entries || []).length }
+    return { groups, total: (entries || []).length, truncated }
   }, [entries, showAll])
 
   return (
@@ -196,7 +200,7 @@ export default function TimeDetail({ tracker, entries }) {
               ))}
             </div>
           ))}
-          {!showAll && total > INITIAL_SESSIONS && (
+          {truncated && (
             <button className="btn btn-block" onClick={() => setShowAll(true)}>
               <History size={16} /> Show all {total} sessions
             </button>

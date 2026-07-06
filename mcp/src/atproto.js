@@ -211,7 +211,11 @@ export class TrackerRepo {
 
     let choice
     if (category !== undefined && category !== null && String(category).trim()) {
-      choice = String(category).trim().slice(0, 200)
+      // entry `choice` caps: ≤ 100 graphemes AND ≤ 200 bytes. Clamp by code point
+      // then, for heavy multibyte input, trim until the UTF-8 byte length fits.
+      choice = Array.from(String(category).trim()).slice(0, 100)
+      while (Buffer.byteLength(choice.join(''), 'utf8') > 200) choice.pop()
+      choice = choice.join('')
       const cats = Array.isArray(t.categories) ? t.categories : []
       if (cats.length > 0 && !cats.includes(choice)) {
         throw new Error(`Unknown category "${choice}" — "${t.name}" has categories: ${cats.join(', ')}.`)

@@ -107,8 +107,10 @@ export default function ClockBar({ tracker }) {
     const switchHere = async () => {
       const prevSecs = elapsedSeconds(running.startedAt)
       const prevName = other?.value?.name || 'the other tracker'
-      await startClock(tracker, { category: pick }) // stops + logs the other one
-      if (prevSecs >= 1) pushToast(`Logged ${formatDuration(prevSecs)} on ${prevName}`, 'success', 2500)
+      const res = await startClock(tracker, { category: pick }) // stops + logs the other one
+      // Only claim we logged it if the prior session actually committed (not a
+      // deleted/archived source, which clockStore keeps or discards silently).
+      if (res?.ok) pushToast(`Logged ${formatDuration(prevSecs)} on ${prevName}`, 'success', 2500)
     }
     return (
       <div className="clockbar grow">

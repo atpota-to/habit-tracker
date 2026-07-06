@@ -5,13 +5,21 @@ import { Plus, X, ChevronUp, ChevronDown } from 'lucide-react'
 // session can be filed under when the clock starts. VocabularyEditor's twin
 // (same .vocab-* styles, add / remove / reorder) with category wording; also
 // reused post-create by TimeConfigSettings.
+// Lexicon caps for to.atpota.tracker.time `categories`: at most 64 buckets, each
+// ≤ 40 graphemes (clamped by code point — matches the maxGraphemes limit and,
+// well under, the 80-byte one). Enforced here so a nonconforming record is never
+// written (the input's maxLength counts UTF-16 units, which isn't the same bound).
+const MAX_CATEGORIES = 64
+const clampLabel = (s) => Array.from(s).slice(0, 40).join('')
+
 export function CategoryEditor({ value, onChange }) {
   const items = value || []
   const [text, setText] = useState('')
+  const full = items.length >= MAX_CATEGORIES
 
   const add = () => {
-    const t = text.trim()
-    if (!t || items.includes(t)) {
+    const t = clampLabel(text.trim())
+    if (!t || items.includes(t) || full) {
       setText('')
       return
     }
@@ -53,10 +61,11 @@ export function CategoryEditor({ value, onChange }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
-          placeholder="Add a category (e.g. Deep work)"
+          placeholder={full ? 'Category limit reached' : 'Add a category (e.g. Deep work)'}
           maxLength={80}
+          disabled={full}
         />
-        <button className="btn" type="button" onClick={add} disabled={!text.trim()}>
+        <button className="btn" type="button" onClick={add} disabled={!text.trim() || full}>
           <Plus size={16} />
         </button>
       </div>

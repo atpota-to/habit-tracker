@@ -91,7 +91,10 @@ function projectSeries(substrate, rawEntries, tracker, cfg) {
 // Compute a stat widget's headline { value, unit, sublabel }. `fmt` renders the
 // value-bearing stats (total/average/current/best) — formatDuration for a Time
 // tracker's seconds, formatNum otherwise; count/percent stats stay formatNum.
-function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum) {
+// `streakEntries` is the series streak/rate stats count over — it can differ
+// from the value series: a Time tracker's streak counts SESSIONS PER DAY
+// (dailyItemCounts), not summed seconds, matching goals.js deriveStreak.
+function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum, streakEntries = entries) {
   const pts = series(entries, { scale })
   const vals = pts.map((p) => p.value)
   const sum = vals.reduce((s, v) => s + v, 0)
@@ -105,14 +108,14 @@ function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum) {
     case 'days':
       return { value: formatNum(new Set(pts.map((p) => p.key)).size), unit: '', sublabel: 'days logged' }
     case 'streak': {
-      const s = habitStreak(entries, habitPeriod(tracker), habitTarget(tracker))
+      const s = habitStreak(streakEntries, habitPeriod(tracker), habitTarget(tracker))
       return { value: formatNum(s), unit: '', sublabel: `${habitPeriod(tracker)} streak` }
     }
     case 'rate': {
       const period = habitPeriod(tracker)
       const target = habitTarget(tracker)
-      const done = successCount(entries, period, target)
-      const logged = loggedPeriodCount(entries, period)
+      const done = successCount(streakEntries, period, target)
+      const logged = loggedPeriodCount(streakEntries, period)
       return { value: logged ? Math.round((100 * done) / logged) : 0, unit: '%', sublabel: `${done}/${logged} ${period}s met` }
     }
     default:
@@ -152,6 +155,8 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   // numbers (the substrate contract: second-counts never print bare).
   const isTime = substrate === 'time'
   const fmtValue = isTime ? formatDuration : formatNum
+  // Time streak/rate stats count sessions per day, not summed seconds (goals.js parity).
+  const streakEntries = isTime ? dailyItemCounts(rawEntries) : entries
 
   const heading = widget.value?.title || tracker?.value?.name || TYPE_LABEL[type] || 'Widget'
   const subtitle = tracker
@@ -175,7 +180,7 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
       return <DistributionChart data={dist} color={color} />
     }
     if (type === 'stat') {
-      const s = computeStat(cfg.stat || 'total', entries, scale, projected.unit, tracker, fmtValue)
+      const s = computeStat(cfg.stat || 'total', entries, scale, projected.unit, tracker, fmtValue, streakEntries)
       return <StatCard value={s.value} unit={s.unit} label={STAT_LABEL[cfg.stat || 'total']} sublabel={s.sublabel} color={color} />
     }
     if (type === 'heatmap') {
@@ -203,7 +208,7 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   const shareWidget = () => {
     if (!tracker) return
     const statKind = type === 'stat' ? cfg.stat || 'total' : goalOf(tracker)?.type === 'streak' ? 'streak' : 'total'
-    const s = computeStat(statKind, entries, scale, projected.unit, tracker, fmtValue)
+    const s = computeStat(statKind, entries, scale, projected.unit, tracker, fmtValue, streakEntries)
     const valueText = `${s.value}${s.unit ? ` ${s.unit}` : ''}`.trim()
     const og = { kind: 'log', title: heading, value: valueText, subtitle: s.sublabel || undefined, handle: session?.handle }
     const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: '/insights' })

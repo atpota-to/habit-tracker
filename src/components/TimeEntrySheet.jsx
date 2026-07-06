@@ -32,6 +32,11 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
   const [category, setCategory] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  // Whether the date/start/duration fields were edited. When editing a session
+  // and they weren't, we leave startedAt/endedAt untouched so the stored session
+  // keeps its exact seconds (h/m inputs only show whole minutes) — this also lets
+  // a sub-minute session be re-saved after only its category/note changed.
+  const [timeTouched, setTimeTouched] = useState(false)
 
   // Prefill on every open: the edited session's fields, or now-ish defaults.
   useEffect(() => {
@@ -56,6 +61,7 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
       setCategory('')
       setNote('')
     }
+    setTimeTouched(false)
   }, [open, uri, rkey, hasEntry])
 
   useEffect(() => {
@@ -71,29 +77,38 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
   const options = category && !categories.includes(category) ? [category, ...categories] : categories
 
   const durationSeconds = hmsToSeconds({ hours, minutes })
-  const canSave = !!tracker && !!date && !!start && durationSeconds > 0 && !busy
+  // Editing without touching the time fields keeps the stored session intact, so
+  // a valid duration isn't required in that case (preserves sub-minute sessions).
+  const timeLocked = editing && !timeTouched
+  const canSave = !!tracker && !!date && !!start && !busy && (timeLocked || durationSeconds > 0)
 
   const submit = async () => {
     if (!canSave) return
-    const startedAt = new Date(`${date}T${start.length === 5 ? `${start}:00` : start}`)
-    if (Number.isNaN(startedAt.getTime())) return
-    const endedAt = new Date(startedAt.getTime() + durationSeconds * 1000)
     setBusy(true)
     try {
-      const res = editing
-        ? await editTimeEntry(tracker, entry, {
-            startedAt: startedAt.toISOString(),
-            endedAt: endedAt.toISOString(),
-            category,
-            note,
-          })
-        : await addTimeEntry(tracker, {
-            startedAt: startedAt.toISOString(),
-            endedAt: endedAt.toISOString(),
-            category,
-            note,
-            durationSeconds,
-          })
+      let res
+      if (timeLocked) {
+        // Category/note only — leave startedAt/endedAt/value/date untouched.
+        res = await editTimeEntry(tracker, entry, { category, note })
+      } else {
+        const startedAt = new Date(`${date}T${start.length === 5 ? `${start}:00` : start}`)
+        if (Number.isNaN(startedAt.getTime())) return
+        const endedAt = new Date(startedAt.getTime() + durationSeconds * 1000)
+        res = editing
+          ? await editTimeEntry(tracker, entry, {
+              startedAt: startedAt.toISOString(),
+              endedAt: endedAt.toISOString(),
+              category,
+              note,
+            })
+          : await addTimeEntry(tracker, {
+              startedAt: startedAt.toISOString(),
+              endedAt: endedAt.toISOString(),
+              category,
+              note,
+              durationSeconds,
+            })
+      }
       if (res?.ok) {
         pushToast(editing ? 'Session updated' : `Logged ${formatDuration(durationSeconds)}`, 'success', 2000)
         onClose()
@@ -137,11 +152,11 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
           <div className="time-entry-row">
             <div className="field grow">
               <label>Date</label>
-              <input className="input time-entry-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={busy} />
+              <input className="input time-entry-input" type="date" value={date} onChange={(e) => { setDate(e.target.value); setTimeTouched(true) }} disabled={busy} />
             </div>
             <div className="field grow">
               <label>Start</label>
-              <input className="input time-entry-input" type="time" value={start} onChange={(e) => setStart(e.target.value)} disabled={busy} />
+              <input className="input time-entry-input" type="time" value={start} onChange={(e) => { setStart(e.target.value); setTimeTouched(true) }} disabled={busy} />
             </div>
           </div>
           <div className="field">
@@ -155,7 +170,7 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
                   min="0"
                   placeholder="0"
                   value={hours}
-                  onChange={(e) => setHours(e.target.value)}
+                  onChange={(e) => { setHours(e.target.value); setTimeTouched(true) }}
                   aria-label="Hours"
                   disabled={busy}
                 />
@@ -169,7 +184,7 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
                   min="0"
                   placeholder="0"
                   value={minutes}
-                  onChange={(e) => setMinutes(e.target.value)}
+                  onChange={(e) => { setMinutes(e.target.value); setTimeTouched(true) }}
                   aria-label="Minutes"
                   disabled={busy}
                 />

@@ -15,7 +15,7 @@ import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
 import { substrateOf, usesDayRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { dailyDurationTotals } from '../utils/analytics.js'
+import { dailyDurationTotals, dailyItemCounts } from '../utils/analytics.js'
 import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored } from '../utils/scale.js'
@@ -479,10 +479,12 @@ function logShareContent(tracker, { note, event = 'log', valueScaled } = {}) {
     }
   } else if (substrate === 'time') {
     // Time sessions: the shared value is today's SUMMED duration (the day total
-    // reads better than one session), streaks count active days.
+    // reads better than one session). Streaks count SESSIONS PER DAY
+    // (dailyItemCounts) to match goals.js deriveStreak — feeding summed seconds
+    // to habitStreak would over-count against a timesPerPeriod > 1 target.
     const daily = dailyDurationTotals(entries)
     if (goal?.type === 'streak') {
-      streak = habitStreak(daily, habitPeriod(cur), habitTarget(cur))
+      streak = habitStreak(dailyItemCounts(entries), habitPeriod(cur), habitTarget(cur))
     }
     const todayKey = svc.todayLocalDate()
     const todaySecs = daily.find((e) => e.value?.date === todayKey)?.value?.value || 0
@@ -537,7 +539,12 @@ async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled
       const every = Math.max(1, Math.floor(share.every) || 1)
       fire = shareStore.bumpAndShouldShare(did, tracker.uri, every).fire
     } else if (trigger === 'goal') {
-      if (goalReached(cur, entries) && !shareStore.hasFiredMilestone(did, tracker.uri, 'goal')) {
+      // Time evaluates its goal on per-day summed durations, so goalReached (which
+      // aggregates raw per-session entries) would disagree with the tracker's
+      // actual status — use the same engine the UI shows (deriveGoalStatus).
+      const reached =
+        substrateOf(cur) === 'time' ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
+      if (reached && !shareStore.hasFiredMilestone(did, tracker.uri, 'goal')) {
         shareStore.markMilestone(did, tracker.uri, 'goal')
         fire = true
         event = 'goal'
@@ -551,7 +558,9 @@ async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled
         contentOpts = { note, valueScaled }
       }
     } else if (trigger === 'streak') {
-      const m = streakMilestone(habitStreak(entries, habitPeriod(cur), habitTarget(cur)))
+      // Time streaks count sessions per day (dailyItemCounts), matching goals.js.
+      const streakSeries = substrateOf(cur) === 'time' ? dailyItemCounts(entries) : entries
+      const m = streakMilestone(habitStreak(streakSeries, habitPeriod(cur), habitTarget(cur)))
       if (m && !shareStore.hasFiredMilestone(did, tracker.uri, `streak-${m}`)) {
         shareStore.markMilestone(did, tracker.uri, `streak-${m}`)
         fire = true
@@ -2013,4 +2022,10 @@ export function entriesFor(uri) {
 // resolving a running clock's tracker at stop time, outside any hook).
 export function trackerByUri(uri) {
   return currentTracker(uri)
+}
+// Has the tracker cache finished loading? clockStore uses this to distinguish a
+// genuinely-deleted tracker (ready + not found → discard the session) from one
+// that just hasn't hydrated yet (not ready → keep the running clock).
+export function trackersReady() {
+  return state.status === 'ready'
 }

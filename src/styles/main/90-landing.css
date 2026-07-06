@@ -1127,6 +1127,99 @@
   cursor: default;
 }
 
+/* time demo: a live stopwatch — category chips, a ticking readout + Start/Stop,
+   and the sessions it files. Throwaway state; a real clock rides clockStore. */
+.lt-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+.lt-clock-cats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.lt-clock-cat {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.lt-clock-cat.on {
+  border-color: var(--k);
+  background: var(--k-soft);
+  color: var(--color-text);
+}
+.lt-clock-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--k);
+  background: var(--color-surface-2);
+}
+/* the readout — instrument voice, tabular so it doesn't jitter while ticking */
+.lt-clock-readout {
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.lt-clock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lt-clock-btn.running {
+  background: var(--color-negative);
+  color: var(--color-on-negative);
+}
+.lt-clock-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lt-clock-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+}
+.lt-clock-cat-lbl {
+  font-size: 0.85rem;
+  color: var(--color-text);
+}
+.lt-clock-dur {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
 /* dataset demo: a tiny multi-field table + add-row */
 .lt-form {
   display: flex;

@@ -30,6 +30,7 @@
             "type": "string",
             "enum": [
               "number",
+              "time",
               "list",
               "dataset",
               "project"
@@ -100,6 +101,7 @@
             "value",
             "rating",
             "timer",
+            "clock",
             "note",
             "composer",
             "choice",
@@ -126,6 +128,16 @@
           "type": "array",
           "maxLength": 64,
           "description": "for list:choice — the fixed set of allowed labels",
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "maxGraphemes": 40
+          }
+        },
+        "categories": {
+          "type": "array",
+          "maxLength": 64,
+          "description": "for time — the fixed set of category buckets a session may be filed under",
           "items": {
             "type": "string",
             "maxLength": 80,

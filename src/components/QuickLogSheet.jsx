@@ -46,6 +46,18 @@ function nextMilestone(tracker) {
 // Whole seconds since an ISO start (the running clock's elapsed display).
 const elapsedSeconds = (startedAt) => Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 1000))
 
+// Re-render once a second while `active` — so a "recording <elapsed>" readout
+// that's derived from Date.now() at render time actually ticks (the clock store
+// holds no interval; each surface drives its own).
+function useSecondTick(active) {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const id = setInterval(() => setTick((t) => t + 1), 1000)
+    return () => clearInterval(id)
+  }, [active])
+}
+
 // Today's summed session seconds for a Time tracker (many entries per day).
 function todayTimeSecs(entries) {
   const today = todayLocalDate()
@@ -366,6 +378,7 @@ function statusText(tracker, entries, running) {
 
 function QuickRow({ tracker, entries, status }) {
   const { running } = useClock()
+  useSecondTick(running?.trackerUri === tracker.uri) // tick the "recording …" subtitle
   const substrate = substrateOf(tracker)
   const input = inputMethodOf(tracker)
   const presets = substrate === 'number' && input !== 'toggle' ? tracker.value?.presets || [] : []
@@ -420,6 +433,7 @@ function QuickRow({ tracker, entries, status }) {
 
 function QuickSquare({ tracker, entries, item, status }) {
   const { running } = useClock()
+  useSecondTick(running?.trackerUri === tracker.uri) // tick the "recording …" sub-label
   const substrate = substrateOf(tracker)
   const input = inputMethodOf(tracker)
   const v = tracker.value || {}
