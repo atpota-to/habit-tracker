@@ -210,8 +210,9 @@ function BottomNav({ activePath }) {
   // The DOCK (docs/observatory.md): ALL the app's chrome, at the thumb. Row 1
   // is the floating glass tab dock plus the separated quick-log square (a gap
   // apart, accent-filled — in line with the nav but unmistakably the action).
-  // Row 2 is the former top chrome: the telemetry status strip and the
-  // bell/theme/settings cluster, sitting naked on the sky beneath the dock.
+  // Row 2 is the former top chrome: the bell/theme/settings cluster then the
+  // telemetry status strip, packed to the reachable-side margin, naked on the
+  // sky beneath the dock.
   // The sticky <nav> wrapper still owns the iOS positioning mechanics
   // (sticky + safe-area, see 10-shell.css).
   const onSettings = activePath === '/settings'
@@ -257,7 +258,6 @@ function BottomNav({ activePath }) {
           </button>
         </div>
         <div className="dock-sub">
-          <StatusStrip />
           <div className="dock-sub-tools">
             <NotifBell />
             <ThemeToggle />
@@ -270,6 +270,7 @@ function BottomNav({ activePath }) {
               <Settings size={17} />
             </Link>
           </div>
+          <StatusStrip />
         </div>
       </div>
     </nav>

@@ -207,21 +207,21 @@
 }
 .dock-add:hover { background: var(--color-accent-strong); }
 .dock-add:active { transform: scale(0.94); }
-/* row 2: the former top chrome — telemetry strip + bell/theme/settings,
-   naked on the sky beneath the dock */
+/* row 2: the former top chrome — bell/theme/settings then the telemetry
+   strip, all packed to the reachable-side margin, naked on the sky */
 .dock-sub {
   pointer-events: auto;
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 12px;
 }
 .dock-sub-tools { display: flex; align-items: center; gap: 0; }
-/* optical alignment: the last icon's GLYPH (not its 36px hit box) lines up
-   with the square's right edge above */
-.dock-sub-tools { margin-right: -9px; }
-[data-hand='left'] .dock-sub-tools { margin-right: 0; margin-left: -9px; }
+/* optical alignment: the edge icon's GLYPH (not its 36px hit box) lines up
+   with the dock's edge above */
+.dock-sub-tools { margin-left: -9px; }
+[data-hand='left'] .dock-sub-tools { margin-left: 0; margin-right: -9px; }
 .dock-sub .btn-icon { width: 36px; height: 36px; }
 /* THE DOCK — a floating glass pill (docs/observatory.md): blurred (bottom-nav
    chrome is on the blur budget), one hairline, mono telemetry codes. */
