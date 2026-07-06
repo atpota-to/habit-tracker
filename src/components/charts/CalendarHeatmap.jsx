@@ -77,20 +77,21 @@ export default function CalendarHeatmap({ cells = [], color, height = 132 }) {
             const logged = c.value != null && !c.future
             const fill = logged && c.value > 0 ? 'var(--k)' : 'var(--color-ring-track)'
             const opacity = logged && c.value > 0 ? geom.intensity(c.value) : c.future ? 0.25 : 1
-            // Calendar cells are DOTS (docs/observatory.md: heatmap cells are
-            // glowing dots, matching Heatmap.jsx and the profile year grid).
+            // Calendar cells are SQUARE — the square-edged system's data
+            // grid (matches Heatmap.jsx and the profile year grid).
             return (
-              <circle
+              <rect
                 key={c.key}
-                cx={x + geom.cell / 2}
-                cy={y + geom.cell / 2}
-                r={geom.cell / 2}
+                x={x}
+                y={y}
+                width={geom.cell}
+                height={geom.cell}
                 fill={fill}
                 opacity={opacity}
                 className={c.today ? 'hm-today' : undefined}
               >
                 <title>{`${c.key}${c.value != null ? ` · ${formatNum(c.value)}` : ''}`}</title>
-              </circle>
+              </rect>
             )
           })}
         </svg>
