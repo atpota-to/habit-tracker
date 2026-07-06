@@ -69,6 +69,12 @@
   --accent-l-light: 39%;
   --on-accent-dark: #1b1305;
   --on-accent-light: #ffffff;
+
+  /* Ambient celestial luminance (0–1), set live by SkyBackdrop from the sun's
+     altitude by day / moonlight by night. A subtle hook so the sky's light
+     touches the UI — currently it lifts the accent glow (see --glow-accent).
+     This default holds until the engine hydrates. */
+  --sky-lum: 0.5;
 }
 
 /* ---- color schemes = OBSERVATORY ATMOSPHERES ----
@@ -378,7 +384,10 @@
   --color-accent-strong: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l-dark) - 12%));
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
   --color-on-accent: var(--on-accent-dark);
-  --glow-accent: 0 0 16px color-mix(in srgb, var(--color-accent) 38%, transparent);
+  /* the accent glow breathes with the night's light: dimmer under a new moon,
+     stronger under a high full moon (--sky-lum) — the sky touching the UI */
+  --glow-accent: 0 0 calc(12px + 8px * var(--sky-lum, 0.35))
+    color-mix(in srgb, var(--color-accent) calc(30% + 14% * var(--sky-lum, 0.35)), transparent);
 
   /* neutral data line for charts (series beyond the first use --kind-*) */
   --color-data: #9fb8ff;
@@ -484,7 +493,9 @@
   --color-accent-strong: hsl(var(--accent-h-light, var(--accent-h)) var(--accent-s-light, var(--accent-s)) calc(var(--accent-l-light) - 4%));
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
   --color-on-accent: var(--on-accent-light);
-  --glow-accent: 0 0 14px color-mix(in srgb, var(--color-accent) 28%, transparent);
+  /* daylight: the glow lifts with the sun's altitude (--sky-lum) */
+  --glow-accent: 0 0 calc(11px + 7px * var(--sky-lum, 0.6))
+    color-mix(in srgb, var(--color-accent) calc(24% + 12% * var(--sky-lum, 0.6)), transparent);
 
   --color-data: #2f5fbf;
   --color-data-soft: rgba(47, 95, 191, 0.13);
