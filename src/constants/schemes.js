@@ -9,21 +9,25 @@
 // schemes (no unlockLevel) are always available — leveling only ever ADDS
 // options, it never takes away a scheme someone was already using.
 
+// OBSERVATORY ATMOSPHERES — themes redesigned from scratch for the living-sky
+// system (the old flat-design hue swaps ported badly). Each is a full kit in
+// public/theme.css: a night/day accent pair, glass tint, kind family, and a
+// sky condition (--sky-filter). IDs are STABLE for the preferences lexicon;
+// only the design (and label) behind each id changed. Swatches show the
+// NIGHT accent.
 export const COLOR_SCHEMES = [
-  // The Observatory default: indigo sky seeds with the starlight-gold accent.
-  // The id stays 'indigo' for preferences-lexicon/record compatibility.
   { id: 'indigo', label: 'Starlight', swatch: '#f5d9a0' },
-  { id: 'violet', label: 'Violet', swatch: '#b39dfb' },
-  { id: 'ocean', label: 'Ocean', swatch: '#4cb8f0' },
-  { id: 'emerald', label: 'Emerald', swatch: '#34d399' },
-  { id: 'rose', label: 'Rose', swatch: '#fb7185' },
-  { id: 'amber', label: 'Amber', swatch: '#fbbf24' },
-  { id: 'slate', label: 'Slate', swatch: '#94a0b8' },
-  // Unlockable premium schemes (earned by leveling up).
-  { id: 'sunset', label: 'Sunset', swatch: '#ff8a5c', unlockLevel: 3 },
-  { id: 'nebula', label: 'Nebula', swatch: '#d16bf0', unlockLevel: 6 },
-  { id: 'aurora', label: 'Aurora', swatch: '#3dd7c0', unlockLevel: 10 },
-  { id: 'gold', label: 'Gold', swatch: '#f5c542', unlockLevel: 16 },
+  { id: 'violet', label: 'Twilight', swatch: '#dcc6f5' },
+  { id: 'ocean', label: 'Moontide', swatch: '#a8dbe8' },
+  { id: 'emerald', label: 'Verdant', swatch: '#c0e8a0' },
+  { id: 'rose', label: 'Afterglow', swatch: '#f4bfd4' },
+  { id: 'amber', label: 'Ember', swatch: '#f5b45c' },
+  { id: 'slate', label: 'Mist', swatch: '#cfd6e2' },
+  // Unlockable atmospheres (earned by leveling up).
+  { id: 'sunset', label: 'Horizon', swatch: '#f9a58a', unlockLevel: 3 },
+  { id: 'nebula', label: 'Nebula', swatch: '#efb3ef', unlockLevel: 6 },
+  { id: 'aurora', label: 'Aurora', swatch: '#96ecc8', unlockLevel: 10 },
+  { id: 'gold', label: 'Solstice', swatch: '#f7d060', unlockLevel: 16 },
 ]
 
 export const DEFAULT_SCHEME = 'indigo'
