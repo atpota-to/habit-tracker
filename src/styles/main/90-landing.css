@@ -1,7 +1,8 @@
-/* Landing / logged-out page. Mobile-first: the first viewport stays a single
-   calm surface (ambient glow, short hero, tracker kinds, sign-in card), then a
-   short, minimal tour scrolls below the fold. All color references go through
-   the --color-* / --kind-* tokens. */
+/* Landing / logged-out page — the SKY is the hero (the live SkyBackdrop paints
+   behind the whole page: stars at night, the golden horizon at sunset). The
+   first viewport is a short greeting + sign-in sitting directly on the sky,
+   then a short, minimal tour of glass panels scrolls below the fold. All color
+   references go through the --color-* / --kind-* tokens. */
 
 .lp {
   position: relative;
@@ -10,23 +11,10 @@
   padding: 0 20px;
 }
 
-/* soft accent halo behind the hero (anchored to the top of the page) */
+/* the old ambient accent halo — retired: the live sky IS the atmosphere now.
+   Selector kept for the JSX; visually removed. */
 .lp-glow {
-  position: absolute;
-  top: -18%;
-  left: 50%;
-  width: min(560px, 128vw);
-  height: 440px;
-  transform: translateX(-50%);
-  background: radial-gradient(
-    50% 50% at 50% 50%,
-    color-mix(in srgb, var(--color-accent) 30%, transparent),
-    transparent 70%
-  );
-  filter: blur(28px);
-  opacity: 0.55;
-  pointer-events: none;
-  z-index: 0;
+  display: none;
 }
 
 /* first viewport: the hero + sign-in, vertically centered */
@@ -53,22 +41,24 @@
   align-items: center;
   gap: 14px;
 }
+/* the mark: a quiet glass tile with an accent glyph — no gradient, no glow;
+   the sky behind it does the atmospherics */
 .lp-mark {
   width: 60px;
   height: 60px;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   display: grid;
   place-items: center;
-  color: var(--color-on-accent);
-  background: linear-gradient(140deg, var(--color-accent), var(--color-accent-strong));
-  box-shadow:
-    0 12px 30px color-mix(in srgb, var(--color-accent-strong) 42%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--color-on-accent) 22%, transparent);
+  color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
 }
+/* the Observatory greeting voice: light sans, near-neutral tracking */
 .lp-title {
   font-size: 1.85rem;
   line-height: 1.12;
-  letter-spacing: -0.03em;
+  font-weight: 300;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 .lp-sub {
@@ -79,7 +69,8 @@
   text-wrap: pretty;
 }
 
-/* ----- tracker-kind pills ----- */
+/* ----- tracker-kind pills: glass chips in the mono voice, icon tinted by
+   the substrate color (--k) ----- */
 .lp-kinds {
   list-style: none;
   margin: 0;
@@ -97,8 +88,11 @@
   padding: 8px 13px;
   line-height: 1;
   border-radius: var(--radius-pill);
-  font-size: 0.82rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--color-text-secondary);
   background: color-mix(in srgb, var(--k) 9%, var(--color-surface));
   border: 1px solid color-mix(in srgb, var(--k) 22%, var(--color-border));
@@ -107,7 +101,8 @@
   color: var(--k);
 }
 
-/* ----- sign-in card ----- */
+/* ----- sign-in card: the page's focal panel — sheet-grade glass, so the
+   elevated fill + blur are sanctioned here (docs/observatory.md blur budget) */
 .lp-card {
   width: 100%;
   display: flex;
@@ -118,6 +113,8 @@
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-border);
   background: var(--color-bg-elevated);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   box-shadow: var(--shadow);
 }
 .lp-form {
@@ -175,7 +172,8 @@
   outline: none;
   padding: 0;
 }
-/* Suggestions open downward, below the field (the card has room beneath it). */
+/* Suggestions open downward, below the field (the card has room beneath it).
+   A floating popover, so opaque-ish chrome glass + blur are sanctioned. */
 .lp-ta-results {
   position: absolute;
   left: 0;
@@ -187,14 +185,16 @@
   flex-direction: column;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
   max-height: 264px;
   overflow-y: auto;
 }
 
-/* ===== below the fold: a short, minimal tour ===== */
+/* ===== below the fold: a short, minimal tour on glass panels ===== */
 .lp-demos {
   position: relative;
   z-index: 1;
@@ -205,11 +205,13 @@
   flex-direction: column;
   gap: 30px;
 }
+/* section eyebrow — mono-label telemetry */
 .lp-demos-eyebrow {
   margin: 0;
   text-align: center;
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--color-text-muted);
@@ -225,12 +227,16 @@
   flex-direction: column;
   gap: 6px;
 }
+/* per-demo eyebrow tag — mono-label voice in the signal color */
 .lp-demo-tag {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.76rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-accent);
 }
 .lp-demo-copy h2 {
@@ -264,12 +270,12 @@
   }
 }
 
-/* ----- mock UI art (pure CSS, no live data) ----- */
+/* ----- mock UI art (pure CSS, no live data) — panel-glass recipe: one
+   hairline, one fill, no shadow; the sky behind provides depth ----- */
 .lpm-card {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-bg-elevated);
-  box-shadow: var(--shadow-sm);
+  background: var(--color-surface);
   padding: 14px;
 }
 
@@ -300,10 +306,17 @@
   font-weight: 700;
   font-size: 0.92rem;
 }
+/* meta line — mono-label telemetry */
 .lpm-meta {
-  font-size: 0.76rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
 }
+/* streak chip — streaks are "your progress", so they speak in the signal
+   color + the mono count voice (not the semantic warning amber) */
 .lpm-flame {
   display: inline-flex;
   align-items: center;
@@ -311,11 +324,17 @@
   flex: none;
   padding: 3px 8px;
   border-radius: var(--radius-pill);
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: var(--color-warning);
-  background: var(--color-warning-soft);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
 }
+/* calendar cells are DOTS: intensity ramps neutral → data → accent, and the
+   top step carries a faint accent glow */
 .lpm-heat {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -323,13 +342,16 @@
 }
 .lpm-cell {
   aspect-ratio: 1;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-2));
+  border-radius: 50%;
+  background: var(--color-ring-track);
   transition: background 0.5s var(--ease-out);
 }
-.lpm-cell[data-lvl='1'] { background: color-mix(in srgb, var(--color-accent) 32%, transparent); }
-.lpm-cell[data-lvl='2'] { background: color-mix(in srgb, var(--color-accent) 60%, transparent); }
-.lpm-cell[data-lvl='3'] { background: var(--color-accent); }
+.lpm-cell[data-lvl='1'] { background: color-mix(in srgb, var(--color-data) 45%, transparent); }
+.lpm-cell[data-lvl='2'] { background: var(--color-data); }
+.lpm-cell[data-lvl='3'] {
+  background: var(--color-accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
 
 /* challenge leaderboard */
 .lpm-board {
@@ -344,6 +366,7 @@
   padding: 7px 9px;
   border-radius: var(--radius-sm);
 }
+/* the "you" row — the one signal color marks it */
 .lpm-row.me {
   background: var(--color-accent-soft);
 }
@@ -351,8 +374,10 @@
   width: 16px;
   flex: none;
   text-align: center;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  font-weight: 500;
   color: var(--color-text-muted);
 }
 .lpm-ava {
@@ -388,7 +413,7 @@
   background: var(--color-accent);
 }
 
-/* connection chips */
+/* connection chips — collection NSIDs in the instrument voice */
 .lpm-connect {
   display: flex;
   align-items: center;
@@ -402,9 +427,10 @@
   border: 1px solid var(--color-border);
   background: var(--color-surface-2);
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
   font-family: var(--font-mono);
 }
+/* the result chip is a human name, so it flips back to sans + the signal */
 .lpm-chip-accent {
   font-family: var(--font-sans);
   color: var(--color-accent);
@@ -412,20 +438,19 @@
   background: var(--color-accent-soft);
 }
 
-/* ===== interactive tracker-type showcase (visually distinct band) ===== */
+/* ===== interactive tracker-type showcase =====
+   The section sits DIRECTLY on the sky (contract rule 1 — a full-width glass
+   slab here read as a hard seam against the gradient); the demo panel inside
+   carries its own glass. */
 .lp-types {
   position: relative;
   overflow: hidden;
   margin: 0 -20px; /* full-bleed band inside the padded .lp */
   padding: 40px 20px;
-  background: var(--color-bg-elevated);
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
 }
+/* second halo — inert now that .lp-glow is retired (selector kept for JSX) */
 .lp-glow-2 {
-  top: 4%;
-  height: 380px;
-  opacity: 0.32;
+  display: none;
 }
 .lp-types-inner {
   position: relative;
@@ -448,7 +473,7 @@
   line-height: 1.5;
 }
 
-/* the interactive card — its tint & accents follow the active kind (--k) */
+/* the interactive card — glass tinted by the active kind (--k), no shadow */
 .lt-stage {
   margin-top: 18px;
   padding: 16px;
@@ -456,7 +481,6 @@
   border-radius: var(--radius-lg);
   border: 1px solid color-mix(in srgb, var(--k) 26%, var(--color-border));
   background: color-mix(in srgb, var(--k) 6%, var(--color-surface));
-  box-shadow: var(--shadow-sm);
   transition: border-color 0.2s var(--ease-out), background 0.2s var(--ease-out);
 }
 
@@ -538,15 +562,21 @@
 .lt-steppers button:hover {
   background: var(--color-surface-3);
 }
+/* the stepper readout — reading voice: mono, tabular */
 .lt-step-val {
   min-width: 96px;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+  font-weight: 500;
   color: var(--color-text-secondary);
 }
+/* big number readout — reading voice, tinted by the kind */
 .lt-big {
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--k);
 }
 
@@ -572,17 +602,22 @@
   cursor: pointer;
   padding: 0;
 }
+/* weekday initials — mono-label telemetry */
 .lt-day-lbl {
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
 }
+/* day cells are dots (calendar cells = circles in the Observatory) */
 .lt-day-dot {
   width: 34px;
   height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 50%;
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   color: var(--color-on-accent);
@@ -595,14 +630,19 @@
 .lt-day:active .lt-day-dot {
   transform: scale(0.92);
 }
+/* stat chip — mono count voice, tinted by the kind */
 .lt-stat {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 4px 11px;
   border-radius: var(--radius-pill);
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--k);
   background: var(--k-soft);
 }
@@ -625,9 +665,11 @@
 .lt-target-head .lt-big {
   font-size: 2rem;
 }
+/* the unit tail ("of 8") — mono unit voice */
 .lt-of {
+  font-family: var(--font-mono);
   color: var(--color-text-muted);
-  font-size: 0.85rem;
+  font-size: 0.78rem;
 }
 
 /* average preview */
@@ -729,10 +771,14 @@
   flex-direction: column;
   gap: 8px;
 }
+/* board title — mono-label telemetry */
 .lpm-board-title {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
   margin-bottom: 2px;
 }
 .lpm-connect-swap {
@@ -776,6 +822,7 @@
   grid-template-columns: repeat(2, 1fr);
   gap: 10px;
 }
+/* goal-style tiles — kind-tinted glass, same recipe as the .lp-kind chips */
 .lp-style {
   display: flex;
   flex-direction: column;
@@ -822,15 +869,18 @@
 }
 
 /* ---- create-account: "or" divider, button, PDS host chooser, data disclosure ---- */
+/* the divider word rides the mono-label voice between two hairlines */
 .lp-or {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 4px 0 2px;
-  color: var(--color-text-secondary);
-  font-size: 0.76rem;
-  text-transform: lowercase;
-  letter-spacing: 0.02em;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
 }
 .lp-or::before,
 .lp-or::after {
@@ -916,6 +966,7 @@
   flex-direction: column;
   gap: 8px;
 }
+/* host rows — panel-glass recipe */
 .pds-host {
   width: 100%;
   display: flex;
@@ -965,21 +1016,25 @@
   font-weight: 600;
   font-size: 0.95rem;
 }
+/* "recommended" badge — mono-label voice on the solid signal fill */
 .pds-host-badge {
-  font-size: 0.64rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
   color: var(--color-on-accent);
   background: var(--color-accent);
   border-radius: var(--radius-pill);
   padding: 2px 7px;
 }
+/* host domain/meta — instrument voice (no uppercase: these are real domains) */
 .pds-host-meta {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
   color: var(--color-text-secondary);
 }
 .pds-host-go {
@@ -1022,7 +1077,9 @@
   border-left: 3px solid var(--k);
   background: var(--color-surface-2);
 }
+/* timestamps — instrument voice */
 .lt-log-time {
+  font-family: var(--font-mono);
   font-size: 0.68rem;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
@@ -1059,7 +1116,7 @@
   border-radius: var(--radius-sm);
   border: none;
   background: var(--k);
-  color: var(--color-bg);
+  color: var(--color-on-accent); /* the on-color role token, like every filled --k control */
   cursor: pointer;
 }
 .lt-log-compose button:disabled {
@@ -1096,15 +1153,20 @@
 .lt-form-row:first-child {
   border-top: none;
 }
+/* numeric columns — reading voice (the first column is a name; sans) */
 .lt-form-row span:not(:first-child) {
   text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
+/* column headers — mono-label telemetry */
 .lt-form-head {
   background: var(--color-surface-2);
-  font-size: 0.7rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.14em;
   color: var(--color-text-muted);
 }
 .lt-form-add {

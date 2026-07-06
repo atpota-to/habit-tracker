@@ -1,4 +1,7 @@
-/* Tiny SVG/CSS visualizations: progress ring, sparkline, calendar heatmap. */
+/* Tiny SVG/CSS visualizations: progress ring, sparkline, calendar heatmap.
+   Observatory instruments (docs/observatory.md): readings speak mono, the
+   per-tracker --k (falling back to the accent signal) is the only color, and
+   tracks/grids sit on quiet tokens over the glass. */
 
 .ring-wrap {
   position: relative;
@@ -29,14 +32,22 @@
   justify-content: center;
   line-height: 1;
 }
-/* Optical centering: digits sit slightly high in the line box, so nudge the
+/* The ring's reading — mono + tabular like every other value on the glass.
+   Optical centering: digits sit slightly high in the line box, so nudge the
    ring number down a hair to look centered in the circle. */
-.ring-center .pct { font-weight: 750; letter-spacing: -0.02em; transform: translateY(0.06em); }
+.ring-center .pct {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  transform: translateY(0.06em);
+}
 
 .spark { display: block; width: 100%; height: auto; overflow: visible; }
 .spark-line { fill: none; stroke: var(--k, var(--color-accent)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .spark-area { fill: var(--k-soft, var(--color-accent-soft)); stroke: none; }
-.spark-goal { stroke: var(--color-text-muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
+/* goal reference — a dashed border-strong hairline (contract: goal targets) */
+.spark-goal { stroke: var(--color-border-strong); stroke-width: 1; stroke-dasharray: 3 3; }
 .spark-dot { fill: var(--k, var(--color-accent)); }
 
 .heatmap {
@@ -46,17 +57,27 @@
   gap: 3px;
   width: 100%;
 }
+/* Days are DOTS on the glass, not squares: unlogged sits at the quiet end of
+   the intensity ramp — the shared ring track, which stays visible over the
+   glass in BOTH modes (matches .daycell / .lpm-cell); logged days take the
+   inline --k tracker color, misses keep their fixed semantic red (set inline
+   by Heatmap.jsx). */
 .hm-cell {
   aspect-ratio: 1;
-  border-radius: 2px;
+  border-radius: 50%;
   background: var(--color-ring-track);
 }
 .hm-cell.today { outline: 1.5px solid var(--color-accent); outline-offset: 1px; }
+/* the less/more legend speaks the mono-label voice */
 .heatmap-legend {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 .heatmap-legend .hm-cell { width: 10px; height: 10px; aspect-ratio: auto; }

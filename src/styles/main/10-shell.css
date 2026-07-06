@@ -1,4 +1,6 @@
-/* App shell: header, page container, bottom nav, FAB. Mobile-first PWA feel. */
+/* App shell — Observatory chrome: the status-bar header, page container,
+   bottom-nav dock, FAB. Mobile-first PWA feel; chrome is blurred glass the
+   live sky glows through (docs/observatory.md). */
 
 /* The DOCUMENT scrolls — the header sticks to the top of the viewport and the
    tab bar to the bottom, with .page flowing between them.
@@ -53,7 +55,9 @@
      fills the whole screen, so pad the top by the status-bar inset. The blurred
      bar extends up behind the status bar; the content row sits below the notch. */
   padding-top: env(safe-area-inset-top);
-  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
+  /* Observatory status bar: translucent enough that the sky reads through the
+     blur; a hairline closes it against the page. */
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   backdrop-filter: saturate(180%) blur(18px);
   border-bottom: 1px solid var(--color-border);
@@ -76,15 +80,18 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
+  font-weight: 650;
   letter-spacing: -0.02em;
   font-size: 1.06rem;
 }
+/* A single starlight point beside the wordmark — solid accent, the one
+   sanctioned glow. No gradient. */
 .wordmark-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 4px;
-  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-strong));
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: var(--glow-accent);
 }
 
 .avatar {
@@ -113,7 +120,16 @@
   justify-content: space-between;
   margin-bottom: 16px;
 }
-.page-title .count { color: var(--color-text-muted); font-weight: 600; }
+/* the count is data — it speaks mono */
+.page-title .count {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
 
 /* Trackers toolbar: Mine/Discover segmented on the left, collapsible search +
    filter tool icons on the right — a single compact row. */
@@ -126,7 +142,8 @@
 }
 .trk-tools { display: flex; align-items: center; gap: 4px; }
 .trk-tools .btn-icon { position: relative; }
-.trk-tools .btn-icon.active { color: var(--color-accent); background: var(--color-surface-2); }
+/* active tool = the standard accent-soft active fill */
+.trk-tools .btn-icon.active { color: var(--color-accent); background: var(--color-accent-soft); }
 .trk-filter-dot {
   position: absolute;
   top: 6px;
@@ -151,7 +168,8 @@
   /* Pad under the iPhone home indicator; the bar background fills that inset so
      it always reaches the physical bottom edge. */
   padding-bottom: env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--color-bg) 80%, transparent);
+  /* The dock: same glass as the status bar, sky glowing through the blur. */
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   backdrop-filter: saturate(180%) blur(18px);
   border-top: 1px solid var(--color-border);
@@ -175,9 +193,13 @@
   border: none;
   cursor: pointer;
   color: var(--color-text-muted);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  /* dock labels take the mono instrument voice (sized/tracked so the longest
+     tab name still fits five-across on the narrowest phones) */
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   -webkit-tap-highlight-color: transparent;
   transition: color 0.16s ease;
 }
@@ -239,7 +261,8 @@
   box-shadow: none;
 }
 
-/* floating add button */
+/* floating add button — an accent circle; the FAB is one of the few surfaces
+   allowed to carry a shadow, plus the sanctioned accent glow */
 .fab {
   position: fixed;
   right: max(18px, calc(50% - 340px + 18px));
@@ -247,22 +270,23 @@
   z-index: 31;
   width: 56px;
   height: 56px;
-  border-radius: 20px;
+  border-radius: 50%;
   border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-accent-strong);
+  background: var(--color-accent);
   color: var(--color-on-accent);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--glow-accent), var(--shadow-lg);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 0.14s var(--ease-out), background 0.16s ease;
 }
-.fab:hover { background: var(--color-accent); }
+.fab:hover { background: var(--color-accent-strong); }
 .fab:active { transform: scale(0.92); }
 
-/* sync / offline indicator */
+/* sync / offline indicator — reads like telemetry (● SYNCED / OFFLINE):
+   full mono-label voice on a glass pill */
 .sync-chip {
   display: inline-flex;
   align-items: center;
@@ -271,10 +295,13 @@
   line-height: 1;
   margin-right: 4px;
   border-radius: var(--radius-pill);
-  font-size: 0.72rem;
-  font-weight: 650;
-  background: var(--color-surface-2);
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
   border: 1px solid var(--color-border);
 }
 .sync-chip.offline {
@@ -296,23 +323,32 @@
   }
 }
 
-/* empty + error states */
+/* empty + error states — quiet: a small mono label over a sans sentence,
+   sitting directly on the sky/glass (no boxed illustration tile) */
 .empty {
   text-align: center;
   padding: 48px 20px;
   color: var(--color-text-muted);
 }
-.empty h3 { color: var(--color-text); }
+.empty h3 {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
 .empty-icon {
+  /* the boxed tile background is gone in the Observatory — keep the box for
+     centering, let the icon float quietly */
   width: 56px;
   height: 56px;
-  border-radius: 18px;
   margin: 0 auto 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-surface-2);
-  color: var(--color-text-secondary);
+  background: none;
+  color: var(--color-text-muted);
 }
 .banner-error {
   border: 1px solid var(--color-negative);

@@ -212,6 +212,9 @@
   --sky-horizon-a: 0;
   --sky-stars: 1;
   --sky-sun: 0;
+  /* sun/moon halo tint (05-sky.css inner gradient stop) — a static fallback
+     like the stops above; the halo's visibility rides --sky-sun */
+  --sky-sun-color: rgba(255, 244, 214, 0.85);
 
   /* opaque deep fallback: splash, chrome color-mix base, canvas behind the
      sky element. NOT the page background — the sky is. */
@@ -309,6 +312,8 @@
   --sky-horizon-a: 0.15;
   --sky-stars: 0;
   --sky-sun: 0.35;
+  /* sun halo tint — see the dark block's note */
+  --sky-sun-color: rgba(255, 244, 214, 0.85);
 
   --color-bg: hsl(212 42% 93%);
 

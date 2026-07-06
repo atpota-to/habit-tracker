@@ -133,5 +133,12 @@ export function initTheme() {
   try {
     saved = localStorage.getItem(MODE_KEY)
   } catch {}
-  setMode(saved || clockMode())
+  if (VALID.includes(saved)) {
+    setMode(saved)
+  } else {
+    // No pin: set the attribute directly WITHOUT persisting — writing through
+    // setMode here would stamp MODE_KEY and silently turn the live sky into a
+    // permanent pin on first boot (getThemeChoice would never say 'system').
+    document.documentElement.setAttribute('data-theme-mode', clockMode())
+  }
 }

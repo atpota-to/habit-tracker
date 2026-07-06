@@ -1,4 +1,8 @@
-/* Quick Log sheet: fast per-tracker logging rows (opened from the FAB). */
+/* Quick Log sheet: fast per-tracker logging rows (opened from the FAB).
+   Observatory: rows and one-tap squares are glass panels with substrate-tinted
+   glyph tiles; status lines speak in the mono instrument voice; steppers and
+   checks are circular ghost buttons at full tap size; the commit ("Log"/"Add")
+   button and every done state carry the accent — the sheet's one signal. */
 
 .ql-list {
   display: flex;
@@ -7,6 +11,7 @@
 }
 .ql-item { display: flex; flex-direction: column; gap: 6px; }
 .ql-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px 2px; }
+/* glass row — one hairline, --radius corners, no shadow */
 .ql-row {
   display: flex;
   align-items: center;
@@ -19,6 +24,7 @@
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 .ql-row:hover { border-color: var(--color-border-strong); }
+/* substrate-tinted glyph tile (--k/--k-soft set inline by substrateStyle) */
 .ql-glyph {
   width: 38px;
   height: 38px;
@@ -31,10 +37,22 @@
   color: var(--k);
 }
 .ql-main { flex: 1; min-width: 0; }
+/* the tracker name is a human word — sans voice */
 .ql-name { font-weight: 600; font-size: 0.94rem; }
-.ql-sub { font-size: 0.76rem; color: var(--color-text-muted); margin-top: 1px; }
+/* status line ("TODAY: 5 KM", "2 ENTRIES TODAY") — mono-label telemetry */
+.ql-sub {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
 .ql-control { flex: none; display: flex; align-items: center; }
 
+/* toggle check — a circular ghost button at full tap size */
 .ql-check {
   width: var(--tap);
   height: var(--tap);
@@ -42,20 +60,24 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-pill);
-  border: 2px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-strong);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
-  transition: transform 0.12s var(--ease-out), background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  transition: transform 0.12s var(--ease-out), background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .ql-check:active { transform: scale(0.88); }
+/* done today = a met mark — solid accent with the sanctioned glow */
 .ql-check.done {
-  background: var(--k, var(--color-positive));
-  border-color: var(--k, var(--color-positive));
+  background: var(--color-accent);
+  border-color: var(--color-accent);
   color: var(--color-on-accent);
+  box-shadow: var(--glow-accent);
 }
 
 .ql-num { display: flex; align-items: center; gap: 6px; }
+/* the numeric field inherits the global .log-input instrument voice (mono,
+   tabular); only the quick-row sizing is set here */
 .ql-num .log-input {
   width: 78px;
   min-height: 40px;
@@ -67,61 +89,68 @@
   text-align: right;
 }
 .ql-num .log-input:focus { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
+/* the row's commit action — the one solid accent pill (primary recipe;
+   label is a verb, so it stays sans) */
 .ql-num .log-btn {
   min-height: 40px;
   padding: 0 14px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: none;
-  background: var(--k, var(--color-accent-strong));
+  background: var(--color-accent);
   color: var(--color-on-accent);
-  font-weight: 600;
+  font-weight: 650;
+  box-shadow: var(--glow-accent);
   cursor: pointer;
 }
-.ql-num .log-btn:disabled { opacity: 0.4; cursor: default; }
+.ql-num .log-btn:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
 
-/* counter stepper (− count +) in the control slot */
-.ql-counter { display: flex; align-items: center; gap: 8px; }
+/* counter stepper (− count +) in the control slot: circular ghost buttons at
+   full tap size flanking a mono reading */
+.ql-counter { display: flex; align-items: center; gap: 6px; }
 .ql-counter .ql-step {
-  width: 38px;
-  height: 38px;
+  width: var(--tap);
+  height: var(--tap);
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-pill);
-  border: 2px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-strong);
   background: transparent;
-  color: var(--k, var(--color-text-secondary));
+  color: var(--color-text);
   cursor: pointer;
   transition: transform 0.12s var(--ease-out), background 0.16s ease, border-color 0.16s ease;
 }
+.ql-counter .ql-step:hover { background: var(--color-surface-2); }
 .ql-counter .ql-step:active { transform: scale(0.88); }
 .ql-counter .ql-step:disabled { opacity: 0.35; cursor: default; }
 .ql-counter .ql-count {
   min-width: 32px;
   text-align: center;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-weight: 600;
   font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 
-/* open-composer trigger (List choice / Dataset row) in the control slot */
+/* open-composer trigger (List choice / Dataset row) in the control slot —
+   a ghost pill; its label is a verb, so it stays sans */
 .ql-open {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 40px;
   padding: 0 14px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-strong);
-  background: var(--k-soft);
-  color: var(--k, var(--color-text));
+  background: transparent;
+  color: var(--color-text);
   font-weight: 600;
   font-size: 0.86rem;
   cursor: pointer;
-  transition: filter 0.14s ease;
+  transition: background 0.14s ease;
 }
-.ql-open:hover { filter: brightness(0.97); }
+.ql-open:hover { background: var(--color-surface-2); }
 
 /* inline alternative controls (dropdown / cycle) in the control slot */
 .ql-alt { display: flex; align-items: center; }
@@ -153,6 +182,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+/* glass tile; the substrate tint lives in the glyph, the DONE state in accent */
 .ql-square {
   position: relative;
   display: flex;
@@ -171,26 +201,27 @@
   overflow: hidden;
   transition: transform 0.12s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
 }
-/* Spring check-burst on a one-tap log (upgrades the plain flash). */
+/* Spring check-burst on a one-tap log (upgrades the plain flash) — the
+   confirmation check is the accent, the one signal. */
 .ql-square-burst {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
   pointer-events: none;
-  color: var(--k, var(--color-accent));
+  color: var(--color-accent);
 }
 .ql-square:hover { border-color: var(--color-border-strong); }
 .ql-square:active { transform: scale(0.94); }
 .ql-square.done {
-  background: var(--k-soft);
-  border-color: var(--k);
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
 }
 .ql-square.flash {
   animation: ql-flash 0.42s var(--ease-out);
 }
 @keyframes ql-flash {
-  0% { background: var(--k-soft); border-color: var(--k); }
+  0% { background: var(--color-accent-soft); border-color: var(--color-accent); }
   100% { background: var(--color-surface); }
 }
 .ql-square-glyph {
@@ -203,15 +234,22 @@
   background: var(--k-soft);
   color: var(--k);
 }
-.ql-square.done .ql-square-glyph { background: var(--k); color: var(--color-on-accent); }
+.ql-square.done .ql-square-glyph { background: var(--color-accent); color: var(--color-on-accent); }
+/* name = human word, sans … */
 .ql-square-name {
   font-weight: 600;
   font-size: 0.76rem;
   line-height: 1.15;
   max-width: 100%;
 }
+/* … action hint ("TAP", "+8 OZ", "ADD ROW") = mono-label telemetry */
 .ql-square-sub {
-  font-size: 0.66rem;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
   max-width: 100%;
 }
@@ -255,6 +293,7 @@
 .qle-intro { margin: -2px 0 2px; line-height: 1.45; }
 .qle-list { display: flex; flex-direction: column; gap: 10px; }
 
+/* glass panel row — no shadow at rest; the lift (below) carries the depth */
 .qle-row {
   display: flex;
   flex-direction: column;
@@ -294,11 +333,12 @@
 
 /* lifted DragOverlay copy — a faithful, full-size render of the source row,
    nudged up off the surface so the grab reads as a lift (matches the tab-bar
-   reorder editor's treatment). */
+   reorder editor's treatment). Popover-grade glass while floating, so the
+   shadow stays on budget; the accent border marks the live element. */
 .qle-overlay {
   cursor: grabbing;
   opacity: 1;
-  background: var(--color-surface);
+  background: var(--color-bg-elevated);
   border-color: var(--color-accent);
   box-shadow: var(--shadow-lg);
   transform: scale(1.02);
@@ -332,12 +372,14 @@
 .qle-remove:hover { color: var(--color-text); background: var(--color-surface-2); }
 
 .qle-field { display: flex; align-items: center; gap: 10px; }
+/* field label ("ON TAP", "FOLDER") — mono-label voice */
 .qle-lab {
   flex: none;
   width: 58px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--color-text-muted);
 }
@@ -353,7 +395,7 @@
 }
 .qle-select:focus { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
 
-/* folders group nested rows */
+/* folders group nested rows — a step up the glass stack */
 .qle-folder {
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
@@ -365,7 +407,7 @@
   transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
 }
 .qle-folder.dragging { opacity: 0.4; }
-.qle-folder.qle-overlay { background: var(--color-surface-2); }
+.qle-folder.qle-overlay { background: var(--color-bg-elevated); }
 .qle-folder-head { display: flex; align-items: center; gap: 8px; }
 /* compact, icon-only emoji trigger inside the folder header */
 .qle-folder-emoji { flex: none; }

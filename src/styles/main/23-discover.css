@@ -1,4 +1,6 @@
-/* Discover tab: browse public trackers and save them into your own list. */
+/* Discover tab: browse public trackers and save them into your own list.
+   Cards are glass panels over the sky; the attribution + save-count lines
+   speak in the mono meta voice (names/descriptions stay in the sans voice). */
 
 .search-field { position: relative; }
 .search-field .search-icon {
@@ -21,6 +23,8 @@
   height: 32px;
 }
 
+/* Glass panel (contract recipe): one hairline, one fill, no shadow — depth
+   comes from the sky behind. */
 .disc-card {
   display: flex;
   flex-direction: column;
@@ -31,7 +35,15 @@
   background: var(--color-surface);
 }
 .disc-head { display: flex; align-items: center; gap: 11px; }
-.disc-name { font-weight: 640; font-size: 0.95rem; }
+.disc-name { font-weight: 640; font-size: 0.95rem; letter-spacing: -0.01em; }
+/* "substrate · @handle" attribution — a mono meta row under the name */
+.disc-head .tiny {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
 .disc-desc {
   margin: 0;
   display: -webkit-box;
@@ -45,4 +57,13 @@
   justify-content: space-between;
   gap: 8px;
   margin-top: auto;
+}
+/* "Saved 12×" — a count, so it reads as a mono label */
+.disc-foot .tiny {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }

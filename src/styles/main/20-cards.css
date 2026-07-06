@@ -1,4 +1,7 @@
-/* Tracker cards. Each card sets --k (substrate color) and --k-soft inline. */
+/* Tracker cards — the most-seen glass in the Observatory. Each card sets --k
+   (substrate color) and --k-soft inline; the per-kind tint stays, but quiet:
+   a thin left-edge mark, the icon tile, and data fills — never gradients,
+   never glows. Meta lines speak mono; names stay sans. */
 
 .tracker-grid {
   display: grid;
@@ -19,13 +22,27 @@
   border-radius: var(--radius);
   padding: 15px;
   cursor: pointer;
-  transition: transform 0.16s var(--ease-out), border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  /* glass panels carry no box-shadow — hover depth is a surface step, not a glow */
+  transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
+}
+/* the substrate's one structural mark: a hairline tint down the left edge,
+   inset from the corners so it never fights the panel radius */
+.tcard::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--k, transparent);
+  opacity: 0.6;
 }
 @media (hover: hover) {
   .tcard:hover {
     transform: translateY(-2px);
     border-color: var(--color-border-strong);
-    box-shadow: var(--shadow);
+    background: var(--color-surface-2);
   }
 }
 .tcard:active { transform: translateY(0) scale(0.995); }
@@ -45,6 +62,7 @@
   color: var(--k);
 }
 .tcard-title { min-width: 0; flex: 1; }
+/* the name is a human word — sans voice */
 .tcard-name {
   font-weight: 640;
   letter-spacing: -0.01em;
@@ -52,35 +70,41 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the substrate label is instrument text — mono-label voice */
 .tcard-kind {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: capitalize;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
 }
-/* "auto" pip next to a connected tracker's kind label */
+/* "auto" pip next to a connected tracker's kind label — a telemetry tag */
 .conn-pip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   margin-left: 6px;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--radius-pill);
-  font-size: 0.64rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  letter-spacing: 0.02em;
   color: var(--k, var(--color-accent));
   background: var(--k-soft, var(--color-surface-2));
   vertical-align: middle;
 }
-/* auto-tracked provenance tag (detail hero + settings) */
+/* auto-tracked provenance tag (detail hero + settings) — the NSID is data, so
+   it reads mono; no uppercase (NSIDs are literal identifiers) */
 .conn-tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.74rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
   color: var(--k, var(--color-accent));
   overflow-wrap: anywhere;
 }
@@ -99,11 +123,14 @@
 .cond-op { flex: 0 0 auto; width: auto; min-width: 96px; }
 .cond-val { flex: 1 1 42%; min-width: 0; }
 .cond-x { flex: none; }
+/* nested glass: one step up, held by the same hairline */
 .cond-fields {
   padding: 10px;
   border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
   background: var(--color-surface-2);
 }
+/* suggested dot-paths are data — mono voice, literal case */
 .cond-field-chip {
   display: inline-flex;
   align-items: center;
@@ -115,7 +142,8 @@
   background: var(--color-surface);
   color: var(--color-text);
   cursor: pointer;
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
   transition: background 0.14s ease;
 }
 .cond-field-chip:hover { background: var(--color-surface-3); }
@@ -128,14 +156,38 @@
 }
 .vis-dot.public { background: var(--color-positive); }
 
-/* generic metric (target / average) */
+/* generic metric (target / average) — the card's reading: mono, tabular digits */
 .metric { display: flex; align-items: baseline; gap: 7px; }
-.metric-value { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
-.metric-unit { font-size: 0.92rem; color: var(--color-text-secondary); font-weight: 550; }
-.metric-sub { font-size: 0.8rem; color: var(--color-text-muted); margin-top: 4px; }
+.metric-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.9rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+.metric-unit {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.metric-sub {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
 
+/* hairline meter: track is the shared ring track, fill is the substrate tint */
 .progress {
-  height: 7px;
+  height: 5px;
   border-radius: var(--radius-pill);
   background: var(--color-ring-track);
   overflow: hidden;
@@ -147,7 +199,7 @@
   transition: width 0.5s var(--ease-out);
 }
 
-/* compact goal peek (renders nothing for a goalless tracker) */
+/* compact goal peek (renders nothing for a goalless tracker) — mono meta line */
 .goal-peek {
   display: flex;
   flex-direction: column;
@@ -157,14 +209,19 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.74rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
 }
 .goal-peek-label.met {
   color: var(--color-positive);
 }
 
+/* pace status — semantic colors keep their fixed meanings; the label is telemetry */
 .pace-chip {
   display: inline-flex;
   align-items: center;
@@ -172,27 +229,35 @@
   padding: 4px 9px;
   line-height: 1;
   border-radius: var(--radius-pill);
-  font-size: 0.72rem;
-  font-weight: 650;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 .pace-chip.on { background: var(--color-positive-soft); color: var(--color-positive); }
 .pace-chip.off { background: var(--color-warning-soft); color: var(--color-warning); }
 
 /* quick-log controls */
 .quick-log { display: flex; align-items: center; gap: 8px; }
+/* the numeric field is an instrument readout — mono, tabular digits */
 .log-input {
   flex: 1;
   min-width: 0;
   min-height: 42px;
   text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 1.05rem;
-  font-weight: 600;
+  font-weight: 500;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-input-border);
   background: var(--color-input-bg);
   color: var(--color-text);
 }
-.log-input:focus { outline: none; border-color: var(--k); box-shadow: 0 0 0 3px var(--k-soft); }
+/* focus = the one signal color, never the substrate hue (entry-control rule,
+   40-sheet-forms.css) — same ring as the Quick Log rows */
+.log-input:focus { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
 
 .stepper {
   display: inline-flex;
@@ -212,24 +277,35 @@
 .stepper button:hover { background: var(--color-surface-3); }
 .stepper button:active { transform: scale(0.95); }
 .stepper button:disabled { opacity: 0.45; cursor: default; }
-.stepper .stepper-val { min-width: 46px; text-align: center; font-weight: 650; }
+.stepper .stepper-val {
+  min-width: 46px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
 
+/* the Log commit is the row's PRIMARY action — the solid accent pill with the
+   sanctioned glow (label is a verb, so sans; one recipe everywhere the class
+   appears, matching the Quick Log rows in 35-quicklog.css) */
 .log-btn {
   flex: none;
   min-height: 42px;
   padding: 0 16px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: none;
-  background: var(--k-soft);
-  color: var(--k);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-weight: 650;
+  box-shadow: var(--glow-accent);
   cursor: pointer;
   transition: transform 0.12s var(--ease-out), filter 0.14s ease;
 }
 .log-btn:hover { filter: brightness(1.08); }
 .log-btn:active { transform: scale(0.96); }
-.log-btn:disabled { opacity: 0.5; cursor: default; }
+.log-btn:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
 
+/* preset-value chips are readings — mono digits on ghost glass */
 .quick-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .quick-chip {
   padding: 6px 12px;
@@ -238,8 +314,10 @@
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface-2);
   color: var(--color-text);
-  font-weight: 600;
-  font-size: 0.84rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 0.78rem;
   cursor: pointer;
   transition: transform 0.12s var(--ease-out), background 0.14s ease;
 }
@@ -272,15 +350,33 @@
   background: var(--color-negative-soft);
 }
 .habit-meta { flex: 1; min-width: 0; }
+/* the streak is the card's reading: mono digits + a mono label */
 .streak { display: flex; align-items: baseline; gap: 6px; }
-.streak-num { font-size: 1.5rem; font-weight: 750; letter-spacing: -0.02em; line-height: 1; }
-.streak-label { font-size: 0.8rem; color: var(--color-text-muted); }
+.streak-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+.streak-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
 
-.daystrip { display: flex; gap: 5px; margin-top: 9px; }
+/* 7-day trail — Observatory calendar cells are DOTS: a row of points spread
+   across the card, ramping to the substrate tint */
+.daystrip { display: flex; justify-content: space-between; gap: 5px; margin-top: 9px; }
 .daycell {
-  flex: 1;
-  height: 8px;
-  border-radius: 3px;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
   background: var(--color-ring-track);
 }
 .daycell.hit { background: var(--k); }
@@ -300,7 +396,16 @@
 /* project */
 .proj-row { display: flex; align-items: center; gap: 14px; }
 .next-ms { flex: 1; min-width: 0; }
-.next-ms-label { font-size: 0.74rem; color: var(--color-text-muted); margin-bottom: 3px; }
+/* "next milestone" is a section label — mono voice; the title is a name — sans */
+.next-ms-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: 3px;
+}
 .next-ms-title { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-check {
   flex: none;
@@ -317,10 +422,16 @@
 .ms-check:active { transform: scale(0.88); }
 .ms-check.done { background: var(--k); border-color: var(--k); color: var(--color-on-accent); }
 
+/* footer meta (counts · dates) — pure telemetry */
 .tcard-foot {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.76rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
 }

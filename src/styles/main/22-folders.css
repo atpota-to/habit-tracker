@@ -1,4 +1,5 @@
-/* Folders/groups: filter chips on the Trackers view + the folder editor picklist. */
+/* Folders/groups — glass: filter chips on the Trackers view (riding the shared
+   telemetry .chip from 00-base) + the folder editor picklist. */
 
 .folder-row {
   gap: 8px;
@@ -10,6 +11,7 @@
   justify-content: center;
   margin-right: 1px;
 }
+/* "new folder" affordance: an unfilled, dashed ghost of the telemetry chip */
 .chip-ghost {
   background: transparent;
   border-style: dashed;
@@ -25,6 +27,8 @@
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
+/* picklist rows are glass panels at row scale; selected = the standard
+   accent-soft active fill */
 .folder-pick {
   display: flex;
   align-items: center;
@@ -38,7 +42,7 @@
   text-align: left;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
-.folder-pick:hover { border-color: var(--color-border-strong); }
+.folder-pick:hover { border-color: var(--color-border-strong); background: var(--color-surface-2); }
 .folder-pick.on { border-color: var(--color-accent); background: var(--color-accent-soft); }
 .folder-pick-glyph {
   width: 30px;

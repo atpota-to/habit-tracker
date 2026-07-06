@@ -1,12 +1,15 @@
 /* Structured (dataset) field builder, rollup editor, vocabulary editor, and the
-   project milestone builder rows — the create-flow schema editors (cluster C1). */
+   project milestone builder rows — the create-flow schema editors (cluster C1).
+   Rows are nested glass; keys and rollup expressions speak the mono instrument
+   voice (docs/observatory.md rule 4) while vocab labels stay sans. */
 
+/* code-ish spans/inputs (field keys, rollup expressions) — the instrument voice */
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.82rem;
 }
 
-/* one field row in the dataset schema builder */
+/* one field row in the dataset schema builder — panel-glass recipe */
 .field-row,
 .rollup-row {
   display: flex;
@@ -18,6 +21,11 @@
   background: var(--color-surface);
 }
 
+/* a rollup's expression is a computed value — it reads in mono accent */
+.rollup-row .input.mono {
+  color: var(--color-accent);
+}
+
 /* stacked reorder arrows beside a field/vocab row */
 .field-move-col {
   display: flex;
@@ -25,7 +33,7 @@
   flex-shrink: 0;
 }
 
-/* vocabulary chips (Choice list + choice-typed dataset fields) */
+/* vocabulary chips (Choice list + choice-typed dataset fields) — nested glass */
 .vocab-list {
   display: flex;
   flex-direction: column;
@@ -50,7 +58,7 @@
   background: none;
   color: var(--color-text-muted);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
 .vocab-move:hover { color: var(--color-text); background: var(--color-surface-2); }

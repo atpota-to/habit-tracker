@@ -1,5 +1,7 @@
 /* Choice-distribution widget: horizontal category bars (DistributionChart).
-   Colors come from --color-* tokens and the per-widget --k accent set inline. */
+   Observatory: choice labels are the user's own words (sans voice); the count
+   is a mono tabular reading with a mono-label percentage beside it. Bar fills
+   carry the per-widget --k signal over the quiet ring-track. */
 
 .distn {
   display: flex;
@@ -23,7 +25,7 @@
 .distn-track {
   position: relative;
   height: 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-ring-track);
   overflow: hidden;
 }
@@ -31,19 +33,26 @@
   position: absolute;
   inset: 0 auto 0 0;
   min-width: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--k, var(--color-accent));
   transition: width 0.4s var(--ease-out);
 }
+/* the reading: mono + tabular (family set here so the .tnum utility isn't
+   load-bearing), with the percentage as a small mono label at its baseline */
 .distn-count {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 650;
   font-size: 0.9rem;
   color: var(--color-text);
   white-space: nowrap;
 }
 .distn-pct {
+  font-size: 0.62rem;
   font-weight: 500;
+  letter-spacing: 0.14em;
+  color: var(--color-text-muted);
 }

@@ -15,8 +15,10 @@
   align-items: center;
   gap: 10px;
   padding: 11px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-2);
+  /* glass panel row: one hairline, --radius corners, no shadow at rest.
+     Tab names are human words, so they stay sans. */
+  border-radius: var(--radius);
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   font-size: 0.9rem;
   font-weight: 600;
@@ -42,10 +44,11 @@
 .nav-order-row.dragging {
   opacity: 0.4;
 }
-/* The floating DragOverlay copy — lifted off the surface for feedback. */
+/* The floating DragOverlay copy — popover-grade glass while lifted, so the
+   shadow is on budget; the accent border marks it as the live "you" element. */
 .nav-order-row.overlay {
   cursor: grabbing;
-  background: var(--color-surface);
+  background: var(--color-bg-elevated);
   border-color: var(--color-accent);
   box-shadow: var(--shadow-lg);
   transform: scale(1.02);

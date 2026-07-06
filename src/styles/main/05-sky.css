@@ -42,14 +42,16 @@
   opacity: var(--sky-horizon-a);
 }
 
-/* daylight halo — anchored top corner, mirrors with handedness untouched */
+/* daylight halo — anchored top corner, mirrors with handedness untouched.
+   Tint comes from --sky-sun-color (static fallback in theme.css, tunable by
+   the sky engine like the other --sky-* tokens); intensity rides --sky-sun. */
 .sky-sun {
   inset: auto;
   top: -18vmin;
   right: -14vmin;
   width: 64vmin;
   height: 64vmin;
-  background: radial-gradient(closest-side, rgba(255, 244, 214, 0.85), rgba(255, 244, 214, 0) 72%);
+  background: radial-gradient(closest-side, var(--sky-sun-color), transparent 72%);
   opacity: var(--sky-sun);
 }
 

@@ -1,4 +1,7 @@
-/* Emoji picker + tracker glyph. Dependency-free picker used in create/detail sheets. */
+/* Emoji picker + tracker glyph. Dependency-free picker used in create/detail
+   sheets. The picker rides the shared .sheet chrome (elevated glass + blur +
+   shadow live there — popover-grade surfaces are allowed those); everything
+   in here is plain glass. */
 
 .glyph-emoji {
   display: inline-flex;
@@ -39,6 +42,7 @@
   background: var(--k-soft, var(--color-surface-2));
   color: var(--k, var(--color-text-secondary));
 }
+/* the prompt is a human sentence — sans voice */
 .emoji-trigger-label { flex: 1; color: var(--color-text-secondary); font-size: 0.9rem; font-weight: 550; }
 .emoji-clear {
   width: 26px;
@@ -74,13 +78,15 @@
   gap: 10px;
   padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
 }
+/* search reads like every other glass input */
 .emoji-search {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  background: var(--color-surface-2);
+  border: 1px solid var(--color-input-border);
+  background: var(--color-input-bg);
 }
 .emoji-search-input {
   flex: 1;
@@ -111,6 +117,7 @@
   transition: background 0.14s ease, opacity 0.14s ease;
 }
 .emoji-tab:hover { background: var(--color-surface-2); opacity: 0.85; }
+/* active category = the standard accent-soft fill */
 .emoji-tab.active { background: var(--color-accent-soft); opacity: 1; }
 .emoji-grid {
   display: grid;
@@ -143,6 +150,7 @@
 }
 .emoji-cell:hover { background: var(--color-surface-2); }
 .emoji-cell:active { transform: scale(0.88); }
+/* selected = accent-soft fill held by an inset accent ring (a border, not a glow) */
 .emoji-cell.selected { background: var(--color-accent-soft); box-shadow: inset 0 0 0 1.5px var(--color-accent); }
 
 /* ----- lexicon picker (connect a collection) ----- */
@@ -168,13 +176,15 @@
   transition: border-color 0.16s ease, background 0.16s ease;
 }
 .lex-trigger:hover { background: var(--color-surface-2); }
+/* usually holds a chosen NSID — data, so the mono voice (literal case) */
 .lex-trigger-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
 }
 .lex-trigger-label.placeholder { color: var(--color-text-muted); }
 
@@ -213,7 +223,8 @@
 }
 .lex-row:hover { background: var(--color-surface-2); }
 .lex-row.selected { background: var(--color-accent-soft); }
-.lex-nsid { flex: 1; min-width: 0; font-size: 0.9rem; font-variant-ligatures: none; }
+/* NSIDs are identifiers — mono voice, ligatures off so glyphs stay literal */
+.lex-nsid { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 0.82rem; font-variant-ligatures: none; }
 .lex-check { flex: none; color: var(--color-accent); }
 .lex-use { flex: none; color: var(--color-accent); font-weight: 650; }
 .lex-empty { padding: 14px 4px; text-align: center; }

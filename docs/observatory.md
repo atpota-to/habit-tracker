@@ -39,6 +39,7 @@ static per-mode fallbacks exist in theme.css so first paint is correct):
 | `--sky-horizon` / `--sky-horizon-a` | Horizon glow color / alpha |
 | `--sky-stars` | Star-field opacity 0–1 |
 | `--sky-sun` | Sun/moon halo opacity 0–1 |
+| `--sky-sun-color` | Sun/moon halo tint (static fallback in theme.css; the engine may override) |
 
 Surfaces & text (mode-dependent, as today — components keep using the same
 names; only the values changed):

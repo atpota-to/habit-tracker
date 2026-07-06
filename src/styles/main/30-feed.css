@@ -1,4 +1,5 @@
-/* Feed: a timeline of tracking entries grouped by day. */
+/* Feed: a timeline of tracking entries grouped by day. Day headers and times
+   speak the mono instrument voice; entry names/notes stay sans. */
 
 .feed { display: flex; flex-direction: column; gap: 22px; }
 
@@ -8,14 +9,21 @@
      app header rather than at the viewport top (where they'd slide under it). */
   top: var(--header-h, calc(56px + env(safe-area-inset-top)));
   z-index: 5;
-  padding: 6px 0;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+  padding: 7px 0;
+  /* dates are telemetry — mono-label voice */
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-secondary);
-  background: linear-gradient(var(--color-bg), color-mix(in srgb, var(--color-bg) 60%, transparent));
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  /* Legibility scrim while stuck: a fade of the opaque deep fallback over the
+     sky. No backdrop blur here — the blur budget is chrome-only (header, nav,
+     sheets, FAB), so the mix is more opaque than the old blurred band was. */
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-bg) 88%, transparent),
+    color-mix(in srgb, var(--color-bg) 55%, transparent)
+  );
 }
 .feed-day-label .dim { color: var(--color-text-muted); font-weight: 500; }
 
@@ -24,7 +32,7 @@
   display: flex;
   flex-direction: column;
 }
-/* timeline rail behind the icons */
+/* timeline rail behind the icons — a hairline, same weight as panel borders */
 .feed-day-rows::before {
   content: '';
   position: absolute;
@@ -45,6 +53,7 @@
   cursor: pointer;
   transition: background 0.14s ease;
 }
+/* hover lifts the row onto panel glass */
 .feed-row:hover { background: var(--color-surface); }
 
 .feed-row-icon {
@@ -56,7 +65,10 @@
   align-items: center;
   justify-content: center;
   /* Opaque tile: an opaque base beneath the soft tint so the timeline rail
-     behind the row is hidden by the icon instead of showing through it. */
+     behind the row is hidden by the icon instead of showing through it.
+     --color-bg is the opaque deep fallback, so the tile + its masking ring
+     read as solid night glass over the sky (the ring is structural — it
+     hides the rail — not a decorative shadow). */
   background-color: var(--color-bg);
   background-image: linear-gradient(var(--k-soft), var(--k-soft));
   color: var(--k);
@@ -64,15 +76,21 @@
   z-index: 1;
 }
 .feed-row-main { flex: 1; min-width: 0; }
+/* the entry's tracker name is a human word — sans voice */
 .feed-row-title { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* notes/sub-text are human words too — sans stays */
 .feed-row-sub { font-size: 0.8rem; color: var(--color-text-muted); }
+/* the timestamp is a reading — mono, tabular digits */
 .feed-row-time {
   flex: none;
-  font-size: 0.76rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
+/* value chip — the row's reading, in the substrate tint (quiet fill, no glow) */
 .feed-val {
   flex: none;
   display: inline-flex;
@@ -81,10 +99,15 @@
   padding: 5px 10px;
   line-height: 1;
   border-radius: var(--radius-pill);
-  font-size: 0.82rem;
-  font-weight: 650;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   background: var(--k-soft);
   color: var(--k);
 }
+/* semantic states keep their fixed meanings */
 .feed-val.success { background: var(--color-positive-soft); color: var(--color-positive); }
 .feed-val.miss { background: var(--color-negative-soft); color: var(--color-negative); }

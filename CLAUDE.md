@@ -86,8 +86,10 @@ The old habit/target/average/logbook lexicons are **deleted**. New migration is
 ## Conventions
 
 - **Colors:** only use the `--color-*` tokens from `public/theme.css`. Never
-  hardcode a hex in component CSS — there's no brand yet, and a real theme will
-  drop in later.
+  hardcode a hex in component CSS. The visual identity is **the Observatory**
+  (glass over a living time-of-day sky, mono data voice, one gold signal) —
+  read `docs/observatory.md` (the design contract: recipes, blur budget, the
+  five rules) BEFORE touching any stylesheet.
 - **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`
   — now `number`/`list`/`dataset`/`project`/`entry` + the social/UI collections),
   the consumer registry (`jetstream-consumer/src/collections.js`), the MCP server
@@ -571,7 +573,24 @@ authoritative once the consumer deploys; the local outgoing-block + follow-graph
 paths work now. Deploy `sql/021` BEFORE the consumer (missing column/table = a
 real upsert error).
 
+**The Observatory (visual identity + living sky)**: the app-wide design system
+(`docs/observatory.md` is the contract). The background is a **live sky
+gradient that tracks the user's local clock** — dawn, sunrise, day, golden
+hour, sunset, dusk, night — via pure `utils/sky.js` (17 interpolated
+keyframes; light/day tokens 08:00–18:30) applied by `SkyBackdrop` (mounted in
+`App.jsx`, sets `--sky-*` inline props each minute + tints `<meta
+theme-color>`; `?skyt=HH:MM` freezes the sky for screenshots/dev). Content
+sits on translucent **glass** panels; labels/values/dates speak the **mono
+voice** while human words stay sans; the single signal color is **starlight
+gold** (default scheme id `indigo`, relabeled "Starlight": indigo sky seeds +
+gold `--accent-*` seeds; other schemes keep their own accent hue). Theme
+choice `'system'` now means **auto = live sky** ('light'/'dark' pin a fixed
+day/night sky; the header toggle cycles all three; `initTheme` must NOT
+persist the clock-derived mode or auto silently becomes a pin). Blur budget:
+chrome only (header/nav/sheets/FAB) — cards are plain translucency.
+`data-ui-style` ('anisota') still overlays geometry/type on top.
+
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`/
 `…block` + the `trackerapp_levels`/`trackerapp_referrals` views), an in-app owner
 report queue (read via Supabase dashboard for now), reminders/web-push delivery,
-final name/theme/brand. Put planning docs in `docs/`, not the repo root.
+final name/brand. Put planning docs in `docs/`, not the repo root.

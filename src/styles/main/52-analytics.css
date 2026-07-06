@@ -1,5 +1,8 @@
-/* Analytics / Insights: dashboard list, widget grid, and the D3 charts. Colors
-   come from --color-* tokens and the per-widget --k accent set inline. */
+/* Analytics / Insights: dashboard list, widget grid, and the D3 charts.
+   Observatory (docs/observatory.md): widgets are glass panels (via .card),
+   titles in the sans voice, meta + axis text in the mono-label voice, readings
+   mono + tabular. Colors come from --color-* tokens and the per-widget --k
+   accent set inline. */
 
 /* ---- dashboard list ---- */
 .dash-list {
@@ -23,6 +26,7 @@
 .dash-card:active {
   transform: scale(0.995);
 }
+/* nested glass tile — one surface step up, shared tile corner */
 .dash-card-glyph {
   display: flex;
   align-items: center;
@@ -34,20 +38,22 @@
   background: var(--color-surface-2);
   color: var(--color-text-secondary);
 }
+/* report titles are the user's words — human (sans) voice */
 .dash-card-title {
   display: block;
   font-weight: 650;
 }
 
+/* the boxed accent tile is gone in the Observatory — keep the box for
+   centering, let the icon float quietly (matches .empty-icon in 10-shell) */
 .insights-empty-glyph {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 52px;
   height: 52px;
-  border-radius: 14px;
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+  background: none;
+  color: var(--color-text-muted);
 }
 
 /* ---- widget grid + cards ---- */
@@ -74,12 +80,19 @@
   gap: 8px;
   min-width: 0;
 }
+/* widget title = sans voice; the meta line below it = mono-label voice */
 .widget-title {
   font-weight: 650;
   font-size: 0.95rem;
 }
 .widget-sub {
-  margin-top: 1px;
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 .widget-body {
   min-width: 0;
@@ -99,9 +112,15 @@
   width: 100%;
   overflow: visible;
 }
+/* axis text — the instrument voice, tabular so tick values align */
 .chart-axis {
   fill: var(--color-text-muted);
-  font-size: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }
 .chart-grid {
   stroke: var(--color-border);
@@ -123,11 +142,11 @@
 .chart-dot {
   fill: var(--k, var(--color-accent));
 }
+/* goal reference — a dashed border-strong hairline (contract: goal targets) */
 .chart-goal {
-  stroke: var(--color-text-muted);
+  stroke: var(--color-border-strong);
   stroke-width: 1;
   stroke-dasharray: 4 3;
-  opacity: 0.7;
 }
 .chart-bar {
   fill: var(--k, var(--color-accent));
@@ -138,6 +157,13 @@
 }
 
 /* ---- calendar heatmap ---- */
+/* Day cells render as DOTS: the CSS rx geometry property overrides the rect's
+   rx attribute and (per SVG2) clamps to half the cell size, turning each
+   square into a circle. Intensity stays the inline --k opacity ramp set by
+   CalendarHeatmap.jsx. */
+.heatmap-chart rect {
+  rx: 999px;
+}
 .heatmap-chart rect.hm-today {
   stroke: var(--color-accent);
   stroke-width: 1.5;
@@ -147,24 +173,34 @@
 .stat-widget {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   padding: 10px 2px 6px;
 }
+/* the headline reading: mono + tabular, in the widget's --k signal */
 .stat-widget-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 2.1rem;
-  font-weight: 760;
+  font-weight: 650;
   line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   color: var(--k, var(--color-text));
 }
+/* unit + label take the mono-label voice under/next to the reading */
 .stat-widget-unit {
-  font-size: 1rem;
-  font-weight: 600;
-  margin-left: 4px;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-left: 6px;
+  color: var(--color-text-muted);
 }
 .stat-widget-label {
-  font-weight: 600;
-  font-size: 0.9rem;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }

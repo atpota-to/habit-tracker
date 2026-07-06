@@ -1,4 +1,6 @@
 /* Base: reset, typography, shared primitives, utilities, animations.
+   Observatory foundation (docs/observatory.md): glass panels over the live sky,
+   the mono instrument voice for labels/readings, the accent as the only signal.
    Tokens live in public/theme.css. */
 
 *,
@@ -86,7 +88,9 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Readings: numbers speak in the instrument voice, tabular so columns align. */
 .tnum {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
 }
@@ -111,7 +115,8 @@ textarea {
 .strong { font-weight: 650; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ----- card ----- */
+/* ----- card: the glass-panel recipe (one hairline, one fill, --radius corners;
+   no box-shadow, no backdrop-filter — depth comes from the sky behind) ----- */
 .card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -119,7 +124,8 @@ textarea {
   padding: 16px;
 }
 
-/* ----- buttons ----- */
+/* ----- buttons — pills in the sans (human) voice. Default = filled glass;
+   primary = the solid accent signal; ghost = bare glass outline. ----- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -127,7 +133,7 @@ textarea {
   gap: 8px;
   min-height: 40px;
   padding: 9px 16px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface-2);
   color: var(--color-text);
@@ -145,14 +151,18 @@ textarea {
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
 
+/* Primary: solid accent pill with the one sanctioned glow (--glow-accent). */
 .btn-primary {
-  background: var(--color-accent-strong);
-  border-color: var(--color-accent-strong);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
   color: var(--color-on-accent);
+  font-weight: 650;
+  box-shadow: var(--glow-accent);
 }
-.btn-primary:hover { background: var(--color-accent); border-color: var(--color-accent); }
+.btn-primary:hover { background: var(--color-accent-strong); border-color: var(--color-accent-strong); }
 
-.btn-ghost { background: transparent; border-color: transparent; }
+/* Ghost: transparent glass held by a strong hairline (contract recipe). */
+.btn-ghost { background: transparent; border-color: var(--color-border-strong); }
 .btn-ghost:hover { background: var(--color-surface-2); }
 
 .btn-icon {
@@ -162,10 +172,14 @@ textarea {
   padding: 0;
   border-radius: var(--radius-pill);
 }
+/* Icon-only ghosts stay QUIET (bare glyphs — the header would otherwise line
+   up four outlined circles). The ghost hairline is for text buttons. */
+.btn-icon.btn-ghost { border-color: transparent; }
+.btn-icon.btn-ghost:hover { background: var(--color-surface-2); }
 
 .btn-icon.active-icon { color: var(--color-accent); }
 .btn-block { width: 100%; }
-.btn-lg { min-height: 48px; padding: 12px 20px; font-size: 1.02rem; border-radius: var(--radius); }
+.btn-lg { min-height: 48px; padding: 12px 20px; font-size: 1.02rem; }
 
 /* Destructive confirm state — shared by every two-tap delete flow. */
 .btn-danger {
@@ -216,7 +230,15 @@ textarea {
 }
 .textarea { resize: vertical; min-height: 80px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
-.field > label { font-size: 0.82rem; color: var(--color-text-secondary); font-weight: 550; }
+/* Field labels take the mono-label voice — instrument text over the glass. */
+.field > label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
 
 /* ----- color-scheme picker (Settings › Appearance) ----- */
 .scheme-grid {
@@ -253,7 +275,7 @@ textarea {
 }
 .scheme-label { line-height: 1; }
 
-/* ----- chips / pills ----- */
+/* ----- chips / pills — telemetry tags: mono-label voice on nested glass ----- */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -264,11 +286,13 @@ textarea {
   padding: 6px 11px;
   line-height: 1;
   border-radius: var(--radius-pill);
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   background: var(--color-surface-2);
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   border: 1px solid var(--color-border);
 }
 .chip-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }

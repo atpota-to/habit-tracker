@@ -1,6 +1,8 @@
 /* List timeline (tracker detail body for the 'list' substrate) + composer bar.
    Pages are day-grouped, newest first, with a thin rail like the feed. The
-   .lb-* / .lc-* class names are retained (list absorbs the old logbook). */
+   .lb-* / .lc-* class names are retained (list absorbs the old logbook).
+   Observatory voices (docs/observatory.md rule 4): day labels + timestamps are
+   mono telemetry; entry titles, text and alt fields are human words — sans. */
 
 .lb-timeline {
   display: flex;
@@ -12,22 +14,27 @@
   flex-direction: column;
   gap: 8px;
 }
+/* day-group header — dates are telemetry, so the mono-label voice */
 .lb-day-label {
-  font-size: 0.76rem;
-  font-weight: 650;
-  color: var(--color-text-secondary);
-  letter-spacing: 0.02em;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
+/* entry bubble — panel glass with a thin substrate rail (same 2px weight as
+   the feed's timeline rail; the hue is the tracker's --k identity, not a signal) */
 .lb-item {
   position: relative;
   padding: 10px 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--k, var(--color-border-strong));
+  border-left: 2px solid var(--k, var(--color-border-strong));
   border-radius: var(--radius-sm);
 }
 .lb-item.editing {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent); /* editing = an active state — the one signal */
 }
 .lb-head {
   display: flex;
@@ -35,8 +42,12 @@
   gap: 8px;
   min-height: 24px;
 }
+/* the timestamp is a reading — mono, tabular digits */
 .lb-time {
-  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
 }
 .lb-head .hist-actions {
@@ -47,6 +58,7 @@
 .lb-item:focus-within .hist-actions {
   opacity: 1;
 }
+/* titles + body are human words — the sans voice stays */
 .lb-title {
   font-weight: 650;
   font-size: 0.92rem;
@@ -61,11 +73,12 @@
   margin-top: 2px;
 }
 
-/* Latest-entry preview on the tracker card. */
+/* Latest-entry preview on the tracker card — nested glass, same thin rail. */
 .logbook-peek {
   padding: 8px 10px;
   background: var(--color-surface-2);
-  border-left: 3px solid var(--k, var(--color-border-strong));
+  border: 1px solid var(--color-border);
+  border-left: 2px solid var(--k, var(--color-border-strong));
   border-radius: var(--radius-sm);
 }
 .logbook-peek-title {
@@ -83,8 +96,9 @@
   overflow-wrap: anywhere;
 }
 
-/* The footer trigger that opens the dedicated composer sheet: styled like an
-   input so it reads as "write here", but it's a button. */
+/* The footer trigger that opens the dedicated composer sheet: styled like a
+   glass input so it reads as "write here", but it's a button. The hover ring is
+   the shared input-focus affordance, not a decorative glow. */
 .lb-compose-trigger {
   display: flex;
   align-items: center;
@@ -139,16 +153,19 @@
   padding: 0;
   border: none;
   border-radius: var(--radius-pill);
-  background: var(--color-overlay);
-  color: #fff; /* overlay chip on top of arbitrary photo pixels — mode-agnostic */
+  /* chip floats over arbitrary photo pixels, so both halves are mode-agnostic
+     alpha neutrals (the tokens' day values are too weak over a bright photo) */
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
   cursor: pointer;
 }
+/* alt text is a human sentence — sans; the field is small glass */
 .lc-alt {
   width: 100%;
   min-height: 26px;
   padding: 3px 6px;
   font-size: 0.7rem;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-input-border);
   background: var(--color-input-bg);
   color: var(--color-text);
@@ -173,11 +190,13 @@
   object-fit: cover;
 }
 
-/* Quick Log write box: the numeric .log-input is 78px/centered/bold — text
-   entries want a wider, left-aligned, body-weight field. */
+/* Quick Log write box: the numeric .log-input is a 78px centered mono
+   instrument readout — text entries are human words, so they drop back to the
+   sans voice in a wider, left-aligned, body-weight field. */
 .ql-num .log-input.ql-write {
   width: 148px;
   text-align: left;
+  font-family: var(--font-sans);
   font-size: 0.88rem;
   font-weight: 500;
 }
