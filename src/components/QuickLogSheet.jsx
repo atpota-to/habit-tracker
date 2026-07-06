@@ -397,10 +397,10 @@ function QuickSquare({ tracker, entries, item, status }) {
         {flash && (
           <motion.span
             className="ql-square-burst"
-            initial={{ scale: 0.3, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ opacity: 0, scale: 1.5 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+            initial={{ scale: 0.8, opacity: 0, filter: 'blur(3px)' }}
+            animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, filter: 'blur(2px)' }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
           >
             <Check size={26} strokeWidth={3} />
           </motion.span>

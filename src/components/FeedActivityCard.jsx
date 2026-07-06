@@ -222,9 +222,9 @@ export default function FeedActivityCard({ item }) {
               <motion.span
                 key={likedLocal ? 'on' : 'off'}
                 style={{ display: 'inline-flex' }}
-                initial={{ scale: 0.6 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 600, damping: 15 }}
+                initial={{ scale: 0.8, filter: 'blur(2px)' }}
+                animate={{ scale: 1, filter: 'blur(0px)' }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               >
                 <Heart size={15} fill={likedLocal ? 'currentColor' : 'none'} />
               </motion.span>

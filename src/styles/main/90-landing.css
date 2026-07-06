@@ -753,10 +753,11 @@
   color: var(--color-text-muted);
 }
 
-/* rotating example swap (used by the animated "A closer look" cards) */
+/* rotating example swap (used by the animated "A closer look" cards) —
+   resolves into focus like everything else (docs/observatory.md — Motion) */
 @keyframes lpSwap {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; filter: blur(6px); }
+  to { opacity: 1; filter: none; }
 }
 .lp-swap {
   animation: lpSwap 0.45s var(--ease-out);

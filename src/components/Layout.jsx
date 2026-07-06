@@ -11,6 +11,7 @@ import { TABS, displayOrder, canonicalOrder } from '../utils/navConfig.js'
 import { classifyLocation } from '../utils/sheetRoutes.js'
 import RouterBridge from './RouterBridge.jsx'
 import { haptic } from '../utils/haptics.js'
+import { EASE_GLIDE, EASE_EXIT, PAN_DISTANCE, PAN_EXIT_DISTANCE, SKY_PARALLAX_STEP, SKY_PARALLAX_MAX } from '../utils/motion.js'
 import { initTrackers, savePreferences, useTrackers } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
@@ -113,20 +114,38 @@ function RoutedPages({ baseLoc }) {
   const key = Object.keys(TABS).find((k) => TABS[k].to === baseLoc.pathname)
   const idx = key ? (order.indexOf(key) === -1 ? order.length : order.indexOf(key)) : order.length + 1
   const prev = useRef(idx)
+  const skyPan = useRef(0)
   const dir = idx >= prev.current ? 1 : -1
   useEffect(() => {
+    // The sky drifts a step OPPOSITE the content travel on every switch — the
+    // parallax that sells "the camera swung, the sky is farther away". The
+    // offset accumulates (a real pan doesn't snap back) but clamps so the
+    // widened star/glow layers in 05-sky.css never expose an edge.
+    if (idx !== prev.current && !reduce) {
+      const d = idx >= prev.current ? 1 : -1
+      skyPan.current = Math.max(-SKY_PARALLAX_MAX, Math.min(SKY_PARALLAX_MAX, skyPan.current - SKY_PARALLAX_STEP * d))
+      document.documentElement.style.setProperty('--sky-pan', `${skyPan.current}px`)
+    }
     prev.current = idx
-  }, [idx])
+  }, [idx, reduce])
 
   if (reduce) return <AppRoutes location={baseLoc} />
+  // The camera pan (docs/observatory.md — Motion): the outgoing view slips away
+  // and softens; the incoming one glides in from the side it lives on and
+  // resolves into focus. Blur is brief and only during the swing.
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={baseLoc.pathname}
-        initial={{ opacity: 0, x: 24 * dir }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: -20 * dir, transition: { duration: 0.13, ease: 'easeIn' } }}
-        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0, x: PAN_DISTANCE * dir, filter: 'blur(7px)' }}
+        animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+        exit={{
+          opacity: 0,
+          x: -PAN_EXIT_DISTANCE * dir,
+          filter: 'blur(5px)',
+          transition: { duration: 0.16, ease: EASE_EXIT },
+        }}
+        transition={{ duration: 0.38, ease: EASE_GLIDE }}
       >
         <AppRoutes location={baseLoc} />
       </motion.div>

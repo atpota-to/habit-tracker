@@ -54,10 +54,10 @@ export default function CelebrationOverlay() {
               ))}
             <motion.div
               className="celebrate-pill"
-              initial={{ scale: 0.5, opacity: 0, y: 6 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 18 }}
+              initial={{ scale: 0.88, opacity: 0, filter: 'blur(5px)' }}
+              animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, filter: 'blur(3px)' }}
+              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
             >
               <span className="celebrate-emoji">{pending.emoji || '🎉'}</span>
               <span className="celebrate-title">{pending.title}</span>
