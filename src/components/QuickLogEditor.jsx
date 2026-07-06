@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import {
   DndContext,
   DragOverlay,
@@ -322,6 +323,7 @@ export default function QuickLogEditor({ open, onClose }) {
               })}
             </div>
           </SortableContext>
+          {createPortal(
           <DragOverlay dropAnimation={dropAnimation}>
             {dragged?.kind === 'folder' ? (
               <div className="qle-folder qle-overlay">
@@ -353,7 +355,9 @@ export default function QuickLogEditor({ open, onClose }) {
                 overlay
               />
             ) : null}
-          </DragOverlay>
+          </DragOverlay>,
+          document.body,
+          )}
         </DndContext>
 
         <div className="qle-newfolder">

@@ -104,11 +104,7 @@
 }
 .orbit-ring-fill {
   stroke: var(--color-accent);
-  stroke-linecap: round;
-}
-/* Anisota squares ring caps app-wide — same override 50-viz.css applies to
-   .ring-fill (its round caps read as radii the style resets). */
-:root[data-ui-style='anisota'] .orbit-ring-fill {
+  /* butt caps to match .ring-fill — flat arc ends, not rounded pills */
   stroke-linecap: butt;
 }
 /* the face sits inside the ring with a small air gap */

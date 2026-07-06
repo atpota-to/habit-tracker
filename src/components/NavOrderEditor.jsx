@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, forwardRef } from 'react'
+import { createPortal } from 'react-dom'
 import {
   DndContext,
   DragOverlay,
@@ -94,8 +95,15 @@ export default function NavOrderEditor() {
           ))}
         </ul>
       </SortableContext>
-      {/* Floating copy that follows the pointer while dragging — the lift feedback. */}
-      <DragOverlay>{activeKey ? <RowBody tab={TABS[activeKey]} overlay /> : null}</DragOverlay>
+      {/* Floating copy that follows the pointer while dragging — the lift
+          feedback. Portaled to <body>: dnd-kit positions it `fixed`, and a page
+          transform (the RoutedPages pan / any sheet) would otherwise make
+          `fixed` resolve against that transformed box, offsetting the drag from
+          the finger. */}
+      {createPortal(
+        <DragOverlay>{activeKey ? <RowBody tab={TABS[activeKey]} overlay /> : null}</DragOverlay>,
+        document.body,
+      )}
       {!isDefault && (
         <div className="nav-order-reset">
           <button type="button" className="btn-link" onClick={() => savePreferences({ navOrder: DEFAULT_NAV_ORDER })}>
