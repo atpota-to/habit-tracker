@@ -27,15 +27,14 @@
   transition: transform 0.16s var(--ease-out), border-color 0.16s ease, background 0.16s ease;
 }
 /* the substrate's one structural mark: a hairline tint down the left edge,
-   inset from the corners so it never fights the panel radius */
+   flush top-to-bottom — a spine on the square panel edge */
 .tcard::before {
   content: '';
   position: absolute;
   left: -1px;
-  top: 14px;
-  bottom: 14px;
+  top: -1px;
+  bottom: -1px;
   width: 2px;
-  border-radius: var(--radius-pill);
   background: var(--k, transparent);
   opacity: 0.6;
 }
@@ -576,10 +575,9 @@
   content: '';
   position: absolute;
   left: -1px;
-  top: 12px;
-  bottom: 12px;
+  top: -1px;
+  bottom: -1px;
   width: 2px;
-  border-radius: var(--radius-pill);
   background: var(--k, transparent);
   opacity: 0.6;
 }
@@ -631,14 +629,14 @@
    track, no glow — the tile stays glanceable-quiet. */
 .itile-goal {
   height: 3px;
-  border-radius: 2px;
+  border-radius: 0;
   background: var(--color-ring-track);
   overflow: hidden;
 }
 .itile-goal i {
   display: block;
   height: 100%;
-  border-radius: 2px;
+  border-radius: 0;
   background: var(--color-accent);
 }
 

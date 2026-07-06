@@ -33,13 +33,15 @@
 
 :root {
   /* shape · type · motion — independent of scheme and mode.
-     Glass panels are squarer than the old card look; pills stay pills.
-     --radius-tile is the shared corner for icon/glyph tiles. */
-  --radius-sm: 9px;
-  --radius: 12px;
-  --radius-lg: 18px;
-  --radius-pill: 999px;
-  --radius-tile: 10px;
+     The Observatory is SQUARE-EDGED: glass panels, chips, buttons, sheets and
+     the dock are hard rectangles (the whole radius scale is 0). Circles are
+     reserved for POINTS and DIALS — day-dots, orbs, avatars, rings, the FAB —
+     which set border-radius: 50% directly and deliberately stay round. */
+  --radius-sm: 0px;
+  --radius: 0px;
+  --radius-lg: 0px;
+  --radius-pill: 0px;
+  --radius-tile: 0px;
 
   /* Two voices (docs/observatory.md rule 4): --font-mono is the INSTRUMENT
      voice — every label, value, date, unit, count. --font-sans is the HUMAN
@@ -50,8 +52,10 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --tap: 44px;
 
-  /* default color scheme (Starlight: indigo sky seeds + gold accent) —
-     overridden by [data-color-scheme] below */
+  /* default color scheme (Starlight: indigo sky seeds + a gold accent by
+     night, SUN AMBER by day — darkened gold reads mustard-brown on daylight
+     glass, so the light mode shifts the accent hue warmer instead of just
+     darker) — overridden by [data-color-scheme] below */
   --scheme-h: 245;
   --scheme-s: 90%;
   --scheme-ch: 30;
@@ -59,7 +63,9 @@
   --accent-h: 42;
   --accent-s: 82%;
   --accent-l-dark: 78%;
-  --accent-l-light: 33%;
+  --accent-h-light: 27;
+  --accent-s-light: 90%;
+  --accent-l-light: 37%;
   --on-accent-dark: #1c1408;
   --on-accent-light: #ffffff;
 }
@@ -77,7 +83,9 @@
   --accent-h: 42;
   --accent-s: 82%;
   --accent-l-dark: 78%;
-  --accent-l-light: 33%;
+  --accent-h-light: 27;
+  --accent-s-light: 90%;
+  --accent-l-light: 37%;
   --on-accent-dark: #1c1408;
   --on-accent-light: #ffffff;
 }
@@ -134,6 +142,8 @@
   --accent-h: var(--scheme-h);
   --accent-s: var(--scheme-s);
   --accent-l-dark: 74%;
+  --accent-h-light: var(--scheme-h);
+  --accent-s-light: var(--scheme-s);
   --accent-l-light: 47%;
   --on-accent-dark: var(--scheme-on);
   --on-accent-light: var(--scheme-on);
@@ -178,13 +188,8 @@
  * scheme/mode tokens, so all schemes work in either style.
  * ------------------------------------------------------------------------- */
 :root[data-ui-style='anisota'] {
-  /* square edges: the whole radius scale collapses to 0 (incl. pills + tiles) */
-  --radius-sm: 0px;
-  --radius: 0px;
-  --radius-lg: 0px;
-  --radius-pill: 0px;
-  --radius-tile: 0px;
-
+  /* The Observatory default is already square-edged; Anisota adds the serif
+     face and (below) squares even the circular points/dials — no exceptions. */
   /* serif primary face; --font-mono (data/numbers) is deliberately untouched */
   --font-sans: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, 'Times New Roman', serif;
 }
@@ -329,8 +334,8 @@
   --color-text-secondary: #3c4c70;
   --color-text-muted: #64739a;
 
-  --color-accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l-light));
-  --color-accent-strong: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l-light) - 4%));
+  --color-accent: hsl(var(--accent-h-light, var(--accent-h)) var(--accent-s-light, var(--accent-s)) var(--accent-l-light));
+  --color-accent-strong: hsl(var(--accent-h-light, var(--accent-h)) var(--accent-s-light, var(--accent-s)) calc(var(--accent-l-light) - 4%));
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
   --color-on-accent: var(--on-accent-light);
   --glow-accent: 0 0 14px color-mix(in srgb, var(--color-accent) 28%, transparent);

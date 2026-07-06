@@ -62,8 +62,17 @@ names; only the values changed):
 - `--color-overlay` — sheet scrim (deep night-navy, not pure black).
 - `--shadow-sm/--shadow/--shadow-lg` — retained but soft-to-none; only sheets,
   popovers and the FAB should reference shadows at all.
-- `--radius-sm: 9px; --radius: 12px; --radius-lg: 18px; --radius-tile: 10px;
-  --radius-pill: 999px` — squarer than before; pills stay pills.
+- **Radius scale is 0** — the Observatory is square-edged: panels, chips,
+  buttons, sheets, the dock and every gauge bar/segment are hard rectangles
+  (all `--radius-*` tokens resolve to 0; never hardcode a px radius).
+  **Circles are reserved for points and dials** — day-dots, orbs, avatars,
+  rings, the status dot, steppers and the FAB set `border-radius: 50%`
+  directly and deliberately stay round. Substrate spines (`::before` edge
+  marks) run flush top-to-bottom on the square panel edge.
+- **Day accent is SUN AMBER, not darkened gold** — gold dimmed to text-legible
+  lightness reads mustard-brown on daylight glass, so light mode shifts the
+  accent hue warmer via the `--accent-h-light/--accent-s-light` seeds (default
+  scheme: hue 27 at 37% lightness). Night keeps starlight gold.
 - `--font-mono` — the instrument voice (system mono stack).
 - `--font-sans` — unchanged system sans.
 
