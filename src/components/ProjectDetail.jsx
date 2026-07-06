@@ -54,8 +54,8 @@ function linkedStatus(m, trackers, entriesByTracker) {
   const broken = !linked || (!indeterminate && status.met == null)
   const sub = broken
     ? linked
-      ? 'Linked tracker has no goal — unlink or set a goal'
-      : 'Linked tracker missing — unlink to keep as a task'
+      ? 'Linked tracker has no goal. Unlink or set a goal'
+      : 'Linked tracker missing. Unlink to keep as a task'
     : indeterminate
       ? 'Loading…'
       : `${linked?.value?.name || 'Linked'}${status.label ? ` · ${status.label}` : ''}`

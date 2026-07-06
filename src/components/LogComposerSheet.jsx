@@ -73,7 +73,7 @@ export default function LogComposerSheet({ open, uri, onClose }) {
       let images
       if (drafts.length) {
         if (!online) {
-          pushToast('Images need a connection — remove them or reconnect.')
+          pushToast('Images need a connection. Remove them or reconnect.')
           setBusy(false)
           return
         }
@@ -85,7 +85,7 @@ export default function LogComposerSheet({ open, uri, onClose }) {
         openDetail(tracker.uri) // back to the timeline, new page on top
       }
     } catch (e) {
-      pushToast(e?.message || 'Couldn’t upload an image — try again.')
+      pushToast(e?.message || 'Couldn’t upload an image. Try again.')
     } finally {
       setBusy(false)
     }
@@ -157,7 +157,7 @@ export default function LogComposerSheet({ open, uri, onClose }) {
           )}
           <p className="tiny muted" style={{ margin: 0 }}>
             {canAttach
-              ? `Up to ${MAX_ENTRY_IMAGES} images. Photos are resized before upload and stored in your PDS — world-readable, like the text.`
+              ? `Up to ${MAX_ENTRY_IMAGES} images. Photos are resized before upload and stored in your PDS, world-readable, like the text.`
               : 'Sign in to attach images.'}
             {!online && ' You’re offline: text still saves and syncs later; images need a connection.'}
           </p>

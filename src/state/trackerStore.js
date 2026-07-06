@@ -431,7 +431,7 @@ function currentTracker(uri) {
 // TrackersView makes them reachable again, and the MCP server already refuses).
 function refuseArchived(tracker) {
   if (!(currentTracker(tracker.uri) || tracker).value?.archivedAt) return false
-  pushToast('This tracker is archived — unarchive it to log.')
+  pushToast('This tracker is archived. Unarchive it to log.')
   return true
 }
 

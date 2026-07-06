@@ -133,7 +133,7 @@ export default function SettingsView() {
               ]}
             />
             <p className="tiny muted">
-              Puts the log buttons, quick-add, and the + button under your {hand} thumb.
+              Log buttons, quick-add, and + sit under your {hand} thumb.
             </p>
           </div>
         </div>
@@ -155,7 +155,7 @@ export default function SettingsView() {
                   { value: 'off', label: 'Off' },
                 ]}
               />
-              <p className="tiny muted">Subtle vibration when you complete, drag, and hit goals.</p>
+              <p className="tiny muted">Vibrate on completions, drags, and goals.</p>
             </div>
           </div>
         )}
@@ -169,8 +169,7 @@ export default function SettingsView() {
           <div className="field">
             <NavOrderEditor />
             <p className="tiny muted">
-              Drag to reorder the bottom tabs. The order mirrors to match your handedness — the last tab sits under your{' '}
-              {hand} thumb.
+              Drag to reorder. The last tab sits under your {hand} thumb.
             </p>
           </div>
         </div>
@@ -190,8 +189,7 @@ export default function SettingsView() {
               ]}
             />
             <p className="tiny muted">
-              The background is a living sky. “Live” follows your local time — dawn, daylight, golden hour, dusk, and
-              night as they actually happen. “Day” and “Night” pin one sky. Syncs across your devices.
+              A living sky. Live follows your local clock; Day and Night pin one. Syncs across your devices.
             </p>
           </div>
           <div className="field">
@@ -201,7 +199,7 @@ export default function SettingsView() {
               onChange={changeStyle}
               options={UI_STYLES.map((s) => ({ value: s.id, label: s.label }))}
             />
-            <p className="tiny muted">Changes the app’s aesthetic — corner shape and typeface — not its colors. “Anisota” squares every edge and switches to a serif face. Syncs across your devices.</p>
+            <p className="tiny muted">Changes corner shape and typeface, not colors. Anisota squares edges and uses a serif face. Syncs across your devices.</p>
           </div>
           <div className="field">
             <label>Color scheme</label>
@@ -225,7 +223,7 @@ export default function SettingsView() {
                 )
               })}
             </div>
-            <p className="tiny muted">Sets the app’s color palette. Works with either theme and syncs across your devices. Some schemes unlock as you level up.</p>
+            <p className="tiny muted">Works with any sky and syncs across your devices. Some schemes unlock as you level up.</p>
           </div>
         </div>
 
@@ -245,7 +243,7 @@ export default function SettingsView() {
             <div className="sec-label">Get started</div>
           </div>
           <p className="tiny muted">
-            Add a starter set of trackers for what you do, and revisit how your data works.
+            Add starter trackers and revisit how your data works.
           </p>
           <button className="btn" onClick={openOnboarding}>
             <Rocket size={16} /> Set up your trackers
@@ -269,10 +267,9 @@ export default function SettingsView() {
             </button>
           </div>
           <p className="tiny muted">
-            Your data lives in your own AT Protocol repo and is world-readable. “Unlisted” keeps trackers out of social
-            features, but is not encryption. The app works offline; changes sync when you reconnect. It updates itself
-            when a new version ships. “Download my data” saves everything as a local JSON file — the PDS remains the
-            source of truth.
+            Your data lives in your own AT Protocol repo and is world-readable. Unlisted keeps a tracker out of social
+            features; it is not encryption. Works offline and syncs on reconnect. Download my data saves everything as
+            local JSON; your repo stays the source of truth.
           </p>
         </div>
       </div>

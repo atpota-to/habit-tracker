@@ -92,7 +92,7 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
   return (
     <div className="ob-body">
       <h1 className="ob-title">Make it yours</h1>
-      <p className="ob-sub">Add a photo and a short bio — or skip and do it later from your profile.</p>
+      <p className="ob-sub">Add a photo and a short bio, or skip and do it later from your profile.</p>
 
       {checking ? (
         <p className="muted small">Checking your Bluesky profile…</p>
@@ -114,7 +114,7 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
 
           {mode === 'sync' ? (
             <p className="muted small">
-              We’ll use your Bluesky name, avatar and bio. You can switch to a profile you fully own anytime from your profile page.
+              We’ll use your Bluesky name, avatar, and bio. You can switch to a profile you fully own anytime from your profile page.
             </p>
           ) : (
             <ProfileFormFields

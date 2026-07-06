@@ -198,7 +198,7 @@ export default function Onboarding() {
             {step === STEP.WELCOME && (
               <div className="ob-hero">
                 <div className="ob-mark"><BarChart3 size={30} strokeWidth={2.25} /></div>
-                <h1 className="ob-title">{pendingReferrer ? 'Welcome — you were invited!' : 'Welcome to tracker'}</h1>
+                <h1 className="ob-title">{pendingReferrer ? 'Welcome. You were invited!' : 'Welcome to tracker'}</h1>
                 <p className="ob-sub">
                   Track habits, daily goals, and numbers like sleep, weight, or savings,
                   on your own or with friends. Setup takes about a minute.

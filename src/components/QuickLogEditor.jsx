@@ -68,7 +68,7 @@ function OnTapControl({ tracker, item, onChange }) {
     return <span className="qle-static">{options[0]?.label || 'Open'}</span>
   }
   if (options.length === 0) {
-    return <span className="tiny muted">No presets yet — add one in the tracker to log an amount in one tap.</span>
+    return <span className="tiny muted">No presets yet. Add one in the tracker to log an amount in one tap.</span>
   }
   return (
     <select className="qle-select grow" value={resolveTap(tracker, item)} onChange={(e) => onChange(e.target.value)}>
@@ -163,13 +163,13 @@ function SortableFolder({ folder, folders, byUri, onFolder, rowHandlers }) {
           placeholder="Folder name"
           maxLength={40}
         />
-        <button className="qle-remove" onClick={() => onFolder(folder.id, null)} aria-label="Ungroup folder" title="Ungroup — keeps the trackers">
+        <button className="qle-remove" onClick={() => onFolder(folder.id, null)} aria-label="Ungroup folder" title="Ungroup, keeps the trackers">
           <Ungroup size={16} />
         </button>
       </div>
       <div className="qle-folder-body">
         {children.length === 0 ? (
-          <p className="tiny muted">Empty — move trackers in with the “Folder” menu below.</p>
+          <p className="tiny muted">Empty. Move trackers in with the “Folder” menu below.</p>
         ) : (
           <SortableContext items={children.map((c) => c.uri)} strategy={verticalListSortingStrategy}>
             {children.map((c) => {

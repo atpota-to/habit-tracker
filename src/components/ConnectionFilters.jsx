@@ -75,7 +75,7 @@ export default function ConnectionFilters({ collection, filters = [], onChange }
 
       {fields && fields.length > 0 && (
         <div className="cond-fields">
-          <div className="tiny muted" style={{ marginBottom: 5 }}>Fields in a sample record — tap to add a condition:</div>
+          <div className="tiny muted" style={{ marginBottom: 5 }}>Fields in a sample record, tap to add a condition:</div>
           <div className="row wrap" style={{ gap: 6 }}>
             {fields.map((f) => (
               <button key={f.path} type="button" className="cond-field-chip" onClick={() => addRow(f.path)} title={f.preview ? `e.g. ${f.preview}` : f.path}>
@@ -87,7 +87,7 @@ export default function ConnectionFilters({ collection, filters = [], onChange }
         </div>
       )}
       {fields && fields.length === 0 && !loading && (
-        <div className="tiny muted">No fields found — the collection may be empty, or reads aren’t available right now.</div>
+        <div className="tiny muted">No fields found. The collection may be empty, or reads aren’t available right now.</div>
       )}
     </div>
   )

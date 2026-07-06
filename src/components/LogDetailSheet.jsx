@@ -136,7 +136,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
           </button>
         ) : (
           <button className="btn btn-block btn-danger" onClick={remove}>
-            {isMilestone ? 'Confirm — mark not done' : 'Confirm delete'}
+            {isMilestone ? 'Confirm: mark not done' : 'Confirm delete'}
           </button>
         )}
       </div>

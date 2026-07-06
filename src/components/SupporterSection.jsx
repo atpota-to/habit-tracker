@@ -14,9 +14,9 @@ import {
 // What a supporter gets — shown as a perks list. "Advanced features" is
 // deliberately framed as coming soon.
 const PERKS = [
-  { icon: BadgeCheck, title: 'A supporter badge', body: 'A special badge on your profile — and your name and avatar stand out in feeds.' },
-  { icon: Star, title: 'Credit in the app', body: 'A thank-you and a place among the people keeping this going.' },
-  { icon: Zap, title: 'Advanced features', body: 'Early access to power-user features as they land.', soon: true },
+  { icon: BadgeCheck, title: 'Supporter badge', body: 'A badge on your profile; your name and avatar stand out in feeds.' },
+  { icon: Star, title: 'Credit in the app', body: 'A place among the people keeping this going.' },
+  { icon: Zap, title: 'Advanced features', body: 'Early access to new power-user features.', soon: true },
 ]
 
 // Top-of-settings section inviting optional financial support. Two paths:
@@ -37,7 +37,7 @@ export default function SupporterSection() {
       if (support === 'success') {
         pushToast('Thank you for supporting the app 💛', 'success', 4000)
       } else if (support === 'cancelled') {
-        pushToast('Checkout cancelled — no charge made', 'info', 3000)
+        pushToast('Checkout cancelled. No charge made.', 'info', 3000)
       }
       if (support) {
         url.searchParams.delete('support')
@@ -109,8 +109,7 @@ export default function SupporterSection() {
       </div>
 
       <p className="tiny muted" style={{ marginTop: -4 }}>
-        This is an independent app made by one indie creator. Supporting it is optional — but if you do, your
-        contribution goes directly to running the app and its ongoing growth. Here’s what you’ll get:
+        One person builds this app. Support is optional and goes straight to running it. What you get:
       </p>
 
       <ul className="support-perks">
@@ -131,7 +130,7 @@ export default function SupporterSection() {
       {isSupporter ? (
         <>
           <p className="tiny muted">
-            You’re a supporter — thank you 💛 {supporter?.tier ? `(${supporter.tier})` : ''}
+            You’re a supporter. Thank you 💛 {supporter?.tier ? `(${supporter.tier})` : ''}
           </p>
           {showStripe && supporter?.source === 'stripe' && (
             <button className="btn" onClick={onManage}>
@@ -164,15 +163,15 @@ export default function SupporterSection() {
           )}
 
           {!showStripe && !PATREON_URL && (
-            <p className="tiny muted">Support options are being set up — check back soon.</p>
+            <p className="tiny muted">Support options are being set up. Check back soon.</p>
           )}
         </div>
       )}
 
       {(showStripe || PATREON_URL) && (
         <p className="tiny muted">
-          {showStripe && 'Recurring support is handled securely by Stripe; you can change or cancel anytime. '}
-          {PATREON_URL && (showStripe ? 'Patreon is an alternative if you already have an account there.' : 'Support is handled through Patreon.')}
+          {showStripe && 'Stripe handles recurring support; change or cancel anytime. '}
+          {PATREON_URL && (showStripe ? 'Patreon works too if you have an account there.' : 'Support runs through Patreon.')}
         </p>
       )}
     </div>

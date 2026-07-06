@@ -361,7 +361,7 @@ function PageSkeleton() {
 // control (both go through setThemeChoice, which dispatches it).
 const THEME_CYCLE = ['system', 'light', 'dark']
 const THEME_META = {
-  system: { Icon: SunMoon, label: 'Live sky — follows your local time' },
+  system: { Icon: SunMoon, label: 'Live sky · follows your local time' },
   light: { Icon: Sun, label: 'Always day' },
   dark: { Icon: Moon, label: 'Always night' },
 }

@@ -53,7 +53,7 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
     if (!myTracker || !myEntry) return
     const next = entryPublic ? 'unlisted' : 'public'
     await setEntryVisibility(myTracker, myEntry, next)
-    pushToast(next === 'unlisted' ? 'Unlisted — hidden from the feed' : 'Now public in the feed', 'success')
+    pushToast(next === 'unlisted' ? 'Unlisted, hidden from the feed' : 'Now public in the feed', 'success')
   }
   const doDelete = async () => {
     if (!myTracker || !myEntry) return

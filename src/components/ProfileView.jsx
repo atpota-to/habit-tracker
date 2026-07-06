@@ -213,7 +213,7 @@ export default function ProfileView() {
           <button type="button" onClick={openAchievements} className="level-badges-row" title="View achievements">
             <div className="badge-chips">
               {earnedBadges.slice(0, 6).map((b) => (
-                <span key={b.id} className="badge-chip" title={`${b.name} — ${b.desc}`}>
+                <span key={b.id} className="badge-chip" title={`${b.name}: ${b.desc}`}>
                   {b.icon}
                 </span>
               ))}

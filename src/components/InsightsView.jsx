@@ -33,7 +33,7 @@ export default function InsightsView() {
           </div>
           <div className="insights-empty-kicker">Build a report</div>
           <p className="small muted">
-            Dashboards collect charts of your trackers — heatmaps, trends, and headline numbers — into a report you can
+            A dashboard collects charts of your trackers (heatmaps, trends, headline numbers) into a report you can
             revisit.
           </p>
           <button className="btn btn-primary" onClick={() => openDashboardEdit()}>

@@ -10,7 +10,7 @@ import { goalsForInput } from '../constants/kinds.js'
 // `goal` is the current #goal object (or null); `onChange(goalObj | null)`.
 const TYPE_LABEL = { none: 'None', streak: 'Streak', reach: 'Reach', range: 'Range', limit: 'Limit' }
 const TYPE_BLURB = {
-  none: 'Just capture — no objective',
+  none: 'Just capture, no target',
   streak: 'Do it on schedule',
   reach: 'Hit a number',
   range: 'Stay between two bounds',

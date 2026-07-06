@@ -239,7 +239,7 @@ function NumberData({ tracker, entries }) {
               {entries.length
                 ? 'Try a wider range above.'
                 : hasConnection(tracker)
-                  ? 'Connected — data appears after the next sync.'
+                  ? 'Connected. Data appears after the next sync.'
                   : v.archivedAt
                     ? 'Nothing was logged.'
                     : 'Log your first entry from the bar below.'}
@@ -260,7 +260,7 @@ function NumberData({ tracker, entries }) {
           type="button"
           className="dcal-btn"
           onClick={() => openHistory(tracker.uri)}
-          aria-label={`Log history — ${entries.length} ${entries.length === 1 ? 'log' : 'logs'}, tap to edit a day`}
+          aria-label={`Log history, ${entries.length} ${entries.length === 1 ? 'log' : 'logs'}, tap to edit a day`}
         >
           <CalendarHeatmap cells={cells} height={120} />
           <div className="dcal-hint" aria-hidden="true">
@@ -486,7 +486,7 @@ function ConnectionSettings({ tracker }) {
     try {
       await connectTracker(tracker, c)
       setEditing(false)
-      pushToast('Connected — auto-tracking on.', 'success')
+      pushToast('Connected. Auto-tracking on.', 'success')
     } finally {
       setSaving(false)
     }
@@ -494,7 +494,7 @@ function ConnectionSettings({ tracker }) {
   const remove = async () => {
     await disconnectTracker(tracker)
     setEditing(false)
-    pushToast('Disconnected — your logged data stays.', 'success')
+    pushToast('Disconnected. Your logged data stays.', 'success')
   }
   const backfill = async () => {
     setBackfilling(true)
@@ -503,7 +503,7 @@ function ConnectionSettings({ tracker }) {
       if (res?.ok) {
         pushToast(res.changed ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.` : 'Already up to date.', 'success')
       } else {
-        pushToast('Backfill failed — try again.')
+        pushToast('Backfill failed. Try again.')
       }
     } finally {
       setBackfilling(false)
@@ -532,7 +532,7 @@ function ConnectionSettings({ tracker }) {
           </div>
           <p className="tiny muted">
             New days sync automatically when you open the app. <strong>Backfill history</strong> is a one-off import of your past{' '}
-            {conn.collection.split('.').pop()} records from before you connected — it runs in the background and is flagged so it can be kept out of feeds.
+            {conn.collection.split('.').pop()} records from before you connected; it runs in the background and is flagged so it can be kept out of feeds.
             {conn.backfilledAt ? ' Last backfilled recently.' : ''}
           </p>
         </div>
