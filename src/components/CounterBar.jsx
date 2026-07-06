@@ -30,13 +30,14 @@ export default function CounterBar({ tracker, entries, note, onLogged }) {
         <Minus size={20} />
       </button>
       <div className="counter-readout tnum">
-        {/* Re-key on the value so each change pops in with a spring. */}
+        {/* Re-key on the value so each change re-focuses like a reading ticking
+            over — a quick sharpen, no scale pop (docs/observatory.md — Motion). */}
         <motion.span
           key={display}
           className="counter-num"
-          initial={{ scale: 1.28, opacity: 0.55 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 520, damping: 20 }}
+          initial={{ opacity: 0.35, filter: 'blur(2.5px)' }}
+          animate={{ opacity: 1, filter: 'blur(0px)' }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
         >
           {formatNum(display)}
         </motion.span>

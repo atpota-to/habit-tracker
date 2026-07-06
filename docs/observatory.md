@@ -174,8 +174,9 @@ One screen, one signal. Concretely:
 - **Remove** decorative accent gradients (`linear-gradient(...accent...)`),
   large colored glows, and colored soft shadows wherever found. The sky is the
   atmosphere now.
-- **Motion**: keep existing transitions; respect `prefers-reduced-motion`.
-  Star twinkle and sky transitions are the SkyBackdrop's job, nobody else's.
+- **Motion**: follow the Motion section below — the camera moves, elements
+  don't perform. Respect `prefers-reduced-motion`. Star twinkle and sky
+  transitions are the SkyBackdrop's job, nobody else's.
 
 ## Surface notes
 
@@ -200,6 +201,41 @@ One screen, one signal. Concretely:
 - **Landing page**: the sky IS the hero (SkyBackdrop renders there too). Kill
   `.lp-glow` and the gradient logo mark; the wordmark sits directly on the sky
   with a gold accent dot; sign-in card is sheet-grade glass.
+
+## Motion (the camera)
+
+One metaphor governs every animation: **you are looking through an instrument
+at a fixed sky. The CAMERA moves; elements never perform.** Nothing pops,
+bounces, springs past 1, or slides up to introduce itself — those were the
+old app's moves. The shared vocabulary lives in `src/utils/motion.js`
+(framer values) and mirrors `--ease-out` in CSS.
+
+- **Navigation is a pan.** Switching tabs swings the view: the outgoing page
+  slips aside and softens, the incoming one glides in from the side it lives
+  on and resolves into focus (`RoutedPages` — `PAN_DISTANCE`, blur ≤7px,
+  ~0.38s glide). The star field, horizon glow and sun drift a smaller step the
+  OPPOSITE way (`--sky-pan`, cumulative, clamped ±64px; layers are widened in
+  05-sky.css so no edge ever shows). The gradient itself never pans — the
+  void has no features to move.
+- **Loading is defocus.** Skeletons are cloud-mist (`.skel`: blurred patches
+  that drift sideways and breathe slowly — never a shimmer sweep), and content
+  arrives by RESOLVING INTO FOCUS: the shared `FOCUS` move (blur 9→0, ~0.5s)
+  used by `Crossfade`/RISE, page entries and empty states (`.fade-in`).
+  Images blur-up (`.img-fade`). Loading should feel like waiting for the sky
+  to clear.
+- **Sheets are ground objects.** They rise from the bottom edge and drop back
+  (unchanged physics); their scrim fades its own dim+blur in from frame zero
+  (`sheet-scrim-in` — never animate a parent's opacity over a backdrop-filter,
+  Safari defers the blur).
+- **Confirmations materialize.** A kept check, a like fill, a ticking counter
+  reading: sharpen + settle (`MATERIALIZE`, scale from ≤0.9, tiny blur, no
+  overshoot). Press feedback (`:active` scale ~0.94–0.96, `whileTap`) is
+  physical touch and stays.
+- **Celebrations are the one indulgence** — the particle burst may fly, but
+  the pill still focuses in rather than bouncing.
+- **Reduced motion**: pans/parallax/mist all collapse to instant or opacity-
+  only states (`useReducedMotion` in JSX, the global kill in 00-base.css,
+  per-rule guards in 60-skeleton.css).
 
 ## Sky engine (`src/utils/sky.js`)
 

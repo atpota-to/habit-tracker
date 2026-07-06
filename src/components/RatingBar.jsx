@@ -57,9 +57,9 @@ export default function RatingBar({ tracker, entries, note, onLogged }) {
           role="radio"
           aria-checked={currentReal === n}
           title={labels[n - min] || String(n)}
-          whileTap={{ scale: 0.85 }}
-          animate={{ scale: currentReal === n ? 1.12 : 1 }}
-          transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+          whileTap={{ scale: 0.9 }}
+          animate={{ scale: currentReal === n ? 1.08 : 1 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
           {n}
         </motion.button>

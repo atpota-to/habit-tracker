@@ -1,16 +1,13 @@
 import { motion, AnimatePresence } from 'motion/react'
+import { FOCUS } from '../utils/motion.js'
 
-// Shared skeleton→content crossfade. The outgoing state fades out while the
-// incoming one fades and rises gently in — no abrupt swap. `initial={false}`
+// Shared skeleton→content transition: the cloud-mist skeleton dissolves and the
+// real content RESOLVES INTO FOCUS (blur → sharp), like the telescope finding
+// its subject — no rise, no pop (docs/observatory.md — Motion). `initial={false}`
 // means a cache-warm mount (content shown immediately) does NOT animate; only a
-// later state swap does. The curve matches TrackersView's RISE and the sheet
-// transitions, so every loading→loaded transition in the app feels the same.
-export const RISE = {
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0 },
-  transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
-}
+// later state swap does. RISE keeps its historical name — every loading→loaded
+// call site imports it — but its move is now the focus pull.
+export const RISE = FOCUS
 
 // Crossfade between keyed states. `id` changes (e.g. 'loading' → 'content')
 // drive the transition; children for a given id render inside the animated box.

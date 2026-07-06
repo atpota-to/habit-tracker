@@ -314,17 +314,19 @@ button.chip:active { transform: scale(0.96); }
   border-color: transparent;
 }
 
-/* ----- animations ----- */
-.fade-in { animation: fade-in 0.34s var(--ease-out) both; }
+/* ----- animations (docs/observatory.md — Motion) -----
+   The camera moves, elements don't perform: entrances RESOLVE INTO FOCUS
+   (blur → sharp), nothing slides up, scales past 1 or bounces. */
+.fade-in { animation: fade-in 0.45s var(--ease-out) both; }
 @keyframes fade-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; filter: blur(7px); }
+  to { opacity: 1; filter: none; }
 }
-.pop { animation: pop 0.28s var(--ease-out) both; }
+/* kept name, new move: a small element materializing — sharpen and settle */
+.pop { animation: pop 0.3s var(--ease-out) both; }
 @keyframes pop {
-  0% { transform: scale(0.8); opacity: 0; }
-  60% { transform: scale(1.06); }
-  100% { transform: scale(1); opacity: 1; }
+  from { transform: scale(0.9); opacity: 0; filter: blur(4px); }
+  to { transform: scale(1); opacity: 1; filter: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -9,17 +9,15 @@ import AtmosphereExplainer from './AtmosphereExplainer.jsx'
 import ProfileStep from './ProfileStep.jsx'
 import PersonaGrid from './PersonaGrid.jsx'
 import PersonaTrackerList from './PersonaTrackerList.jsx'
+import { FOCUS } from '../../utils/motion.js'
 
 // Steps that show the progress dots (Done is a terminal outro, not counted).
 const FLOW_STEPS = 5 // welcome · atmosphere · profile · personas · review
 const STEP = { WELCOME: 0, ATMOSPHERE: 1, PROFILE: 2, PERSONAS: 3, REVIEW: 4, DONE: 5 }
 
-const RISE = {
-  initial: { opacity: 0, y: 10 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -8 },
-  transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
-}
+// Step-to-step transition: each wizard step resolves into focus (the shared
+// FOCUS move) — the name RISE is historical.
+const RISE = FOCUS
 
 // De-duplicate the chosen personas' presets: each tracker is assigned to the
 // first chooser (essentials first, then personas in canonical order) that

@@ -30,6 +30,26 @@
   inset: 0;
 }
 
+/* Camera-pan parallax (docs/observatory.md — Motion): switching tabs nudges
+   the DETAIL layers — stars, horizon glow, sun halo — a step opposite the
+   content's travel (--sky-pan, set by RoutedPages; accumulates, clamped to
+   ±64px). The gradient itself stays put: it's the void, it has no features
+   to move. Layers are widened past the clamp so the pan never shows an edge;
+   transform on these composited children stays off the CPU. */
+.sky-stars-wrap,
+.sky-glow,
+.sky-sun {
+  transform: translateX(var(--sky-pan, 0px));
+  transition: transform 0.9s var(--ease-out);
+}
+.sky-stars-wrap {
+  inset: 0 -72px;
+}
+.sky-glow {
+  left: -72px;
+  right: -72px;
+}
+
 .sky-gradient {
   background: linear-gradient(
     180deg,
