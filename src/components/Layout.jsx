@@ -34,6 +34,7 @@ import UserProfileSheet from './UserProfileSheet.jsx'
 import LogComposerSheet from './LogComposerSheet.jsx'
 import FormComposerSheet from './FormComposerSheet.jsx'
 import TimeEntrySheet from './TimeEntrySheet.jsx'
+import GameScorecardSheet from './GameScorecardSheet.jsx'
 import ReconcileTimerSheet from './ReconcileTimerSheet.jsx'
 import RunningClockChip from './RunningClockChip.jsx'
 import LogDetailSheet from './LogDetailSheet.jsx'
@@ -525,6 +526,12 @@ function Sheets() {
       <LogDetailSheet open={sheet?.type === 'log'} item={sheet?.type === 'log' ? sheet.item : null} onClose={closeSheet} />
       <LogComposerSheet open={sheet?.type === 'logComposer'} uri={sheet?.type === 'logComposer' ? sheet.uri : null} onClose={closeSheet} />
       <FormComposerSheet open={sheet?.type === 'formComposer'} uri={sheet?.type === 'formComposer' ? sheet.uri : null} onClose={closeSheet} />
+      <GameScorecardSheet
+        open={sheet?.type === 'scorecard'}
+        uri={sheet?.type === 'scorecard' ? sheet.uri : null}
+        rkey={sheet?.type === 'scorecard' ? sheet.rkey : null}
+        onClose={closeSheet}
+      />
       <TimeEntrySheet
         open={sheet?.type === 'timeEntry'}
         uri={sheet?.type === 'timeEntry' ? sheet.uri : null}

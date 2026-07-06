@@ -15,10 +15,10 @@ import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
 import { substrateOf, usesDayRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { dailyDurationTotals, dailyItemCounts, findSessionConflicts } from '../utils/analytics.js'
+import { dailyDurationTotals, dailyItemCounts, findSessionConflicts, gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
-import { fromStored } from '../utils/scale.js'
+import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { pushToast } from './toastStore.js'
 import * as outbox from './outbox.js'
@@ -1234,6 +1234,168 @@ export async function deleteRow(tracker, entry) {
   persist()
   await enqueueDelete(collection, entry.rkey)
 }
+
+// ---- Game sessions (score matches; many per day; TID rkey; live round edits) ----
+// A game session is a …entry record (TID rkey, trackerKind 'game') whose match
+// rounds live in `rounds[]`. It is created IN PROGRESS (startedAt set, endedAt/
+// result absent) and edited round-by-round under the SAME rkey — the outbox
+// coalesces repeated puts on that rkey, so a live match syncs as one record and a
+// rapid burst of round-adds collapses to the final state. Reads are synchronous
+// off the in-memory store (JS single-thread), so sequential edits never race.
+
+const scoringOf = (tracker) => tracker?.value?.scoring || null
+// The scale of the roundField the scoring aggregates (0 when unscored/absent).
+// `count` aggregation yields a plain round count (scale 0), never the field scale.
+function scoringScale(tracker) {
+  const sc = scoringOf(tracker)
+  if (!sc?.key || sc.aggregation === 'count') return 0
+  const f = (tracker?.value?.roundFields || []).find((x) => x?.key === sc.key)
+  return f?.scale || 0
+}
+// Sanitize a round into the lexicon shape { fields, oppFields? } (drops keyless
+// values and an empty opponent side).
+function normalizeRound(round) {
+  const clean = (arr) => (Array.isArray(arr) ? arr.filter((f) => f && f.key != null) : [])
+  const out = { fields: clean(round?.fields) }
+  const opp = clean(round?.oppFields)
+  if (opp.length) out.oppFields = opp
+  return out
+}
+// Denormalize MY scored session total onto entry.value (scaled int) for cheap
+// chart/leaderboard reads; omit `value` when there's no scoring or no data.
+function withGameTotal(tracker, record) {
+  const sc = scoringOf(tracker)
+  const out = { ...record }
+  if (sc?.key) {
+    const scale = scoringScale(tracker)
+    const real = gameSessionTotal({ value: record }, sc, { side: 'mine', scale })
+    if (real != null) out.value = toStored(real, scale)
+    else delete out.value
+  }
+  return out
+}
+const currentSession = (trackerUri, rkey) =>
+  (state.entriesByTracker[trackerUri] || []).find((e) => e.rkey === rkey) || null
+// rkey-addressed upsert of a session entry, keeping the list time-sorted.
+function putGameSession(tracker, rkey, record) {
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const list = state.entriesByTracker[tracker.uri] || []
+  const exists = list.some((e) => e.rkey === rkey)
+  const next = (
+    exists ? list.map((e) => (e.rkey === rkey ? { rkey, value: record } : e)) : [...list, { rkey, value: record }]
+  ).sort(byEntryTime)
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next } })
+  persist()
+  return enqueuePut(collection, rkey, record)
+}
+// Resolve the effective result mode (versus defaults to derived, solo to none).
+const resultModeOf = (tracker) =>
+  tracker.value?.resultMode || (tracker.value?.format === 'solo' ? 'none' : 'derived')
+// Stamp result onto a finished record (derive when the mode says so).
+function stampResult(tracker, record, explicit) {
+  let res = explicit
+  if (res == null && resultModeOf(tracker) === 'derived') {
+    res = deriveGameResult({ value: record }, scoringOf(tracker), { scale: scoringScale(tracker) })
+  }
+  if (res === 'win' || res === 'loss' || res === 'draw') record.result = res
+  return record
+}
+
+// Start a match: create the in-progress session entry.
+export async function startGameSession(tracker, { opponent, date } = {}) {
+  if (refuseArchived(tracker)) return { ok: false }
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = generateRkey()
+  const record = {
+    $type: collection,
+    tracker: tracker.uri,
+    trackerKind: 'game',
+    date: date || svc.todayLocalDate(),
+    rounds: [],
+    startedAt: nowIso(),
+    visibility: tracker.value?.visibility || 'unlisted',
+    createdAt: nowIso(),
+  }
+  const opp = String(opponent || '').trim()
+  if (opp) record.opponent = opp
+  await putGameSession(tracker, rkey, record)
+  return { ok: true, rkey }
+}
+
+// Append a round to a live session, recomputing the running total.
+export async function addGameRound(tracker, session, round) {
+  const cur = currentSession(tracker.uri, session.rkey)
+  if (!cur) return { ok: false }
+  const rounds = [...(cur.value.rounds || [])]
+  rounds.push({ index: rounds.length, ...normalizeRound(round) })
+  await putGameSession(tracker, session.rkey, withGameTotal(tracker, { ...cur.value, rounds }))
+  return { ok: true }
+}
+
+// Edit one round in place (index-addressed).
+export async function editGameRound(tracker, session, index, round) {
+  const cur = currentSession(tracker.uri, session.rkey)
+  if (!cur) return { ok: false }
+  const rounds = (cur.value.rounds || []).map((r, i) => (i === index ? { index: i, ...normalizeRound(round) } : r))
+  await putGameSession(tracker, session.rkey, withGameTotal(tracker, { ...cur.value, rounds }))
+  return { ok: true }
+}
+
+// Delete one round, re-indexing the remainder.
+export async function deleteGameRound(tracker, session, index) {
+  const cur = currentSession(tracker.uri, session.rkey)
+  if (!cur) return { ok: false }
+  const rounds = (cur.value.rounds || []).filter((_, i) => i !== index).map((r, i) => ({ ...r, index: i }))
+  await putGameSession(tracker, session.rkey, withGameTotal(tracker, { ...cur.value, rounds }))
+  return { ok: true }
+}
+
+// End a match: stamp endedAt + result (derived unless manual/none or explicit),
+// then fire the auto-share cadence (a finished match is the shareable datapoint).
+export async function endGameSession(tracker, session, { result } = {}) {
+  const cur = currentSession(tracker.uri, session.rkey)
+  if (!cur) return { ok: false }
+  const record = stampResult(tracker, withGameTotal(tracker, { ...cur.value, endedAt: nowIso() }), result)
+  await putGameSession(tracker, session.rkey, record)
+  maybeAutoShare(tracker, { isNew: true }).catch(() => {})
+  return { ok: true }
+}
+
+// Abandon / delete a session (in-progress cancel or a finished-match delete).
+export async function deleteGameSession(tracker, session) {
+  if (!session?.rkey) return
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== session.rkey) } })
+  persist()
+  await enqueueDelete(collection, session.rkey)
+}
+export const cancelGameSession = deleteGameSession
+
+// Manually log a completed past match in one shot (rounds already assembled).
+export async function logGameSession(tracker, { rounds, opponent, result, date } = {}) {
+  if (refuseArchived(tracker)) return { ok: false }
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const rkey = generateRkey()
+  const rs = (Array.isArray(rounds) ? rounds : []).map((r, i) => ({ index: i, ...normalizeRound(r) }))
+  const base = {
+    $type: collection,
+    tracker: tracker.uri,
+    trackerKind: 'game',
+    date: date || svc.todayLocalDate(),
+    rounds: rs,
+    startedAt: nowIso(),
+    endedAt: nowIso(),
+    visibility: tracker.value?.visibility || 'unlisted',
+    createdAt: nowIso(),
+  }
+  const opp = String(opponent || '').trim()
+  if (opp) base.opponent = opp
+  const record = stampResult(tracker, withGameTotal(tracker, base), result)
+  await putGameSession(tracker, rkey, record)
+  maybeAutoShare(tracker, { isNew: true }).catch(() => {})
+  return { ok: true, rkey }
+}
+
 // Undo a list/dataset entry deletion: re-add the exact record (same rkey + value)
 // and re-enqueue a put. The outbox coalesces by did::collection::rkey, so a restore
 // that races the pending delete resolves to the put (record kept); after a flush it

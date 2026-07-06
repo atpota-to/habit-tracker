@@ -82,7 +82,8 @@ function DurationFields({ hours, minutes, onChange }) {
 }
 
 export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0, unit = '', bounds = null, basis, bindKey, goal, onChange }) {
-  const isCount = basis === 'count' || substrate === 'list'
+  // list + game reach goals count entries/matches per period (no per-entry value).
+  const isCount = basis === 'count' || substrate === 'list' || substrate === 'game'
   // Time goals evaluate on summed SECONDS per local day (scale 0): reach/limit
   // targets are edited as hours + minutes and stored as whole seconds.
   const isTime = substrate === 'time'

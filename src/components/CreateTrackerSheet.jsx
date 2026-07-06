@@ -93,6 +93,21 @@ export function buildFields(draft) {
     const numericKeys = fields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)
     const rollups = serializeRollups(config.rollups || [], numericKeys)
     if (rollups) base.rollups = rollups
+  } else if (substrate === 'game') {
+    base.format = config.format === 'solo' ? 'solo' : 'versus'
+    const roundFields = serializeFields(config.roundFields || [])
+    base.roundFields = roundFields
+    const numericKeys = roundFields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)
+    const rollups = serializeRollups(config.rollups || [], numericKeys)
+    if (rollups) base.rollups = rollups
+    if (config.scoring?.key) {
+      base.scoring = {
+        key: config.scoring.key,
+        aggregation: config.scoring.aggregation || 'sum',
+        direction: config.scoring.direction || 'high',
+      }
+    }
+    if (config.resultMode) base.resultMode = config.resultMode
   }
 
   if (draft.goal && draft.goal.type) base.goal = draft.goal
@@ -130,8 +145,9 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const { substrate } = draft
   const lastStep = substrate === 'project' ? 2 : 3
   const datasetOk = substrate !== 'dataset' || serializeFields(draft.config.fields || []).length > 0
+  const gameOk = substrate !== 'game' || serializeFields(draft.config.roundFields || []).length > 0
   const nameOk = !!draft.name.trim()
-  const canAdvance = nameOk && datasetOk
+  const canAdvance = nameOk && datasetOk && gameOk
   const canSubmit = canAdvance
 
   const goNext = () => {

@@ -113,6 +113,12 @@ function resolveSeries(tracker, entries, goal) {
     // List has no per-entry value beyond 1 → basis is forced to count (R/§2d).
     return { series: dailyItemCounts(entries), outputScale: 0, targetScale: 0, unit: 'items', basisCount: true }
   }
+  if (substrate === 'game') {
+    // v1: a game goal measures matches played per day (basis forced to count) —
+    // like list. Score/best/wins goals are deferred (they'd need a game-specific
+    // basis, which would break the byte-identical #goal parity contract).
+    return { series: dailyItemCounts(entries), outputScale: 0, targetScale: 0, unit: 'games', basisCount: true }
+  }
   if (substrate === 'dataset') {
     const basis = goal?.basis
     if (basis === 'count') {

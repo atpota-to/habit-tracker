@@ -33,6 +33,7 @@ const RECORD_SHEET_TYPE = {
   [C.time]: 'detail',
   [C.list]: 'detail',
   [C.dataset]: 'detail',
+  [C.game]: 'detail',
   [C.project]: 'detail',
   [C.challenge]: 'challengeDetail',
   [C.folder]: 'folder',
@@ -75,9 +76,10 @@ export function sheetToPath(sheet) {
       return recordPathForUri(sheet.uri, 'history')
     case 'logComposer':
     case 'formComposer':
-    // timeEntry's optional rkey rides history.state (the hint), not the URL —
-    // the /log suffix encodes no extra params. A cold link opens in add mode.
+    // timeEntry/scorecard's optional rkey rides history.state (the hint), not the
+    // URL — the /log suffix encodes no extra params. A cold link opens fresh.
     case 'timeEntry':
+    case 'scorecard':
       return recordPathForUri(sheet.uri, 'log')
     case 'activity': {
       const p = splitAtUri(sheet.uri)
@@ -124,6 +126,7 @@ function sheetFromRecordRoute(rr) {
   if (rr.suffix === 'log') {
     if (rr.nsid === C.dataset) return { type: 'formComposer', uri }
     if (rr.nsid === C.time) return { type: 'timeEntry', uri }
+    if (rr.nsid === C.game) return { type: 'scorecard', uri }
     return { type: 'logComposer', uri }
   }
   const t = sheetTypeForCollection(rr.nsid)

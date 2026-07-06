@@ -7,6 +7,7 @@ import TimeInputConfig from './TimeInputConfig.jsx'
 import ListInputConfig from './ListInputConfig.jsx'
 import StructuredFieldBuilder, { numericFieldKeys } from './StructuredFieldBuilder.jsx'
 import RollupEditor from './RollupEditor.jsx'
+import GameInputConfig from './GameInputConfig.jsx'
 import ProjectMilestoneBuilder from './ProjectMilestoneBuilder.jsx'
 import { useTrackers } from '../state/trackerStore.js'
 import { isConnectable, SUBSTRATE_META } from '../constants/kinds.js'
@@ -26,6 +27,7 @@ const NAME_PLACEHOLDER = {
   composer: 'e.g. Garden log',
   choice: 'e.g. Workout type',
   form: 'e.g. Strength training',
+  scorecard: 'e.g. Darts',
 }
 
 export default function CreateInputConfig({ draft, patch, patchConfig }) {
@@ -75,6 +77,7 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
           </div>
         </>
       )}
+      {substrate === 'game' && <GameInputConfig config={config} patch={patchConfig} />}
       {substrate === 'project' && (
         <>
           <div className="field">

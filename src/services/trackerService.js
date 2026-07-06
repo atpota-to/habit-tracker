@@ -28,6 +28,7 @@ export const TRACKER_COLLECTIONS = {
   time: `${NS}.time`,
   list: `${NS}.list`,
   dataset: `${NS}.dataset`,
+  game: `${NS}.game`,
   project: `${NS}.project`,
   entry: `${NS}.entry`,
   folder: `${NS}.folder`,
@@ -45,8 +46,8 @@ export const TRACKER_COLLECTIONS = {
   profile: `${NS}.profile`,
   timer: `${NS}.timer`,
 }
-// The five tracker substrates that carry their own collection.
-export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'project']
+// The six tracker substrates that carry their own collection.
+export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']
 // @deprecated alias — remove after the substrate sweep lands everywhere.
 export const TRACKER_KINDS = TRACKER_SUBSTRATES
 

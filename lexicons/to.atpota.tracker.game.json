@@ -1,0 +1,478 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.game",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A game / score tracker: each entry is a match SESSION made of one or more rounds (darts legs, tennis sets, golf holes, board-game rounds), optionally head-to-head against an opponent. A session is a to.atpota.tracker.entry record with trackerKind 'game', a TID rkey (many sessions per day, time-sortable), the per-round values in the entry's `rounds` array, an optional `opponent` label, an optional `result` (win/loss/draw), and `startedAt`/`endedAt` timestamps (endedAt absent = a match still in progress). The tracker record defines the SCORECARD schema: `roundFields` (one #field per column, reusing the structured field types), an optional `scoring` rule (which field aggregates into a session total and whether high or low wins), a `resultMode` (derive win/loss from the totals, set it manually, or none for a solo score log), and optional computed `rollups`. `inputMethod` is always 'scorecard'. An optional embedded `goal` (#goal) may be a streak (play on a cadence) or a reach on the count of matches; omit for an open tracker.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "name",
+          "roundFields",
+          "visibility",
+          "createdAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "maxGraphemes": 1000
+          },
+          "inputMethod": {
+            "type": "string",
+            "enum": [
+              "scorecard"
+            ],
+            "default": "scorecard",
+            "description": "scorecard = start a match, log its rounds, end with a result. The single input method for the game substrate."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "solo",
+              "versus"
+            ],
+            "default": "versus",
+            "description": "solo = a personal score log (golf, high score); versus = head-to-head, the scorecard captures an opponent's parallel score per round."
+          },
+          "roundFields": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 32,
+            "items": {
+              "type": "ref",
+              "ref": "#field"
+            },
+            "description": "ordered schema for ONE round (one column per field). Applied to both sides in a versus game. Round values are stored in each session entry's `rounds` array keyed by #field.key."
+          },
+          "scoring": {
+            "type": "ref",
+            "ref": "#scoring",
+            "description": "how a session total is aggregated from its rounds and who wins. Omit for a pure log with no computed total."
+          },
+          "resultMode": {
+            "type": "string",
+            "enum": [
+              "derived",
+              "manual",
+              "none"
+            ],
+            "description": "derived = win/loss/draw computed from my session total vs the opponent's via scoring.direction (versus only); manual = the user sets the result; none = a solo score log with no win/loss. Absent = derived for versus, none for solo."
+          },
+          "rollups": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "ref",
+              "ref": "#rollup"
+            },
+            "description": "computed per-round values derived from field keys (e.g. vsPar = strokes - par); chartable and can be the scoring key or a goal basis like a field"
+          },
+          "goal": {
+            "type": "ref",
+            "ref": "#goal",
+            "description": "optional objective; for a game tracker streak (play on a cadence) or reach on the count of matches (basis=count) are meaningful. Absent = open tracker."
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "semantic palette token or hex; UI maps to --color-*"
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "emoji glyph or lucide icon name"
+          },
+          "source": {
+            "type": "ref",
+            "ref": "#source",
+            "description": "backlink to the tracker this was copied/saved from, if any"
+          },
+          "reminders": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "ref",
+              "ref": "#reminder"
+            }
+          },
+          "share": {
+            "type": "ref",
+            "ref": "#share",
+            "description": "auto cross-post this tracker's finished matches to Bluesky for public accountability"
+          },
+          "engagement": {
+            "type": "string",
+            "enum": ["everyone", "followers", "following", "mutuals", "nobody"],
+            "description": "who may engage (like/comment) with this tracker and its entries on the app's social surfaces. Absent = inherit the account-wide default (preferences.defaultEngagement, itself defaulting to everyone). everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one. Advisory discoverability control like visibility, enforced at the AppView surface + client affordances — NOT encryption (all PDS records are world-readable)."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "default": "unlisted",
+            "description": "public = surfaced by the app's AppView/social features. unlisted = the AppView skips it and the app does not surface it. NOTE: all PDS records are world-readable; unlisted is NOT privacy/encryption."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "scoring": {
+      "type": "object",
+      "description": "How a match's rounds roll up into a session total, and which side wins. `key` names the #field or #rollup aggregated; `aggregation` how (sum a running score, take the last round, count rounds, or average); `direction` who wins on that total (high = the higher total wins, e.g. darts points; low = the lower total wins, e.g. golf strokes). All computed client-side; the total is a convenience the client may denormalize onto the session entry's `value`.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "the #field or #rollup key aggregated into the session total"
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "sum",
+            "last",
+            "count",
+            "mean"
+          ],
+          "default": "sum",
+          "description": "sum = add each round; last = the final round's value; count = number of rounds; mean = average per round"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high",
+          "description": "high = higher session total wins (darts points); low = lower total wins (golf strokes)"
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "description": "One column in a structured tracker's schema. `key` is the stable identifier used in entry.fields and in goal/rollup bindings; `type` sets the field's substrate. number/duration store a scaled integer per row (use `scale`); rating stores a bounded integer (use `min`/`max`, optional `labels`); toggle stores 1/0; choice stores one of `vocabulary`; text stores free text.",
+      "required": [
+        "key",
+        "label",
+        "type"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable identifier (referenced by entry.fields[].key, #rollup.expr, and goal.key)"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "maxGraphemes": 40
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "number",
+            "text",
+            "choice",
+            "rating",
+            "duration",
+            "toggle"
+          ],
+          "description": "field substrate: number=scaled decimal + unit; text=free text; choice=pick from vocabulary; rating=bounded int; duration=scaled time; toggle=1/0"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "for number/duration fields (e.g. kg, reps, min)"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 0,
+          "description": "decimal places for number/duration fields: stored integers are realValue*10^scale"
+        },
+        "min": {
+          "type": "integer",
+          "description": "for rating fields: lowest value"
+        },
+        "max": {
+          "type": "integer",
+          "description": "for rating fields: highest value"
+        },
+        "labels": {
+          "type": "array",
+          "maxLength": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 40,
+            "maxGraphemes": 20
+          },
+          "description": "for rating fields: optional label per step, ordered min to max"
+        },
+        "vocabulary": {
+          "type": "array",
+          "maxLength": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "maxGraphemes": 40
+          },
+          "description": "for choice fields: the fixed set of allowed labels"
+        },
+        "required": {
+          "type": "boolean",
+          "default": false,
+          "description": "whether a row must supply this field"
+        }
+      }
+    },
+    "rollup": {
+      "type": "object",
+      "description": "A per-row computed value derived from field keys, evaluated client-side. `expr` is a simple arithmetic expression over numeric/rating/duration/toggle field keys (e.g. 'reps * weight', 'calories / 100'). Rollups are chartable and can carry a goal like any numeric field.",
+      "required": [
+        "key",
+        "expr"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable identifier (referenced by goal.key)"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "maxGraphemes": 40
+        },
+        "expr": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "arithmetic expression over field keys, e.g. reps * weight. Operates on real (unscaled) values; the result's scale is inferred client-side."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "optional display unit for the computed value"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 0,
+          "description": "decimal places for the computed value"
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "description": "An optional objective layered on a tracker's data. Shared shape across number/time/list/dataset. `type` absent = open (no goal). streak = do it on a cadence (see #cadence); reach = hit a value via `aggregation` (latest=today's target, sum=cumulative total, mean=average) in `direction`, optional `deadline`; range = keep the value between min and max; limit = stay at or under `targetValue` (a cap; direction=decrease, 'days since'/quit is limit with cap 0). `basis` selects what is measured: value (the number substrate's scaled value, default), count (entries/rows/items per period), or field/rollup (a dataset key named by `key`). All scaled ints use the tracker's scale (or the bound field's scale for dataset).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "streak",
+            "reach",
+            "range",
+            "limit"
+          ],
+          "description": "omit for an open tracker (no goal)"
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "value",
+            "count",
+            "field",
+            "rollup"
+          ],
+          "default": "value",
+          "description": "value = the number tracker's scaled value; count = number of entries/rows/items per period (list count goals, dataset row count); field/rollup = a dataset field or computed rollup named by `key`"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "for dataset goals: the #field or #rollup key this goal is evaluated against (required when basis=field or basis=rollup)"
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "latest",
+            "sum",
+            "mean"
+          ],
+          "description": "reach only: latest = most recent value is current (e.g. weight); sum = values add up (cumulative total); mean = average of values"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "increase",
+            "decrease"
+          ],
+          "description": "reach/limit: increase = climbing up to target; decrease = bringing a value down to / under target"
+        },
+        "targetValue": {
+          "type": "integer",
+          "description": "reach/limit target; scaled integer"
+        },
+        "min": {
+          "type": "integer",
+          "description": "range lower bound (scaled integer)"
+        },
+        "max": {
+          "type": "integer",
+          "description": "range upper bound (scaled integer)"
+        },
+        "deadline": {
+          "type": "string",
+          "format": "datetime",
+          "description": "reach only: optional date to hit the target by"
+        },
+        "cadence": {
+          "type": "ref",
+          "ref": "#cadence",
+          "description": "streak and limit only: for streak, how often the tracker must be met; for limit, the window the cap applies to (default daily)."
+        },
+        "startValue": {
+          "type": "integer",
+          "description": "reach baseline: scaled-int starting value the goal counts up/down from (e.g. current weight). Default 0."
+        },
+        "period": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "rolling"
+          ],
+          "description": "reach(mean) averaging bucket; rolling uses rollingWindowDays. Distinct from cadence.frequency (which is for streak/limit)."
+        },
+        "rollingWindowDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365,
+          "description": "reach(mean) rolling window length in days; only when period=rolling."
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "current",
+            "overall"
+          ],
+          "description": "reach(mean) scope: current=latest bucket/rolling window; overall=all-time mean."
+        }
+      }
+    },
+    "cadence": {
+      "type": "object",
+      "description": "A cadence schedule used by streak and limit goals. `frequency` sets the period; `timesPerPeriod` is how many completions are expected within each period (default 1); for a limit goal it is the window the cap applies to. Optional `rate` (0-100) enables a forgiving streak: the streak holds as long as at least `rate` percent of periods are met.",
+      "required": [
+        "frequency"
+      ],
+      "properties": {
+        "frequency": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly",
+            "yearly"
+          ]
+        },
+        "timesPerPeriod": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "completions expected per period"
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "optional forgiving-streak target: percent of periods that must be met (e.g. 80 = 'hit 80% of days')"
+        }
+      }
+    },
+    "reminder": {
+      "type": "object",
+      "description": "A local reminder time. Delivery (web push) is a later feature; this only stores intent.",
+      "required": [
+        "time"
+      ],
+      "properties": {
+        "time": {
+          "type": "string",
+          "maxLength": 5,
+          "description": "HH:MM, 24-hour, local time"
+        },
+        "daysOfWeek": {
+          "type": "array",
+          "maxLength": 7,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          }
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "share": {
+      "type": "object",
+      "description": "Auto cross-post to Bluesky. When enabled, logging a session on this tracker publishes an app.bsky.feed.post to the user's own Bluesky account (framed as public accountability), with a link back to the app. Personal automation config — the consumer ignores it. Posts are only created by explicit per-tracker opt-in and can be paused app-wide from Settings.",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": false, "description": "auto-post this tracker's logs to Bluesky" },
+        "every": { "type": "integer", "minimum": 1, "default": 1, "description": "post once per this many new logs (e.g. 3 = every third log)" },
+        "includeStreak": { "type": "boolean", "default": true, "description": "include streak/progress detail in the post text" },
+        "message": { "type": "string", "maxLength": 300, "maxGraphemes": 200, "description": "optional custom line prepended to the post" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "Provenance backlink to the public tracker this record was copied from.",
+      "required": [
+        "uri"
+      ],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "AT-URI of the original tracker record"
+        },
+        "did": {
+          "type": "string",
+          "format": "did",
+          "description": "DID of the original creator (denormalized)"
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 253,
+          "description": "handle of the original creator (denormalized; may go stale)"
+        }
+      }
+    }
+  }
+}

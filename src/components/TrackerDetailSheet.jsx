@@ -11,6 +11,7 @@ import {
   Download,
   MoreHorizontal,
   ArrowLeft,
+  Trophy,
 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
@@ -25,6 +26,7 @@ import ConnectionForm from './ConnectionForm.jsx'
 import ListDetail from './ListDetail.jsx'
 import StructuredDetail from './StructuredDetail.jsx'
 import TimeDetail from './TimeDetail.jsx'
+import GameDetail from './GameDetail.jsx'
 import ProjectDetail from './ProjectDetail.jsx'
 import NumberEntryBar from './NumberEntryBar.jsx'
 import ChoiceBar from './ChoiceBar.jsx'
@@ -75,7 +77,7 @@ import {
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
-import { openFolder, openDetail, openHistory, openLogComposer, openFormComposer } from '../state/uiStore.js'
+import { openFolder, openDetail, openHistory, openLogComposer, openFormComposer, openScorecard } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 
 // The tracker detail sheet is chart-first (Observatory phase 2): a 'data' view
@@ -367,6 +369,17 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
           </span>
         </button>
       )
+    } else if (substrate === 'game') {
+      // Resume the in-progress match (no endedAt/result) if one exists, else start.
+      const live = entries.find((e) => !e.value?.endedAt && !e.value?.result)
+      footer = (
+        <button type="button" className="lb-compose-trigger grow" onClick={() => openScorecard(tracker.uri, live?.rkey || null)}>
+          <Trophy size={16} />
+          <span className="grow" style={{ textAlign: 'left' }}>
+            {live ? 'Resume match…' : 'Start a match…'}
+          </span>
+        </button>
+      )
     } else if (substrate === 'project') {
       footer = <ProjectFooter tracker={tracker} />
     }
@@ -466,6 +479,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
               </>
             )}
             {substrate === 'dataset' && <StructuredDetail tracker={tracker} entries={entries} />}
+            {substrate === 'game' && <GameDetail tracker={tracker} entries={entries} />}
             {substrate === 'project' && (
               <>
                 <div className="dquartet">

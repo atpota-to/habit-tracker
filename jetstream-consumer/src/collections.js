@@ -154,6 +154,33 @@ export const COLLECTIONS = [
     }),
   },
 
+  // to.atpota.tracker.game — a score / match tracker (inputMethod 'scorecard').
+  // `roundFields` is the per-round schema (#field[]); `scoring` says which field
+  // totals the match + who wins; `format` is solo|versus. Sessions are TID-rkey
+  // …entry records (many matches per day) carrying `rounds[]`, an `opponent`, a
+  // `result` (win|loss|draw), and startedAt/endedAt (promoted in the entry entry).
+  {
+    nsid: 'to.atpota.tracker.game',
+    table: 'trackerapp_tracker_records',
+    conflictKey: 'uri',
+    fields: {
+      ...same('name', 'description', 'color', 'icon', 'visibility'),
+      archivedAt: 'archived_at',
+    },
+    derive: ({ record }) => ({
+      kind: 'game',
+      engagement: record?.engagement ?? null,
+      input_method: record?.inputMethod ?? 'scorecard',
+      format: record?.format ?? null,
+      round_fields: record?.roundFields ?? null,
+      scoring: record?.scoring ?? null,
+      rollups: record?.rollups ?? null,
+      goal: record?.goal ?? null,
+      ...sourceCols(record),
+      record,
+    }),
+  },
+
   // to.atpota.tracker.project — milestones with a pace line. Milestones are an
   // embedded array, promoted to its own jsonb column for cheap checklist reads.
   // LINKED milestones (rows with `trackerUri`) ride inside the `milestones` jsonb
@@ -199,8 +226,13 @@ export const COLLECTIONS = [
       // Structured dataset rows carry their data as an embedded #fieldValue[] array;
       // promote it to its own jsonb column for client-side analytics.
       fields: record?.fields ?? null,
-      // Time sessions carry their start/stop instants; promoted for timeline
-      // reads (null for every other substrate's entries).
+      // Game sessions carry their rounds + head-to-head opponent + result; promoted
+      // for cheap match reads (null for every other substrate's entries).
+      rounds: record?.rounds ?? null,
+      opponent: record?.opponent ?? null,
+      result: record?.result ?? null,
+      // Time (and game) sessions carry their start/stop instants; promoted for
+      // timeline reads (null for every other substrate's entries).
       started_at: record?.startedAt ?? null,
       ended_at: record?.endedAt ?? null,
       // Normalize the optional auto-tracking flags to real booleans (absent → false)
