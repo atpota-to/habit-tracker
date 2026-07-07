@@ -414,10 +414,6 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
         <div className="detail-head-name">{tracker.value?.name || 'Tracker'}</div>
         <div className="detail-head-kind">
           <Ticker className="detail-head-cfg" text={view === 'settings' ? 'Settings' : cfg.join(' · ')} />
-          <span
-            className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`}
-            title={tracker.value?.visibility === 'public' ? 'Public' : 'Unlisted'}
-          />
         </div>
       </div>
       {view === 'data' && (

@@ -49,10 +49,6 @@ function ListRow({ tracker, entries }) {
         <span className="trow-time tnum">{last ? relativeTime(last.value?.createdAt) : ''}</span>
         <span className="trow-sub">
           {entries.length > 0 && <span className="tnum">{pluralize(entries.length, 'entry', 'entries')}</span>}
-          <span
-            className={`vis-dot${v.visibility === 'public' ? ' public' : ''}`}
-            title={v.visibility === 'public' ? 'Public' : 'Unlisted'}
-          />
         </span>
       </div>
     </motion.div>
