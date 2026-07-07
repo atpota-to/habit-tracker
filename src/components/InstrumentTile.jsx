@@ -185,10 +185,6 @@ export default function InstrumentTile({ tracker, entries = [] }) {
             <Zap size={11} />
           </span>
         )}
-        <span
-          className={`vis-dot${v.visibility === 'public' ? ' public' : ''}`}
-          title={v.visibility === 'public' ? 'Public' : 'Unlisted'}
-        />
       </div>
       <div className="itile-reading-wrap">
         <span className="itile-reading tnum">{reading}</span>

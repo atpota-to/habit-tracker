@@ -144,12 +144,6 @@
 .cond-field-chip:hover { background: var(--color-surface-3); }
 .cond-field-path { font-weight: 600; min-width: 0; }
 .cond-field-val { color: var(--color-text-muted); max-width: 130px; }
-.vis-dot {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: var(--color-text-muted);
-  flex: none;
-}
-.vis-dot.public { background: var(--color-accent); }
 
 /* generic metric (target / average) — the card's reading: mono, tabular digits */
 .metric { display: flex; align-items: baseline; gap: 7px; }
