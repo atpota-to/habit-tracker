@@ -192,19 +192,12 @@
   color: var(--color-text-muted);
 }
 
-/* "Recording" section at the BOTTOM of the Quick Log — one-tap access to the
-   active timer, kept out of the header. Accent-tinted, mono reading. */
-.ql-running-section {
-  margin-top: 16px;
-}
-.ql-running-label {
-  margin: 0 0 6px;
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
+/* Active-timer banner — one-tap Stop / open. It rides in the Quick Log FOOTER,
+   a full-width sticky bar stacked directly above the Close button (.sheet-foot
+   is a wrapping flex row, so flex-basis:100% forces the banner onto its own row
+   and Close wraps below). Accent-tinted, mono reading. */
+.sheet-foot > .ql-running {
+  flex-basis: 100%;
 }
 .ql-running {
   display: flex;
