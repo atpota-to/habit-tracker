@@ -40,9 +40,10 @@ Safety properties:
 ## The DM permission caveat
 
 Bluesky only lets the bot **start** a DM if the recipient's chat settings permit
-it. By default that means the recipient must **follow the bot** (or set “Allow
-messages from” to *everyone*). The app's opt-in UI tells users this and links to
-the bot's profile. Public mentions have no such restriction.
+it. By default that means the recipient must **follow the bot**. The app's Settings
+offers a **one-tap “Follow @bot”** (a real `app.bsky.graph.follow`, no chat scope
+or global privacy change) that unlocks this under the default setting. Public
+mentions have no such restriction.
 
 The bot's app password **must be created with “Allow access to your direct
 messages” enabled**, or DMs fail with `Bad token scope`.

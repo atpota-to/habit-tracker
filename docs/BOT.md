@@ -53,10 +53,20 @@ Guarantees:
 ## The DM permission caveat (important)
 
 Bluesky only lets the bot **initiate** a DM when the recipient's chat settings
-permit it — by default that means the recipient must **follow the bot** (or set
-“Allow messages from” to *everyone*). The Settings UI states this and links to the
-bot's profile. Public mentions have no such restriction, so **mention is the
-lower-friction default channel**; DM is the richer one once the user follows.
+permit it — by default (`chat.bsky.actor.declaration.allowIncoming = 'following'`)
+that means the recipient must **follow the bot**. The DM setting is a single global
+enum (`all` / `following` / `none`) with **no per-sender allowlist**, so there's no
+way to allow "just the bot" — and silently flipping it to `all` would let *anyone*
+DM the user, a broad privacy change we deliberately don't make.
+
+Instead, the Settings UI offers a **one-tap “Follow @bot”** (`NotificationBotSection`
+→ `trackerStore.followBluesky`) that writes a real `app.bsky.graph.follow` into the
+user's own repo. That's covered by the existing **`transition:generic`** scope — no
+`transition:chat.bsky`, no re-consent, no global privacy change — and under the
+default `following` setting it's exactly what unlocks the bot's DMs. The section
+shows a “✓ You follow @bot” state once done (`isFollowingBluesky` reads
+`viewer.following`). Public mentions need none of this, so **mention is the
+lower-friction default channel**; DM is the richer one after the one-tap follow.
 
 The bot's **app password must be created with “Allow access to your direct
 messages” enabled**, or DMs fail with `Bad token scope`.

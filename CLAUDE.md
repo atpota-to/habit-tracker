@@ -683,8 +683,13 @@ record (rkey `self`: `enabled` master + `dm`/`mention` channels) — the ONE
 personal-settings record the consumer DOES index (unlike `preferences`), into
 `trackerapp_notify_prefs`; it's offline-first via `trackerStore.saveNotifyPrefs`
 /`setNotifyEnabled`/`setNotifyChannel`, edited in Settings
-(`NotificationBotSection`, gated behind a follow-the-bot instruction since Bluesky
-only lets the bot START a DM when the recipient follows it / allows DMs). The
+(`NotificationBotSection`). Since Bluesky only lets the bot START a DM when the
+recipient follows it (the DM setting is a global `all`/`following`/`none` enum with
+no per-sender allowlist, so we never flip it to `all`), the DM channel offers a
+**one-tap “Follow @bot”** (`trackerStore.followBluesky` writes a real
+`app.bsky.graph.follow` — covered by the existing `transition:generic` scope, no
+chat scope / re-consent / privacy change) and shows a “✓ You follow @bot” state via
+`isFollowingBluesky`. The
 **delivery worker is a standalone long-running service** (`bot/`, an app-password
 `AtpAgent` like `mcp/src/atproto.js`, its own systemd unit alongside the consumer):
 each poll it reads opted-in users + their recent notifications and sends via the

@@ -2241,6 +2241,52 @@ export function setNotifyChannel(channel, on) {
   return saveNotifyPrefs({ [channel]: !!on })
 }
 
+// One-tap unlock for the DM channel: follow the notification bot on Bluesky by
+// writing a REAL app.bsky.graph.follow record into the user's own repo. Under
+// Bluesky's default "people you follow" DM setting, following the bot is what
+// lets it message them — no chat scope (transition:chat.bsky) and no global
+// privacy change needed (covered by the existing transition:generic scope). This
+// is a live, connection-required action (it resolves the handle + reads the
+// graph), NOT an offline outbox op. Idempotent: no-ops if already following.
+// Returns { ok, already?, error? }.
+export async function followBluesky(handleOrDid) {
+  if (!agent || !did || !handleOrDid) return { ok: false, error: 'not-ready' }
+  try {
+    const subject = handleOrDid.startsWith('did:') ? handleOrDid : await resolveHandleToDid(handleOrDid)
+    if (!subject) return { ok: false, error: 'unresolved' }
+    // Skip the write if a follow already exists (viewer.following is its at-uri).
+    let already = false
+    try {
+      const prof = await agent.app.bsky.actor.getProfile({ actor: subject })
+      already = !!prof?.data?.viewer?.following
+    } catch {}
+    if (already) return { ok: true, already: true }
+    await agent.com.atproto.repo.createRecord({
+      repo: did,
+      collection: 'app.bsky.graph.follow',
+      record: { $type: 'app.bsky.graph.follow', subject, createdAt: nowIso() },
+    })
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: e?.message || 'follow-failed' }
+  }
+}
+
+// Best-effort: does the user already follow this Bluesky account? Used to show a
+// "you're all set" state for the DM channel instead of the follow button. Returns
+// true / false, or null when it can't be determined (offline / unresolved).
+export async function isFollowingBluesky(handleOrDid) {
+  if (!agent || !handleOrDid) return null
+  try {
+    const subject = handleOrDid.startsWith('did:') ? handleOrDid : await resolveHandleToDid(handleOrDid)
+    if (!subject) return null
+    const prof = await agent.app.bsky.actor.getProfile({ actor: subject })
+    return !!prof?.data?.viewer?.following
+  } catch {
+    return null
+  }
+}
+
 // ---- referral attribution (synced singleton, rkey 'self') ------------------
 // Records who referred this account (the inviter's DID). Written once, when a
 // new user arrives through an invite link. World-readable/social — the AppView
