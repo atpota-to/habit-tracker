@@ -16,6 +16,7 @@
 // only the design (and label) behind each id changed. Swatches show the
 // NIGHT accent.
 export const COLOR_SCHEMES = [
+  { id: 'sky', label: 'Sky', swatch: '#f5cf82' },
   { id: 'indigo', label: 'Starlight', swatch: '#f5d9a0' },
   { id: 'violet', label: 'Twilight', swatch: '#dcc6f5' },
   { id: 'ocean', label: 'Moontide', swatch: '#a8dbe8' },
@@ -30,7 +31,7 @@ export const COLOR_SCHEMES = [
   { id: 'gold', label: 'Solstice', swatch: '#f7d060', unlockLevel: 16 },
 ]
 
-export const DEFAULT_SCHEME = 'indigo'
+export const DEFAULT_SCHEME = 'sky'
 export const SCHEME_IDS = COLOR_SCHEMES.map((s) => s.id)
 
 // The premium (unlockable) schemes, in unlock order.

@@ -31,14 +31,14 @@
 }
 
 /* Camera-pan parallax (docs/observatory.md — Motion): switching tabs nudges
-   the DETAIL layers — stars, horizon glow, sun halo — a step opposite the
-   content's travel (--sky-pan, set by RoutedPages; accumulates, clamped to
-   ±64px). The gradient itself stays put: it's the void, it has no features
-   to move. Layers are widened past the clamp so the pan never shows an edge;
-   transform on these composited children stays off the CPU. */
+   the DETAIL layers — stars, horizon glow — a step opposite the content's
+   travel (--sky-pan, set by RoutedPages; accumulates, clamped to ±64px). The
+   gradient itself stays put: it's the void, it has no features to move. Layers
+   are widened past the clamp so the pan never shows an edge; transform on these
+   composited children stays off the CPU. (The sun/moon carry their own arc
+   position, so they're out of the parallax group.) */
 .sky-stars-wrap,
-.sky-glow,
-.sky-sun {
+.sky-glow {
   transform: translateX(var(--sky-pan, 0px));
   transition: transform 0.9s var(--ease-out);
 }
@@ -68,17 +68,67 @@
   opacity: var(--sky-horizon-a);
 }
 
-/* daylight halo — anchored top corner, mirrors with handedness untouched.
-   Tint comes from --sky-sun-color (static fallback in theme.css, tunable by
-   the sky engine like the other --sky-* tokens); intensity rides --sky-sun. */
+/* THE SUN — a real disc that rises in the east, arcs overhead and sets in the
+   west (sky.js#celestialAt drives --sky-sun-x across the sky and --sky-sun-alt
+   from horizon to peak; --sky-sun-up gates night). It carries its own warm
+   glow (--sky-sun-color tints it toward amber at golden hour), so the brightest
+   part of the sky travels WITH it. Positioned bottom-up so alt=0 sits on the
+   horizon line; blurred soft so it reads as light, not a hard ball. */
 .sky-sun {
   inset: auto;
-  top: -18vmin;
-  right: -14vmin;
-  width: 64vmin;
-  height: 64vmin;
-  background: radial-gradient(closest-side, var(--sky-sun-color), transparent 72%);
-  opacity: var(--sky-sun);
+  left: calc(var(--sky-sun-x, 0.72) * 100%);
+  bottom: calc(26% + var(--sky-sun-alt, 0) * 60%);
+  width: 15vmax;
+  height: 15vmax;
+  transform: translate(-50%, 50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    var(--sky-sun-core, #fff8e6) 0%,
+    var(--sky-sun-color) 30%,
+    color-mix(in srgb, var(--sky-sun-color) 45%, transparent) 52%,
+    transparent 74%
+  );
+  opacity: calc(var(--sky-sun-up, 0) * 0.92);
+  transition: opacity 1.5s ease;
+}
+
+/* THE MOON — the complementary night arc, its lit fraction driven by the real
+   synodic phase (sky.js#moonPhase → --sky-moon-illum). A same-size shadow disc
+   (--sky-moon-shadow) slides across it by --sky-moon-term to carve the
+   crescent/gibbous; overall opacity + glow scale with illumination, so a thin
+   crescent is faint and a full moon is bright. New moon fades to nothing. */
+.sky-moon {
+  inset: auto;
+  left: calc(var(--sky-moon-x, 0.6) * 100%);
+  bottom: calc(30% + var(--sky-moon-alt, 0) * 56%);
+  width: 8.5vmax;
+  height: 8.5vmax;
+  transform: translate(-50%, 50%);
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(closest-side, #eef2ff 0%, #c9d3ea 68%, #a9b6d4 100%);
+  opacity: calc(var(--sky-moon-up, 0) * (0.2 + 0.8 * var(--sky-moon-illum, 0)));
+  box-shadow: 0 0 calc(3.5vmax * var(--sky-moon-illum, 0))
+    color-mix(in srgb, #dce5ff calc(var(--sky-moon-illum, 0) * 55%), transparent);
+  transition: opacity 1.5s ease;
+}
+/* the unlit limb reads as the night sky itself (nearly invisible), so only the
+   lit crescent/gibbous shows */
+.sky-moon-shadow {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--sky-1, #10143a), var(--sky-0, #0a0d28));
+  transform: translateX(var(--sky-moon-term, 0%));
+  transition: transform 1.5s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-sun,
+  .sky-moon,
+  .sky-moon-shadow {
+    transition: none;
+  }
 }
 
 /* star fields — two offset tiles so the repeat never reads as a grid */

@@ -26,6 +26,24 @@ export function applySkyFrame(frame) {
   s.setProperty('--sky-stars', String(frame.stars.toFixed(3)))
   s.setProperty('--sky-sun', String(frame.sun.toFixed(3)))
 
+  // Celestial bodies: the sun + moon that actually rise, arc and set, plus the
+  // ambient luminance that lets their light touch the UI (theme.css --sky-lum).
+  const cel = frame.sunPos && frame.moonPos ? frame : null
+  if (cel) {
+    s.setProperty('--sky-sun-up', String(cel.sunPos.up))
+    s.setProperty('--sky-sun-x', cel.sunPos.x.toFixed(3))
+    s.setProperty('--sky-sun-alt', cel.sunPos.alt.toFixed(3))
+    s.setProperty('--sky-moon-up', String(cel.moonPos.up))
+    s.setProperty('--sky-moon-x', cel.moonPos.x.toFixed(3))
+    s.setProperty('--sky-moon-alt', cel.moonPos.alt.toFixed(3))
+    s.setProperty('--sky-moon-illum', cel.moonIllum.toFixed(3))
+    // Terminator offset (% of the disc) for the two-circle phase mask: a same-
+    // size shadow disc slides OFF the lit limb — left for a waxing moon (lit on
+    // the right), right for waning. Full moon → fully off (±100%); new → centered.
+    s.setProperty('--sky-moon-term', `${(cel.moonWaxing ? -1 : 1) * cel.moonIllum * 100}%`)
+    s.setProperty('--sky-lum', cel.lum.toFixed(3))
+  }
+
   // In auto ('system') the clock owns light/dark; pinned choices already set
   // the attribute via setThemeChoice, and frame.mode matches the pin anyway.
   if (getThemeChoice() === 'system' && el.getAttribute('data-theme-mode') !== frame.mode) {
@@ -62,6 +80,9 @@ export default function SkyBackdrop() {
     <div className="sky-backdrop" aria-hidden="true">
       <div className="sky-gradient" />
       <div className="sky-glow" />
+      <div className="sky-moon">
+        <div className="sky-moon-shadow" />
+      </div>
       <div className="sky-sun" />
       <div className="sky-stars-wrap">
         <div className="sky-stars sky-stars-a" />

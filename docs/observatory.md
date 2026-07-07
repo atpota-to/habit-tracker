@@ -264,6 +264,20 @@ custom properties on `<html>` and re-renders every minute + on
 visibility/focus. The theme choice `'system'` (storage value kept for
 compatibility) now means **auto / live sky**; `'light'`/`'dark'` pin it.
 
+**Celestial bodies.** `celestialAt(date)` adds a real **sun** and **moon** to
+the frame: each is an arc `{ up, x (0→1 across the sky), alt (0 horizon → 1
+peak) }` on a fixed local almanac (sun up ~07:05–19:38, the moon on the
+complementary night arc), so the sun literally rises in the east, climbs and
+sets in the west, and the moon takes the night. `moonPhase(date)` is a PURE
+synodic calculation (no API/network — identical on every device, works
+offline) giving the illuminated fraction; `.sky-moon` renders it with a
+same-size shadow disc that slides across to carve the crescent/gibbous, its
+brightness scaling with illumination (a new moon fades out). One ambient
+**`--sky-lum`** (sun altitude by day, moonlight by night) lets the sky's light
+touch the UI — currently the accent glow breathes with it. `?moonp=0..1`
+forces the phase for dev/screenshots (the date, unlike `?skyt`, isn't otherwise
+reachable).
+
 ## What the anisota ui-style means now
 
 `data-ui-style="anisota"` still collapses radii and swaps to serif — it rides

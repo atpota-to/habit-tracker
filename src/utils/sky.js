@@ -48,6 +48,57 @@ const KEYFRAMES = [
 
 const DAY = 1440
 
+// ---- celestial bodies: the sun + moon that actually rise, arc and set ----
+// A fixed local almanac (no geolocation), matching the gradient keyframes: the
+// sun clears the horizon at sunrise and meets it at sunset; the moon takes the
+// complementary night arc. Positions are normalized — x: 0→1 across the sky,
+// alt: 0 (on the horizon) → 1 (peak). `up` gates visibility.
+const SUNRISE = 425 // ~07:05
+const SUNSET = 1178 // ~19:38
+
+function arcAt(min, start, end) {
+  const span = (end - start + DAY) % DAY || DAY
+  const into = (min - start + DAY) % DAY
+  if (into > span) return { up: 0, x: 0, alt: 0 }
+  const p = into / span
+  return { up: 1, x: p, alt: Math.sin(Math.PI * p) }
+}
+
+// Illuminated fraction of the moon's disc (0 = new → 1 = full) and which limb
+// is lit, from a deterministic synodic cycle. PURE — no API, no network: the
+// phase is a function of the date alone, so it's identical on every device and
+// works offline (computing it locally is more robust than a remote lookup).
+const SYNODIC = 29.530588853 // mean synodic month, days
+const NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14) // a reference new moon
+export function moonPhase(date) {
+  const frac = (((date.getTime() - NEW_MOON_MS) / 86400000) % SYNODIC + SYNODIC) % SYNODIC / SYNODIC
+  return { frac, illum: (1 - Math.cos(2 * Math.PI * frac)) / 2, waxing: frac < 0.5 }
+}
+
+// Full celestial state for a moment: the sun + moon arcs, the moon's phase, and
+// a single ambient LUMINANCE (0–1) — the sun's altitude by day, moonlight
+// (altitude × illumination) by night — that the UI can read so the sky's light
+// subtly touches the interface (05-sky.css / theme.css `--sky-lum`).
+export function celestialAt(date) {
+  const m = minutesOfDay(date)
+  const sunPos = arcAt(m, SUNRISE, SUNSET)
+  const moonPos = arcAt(m, SUNSET, SUNRISE)
+  const { illum, waxing } = moonPhase(date)
+  const lum = sunPos.up ? 0.18 + 0.82 * sunPos.alt : 0.55 * moonPos.alt * illum
+  return { sunPos, moonPos, moonIllum: illum, moonWaxing: waxing, lum }
+}
+
+// Static celestial frames for the pinned (opt-out) skies: a high sun for
+// always-day, tonight's real moon for always-night.
+function pinnedCelestial(date, mode) {
+  if (mode === 'light') {
+    return { sunPos: { up: 1, x: 0.72, alt: 0.92 }, moonPos: { up: 0, x: 0, alt: 0 }, moonIllum: 0, moonWaxing: true, lum: 0.9 }
+  }
+  const { illum, waxing } = moonPhase(date)
+  const moonPos = { up: 1, x: 0.62, alt: 0.7 }
+  return { sunPos: { up: 0, x: 0, alt: 0 }, moonPos, moonIllum: illum, moonWaxing: waxing, lum: 0.55 * moonPos.alt * illum }
+}
+
 // Pinned frames for users who opt out of the live sky. "Always night" is a
 // deep clear night; "always day" is a settled mid-morning.
 export const PINNED_DARK = Object.freeze({
@@ -117,7 +168,28 @@ export function skyAt(date) {
     sun: lerp(pSun, nSun, t),
     mode: m >= LIGHT_START && m < LIGHT_END ? 'light' : 'dark',
     phase: pPhase, // the phase we're leaving reads truest mid-transition
+    ...withMoonDebug(celestialAt(date)),
   }
+}
+
+// ?moonp=0..1 forces the moon's illumination (dev/screenshots) — the phase is
+// otherwise a function of the real date, which isn't reachable via ?skyt.
+function readMoonDebug() {
+  try {
+    if (typeof window === 'undefined') return null
+    const raw = new URLSearchParams(window.location.search).get('moonp')
+    if (raw == null) return null
+    const n = Number(raw)
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null
+  } catch {
+    return null
+  }
+}
+const MOON_DEBUG = readMoonDebug()
+function withMoonDebug(cel) {
+  if (MOON_DEBUG == null) return cel
+  const moonPos = { ...cel.moonPos, up: 1, alt: cel.moonPos.up ? cel.moonPos.alt : 0.7 }
+  return { ...cel, moonPos, moonIllum: MOON_DEBUG }
 }
 
 // Dev/screenshot override: ?skyt=HH:MM (or decimal hours, e.g. ?skyt=19.5)
@@ -155,9 +227,10 @@ export function skyDebugDate() {
 // 'light' pin a fixed sky. The ?skyt debug freeze applies to every caller so
 // all sky-derived UI agrees on the hour.
 export function skyForChoice(choice, date) {
-  if (choice === 'dark') return PINNED_DARK
-  if (choice === 'light') return PINNED_LIGHT
-  return skyAt(date || skyDebugDate() || new Date())
+  const d = date || skyDebugDate() || new Date()
+  if (choice === 'dark') return { ...PINNED_DARK, ...withMoonDebug(pinnedCelestial(d, 'dark')) }
+  if (choice === 'light') return { ...PINNED_LIGHT, ...pinnedCelestial(d, 'light') }
+  return skyAt(d)
 }
 
 // A short human phrase for the current phase — used by greetings.
