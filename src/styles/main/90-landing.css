@@ -406,6 +406,37 @@
 .lp-learn-open .lp-learn-chev { transform: rotate(180deg); }
 .lp-explainer { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--color-border); }
 
+/* ---- sign-in details modal (create account / how your data works) ---- */
+.lp-modal-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  animation: lpFade 0.2s var(--ease-out);
+}
+.lp-modal {
+  width: 100%; max-width: 440px; max-height: 88dvh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 16px;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+.lp-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lp-modal-title { margin: 0; font-size: 1.15rem; font-weight: 500; letter-spacing: -0.01em; }
+.lp-modal-close {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px;
+  border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-text-secondary); cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.lp-modal-close:hover { background: var(--color-surface-2); color: var(--color-text); }
+.lp-modal-body { display: flex; flex-direction: column; gap: 14px; }
+@keyframes lpFade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lp-modal-overlay { animation: none; } }
+
 .pds { display: flex; flex-direction: column; gap: 12px; }
 .pds-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; border: none; background: none; color: var(--color-text-secondary); font-size: 0.85rem; font-weight: 550; cursor: pointer; padding: 2px 0; }
 .pds-back:hover { color: var(--color-text); }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import {
-  ArrowRight, Search, UserPlus, ShieldCheck, ChevronDown,
+  ArrowRight, Search, UserPlus, ShieldCheck, X,
   Database, Globe, Wifi,
 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
@@ -44,8 +44,20 @@ export default function Login() {
 
   const [handle, setHandle] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [mode, setMode] = useState('signin') // 'signin' | 'create'
-  const [showExplainer, setShowExplainer] = useState(false)
+  const [modal, setModal] = useState(null) // null | 'create' | 'info'
+
+  // Modal: close on Escape, lock the background scroll while open.
+  useEffect(() => {
+    if (!modal) return
+    const onKey = (e) => e.key === 'Escape' && setModal(null)
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [modal])
 
   // ---- Atmosphere handle typeahead (public AppView search, debounced) ----
   const [results, setResults] = useState([])
@@ -116,82 +128,100 @@ export default function Login() {
       {authError && (
         <div className="banner-error" role="alert">{String(authError)}</div>
       )}
-      {mode === 'create' ? (
-        <PdsHostChooser onCreate={doLogin} onBack={() => setMode('signin')} />
-      ) : (
-        <>
-          <form onSubmit={onSubmit} className="lp-form">
-            <div className="field lp-ta" ref={fieldRef}>
-              <label htmlFor="lp-handle">
-                Handle <span className="lp-label-muted">(Bluesky or any AT Protocol account)</span>
-              </label>
-              <div className="lp-ta-wrap">
-                <Search size={15} className="muted lp-ta-icon" aria-hidden="true" />
-                <input
-                  id="lp-handle"
-                  className="lp-ta-input"
-                  placeholder="you.bsky.social"
-                  value={handle}
-                  onChange={(e) => { setHandle(e.target.value); setOpen(true) }}
-                  onFocus={() => setOpen(true)}
-                  onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  enterKeyHint="go"
-                  role="combobox"
-                  aria-expanded={showList}
-                  aria-autocomplete="list"
-                />
-              </div>
+      <form onSubmit={onSubmit} className="lp-form">
+        <div className="field lp-ta" ref={fieldRef}>
+          <div className="lp-ta-wrap">
+            <Search size={15} className="muted lp-ta-icon" aria-hidden="true" />
+            <input
+              id="lp-handle"
+              className="lp-ta-input"
+              placeholder="you.bsky.social"
+              aria-label="Your Bluesky or AT Protocol handle"
+              value={handle}
+              onChange={(e) => { setHandle(e.target.value); setOpen(true) }}
+              onFocus={() => setOpen(true)}
+              onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              role="combobox"
+              aria-expanded={showList}
+              aria-autocomplete="list"
+            />
+          </div>
 
-              {showList && (
-                <div className="lp-ta-results" role="listbox">
-                  {loading && results.length === 0 && <div className="ta-empty tiny muted">Searching…</div>}
-                  {!loading && results.length === 0 && (
-                    <div className="ta-empty tiny muted">No matches. Sign in with your full handle.</div>
-                  )}
-                  {results.map((a) => (
-                    <button key={a.did} type="button" className="ta-result" role="option" onClick={() => pick(a)}>
-                      <TypeaheadAvatar actor={a} />
-                      <span className="ta-result-main">
-                        <span className="ta-result-name truncate">{a.displayName || a.handle}</span>
-                        <span className="ta-result-handle truncate">@{a.handle}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
+          {showList && (
+            <div className="lp-ta-results" role="listbox">
+              {loading && results.length === 0 && <div className="ta-empty tiny muted">Searching…</div>}
+              {!loading && results.length === 0 && (
+                <div className="ta-empty tiny muted">No matches. Sign in with your full handle.</div>
               )}
+              {results.map((a) => (
+                <button key={a.did} type="button" className="ta-result" role="option" onClick={() => pick(a)}>
+                  <TypeaheadAvatar actor={a} />
+                  <span className="ta-result-main">
+                    <span className="ta-result-name truncate">{a.displayName || a.handle}</span>
+                    <span className="ta-result-handle truncate">@{a.handle}</span>
+                  </span>
+                </button>
+              ))}
             </div>
+          )}
+        </div>
 
-            <button className="btn btn-primary btn-lg btn-block" disabled={submitting || !handle.trim()}>
-              {submitting ? 'Redirecting…' : (<>Sign in <ArrowRight size={17} /></>)}
-            </button>
-          </form>
-          <p className="lp-fine">You sign in with OAuth through your hosting provider. We never see your password.</p>
+        <button className="btn btn-primary btn-lg btn-block" disabled={submitting || !handle.trim()}>
+          {submitting ? 'Redirecting…' : (<>Sign in <ArrowRight size={17} /></>)}
+        </button>
+      </form>
 
-          <div className="lp-or"><span>new here?</span></div>
-          <button type="button" className="btn btn-block lp-create" onClick={() => setMode('create')}>
-            <UserPlus size={16} /> Create an account
+      <button type="button" className="btn btn-block lp-create" onClick={() => setModal('create')}>
+        <UserPlus size={16} /> Create an account
+      </button>
+
+      <button type="button" className="lp-learn" onClick={() => setModal('info')}>
+        <ShieldCheck size={15} /> How your data works
+      </button>
+    </div>
+  )
+
+  const modalEl = modal && (
+    <div className="lp-modal-overlay" onClick={() => setModal(null)}>
+      <div
+        className="lp-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lp-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="lp-modal-head">
+          <h2 id="lp-modal-title" className="lp-modal-title">
+            {modal === 'create' ? 'Create an account' : 'How your data works'}
+          </h2>
+          <button type="button" className="lp-modal-close" onClick={() => setModal(null)} aria-label="Close">
+            <X size={18} />
           </button>
-
-          <button
-            type="button"
-            className={`lp-learn${showExplainer ? ' lp-learn-open' : ''}`}
-            onClick={() => setShowExplainer((v) => !v)}
-            aria-expanded={showExplainer}
-          >
-            <ShieldCheck size={15} /> How your data works
-            <ChevronDown size={15} className="lp-learn-chev" />
-          </button>
-          {showExplainer && <div className="lp-explainer"><AtmosphereExplainer /></div>}
-        </>
-      )}
+        </div>
+        <div className="lp-modal-body">
+          {modal === 'create' ? (
+            <PdsHostChooser onCreate={doLogin} onBack={() => setModal(null)} />
+          ) : (
+            <>
+              <p className="pds-fine">
+                You sign in with OAuth through your hosting provider, so we never see or
+                store your password.
+              </p>
+              <AtmosphereExplainer />
+            </>
+          )}
+        </div>
+      </div>
     </div>
   )
 
   return (
+    <>
     <div className="lp">
       {/* decorative depth layer that drifts on scroll, adding parallax to the sky */}
       <div className="lp-depth" aria-hidden="true" data-parallax style={{ '--pspeed': 0.05 }} />
@@ -269,5 +299,7 @@ export default function Login() {
         </div>
       </section>
     </div>
+    {modalEl}
+    </>
   )
 }
