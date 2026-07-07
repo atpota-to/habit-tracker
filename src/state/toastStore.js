@@ -14,9 +14,13 @@ function subscribe(l) {
   return () => listeners.delete(l)
 }
 
+// `type` styles the toast: 'info' (neutral accent), 'success' (positive), or
+// 'error' (negative). It defaults to the neutral 'info' — a bare pushToast is a
+// plain notice, never a scary red alert. Call sites that report a genuine
+// failure must pass 'error' explicitly; confirmations pass 'success'.
 // `action` (optional) renders a trailing button: { label, onAction }. Used for
 // "Undo" after a swipe-delete — give those a longer ttl so there's time to react.
-export function pushToast(message, type = 'error', ttl = 3500, action = null) {
+export function pushToast(message, type = 'info', ttl = 3500, action = null) {
   const id = nextId++
   state = { toasts: [...state.toasts, { id, message, type, action }] }
   emit()

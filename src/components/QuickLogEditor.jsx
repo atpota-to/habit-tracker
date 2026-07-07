@@ -273,7 +273,7 @@ export default function QuickLogEditor({ open, onClose }) {
   }
   const save = () => {
     saveQuickLog({ items, removed })
-    pushToast('Quick Log layout saved')
+    pushToast('Quick Log layout saved', 'success')
     onClose()
   }
 

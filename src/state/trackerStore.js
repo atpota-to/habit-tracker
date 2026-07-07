@@ -421,7 +421,7 @@ export async function flush() {
         await outbox.deleteOp(op.key) // permanent: drop
         if (op.type === 'put') {
           reload = true
-          pushToast('A change couldn’t be saved and was reverted.')
+          pushToast('A change couldn’t be saved and was reverted.', 'error')
         }
       }
     }
@@ -443,7 +443,7 @@ async function enqueue(op) {
   try {
     await outbox.addOp(op)
   } catch {
-    pushToast('Couldn’t queue an offline change.')
+    pushToast('Couldn’t queue an offline change.', 'error')
     return
   }
   await bumpPending()
@@ -460,7 +460,7 @@ async function enqueueDeletes(collection, rkeys) {
   try {
     await outbox.addOps(rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey), did, type: 'delete', collection, rkey, ts: Date.now() })))
   } catch {
-    pushToast('Couldn’t queue an offline change.')
+    pushToast('Couldn’t queue an offline change.', 'error')
     return
   }
   await bumpPending()

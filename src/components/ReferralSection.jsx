@@ -42,7 +42,7 @@ export default function ReferralSection() {
       pushToast('Invite link copied', 'success', 2000)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      pushToast('Couldn’t copy. Select the link to copy it manually')
+      pushToast('Couldn’t copy. Select the link to copy it manually', 'error')
     }
   }
 

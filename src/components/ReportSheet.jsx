@@ -36,7 +36,7 @@ export default function ReportSheet({ open, target, onClose }) {
       onClose?.()
     } catch (e) {
       setBusy(false)
-      pushToast(e?.message || 'Couldn’t send this report')
+      pushToast(e?.message || 'Couldn’t send this report', 'error')
     }
   }
 

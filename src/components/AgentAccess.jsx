@@ -47,7 +47,7 @@ export default function AgentAccess() {
       pushToast('Agent instructions copied', 'success', 2500)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      pushToast('Couldn’t copy. Long-press the preview to select instead')
+      pushToast('Couldn’t copy. Long-press the preview to select instead', 'error')
       setOpen(true)
     }
   }
@@ -56,7 +56,7 @@ export default function AgentAccess() {
     try {
       downloadFile('SKILL.md', 'text/markdown', buildSkillFile(ctx))
     } catch {
-      pushToast('Download failed on this device')
+      pushToast('Download failed on this device', 'error')
     }
   }
 

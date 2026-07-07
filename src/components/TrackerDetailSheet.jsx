@@ -538,7 +538,7 @@ function ConnectionSettings({ tracker }) {
       if (res?.ok) {
         pushToast(res.changed ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.` : 'Already up to date.', 'success')
       } else {
-        pushToast('Backfill failed. Try again.')
+        pushToast('Backfill failed. Try again.', 'error')
       }
     } finally {
       setBackfilling(false)

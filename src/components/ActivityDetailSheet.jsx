@@ -115,7 +115,7 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
       setMine((m) => [...m, { text: t, createdAt: new Date().toISOString(), handle: session?.handle, did: session?.did }])
       setText('')
     } catch {
-      pushToast('Couldn’t post reply')
+      pushToast('Couldn’t post reply', 'error')
     } finally {
       setBusy(false)
     }
