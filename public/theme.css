@@ -407,34 +407,35 @@
   --color-success: var(--color-positive);
   --color-error: var(--color-negative);
 
-  /* per-tracker-substrate colors — a cohesive family: the scheme hue (Number),
-     a softened scheme-hue mid (Time), a low-saturation ink neutral (List), and
-     two of the complement (Dataset, Project). */
-  --kind-number: hsl(var(--scheme-h) var(--scheme-s) 72%);
-  --kind-number-soft: color-mix(in srgb, var(--kind-number) 16%, transparent);
-  /* time sits between number and list: the scheme hue, desaturated a step */
-  --kind-time: hsl(var(--scheme-h) calc(var(--scheme-s) - 26%) 64%);
-  --kind-time-soft: color-mix(in srgb, var(--kind-time) 16%, transparent);
-  /* list reads as ink-on-paper: a low-saturation neutral of the scheme hue */
-  --kind-list: hsl(var(--scheme-h) 16% 76%);
-  --kind-list-soft: color-mix(in srgb, var(--kind-list) 16%, transparent);
-  --kind-dataset: hsl(var(--scheme-ch) 62% 68%);
-  --kind-dataset-soft: color-mix(in srgb, var(--kind-dataset) 16%, transparent);
-  --kind-project: hsl(var(--scheme-ch) 46% 56%);
-  --kind-project-soft: color-mix(in srgb, var(--kind-project) 16%, transparent);
-  /* game reads as competition: the complement hue at a warmer, brighter step */
-  --kind-game: hsl(calc(var(--scheme-ch) + 18) 70% 64%);
-  --kind-game-soft: color-mix(in srgb, var(--kind-game) 16%, transparent);
-
-  /* legacy kind tokens — retained until Wave-2 call-sites move to --kind-* above */
-  --kind-habit: hsl(var(--scheme-h) var(--scheme-s) 72%);
-  --kind-habit-soft: color-mix(in srgb, var(--kind-habit) 16%, transparent);
-  --kind-target: hsl(var(--scheme-h) calc(var(--scheme-s) - 34%) 60%);
-  --kind-target-soft: color-mix(in srgb, var(--kind-target) 16%, transparent);
-  --kind-average: hsl(var(--scheme-ch) 62% 68%);
-  --kind-average-soft: color-mix(in srgb, var(--kind-average) 16%, transparent);
-  --kind-logbook: hsl(var(--scheme-h) 16% 76%);
-  --kind-logbook-soft: color-mix(in srgb, var(--kind-logbook) 16%, transparent);
+  /* per-tracker-substrate tints — MONOCHROMATIC. The substrates no longer each
+     carry their own hue (that read as too many colors over the sky); they all
+     share one low-saturation ink neutral of the scheme hue, and the single gold
+     --color-accent stays the only signal. Substrates are told apart by their
+     icon + label, not by color. (Kept as per-kind tokens so a future scheme can
+     reintroduce differentiation without touching call-sites.) */
+  --kind-neutral: hsl(var(--scheme-h) 15% 74%);
+  --kind-neutral-soft: color-mix(in srgb, var(--kind-neutral) 15%, transparent);
+  --kind-number: var(--kind-neutral);
+  --kind-number-soft: var(--kind-neutral-soft);
+  --kind-time: var(--kind-neutral);
+  --kind-time-soft: var(--kind-neutral-soft);
+  --kind-list: var(--kind-neutral);
+  --kind-list-soft: var(--kind-neutral-soft);
+  --kind-dataset: var(--kind-neutral);
+  --kind-dataset-soft: var(--kind-neutral-soft);
+  --kind-project: var(--kind-neutral);
+  --kind-project-soft: var(--kind-neutral-soft);
+  --kind-game: var(--kind-neutral);
+  --kind-game-soft: var(--kind-neutral-soft);
+  /* legacy kind tokens */
+  --kind-habit: var(--kind-neutral);
+  --kind-habit-soft: var(--kind-neutral-soft);
+  --kind-target: var(--kind-neutral);
+  --kind-target-soft: var(--kind-neutral-soft);
+  --kind-average: var(--kind-neutral);
+  --kind-average-soft: var(--kind-neutral-soft);
+  --kind-logbook: var(--kind-neutral);
+  --kind-logbook-soft: var(--kind-neutral-soft);
 
   /* forms — glass inputs */
   --color-input-bg: color-mix(in srgb, hsl(var(--scheme-h) 40% 6%) 55%, transparent);
@@ -514,29 +515,31 @@
   --color-success: var(--color-positive);
   --color-error: var(--color-negative);
 
-  /* per-tracker-substrate colors (light) — see dark block for the family note */
-  --kind-number: hsl(var(--scheme-h) calc(var(--scheme-s) - 6%) 44%);
-  --kind-number-soft: color-mix(in srgb, var(--kind-number) 12%, transparent);
-  --kind-time: hsl(var(--scheme-h) calc(var(--scheme-s) - 28%) 42%);
-  --kind-time-soft: color-mix(in srgb, var(--kind-time) 12%, transparent);
-  --kind-list: hsl(var(--scheme-h) 14% 36%);
-  --kind-list-soft: color-mix(in srgb, var(--kind-list) 12%, transparent);
-  --kind-dataset: hsl(var(--scheme-ch) 52% 44%);
-  --kind-dataset-soft: color-mix(in srgb, var(--kind-dataset) 12%, transparent);
-  --kind-project: hsl(var(--scheme-ch) 42% 40%);
-  --kind-project-soft: color-mix(in srgb, var(--kind-project) 12%, transparent);
-  --kind-game: hsl(calc(var(--scheme-ch) + 18) 58% 42%);
-  --kind-game-soft: color-mix(in srgb, var(--kind-game) 12%, transparent);
-
-  /* legacy kind tokens — retained until Wave-2 call-sites move to --kind-* above */
-  --kind-habit: hsl(var(--scheme-h) calc(var(--scheme-s) - 6%) 44%);
-  --kind-habit-soft: color-mix(in srgb, var(--kind-habit) 12%, transparent);
-  --kind-target: hsl(var(--scheme-h) calc(var(--scheme-s) - 34%) 40%);
-  --kind-target-soft: color-mix(in srgb, var(--kind-target) 12%, transparent);
-  --kind-average: hsl(var(--scheme-ch) 52% 44%);
-  --kind-average-soft: color-mix(in srgb, var(--kind-average) 12%, transparent);
-  --kind-logbook: hsl(var(--scheme-h) 14% 36%);
-  --kind-logbook-soft: color-mix(in srgb, var(--kind-logbook) 12%, transparent);
+  /* per-tracker-substrate tints (light) — MONOCHROMATIC, see dark block. One ink
+     neutral for every substrate; gold --color-accent is the only signal. */
+  --kind-neutral: hsl(var(--scheme-h) 14% 38%);
+  --kind-neutral-soft: color-mix(in srgb, var(--kind-neutral) 12%, transparent);
+  --kind-number: var(--kind-neutral);
+  --kind-number-soft: var(--kind-neutral-soft);
+  --kind-time: var(--kind-neutral);
+  --kind-time-soft: var(--kind-neutral-soft);
+  --kind-list: var(--kind-neutral);
+  --kind-list-soft: var(--kind-neutral-soft);
+  --kind-dataset: var(--kind-neutral);
+  --kind-dataset-soft: var(--kind-neutral-soft);
+  --kind-project: var(--kind-neutral);
+  --kind-project-soft: var(--kind-neutral-soft);
+  --kind-game: var(--kind-neutral);
+  --kind-game-soft: var(--kind-neutral-soft);
+  /* legacy kind tokens */
+  --kind-habit: var(--kind-neutral);
+  --kind-habit-soft: var(--kind-neutral-soft);
+  --kind-target: var(--kind-neutral);
+  --kind-target-soft: var(--kind-neutral-soft);
+  --kind-average: var(--kind-neutral);
+  --kind-average-soft: var(--kind-neutral-soft);
+  --kind-logbook: var(--kind-neutral);
+  --kind-logbook-soft: var(--kind-neutral-soft);
 
   --color-input-bg: rgba(255, 255, 255, 0.72);
   --color-input-border: rgba(23, 35, 63, 0.2);

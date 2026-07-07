@@ -77,7 +77,8 @@
 .sky-sun {
   inset: auto;
   left: calc(var(--sky-sun-x, 0.72) * 100%);
-  bottom: calc(26% + var(--sky-sun-alt, 0) * 60%);
+  /* subtle scroll parallax, matching the moon (--lp-y from useParallax) */
+  bottom: calc(26% + var(--sky-sun-alt, 0) * 60% - var(--lp-y, 0) * 0.026 * 1px);
   width: 15vmax;
   height: 15vmax;
   transform: translate(-50%, 50%);
@@ -102,7 +103,9 @@
 .sky-moon {
   inset: auto;
   left: calc(var(--sky-moon-x, 0.6) * 100%);
-  bottom: calc(30% + var(--sky-moon-alt, 0) * 56%);
+  /* + a subtle scroll parallax: the moon drifts down slightly as the page scrolls
+     (--lp-y, published app-wide by useParallax), so the fixed sky gains depth */
+  bottom: calc(30% + var(--sky-moon-alt, 0) * 56% - var(--lp-y, 0) * 0.022 * 1px);
   width: 10.6vmax;
   height: 10.6vmax;
   transform: translate(-50%, 50%);

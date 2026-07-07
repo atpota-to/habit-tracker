@@ -170,12 +170,14 @@
   letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-text-muted);
 }
 .lp-heat { display: grid; grid-template-columns: repeat(20, 1fr); gap: 4px; }
+/* neutral intensity ramp with a rare gold peak — calm, matches the app's own
+   heatmaps (neutral) and keeps gold the exception, not the fill */
 .lp-heatcell { aspect-ratio: 1; border-radius: 50%; background: var(--color-ring-track); }
-.lp-heatcell[data-lvl='1'] { background: color-mix(in srgb, var(--color-data) 45%, transparent); }
-.lp-heatcell[data-lvl='2'] { background: var(--color-data); }
+.lp-heatcell[data-lvl='1'] { background: color-mix(in srgb, var(--color-text-secondary) 22%, var(--color-ring-track)); }
+.lp-heatcell[data-lvl='2'] { background: color-mix(in srgb, var(--color-text-secondary) 45%, transparent); }
 .lp-heatcell[data-lvl='3'] {
   background: var(--color-accent);
-  box-shadow: 0 0 9px color-mix(in srgb, var(--color-accent) 40%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 38%, transparent);
 }
 .lp-readout { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 1.7rem; color: var(--color-text); }
 .lp-clock-row { display: flex; align-items: center; gap: 8px; }
@@ -185,7 +187,7 @@
   background: var(--color-accent); color: var(--color-on-accent);
   font-size: 0.8rem; font-weight: 650; cursor: pointer;
 }
-.lp-clock-btn.running { background: var(--color-negative); color: var(--color-on-negative); }
+.lp-clock-btn.running { background: var(--color-surface-3); color: var(--color-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 50%, var(--color-border)); }
 .lp-chip-mini {
   font-family: var(--font-mono); font-size: 0.72rem; color: var(--color-text-secondary);
   border: 1px solid var(--color-border); padding: 5px 9px; border-radius: var(--radius-pill);
@@ -243,7 +245,7 @@
 .bt-sub { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--color-text-secondary); }
 .bt-foot {
   margin-top: auto; font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500;
-  letter-spacing: 0.08em; text-transform: uppercase; color: var(--k);
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent);
 }
 
 /* habit tile */
@@ -255,7 +257,7 @@
   background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-on-accent);
   transition: background 0.15s, border-color 0.15s, transform 0.1s;
 }
-.bt-day.on .bt-day-dot { background: var(--k); border-color: var(--k); }
+.bt-day.on .bt-day-dot { background: var(--color-accent); border-color: var(--color-accent); }
 .bt-day:active .bt-day-dot { transform: scale(0.9); }
 
 /* timer tile */
@@ -265,18 +267,19 @@
   padding: 7px 12px; border: none; border-radius: var(--radius-sm);
   background: var(--color-accent); color: var(--color-on-accent); font-size: 0.8rem; font-weight: 650; cursor: pointer;
 }
-.bt-run.running { background: var(--color-negative); color: var(--color-on-negative); }
+/* running/stop stays monochromatic — the icon + label carry the state, not a hue */
+.bt-run.running { background: var(--color-surface-3); color: var(--color-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 50%, var(--color-border)); }
 
 /* dataset / book tile */
 .bt-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .bt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.84rem; }
-.bt-stars { flex: none; letter-spacing: 1px; color: var(--k); font-size: 0.78rem; }
+.bt-stars { flex: none; letter-spacing: 1px; color: var(--color-accent); font-size: 0.78rem; }
 .bt-stars-off { color: var(--color-border-strong); }
 .bt-add {
   margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 8px 12px; border-radius: var(--radius-pill);
-  border: 1px dashed color-mix(in srgb, var(--k) 45%, var(--color-border));
-  background: color-mix(in srgb, var(--k) 8%, transparent); color: var(--k);
+  border: 1px dashed color-mix(in srgb, var(--color-accent) 50%, var(--color-border));
+  background: var(--color-accent-soft); color: var(--color-accent);
   font-size: 0.8rem; font-weight: 650; cursor: pointer;
   transition: filter 0.15s, transform 0.1s var(--ease-out);
 }
@@ -292,8 +295,8 @@
 }
 .bt-side span { font-size: 0.72rem; font-weight: 600; color: var(--color-text-secondary); }
 .bt-side b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 1.3rem; color: var(--color-text); }
-.bt-side.lead { border-color: color-mix(in srgb, var(--k) 55%, var(--color-border)); background: color-mix(in srgb, var(--k) 12%, transparent); }
-.bt-side.lead b { color: var(--k); }
+.bt-side.lead { border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border)); background: var(--color-accent-soft); }
+.bt-side.lead b { color: var(--color-accent); }
 
 /* list tile */
 .bt-loglist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -319,7 +322,7 @@
 .bt-step.done .bt-check { background: var(--k); border-color: var(--k); }
 .bt-step.done span:last-child { text-decoration: line-through; color: var(--color-text-muted); }
 .bt-progress { margin-top: auto; height: 6px; background: var(--color-surface-3); overflow: hidden; }
-.bt-progress span { display: block; height: 100%; background: var(--k); transition: width 0.3s var(--ease-out); }
+.bt-progress span { display: block; height: 100%; background: var(--color-accent); transition: width 0.3s var(--ease-out); }
 
 /* feature tiles */
 .bento-feature { --k: var(--color-accent); }

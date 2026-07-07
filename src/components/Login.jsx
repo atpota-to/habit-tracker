@@ -4,7 +4,6 @@ import {
   Database, Globe, Wifi,
 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
-import { useParallax } from '../hooks/useParallax.js'
 import PdsHostChooser from './PdsHostChooser.jsx'
 import AtmosphereExplainer from './onboarding/AtmosphereExplainer.jsx'
 import LandingPanel from './landing/LandingPanel.jsx'
@@ -42,7 +41,6 @@ function TypeaheadAvatar({ actor }) {
 // timeline of a day using them.
 export default function Login() {
   const { login, authError } = useAuth()
-  useParallax()
 
   const [handle, setHandle] = useState('')
   const [submitting, setSubmitting] = useState(false)
