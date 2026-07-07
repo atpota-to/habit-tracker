@@ -93,40 +93,26 @@
   transition: opacity 1.5s ease;
 }
 
-/* THE MOON — the complementary night arc, its lit fraction driven by the real
-   synodic phase (sky.js#moonPhase → --sky-moon-illum). A same-size shadow disc
-   (--sky-moon-shadow) slides across it by --sky-moon-term to carve the
-   crescent/gibbous; overall opacity + glow scale with illumination, so a thin
-   crescent is faint and a full moon is bright. New moon fades to nothing. */
+/* THE MOON — a soft-glowing orb (SkyBackdrop.jsx#SkyMoon) carved to the current
+   phase by a true elliptical terminator, drawn as inline SVG. The unlit limb is
+   transparent (the sky shows through), so it reads on any backdrop. This rule
+   only PLACES it: the phase, halo and face live in the SVG. The viewBox disc is
+   r=40 of 100, so a 10.6vmax box gives an ~8.5vmax moon with room for the halo
+   to overflow. Opacity fades it in/out as it rises and sets. */
 .sky-moon {
   inset: auto;
   left: calc(var(--sky-moon-x, 0.6) * 100%);
   bottom: calc(30% + var(--sky-moon-alt, 0) * 56%);
-  width: 8.5vmax;
-  height: 8.5vmax;
+  width: 10.6vmax;
+  height: 10.6vmax;
   transform: translate(-50%, 50%);
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(closest-side, #eef2ff 0%, #c9d3ea 68%, #a9b6d4 100%);
-  opacity: calc(var(--sky-moon-up, 0) * (0.2 + 0.8 * var(--sky-moon-illum, 0)));
-  box-shadow: 0 0 calc(3.5vmax * var(--sky-moon-illum, 0))
-    color-mix(in srgb, #dce5ff calc(var(--sky-moon-illum, 0) * 55%), transparent);
+  overflow: visible;
+  opacity: calc(var(--sky-moon-up, 0) * (0.5 + 0.5 * var(--sky-moon-illum, 0)));
   transition: opacity 1.5s ease;
-}
-/* the unlit limb reads as the night sky itself (nearly invisible), so only the
-   lit crescent/gibbous shows */
-.sky-moon-shadow {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--sky-1, #10143a), var(--sky-0, #0a0d28));
-  transform: translateX(var(--sky-moon-term, 0%));
-  transition: transform 1.5s ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .sky-sun,
-  .sky-moon,
-  .sky-moon-shadow {
+  .sky-moon {
     transition: none;
   }
 }
