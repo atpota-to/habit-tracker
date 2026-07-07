@@ -226,8 +226,12 @@
   -webkit-tap-highlight-color: transparent;
   transition: background 0.14s ease;
 }
-.time-session:hover {
-  background: var(--color-surface-2);
+/* the row opens the session editor (navigation) — pointer hover only so a touch
+   tap/drag doesn't leave it stuck lit */
+@media (hover: hover) {
+  .time-session:hover {
+    background: var(--color-surface-2);
+  }
 }
 /* start–end range — mono telemetry, like .lb-time */
 .time-session-range {

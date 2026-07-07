@@ -39,12 +39,16 @@
   cursor: pointer;
   transition: background 0.14s ease, border-color 0.14s ease;
 }
-.notif-row:hover { background: var(--color-surface-2); border-color: var(--color-border-strong); }
 .notif-row.unread {
   background: var(--color-accent-soft);
   border-color: color-mix(in srgb, var(--color-accent) 32%, transparent);
 }
-.notif-row.unread:hover { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
+/* a notification row opens its subject (navigation) — pointer hover only, so a
+   touch tap/drag doesn't leave the row stuck highlighted */
+@media (hover: hover) {
+  .notif-row:hover { background: var(--color-surface-2); border-color: var(--color-border-strong); }
+  .notif-row.unread:hover { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
+}
 .notif-icon {
   width: 36px;
   height: 36px;

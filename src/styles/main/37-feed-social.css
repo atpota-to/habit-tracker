@@ -74,10 +74,14 @@
   cursor: pointer;
   transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s var(--ease-out);
 }
-.activity-card:hover { border-color: var(--color-border-strong); background: var(--color-surface-2); }
+/* The card opens the activity thread (navigation) — keep its hover lift on
+   pointer devices only so touch taps/drags don't leave it stuck lit. */
+@media (hover: hover) {
+  .activity-card:hover { border-color: var(--color-border-strong); background: var(--color-surface-2); }
+  .activity-card.static:hover { border-color: var(--color-border); background: var(--color-surface); }
+}
 .activity-card:active { transform: scale(0.995); }
 .activity-card.static { cursor: default; margin-bottom: 4px; }
-.activity-card.static:hover { border-color: var(--color-border); background: var(--color-surface); }
 .activity-card.static:active { transform: none; }
 
 .activity-head { display: flex; align-items: center; gap: 10px; }
