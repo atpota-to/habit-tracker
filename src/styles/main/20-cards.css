@@ -476,9 +476,11 @@
   gap: 8px;
   min-width: 0;
 }
-/* "WATER — NEEDS 750 MORE" — one mono-label telemetry line */
+/* "WATER — NEEDS 750 MORE" — one mono-label telemetry line. Name (.hero-label)
+   truncates; the goal status (.hero-status) is protected so its data survives. */
 .hero-label {
   min-width: 0;
+  flex: 0 1 auto;
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-weight: 500;
@@ -486,6 +488,18 @@
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
+}
+/* the goal-progress reading — never shrinks, so a long tracker name can't clip
+   how much is left today off the end of the line */
+.hero-status {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
 }
 .hero-row {
   display: flex;

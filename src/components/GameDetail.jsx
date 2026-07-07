@@ -17,7 +17,7 @@ import {
 } from '../utils/analytics.js'
 import { cricketState } from '../utils/cricket.js'
 import { habitStreak } from '../utils/metrics.js'
-import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
+import { formatNum, formatCompact, dayLabel, timeLabel } from '../utils/format.js'
 import { substrateStyle, SUBSTRATE_META } from '../constants/kinds.js'
 
 const RESULT_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drew' }
@@ -87,7 +87,7 @@ export default function GameDetail({ tracker, entries }) {
         {versus ? (
           <Stat val={`${wins}–${losses}${draws ? `–${draws}` : ''}`} label="record" />
         ) : (
-          <Stat val={best == null ? '—' : formatNum(best)} label="best" />
+          <Stat val={best == null ? '—' : formatCompact(best)} label="best" />
         )}
         {versus && winPct != null ? (
           <Stat val={`${winPct}%`} label="win rate" />

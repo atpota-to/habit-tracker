@@ -1,7 +1,7 @@
 import { inputMethodOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored } from '../utils/scale.js'
-import { formatNum, dayLabel } from '../utils/format.js'
+import { formatNum, formatCompact, dayLabel } from '../utils/format.js'
 import Heatmap from './Heatmap.jsx'
 import Sparkline from './Sparkline.jsx'
 import {
@@ -120,8 +120,8 @@ function CounterBody({ tracker, entries }) {
   return (
     <div className="stack">
       <div className="detail-stats">
-        <Stat val={formatNum(round2(todayReal))} label="today" />
-        <Stat val={formatNum(round2(total))} label="total" />
+        <Stat val={formatCompact(round2(todayReal))} label="today" />
+        <Stat val={formatCompact(round2(total))} label="total" />
         <Stat val={days} label={days === 1 ? 'day' : 'days'} />
       </div>
       <Heatmap days={heatmapDays(entries, 14)} />
@@ -160,8 +160,8 @@ function RatingBody({ tracker, entries }) {
   return (
     <div className="stack">
       <div className="detail-stats">
-        <Stat val={todayReal != null ? formatNum(round2(todayReal)) : '—'} label="today" />
-        <Stat val={entries.length ? formatNum(round2(avg)) : '—'} label="average" />
+        <Stat val={todayReal != null ? formatCompact(round2(todayReal)) : '—'} label="today" />
+        <Stat val={entries.length ? formatCompact(round2(avg)) : '—'} label="average" />
         <Stat val={entries.length} label={entries.length === 1 ? 'log' : 'logs'} />
       </div>
       {pts.length > 1 && <Sparkline points={pts} height={64} />}

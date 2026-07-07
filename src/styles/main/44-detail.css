@@ -94,6 +94,8 @@
   gap: 10px;
 }
 .dq-tile {
+  /* see .stat — shrink to the track instead of forcing the 2x2 grid wider */
+  min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
