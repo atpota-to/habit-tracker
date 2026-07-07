@@ -256,7 +256,9 @@
 .clock-chip {
   position: fixed;
   left: 16px;
-  bottom: calc(80px + env(safe-area-inset-bottom));
+  /* Clear the whole two-row dock (row1 ~50px + gap 5 + row2 36 + inner pad 14 ≈
+     105px) plus the home-indicator safe area, so it floats just ABOVE the nav. */
+  bottom: calc(114px + env(safe-area-inset-bottom));
   z-index: 31;
   display: inline-flex;
   align-items: stretch;
