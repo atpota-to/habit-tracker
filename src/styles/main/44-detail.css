@@ -3,13 +3,48 @@
    override at the bottom; the shared sheet chrome / entry bars / chart classes
    stay in 40-sheet-forms.css, 42-entry-bars.css and 50-viz.css. */
 
-/* mono config line under the name — parts are joined with '·' in JS; truncate
-   rather than wrap so the header stays one compressed row */
+/* mono config line under the name — parts are joined with '·' in JS and rendered
+   through <Ticker>, which auto-scrolls as a ticker tape only when it overflows the
+   row (otherwise static). This span is the ticker VIEWPORT: it takes the row's
+   free width beside the visibility dot. */
 .detail-head-cfg {
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+/* ---- Ticker: overflow-only marquee (shared) ---- */
+.ticker {
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+.ticker-track {
+  display: inline-flex;
+  min-width: 100%;
+}
+.ticker-seg {
+  flex: 0 0 auto;
+}
+.ticker.is-scrolling .ticker-track {
+  width: max-content;
+  animation: ticker-scroll var(--ticker-duration, 12s) linear infinite;
+}
+/* the gap between the repeated copies, so the loop reads as a continuous tape */
+.ticker.is-scrolling .ticker-seg {
+  padding-right: 2.5em;
+}
+@keyframes ticker-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker.is-scrolling .ticker-track {
+    animation: none;
+  }
+  .ticker.is-scrolling .ticker-seg:nth-child(2) {
+    display: none;
+  }
 }
 
 /* ---- hero chart panel: goal gauge + line/area chart on one glass panel ---- */

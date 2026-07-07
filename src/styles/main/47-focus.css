@@ -35,7 +35,10 @@ html.focus-mode .clock-chip {
 html.focus-mode .sheet {
   width: 100%;
   max-width: 100%;
-  height: 100dvh;
+  /* min-height forces the fill; both caps at 100dvh pin the height exactly, and
+     the .sheet min-height transition animates the grow (footer held at the bottom
+     by .sheet-body flex:1 below). */
+  min-height: 100dvh;
   max-height: 100dvh;
   border-radius: 0;
   border-left: none;

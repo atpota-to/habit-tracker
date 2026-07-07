@@ -261,7 +261,7 @@ export default function DayTimeline({ sessions = [], categories = [], color, hei
             onPointerCancel={endDrag}
           >
             <g transform={`translate(${geom.m.left},${geom.m.top})`}>
-              <rect x={0} y={0} width={geom.iw} height={geom.ih} rx={4} fill="var(--color-ring-track)" />
+              <rect x={0} y={0} width={geom.iw} height={geom.ih} fill="var(--color-ring-track)" />
               {geom.ticks.map((t) => (
                 <g key={t.h}>
                   <line className="chart-grid" x1={t.x} x2={t.x} y1={0} y2={geom.ih} />
@@ -283,7 +283,6 @@ export default function DayTimeline({ sessions = [], categories = [], color, hei
                   y={1}
                   width={b.width}
                   height={Math.max(1, geom.ih - 2)}
-                  rx={3}
                   fill={b.live ? 'var(--color-accent)' : 'var(--k, var(--color-accent))'}
                   fillOpacity={b.live ? 1 : b.opacity}
                 />
