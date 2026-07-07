@@ -15,6 +15,7 @@ import {
   isFinishedMatch,
   dailyItemCounts,
 } from '../utils/analytics.js'
+import { cricketState } from '../utils/cricket.js'
 import { habitStreak } from '../utils/metrics.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
 import { substrateStyle, SUBSTRATE_META } from '../constants/kinds.js'
@@ -28,6 +29,7 @@ export default function GameDetail({ tracker, entries }) {
   const v = tracker.value || {}
   const scoring = v.scoring || null
   const versus = v.format !== 'solo'
+  const cricket = v.entryMode === 'cricket'
   const roundFields = v.roundFields || []
   const scoreScale = useMemo(() => {
     // count aggregation is a plain round count (scale 0); else the field's scale.
@@ -153,7 +155,7 @@ export default function GameDetail({ tracker, entries }) {
                     },
                   ]}
                 >
-                  <MatchCard entry={e} scoring={scoring} scoreScale={scoreScale} versus={versus} />
+                  <MatchCard entry={e} scoring={scoring} scoreScale={scoreScale} versus={versus} cricket={cricket} />
                 </SwipeRow>
               ))}
             </div>
@@ -164,12 +166,13 @@ export default function GameDetail({ tracker, entries }) {
   )
 }
 
-function MatchCard({ entry, scoring, scoreScale, versus }) {
+function MatchCard({ entry, scoring, scoreScale, versus, cricket }) {
   const v = entry.value || {}
   const rounds = v.rounds || []
   const inProgress = !isFinishedMatch(entry)
-  const myTotal = scoring?.key ? gameSessionTotal(entry, scoring, { side: 'mine', scale: scoreScale }) : null
-  const oppTotal = scoring?.key && versus ? gameSessionTotal(entry, scoring, { side: 'opp', scale: scoreScale }) : null
+  const cs = cricket ? cricketState(entry) : null
+  const myTotal = cricket ? cs.mine.points : scoring?.key ? gameSessionTotal(entry, scoring, { side: 'mine', scale: scoreScale }) : null
+  const oppTotal = cricket ? cs.opp.points : scoring?.key && versus ? gameSessionTotal(entry, scoring, { side: 'opp', scale: scoreScale }) : null
   const fmt = (n) => (n == null ? '—' : formatNum(n))
 
   return (
@@ -177,7 +180,7 @@ function MatchCard({ entry, scoring, scoreScale, versus }) {
       <div className="lb-head">
         <span className="lb-time tnum">{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
         <span className="grow" />
-        {scoring?.key && (
+        {(cricket || scoring?.key) && (
           <span className="tnum" style={{ marginRight: 8 }}>
             {fmt(myTotal)}{versus ? ` — ${fmt(oppTotal)}` : ''}
           </span>
