@@ -78,6 +78,9 @@ import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { openFolder, openDetail, openHistory, openLogComposer, openFormComposer, openScorecard } from '../state/uiStore.js'
+import { useScreen, exitFocus } from '../state/screenStore.js'
+import { useWakeLock } from '../hooks/useWakeLock.js'
+import SheetScreenControls from './SheetScreenControls.jsx'
 import { pushToast } from '../state/toastStore.js'
 
 // The tracker detail sheet is chart-first (Observatory phase 2): a 'data' view
@@ -329,6 +332,13 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   const entries = tracker ? entriesByTracker[tracker.uri] || [] : []
   const [confirm, setConfirm] = useState(false)
   const [view, setView] = useState('data') // 'data' | 'settings' — settings live behind the header ⋯
+  // Keep the screen awake while this sheet is open and keep-awake (or focus) is on.
+  const { keepAwake, focus } = useScreen()
+  useWakeLock(open && (keepAwake || focus))
+  // Leave focus mode when the sheet closes so chrome comes back for the page.
+  useEffect(() => {
+    if (!open) exitFocus()
+  }, [open])
   useEffect(() => {
     setConfirm(false)
     setView('data')
@@ -433,7 +443,14 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   const listDays = tracker && substrate === 'list' ? new Set(entries.map((e) => e.value?.date)).size : 0
 
   return (
-    <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'Tracker'} header={header} footer={view === 'data' ? footer : null}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={tracker?.value?.name || 'Tracker'}
+      header={header}
+      headerActions={tracker ? <SheetScreenControls /> : null}
+      footer={view === 'data' ? footer : null}
+    >
       {tracker &&
         (view === 'settings' ? (
           <div className="stack gap-16" style={substrateStyle(substrate)}>

@@ -10,6 +10,9 @@ import {
   deleteGameSession,
 } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { useScreen, exitFocus } from '../state/screenStore.js'
+import { useWakeLock } from '../hooks/useWakeLock.js'
+import SheetScreenControls from './SheetScreenControls.jsx'
 import { substrateStyle } from '../constants/kinds.js'
 import { gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { toStored } from '../utils/scale.js'
@@ -104,6 +107,13 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   const [myDraft, setMyDraft] = useState(() => blankDraft(roundFields))
   const [oppDraft, setOppDraft] = useState(() => blankDraft(roundFields))
   const [busy, setBusy] = useState(false)
+
+  // Keep the screen awake during a live match; leave focus mode on close.
+  const { keepAwake, focus } = useScreen()
+  useWakeLock(open && (keepAwake || focus))
+  useEffect(() => {
+    if (!open) exitFocus()
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -243,6 +253,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       open={open}
       onClose={onClose}
       title={started ? v.name || 'Match' : `New ${v.name || 'match'}`}
+      headerActions={tracker ? <SheetScreenControls /> : null}
       footer={footer}
     >
       {tracker && (
