@@ -154,7 +154,11 @@ function RowPage({ tracker, fields, entry, did, editing, onEdit, confirming, onD
         {fields.map((f) => (
           <div className="ds-field" key={f.key}>
             <span className="ds-field-label">{f.label || f.key}</span>
-            <span className="ds-field-val tnum">{fieldDisplay(f, byKey[f.key])}</span>
+            {/* free text is a human word — sans voice that wraps, not a clipped
+                mono tabular reading */}
+            <span className={`ds-field-val${f.type === 'text' ? ' ds-field-val-text' : ' tnum'}`}>
+              {fieldDisplay(f, byKey[f.key])}
+            </span>
           </div>
         ))}
       </div>

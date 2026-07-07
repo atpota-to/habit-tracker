@@ -382,11 +382,18 @@
   font-weight: 600;
 }
 
-/* ---- 4-up stat strip: tappable glass tiles, mono readings ---- */
+/* ---- stat strip: tappable glass tiles, mono readings. 2x2 on phones (four
+   ~78px columns crushed the uppercase labels/values at 360px), 4-up once there's
+   room. ---- */
 .pf-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+}
+@media (min-width: 480px) {
+  .pf-stats {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 .pf-stat {
   display: flex;

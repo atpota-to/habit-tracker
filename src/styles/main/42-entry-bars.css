@@ -187,6 +187,20 @@
   font-size: 0.9rem;
   font-weight: 500;
 }
+/* free-text field value: sans voice, normal weight, and it wraps/breaks instead
+   of being forced into the clipped mono tabular reading */
+.ds-field-val-text {
+  font-family: inherit;
+  font-variant-numeric: normal;
+  font-size: 0.88rem;
+  font-weight: 400;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* give a text field its own full row so a sentence has room to wrap cleanly */
+.ds-field:has(> .ds-field-val-text) {
+  flex-basis: 100%;
+}
 
 /* ---- Project: linked / derived milestone rows ---- */
 .ms-item.linked .ms-check.derived {
