@@ -35,20 +35,26 @@
   font-weight: 500;
   text-align: center;
 }
-/* the running session's category chip — tappable, truncates before it shoves
-   the Stop button off the bar */
-.clockbar-cat {
-  min-width: 0;
-  max-width: 34%;
+/* running-state strip above the counter row: category chips on the left, the
+   discard affordance pushed to the right by the .grow spacer */
+.clockbar-running-head {
+  flex-wrap: wrap;
 }
-.clockbar-cat .truncate {
-  display: block;
-  min-width: 0;
-}
-/* the discard affordance stays quiet next to the primary Stop */
-.clockbar-x {
+/* discard is a quiet mono-label text button (no longer an inline X) — it sits
+   in the strip above, away from the primary Stop */
+.clockbar-discard {
   flex: 0 0 auto;
+  padding: 4px 2px;
+  border: none;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 /* "Clock running on <name>" — a small telemetry caption; no uppercase (it
    carries the user's own tracker name) */

@@ -3,19 +3,23 @@
    is a mono tabular reading with a mono-label percentage beside it. Bar fills
    carry the per-widget --k signal over the quiet ring-track. */
 
+/* One shared 4-column grid (label · bar · value · percent) so every row's
+   columns resolve to the SAME widths — the value/percent columns size to the
+   widest row and align right, and every bar track therefore starts and ends at
+   the same x. (Each row used to be its own grid, so differing value/label
+   widths made the bars ragged.) Rows are display:contents wrappers whose cells
+   flow straight into this grid. */
 .distn {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) max-content max-content;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 8px;
   width: 100%;
   min-width: 0;
 }
 .distn-row {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+  display: contents;
 }
 .distn-label {
   font-size: 0.85rem;
@@ -35,12 +39,10 @@
   background: var(--k, var(--color-accent));
   transition: width 0.4s var(--ease-out);
 }
-/* the reading: mono + tabular (family set here so the .tnum utility isn't
-   load-bearing), with the percentage as a small mono label at its baseline */
+/* the reading: mono + tabular, right-aligned in its own column so the values
+   line up across rows regardless of length ("1m" sits under "4h 41m") */
 .distn-count {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
+  justify-self: end;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-weight: 650;
@@ -48,9 +50,14 @@
   color: var(--color-text);
   white-space: nowrap;
 }
+/* percent is its own right-aligned column so the % signs line up too */
 .distn-pct {
+  justify-self: end;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.62rem;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   color: var(--color-text-muted);
+  white-space: nowrap;
 }

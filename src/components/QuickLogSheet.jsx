@@ -660,11 +660,17 @@ export default function QuickLogSheet({ open, onClose }) {
     </div>
   )
 
-  // The one bottom action only dismisses — every row already saved itself.
+  // The bottom action dismisses — every row already saved itself. When a clock
+  // is running, its banner rides directly above the Close button as a second
+  // sticky bar, so Stop / open-timer stays one tap away instead of being buried
+  // at the end of a long scroll (where the sticky footer covered it).
   const footer = (
-    <button className="btn btn-primary btn-lg grow" onClick={onClose}>
-      Close
-    </button>
+    <>
+      {running && <RunningBanner running={running} />}
+      <button className="btn btn-primary btn-lg grow" onClick={onClose}>
+        Close
+      </button>
+    </>
   )
 
   const renderBlocks = (items) =>
@@ -742,12 +748,6 @@ export default function QuickLogSheet({ open, onClose }) {
             </button>
           </div>
           <div className="ql-list">{children}</div>
-          {running && (
-            <div className="ql-running-section">
-              <div className="ql-running-label">Recording</div>
-              <RunningBanner running={running} />
-            </div>
-          )}
         </>
       )}
     </Sheet>
