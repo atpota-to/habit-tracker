@@ -50,9 +50,11 @@ export default function Login() {
   const [showExplainer, setShowExplainer] = useState(false)
 
   // A live nod to the backdrop: the current sky phase where the visitor is.
-  const [phase, setPhase] = useState(() => skyAt(skyDebugDate()).phase)
+  // skyDebugDate() is null unless the ?skyt freeze is set, so fall back to the
+  // real clock (matching skyForChoice) — passing null would crash skyAt.
+  const [phase, setPhase] = useState(() => skyAt(skyDebugDate() || new Date()).phase)
   useEffect(() => {
-    const id = setInterval(() => setPhase(skyAt(skyDebugDate()).phase), 60000)
+    const id = setInterval(() => setPhase(skyAt(skyDebugDate() || new Date()).phase), 60000)
     return () => clearInterval(id)
   }, [])
 
