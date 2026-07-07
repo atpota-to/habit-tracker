@@ -14,12 +14,21 @@
 //
 // Framework recut: a tracker is now substrate · inputMethod · optional goal.
 //   - number  → toggle | counter | value | rating  (+ streak/reach/… goal)
+//              (+ optional `connection` for auto-tracking off another collection)
+//   - time    → clock (start/stop sessions bucketed into `categories`)
 //   - list    → note | composer | choice
 //   - dataset → form (fields[] + rollups[])
+//   - game    → scorecard (roundFields[] + scoring)
 //   - project → milestones[]
+//
+// Dataset/game field & rollup rows are written in their FINAL serialized shape
+// (matching StructuredFieldBuilder.serializeFields): text/toggle carry no config,
+// number/duration carry unit+scale, rating carries flat min/max/labels, choice
+// carries vocabulary. buildPresetFields spreads them through unchanged.
 
 import { toStored } from '../utils/scale.js'
 import { generateRkey } from '../utils/tid.js'
+import { cleanConnection } from '../utils/connection.js'
 
 const clampScale = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isoNow = () => new Date().toISOString()
@@ -77,8 +86,28 @@ export function buildPresetFields(p) {
       }
     }
     if (Array.isArray(p.presets) && p.presets.length) fields.presets = p.presets
+    // Auto-tracking: pull datapoints from another collection in the user's repo
+    // (e.g. fm.teal.alpha.feed.play → scrobbles). connectedAt stamps "track from
+    // now" so the first sync doesn't import history as live entries.
+    if (p.connection) {
+      const conn = cleanConnection(p.connection)
+      if (conn) fields.connection = { ...conn, connectedAt: isoNow() }
+    }
     // rating targets are plain integers on the rating scale (scale 0).
     const goal = buildGoal(p.goal, p.inputMethod === 'rating' ? 0 : s)
+    if (goal) fields.goal = goal
+    return fields
+  }
+
+  if (p.substrate === 'time') {
+    // Session buckets only — a time entry's value is whole seconds (scale 0).
+    const fields = {
+      ...base,
+      inputMethod: 'clock',
+      categories: (p.categories || []).map((c) => (c || '').trim()).filter(Boolean),
+    }
+    // time goals: streak (play on cadence) or reach on summed daily seconds.
+    const goal = buildGoal(p.goal, 0)
     if (goal) fields.goal = goal
     return fields
   }
@@ -107,6 +136,32 @@ export function buildPresetFields(p) {
     // the bound key's own scale (carried on the goal descriptor, default 0).
     const goal = buildGoal(p.goal, clampScale(p.goal?.scale))
     if (goal) fields.goal = goal
+    return fields
+  }
+
+  if (p.substrate === 'game') {
+    const fields = {
+      ...base,
+      inputMethod: 'scorecard',
+      format: p.format === 'solo' ? 'solo' : 'versus',
+      roundFields: (p.roundFields || []).map((f) => ({ ...f })),
+    }
+    if (p.entryMode) fields.entryMode = p.entryMode
+    if (Array.isArray(p.rollups) && p.rollups.length) fields.rollups = p.rollups.map((r) => ({ ...r }))
+    if (p.scoring?.key) {
+      fields.scoring = {
+        key: p.scoring.key,
+        aggregation: p.scoring.aggregation || 'sum',
+        direction: p.scoring.direction || 'high',
+      }
+    }
+    fields.resultMode = p.resultMode || 'derived'
+    // A game goal is streak (play on cadence) or reach on match count.
+    const goal = buildGoal(p.goal, 0)
+    if (goal) {
+      if (goal.type === 'reach') goal.basis = 'count'
+      fields.goal = goal
+    }
     return fields
   }
 
@@ -216,6 +271,138 @@ const RAW_PRESETS = {
   'reader-daily': { substrate: 'number', inputMethod: 'toggle', name: 'Read 20 minutes', icon: '📖', goal: { type: 'streak', frequency: 'daily' }, blurb: 'A little every day' },
   'reader-books': { substrate: 'number', inputMethod: 'value', name: 'Read 24 books this year', icon: '📚', unit: 'books', goal: { type: 'reach', aggregation: 'sum', targetValue: 24, dueInDays: 365 }, blurb: 'Two a month' },
   'reader-pages': { substrate: 'number', inputMethod: 'value', name: 'Pages per day', icon: '📄', unit: 'pages', goal: { type: 'reach', aggregation: 'mean', targetValue: 30 }, blurb: 'Keep turning pages' },
+  'reader-shelf': {
+    substrate: 'dataset',
+    name: 'Bookshelf',
+    icon: '📚',
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true },
+      { key: 'author', label: 'Author', type: 'text' },
+      { key: 'status', label: 'Status', type: 'choice', vocabulary: ['Reading', 'Finished', 'Did not finish', 'Want to read'] },
+      { key: 'rating', label: 'Rating', type: 'rating', min: 1, max: 5 },
+      { key: 'pages', label: 'Pages', type: 'number', scale: 0 },
+    ],
+    blurb: 'Every book you read — author, rating & status',
+  },
+  'reader-progress': {
+    substrate: 'dataset',
+    name: 'Reading progress',
+    icon: '🔖',
+    fields: [
+      { key: 'book', label: 'Book', type: 'text', required: true },
+      { key: 'page', label: 'Current page', type: 'number', scale: 0 },
+      { key: 'total', label: 'Total pages', type: 'number', scale: 0 },
+    ],
+    rollups: [{ key: 'percent', label: '% complete', expr: 'page / total * 100' }],
+    blurb: 'Log where you are in each book (% done)',
+  },
+  'reader-timer': { substrate: 'time', name: 'Reading time', icon: '⏳', categories: ['Fiction', 'Non-fiction', 'Audiobook', 'Comics'], goal: { type: 'streak', frequency: 'daily' }, blurb: 'Time spent reading, by kind' },
+
+  // --- film buff ---
+  'film-log': {
+    substrate: 'dataset',
+    name: 'Films watched',
+    icon: '🎬',
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true },
+      { key: 'rating', label: 'Rating', type: 'rating', min: 1, max: 5 },
+      { key: 'year', label: 'Year', type: 'number', scale: 0 },
+      { key: 'format', label: 'Watched on', type: 'choice', vocabulary: ['Cinema', 'Streaming', 'Blu-ray / DVD', 'TV'] },
+    ],
+    blurb: 'Log every film — rating & where you saw it',
+  },
+  'film-count': { substrate: 'number', inputMethod: 'value', name: 'Watch 52 films this year', icon: '🍿', unit: 'films', goal: { type: 'reach', aggregation: 'sum', targetValue: 52, dueInDays: 365 }, blurb: 'One a week' },
+  'tv-log': {
+    substrate: 'dataset',
+    name: 'TV shows',
+    icon: '📺',
+    fields: [
+      { key: 'title', label: 'Show', type: 'text', required: true },
+      { key: 'status', label: 'Status', type: 'choice', vocabulary: ['Watching', 'Finished', 'Dropped', 'Want to watch'] },
+      { key: 'rating', label: 'Rating', type: 'rating', min: 1, max: 5 },
+    ],
+    blurb: 'What you’re watching — status & rating',
+  },
+
+  // --- music lover (teal.fm auto-scrobbling) ---
+  'music-scrobbles': {
+    substrate: 'number', inputMethod: 'value', name: 'Songs played', icon: '🎵', unit: 'plays',
+    connection: { collection: 'fm.teal.alpha.feed.play', metric: 'count', dateField: 'playedTime' },
+    blurb: 'Auto-counts your teal.fm scrobbles each day',
+  },
+  'music-artists': {
+    substrate: 'number', inputMethod: 'value', name: 'Discover 100 new artists', icon: '🎧', unit: 'artists',
+    connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName', dateField: 'playedTime' },
+    goal: { type: 'reach', aggregation: 'sum', targetValue: 100 },
+    blurb: 'Unique artists, tallied automatically via teal.fm',
+  },
+  'music-albums': {
+    substrate: 'dataset',
+    name: 'Albums heard',
+    icon: '💿',
+    fields: [
+      { key: 'album', label: 'Album', type: 'text', required: true },
+      { key: 'artist', label: 'Artist', type: 'text' },
+      { key: 'rating', label: 'Rating', type: 'rating', min: 1, max: 5 },
+    ],
+    blurb: 'Log the records you spin, front to back',
+  },
+
+  // --- food & drink (taster) ---
+  'wine-journal': {
+    substrate: 'dataset',
+    name: 'Wine journal',
+    icon: '🍷',
+    fields: [
+      { key: 'wine', label: 'Wine', type: 'text', required: true },
+      { key: 'kind', label: 'Type', type: 'choice', vocabulary: ['Red', 'White', 'Rosé', 'Sparkling', 'Dessert', 'Fortified'] },
+      { key: 'region', label: 'Region', type: 'text' },
+      { key: 'rating', label: 'Rating', type: 'rating', min: 1, max: 5 },
+    ],
+    blurb: 'Bottles tasted — type, region & rating',
+  },
+  'coffee-cups': { substrate: 'number', inputMethod: 'counter', name: 'Coffee', icon: '☕', unit: 'cups', blurb: 'Tap a cup each time' },
+  'coffee-log': {
+    substrate: 'dataset',
+    name: 'Coffee log',
+    icon: '☕',
+    fields: [
+      { key: 'drink', label: 'Drink', type: 'choice', vocabulary: ['Espresso', 'Latte', 'Cappuccino', 'Pour-over', 'Cold brew', 'Drip', 'Americano'] },
+      { key: 'origin', label: 'Beans / origin', type: 'text' },
+      { key: 'rating', label: 'Rating', type: 'rating', min: 1, max: 5 },
+    ],
+    blurb: 'What you brewed and how it tasted',
+  },
+
+  // --- gamer ---
+  'games-backlog': {
+    substrate: 'dataset',
+    name: 'Games played',
+    icon: '🎮',
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true },
+      { key: 'platform', label: 'Platform', type: 'choice', vocabulary: ['PC', 'PlayStation', 'Xbox', 'Switch', 'Mobile', 'Board game'] },
+      { key: 'status', label: 'Status', type: 'choice', vocabulary: ['Playing', 'Beaten', 'Completed', 'Dropped', 'Backlog'] },
+      { key: 'rating', label: 'Rating', type: 'rating', min: 1, max: 5 },
+    ],
+    blurb: 'Your backlog — platform, status & rating',
+  },
+  'games-score': {
+    substrate: 'game',
+    name: 'Game night scores',
+    icon: '🎲',
+    format: 'versus',
+    roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }],
+    scoring: { key: 'score', aggregation: 'sum', direction: 'high' },
+    resultMode: 'derived',
+    blurb: 'Score board & card game nights',
+  },
+  'games-playtime': { substrate: 'time', name: 'Play time', icon: '🕹️', categories: ['Solo', 'Co-op', 'Multiplayer'], blurb: 'Time spent gaming, by mode' },
+
+  // --- time-substrate timers shared into activity personas ---
+  'athlete-timer': { substrate: 'time', name: 'Workout timer', icon: '⏱️', categories: ['Strength', 'Cardio', 'Mobility', 'Sport'], goal: { type: 'streak', frequency: 'daily' }, blurb: 'Clock each session by type' },
+  'musician-timer': { substrate: 'time', name: 'Practice timer', icon: '⏱️', categories: ['Scales', 'Repertoire', 'Technique', 'Improv'], goal: { type: 'streak', frequency: 'daily' }, blurb: 'Time your practice, by focus' },
+  'engineer-focus-timer': { substrate: 'time', name: 'Focus timer', icon: '⏱️', categories: ['Deep work', 'Meetings', 'Admin', 'Learning'], blurb: 'Where your day actually goes' },
 }
 
 // Freeze each preset with its own id baked in for convenient lookups.
@@ -231,17 +418,21 @@ export function getPreset(id) {
 // Ordered; each references preset ids (its own + shared essentials). The order
 // of ids is the order shown in the review step.
 export const PERSONAS = [
-  { id: 'athlete', label: 'Athlete', emoji: '🏃', blurb: 'Training, runs & recovery', presetIds: ['athlete-workout', 'athlete-run', 'athlete-strength', 'athlete-rhr', 'gen-sleep', 'athlete-race'] },
+  { id: 'athlete', label: 'Athlete', emoji: '🏃', blurb: 'Training, runs & recovery', presetIds: ['athlete-workout', 'athlete-timer', 'athlete-run', 'athlete-strength', 'athlete-rhr', 'gen-sleep', 'athlete-race'] },
   { id: 'writer', label: 'Writer', emoji: '✍️', blurb: 'Daily words & drafts', presetIds: ['writer-daily', 'writer-log', 'writer-wpd', 'writer-words', 'writer-draft'] },
   { id: 'artist', label: 'Artist', emoji: '🎨', blurb: 'Practice & finished work', presetIds: ['artist-sketch', 'artist-hours', 'artist-sketchbook', 'artist-series', 'gen-mood'] },
-  { id: 'engineer', label: 'Engineer', emoji: '🛠️', blurb: 'Shipping & deep work', presetIds: ['engineer-ship', 'engineer-log', 'engineer-focus', 'engineer-problems', 'engineer-side'] },
+  { id: 'engineer', label: 'Engineer', emoji: '🛠️', blurb: 'Shipping & deep work', presetIds: ['engineer-ship', 'engineer-log', 'engineer-focus-timer', 'engineer-problems', 'engineer-side'] },
   { id: 'parent', label: 'Parent', emoji: '👶', blurb: 'Family rhythms', presetIds: ['parent-read', 'parent-dinner', 'parent-outings', 'gen-sleep', 'parent-party'] },
   { id: 'student', label: 'Student', emoji: '📚', blurb: 'Study & coursework', presetIds: ['student-study', 'student-hours', 'student-books', 'student-paper', 'gen-sleep'] },
   { id: 'gardener', label: 'Gardener', emoji: '🪴', blurb: 'Beds, seedlings & harvest', presetIds: ['gardener-log', 'gardener-water', 'gardener-seedlings', 'gardener-harvest', 'gardener-beds'] },
   { id: 'farmer', label: 'Farmer', emoji: '🌾', blurb: 'Land, animals & seasons', presetIds: ['farmer-chores', 'farmer-harvest', 'farmer-rain', 'farmer-planting', 'gen-water'] },
   { id: 'cook', label: 'Cook / homesteader', emoji: '🍳', blurb: 'Home cooking & putting food up', presetIds: ['cook-home', 'cook-recipes', 'cook-grocery', 'cook-preserve', 'gen-water'] },
-  { id: 'musician', label: 'Musician', emoji: '🎸', blurb: 'Practice & recording', presetIds: ['musician-practice', 'musician-minutes', 'musician-songs', 'musician-ep'] },
-  { id: 'reader', label: 'Reader', emoji: '📖', blurb: 'A steady reading habit', presetIds: ['reader-daily', 'reader-pages', 'reader-books', 'gen-mood'] },
+  { id: 'musician', label: 'Musician', emoji: '🎸', blurb: 'Practice & recording', presetIds: ['musician-practice', 'musician-timer', 'musician-songs', 'musician-ep'] },
+  { id: 'reader', label: 'Reader', emoji: '📖', blurb: 'Books, pages & progress', presetIds: ['reader-daily', 'reader-shelf', 'reader-progress', 'reader-books', 'reader-timer', 'reader-pages'] },
+  { id: 'cinephile', label: 'Film buff', emoji: '🎬', blurb: 'Movies, TV & watchlist', presetIds: ['film-log', 'film-count', 'tv-log', 'gen-mood'] },
+  { id: 'musiclover', label: 'Music lover', emoji: '🎧', blurb: 'Listening & discovery', presetIds: ['music-scrobbles', 'music-artists', 'music-albums', 'gen-mood'] },
+  { id: 'taster', label: 'Food & drink', emoji: '🍷', blurb: 'Wine, coffee & tasting notes', presetIds: ['wine-journal', 'coffee-cups', 'coffee-log'] },
+  { id: 'gamer', label: 'Gamer', emoji: '🎮', blurb: 'Play, scores & backlog', presetIds: ['games-backlog', 'games-score', 'games-playtime'] },
 ]
 
 export function getPersona(id) {

@@ -2296,6 +2296,11 @@ export async function seedOnboarding(items = [], groups = []) {
     if (g.icon) fields.icon = g.icon
     await createFolder(fields)
   }
+  // Kick off the first sync for any auto-tracking (e.g. teal.fm) trackers seeded
+  // here, so their data starts materializing without waiting for the next load().
+  for (const t of created) {
+    if (hasConnection(t)) refreshConnection(t)?.catch?.(() => {})
+  }
   return created
 }
 
