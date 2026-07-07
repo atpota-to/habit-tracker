@@ -45,9 +45,10 @@ function unlockBodyScroll() {
 // On mobile the panel can be dragged down by its handle to dismiss, like a native
 // sheet: it tracks the finger, snaps back if you let go early (drag constraints),
 // and slides away if you pull past the threshold or fling it.
-export default function Sheet({ open, onClose, title, header, children, footer }) {
+export default function Sheet({ open, onClose, title, header, children, footer, scrollResetKey }) {
   const dragControls = useDragControls()
   const panelRef = useRef(null)
+  const bodyRef = useRef(null)
   const restoreRef = useRef(null)
   const titleId = useId()
 
@@ -88,6 +89,16 @@ export default function Sheet({ open, onClose, title, header, children, footer }
     lockBodyScroll()
     return unlockBodyScroll
   }, [open])
+
+  // Always show the top of the body when the sheet opens AND whenever its
+  // content changes step (multi-step wizards pass `scrollResetKey={step}`).
+  // The `.sheet-body` scroller is one persistent node across a wizard's steps,
+  // so without this the scroll offset from step 1 (e.g. a scrolled preset list)
+  // carries into step 2. Runs post-commit, so it also undoes any scroll nudge
+  // from a fresh step's autoFocus input.
+  useEffect(() => {
+    if (open && bodyRef.current) bodyRef.current.scrollTop = 0
+  }, [open, scrollResetKey])
 
   return (
     <AnimatePresence>
@@ -142,7 +153,7 @@ export default function Sheet({ open, onClose, title, header, children, footer }
                 </button>
               </div>
             )}
-            <div className="sheet-body">{shown.children}</div>
+            <div className="sheet-body" ref={bodyRef}>{shown.children}</div>
             {shown.footer && <div className="sheet-foot">{shown.footer}</div>}
           </motion.div>
         </motion.div>

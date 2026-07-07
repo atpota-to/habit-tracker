@@ -210,7 +210,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const title = step === 1 ? 'New tracker' : SUBSTRATE_META[substrate]?.label || 'New tracker'
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} footer={footer}>
+    <Sheet open={open} onClose={onClose} title={title} footer={footer} scrollResetKey={step}>
       <div className="stack gap-16" style={substrate ? substrateStyle(substrate) : undefined}>
         <div className="wizard-steps" aria-hidden="true">
           {[1, 2, lastStep === 3 ? 3 : null].filter(Boolean).map((n) => (

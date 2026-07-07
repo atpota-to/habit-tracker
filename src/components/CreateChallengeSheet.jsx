@@ -314,7 +314,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const title = editing ? 'Edit challenge' : mode === 'choose' ? 'New challenge' : SUBSTRATE_META[substrate]?.label ? `New ${SUBSTRATE_META[substrate].label.toLowerCase()} challenge` : 'New challenge'
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} footer={footer}>
+    <Sheet open={open} onClose={onClose} title={title} footer={footer} scrollResetKey={step}>
       <div className="stack gap-16" style={substrate ? substrateStyle(substrate) : undefined}>
         {mode === 'choose' && (
           <div className="stack gap-16">
