@@ -13,7 +13,7 @@
 // never corrupts its values.
 //
 // Framework recut: a tracker is now substrate · inputMethod · optional goal.
-//   - number  → toggle | counter | value | rating | timer  (+ streak/reach/… goal)
+//   - number  → toggle | counter | value | rating  (+ streak/reach/… goal)
 //   - list    → note | composer | choice
 //   - dataset → form (fields[] + rollups[])
 //   - project → milestones[]

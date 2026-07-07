@@ -74,15 +74,14 @@ function valueGuidance(t) {
     const hi = r.max ?? 5
     return `a plain integer from ${lo} to ${hi} (rating)`
   }
-  // value or timer → scaled integer
+  // value → scaled integer
   const scale = v.scale || 0
   const unit = v.unit ? ` ${v.unit}` : ''
   const factor = 10 ** scale
-  const kindNote = input === 'timer' ? ' duration (in the tracker\'s stored unit, e.g. seconds)' : ''
   const example = scale > 0 ? `e.g. 2.5${unit} → ${Math.round(2.5 * factor)}` : `e.g. 7${unit} → 7`
   return scale > 0
-    ? `scaled integer${kindNote} = round(value × ${factor}) (scale ${scale}${v.unit ? `, unit ${v.unit}` : ''}; ${example})`
-    : `plain integer${kindNote}${unit ? ` in ${v.unit}` : ''} (${example})`
+    ? `scaled integer = round(value × ${factor}) (scale ${scale}${v.unit ? `, unit ${v.unit}` : ''}; ${example})`
+    : `plain integer${unit ? ` in ${v.unit}` : ''} (${example})`
 }
 
 function trackerRows(trackers) {
@@ -137,9 +136,9 @@ The model has three axes: **substrate × input method × goal**.
   - \`${TRACKER_COLLECTIONS.number}\` (**number**) — one number per day. An
     \`inputMethod\` field flavors *how* the number is captured: \`toggle\`
     (1/0 yes-no), \`counter\` (a tapped count), \`value\` (a scaled decimal +
-    unit), \`rating\` (a bounded integer, see the record's \`rating\` bounds), or
-    \`timer\` (a duration stored as a scaled integer). This is one collection —
-    the old habit/target/average kinds are all \`number\` now.
+    unit), or \`rating\` (a bounded integer, see the record's \`rating\` bounds).
+    This is one collection — the old habit/target/average kinds are all
+    \`number\` now.
   - \`${TRACKER_COLLECTIONS.time}\` (**time**) — a start/stop clock: many
     appended, timestamped sessions per day, each carrying its duration in
     **whole seconds**. \`inputMethod\` is \`clock\`. The record's optional
@@ -249,7 +248,6 @@ The integer to store in \`value\` depends on the tracker's **inputMethod**:
 - **value** → \`round(realValue × 10^scale)\`, where \`scale\` (0–6) is a field on
   the tracker record; the table spells out each tracker's factor and unit.
 - **rating** → a plain integer within the tracker's \`rating.min\`..\`rating.max\`.
-- **timer** → a duration as a scaled integer (in the tracker's stored unit).
 
 To **clear a day**, \`deleteRecord\` that same deterministic rkey.
 

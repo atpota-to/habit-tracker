@@ -209,7 +209,7 @@ export default function HeroInstrument({ tracker, entries = [] }) {
 
   // Steppers ride the exact store mutations the old card used: toggle taps go
   // through tapToggle (log-1 / clear pair), counters through the serialized
-  // stepCounter accumulator (honoring the configured step). value/rating/timer
+  // stepCounter accumulator (honoring the configured step). value/rating
   // methods had SET semantics (a typed input), never additive steppers — their
   // hero is glance-only and logging lives in the detail sheet's entry bar.
   const step = method === 'counter' ? Math.max(1, Number(v.entry?.step) || 1) : 1

@@ -25,7 +25,7 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-/* the ticking elapsed — an instrument reading, same weight as .timer-readout */
+/* the ticking elapsed — an instrument reading */
 .clockbar-readout {
   flex: 0 0 auto;
   min-width: 76px;
@@ -247,19 +247,20 @@
   white-space: nowrap;
 }
 
-/* ---- RunningClockChip: the active-timer telltale, top-right on the sky ---- */
-/* The one intentional exception to "the sky owns the top": a small always-visible
-   running-clock display pinned to the top-right corner. Chrome, not a card —
-   elevated glass with the sanctioned blur (header/nav/sheet/FAB budget), pill
-   geometry like the toasts. Sheets (z 50+) and toasts (z 60) still cover it. */
+/* ---- RunningClockChip: the active-timer telltale, above the dock ---- */
+/* A small always-visible running-clock display floating just above the bottom
+   nav, left-aligned with content (mirrored to the reachable side for left hand).
+   Chrome, not a card — elevated glass with the sanctioned blur (header/nav/sheet/
+   FAB budget), pill geometry like the toasts. Sheets (z 50+) and toasts (z 60)
+   still cover it. */
 .clock-chip {
   position: fixed;
-  right: 16px;
-  top: calc(8px + env(safe-area-inset-top));
+  left: 16px;
+  bottom: calc(80px + env(safe-area-inset-bottom));
   z-index: 31;
   display: inline-flex;
   align-items: stretch;
-  max-width: min(78vw, 340px);
+  max-width: min(70vw, 260px);
   border-radius: var(--radius-pill);
   background: var(--color-bg-elevated);
   -webkit-backdrop-filter: saturate(180%) blur(14px);
@@ -271,10 +272,10 @@
 .clock-chip-open {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  min-height: 40px;
-  padding: 0 10px 0 12px;
+  min-height: 32px;
+  padding: 0 8px 0 10px;
   border: none;
   background: none;
   color: var(--color-text);
@@ -291,7 +292,7 @@
 /* the tracker's name is a human word — sans */
 .clock-chip-name {
   min-width: 0;
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   font-weight: 600;
 }
 /* the ticking elapsed — a live reading in the one signal color */
@@ -299,7 +300,7 @@
   flex: 0 0 auto;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   font-weight: 500;
   color: var(--color-accent);
 }
@@ -308,7 +309,7 @@
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: 40px;
+  width: 32px;
   padding: 0;
   border: none;
   border-left: 1px solid var(--color-border);
@@ -324,19 +325,19 @@
 .clock-chip-stop:active {
   transform: scale(0.94);
 }
-/* handedness: mirror to the reachable top corner */
+/* handedness: mirror to the reachable side, still just above the dock */
 [data-hand='left'] .clock-chip {
-  right: auto;
-  left: 16px;
+  left: auto;
+  right: 16px;
 }
-/* desktop: a touch more inset from the top-right corner (mouse, not thumb, so it
-   stays top-right regardless of handedness) */
+/* desktop: no bottom dock (a side rail takes over), so sit it in the lower-left
+   above the desktop FAB, regardless of handedness */
 @media (min-width: 1000px) {
   .clock-chip,
   [data-hand='left'] .clock-chip {
-    top: 20px;
-    right: 24px;
-    left: auto;
+    bottom: 28px;
+    left: 24px;
+    right: auto;
   }
 }
 

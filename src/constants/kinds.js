@@ -62,7 +62,7 @@ export const SUBSTRATE_META = {
 
 // Input methods available per substrate. Project has none (milestones only).
 export const INPUT_METHODS = {
-  number: ['toggle', 'counter', 'value', 'rating', 'timer'],
+  number: ['toggle', 'counter', 'value', 'rating'],
   time: ['clock'],
   list: ['note', 'composer', 'choice'],
   dataset: ['form'],
@@ -98,15 +98,9 @@ export const INPUT_METHOD_META = {
     blurb: '1–5 / mood',
     icon: 'Star',
   },
-  timer: {
-    substrate: 'number',
-    label: 'Timer',
-    blurb: 'Time spent',
-    icon: 'Timer',
-  },
   clock: {
     substrate: 'time',
-    label: 'Stopwatch',
+    label: 'Timer',
     blurb: 'Start / stop the clock',
     icon: 'Clock',
   },
@@ -157,7 +151,6 @@ export const GOALS_FOR_INPUT = {
   'number:counter': ['none', 'streak', 'reach', 'range', 'limit'],
   'number:value': ['none', 'streak', 'reach', 'range', 'limit'],
   'number:rating': ['none', 'streak', 'reach', 'range', 'limit'], // reach agg: latest|mean only
-  'number:timer': ['none', 'streak', 'reach', 'range', 'limit'], // reach agg: all three
   'time:clock': ['none', 'streak', 'reach', 'limit'], // no range; value = summed daily seconds
   'list:note': ['none', 'streak', 'reach'], // reach basis forced to count
   'list:composer': ['none', 'streak', 'reach'],
@@ -174,7 +167,6 @@ export const REACH_AGG_FOR_INPUT = {
   'number:counter': ['latest', 'sum', 'mean'],
   'number:value': ['latest', 'sum', 'mean'],
   'number:rating': ['latest', 'mean'],
-  'number:timer': ['latest', 'sum', 'mean'],
   time: ['sum', 'mean'], // summed daily duration or average per day
   list: ['count'], // basis=count, no agg picker
   dataset: ['latest', 'sum', 'mean'],
@@ -222,17 +214,8 @@ export const PRESET_CATALOG = [
     defaults: { rating: { min: 1, max: 5 } },
   },
   {
-    id: 'timer',
-    label: 'Timer',
-    blurb: 'Time spent',
-    icon: 'Timer',
-    substrate: 'number',
-    inputMethod: 'timer',
-    defaults: { unit: 'min', scale: 0 },
-  },
-  {
     id: 'stopwatch',
-    label: 'Stopwatch',
+    label: 'Timer',
     blurb: 'Start / stop the clock',
     icon: 'Clock',
     substrate: 'time',

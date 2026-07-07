@@ -192,13 +192,24 @@
   color: var(--color-text-muted);
 }
 
-/* Pinned "recording now" banner in the Quick Log header — one-tap access to the
-   active timer while the list scrolls beneath. Accent-tinted, mono reading. */
+/* "Recording" section at the BOTTOM of the Quick Log — one-tap access to the
+   active timer, kept out of the header. Accent-tinted, mono reading. */
+.ql-running-section {
+  margin-top: 16px;
+}
+.ql-running-label {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
 .ql-running {
   display: flex;
   align-items: stretch;
   gap: 8px;
-  margin-top: 10px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border-accent);
   background: var(--color-accent-soft);
