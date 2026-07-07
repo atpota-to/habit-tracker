@@ -41,6 +41,25 @@ export function formatNum(n) {
   return Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 })
 }
 
+// Compact number for tight spots (chart axes, chips) where a full grouped number
+// overflows: 12,000 → "12k", 1,500 → "1.5k", 2,300,000 → "2.3M". Values under
+// 1,000 keep their exact formatting. One decimal, trailing ".0" dropped.
+export function formatCompact(n) {
+  if (n == null || Number.isNaN(n)) return '0'
+  const num = Number(n)
+  const abs = Math.abs(num)
+  if (abs < 1000) return formatNum(num)
+  const units = [
+    { v: 1e9, s: 'B' },
+    { v: 1e6, s: 'M' },
+    { v: 1e3, s: 'k' },
+  ]
+  for (const u of units) {
+    if (abs >= u.v) return `${(num / u.v).toFixed(1).replace(/\.0$/, '')}${u.s}`
+  }
+  return formatNum(num)
+}
+
 export function pluralize(n, one, many) {
   return `${n} ${n === 1 ? one : many || `${one}s`}`
 }

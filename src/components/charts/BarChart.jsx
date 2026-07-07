@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { scaleBand, scaleLinear } from 'd3-scale'
 import { max } from 'd3-array'
 import { useChartWidth } from './useChartWidth.js'
-import { formatNum } from '../../utils/format.js'
+import { formatNum, formatCompact } from '../../utils/format.js'
 
 // Per-period bars of real values. `bars` = [{ key, label, value }] oldest→newest.
 export default function BarChart({ bars = [], color, height = 200 }) {
@@ -40,7 +40,7 @@ export default function BarChart({ bars = [], color, height = 200 }) {
               <g key={t} transform={`translate(0,${geom.y(t)})`}>
                 <line className="chart-grid" x1={0} x2={geom.iw} />
                 <text className="chart-axis" x={-6} dy="0.32em" textAnchor="end">
-                  {formatNum(t)}
+                  {formatCompact(t)}
                 </text>
               </g>
             ))}

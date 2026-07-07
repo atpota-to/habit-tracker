@@ -3,7 +3,7 @@ import { scaleTime, scaleLinear } from 'd3-scale'
 import { line as d3line, area as d3area, curveMonotoneX } from 'd3-shape'
 import { extent, max, min } from 'd3-array'
 import { useChartWidth } from './useChartWidth.js'
-import { formatNum } from '../../utils/format.js'
+import { formatCompact } from '../../utils/format.js'
 
 // Time-series line (optionally filled as an area) of real values over dates.
 // `points` = [{ date: Date, value: number }] oldest→newest. `goal` draws a
@@ -54,7 +54,7 @@ export default function LineChart({ points = [], area = false, goal = null, colo
               <g key={t} transform={`translate(0,${geom.y(t)})`}>
                 <line className="chart-grid" x1={0} x2={geom.iw} />
                 <text className="chart-axis" x={-6} dy="0.32em" textAnchor="end">
-                  {formatNum(t)}
+                  {formatCompact(t)}
                 </text>
               </g>
             ))}

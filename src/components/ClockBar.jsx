@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Play, Square, Plus, X } from 'lucide-react'
+import { Play, Square, Plus } from 'lucide-react'
 import { useClock, startClock, stopClock, cancelClock, setClockCategory } from '../state/clockStore.js'
 import { trackerByUri } from '../state/trackerStore.js'
 import { openTimeEntry } from '../state/uiStore.js'
@@ -46,12 +46,6 @@ export default function ClockBar({ tracker }) {
   // ---- running on THIS tracker ----
   if (mine) {
     const secs = elapsedSeconds(running.startedAt)
-    // Tap the category chip to cycle current → next → … → none → first.
-    const cycleCategory = () => {
-      if (!categories.length) return
-      const idx = running.category ? categories.indexOf(running.category) : -1
-      setClockCategory(idx + 1 >= categories.length ? null : categories[idx + 1])
-    }
     const stop = async () => {
       const logged = elapsedSeconds(running.startedAt)
       const res = await stopClock()
@@ -64,35 +58,41 @@ export default function ClockBar({ tracker }) {
     }
     return (
       <div className="clockbar grow">
+        {/* Category chips + the discard affordance ride ABOVE the counter row so
+            the readout and Stop button own the full width of the bar. Tapping a
+            chip sets/clears the running session's category. */}
+        <div className="clockbar-cats clockbar-running-head">
+          {categories.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`chip choice-chip${running.category === c ? ' chip-active' : ''}`}
+              onClick={() => setClockCategory(running.category === c ? null : c)}
+            >
+              {c}
+            </button>
+          ))}
+          <span className="grow" />
+          {confirmCancel ? (
+            <button type="button" className="clockbar-discard danger-text" onClick={discard}>
+              Discard session?
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="clockbar-discard"
+              onClick={() => setConfirmCancel(true)}
+              title="Discard without logging"
+            >
+              Discard
+            </button>
+          )}
+        </div>
         <div className="clockbar-row">
           <div className="clockbar-readout tnum" aria-live="polite">
             {formatClock(secs)}
           </div>
-          {categories.length > 0 && (
-            <button
-              type="button"
-              className={`chip choice-chip clockbar-cat${running.category ? ' chip-active' : ''}`}
-              onClick={cycleCategory}
-              title="Change category"
-            >
-              <span className="truncate">{running.category || 'No category'}</span>
-            </button>
-          )}
           <span className="grow" />
-          {confirmCancel ? (
-            <button className="btn btn-danger btn-lg" onClick={discard}>
-              Discard
-            </button>
-          ) : (
-            <button
-              className="btn btn-icon btn-ghost clockbar-x"
-              onClick={() => setConfirmCancel(true)}
-              aria-label="Discard this session"
-              title="Discard without logging"
-            >
-              <X size={16} />
-            </button>
-          )}
           <button className="btn btn-primary btn-lg" onClick={stop}>
             <Square size={18} /> Stop
           </button>
