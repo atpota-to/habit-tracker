@@ -54,7 +54,14 @@ export default function BarChart({ bars = [], color, height = 200 }) {
                     <title>{`${b.label}: ${formatNum(b.value)}`}</title>
                   </rect>
                   {i % geom.step === 0 && (
-                    <text className="chart-axis" x={bx + geom.x.bandwidth() / 2} y={geom.ih + 16} textAnchor="middle">
+                    // Edge bars anchor their label inward so it doesn't overrun
+                    // the plot edges at narrow width.
+                    <text
+                      className="chart-axis"
+                      x={bx + geom.x.bandwidth() / 2}
+                      y={geom.ih + 16}
+                      textAnchor={i === 0 ? 'start' : i === bars.length - 1 ? 'end' : 'middle'}
+                    >
                       {b.label}
                     </text>
                   )}

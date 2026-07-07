@@ -158,7 +158,10 @@
 .detail-head-kind {
   display: flex;
   align-items: center;
-  gap: 6px;
+  /* wrap so the static goal-status reading drops to a second line rather than
+     overflowing when the config descriptors + status don't fit one line */
+  flex-wrap: wrap;
+  gap: 2px 6px;
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-weight: 500;
@@ -166,6 +169,12 @@
   text-transform: uppercase;
   color: var(--color-text-muted);
   margin-top: 2px;
+}
+/* the LIVE goal reading / streak — static (never rides the ticker) and slightly
+   brighter than the descriptors, so the data the user checks is always legible */
+.detail-head-status {
+  flex: none;
+  color: var(--color-text-secondary);
 }
 .sheet-body {
   padding: 16px;

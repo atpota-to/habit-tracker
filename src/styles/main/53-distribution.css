@@ -11,7 +11,9 @@
    flow straight into this grid. */
 .distn {
   display: grid;
-  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) max-content max-content;
+  /* label caps at 7rem but never takes more than 40% of the row, so in a
+     half-width widget cell it shrinks instead of collapsing the bar track */
+  grid-template-columns: minmax(0, min(7rem, 40%)) minmax(0, 1fr) max-content max-content;
   align-items: center;
   column-gap: 10px;
   row-gap: 8px;
