@@ -44,8 +44,12 @@
   cursor: pointer;
   transition: background 0.14s ease;
 }
-/* hover lifts the row onto panel glass */
-.feed-row:hover { background: var(--color-surface); }
+/* hover lifts the row onto panel glass — pointer devices only. A feed row opens
+   the entry's detail (it's navigation, not a button), so on touch the hover must
+   NOT linger after a tap or during a drag-scroll (matches .tcard in 20-cards). */
+@media (hover: hover) {
+  .feed-row:hover { background: var(--color-surface); }
+}
 
 .feed-row-icon {
   flex: none;

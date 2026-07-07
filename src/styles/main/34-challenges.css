@@ -17,7 +17,10 @@
   cursor: pointer;
   transition: border-color 0.14s ease, transform 0.12s var(--ease-out);
 }
-.ch-card:hover { border-color: var(--color-border-strong); }
+/* a challenge card opens its detail (navigation) — pointer hover only */
+@media (hover: hover) {
+  .ch-card:hover { border-color: var(--color-border-strong); }
+}
 .ch-card:active { transform: scale(0.99); }
 /* substrate-tinted glyph tile (--k/--k-soft set inline by substrateStyle);
    the quiet surface fallback covers the still-loading card. */
@@ -188,7 +191,10 @@
   cursor: pointer;
   transition: border-color 0.14s ease, transform 0.12s var(--ease-out);
 }
-.ch-entry:hover:not(:disabled) { border-color: var(--color-border-strong); }
+/* entry-point choice advances the wizard to another view — pointer hover only */
+@media (hover: hover) {
+  .ch-entry:hover:not(:disabled) { border-color: var(--color-border-strong); }
+}
 .ch-entry:active:not(:disabled) { transform: scale(0.99); }
 .ch-entry:disabled { opacity: 0.55; cursor: not-allowed; }
 .ch-entry-title { font-weight: 650; }

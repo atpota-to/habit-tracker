@@ -11,6 +11,12 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Kill the native grey/blue tap-flash mobile browsers paint over any tappable
+     element (links, buttons, and the many role="button" rows that open a view).
+     Individual controls used to opt out one at a time; setting it here once makes
+     it app-wide, matching the installed-PWA native feel (hidden scrollbars, no
+     overscroll). Real press feedback comes from each control's own :active. */
+  -webkit-tap-highlight-color: transparent;
   /* The document is the app's scroll region — the sticky header + tab bar live
      inside it. Kill the overscroll rubber-band on the scroll container so pulling
      past the top/bottom limit doesn't drag the sticky chrome along with the

@@ -232,7 +232,11 @@
   border-radius: var(--radius-sm);
   -webkit-tap-highlight-color: transparent;
 }
-.activity-actor-hit:hover .activity-actor { text-decoration: underline; }
+/* Opens the profile sheet (navigation) — underline only under a real pointer,
+   never lingering after a touch tap. */
+@media (hover: hover) {
+  .activity-actor-hit:hover .activity-actor { text-decoration: underline; }
+}
 
 /* ================= Observatory phase 2 — Profile tab (pf-*) =================
    Identity on the sky, records on glass. The identity block replaces the old
@@ -401,7 +405,10 @@
   -webkit-tap-highlight-color: transparent;
   transition: transform 0.12s var(--ease-out), background 0.16s ease;
 }
-.pf-stat:hover { background: var(--color-surface-2); }
+/* stat tiles open the followers/following lists (navigation) — pointer hover only */
+@media (hover: hover) {
+  .pf-stat:hover { background: var(--color-surface-2); }
+}
 .pf-stat:active { transform: scale(0.97); }
 .pf-stat-val {
   font-family: var(--font-mono);
