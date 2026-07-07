@@ -97,6 +97,85 @@
   white-space: nowrap;
 }
 
+/* ---- Interactive day timeline (live fill · zoom · scrub) ---- */
+.day-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.day-timeline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+}
+.day-timeline-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.day-timeline-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.day-timeline-detail {
+  min-width: 0;
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.day-timeline-detail.live {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+.day-timeline-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.day-timeline-zoom .btn-icon {
+  width: 30px;
+  height: 30px;
+}
+/* the scrub head: a dashed line pinned at the band's center; drag the band to
+   move the day under it */
+.day-timeline-playhead {
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+  opacity: 0.45;
+  stroke-dasharray: 2 3;
+  pointer-events: none;
+}
+.day-timeline-pannable {
+  touch-action: none;
+}
+/* the running session pulses so it reads as live */
+.day-timeline-live-block {
+  animation: day-timeline-pulse 1.6s ease-in-out infinite;
+}
+@keyframes day-timeline-pulse {
+  0%,
+  100% {
+    fill-opacity: 1;
+  }
+  50% {
+    fill-opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .day-timeline-live-block {
+    animation: none;
+  }
+}
+
 /* ---- Day-grouped session list (the ListDetail timeline's Time twin) ---- */
 .time-days {
   display: flex;
