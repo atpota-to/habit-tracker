@@ -4,6 +4,7 @@ import {
   Plus,
   Trash2,
   Archive,
+  ArchiveRestore,
   FolderPlus,
   Copy,
   Zap,
@@ -782,8 +783,16 @@ export function TrackerSettings({ tracker, onClose, confirm, setConfirm }) {
         </div>
       )}
       <div className="row wrap" style={{ gap: 8 }}>
-        <button className="btn" onClick={() => toggleArchive(tracker)}>
-          <Archive size={16} /> {archived ? 'Unarchive' : 'Archive'}
+        {/* Icon-only so the whole action row (Archive · Duplicate · Delete) fits
+            on one line — the fuller "Delete + N logs" confirm label used to push
+            the row to wrap. Label rides the title/aria-label. */}
+        <button
+          className="btn btn-icon"
+          onClick={() => toggleArchive(tracker)}
+          title={archived ? 'Unarchive' : 'Archive'}
+          aria-label={archived ? 'Unarchive' : 'Archive'}
+        >
+          {archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
         </button>
         <button className="btn" onClick={doCopy}>
           <Copy size={16} /> Duplicate
