@@ -383,7 +383,7 @@ function retryable(e) {
   return false
 }
 
-let _flushing = false
+let _flushP = null
 let _flushTimer = null
 function scheduleFlush() {
   if (_flushTimer) return
@@ -393,43 +393,54 @@ function scheduleFlush() {
   }, 200)
 }
 
-export async function flush() {
-  if (_flushing || !agent || !did) return
+// Drain the outbox. RE-ENTRANT CALLERS GET THE IN-FLIGHT PROMISE, not a no-op:
+// resync() does `await flush()` before load() precisely so a just-started clock's
+// write lands on the PDS before load() reads it back. A boolean guard made that
+// awaited flush return immediately whenever a background flush was mid-write, so
+// load() ran concurrently, read a stale timer-less repo, and stopped the running
+// clock. Returning the live promise makes `await flush()` actually wait. (Ops
+// enqueued after this flush's snapshot are covered by load()'s outbox
+// reconciliation and the next scheduled flush.)
+export function flush() {
+  if (!agent || !did) return Promise.resolve()
+  if (_flushP) return _flushP
+  _flushP = _drainOutbox().finally(() => {
+    _flushP = null
+  })
+  return _flushP
+}
+
+async function _drainOutbox() {
   if (!isOnline()) {
     setSync({ online: false })
     return
   }
-  _flushing = true
-  try {
-    const ops = await outbox.getOps(did)
-    setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
-    let reload = false
-    for (const op of ops) {
-      try {
-        if (op.type === 'put') {
-          await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
-        } else {
-          await agent.com.atproto.repo.deleteRecord({ repo: did, collection: op.collection, rkey: op.rkey })
-        }
-        await outbox.deleteOp(op.key)
-        setSync({ pending: await outbox.countOps(did) })
-      } catch (e) {
-        if (retryable(e)) {
-          setSync({ online: isOnline(), syncing: false })
-          return // leave this and the rest queued; we'll retry on reconnect
-        }
-        await outbox.deleteOp(op.key) // permanent: drop
-        if (op.type === 'put') {
-          reload = true
-          pushToast('A change couldn’t be saved and was reverted.', 'error')
-        }
+  const ops = await outbox.getOps(did)
+  setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
+  let reload = false
+  for (const op of ops) {
+    try {
+      if (op.type === 'put') {
+        await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
+      } else {
+        await agent.com.atproto.repo.deleteRecord({ repo: did, collection: op.collection, rkey: op.rkey })
+      }
+      await outbox.deleteOp(op.key)
+      setSync({ pending: await outbox.countOps(did) })
+    } catch (e) {
+      if (retryable(e)) {
+        setSync({ online: isOnline(), syncing: false })
+        return // leave this and the rest queued; we'll retry on reconnect
+      }
+      await outbox.deleteOp(op.key) // permanent: drop
+      if (op.type === 'put') {
+        reload = true
+        pushToast('A change couldn’t be saved and was reverted.', 'error')
       }
     }
-    setSync({ pending: await outbox.countOps(did), syncing: false, online: true })
-    if (reload) load()
-  } finally {
-    _flushing = false
   }
+  setSync({ pending: await outbox.countOps(did), syncing: false, online: true })
+  if (reload) load()
 }
 
 async function bumpPending() {
