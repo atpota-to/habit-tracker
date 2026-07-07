@@ -1,18 +1,25 @@
 import { useState, useEffect } from 'react'
-import { Check, Plus, Flame, Play, Square } from 'lucide-react'
+import { Check, Plus, Flame, Play, Square, Trophy } from 'lucide-react'
 import { SUBSTRATE_ORDER, SUBSTRATE_META } from '../constants/kinds.js'
 import { formatClock, formatDuration } from '../utils/duration.js'
 import SubstrateIcon from './SubstrateIcon.jsx'
 
-// A small, self-contained interactive showcase of the five tracker substrates.
-// Each preview is live-tappable (toggle days for a Number, run the stopwatch for
-// Time, jot a List note, add a row to a Dataset, check off Project milestones)
-// but backed by throwaway local state — no auth/store, so it works on the
-// logged-out landing page. The active substrate's color drives the whole panel
-// via a --k custom property.
+// A self-contained, interactive showcase of every tracker substrate. Each
+// preview is live-tappable — toggle days for a Number, run the stopwatch for
+// Time, jot a List note, add a row to a Dataset, score a round in a Game, check
+// off Project milestones — but backed by throwaway local state (no auth/store),
+// so it works on the logged-out landing page. The active substrate's color
+// drives the whole panel via a --k custom property.
 
 const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-const PROJECT_STEPS = ['Sketch the idea', 'Build the MVP', 'Get feedback', 'Ship it']
+const PROJECT_STEPS = ['Outline the chapters', 'Draft 10k words', 'First edit pass', 'Send to readers']
+// Preset rounds a tapped Game demo cycles through (You vs. an opponent).
+const GAME_ROUNDS = [
+  { me: 60, opp: 45 },
+  { me: 100, opp: 80 },
+  { me: 57, opp: 66 },
+  { me: 41, opp: 39 },
+]
 
 // trailing run of `true` values = the current streak
 function trailingStreak(days) {
@@ -30,18 +37,19 @@ export default function TrackerTypesDemo() {
   const [days, setDays] = useState([true, true, true, false, true, true, true])
   const [logs, setLogs] = useState([
     { t: '8:12 AM', text: 'Planted the tomato starts' },
-    { t: '6:40 PM', text: 'Frost warning tonight, covered the beds' },
+    { t: '6:40 PM', text: 'Frost warning tonight — covered the beds' },
   ])
   const [logInput, setLogInput] = useState('')
   const [rows, setRows] = useState([
-    { exercise: 'Squat', reps: 5, weight: 100 },
-    { exercise: 'Bench', reps: 8, weight: 70 },
+    { title: 'Piranesi', rating: 5 },
+    { title: 'Project Hail Mary', rating: 4 },
   ])
   const [proj, setProj] = useState([true, true, false, false])
+  const [gameN, setGameN] = useState(2)
 
   // Time: a live stopwatch. Start accumulates seconds; Stop files the elapsed
   // session under the picked category (throwaway state — a real one commits to
-  // the PDS via clockStore).
+  // the PDS via the timer singleton).
   const [clockCat, setClockCat] = useState('Deep work')
   const [clockRunning, setClockRunning] = useState(false)
   const [clockSecs, setClockSecs] = useState(0)
@@ -74,13 +82,22 @@ export default function TrackerTypesDemo() {
     setLogInput('')
   }
   const addRow = () => {
-    const next = ['Deadlift', 'Row', 'Press', 'Curl'][rows.length % 4]
-    setRows((r) => [...r.slice(-3), { exercise: next, reps: 5, weight: 60 + r.length * 10 }])
+    const next = [
+      { title: 'The Left Hand of Darkness', rating: 5 },
+      { title: 'Klara and the Sun', rating: 4 },
+      { title: 'A Psalm for the Wild-Built', rating: 5 },
+    ][rows.length % 3]
+    setRows((r) => [...r.slice(-3), next])
   }
   const toggleStep = (i) => setProj((s) => s.map((v, j) => (j === i ? !v : v)))
 
   const projDone = proj.filter(Boolean).length
   const meta = SUBSTRATE_META[substrate]
+
+  // Game totals over the currently-revealed rounds.
+  const shown = GAME_ROUNDS.slice(0, gameN)
+  const myScore = shown.reduce((a, r) => a + r.me, 0)
+  const oppScore = shown.reduce((a, r) => a + r.opp, 0)
 
   return (
     <div className="lt-stage" style={{ '--k': meta.color, '--k-soft': meta.soft }}>
@@ -194,20 +211,53 @@ export default function TrackerTypesDemo() {
           <div className="lt-form">
             <div className="lt-form-table">
               <div className="lt-form-row lt-form-head">
-                <span>Exercise</span>
-                <span>Reps</span>
-                <span>Weight</span>
+                <span>Book</span>
+                <span>Rating</span>
               </div>
               {rows.map((r, i) => (
                 <div key={i} className="lt-form-row">
-                  <span>{r.exercise}</span>
-                  <span className="tnum">{r.reps}</span>
-                  <span className="tnum">{r.weight} kg</span>
+                  <span className="truncate">{r.title}</span>
+                  <span className="lt-stars" aria-label={`${r.rating} of 5`}>
+                    {'★'.repeat(r.rating)}
+                    <span className="lt-stars-off">{'★'.repeat(5 - r.rating)}</span>
+                  </span>
                 </div>
               ))}
             </div>
             <button type="button" className="lt-form-add" onClick={addRow}>
-              <Plus size={15} /> Add a row
+              <Plus size={15} /> Log a book
+            </button>
+          </div>
+        )}
+
+        {substrate === 'game' && (
+          <div className="lt-game">
+            <div className="lt-game-score">
+              <div className={`lt-game-side${myScore >= oppScore ? ' lead' : ''}`}>
+                <span className="lt-game-who">You</span>
+                <span className="lt-game-pts tnum">{myScore}</span>
+              </div>
+              <span className="lt-game-vs">vs</span>
+              <div className={`lt-game-side${oppScore > myScore ? ' lead' : ''}`}>
+                <span className="lt-game-who">Sam</span>
+                <span className="lt-game-pts tnum">{oppScore}</span>
+              </div>
+            </div>
+            <div className="lt-game-rounds">
+              {shown.map((r, i) => (
+                <div key={i} className="lt-game-round lp-stagger-item" style={{ animationDelay: `${i === gameN - 1 ? 0 : 0}ms` }}>
+                  <span className="lt-game-rnum">R{i + 1}</span>
+                  <span className="lt-game-rval tnum">{r.me}</span>
+                  <span className="lt-game-rval muted tnum">{r.opp}</span>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="lt-form-add"
+              onClick={() => setGameN((n) => (n >= GAME_ROUNDS.length ? 1 : n + 1))}
+            >
+              <Trophy size={14} /> {gameN >= GAME_ROUNDS.length ? 'New match' : 'Score a round'}
             </button>
           </div>
         )}

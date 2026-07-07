@@ -1,8 +1,13 @@
-/* Landing / logged-out page — the SKY is the hero (the live SkyBackdrop paints
-   behind the whole page: stars at night, the golden horizon at sunset). The
-   first viewport is a short greeting + sign-in sitting directly on the sky,
-   then a short, minimal tour of glass panels scrolls below the fold. All color
-   references go through the --color-* / --kind-* tokens. */
+/* ==========================================================================
+   Landing / logged-out page — the Observatory, signed out.
+
+   The live SkyBackdrop (App.jsx) paints behind the whole page: stars at night,
+   the golden horizon at sunset, frosted daylight at noon. So the sky IS the
+   hero here (contract rule 1). The first viewport is a calm greeting + sign-in
+   card sitting directly on that sky; an interactive tour of glass panels scrolls
+   below. Every color goes through the --color-* / --kind-* tokens; edges are
+   square (Observatory) except points/dials, which stay round via 50%.
+   ========================================================================== */
 
 .lp {
   position: relative;
@@ -12,18 +17,18 @@
 }
 
 /* the old ambient accent halo — retired: the live sky IS the atmosphere now.
-   Selector kept for the JSX; visually removed. */
+   Selector kept (JSX still renders the node); visually removed. */
 .lp-glow {
   display: none;
 }
 
-/* first viewport: the hero + sign-in, vertically centered */
+/* ---------- first viewport: hero + sign-in, vertically centered ---------- */
 .lp-inner {
   position: relative;
   z-index: 1;
   min-height: 100dvh;
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -31,59 +36,83 @@
   justify-content: center;
   gap: 22px;
   text-align: center;
-  padding: calc(52px + env(safe-area-inset-top)) 0 48px;
+  padding: calc(48px + env(safe-area-inset-top)) 0 44px;
 }
 
-/* ----- hero ----- */
 .lp-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
-/* the mark: a quiet glass tile with an accent glyph — no gradient, no glow;
-   the sky behind it does the atmospherics */
-.lp-mark {
-  width: 60px;
-  height: 60px;
-  border-radius: var(--radius-lg);
-  display: grid;
-  place-items: center;
-  color: var(--color-accent);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+
+/* wordmark: a gold signal dot + a mono lockup, straight on the sky (no tile,
+   no gradient mark — the sky does the atmospherics) */
+.lp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
 }
-/* the Observatory greeting voice: light sans, near-neutral tracking */
+.lp-brand-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: var(--glow-accent);
+}
+
+/* the Observatory greeting voice: light sans, tight tracking, balanced wrap */
 .lp-title {
-  font-size: 1.85rem;
-  line-height: 1.12;
+  font-size: 2rem;
+  line-height: 1.1;
   font-weight: 300;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 .lp-sub {
-  max-width: 40ch;
+  max-width: 42ch;
   color: var(--color-text-secondary);
-  font-size: 0.98rem;
-  line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.55;
   text-wrap: pretty;
 }
+/* a live nod to the real backdrop — instrument-voice-ish caption on the sky */
+.lp-skynote {
+  max-width: 40ch;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+.lp-skynote svg {
+  vertical-align: -2px;
+  margin-right: 5px;
+  color: var(--color-accent);
+}
+.lp-skynote strong {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
 
-/* ----- tracker-kind pills: glass chips in the mono voice, icon tinted by
-   the substrate color (--k) ----- */
+/* ----- tracker-kind chips: glass, mono voice, icon tinted by --k ----- */
 .lp-kinds {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: auto auto;
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
 }
 .lp-kind {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 7px;
   padding: 8px 13px;
   line-height: 1;
@@ -108,7 +137,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px;
+  padding: 20px;
   text-align: left;
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-border);
@@ -137,8 +166,9 @@
   position: relative;
   z-index: 1;
   margin: 0 auto;
-  max-width: 34ch;
+  max-width: 36ch;
   font-size: 0.78rem;
+  line-height: 1.5;
   color: var(--color-text-muted);
   text-align: center;
 }
@@ -165,6 +195,7 @@
 }
 .lp-ta-input {
   flex: 1;
+  min-width: 0;
   min-height: 42px;
   border: none;
   background: transparent;
@@ -172,8 +203,8 @@
   outline: none;
   padding: 0;
 }
-/* Suggestions open downward, below the field (the card has room beneath it).
-   A floating popover, so opaque-ish chrome glass + blur are sanctioned. */
+/* suggestions open below the field — a floating popover, so opaque chrome glass
+   + blur are sanctioned */
 .lp-ta-results {
   position: absolute;
   left: 0;
@@ -194,29 +225,623 @@
   overflow-y: auto;
 }
 
-/* ===== below the fold: a short, minimal tour on glass panels ===== */
-.lp-demos {
+/* ==========================================================================
+   Below the fold — full-width bands directly on the sky. No glass slab behind
+   a section (a full-bleed panel reads as a hard seam against the gradient);
+   only the instruments inside carry glass.
+   ========================================================================== */
+.lp-section {
   position: relative;
   z-index: 1;
+  margin: 0 -20px; /* full-bleed inside the padded .lp */
+  padding: 52px 20px;
+}
+.lp-section-inner {
   max-width: 680px;
   margin: 0 auto;
-  padding: 44px 0 calc(48px + env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 30px;
-}
-/* section eyebrow — mono-label telemetry */
-.lp-demos-eyebrow {
-  margin: 0;
   text-align: center;
+}
+/* section eyebrow — naked mono-label telemetry on the sky, no band */
+.lp-eyebrow {
+  margin: 0;
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.lp-h2 {
+  margin: 8px auto 0;
+  max-width: 20ch;
+  font-size: 1.55rem;
+  line-height: 1.15;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.lp-lead {
+  margin: 10px auto 0;
+  max-width: 46ch;
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+/* ==========================================================================
+   Interactive tracker-type showcase — one live panel, tinted by the active
+   substrate via --k. Panel-glass recipe, kind tint only on the frame + glyphs.
+   ========================================================================== */
+.lt-stage {
+  margin-top: 22px;
+  padding: 16px;
+  text-align: center;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--k) 26%, var(--color-border));
+  background: color-mix(in srgb, var(--k) 6%, var(--color-surface));
+  transition: border-color 0.25s var(--ease-out), background 0.25s var(--ease-out);
+}
+.lt-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+.lt-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.lt-tab svg {
+  flex: none;
+  color: currentColor;
+}
+.lt-tab.active {
+  color: var(--k);
+  border-color: color-mix(in srgb, var(--k) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+}
+.lt-blurb {
+  margin: 14px 0 0;
+  font-size: 0.86rem;
+  color: var(--color-text-secondary);
+}
+.lt-preview {
+  min-height: 148px;
+  display: grid;
+  place-items: center;
+  margin: 12px 0 4px;
+}
+.lt-hint {
+  margin: 12px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--color-text-muted);
 }
 
+/* shared progress bar (project) */
+.lt-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+.lt-bar span {
+  display: block;
+  height: 100%;
+  background: var(--k);
+  transition: width 0.3s var(--ease-out);
+}
+
+/* ---- number: a weekly habit strip + streak ---- */
+.lt-habit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.lt-days {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.lt-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.lt-day-lbl {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+/* day cells are dots (calendar cells = circles in the Observatory) */
+.lt-day-dot {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  color: var(--color-on-accent);
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.lt-day.on .lt-day-dot {
+  background: var(--k);
+  border-color: var(--k);
+}
+.lt-day:active .lt-day-dot {
+  transform: scale(0.92);
+}
+.lt-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--k);
+  background: var(--k-soft);
+}
+
+/* ---- time: a live stopwatch ---- */
+.lt-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+.lt-clock-cats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.lt-clock-cat {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.lt-clock-cat.on {
+  border-color: color-mix(in srgb, var(--k) 45%, var(--color-border));
+  background: var(--k-soft);
+  color: var(--color-text);
+}
+.lt-clock-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+}
+.lt-clock-readout {
+  font-family: var(--font-mono);
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.lt-clock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: var(--glow-accent);
+}
+.lt-clock-btn.running {
+  background: var(--color-negative);
+  color: var(--color-on-negative);
+  box-shadow: none;
+}
+.lt-clock-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lt-clock-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+}
+.lt-clock-cat-lbl {
+  font-size: 0.85rem;
+  color: var(--color-text);
+}
+.lt-clock-dur {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+/* ---- list: a tiny timeline + composer ---- */
+.lt-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+}
+.lt-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lt-log-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+}
+.lt-log-time {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lt-log-text {
+  font-size: 0.88rem;
+  color: var(--color-text);
+}
+.lt-log-compose {
+  display: flex;
+  gap: 6px;
+}
+.lt-log-compose input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-input-border);
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  font-size: 0.88rem;
+}
+.lt-log-compose input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+.lt-log-compose button {
+  width: 40px;
+  min-height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  cursor: pointer;
+}
+.lt-log-compose button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- dataset: a tiny multi-field table + add-row (a book log here) ---- */
+.lt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+.lt-form-table {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.lt-form-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  font-size: 0.86rem;
+  color: var(--color-text);
+  text-align: left;
+  border-top: 1px solid var(--color-border);
+}
+.lt-form-row:first-child {
+  border-top: none;
+}
+.lt-form-head {
+  background: var(--color-surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-text-muted);
+}
+.lt-form-head span:last-child {
+  text-align: right;
+}
+/* rating stars — filled in the kind tint, remainder muted */
+.lt-stars {
+  justify-self: end;
+  letter-spacing: 1px;
+  color: var(--k);
+  font-size: 0.8rem;
+}
+.lt-stars-off {
+  color: var(--color-border-strong);
+}
+/* the add-row / add-record button — a dashed kind-tinted affordance */
+.lt-form-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed color-mix(in srgb, var(--k) 45%, var(--color-border));
+  background: var(--k-soft);
+  color: var(--k);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.1s var(--ease-out);
+}
+.lt-form-add:hover {
+  filter: brightness(1.08);
+}
+.lt-form-add:active {
+  transform: scale(0.97);
+}
+
+/* ---- game: a versus scorecard ---- */
+.lt-game {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+.lt-game-score {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.lt-game-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  transition: border-color 0.2s, background 0.2s;
+}
+.lt-game-side.lead {
+  border-color: color-mix(in srgb, var(--k) 55%, var(--color-border));
+  background: var(--k-soft);
+}
+.lt-game-who {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.lt-game-pts {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.7rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.lt-game-side.lead .lt-game-pts {
+  color: var(--k);
+}
+.lt-game-vs {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.lt-game-rounds {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.lt-game-round {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 12px;
+  border-top: 1px solid var(--color-border);
+}
+.lt-game-round:first-child {
+  border-top: none;
+}
+.lt-game-rnum {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.lt-game-rval {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+  color: var(--color-text);
+}
+.lt-game-rval.muted {
+  color: var(--color-text-muted);
+}
+
+/* ---- project: milestone checklist + progress bar ---- */
+.lt-proj {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+}
+.lt-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lt-step {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+.lt-check {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-on-accent);
+  transition: background 0.15s, border-color 0.15s;
+}
+.lt-step.done .lt-check {
+  background: var(--k);
+  border-color: var(--k);
+}
+.lt-step.done .lt-step-lbl {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+/* ==========================================================================
+   Goal-style flexibility — kind-tinted glass tiles
+   ========================================================================== */
+.lp-styles-grid {
+  list-style: none;
+  margin: 22px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.lp-style {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  text-align: left;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--k) 22%, var(--color-border));
+  background: color-mix(in srgb, var(--k) 6%, var(--color-surface));
+}
+.lp-style-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-tile);
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--k) 24%, var(--color-border));
+}
+.lp-style-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.lp-style-ex {
+  font-size: 0.84rem;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+/* ==========================================================================
+   "A closer look" — alternating copy / mock-art rows
+   ========================================================================== */
+.lp-demos-list {
+  margin-top: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  text-align: left;
+}
 .lp-demo {
   display: grid;
   gap: 16px;
@@ -227,7 +852,6 @@
   flex-direction: column;
   gap: 6px;
 }
-/* per-demo eyebrow tag — mono-label voice in the signal color */
 .lp-demo-tag {
   display: inline-flex;
   align-items: center;
@@ -240,8 +864,9 @@
   color: var(--color-accent);
 }
 .lp-demo-copy h2 {
-  margin: 0;
+  margin: 2px 0 0;
   font-size: 1.2rem;
+  font-weight: 400;
   letter-spacing: -0.02em;
 }
 .lp-demo-copy p {
@@ -252,34 +877,13 @@
   line-height: 1.5;
 }
 
-.lp-demos-foot {
-  margin: 4px 0 0;
-  text-align: center;
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-}
-
-@media (min-width: 620px) {
-  .lp-demo {
-    grid-template-columns: 1fr 1fr;
-    gap: 28px;
-  }
-  /* alternate the art to the left on every other row */
-  .lp-demo-alt .lp-demo-copy {
-    order: 2;
-  }
-}
-
-/* ----- mock UI art (pure CSS, no live data) — panel-glass recipe: one
-   hairline, one fill, no shadow; the sky behind provides depth ----- */
+/* ----- mock UI art (pure CSS/SVG, no live data) — panel-glass recipe ----- */
 .lpm-card {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
   padding: 14px;
 }
-
-/* habit card + heatmap */
 .lpm-head {
   display: flex;
   align-items: center;
@@ -294,6 +898,7 @@
   place-items: center;
   font-size: 1.1rem;
   border-radius: var(--radius-tile);
+  border: 1px solid var(--color-border);
   background: var(--color-surface-2);
 }
 .lpm-headtext {
@@ -306,35 +911,32 @@
   font-weight: 700;
   font-size: 0.92rem;
 }
-/* meta line — mono-label telemetry */
 .lpm-meta {
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--color-text-muted);
 }
-/* streak chip — streaks are "your progress", so they speak in the signal
-   color + the mono count voice (not the semantic warning amber) */
+/* streak chip — streaks are "your progress", so the signal color + mono voice */
 .lpm-flame {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: none;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: var(--radius-pill);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.66rem;
   font-weight: 500;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--color-accent);
   background: var(--color-accent-soft);
 }
-/* calendar cells are DOTS: intensity ramps neutral → data → accent, and the
-   top step carries a faint accent glow */
+/* calendar cells are DOTS: neutral → data → accent, top step carries a glow */
 .lpm-heat {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -353,11 +955,63 @@
   box-shadow: 0 0 10px color-mix(in srgb, var(--color-accent) 40%, transparent);
 }
 
+/* insights mini chart */
+.lpm-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.lpm-chart-goal {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--color-text-muted);
+}
+.lpm-chart {
+  display: block;
+  width: 100%;
+  height: 96px;
+}
+.lpm-chart-area {
+  fill: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  stroke: none;
+}
+.lpm-chart-line {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.lpm-chart-goalline {
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.lpm-chart-dot {
+  fill: var(--color-accent);
+}
+
 /* challenge leaderboard */
-.lpm-board {
+.lpm-board { }
+.lpm-board-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.lpm-board-title {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: 2px;
 }
 .lpm-row {
   display: flex;
@@ -409,12 +1063,19 @@
 .lpm-bar span {
   display: block;
   height: 100%;
-  border-radius: inherit;
   background: var(--color-accent);
 }
 
 /* connection chips — collection NSIDs in the instrument voice */
 .lpm-connect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 64px;
+}
+.lpm-connect-swap {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -430,7 +1091,7 @@
   font-weight: 500;
   font-family: var(--font-mono);
 }
-/* the result chip is a human name, so it flips back to sans + the signal */
+/* the result chip is a human name, so it flips to sans + the signal */
 .lpm-chip-accent {
   font-family: var(--font-sans);
   color: var(--color-accent);
@@ -438,323 +1099,7 @@
   background: var(--color-accent-soft);
 }
 
-/* ===== interactive tracker-type showcase =====
-   The section sits DIRECTLY on the sky (contract rule 1 — a full-width glass
-   slab here read as a hard seam against the gradient); the demo panel inside
-   carries its own glass. */
-.lp-types {
-  position: relative;
-  overflow: hidden;
-  margin: 0 -20px; /* full-bleed band inside the padded .lp */
-  padding: 40px 20px;
-}
-/* second halo — inert now that .lp-glow is retired (selector kept for JSX) */
-.lp-glow-2 {
-  display: none;
-}
-.lp-types-inner {
-  position: relative;
-  z-index: 1;
-  max-width: 480px;
-  margin: 0 auto;
-  text-align: center;
-}
-.lp-types-title {
-  margin: 4px 0 0;
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-.lp-types-sub {
-  margin: 8px auto 0;
-  max-width: 40ch;
-  color: var(--color-text-secondary);
-  font-size: 0.92rem;
-  line-height: 1.5;
-}
-
-/* the interactive card — glass tinted by the active kind (--k), no shadow */
-.lt-stage {
-  margin-top: 18px;
-  padding: 16px;
-  text-align: center;
-  border-radius: var(--radius-lg);
-  border: 1px solid color-mix(in srgb, var(--k) 26%, var(--color-border));
-  background: color-mix(in srgb, var(--k) 6%, var(--color-surface));
-  transition: border-color 0.2s var(--ease-out), background 0.2s var(--ease-out);
-}
-
-.lt-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-.lt-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 9px 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  color: var(--color-text-secondary);
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 0.15s, background 0.15s, border-color 0.15s;
-}
-.lt-tab svg {
-  color: currentColor;
-}
-.lt-tab.active {
-  color: var(--k);
-  border-color: color-mix(in srgb, var(--k) 45%, var(--color-border));
-  background: color-mix(in srgb, var(--k) 14%, transparent);
-}
-
-.lt-blurb {
-  margin: 14px 0 0;
-  font-size: 0.86rem;
-  color: var(--color-text-secondary);
-}
-
-.lt-preview {
-  min-height: 128px;
-  display: grid;
-  place-items: center;
-  margin: 12px 0 4px;
-}
-
-/* shared: bar + steppers */
-.lt-bar {
-  width: 100%;
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-3);
-  overflow: hidden;
-}
-.lt-bar span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--k);
-  transition: width 0.25s var(--ease-out);
-}
-.lt-steppers {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-}
-.lt-steppers button {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  color: var(--color-text);
-  cursor: pointer;
-}
-.lt-steppers button:hover {
-  background: var(--color-surface-3);
-}
-/* the stepper readout — reading voice: mono, tabular */
-.lt-step-val {
-  min-width: 96px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.88rem;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-}
-/* big number readout — reading voice, tinted by the kind */
-.lt-big {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--k);
-}
-
-/* habit preview */
-.lt-habit {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-.lt-days {
-  display: flex;
-  gap: 6px;
-  justify-content: center;
-}
-.lt-day {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  padding: 0;
-}
-/* weekday initials — mono-label telemetry */
-.lt-day-lbl {
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-/* day cells are dots (calendar cells = circles in the Observatory) */
-.lt-day-dot {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  color: var(--color-on-accent);
-  transition: background 0.15s, border-color 0.15s, transform 0.1s;
-}
-.lt-day.on .lt-day-dot {
-  background: var(--k);
-  border-color: var(--k);
-}
-.lt-day:active .lt-day-dot {
-  transform: scale(0.92);
-}
-/* stat chip — mono count voice, tinted by the kind */
-.lt-stat {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 11px;
-  border-radius: var(--radius-pill);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.66rem;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--k);
-  background: var(--k-soft);
-}
-
-/* target preview */
-.lt-target {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  max-width: 300px;
-  margin: 0 auto;
-}
-.lt-target-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 7px;
-}
-.lt-target-head .lt-big {
-  font-size: 2rem;
-}
-/* the unit tail ("of 8") — mono unit voice */
-.lt-of {
-  font-family: var(--font-mono);
-  color: var(--color-text-muted);
-  font-size: 0.78rem;
-}
-
-/* average preview */
-.lt-avg {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  align-items: center;
-  width: 100%;
-}
-.lt-avg-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 7px;
-  height: 66px;
-}
-.lt-avg-bar {
-  width: 20px;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--k) 42%, transparent);
-  transition: height 0.2s var(--ease-out), background 0.15s;
-}
-.lt-avg-bar.today {
-  background: var(--k);
-}
-
-/* project preview */
-.lt-proj {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  max-width: 320px;
-  margin: 0 auto;
-}
-.lt-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.lt-step {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  color: var(--color-text);
-  font-size: 0.88rem;
-  text-align: left;
-  cursor: pointer;
-}
-.lt-check {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 0;
-  border: 1px solid var(--color-border-strong);
-  color: var(--color-on-accent);
-  transition: background 0.15s, border-color 0.15s;
-}
-.lt-step.done .lt-check {
-  background: var(--k);
-  border-color: var(--k);
-}
-.lt-step.done .lt-step-lbl {
-  text-decoration: line-through;
-  color: var(--color-text-muted);
-}
-
-.lt-hint {
-  margin: 14px 0 0;
-  font-size: 0.74rem;
-  color: var(--color-text-muted);
-}
-
-/* rotating example swap (used by the animated "A closer look" cards) —
-   resolves into focus like everything else (docs/observatory.md — Motion) */
+/* rotating example swap — resolves into focus (docs/observatory.md — Motion) */
 @keyframes lpSwap {
   from { opacity: 0; filter: blur(6px); }
   to { opacity: 1; filter: none; }
@@ -762,115 +1107,101 @@
 .lp-swap {
   animation: lpSwap 0.45s var(--ease-out);
 }
-/* individual elements that fade in one after another (backwards fill keeps
-   them hidden through their stagger delay) */
 .lp-stagger-item {
   animation: lpSwap 0.5s var(--ease-out) backwards;
 }
-.lpm-board-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+
+/* ==========================================================================
+   Ownership strip — the AT Protocol pitch
+   ========================================================================== */
+.lp-own-grid {
+  list-style: none;
+  margin: 26px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  text-align: left;
 }
-/* board title — mono-label telemetry */
-.lpm-board-title {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  margin-bottom: 2px;
+.lp-own-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
-.lpm-connect-swap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
+.lp-own-icon {
+  grid-row: 1 / 3;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-tile);
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
 }
-@media (prefers-reduced-motion: reduce) {
-  .lp-swap,
-  .lp-stagger-item {
-    animation: none;
-  }
-  .lpm-cell {
-    transition: none;
-  }
+.lp-own-title {
+  font-size: 0.98rem;
+  font-weight: 650;
+}
+.lp-own-body {
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
 }
 
-/* ===== goal-style flexibility ===== */
-.lp-styles {
+/* ==========================================================================
+   Closing CTA — a last calm greeting on the sky
+   ========================================================================== */
+.lp-cta {
   position: relative;
   z-index: 1;
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 40px 0 8px;
+  padding: 60px 0 calc(72px + env(safe-area-inset-bottom));
   text-align: center;
 }
-.lp-styles-title {
-  margin: 4px auto 0;
-  max-width: 22ch;
-  font-size: 1.3rem;
+.lp-cta-inner {
+  max-width: 460px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.lp-cta-title {
+  margin: 0;
+  font-size: 1.7rem;
+  line-height: 1.15;
+  font-weight: 300;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
-.lp-styles-grid {
-  list-style: none;
-  margin: 18px 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-/* goal-style tiles — kind-tinted glass, same recipe as the .lp-kind chips */
-.lp-style {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 14px;
-  text-align: left;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--k) 22%, var(--color-border));
-  background: color-mix(in srgb, var(--k) 6%, var(--color-surface));
-}
-.lp-style-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-tile);
-  color: var(--k);
-  background: color-mix(in srgb, var(--k) 14%, transparent);
-}
-.lp-style-title {
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-.lp-style-ex {
-  font-size: 0.82rem;
+.lp-cta-sub {
+  margin: 0;
+  max-width: 40ch;
   color: var(--color-text-secondary);
-  line-height: 1.4;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.lp-cta-btn {
+  margin-top: 4px;
+}
+.lp-cta-foot {
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 
-@media (min-width: 480px) {
-  .lp-title {
-    font-size: 2.05rem;
-  }
-  .lt-tabs {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
-@media (min-width: 620px) {
-  .lp-styles-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
-/* ---- create-account: "or" divider, button, PDS host chooser, data disclosure ---- */
-/* the divider word rides the mono-label voice between two hairlines */
+/* ==========================================================================
+   Create-account: "or" divider, button, data disclosure, PDS host chooser
+   ========================================================================== */
 .lp-or {
   display: flex;
   align-items: center;
@@ -893,8 +1224,6 @@
 .lp-create {
   justify-content: center;
 }
-
-/* data-handling disclosure below the sign-in card */
 .lp-learn {
   display: inline-flex;
   align-items: center;
@@ -967,7 +1296,6 @@
   flex-direction: column;
   gap: 8px;
 }
-/* host rows — panel-glass recipe */
 .pds-host {
   width: 100%;
   display: flex;
@@ -1017,7 +1345,6 @@
   font-weight: 600;
   font-size: 0.95rem;
 }
-/* "recommended" badge — mono-label voice on the solid signal fill */
 .pds-host-badge {
   font-family: var(--font-mono);
   font-size: 0.6rem;
@@ -1029,7 +1356,6 @@
   border-radius: var(--radius-pill);
   padding: 2px 7px;
 }
-/* host domain/meta — instrument voice (no uppercase: these are real domains) */
 .pds-host-meta {
   display: inline-flex;
   align-items: center;
@@ -1054,235 +1380,63 @@
   font-weight: 600;
 }
 
-/* logbook demo: a tiny timeline + composer */
-.lt-log {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.lt-log-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.lt-log-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--k);
-  background: var(--color-surface-2);
-}
-/* timestamps — instrument voice */
-.lt-log-time {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.lt-log-text {
-  font-size: 0.88rem;
-  color: var(--color-text);
-}
-.lt-log-compose {
-  display: flex;
-  gap: 6px;
-}
-.lt-log-compose input {
-  flex: 1;
-  min-width: 0;
-  min-height: 38px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-input-border);
-  background: var(--color-input-bg);
-  color: var(--color-text);
-  font-size: 0.88rem;
-}
-.lt-log-compose input:focus {
-  outline: none;
-  /* focus = the one signal color, never the substrate hue */
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-soft);
-}
-.lt-log-compose button {
-  width: 38px;
-  min-height: 38px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  border: none;
-  /* entry controls carry the accent; kind tint stays on the glyph tile */
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  cursor: pointer;
-}
-.lt-log-compose button:disabled {
-  opacity: 0.4;
-  cursor: default;
+/* ==========================================================================
+   Responsive — wider viewports get larger type + multi-column instruments
+   ========================================================================== */
+@media (min-width: 480px) {
+  .lp-title {
+    font-size: 2.3rem;
+  }
 }
 
-/* time demo: a live stopwatch — category chips, a ticking readout + Start/Stop,
-   and the sessions it files. Throwaway state; a real clock rides clockStore. */
-.lt-clock {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  max-width: 320px;
-  margin: 0 auto;
-}
-.lt-clock-cats {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.lt-clock-cat {
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  color: var(--color-text-muted);
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-.lt-clock-cat.on {
-  border-color: var(--k);
-  background: var(--k-soft);
-  color: var(--color-text);
-}
-.lt-clock-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--k);
-  background: var(--color-surface-2);
-}
-/* the readout — instrument voice, tabular so it doesn't jitter while ticking */
-.lt-clock-readout {
-  font-family: var(--font-mono);
-  font-size: 1.5rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text);
-}
-.lt-clock-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: var(--radius-sm);
-  border: none;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.lt-clock-btn.running {
-  background: var(--color-negative);
-  color: var(--color-on-negative);
-}
-.lt-clock-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.lt-clock-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-}
-.lt-clock-cat-lbl {
-  font-size: 0.85rem;
-  color: var(--color-text);
-}
-.lt-clock-dur {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted);
+@media (min-width: 620px) {
+  .lp-section {
+    padding: 64px 20px;
+  }
+  .lp-h2 {
+    font-size: 1.85rem;
+  }
+  .lt-tabs {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .lt-tab {
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 6px;
+    font-size: 0.72rem;
+  }
+  .lp-styles-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .lp-own-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .lp-own-card {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+  }
+  .lp-own-icon {
+    grid-row: auto;
+    margin-bottom: 8px;
+  }
+  /* alternating copy / art in the closer-look rows */
+  .lp-demo {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+  .lp-demo-alt .lp-demo-copy {
+    order: 2;
+  }
 }
 
-/* dataset demo: a tiny multi-field table + add-row */
-.lt-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  max-width: 320px;
-  margin: 0 auto;
-}
-.lt-form-table {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-.lt-form-row {
-  display: grid;
-  grid-template-columns: 1.4fr 0.7fr 1fr;
-  gap: 8px;
-  padding: 8px 10px;
-  font-size: 0.84rem;
-  color: var(--color-text);
-  text-align: left;
-  border-top: 1px solid var(--color-border);
-}
-.lt-form-row:first-child {
-  border-top: none;
-}
-/* numeric columns — reading voice (the first column is a name; sans) */
-.lt-form-row span:not(:first-child) {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-/* column headers — mono-label telemetry */
-.lt-form-head {
-  background: var(--color-surface-2);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--color-text-muted);
-}
-.lt-form-add {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px dashed color-mix(in srgb, var(--k) 45%, var(--color-border));
-  background: var(--k-soft);
-  color: var(--k);
-  font-size: 0.82rem;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background 0.15s, transform 0.1s var(--ease-out);
-}
-.lt-form-add:hover {
-  filter: brightness(1.05);
-}
-.lt-form-add:active {
-  transform: scale(0.97);
+@media (prefers-reduced-motion: reduce) {
+  .lp-swap,
+  .lp-stagger-item {
+    animation: none;
+  }
+  .lpm-cell,
+  .lt-stage,
+  .lt-bar span {
+    transition: none;
+  }
 }

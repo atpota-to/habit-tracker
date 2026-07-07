@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
-import { ArrowRight, BarChart3, Search, TrendingUp, TrendingDown, Check, Ban, UserPlus, ShieldCheck, ChevronDown } from 'lucide-react'
+import {
+  ArrowRight, Search, UserPlus, ShieldCheck, ChevronDown,
+  TrendingUp, Repeat, Minus, Ban,
+  Database, Globe, Wifi, Sparkles,
+} from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { SUBSTRATE_ORDER, SUBSTRATE_META } from '../constants/kinds.js'
 import SubstrateIcon from './SubstrateIcon.jsx'
@@ -8,14 +12,22 @@ import FeatureDemos from './FeatureDemos.jsx'
 import PdsHostChooser from './PdsHostChooser.jsx'
 import AtmosphereExplainer from './onboarding/AtmosphereExplainer.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
+import { skyAt, skyDebugDate, phaseGreeting } from '../utils/sky.js'
 
-// The different goal "shapes" a tracker can take, shown as a small grid. Each
-// borrows a substrate color token (--kind-*) for its accent.
+// The goal "shapes" a tracker can take, shown as a small grid. Each borrows a
+// substrate color token (--kind-*) as its accent.
 const GOAL_STYLES = [
-  { icon: TrendingUp, substrate: 'number', title: 'Increase', ex: '“Read 24 books this year.”' },
-  { icon: TrendingDown, substrate: 'dataset', title: 'Decrease', ex: '“Cut coffee to one a day.”' },
-  { icon: Check, substrate: 'list', title: 'Build', ex: '“Stretch every morning.”' },
-  { icon: Ban, substrate: 'project', title: 'Break', ex: '“No phone after 10pm.”' },
+  { icon: TrendingUp, substrate: 'number', title: 'Reach a target', ex: 'Read 24 books this year.' },
+  { icon: Repeat, substrate: 'time', title: 'Keep a streak', ex: 'Meditate every morning.' },
+  { icon: Minus, substrate: 'dataset', title: 'Stay in range', ex: 'Sleep 7–9 hours a night.' },
+  { icon: Ban, substrate: 'list', title: 'Stay under a limit', ex: 'One coffee a day, max.' },
+]
+
+// Why-it's-different pillars for the ownership strip.
+const OWN_POINTS = [
+  { icon: Database, title: 'Your data, your repo', body: 'Everything saves to an account you own on the open Atmosphere — not a database we control.' },
+  { icon: Globe, title: 'It travels with you', body: 'Switch apps or hosting providers later and your whole history comes along. No lock-in, no export dance.' },
+  { icon: Wifi, title: 'Works offline', body: 'An installable app that logs instantly and syncs when you’re back online. Your day never waits on a spinner.' },
 ]
 
 function TypeaheadAvatar({ actor }) {
@@ -27,8 +39,9 @@ function TypeaheadAvatar({ actor }) {
   )
 }
 
-// The logged-out landing page. The first viewport stays a single calm hero with
-// the sign-in card; below the fold sits a short, minimal tour of the app.
+// The logged-out landing page. The live SkyBackdrop (mounted in App.jsx) paints
+// behind the whole page; the first viewport is a calm hero + sign-in card
+// sitting directly on that sky, then an interactive tour scrolls below.
 export default function Login() {
   const { login, authError } = useAuth()
   const [handle, setHandle] = useState('')
@@ -36,12 +49,20 @@ export default function Login() {
   const [mode, setMode] = useState('signin') // 'signin' | 'create'
   const [showExplainer, setShowExplainer] = useState(false)
 
+  // A live nod to the backdrop: the current sky phase where the visitor is.
+  const [phase, setPhase] = useState(() => skyAt(skyDebugDate()).phase)
+  useEffect(() => {
+    const id = setInterval(() => setPhase(skyAt(skyDebugDate()).phase), 60000)
+    return () => clearInterval(id)
+  }, [])
+
   // ---- Atmosphere handle typeahead (public AppView search, debounced) ----
   const [results, setResults] = useState([])
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
   const timer = useRef(null)
   const fieldRef = useRef(null)
+  const cardRef = useRef(null)
 
   useEffect(() => {
     const q = handle.trim().replace(/^@/, '')
@@ -94,44 +115,26 @@ export default function Login() {
     doLogin(actor.handle)
   }
 
+  // The closing CTA sends visitors back up to the sign-in card.
+  const scrollToSignIn = () => {
+    cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    // give focus a beat to land after the scroll settles
+    setTimeout(() => document.getElementById('lp-handle')?.focus(), 480)
+  }
+
   const showList = open && handle.trim().replace(/^@/, '').length >= 2
 
-  return (
-    <div className="lp">
-      <div className="lp-glow" aria-hidden="true" />
-
-      <main className="lp-inner fade-in">
-        <section className="lp-hero">
-          <div className="lp-mark" aria-hidden="true">
-            <BarChart3 size={30} strokeWidth={2.25} />
-          </div>
-          <h1 className="lp-title">Personal telemetry, under an open sky</h1>
-          <p className="lp-sub">
-            Log habits, goal progress, and any data about your life, from sleep
-            to savings to mood. Create challenges with friends and keep each
-            other accountable.
-          </p>
-        </section>
-
-        <ul className="lp-kinds" aria-label="What you can track">
-          {SUBSTRATE_ORDER.map((k) => (
-            <li key={k} className="lp-kind" style={{ '--k': SUBSTRATE_META[k].color }}>
-              <SubstrateIcon substrate={k} size={15} strokeWidth={2.25} />
-              {SUBSTRATE_META[k].label}
-            </li>
-          ))}
-        </ul>
-
-        <div className="lp-card">
-          {authError && (
-            <div className="banner-error" role="alert">
-              {String(authError)}
-            </div>
-          )}
-          {mode === 'create' ? (
-            <PdsHostChooser onCreate={doLogin} onBack={() => setMode('signin')} />
-          ) : (
-          <>
+  const signInCard = (
+    <div className="lp-card" ref={cardRef}>
+      {authError && (
+        <div className="banner-error" role="alert">
+          {String(authError)}
+        </div>
+      )}
+      {mode === 'create' ? (
+        <PdsHostChooser onCreate={doLogin} onBack={() => setMode('signin')} />
+      ) : (
+        <>
           <form onSubmit={onSubmit} className="lp-form">
             <div className="field lp-ta" ref={fieldRef}>
               <label htmlFor="lp-handle">
@@ -206,7 +209,7 @@ export default function Login() {
             store your password.
           </p>
 
-          <div className="lp-or"><span>new to the Atmosphere?</span></div>
+          <div className="lp-or"><span>new here?</span></div>
           <button type="button" className="btn btn-block lp-create" onClick={() => setMode('create')}>
             <UserPlus size={16} /> Create an account
           </button>
@@ -225,9 +228,47 @@ export default function Login() {
               <AtmosphereExplainer />
             </div>
           )}
-          </>
-          )}
-        </div>
+        </>
+      )}
+    </div>
+  )
+
+  return (
+    <div className="lp">
+      <div className="lp-glow" aria-hidden="true" />
+
+      {/* ---- first viewport: hero + sign-in, directly on the sky ---- */}
+      <main className="lp-inner fade-in">
+        <section className="lp-hero">
+          <div className="lp-brand">
+            <span className="lp-brand-dot" aria-hidden="true" />
+            <span className="lp-brand-word">Personal telemetry</span>
+          </div>
+          <h1 className="lp-title">
+            Track your whole life,<br />under a living sky.
+          </h1>
+          <p className="lp-sub">
+            Habits, hours, books, workouts, game scores, whole projects — logged
+            to an account you own, on the open network behind Bluesky. Build
+            streaks, race friends, and watch your data draw itself.
+          </p>
+          <p className="lp-skynote">
+            <Sparkles size={13} aria-hidden="true" />
+            The backdrop is the real sky where you are — right now it’s{' '}
+            <strong>{phaseGreeting(phase).toLowerCase()}</strong>.
+          </p>
+        </section>
+
+        {signInCard}
+
+        <ul className="lp-kinds" aria-label="What you can track">
+          {SUBSTRATE_ORDER.map((k) => (
+            <li key={k} className="lp-kind" style={{ '--k': SUBSTRATE_META[k].color }}>
+              <SubstrateIcon substrate={k} size={15} strokeWidth={2.25} />
+              {SUBSTRATE_META[k].label}
+            </li>
+          ))}
+        </ul>
 
         <p className="lp-foot">
           Everything saves to your own Atmosphere account. Switch apps or hosts
@@ -235,43 +276,83 @@ export default function Login() {
         </p>
       </main>
 
-      {/* ---- distinct, interactive tracker-type showcase ---- */}
-      <section className="lp-types" aria-label="Tracker types">
-        <div className="lp-glow lp-glow-2" aria-hidden="true" />
-        <div className="lp-types-inner">
-          <p className="lp-demos-eyebrow">Five ways to track</p>
-          <h2 className="lp-types-title">Different data, different trackers</h2>
-          <p className="lp-types-sub">
-            Numbers, time, lists, multi-field data, and projects. Pick one to see how it works.
+      {/* ---- interactive tracker-type showcase ---- */}
+      <section className="lp-section lp-types" aria-label="Tracker types">
+        <div className="lp-section-inner">
+          <p className="lp-eyebrow">Six ways to track</p>
+          <h2 className="lp-h2">Different data wants a different tracker</h2>
+          <p className="lp-lead">
+            Numbers, timers, running lists, multi-field logs, game scores and
+            milestone projects. Pick one below to try it.
           </p>
           <TrackerTypesDemo />
         </div>
       </section>
 
       {/* ---- goal-style flexibility ---- */}
-      <section className="lp-styles" aria-label="Goal styles">
-        <p className="lp-demos-eyebrow">Four goal shapes</p>
-        <h2 className="lp-styles-title">Track it the way you think about it</h2>
-        <ul className="lp-styles-grid">
-          {GOAL_STYLES.map(({ icon: Icon, substrate, title, ex }) => (
-            <li key={title} className="lp-style" style={{ '--k': SUBSTRATE_META[substrate].color }}>
-              <span className="lp-style-icon"><Icon size={18} strokeWidth={2.25} /></span>
-              <span className="lp-style-title">{title}</span>
-              <span className="lp-style-ex">{ex}</span>
-            </li>
-          ))}
-        </ul>
+      <section className="lp-section lp-styles" aria-label="Goal styles">
+        <div className="lp-section-inner">
+          <p className="lp-eyebrow">Any kind of goal</p>
+          <h2 className="lp-h2">Track it the way you think about it</h2>
+          <ul className="lp-styles-grid">
+            {GOAL_STYLES.map(({ icon: Icon, substrate, title, ex }) => (
+              <li key={title} className="lp-style" style={{ '--k': SUBSTRATE_META[substrate].color }}>
+                <span className="lp-style-icon"><Icon size={18} strokeWidth={2.25} /></span>
+                <span className="lp-style-title">{title}</span>
+                <span className="lp-style-ex">“{ex}”</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
-      {/* ---- below the fold: an animated tour that rotates examples ---- */}
-      <section className="lp-demos" aria-label="A quick look">
-        <p className="lp-demos-eyebrow">A closer look</p>
+      {/* ---- an animated tour of the social + insight features ---- */}
+      <section className="lp-section lp-demos" aria-label="A closer look">
+        <div className="lp-section-inner">
+          <p className="lp-eyebrow">A closer look</p>
+          <h2 className="lp-h2">Not just a spreadsheet</h2>
+          <div className="lp-demos-list">
+            <FeatureDemos />
+          </div>
+        </div>
+      </section>
 
-        <FeatureDemos />
+      {/* ---- ownership / the Atmosphere ---- */}
+      <section className="lp-section lp-own" aria-label="Own your data">
+        <div className="lp-section-inner">
+          <p className="lp-eyebrow">Built on the AT Protocol</p>
+          <h2 className="lp-h2">Your data belongs to you</h2>
+          <p className="lp-lead">
+            Nothing here lives in a walled garden. Your trackers are records in
+            your own repo on the Atmosphere — the same open network that runs
+            Bluesky.
+          </p>
+          <ul className="lp-own-grid">
+            {OWN_POINTS.map(({ icon: Icon, title, body }) => (
+              <li key={title} className="lp-own-card">
+                <span className="lp-own-icon"><Icon size={18} strokeWidth={2} /></span>
+                <span className="lp-own-title">{title}</span>
+                <span className="lp-own-body">{body}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
-        <p className="lp-demos-foot">
-          Built on the AT&nbsp;Protocol. Your data stays in your own repo.
-        </p>
+      {/* ---- closing CTA ---- */}
+      <section className="lp-cta" aria-label="Get started">
+        <div className="lp-cta-inner">
+          <h2 className="lp-cta-title">Start tracking under your own sky.</h2>
+          <p className="lp-cta-sub">
+            Free, open, and yours. Sign in with a Bluesky account or make a new one.
+          </p>
+          <button type="button" className="btn btn-primary btn-lg lp-cta-btn" onClick={scrollToSignIn}>
+            Get started <ArrowRight size={17} />
+          </button>
+          <p className="lp-cta-foot">
+            Built on the AT&nbsp;Protocol. No trackers, no ads, no lock-in.
+          </p>
+        </div>
       </section>
     </div>
   )
