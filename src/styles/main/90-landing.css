@@ -23,18 +23,7 @@
   will-change: transform;
 }
 
-/* a soft, far light that drifts slower than the page, adding depth to the sky */
-.lp-depth {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(60% 40% at 78% 8%, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent 70%),
-    radial-gradient(80% 50% at 20% 108%, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 68%);
-}
-
-.lp > *:not(.lp-depth) { position: relative; z-index: 1; }
+.lp > * { position: relative; z-index: 1; }
 
 /* ---------------- mission deck (above the fold) ---------------- */
 .lp-deck {

@@ -223,9 +223,6 @@ export default function Login() {
   return (
     <>
     <div className="lp">
-      {/* decorative depth layer that drifts on scroll, adding parallax to the sky */}
-      <div className="lp-depth" aria-hidden="true" data-parallax style={{ '--pspeed': 0.05 }} />
-
       {/* ---- above the fold: the mission deck ---- */}
       <main className="lp-deck fade-in">
         <div className="lp-rail">
