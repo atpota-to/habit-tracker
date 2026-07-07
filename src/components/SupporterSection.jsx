@@ -84,7 +84,7 @@ export default function SupporterSection() {
       startCheckout(oauthClient, plan)
     } catch (e) {
       setLoading(false)
-      pushToast(e.message || 'Could not start checkout')
+      pushToast(e.message || 'Could not start checkout', 'error')
     }
   }
 
@@ -92,7 +92,7 @@ export default function SupporterSection() {
     try {
       openBillingPortal(oauthClient)
     } catch (e) {
-      pushToast(e.message || 'Could not open billing')
+      pushToast(e.message || 'Could not open billing', 'error')
     }
   }
 

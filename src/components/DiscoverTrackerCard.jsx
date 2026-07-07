@@ -25,7 +25,7 @@ export default function DiscoverTrackerCard({ item }) {
       setSaved(true)
       pushToast('Saved to your trackers', 'success')
     } catch {
-      pushToast('Couldn’t save this tracker')
+      pushToast('Couldn’t save this tracker', 'error')
     } finally {
       setSaving(false)
     }

@@ -88,7 +88,7 @@ export default function AdvancedSettings({ tracker }) {
     const bare = entry.method === 'manual' && entry.min == null && entry.max == null && !entry.options
     updateTracker(tracker, { entry: bare ? undefined : entry })
     setDirty(false)
-    pushToast('Advanced settings saved')
+    pushToast('Advanced settings saved', 'success')
   }
 
   return (

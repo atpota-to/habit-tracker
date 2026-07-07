@@ -73,7 +73,7 @@ export default function LogComposerSheet({ open, uri, onClose }) {
       let images
       if (drafts.length) {
         if (!online) {
-          pushToast('Images need a connection. Remove them or reconnect.')
+          pushToast('Images need a connection. Remove them or reconnect.', 'error')
           setBusy(false)
           return
         }
@@ -85,7 +85,7 @@ export default function LogComposerSheet({ open, uri, onClose }) {
         openDetail(tracker.uri) // back to the timeline, new page on top
       }
     } catch (e) {
-      pushToast(e?.message || 'Couldn’t upload an image. Try again.')
+      pushToast(e?.message || 'Couldn’t upload an image. Try again.', 'error')
     } finally {
       setBusy(false)
     }

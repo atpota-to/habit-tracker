@@ -19,9 +19,9 @@ export default function CommentBox({ subjectUri, subjectDid, subjectCollection }
       await postComment({ subjectUri, subjectDid, subjectCollection, text: t })
       setPosted((p) => [{ text: t }, ...p])
       setText('')
-      pushToast('Comment posted')
+      pushToast('Comment posted', 'success')
     } catch {
-      pushToast('Couldn’t post comment')
+      pushToast('Couldn’t post comment', 'error')
     } finally {
       setBusy(false)
     }

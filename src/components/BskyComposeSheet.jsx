@@ -53,7 +53,7 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
       pushToast('Posted to Bluesky', 'success', 2500)
       onClose()
     } catch (e) {
-      pushToast('Couldn’t post to Bluesky. Please try again')
+      pushToast('Couldn’t post to Bluesky. Please try again', 'error')
       setPosting(false)
     }
   }
@@ -66,7 +66,7 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
       pushToast('Invite link copied', 'success', 2000)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      pushToast('Couldn’t copy the link')
+      pushToast('Couldn’t copy the link', 'error')
     }
   }
 
