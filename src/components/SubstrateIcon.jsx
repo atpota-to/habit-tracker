@@ -11,6 +11,7 @@ import {
   Clock,
   Tags,
   PenLine,
+  Trophy,
 } from 'lucide-react'
 import { INPUT_METHOD_META } from '../constants/kinds.js'
 
@@ -41,6 +42,7 @@ const ICONS = {
   Clock,
   Tags,
   PenLine,
+  Trophy,
 }
 
 // Base glyph per substrate.
@@ -49,6 +51,7 @@ const SUBSTRATE_MAP = {
   time: Clock,
   list: NotebookPen,
   dataset: Table2,
+  game: Trophy,
   project: ListChecks,
 }
 

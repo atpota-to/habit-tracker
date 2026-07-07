@@ -140,13 +140,13 @@ export function deriveStats(state = {}) {
   for (const [uri, list] of Object.entries(entriesByTracker)) {
     const t = byUri[uri]
     const sub = t ? substrateOf(t) : 'number'
-    // R14 / sql/018 parity: time, list & dataset append many rows per day
+    // R14 / sql/018 parity: time, list, dataset & game append many rows per day
     // (TID rkeys), so they'd let you farm the per-entry XP — a time session must
-    // NEVER score per session or repeatedly running the clock mints XP. Score
-    // them per ACTIVE-DAY — de-dupe (tracker,date) — matching the
+    // NEVER score per session, and playing many matches a day mustn't mint XP.
+    // Score them per ACTIVE-DAY — de-dupe (tracker,date) — matching the
     // trackerapp_levels view de-dupe (SQL⇄JS XP parity). Number already caps at
     // one entry/day (deterministic day rkey).
-    const manyPerDay = sub === 'time' || sub === 'list' || sub === 'dataset'
+    const manyPerDay = sub === 'time' || sub === 'list' || sub === 'dataset' || sub === 'game'
     const seenManual = manyPerDay ? new Set() : null
     const seenAuto = manyPerDay ? new Set() : null
     for (const e of list || []) {

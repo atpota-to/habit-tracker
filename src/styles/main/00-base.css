@@ -313,6 +313,18 @@ button.chip:active { transform: scale(0.96); }
   background: var(--color-accent-soft);
   border-color: transparent;
 }
+/* game match-result chips (win / loss / draw) */
+.chip.chip-win {
+  color: var(--color-success);
+  border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+}
+.chip.chip-loss {
+  color: var(--color-error);
+  border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
+}
+.chip.chip-draw {
+  color: var(--color-text-muted);
+}
 
 /* ----- animations (docs/observatory.md — Motion) -----
    The camera moves, elements don't perform: entrances RESOLVE INTO FOCUS

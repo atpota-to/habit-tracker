@@ -15,10 +15,11 @@ export const SUBSTRATES = {
   TIME: 'time',
   LIST: 'list',
   DATASET: 'dataset',
+  GAME: 'game',
   PROJECT: 'project',
 }
 
-export const SUBSTRATE_ORDER = ['number', 'time', 'list', 'dataset', 'project']
+export const SUBSTRATE_ORDER = ['number', 'time', 'list', 'dataset', 'game', 'project']
 
 export const SUBSTRATE_META = {
   number: {
@@ -45,6 +46,12 @@ export const SUBSTRATE_META = {
     soft: 'var(--kind-dataset-soft)',
     blurb: 'A form / table',
   },
+  game: {
+    label: 'Games',
+    color: 'var(--kind-game)',
+    soft: 'var(--kind-game-soft)',
+    blurb: 'Scores & matches',
+  },
   project: {
     label: 'Project',
     color: 'var(--kind-project)',
@@ -59,6 +66,7 @@ export const INPUT_METHODS = {
   time: ['clock'],
   list: ['note', 'composer', 'choice'],
   dataset: ['form'],
+  game: ['scorecard'],
   project: [],
 }
 
@@ -126,6 +134,12 @@ export const INPUT_METHOD_META = {
     blurb: 'A form / table',
     icon: 'Table2',
   },
+  scorecard: {
+    substrate: 'game',
+    label: 'Scorecard',
+    blurb: 'Rounds & results',
+    icon: 'Trophy',
+  },
 }
 
 export const GOAL_TYPES = {
@@ -149,6 +163,7 @@ export const GOALS_FOR_INPUT = {
   'list:composer': ['none', 'streak', 'reach'],
   'list:choice': ['none', 'streak', 'reach'],
   'dataset:form': ['none', 'streak', 'reach', 'range', 'limit'], // reach/range/limit require basis=field|rollup|count
+  'game:scorecard': ['none', 'streak', 'reach'], // v1: streak (play on cadence) or reach on match count (basis forced to count)
   project: [],
 }
 
@@ -163,6 +178,7 @@ export const REACH_AGG_FOR_INPUT = {
   time: ['sum', 'mean'], // summed daily duration or average per day
   list: ['count'], // basis=count, no agg picker
   dataset: ['latest', 'sum', 'mean'],
+  game: ['count'], // basis=count (matches played), no agg picker — like list
 }
 
 // Step-1 preset tiles: recognizable starting points that pre-fill
@@ -251,6 +267,23 @@ export const PRESET_CATALOG = [
     defaults: { fields: [], rollups: [] },
   },
   {
+    id: 'game',
+    label: 'Game / score',
+    blurb: 'Darts, tennis, golf…',
+    icon: 'Trophy',
+    substrate: 'game',
+    inputMethod: 'scorecard',
+    // A blank scorecard; the create sheet offers ready-made game templates
+    // (darts / racket / 2-player / golf) that pre-fill these on top.
+    defaults: {
+      format: 'versus',
+      roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }],
+      scoring: { key: 'score', aggregation: 'sum', direction: 'high' },
+      resultMode: 'derived',
+      rollups: [],
+    },
+  },
+  {
     id: 'project',
     label: 'Project',
     blurb: 'Tasks & goals',
@@ -278,7 +311,7 @@ export const hasActiveGoal = (t) => goalOf(t)?.type != null
 // append with fresh TID rkeys (many per day).
 export const usesDayRkey = (t) => substrateOf(t) === 'number'
 export const usesTidRkey = (t) =>
-  ['time', 'list', 'dataset'].includes(substrateOf(t))
+  ['time', 'list', 'dataset', 'game'].includes(substrateOf(t))
 
 // Connections stay Number-only (R7): time/list/dataset are TID-many-per-day and
 // a day-rkey reconcile would corrupt them.
@@ -291,7 +324,7 @@ export const isConnectable = (t) => substrateOf(t) === 'number'
 // sql/022; dataset/project standings are on-device self-progress until a later
 // migration.)
 export const isChallengeEligible = (t) =>
-  ['number', 'time', 'list', 'dataset', 'project'].includes(substrateOf(t))
+  ['number', 'time', 'list', 'dataset', 'game', 'project'].includes(substrateOf(t))
 
 // Images attach to list + dataset entries only (NOT time — a session's payload
 // is its interval + category; keep the composer surface out of the clock flow).

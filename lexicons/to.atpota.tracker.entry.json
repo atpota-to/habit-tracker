@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A single datapoint for a tracker. Shared across the number, time, list, and dataset substrates. NUMBER: one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. `value` is a scaled integer (realValue*10^scale, scale lives on the tracker); a toggle uses 1/0, a counter/value/rating/timer uses its scaled magnitude. TIME: a TID rkey (many sessions per day, time-sortable); `value` is the session duration in whole seconds (scale 0), the picked category is in `choice`, and `startedAt`/`endedAt` carry the session interval for timeline rendering (`date` is startedAt's local day). LIST: a TID rkey (many per day, time-sortable), text in `note` (+ optional `title` and `images`); for a choice list the picked label is in `choice`. DATASET: a TID rkey too, with the per-field row values in `fields`; `value` may be omitted (there is no single value). `date` is the local civil day of the datapoint. `visibility` is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
+      "description": "A single datapoint for a tracker. Shared across the number, time, list, dataset, and game substrates. NUMBER: one entry per (tracker, date); the client upserts using a deterministic rkey derived from the tracker URI + date, so re-logging a day overwrites rather than duplicates. `value` is a scaled integer (realValue*10^scale, scale lives on the tracker); a toggle uses 1/0, a counter/value/rating/timer uses its scaled magnitude. TIME: a TID rkey (many sessions per day, time-sortable); `value` is the session duration in whole seconds (scale 0), the picked category is in `choice`, and `startedAt`/`endedAt` carry the session interval for timeline rendering (`date` is startedAt's local day). LIST: a TID rkey (many per day, time-sortable), text in `note` (+ optional `title` and `images`); for a choice list the picked label is in `choice`. DATASET: a TID rkey too, with the per-field row values in `fields`; `value` may be omitted (there is no single value). GAME: a TID rkey (many matches per day); the match's rounds are in `rounds`, an optional head-to-head opponent is in `opponent`, the win/loss/draw outcome is in `result`, `startedAt`/`endedAt` carry the match interval (endedAt absent = in progress), and `value` may hold the denormalized session total. `date` is the local civil day of the datapoint. `visibility` is denormalized from the parent tracker so the firehose consumer can filter on this record alone.",
       "key": "any",
       "record": {
         "type": "object",
@@ -26,7 +26,8 @@
               "number",
               "time",
               "list",
-              "dataset"
+              "dataset",
+              "game"
             ],
             "description": "denormalized parent substrate for cheap consumer routing / queries"
           },
@@ -63,6 +64,30 @@
               "ref": "#fieldValue"
             },
             "description": "for a dataset row: the per-field values, keyed by the tracker's #field keys"
+          },
+          "rounds": {
+            "type": "array",
+            "maxLength": 128,
+            "items": {
+              "type": "ref",
+              "ref": "#round"
+            },
+            "description": "for a game session: the ordered rounds (legs/sets/holes) of the match, each carrying the logged player's per-round values (and the opponent's, for a versus game), keyed by the tracker's roundFields keys"
+          },
+          "opponent": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 100,
+            "description": "for a versus game session: the head-to-head opponent's name or handle (free text; not necessarily a resolvable DID)"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "win",
+              "loss",
+              "draw"
+            ],
+            "description": "for a game session: the match outcome (derived from the session totals or set manually). Absent = an in-progress or open-ended match."
           },
           "title": {
             "type": "string",
@@ -135,6 +160,35 @@
           "maxLength": 200,
           "maxGraphemes": 100,
           "description": "value for a choice field (one of the field's vocabulary)"
+        }
+      }
+    },
+    "round": {
+      "type": "object",
+      "description": "One round of a game session (a darts leg, a tennis set, a golf hole, a board-game round). `fields` are the logged player's per-round values keyed to the game tracker's roundFields (#field.key); `oppFields` (optional) are the opponent's values under the same schema, present for head-to-head (versus) sessions.",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0-based round order within the session"
+        },
+        "fields": {
+          "type": "array",
+          "maxLength": 32,
+          "items": {
+            "type": "ref",
+            "ref": "#fieldValue"
+          },
+          "description": "the logged player's per-round values, keyed by the tracker's roundFields keys"
+        },
+        "oppFields": {
+          "type": "array",
+          "maxLength": 32,
+          "items": {
+            "type": "ref",
+            "ref": "#fieldValue"
+          },
+          "description": "for a versus game: the opponent's per-round values under the same roundFields schema"
         }
       }
     },

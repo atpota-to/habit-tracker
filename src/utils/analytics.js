@@ -478,3 +478,112 @@ export function evalRollup(ast, values = {}) {
       return 0
   }
 }
+
+// ---- Game substrate (score sessions / matches) ----
+//
+// A game session (a to.atpota.tracker.entry with trackerKind 'game') holds an
+// ordered `rounds[]`, each `{ fields:#fieldValue[], oppFields?:#fieldValue[] }`.
+// The game tracker's `scoring` ({ key, aggregation, direction }) says which
+// roundField aggregates into a session total and who wins. These helpers are
+// pure and return REAL numbers, mirroring the dataset field/rollup helpers.
+
+// Pull one round's REAL value for a scoring key from a #fieldValue[] bag.
+function roundFieldReal(fieldValues, key, scale = 0) {
+  const fv = (fieldValues || []).find((f) => f?.key === key)
+  if (!fv || fv.value == null) return null
+  return fromStored(Number(fv.value) || 0, scale)
+}
+
+// Aggregate one match's rounds into a session total for `side` ('mine' | 'opp'),
+// per the tracker's `scoring` rule. Rounds missing the scored field are skipped
+// (except `count`, which counts rounds). Returns a REAL number, or null when the
+// match has no scorable data. `scale` is the scored roundField's scale.
+export function gameSessionTotal(session, scoring, { side = 'mine', scale = 0 } = {}) {
+  const rounds = session?.value?.rounds || session?.rounds || []
+  const key = scoring?.key
+  const agg = scoring?.aggregation || 'sum'
+  if (agg === 'count') return rounds.length
+  if (!key) return null
+  const vals = []
+  for (const r of rounds) {
+    const bag = side === 'opp' ? r?.oppFields : r?.fields
+    const v = roundFieldReal(bag, key, scale)
+    if (v != null) vals.push(v)
+  }
+  if (!vals.length) return null
+  if (agg === 'last') return vals[vals.length - 1]
+  if (agg === 'mean') return vals.reduce((a, b) => a + b, 0) / vals.length
+  return vals.reduce((a, b) => a + b, 0) // sum
+}
+
+// Derive a match outcome ('win' | 'loss' | 'draw') from my vs the opponent's
+// session totals and the scoring direction ('high' = higher wins). Returns null
+// when it can't be derived (no scoring, solo, or missing opponent total).
+export function deriveGameResult(session, scoring, { scale = 0 } = {}) {
+  if (!scoring?.key) return null
+  const mine = gameSessionTotal(session, scoring, { side: 'mine', scale })
+  const opp = gameSessionTotal(session, scoring, { side: 'opp', scale })
+  if (mine == null || opp == null) return null
+  if (mine === opp) return 'draw'
+  const iAmHigher = mine > opp
+  const higherWins = (scoring.direction || 'high') === 'high'
+  return iAmHigher === higherWins ? 'win' : 'loss'
+}
+
+// A finished match is one that has ended (endedAt) and carries a result. In-
+// progress / abandoned sessions are excluded from stats and win/loss math.
+export function isFinishedMatch(session) {
+  const v = session?.value || session || {}
+  return !!v.result || !!v.endedAt
+}
+
+// Win / loss / draw tally over finished sessions. Shaped like
+// distributionByChoice: [{ label, count, pct }], ordered win→loss→draw.
+export function winLossRecord(entries) {
+  const order = ['win', 'loss', 'draw']
+  const counts = { win: 0, loss: 0, draw: 0 }
+  let total = 0
+  for (const e of entries || []) {
+    const r = e.value?.result
+    if (r !== 'win' && r !== 'loss' && r !== 'draw') continue
+    counts[r]++
+    total++
+  }
+  return order
+    .filter((k) => counts[k] > 0)
+    .map((label) => ({ label, count: counts[label], pct: total ? counts[label] / total : 0 }))
+}
+
+// Group finished sessions by opponent → per-opponent { wins, losses, draws,
+// games }, most-played first. Sessions with no opponent are bucketed under ''.
+export function headToHead(entries) {
+  const by = new Map()
+  for (const e of entries || []) {
+    if (!isFinishedMatch(e)) continue
+    const opp = (e.value?.opponent || '').trim()
+    if (!by.has(opp)) by.set(opp, { opponent: opp, wins: 0, losses: 0, draws: 0, games: 0 })
+    const rec = by.get(opp)
+    rec.games++
+    if (e.value?.result === 'win') rec.wins++
+    else if (e.value?.result === 'loss') rec.losses++
+    else if (e.value?.result === 'draw') rec.draws++
+  }
+  return [...by.values()].sort((a, b) => b.games - a.games || a.opponent.localeCompare(b.opponent))
+}
+
+// Per-session score series ([{ value:{ date, value } }], REAL, sorted by date) of
+// MY session totals — for a Sparkline and best-score stat. Uses each session's
+// denormalized `value` when present, else recomputes from rounds via `scoring`.
+export function sessionScoreSeries(entries, scoring, { scale = 0 } = {}) {
+  const out = []
+  for (const e of entries || []) {
+    if (!isFinishedMatch(e)) continue
+    const date = e.value?.date
+    if (date == null) continue
+    let total = e.value?.value != null ? fromStored(Number(e.value.value) || 0, scale) : null
+    if (total == null) total = gameSessionTotal(e, scoring, { side: 'mine', scale })
+    if (total == null) continue
+    out.push({ value: { date, value: total } })
+  }
+  return out.sort((a, b) => a.value.date.localeCompare(b.value.date))
+}

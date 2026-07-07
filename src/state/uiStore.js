@@ -142,6 +142,12 @@ export function openFormComposer(uri) {
 export function openTimeEntry(uri, rkey = null) {
   open({ type: 'timeEntry', uri, rkey })
 }
+// The Game scorecard sheet: start/continue a live match (no rkey = start a new
+// one) or resume the in-progress session identified by `rkey`. `uri` is the game
+// tracker; `rkey` rides the descriptor hint (the /log route encodes no params).
+export function openScorecard(uri, rkey = null) {
+  open({ type: 'scorecard', uri, rkey })
+}
 // A single log entry (or project milestone) from your own activity timeline —
 // opens a detail sheet where you can review and delete it. `item` is the
 // already-built feed row (see utils/feed.js). No-URL action sheet.

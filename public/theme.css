@@ -422,6 +422,9 @@
   --kind-dataset-soft: color-mix(in srgb, var(--kind-dataset) 16%, transparent);
   --kind-project: hsl(var(--scheme-ch) 46% 56%);
   --kind-project-soft: color-mix(in srgb, var(--kind-project) 16%, transparent);
+  /* game reads as competition: the complement hue at a warmer, brighter step */
+  --kind-game: hsl(calc(var(--scheme-ch) + 18) 70% 64%);
+  --kind-game-soft: color-mix(in srgb, var(--kind-game) 16%, transparent);
 
   /* legacy kind tokens — retained until Wave-2 call-sites move to --kind-* above */
   --kind-habit: hsl(var(--scheme-h) var(--scheme-s) 72%);
@@ -522,6 +525,8 @@
   --kind-dataset-soft: color-mix(in srgb, var(--kind-dataset) 12%, transparent);
   --kind-project: hsl(var(--scheme-ch) 42% 40%);
   --kind-project-soft: color-mix(in srgb, var(--kind-project) 12%, transparent);
+  --kind-game: hsl(calc(var(--scheme-ch) + 18) 58% 42%);
+  --kind-game-soft: color-mix(in srgb, var(--kind-game) 12%, transparent);
 
   /* legacy kind tokens — retained until Wave-2 call-sites move to --kind-* above */
   --kind-habit: hsl(var(--scheme-h) calc(var(--scheme-s) - 6%) 44%);
