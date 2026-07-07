@@ -350,9 +350,11 @@
   transition: opacity 0.5s var(--ease-out), filter 0.5s var(--ease-out), transform 0.5s var(--ease-out);
 }
 .lp-tl-item.in { opacity: 1; filter: none; transform: none; }
+/* monochromatic: one neutral ink treatment for every entry (no per-type hue),
+   so the timeline reads calm on both the night and day sky */
 .lp-tl-dot {
-  position: absolute; left: -27px; top: 6px; width: 9px; height: 9px; border-radius: 50%;
-  background: var(--k); box-shadow: 0 0 8px color-mix(in srgb, var(--k) 55%, transparent);
+  position: absolute; left: -26px; top: 7px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--color-text-secondary);
 }
 .lp-tl-time { flex: none; width: 46px; font-family: var(--font-mono); font-size: 0.76rem; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
 .lp-tl-text { flex: 1; font-size: 0.92rem; color: var(--color-text); }
@@ -360,10 +362,11 @@
   flex: none; display: inline-flex; align-items: center; gap: 5px;
   font-family: var(--font-mono); font-size: 0.58rem; font-weight: 500;
   letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--k); padding: 3px 8px;
-  background: color-mix(in srgb, var(--k) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--k) 26%, var(--color-border));
+  color: var(--color-text-muted); padding: 3px 8px;
+  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
+  border: 1px solid var(--color-border);
 }
+.lp-tl-chip svg { opacity: 0.7; }
 
 /* ==========================================================================
    Ownership strip

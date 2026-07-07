@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { SUBSTRATE_META } from '../../constants/kinds.js'
 import SubstrateIcon from '../SubstrateIcon.jsx'
 
 // The "Telemetry timeline" section: a day of logs hanging off a vertical spine,
@@ -61,7 +60,7 @@ export default function LandingTimeline() {
         <li
           key={i}
           className="lp-tl-item"
-          style={{ '--k': SUBSTRATE_META[e.substrate].color, transitionDelay: `${(i % 3) * 60}ms` }}
+          style={{ transitionDelay: `${(i % 3) * 60}ms` }}
         >
           <span className="lp-tl-dot" />
           <span className="lp-tl-time tnum">{e.t}</span>
