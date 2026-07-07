@@ -215,7 +215,7 @@ function NumberData({ tracker, entries }) {
   const fourth =
     daysMet != null
       ? { val: daysMet, label: daysMet === 1 ? `${metUnit} met` : `${metUnit}s met` }
-      : ['counter', 'timer', 'toggle'].includes(method)
+      : ['counter', 'toggle'].includes(method)
         ? { val: formatNum(round2(totalReal)), label: v.unit ? `${v.unit} total` : 'total' }
         : { val: entries.length, label: entries.length === 1 ? 'entry' : 'entries' }
 

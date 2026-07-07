@@ -6,7 +6,6 @@ import { logNumber, applyPreset, clearDay, tapToggle } from '../state/trackerSto
 import { todayValueScaled, todayState, habitPeriod, habitTarget } from '../utils/metrics.js'
 import CounterBar from './CounterBar.jsx'
 import RatingBar from './RatingBar.jsx'
-import TimerBar from './TimerBar.jsx'
 
 function presetLabel(p, scale, unit) {
   if (p.label) return p.label
@@ -18,7 +17,6 @@ function presetLabel(p, scale, unit) {
 //   toggle  → Missed / Done (strict 1/0, habit-flavored)
 //   counter → CounterBar (serialized ± stepper)
 //   rating  → RatingBar (faces / slider)
-//   timer   → TimerBar (stopwatch / manual)
 //   value   → number field + quick-log presets (this component)
 // Owns the shared optional-note field used by every method. Number-only; the
 // parent gates on !connection && !archived before rendering.
@@ -119,17 +117,6 @@ export default function NumberEntryBar({ tracker, entries }) {
         {clearBtn}
         {noteToggle}
         <RatingBar tracker={tracker} entries={entries} note={noteVal || undefined} onLogged={clearNote} />
-      </>
-    )
-  }
-
-  if (method === 'timer') {
-    return (
-      <>
-        {noteBar}
-        {clearBtn}
-        {noteToggle}
-        <TimerBar tracker={tracker} note={noteVal || undefined} onLogged={clearNote} />
       </>
     )
   }

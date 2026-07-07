@@ -44,13 +44,13 @@ export default function RunningClockChip() {
         aria-label={`Clock running on ${name} — open tracker`}
       >
         <span className="clock-chip-glyph" aria-hidden="true">
-          <TrackerGlyph icon={tracker?.value?.icon} substrate="time" size={14} />
+          <TrackerGlyph icon={tracker?.value?.icon} substrate="time" size={12} />
         </span>
         <span className="clock-chip-name truncate">{name}</span>
         <span className="clock-chip-time tnum">{formatClock(secs)}</span>
       </button>
       <button type="button" className="clock-chip-stop" onClick={stop} aria-label="Stop the clock and log">
-        <Square size={13} />
+        <Square size={12} />
       </button>
     </div>
   )

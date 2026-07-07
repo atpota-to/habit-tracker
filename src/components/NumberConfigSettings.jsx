@@ -8,7 +8,7 @@ import { inputMethodOf } from '../constants/kinds.js'
 import { pushToast } from '../state/toastStore.js'
 
 // Post-create edit surface for a Number tracker's input config (unit / presets /
-// rating labels / timer). Reuses the create-flow NumberInputConfig editor. Per R16,
+// rating labels). Reuses the create-flow NumberInputConfig editor. Per R16,
 // `scale`, rating min/max, and the input method itself are LOCKED once any entry
 // exists — changing them would silently re-read stored scaled integers. Toggle has
 // no config to edit.
@@ -48,7 +48,7 @@ export default function NumberConfigSettings({ tracker }) {
   const save = () => {
     const s = v.scale || 0
     const fields = {}
-    if (inputMethod === 'value' || inputMethod === 'counter' || inputMethod === 'timer') {
+    if (inputMethod === 'value' || inputMethod === 'counter') {
       fields.unit = (config.unit || '').trim() || undefined
       fields.presets = serializePresets(config.presets, s)
     }

@@ -64,7 +64,7 @@ tracker/entry/goal code.
   NEW — typed multi-field rows via `#field`/`#rollup`), and **`project`** (unchanged,
   now with optional linked milestones).
 - **Input method** — a UX affordance *over* a substrate, never a separate type:
-  number = toggle/counter/value/rating/timer; time = clock; list = note/composer/choice;
+  number = toggle/counter/value/rating; time = clock; list = note/composer/choice;
   dataset = form. Count-vs-measure is just an input method. `src/constants/kinds.js`
   (filename kept by design) exports `SUBSTRATE_META`/`SUBSTRATE_ORDER`/`INPUT_METHODS`/
   `GOALS_FOR_INPUT` and the predicates (`substrateOf`/`inputMethodOf`/`goalOf`/
@@ -331,7 +331,7 @@ as an editable embedded object added/changed/removed anytime (`GoalSettings.jsx`
 reusing `GoalPicker`/`GoalParamsForm`, + `GoalFieldBinding` for dataset; Project
 has no goal of its own — it mounts a milestone builder instead), and per-substrate
 config (the `Number`/`List`/`Structured` *ConfigSettings*: unit/presets/rating
-labels/timer, Choice vocabulary, dataset fields/rollups). `inputMethod`, rating
+labels, Choice vocabulary, dataset fields/rollups). `inputMethod`, rating
 min/max, and `scale` **lock once entries exist** (changing them would re-interpret
 stored scaled ints). The create sheet is a 3-step preset-forward flow (pick a
 preset → tune the input → optional goal). Trackers are **searchable**
@@ -617,7 +617,9 @@ load — sheet routing rewrites the URL).
 **Time substrate (start/stop time tracking)** (`to.atpota.tracker.time`,
 `sql/022`): a fifth substrate — Toggl-style **sessions** with a start/stop clock,
 bucketed into per-tracker preset **categories**. One input method (`clock`); the
-create preset is **Stopwatch**. Entries reuse `…entry` with a **TID rkey** (many
+create preset is **Timer** (this IS the app's only "timer" — the old
+number-substrate `timer` input method was removed to avoid two overlapping
+concepts). Entries reuse `…entry` with a **TID rkey** (many
 per day), `trackerKind:'time'`, **`value` = duration in whole seconds (scale 0,
 a real value — sums cleanly into `SUM(value)` leaderboards)**, the category in
 `choice`, and new optional `startedAt`/`endedAt` datetimes (a session crossing

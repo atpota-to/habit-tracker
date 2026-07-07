@@ -29,7 +29,7 @@ function ValueBadge({ input, value, scale, unit }) {
 }
 
 // Which input a tracker's day-value needs: a number field for measurement /
-// counter / rating / timer Numbers, or a Done/Missed toggle for a yes/no Number.
+// counter / rating Numbers, or a Done/Missed toggle for a yes/no Number.
 function numericInputFor(tracker) {
   return inputMethodOf(tracker) !== 'toggle'
 }

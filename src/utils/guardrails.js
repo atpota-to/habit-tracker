@@ -1,4 +1,4 @@
-// Value guardrails for number trackers (value/counter/rating/timer inputs). The
+// Value guardrails for number trackers (value/counter/rating inputs). The
 // advanced `entry` config carries optional min/max bounds (scaled integers)
 // applied to a day's final datapoint — a hard block that prevents fat-fingered
 // entries and, for reach:sum goals whose datapoint is the day's running total,

@@ -657,7 +657,6 @@ export default function QuickLogSheet({ open, onClose }) {
         // voice; the honest Close button carries that meaning now.)
         <p className="ql-head-sub">{openCount} still open</p>
       )}
-      {running && <RunningBanner running={running} />}
     </div>
   )
 
@@ -743,6 +742,12 @@ export default function QuickLogSheet({ open, onClose }) {
             </button>
           </div>
           <div className="ql-list">{children}</div>
+          {running && (
+            <div className="ql-running-section">
+              <div className="ql-running-label">Recording</div>
+              <RunningBanner running={running} />
+            </div>
+          )}
         </>
       )}
     </Sheet>

@@ -170,31 +170,6 @@ function RatingBody({ tracker, entries }) {
   )
 }
 
-function TimerBody({ tracker, entries }) {
-  const v = tracker.value || {}
-  const scale = v.scale || 0
-  const unit = v.unit || 'min'
-  const total = fromStored(
-    (entries || []).reduce((s, e) => s + (Number(e.value?.value) || 0), 0),
-    scale,
-  )
-  const days = new Set((entries || []).map((e) => e.value?.date)).size
-  const avg = days ? total / days : 0
-  const pts = recentValues(entries, 30).map((s) => fromStored(s, scale))
-  const recent = [...entries].slice(-8).reverse()
-  return (
-    <div className="stack">
-      <div className="detail-stats">
-        <Stat val={formatNum(round2(total))} label={`${unit} total`} />
-        <Stat val={formatNum(round2(avg))} label={`${unit}/day`} />
-        <Stat val={days} label={days === 1 ? 'day' : 'days'} />
-      </div>
-      {pts.length > 1 && <Sparkline points={pts} height={64} />}
-      <RecentList entries={recent} scale={scale} unit={unit} />
-    </div>
-  )
-}
-
 // Unified Number detail body — dispatches on input method, with the goal status
 // derived from the pure engine (renders nothing when there's no goal).
 export default function NumberDetail({ tracker, entries }) {
@@ -206,8 +181,7 @@ export default function NumberDetail({ tracker, entries }) {
       {method === 'toggle' && <ToggleBody tracker={tracker} entries={entries} />}
       {method === 'counter' && <CounterBody tracker={tracker} entries={entries} />}
       {method === 'rating' && <RatingBody tracker={tracker} entries={entries} />}
-      {method === 'timer' && <TimerBody tracker={tracker} entries={entries} />}
-      {(method === 'value' || !['toggle', 'counter', 'rating', 'timer'].includes(method)) && (
+      {(method === 'value' || !['toggle', 'counter', 'rating'].includes(method)) && (
         <ValueBody tracker={tracker} entries={entries} />
       )}
     </div>

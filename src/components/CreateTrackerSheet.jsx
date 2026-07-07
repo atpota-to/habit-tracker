@@ -72,11 +72,6 @@ export function buildFields(draft) {
       base.scale = 0
       const r = cleanRating(config.rating)
       if (r) base.rating = r
-    } else if (inputMethod === 'timer') {
-      base.unit = (config.unit || 'min').trim() || 'min'
-      base.scale = scale
-      const presets = serializePresets(config.presets, scale)
-      if (presets) base.presets = presets
     }
   } else if (substrate === 'time') {
     // Session buckets only — no unit/scale/presets (a time entry's value is

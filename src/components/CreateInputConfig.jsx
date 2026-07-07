@@ -21,7 +21,6 @@ const NAME_PLACEHOLDER = {
   counter: 'e.g. Cups of coffee',
   value: 'e.g. Weight',
   rating: 'e.g. Mood',
-  timer: 'e.g. Meditation',
   clock: 'e.g. Deep work',
   note: 'e.g. Ideas',
   composer: 'e.g. Garden log',

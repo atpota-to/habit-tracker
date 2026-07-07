@@ -1,7 +1,6 @@
 import Segmented from './Segmented.jsx'
 import PresetEditor from './PresetEditor.jsx'
 import RatingRangeEditor from './RatingRangeEditor.jsx'
-import DurationConfig from './DurationConfig.jsx'
 
 // Step-2 config fragment for a Number tracker, dispatched by input method. Writes
 // into the draft `config` bag via `patch(partial)`. Toggle exposes polarity ONLY
@@ -102,10 +101,6 @@ export default function NumberInputConfig({ inputMethod, config, patch, locked =
         <RatingRangeEditor value={config.rating} onChange={(r) => patch({ rating: r })} locked={locked} />
       </div>
     )
-  }
-
-  if (inputMethod === 'timer') {
-    return <DurationConfig config={config} patch={patch} />
   }
 
   return null

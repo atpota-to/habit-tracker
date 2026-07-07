@@ -103,23 +103,6 @@
   gap: 12px;
 }
 
-/* ---- Timer ---- */
-.timer-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-/* the running clock — an instrument reading */
-.timer-readout {
-  flex: 0 0 auto;
-  min-width: 76px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.4rem;
-  font-weight: 500;
-  text-align: center;
-}
-
 /* ---- Choice chips ---- */
 .choice-bar {
   display: flex;
