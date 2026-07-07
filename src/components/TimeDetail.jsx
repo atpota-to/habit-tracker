@@ -7,6 +7,7 @@ import DayTimeline from './charts/DayTimeline.jsx'
 import BarChart from './charts/BarChart.jsx'
 import DistributionChart from './charts/DistributionChart.jsx'
 import { deleteTimeEntry, restoreEntry, useTimerConflicts } from '../state/trackerStore.js'
+import { useClock } from '../state/clockStore.js'
 import { openTimeEntry, openReconcileTimer } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
@@ -84,6 +85,9 @@ export default function TimeDetail({ tracker, entries }) {
   const status = deriveGoalStatus(tracker, entries)
   const todayKey = todayLocalDate()
   const hasConflict = useTimerConflicts().some((c) => c.trackerUri === tracker.uri)
+  // A clock ticking on THIS tracker → the Today timeline fills it live.
+  const { running } = useClock()
+  const live = running?.trackerUri === tracker.uri ? { startedAt: running.startedAt, category: running.category } : null
 
   // Sessions collapse to one summed-seconds entry per day, then ride the same
   // numeric pipeline every other substrate uses (series/streaks, scale 0).
@@ -148,7 +152,7 @@ export default function TimeDetail({ tracker, entries }) {
           <span className="time-detail-panel-k">Today</span>
           <span className="time-detail-panel-v tnum">{formatDuration(todaySecs)}</span>
         </div>
-        <DayTimeline sessions={todaySessions} categories={categories} color={kColor} date={todayKey} />
+        <DayTimeline sessions={todaySessions} categories={categories} color={kColor} date={todayKey} live={live} />
       </div>
 
       <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} />
