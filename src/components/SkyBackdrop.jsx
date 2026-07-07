@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { skyForChoice, skyDebugDate } from '../utils/sky.js'
+import { useEffect, useState } from 'react'
+import { skyForChoice, skyDebugDate, moonLitPath, moonTilt } from '../utils/sky.js'
 import { getThemeChoice } from '../utils/theme.js'
 
 // The living sky (docs/observatory.md). Mounted ONCE at the app root — behind
@@ -37,10 +37,6 @@ export function applySkyFrame(frame) {
     s.setProperty('--sky-moon-x', cel.moonPos.x.toFixed(3))
     s.setProperty('--sky-moon-alt', cel.moonPos.alt.toFixed(3))
     s.setProperty('--sky-moon-illum', cel.moonIllum.toFixed(3))
-    // Terminator offset (% of the disc) for the two-circle phase mask: a same-
-    // size shadow disc slides OFF the lit limb — left for a waxing moon (lit on
-    // the right), right for waning. Full moon → fully off (±100%); new → centered.
-    s.setProperty('--sky-moon-term', `${(cel.moonWaxing ? -1 : 1) * cel.moonIllum * 100}%`)
     s.setProperty('--sky-lum', cel.lum.toFixed(3))
   }
 
@@ -55,10 +51,59 @@ export function applySkyFrame(frame) {
   if (meta) meta.setAttribute('content', frame.stops[0])
 }
 
+// The moon: a soft-glowing orb carved to the current phase by a true elliptical
+// terminator (moonLitPath), used as a clip so the unlit limb is transparent and
+// the real sky shows through — correct on night, dusk or day. A gentle halo
+// follows the lit shape; a faint limb-darkening reads it as a sphere; a small
+// per-date tilt keeps phases from sitting bolt-upright. Position/rise/set stay on
+// the --sky-moon-* custom properties (05-sky.css).
+function SkyMoon({ path, tilt }) {
+  return (
+    <svg className="sky-moon" viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <radialGradient id="skyMoonFace" cx="42%" cy="38%" r="72%">
+          <stop offset="0" stopColor="#f2f8ff" />
+          <stop offset="52%" stopColor="#d3e3ff" />
+          <stop offset="100%" stopColor="#a7c2ef" />
+        </radialGradient>
+        <radialGradient id="skyMoonLimb" cx="50%" cy="50%" r="50%">
+          <stop offset="64%" stopColor="#0a1330" stopOpacity="0" />
+          <stop offset="100%" stopColor="#0a1330" stopOpacity="0.38" />
+        </radialGradient>
+        <filter id="skyMoonHalo" x="-80%" y="-80%" width="260%" height="260%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
+        <clipPath id="skyMoonLit">
+          <path d={path || 'M0 0'} />
+        </clipPath>
+      </defs>
+      {path && (
+        <g transform={`rotate(${tilt} 50 50)`}>
+          <path d={path} fill="#bcd6ff" fillOpacity="0.8" filter="url(#skyMoonHalo)" />
+          <g clipPath="url(#skyMoonLit)">
+            <circle cx="50" cy="50" r="40" fill="url(#skyMoonFace)" />
+            <circle cx="50" cy="50" r="40" fill="url(#skyMoonLimb)" />
+          </g>
+        </g>
+      )}
+    </svg>
+  )
+}
+
 export default function SkyBackdrop() {
+  const [moon, setMoon] = useState({ path: '', tilt: 0 })
+
   useEffect(() => {
     const frozen = skyDebugDate()
-    const tick = () => applySkyFrame(skyForChoice(getThemeChoice(), frozen || new Date()))
+    const tick = () => {
+      const now = frozen || new Date()
+      const frame = skyForChoice(getThemeChoice(), now)
+      applySkyFrame(frame)
+      setMoon({
+        path: moonLitPath(frame.moonIllum ?? 0, frame.moonWaxing ?? true),
+        tilt: moonTilt(now),
+      })
+    }
 
     tick()
     const id = setInterval(tick, 60_000)
@@ -80,9 +125,7 @@ export default function SkyBackdrop() {
     <div className="sky-backdrop" aria-hidden="true">
       <div className="sky-gradient" />
       <div className="sky-glow" />
-      <div className="sky-moon">
-        <div className="sky-moon-shadow" />
-      </div>
+      <SkyMoon path={moon.path} tilt={moon.tilt} />
       <div className="sky-sun" />
       <div className="sky-stars-wrap">
         <div className="sky-stars sky-stars-a" />

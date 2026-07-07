@@ -75,6 +75,34 @@ export function moonPhase(date) {
   return { frac, illum: (1 - Math.cos(2 * Math.PI * frac)) / 2, waxing: frac < 0.5 }
 }
 
+// SVG path for the lit region of the moon's disc — a TRUE elliptical terminator
+// (the curved shadow line), not an offset disc. On a viewBox of 100 with the
+// disc at (c,c) radius r: the lit outer limb is a semicircle on the lit side and
+// the terminator is a half-ellipse whose x-radius r·|1-2k| collapses to a
+// straight line at the quarters (k=0.5) and to the limb at new/full. PURE.
+// Used as a clip so the unlit limb is transparent (the sky shows through), which
+// is why it reads correctly on any backdrop. Empty string at new (nothing lit).
+export function moonLitPath(illum, waxing, r = 40, c = 50) {
+  const k = Math.max(0, Math.min(1, illum || 0))
+  if (k <= 0.004) return ''
+  if (k >= 0.996) {
+    return `M ${c} ${c - r} a ${r} ${r} 0 1 0 0 ${2 * r} a ${r} ${r} 0 1 0 0 ${-2 * r} Z`
+  }
+  const rx = (r * Math.abs(1 - 2 * k)).toFixed(2)
+  const limbSweep = waxing ? 1 : 0
+  // terminator bulges toward the lit limb for a crescent, toward the dark for a gibbous
+  const termSweep = waxing ? (k < 0.5 ? 0 : 1) : (k < 0.5 ? 1 : 0)
+  return `M ${c} ${c - r} A ${r} ${r} 0 0 ${limbSweep} ${c} ${c + r} A ${rx} ${r} 0 0 ${termSweep} ${c} ${c - r} Z`
+}
+
+// A small, deterministic tilt (degrees) so the phase doesn't sit bolt-upright —
+// a nod to the moon riding the sky and to libration. A function of the date, so
+// it's identical on every device; ±6° over the month, zero at new/full.
+export function moonTilt(date) {
+  const { frac } = moonPhase(date)
+  return +(Math.sin(frac * 2 * Math.PI) * 6).toFixed(2)
+}
+
 // Full celestial state for a moment: the sun + moon arcs, the moon's phase, and
 // a single ambient LUMINANCE (0–1) — the sun's altitude by day, moonlight
 // (altitude × illumination) by night — that the UI can read so the sky's light
