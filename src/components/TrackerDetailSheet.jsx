@@ -16,6 +16,7 @@ import {
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
+import Ticker from './Ticker.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import GoalSettings from './GoalSettings.jsx'
 import NumberConfigSettings from './NumberConfigSettings.jsx'
@@ -411,7 +412,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       <div className="grow detail-head-text">
         <div className="detail-head-name">{tracker.value?.name || 'Tracker'}</div>
         <div className="detail-head-kind">
-          <span className="detail-head-cfg">{view === 'settings' ? 'Settings' : cfg.join(' · ')}</span>
+          <Ticker className="detail-head-cfg" text={view === 'settings' ? 'Settings' : cfg.join(' · ')} />
           <span
             className={`vis-dot${tracker.value?.visibility === 'public' ? ' public' : ''}`}
             title={tracker.value?.visibility === 'public' ? 'Public' : 'Unlisted'}

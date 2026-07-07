@@ -50,7 +50,7 @@ export default function BarChart({ bars = [], color, height = 200 }) {
               const h = Math.abs(geom.y(b.value) - geom.y0)
               return (
                 <g key={b.key}>
-                  <rect className="chart-bar" x={bx} y={top} width={geom.x.bandwidth()} height={Math.max(h, 1)} rx={2}>
+                  <rect className="chart-bar" x={bx} y={top} width={geom.x.bandwidth()} height={Math.max(h, 1)}>
                     <title>{`${b.label}: ${formatNum(b.value)}`}</title>
                   </rect>
                   {i % geom.step === 0 && (

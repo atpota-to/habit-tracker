@@ -88,6 +88,13 @@
   box-shadow: var(--shadow-lg);
   overflow: hidden;
   will-change: transform;
+  /* Smoothly grow/shrink when toggling focus / full-screen (size driven by these
+     caps via html.focus-mode in 47-focus.css). min-height animates from a definite
+     0 → 100dvh (an `auto` height can't transition), so a short sheet still fills
+     the screen AND the growth animates. Transform stays with motion (y-slide/drag);
+     only the box caps transition. */
+  min-height: 0;
+  transition: max-width 0.32s var(--ease-out), max-height 0.32s var(--ease-out), min-height 0.32s var(--ease-out);
 }
 /* The panel is a programmatic focus target (tabIndex=-1) for screen-reader/keyboard
    containment, not an interactive control — suppress the global :focus-visible accent
