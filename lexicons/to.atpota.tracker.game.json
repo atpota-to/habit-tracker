@@ -42,6 +42,15 @@
             "default": "versus",
             "description": "solo = a personal score log (golf, high score); versus = head-to-head, the scorecard captures an opponent's parallel score per round."
           },
+          "entryMode": {
+            "type": "string",
+            "enum": [
+              "generic",
+              "cricket"
+            ],
+            "default": "generic",
+            "description": "how the scorecard is entered and scored. generic = the roundFields form + the `scoring` rule. cricket = standard darts Cricket: roundFields are the 15-20 + bull target columns, each round records mark counts, and the winner/points are derived by the Cricket engine (closing + points on numbers the opponent hasn't closed), ignoring `scoring`."
+          },
           "roundFields": {
             "type": "array",
             "minLength": 1,

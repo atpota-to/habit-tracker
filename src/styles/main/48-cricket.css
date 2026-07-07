@@ -1,0 +1,62 @@
+/* Cricket scoreboard grid (components/CricketGrid.jsx). A three-column board —
+ * You marks · number · Opp marks — on glass, mono voice for marks/numbers, the
+ * accent only on the active thrower's tappable column. Square-edged; cells are
+ * thumb-sized and grow further in focus mode (47-focus.css). */
+
+.cricket-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cricket-row {
+  display: grid;
+  grid-template-columns: 1fr 56px 1fr;
+  align-items: stretch;
+  gap: 6px;
+}
+.cricket-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.cricket-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text);
+}
+/* the active thrower's column reads as the tappable one (accent hairline) */
+.cricket-cell-active {
+  border-color: var(--color-border-accent, var(--color-accent));
+  cursor: pointer;
+}
+.cricket-cell-active:active {
+  transform: scale(0.96);
+}
+.cricket-cell:disabled {
+  cursor: default;
+}
+/* a closed number is done — dim it so the eye jumps to what's still open */
+.cricket-cell-closed .cricket-mark {
+  color: var(--color-accent);
+}
+.cricket-mark {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.cricket-pending {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 0.62rem;
+  color: var(--color-accent);
+}

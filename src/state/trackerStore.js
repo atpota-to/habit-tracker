@@ -16,6 +16,7 @@ import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentS
 import { substrateOf, usesDayRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { dailyDurationTotals, dailyItemCounts, findSessionConflicts, gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
+import { cricketState, deriveCricketResult } from '../utils/cricket.js'
 import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored, toStored } from '../utils/scale.js'
@@ -1304,11 +1305,17 @@ function normalizeRound(round) {
   if (opp.length) out.oppFields = opp
   return out
 }
+const isCricket = (tracker) => tracker?.value?.entryMode === 'cricket'
 // Denormalize MY scored session total onto entry.value (scaled int) for cheap
-// chart/leaderboard reads; omit `value` when there's no scoring or no data.
+// chart/leaderboard reads; omit `value` when there's no scoring or no data. Cricket
+// denormalizes my POINTS (its own engine, not the single-key `scoring`).
 function withGameTotal(tracker, record) {
-  const sc = scoringOf(tracker)
   const out = { ...record }
+  if (isCricket(tracker)) {
+    out.value = cricketState({ value: record }).mine.points
+    return out
+  }
+  const sc = scoringOf(tracker)
   if (sc?.key) {
     const scale = scoringScale(tracker)
     const real = gameSessionTotal({ value: record }, sc, { side: 'mine', scale })
@@ -1338,7 +1345,9 @@ const resultModeOf = (tracker) =>
 function stampResult(tracker, record, explicit) {
   let res = explicit
   if (res == null && resultModeOf(tracker) === 'derived') {
-    res = deriveGameResult({ value: record }, scoringOf(tracker), { scale: scoringScale(tracker) })
+    res = isCricket(tracker)
+      ? deriveCricketResult({ value: record })
+      : deriveGameResult({ value: record }, scoringOf(tracker), { scale: scoringScale(tracker) })
   }
   if (res === 'win' || res === 'loss' || res === 'draw') record.result = res
   return record

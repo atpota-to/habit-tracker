@@ -45,7 +45,7 @@ function unlockBodyScroll() {
 // On mobile the panel can be dragged down by its handle to dismiss, like a native
 // sheet: it tracks the finger, snaps back if you let go early (drag constraints),
 // and slides away if you pull past the threshold or fling it.
-export default function Sheet({ open, onClose, title, header, children, footer, scrollResetKey }) {
+export default function Sheet({ open, onClose, title, header, children, footer, scrollResetKey, headerActions }) {
   const dragControls = useDragControls()
   const panelRef = useRef(null)
   const bodyRef = useRef(null)
@@ -59,9 +59,9 @@ export default function Sheet({ open, onClose, title, header, children, footer, 
   // as an instant blink instead of a close. While exiting we keep rendering
   // the latched snapshot; once AnimatePresence removes the layer it's dropped
   // on the next open.
-  const latched = useRef({ title, header, children, footer })
-  if (open) latched.current = { title, header, children, footer }
-  const shown = open ? { title, header, children, footer } : latched.current
+  const latched = useRef({ title, header, children, footer, headerActions })
+  if (open) latched.current = { title, header, children, footer, headerActions }
+  const shown = open ? { title, header, children, footer, headerActions } : latched.current
 
   // Dialog focus management: moving focus into the panel on open keeps keyboard
   // and screen-reader users out of the dimmed page behind it (Escape already
@@ -147,6 +147,9 @@ export default function Sheet({ open, onClose, title, header, children, footer, 
                   </div>
                 ) : (
                   <h2 id={titleId}>{shown.title}</h2>
+                )}
+                {shown.headerActions != null && (
+                  <div className="sheet-head-actions">{shown.headerActions}</div>
                 )}
                 <button className="btn btn-icon btn-ghost" onClick={onClose} aria-label="Close">
                   <X size={18} />

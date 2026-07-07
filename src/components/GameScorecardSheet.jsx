@@ -10,8 +10,13 @@ import {
   deleteGameSession,
 } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { useScreen, exitFocus } from '../state/screenStore.js'
+import { useWakeLock } from '../hooks/useWakeLock.js'
+import SheetScreenControls from './SheetScreenControls.jsx'
 import { substrateStyle } from '../constants/kinds.js'
 import { gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
+import { deriveCricketResult } from '../utils/cricket.js'
+import CricketGrid from './CricketGrid.jsx'
 import { toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 
@@ -89,6 +94,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   const roundFields = v.roundFields || []
   const scoring = v.scoring || null
   const versus = v.format !== 'solo'
+  const cricket = v.entryMode === 'cricket'
   const resultMode = v.resultMode || (versus ? 'derived' : 'none')
   const scoreScale = (() => {
     // count aggregation is a plain round count (scale 0); else the field's scale.
@@ -104,6 +110,13 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   const [myDraft, setMyDraft] = useState(() => blankDraft(roundFields))
   const [oppDraft, setOppDraft] = useState(() => blankDraft(roundFields))
   const [busy, setBusy] = useState(false)
+
+  // Keep the screen awake during a live match; leave focus mode on close.
+  const { keepAwake, focus } = useScreen()
+  useWakeLock(open && (keepAwake || focus))
+  useEffect(() => {
+    if (!open) exitFocus()
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -122,7 +135,35 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
 
   const myTotal = scoring?.key && started ? gameSessionTotal(session, scoring, { side: 'mine', scale: scoreScale }) : null
   const oppTotal = scoring?.key && started && versus ? gameSessionTotal(session, scoring, { side: 'opp', scale: scoreScale }) : null
-  const derived = versus && scoring?.key && started ? deriveGameResult(session, scoring, { scale: scoreScale }) : null
+  const derived = started
+    ? cricket
+      ? deriveCricketResult(session)
+      : versus && scoring?.key
+        ? deriveGameResult(session, scoring, { scale: scoreScale })
+        : null
+    : null
+
+  // Commit a Cricket turn: the thrower's marks ride fields (mine) or oppFields (opp).
+  const commitCricketTurn = async (thrower, fieldValues) => {
+    if (!session || busy) return { ok: false }
+    if (!fieldValues.length) return { ok: false }
+    setBusy(true)
+    try {
+      const round = thrower === 'opp' ? { oppFields: fieldValues } : { fields: fieldValues }
+      return await addGameRound(tracker, session, round)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const undoLastTurn = async () => {
+    if (!session || busy || !rounds.length) return
+    setBusy(true)
+    try {
+      await deleteGameRound(tracker, session, rounds.length - 1)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const setMy = (k, val) => setMyDraft((d) => ({ ...d, [k]: val }))
   const setOpp = (k, val) => setOppDraft((d) => ({ ...d, [k]: val }))
@@ -243,6 +284,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       open={open}
       onClose={onClose}
       title={started ? v.name || 'Match' : `New ${v.name || 'match'}`}
+      headerActions={tracker ? <SheetScreenControls /> : null}
       footer={footer}
     >
       {tracker && (
@@ -268,7 +310,21 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
             </>
           )}
 
-          {started && (
+          {started && cricket && (
+            <>
+              <CricketGrid session={session} busy={busy} onCommitTurn={commitCricketTurn} />
+              {!finished && rounds.length > 0 && (
+                <button className="btn btn-ghost" onClick={undoLastTurn} disabled={busy} style={{ alignSelf: 'flex-start' }}>
+                  <Trash2 size={14} /> Undo last turn
+                </button>
+              )}
+              {finished && session.value?.result && (
+                <p className="muted small" style={{ margin: 0 }}>Match ended — {session.value.result}.</p>
+              )}
+            </>
+          )}
+
+          {started && !cricket && (
             <>
               {/* running score header */}
               <div className="row" style={{ gap: 12, alignItems: 'baseline', justifyContent: 'space-between' }}>

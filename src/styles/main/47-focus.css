@@ -1,0 +1,73 @@
+/* Focus mode + the sheet header screen-control toggles.
+ *
+ * Focus mode (html.focus-mode, driven by state/screenStore.js) turns a tracker
+ * sheet into a distraction-free, full-screen logging surface: the app chrome
+ * (bottom dock, FAB, running-clock chip) is hidden, the sheet fills the viewport,
+ * and the thumb-zone log controls grow for easier tapping. Blur stays on the sheet
+ * (it's chrome); colors are all tokens; controls stay square-edged and bottom-anchored,
+ * and [data-hand] mirroring is inherited from the base rules. */
+
+/* header toggle cluster (keep-awake + focus), sits before the close X */
+.sheet-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+/* an engaged toggle reads in the accent — the app's single signal for active state */
+.sheet-head-actions .btn.is-on {
+  color: var(--color-accent);
+}
+
+/* ---- focus mode ---- */
+
+/* hide the app chrome */
+html.focus-mode .bottom-nav,
+html.focus-mode .fab,
+html.focus-mode .clock-chip {
+  display: none !important;
+}
+
+/* full-screen the sheet panel (it's already the blurred chrome layer) */
+html.focus-mode .sheet {
+  max-width: 100%;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+
+/* roomier body + a larger primary control zone */
+html.focus-mode .sheet-body {
+  padding: 20px 18px;
+}
+
+/* grow the thumb-first log controls. These reuse the existing entry-bar / button
+ * selectors (42-entry-bars.css) so every substrate's primary control enlarges:
+ * number steppers & Done, timer Start/Stop, the compose triggers, and the game
+ * scorecard's buttons. */
+html.focus-mode .sheet-foot {
+  padding: 16px 18px calc(18px + env(safe-area-inset-bottom));
+  gap: 12px;
+}
+html.focus-mode .sheet-foot .btn-lg,
+html.focus-mode .lb-compose-trigger {
+  min-height: 60px;
+  font-size: 1.05rem;
+}
+html.focus-mode .counter-step {
+  width: 64px;
+  height: 64px;
+}
+html.focus-mode .counter-value {
+  font-size: 2rem;
+}
+html.focus-mode .rating-face {
+  min-height: 60px;
+}
+html.focus-mode .choice-chip {
+  min-height: 56px;
+  font-size: 0.95rem;
+}
+/* the game scorecard's round inputs + running score, blown up for at-arm's-length taps */
+html.focus-mode .cricket-cell {
+  min-height: 56px;
+}

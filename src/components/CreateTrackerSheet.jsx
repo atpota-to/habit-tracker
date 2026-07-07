@@ -95,6 +95,7 @@ export function buildFields(draft) {
     if (rollups) base.rollups = rollups
   } else if (substrate === 'game') {
     base.format = config.format === 'solo' ? 'solo' : 'versus'
+    if (config.entryMode && config.entryMode !== 'generic') base.entryMode = config.entryMode
     const roundFields = serializeFields(config.roundFields || [])
     base.roundFields = roundFields
     const numericKeys = roundFields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)

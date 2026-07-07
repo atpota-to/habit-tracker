@@ -1,15 +1,20 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { ChevronLeft } from 'lucide-react'
 import Segmented from './Segmented.jsx'
 import StructuredFieldBuilder, { serializeFields, numericFieldKeys } from './StructuredFieldBuilder.jsx'
 import RollupEditor from './RollupEditor.jsx'
 import { GAME_TEMPLATES, toDraftRoundFields } from '../constants/gamePresets.js'
 
-// Step-2 config fragment for a Game (scorecard) tracker. A template chip row
-// pre-fills the whole scorecard; below it the format (solo/versus), the per-round
-// field builder (reused from dataset), the scoring rule (which field totals the
-// match + who wins), and optional rollups. Writes into the draft `config` bag via
-// `patch(partial)` (patchConfig from CreateInputConfig).
+// Step-2 config fragment for a Game (scorecard) tracker. A two-level template
+// picker (game type → variant) pre-fills the whole scorecard; below it the format
+// (solo/versus), the per-round field builder (reused from dataset), the scoring
+// rule, and optional rollups. Cricket (entryMode) locks the schema — its columns +
+// scoring are fixed and rendered/scored by the dedicated engine. Writes into the
+// draft `config` bag via `patch(partial)` (patchConfig from CreateInputConfig).
 export default function GameInputConfig({ config, patch }) {
+  // Which game type's variants are showing (null = the top-level type row).
+  const [gameType, setGameType] = useState(null)
+
   // Hydrate serialized roundFields (e.g. from the PRESET_CATALOG tile default,
   // which has no `id`) into editable builder rows once on mount.
   useEffect(() => {
@@ -21,6 +26,7 @@ export default function GameInputConfig({ config, patch }) {
   const roundFields = config.roundFields || []
   const scoring = config.scoring || { aggregation: 'sum', direction: 'high' }
   const format = config.format || 'versus'
+  const isCricket = config.entryMode === 'cricket'
 
   // Numeric round fields (+ any rollups) are the candidate scoring keys.
   const serialized = serializeFields(roundFields)
@@ -31,25 +37,54 @@ export default function GameInputConfig({ config, patch }) {
     ...rollupKeys.map((k) => ({ value: k, label: k })),
   ]
 
-  const applyTemplate = (t) => patch({ ...t.config() })
+  // Apply a leaf/variant's config. `entryMode` isn't sticky in the draft, so clear
+  // it when switching to a non-Cricket template.
+  const applyTemplate = (t) => patch({ entryMode: undefined, ...t.config() })
+  const pickType = (t) => {
+    if (t.variants) setGameType(t)
+    else {
+      applyTemplate(t)
+      setGameType(null)
+    }
+  }
   const setScoring = (p) => patch({ scoring: { ...scoring, ...p } })
 
   return (
     <div className="stack gap-16">
       <div className="field">
         <label>Start from a template</label>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          {GAME_TEMPLATES.map((t) => (
-            <button key={t.id} type="button" className="chip" onClick={() => applyTemplate(t)} title={t.blurb}>
-              {t.label}
+        {gameType ? (
+          <div className="stack" style={{ gap: 8 }}>
+            <button type="button" className="chip" onClick={() => setGameType(null)} style={{ alignSelf: 'flex-start' }}>
+              <ChevronLeft size={13} /> {gameType.label}
             </button>
-          ))}
-        </div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {gameType.variants.map((vt) => (
+                <button key={vt.id} type="button" className="chip" onClick={() => applyTemplate(vt)} title={vt.blurb}>
+                  {vt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {GAME_TEMPLATES.map((t) => (
+              <button key={t.id} type="button" className="chip" onClick={() => pickType(t)} title={t.blurb}>
+                {t.label}
+                {t.variants ? ' ›' : ''}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="tiny muted" style={{ marginTop: 6 }}>
-          Picks a ready-made scorecard you can tune below, or build your own.
+          {isCricket
+            ? 'Cricket uses a fixed 15–20 + bull scorecard with automatic scoring.'
+            : 'Picks a ready-made scorecard you can tune below, or build your own.'}
         </p>
       </div>
 
+      {isCricket ? null : (
+      <>
       <div className="field">
         <label>Format</label>
         <Segmented
@@ -120,6 +155,8 @@ export default function GameInputConfig({ config, patch }) {
         <label>Rollups (optional)</label>
         <RollupEditor rollups={config.rollups || []} fieldKeys={numericKeys} onChange={(r) => patch({ rollups: r })} />
       </div>
+      </>
+      )}
     </div>
   )
 }
