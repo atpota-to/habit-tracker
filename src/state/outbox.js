@@ -69,6 +69,13 @@ export async function getOps(did) {
   return (all || []).filter((o) => o.did === did).sort((a, b) => a.ts - b.ts)
 }
 
+// The single pending op for one record (did::collection::rkey), or undefined if
+// none is queued. Used to let optimistic local state win over a stale PDS read
+// for records that haven't flushed yet (e.g. the running-clock singleton).
+export async function getOp(key) {
+  return withStore('readonly', (s) => s.get(key))
+}
+
 export async function countOps(did) {
   return (await getOps(did)).length
 }

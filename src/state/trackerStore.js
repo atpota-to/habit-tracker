@@ -43,6 +43,15 @@ let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], c
 // stop/switch/double-tap callers share one in-flight promise so a running
 // session commits exactly once.
 let stopping = null
+// Monotonic counter bumped on every LOCAL running-clock change (start/stop/
+// cancel/edit). load() captures it before its network reads and, if it changed by
+// the time the reads resolve, treats the PDS snapshot as stale for the clock and
+// keeps the local value — so an in-flight load can't clobber a clock the user
+// just started (or stopped) while it was running.
+let timerEpoch = 0
+const bumpTimerEpoch = () => {
+  timerEpoch++
+}
 const listeners = new Set()
 
 function set(patch) {
@@ -158,6 +167,9 @@ export async function load() {
     return
   }
   if (state.status !== 'ready') set({ status: 'loading', error: null })
+  // Snapshot the running-clock epoch: if the user starts/stops the clock while
+  // these reads are in flight, the PDS snapshot below is stale for the clock.
+  const timerEpochAtStart = timerEpoch
   try {
     const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, timerRec] = await Promise.all([
       svc.loadAllTrackers(agent, did),
@@ -176,14 +188,32 @@ export async function load() {
       svc.loadProfile(agent, did).catch(() => state.profile || null),
       svc.loadRunningTimer(agent, did).catch(() => null),
     ])
-    // The running clock is the PDS singleton (source of truth across devices);
-    // map it to the UI shape. Absent ⇒ no clock running (also clears a local
-    // running timer that was stopped/cancelled on another device). resync()
-    // flushes before load(), so a just-started local timer's put is already on
-    // the PDS before we read it back here.
-    const runningTimer = timerRec?.value?.tracker
+    // The running clock is the PDS singleton (source of truth across devices),
+    // BUT an in-flight load can resolve while a just-started (or just-stopped)
+    // clock's write is still sitting in the outbox — the PDS read is then stale
+    // and would wrongly stop a running clock (or resurrect a stopped one). The
+    // outbox is the local source of truth, so a not-yet-flushed op wins: a
+    // pending put keeps/rebuilds the clock, a pending delete clears it, and we
+    // fall back to the PDS record only when nothing is queued for this device.
+    // (This is why starting a clock and closing its sheet no longer stops it.)
+    const timerKey = outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')
+    const pendingTimer = await outbox.getOp(timerKey).catch(() => undefined)
+    const timerFromRec = timerRec?.value?.tracker
       ? { trackerUri: timerRec.value.tracker, startedAt: timerRec.value.startedAt, category: timerRec.value.category || null, note: timerRec.value.note || null }
       : null
+    let runningTimer
+    if (timerEpoch !== timerEpochAtStart) {
+      // The clock changed locally mid-load; this snapshot is stale for it. Keep
+      // whatever the local mutators have set (their outbox writes are authoritative).
+      runningTimer = state.runningTimer
+    } else if (pendingTimer?.type === 'put' && pendingTimer.record?.tracker) {
+      const r = pendingTimer.record
+      runningTimer = { trackerUri: r.tracker, startedAt: r.startedAt, category: r.category || null, note: r.note || null }
+    } else if (pendingTimer?.type === 'delete') {
+      runningTimer = null
+    } else {
+      runningTimer = timerFromRec
+    }
     const timerConflicts = findSessionConflicts(entriesByTracker)
     set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, timerConflicts, error: null })
     persist()
@@ -975,6 +1005,7 @@ export async function deleteTimeEntry(tracker, entry) {
 
 // Write (or overwrite) the running-clock singleton from a UI-shape running object.
 async function putRunningTimer(running) {
+  bumpTimerEpoch()
   const collection = svc.TRACKER_COLLECTIONS.timer
   const record = {
     $type: collection,
@@ -991,6 +1022,7 @@ async function putRunningTimer(running) {
 // shared did::timer::self key coalesces, so a start+stop while offline nets to a
 // delete — correct: the session entry is written separately.)
 async function clearRunningTimer() {
+  bumpTimerEpoch()
   set({ runningTimer: null })
   persist()
   await enqueueDelete(svc.TRACKER_COLLECTIONS.timer, 'self')
