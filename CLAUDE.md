@@ -384,12 +384,21 @@ onboarding wizard (`components/onboarding/Onboarding.jsx`) on first sign-in —
 Welcome → **how the Atmosphere works** (data-ownership + an honest three-tier
 public/unlisted/private-*coming-soon* privacy visual, `AtmosphereExplainer`) →
 pick one or more **personas** (`PersonaGrid`: farmer, gardener, writer, artist,
-engineer, parent, athlete, student, musician, cook/homesteader, reader) →
-**recommended trackers** (`PersonaTrackerList`) added individually or as a folder
+engineer, parent, athlete, student, musician, cook/homesteader, reader, film buff,
+music lover, food & drink, gamer) → **recommended trackers** (`PersonaTrackerList`)
+added individually or as a folder
 group → done. The preset catalog is `constants/onboardingPresets.js` (a shared
-preset map + `buildPresetFields`, mirroring `CreateTrackerSheet.buildFields`;
-shared essentials like Sleep/Water/Mood **dedupe** across personas so overlapping
-picks yield one tracker). Seeding rides the offline-first store
+preset map + `buildPresetFields`, mirroring `CreateTrackerSheet.buildFields` —
+now covering **all six substrates**: number (incl. auto-tracking `connection`
+presets), time, list, dataset, game, project; shared essentials like Sleep/Water/
+Mood **dedupe** across personas so overlapping picks yield one tracker). Preset
+coverage spans the new tracker types — **time** timers (reading/workout/practice/
+play time bucketed by category), **game** scorecards (game-night scores), and
+**collector datasets** (Bookshelf, Reading progress w/ a %-complete rollup, Films
+watched, TV shows, Wine journal, Coffee log, Games backlog) — plus **teal.fm
+auto-scrobbling**: a Music-lover persona seeds connected `number` trackers off
+`fm.teal.alpha.feed.play` (Songs played = count, Discover 100 new artists =
+distinct-artist + sum goal). Seeding rides the offline-first store
 (`trackerStore.seedOnboarding` → `createTracker`/`createFolder`). First-run is
 gated by a new optional `onboardedAt` on the singleton `preferences` record
 (`trackerStore.completeOnboarding` merge-writes it; `Layout` shows the wizard once
