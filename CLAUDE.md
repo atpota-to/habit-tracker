@@ -670,7 +670,32 @@ can't be farmed. The consumer indexes the new collection + promotes
 `started_at`/`ended_at`/`categories`; MCP gains `log_session`. Cross-user
 surfaces stay dark until the consumer deploys, as usual.
 
+**Bluesky notification bot** (`sql/024`, `bot/`, `docs/BOT.md`): a companion
+Bluesky **bot account** that delivers a user's tracker notifications to their OWN
+Bluesky identity — a second delivery surface over the SAME
+`trackerapp_notifications` rows the header bell reads (challenge invites/joins,
+replies, likes, follows, referrals). Two opt-in channels: a **private DM**
+(`chat.bsky.convo`, proxied `did:web:api.bsky.chat#bsky_chat`) and/or a **public
+@-mention** reply post (`app.bsky.feed.post` with a mention facet). No
+handle-mapping table is needed — a notification's `recipient_did` IS the user's
+AT Proto / Bluesky identity. Opt-in is a new singleton **`to.atpota.tracker.notify`**
+record (rkey `self`: `enabled` master + `dm`/`mention` channels) — the ONE
+personal-settings record the consumer DOES index (unlike `preferences`), into
+`trackerapp_notify_prefs`; it's offline-first via `trackerStore.saveNotifyPrefs`
+/`setNotifyEnabled`/`setNotifyChannel`, edited in Settings
+(`NotificationBotSection`, gated behind a follow-the-bot instruction since Bluesky
+only lets the bot START a DM when the recipient follows it / allows DMs). The
+**delivery worker is a standalone long-running service** (`bot/`, an app-password
+`AtpAgent` like `mcp/src/atproto.js`, its own systemd unit alongside the consumer):
+each poll it reads opted-in users + their recent notifications and sends via the
+enabled channel(s). Exactly-once via a private `trackerapp_notification_deliveries`
+ledger; no backlog dumps via a per-user opt-in floor (`notify_prefs.updated_at`);
+DM permission failures recorded (not retried). `VITE_BOT_HANDLE` names the bot in
+the UI. Deploy `sql/024` BEFORE the consumer; delivery lights up once the consumer
+indexes `…notify` and the bot host runs.
+
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`/
-`…block` + `…time` + the `trackerapp_levels`/`trackerapp_referrals` views), an
+`…block` + `…time` + `…notify` + the `trackerapp_levels`/`trackerapp_referrals`
+views), the notification-bot host (`bot/`), an
 in-app owner report queue (read via Supabase dashboard for now), reminders/web-push
 delivery, final name/brand. Put planning docs in `docs/`, not the repo root.

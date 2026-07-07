@@ -1,0 +1,22 @@
+{
+  "name": "tracker-notify-bot",
+  "version": "1.0.0",
+  "description": "Companion Bluesky bot that delivers to.atpota.tracker notifications to opted-in users via DM (chat.bsky.convo) and/or public @-mention. Reads trackerapp_notifications + trackerapp_notify_prefs from Supabase; sends as its own account (app-password login).",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "once": "RUN_ONCE=true node src/index.js",
+    "dry-run": "DRY_RUN=true LOG_LEVEL=debug node src/index.js",
+    "dev": "LOG_LEVEL=debug node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@atproto/api": "^0.18.0",
+    "@supabase/supabase-js": "^2.39.0",
+    "dotenv": "^16.3.1",
+    "ws": "^8.14.2"
+  }
+}

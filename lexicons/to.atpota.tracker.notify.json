@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.notify",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "The user's opt-in for receiving tracker notifications through the companion Bluesky bot account. A singleton (rkey 'self'). Unlike `preferences` (a purely device-local UI record the AppView ignores), this record IS indexed by the consumer into `trackerapp_notify_prefs` so the always-on delivery bot can read who wants notifications and on which channels. Delivery is by the bot to the user's OWN Bluesky identity (the same DID as this record's author): a private direct message (`chat.bsky.convo`) and/or a public @-mention reply. This is an opt-in switchboard, not encryption — like every PDS record it is world-readable on the firehose, so it reveals that the user opted into the bot. `enabled` is the master switch; `dm`/`mention` pick channels. Absent record ⇒ opted out (the bot delivers nothing).",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["createdAt"],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Master switch. When false (or the whole record is absent), the bot delivers nothing regardless of the channel flags."
+          },
+          "dm": {
+            "type": "boolean",
+            "description": "Deliver notifications as a private Bluesky direct message from the bot account. The bot can only initiate a DM if the user's Bluesky chat settings permit it (e.g. they follow the bot or allow DMs from everyone), so the app tells opted-in users to follow the bot."
+          },
+          "mention": {
+            "type": "boolean",
+            "description": "Deliver notifications as a public @-mention reply post from the bot account. Public — anyone can see the bot mentioned you (but not the tracker detail unless you follow the link)."
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

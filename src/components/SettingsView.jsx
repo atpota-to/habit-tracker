@@ -19,6 +19,7 @@ import AgentAccess from './AgentAccess.jsx'
 import SupporterSection from './SupporterSection.jsx'
 import ReferralSection from './ReferralSection.jsx'
 import SharingSection from './SharingSection.jsx'
+import NotificationBotSection from './NotificationBotSection.jsx'
 import ModerationSection from './ModerationSection.jsx'
 import { PREMIUM_SCHEMES_AT } from '../services/referralService.js'
 
@@ -229,6 +230,9 @@ export default function SettingsView() {
 
         {/* Auto-share to Bluesky — global master switch */}
         <SharingSection />
+
+        {/* Bluesky notification bot — opt-in DM / public mention delivery */}
+        <NotificationBotSection />
 
         {/* Safety & moderation — default engagement gate + blocked accounts */}
         <ModerationSection />

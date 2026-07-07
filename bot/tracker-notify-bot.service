@@ -1,0 +1,32 @@
+[Unit]
+Description=Tracker Notification Bot (Bluesky DM / mention delivery)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+# Its OWN directory, a THIRD long-running service alongside tracker-jetstream and
+# anisota-jetstream. Deploy the same way: copy bot/ here, `npm ci`, fill in .env.
+WorkingDirectory=/root/tracker-notify-bot
+ExecStart=/usr/bin/node /root/tracker-notify-bot/src/index.js
+Restart=always
+RestartSec=10
+
+# Secrets / config: copy env.example -> .env in WorkingDirectory and fill it in.
+EnvironmentFile=/root/tracker-notify-bot/.env
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=tracker-notify-bot
+Environment=NODE_ENV=production
+Environment=LOG_LEVEL=info
+Environment=NODE_OPTIONS=--max-old-space-size=192
+
+# Resource limits — it's a light poller.
+MemoryMax=200M
+MemoryHigh=160M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

@@ -45,6 +45,7 @@ export const TRACKER_COLLECTIONS = {
   referral: `${NS}.referral`,
   profile: `${NS}.profile`,
   timer: `${NS}.timer`,
+  notify: `${NS}.notify`,
 }
 // The six tracker substrates that carry their own collection.
 export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']
@@ -217,6 +218,22 @@ export async function loadRunningTimer(agent, did) {
 // always derived from activity records regardless of whether this exists).
 export async function loadProgress(agent, did) {
   const collection = TRACKER_COLLECTIONS.progress
+  try {
+    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
+    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+  } catch (e) {
+    return null
+  }
+}
+
+// ---------- notify prefs (singleton per user, rkey 'self') ----------
+
+// Read the user's Bluesky-bot notification opt-in (master switch + dm/mention
+// channels). Returns null when none exists — the common case (opted out). Unlike
+// `preferences`, this record IS indexed by the consumer so the delivery bot can
+// read it. Never throws.
+export async function loadNotifyPrefs(agent, did) {
+  const collection = TRACKER_COLLECTIONS.notify
   try {
     const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
     return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }

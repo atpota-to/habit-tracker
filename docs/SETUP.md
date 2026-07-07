@@ -181,6 +181,24 @@ but not deployed. The AppView tables already exist (§1), so when social lands:
 
 See `jetstream-consumer/README.md` for the systemd unit and details.
 
+## 6b. Bluesky notification bot (`bot/`) — optional companion service
+
+A companion Bluesky bot account that delivers a user's tracker notifications to
+their own Bluesky identity (private DM and/or public @-mention). It's a **second**
+long-running service on the same host as the consumer, and it's purely additive —
+the in-app header bell works with or without it.
+
+1. Apply `sql/024_notify_prefs.sql` and redeploy the consumer (it now indexes the
+   `to.atpota.tracker.notify` opt-in record → `trackerapp_notify_prefs`).
+2. Create the bot's Bluesky account + an app password **with DM access enabled**.
+3. Set `VITE_BOT_HANDLE=<bot-handle>` on the **frontend** so Settings names/links
+   the bot (optional but recommended).
+4. Run `bot/` on the long-running host (its own systemd unit, alongside the
+   consumer). Required env: `SUPABASE_URL`, `SUPABASE_KEY`, `BOT_IDENTIFIER`,
+   `BOT_APP_PASSWORD`.
+
+Full details in `docs/BOT.md` and `bot/README.md`.
+
 ## 7. Troubleshooting
 
 - **Login hangs on the backend domain ("waiting for…", never redirects), or

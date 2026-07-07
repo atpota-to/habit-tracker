@@ -530,6 +530,28 @@ export const COLLECTIONS = [
       ];
     },
   },
+
+  // ---------------------------------------------------------------------------
+  // Notify prefs -> notify_prefs  (SINGLETON: one row per user, rkey 'self').
+  // The user's opt-in for the companion Bluesky notification bot. The record
+  // author (`did`) is the person who wants notifications delivered to their OWN
+  // Bluesky identity; `enabled` is the master switch, `dm`/`mention` pick the
+  // channels. Keyed on `did` so a re-write upserts the same row. This is the ONE
+  // personal-settings record the consumer indexes (unlike `preferences`, which it
+  // ignores) — the always-on delivery bot (see bot/) reads this table to learn
+  // who to notify and how. No notification of its own. `updated_at` doubles as the
+  // opt-in floor so enabling the bot never back-delivers old notifications.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: 'to.atpota.tracker.notify',
+    table: 'trackerapp_notify_prefs',
+    conflictKey: 'did',
+    fields: {
+      ...same('enabled', 'dm', 'mention'),
+      updatedAt: 'updated_at',
+    },
+    derive: ({ record }) => ({ record }),
+  },
 ];
 
 // ---- Derived lookups (don't edit) ------------------------------------------

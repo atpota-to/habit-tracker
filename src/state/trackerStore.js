@@ -39,7 +39,7 @@ let myHandle = null
 let loadedFor = null
 let _listenersAttached = false
 
-let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, error: null }
+let state = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, notifyPrefs: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, error: null }
 // Single-flight guard for stopping the clock (see stopClock): concurrent
 // stop/switch/double-tap callers share one in-flight promise so a running
 // session commits exactly once.
@@ -98,6 +98,7 @@ function persist() {
         progress: state.progress,
         referral: state.referral,
         profile: state.profile,
+        notifyPrefs: state.notifyPrefs,
         runningTimer: state.runningTimer,
       }),
     )
@@ -131,12 +132,13 @@ export function initTrackers(agentArg, didArg, handleArg) {
       progress: cached.progress || null,
       referral: cached.referral || null,
       profile: cached.profile || null,
+      notifyPrefs: cached.notifyPrefs || null,
       runningTimer: cached.runningTimer || null,
       timerConflicts: findSessionConflicts(cached.entriesByTracker || {}),
       error: null,
     })
   } else {
-    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], error: null })
+    set({ status: 'loading', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, notifyPrefs: null, runningTimer: null, timerConflicts: [], error: null })
   }
 
   attachConnectivityListeners()
@@ -172,7 +174,7 @@ export async function load() {
   // these reads are in flight, the PDS snapshot below is stale for the clock.
   const timerEpochAtStart = timerEpoch
   try {
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, timerRec] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, notifyPrefs, timerRec] = await Promise.all([
       svc.loadAllTrackers(agent, did),
       svc.loadEntriesByTracker(agent, did),
       svc.loadFolders(agent, did).catch(() => state.folders || []),
@@ -187,6 +189,7 @@ export async function load() {
       svc.loadProgress(agent, did).catch(() => state.progress || null),
       svc.loadReferral(agent, did).catch(() => state.referral || null),
       svc.loadProfile(agent, did).catch(() => state.profile || null),
+      svc.loadNotifyPrefs(agent, did).catch(() => state.notifyPrefs || null),
       svc.loadRunningTimer(agent, did).catch(() => null),
     ])
     // The running clock is the PDS singleton (source of truth across devices),
@@ -216,7 +219,7 @@ export async function load() {
       runningTimer = timerFromRec
     }
     const timerConflicts = findSessionConflicts(entriesByTracker)
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, timerConflicts, error: null })
+    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, notifyPrefs, runningTimer, timerConflicts, error: null })
     persist()
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -2208,6 +2211,34 @@ export function equipBadge(badgeId) {
 // it). Also used to silently initialize claimedLevel for existing accounts.
 export function markLevelClaimed(level) {
   return saveProgress({ claimedLevel: Math.max(0, Math.floor(level) || 0) })
+}
+
+// ---- Bluesky notification bot opt-in (synced singleton, rkey 'self') --------
+// Opt-in to receiving tracker notifications through the companion Bluesky bot,
+// delivered to the user's OWN Bluesky identity via DM and/or public @-mention.
+// UNLIKE `preferences` (device-local, consumer-ignored), this record is indexed
+// by the consumer so the delivery bot can read it. Offline-first + merge-write
+// like every other singleton. `updatedAt` doubles as the opt-in floor: the bot
+// only delivers notifications from at/after this instant, so toggling on never
+// dumps a backlog of old notifications.
+export async function saveNotifyPrefs(fields = {}) {
+  if (!did) return
+  const collection = svc.TRACKER_COLLECTIONS.notify
+  const rkey = 'self'
+  const cur = state.notifyPrefs?.value || {}
+  const record = { ...cur, ...fields, $type: collection, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() }
+  set({ notifyPrefs: { uri: svc.buildAtUri(did, collection, rkey), cid: state.notifyPrefs?.cid || null, rkey, value: record } })
+  persist()
+  await enqueuePut(collection, rkey, record)
+}
+// Master on/off for the bot (leaves the per-channel flags intact).
+export function setNotifyEnabled(enabled) {
+  return saveNotifyPrefs({ enabled: !!enabled })
+}
+// Toggle a single delivery channel ('dm' | 'mention').
+export function setNotifyChannel(channel, on) {
+  if (channel !== 'dm' && channel !== 'mention') return Promise.resolve()
+  return saveNotifyPrefs({ [channel]: !!on })
 }
 
 // ---- referral attribution (synced singleton, rkey 'self') ------------------
