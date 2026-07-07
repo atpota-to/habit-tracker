@@ -8,7 +8,7 @@ import { projectMilestoneStatus } from '../state/trackerStore.js'
 import { useClock } from '../state/clockStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored } from '../utils/scale.js'
-import { formatNum } from '../utils/format.js'
+import { formatNum, formatCompact } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { dailyDurationTotals, withinRange } from '../utils/analytics.js'
 import { todayLocalDate } from '../services/trackerService.js'
@@ -87,10 +87,13 @@ function tileModel(tracker, entries) {
       status.current != null &&
       status.target != null
     return {
+      // Compact readings so a big value (a lifetime counter, or a cumulative
+      // "12k/50k" reach goal) fits the ~140px 2-col tile instead of overrunning
+      // its neighbor. The full value still lives in the detail sheet.
       reading: cumulative
-        ? `${formatNum(status.current)}/${formatNum(status.target)}`
+        ? `${formatCompact(status.current)}/${formatCompact(status.target)}`
         : todayS != null
-          ? formatNum(fromStored(todayS, scale))
+          ? formatCompact(fromStored(todayS, scale))
           : '—',
       unit: v.unit || 'today',
       viz: <MiniSpark points={recentValues(entries, 10).map((n) => fromStored(n, scale))} />,
@@ -118,8 +121,12 @@ function tileModel(tracker, entries) {
       points.push(byDate.get(todayLocalDate(dt)) || 0)
     }
     return {
+      // Reading is TODAY's duration with a short "today" label — the old
+      // "4h 42m this week" unit packed a second duration into the tiny unit
+      // slot and truncated to "4H 42M THIS…". The 7-day trend is the spark
+      // below; the week total lives in the detail sheet.
       reading: formatDuration(todaySecs),
-      unit: `${formatDuration(weekSecs)} this week`,
+      unit: 'today',
       viz: <MiniSpark points={points} />,
       goalPct,
     }

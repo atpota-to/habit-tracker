@@ -6,6 +6,7 @@ import { loadLeaderboard } from '../services/levelingService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { supabase } from '../services/supabase.js'
 import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
+import { formatCompact } from '../utils/format.js'
 import { Avatar } from './FeedActivityCard.jsx'
 import LevelBadge from './LevelBadge.jsx'
 import Crossfade from './Crossfade.jsx'
@@ -93,7 +94,7 @@ export default function LeaderboardView() {
                 {p.handle && <div className="tiny muted truncate">@{p.handle}</div>}
               </div>
               <LevelBadge level={level} flair={flair} />
-              <div className="lb-xp tnum">{r.xp.toLocaleString()}<span className="tiny muted"> XP</span></div>
+              <div className="lb-xp tnum">{formatCompact(r.xp)}<span className="tiny muted"> XP</span></div>
             </div>
           )
         })}

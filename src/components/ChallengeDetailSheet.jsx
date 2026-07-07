@@ -36,7 +36,7 @@ import { rankDescriptor, challengeLifecycle, LIFECYCLE_LABEL } from '../utils/ch
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { useUserLevel } from '../hooks/useUserLevel.js'
 import { levelingFromXp } from '../utils/leveling.js'
-import { formatNum } from '../utils/format.js'
+import { formatNum, formatCompact } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 
 const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
@@ -222,7 +222,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const fmtValue =
     substrate === 'time' && status && !status.unit && (status.type === 'reach' || status.type === 'limit')
       ? formatDuration
-      : formatNum
+      : formatCompact // compact so a paired reading ("12k / 100k") fits the YOU hero + field rows
   const reading = status ? heroReading(status, fmtValue) : null
   const pct = status ? clamp01(status.progress ?? 0) * 100 : 0
   const notch = status && status.progress != null ? 100 : null

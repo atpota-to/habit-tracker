@@ -149,12 +149,7 @@ export default function FeedActivityCard({ item }) {
   // must match the reading: a recorded miss (toggle 0) is "Missed", never
   // "KEPT X · MISSED".
   const missed = reading?.word === 'Missed'
-  const verb = item.substrate === 'time' ? 'Tracked' : 'Kept'
-  const metaText = reading
-    ? missed
-      ? `Missed ${item.name} · ${relativeTime(item.createdAt)}`
-      : `${verb} ${item.name} · ${readingLabel} · ${relativeTime(item.createdAt)}`
-    : `${item.name} · ${relativeTime(item.createdAt)}`
+  const verb = missed ? 'Missed' : item.substrate === 'time' ? 'Tracked' : 'Kept'
   const cells = reading ? weekCellsFor(item, entriesByTracker) : null
 
   const [burst, setBurst] = useState(false)
@@ -207,9 +202,15 @@ export default function FeedActivityCard({ item }) {
           {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
           <SupporterBadge show={!!item.actorSupporter} />
         </div>
+        {/* Split into pieces so ONLY the tracker name (.truncate) shrinks — the
+            reading and the timestamp (the card's only copy of when it happened)
+            are flex:none siblings, protected from the ellipsis. */}
         <div className="activity-meta activity-meta-run">
           <TrackerGlyph icon={item.icon} substrate={item.substrate} size={12} />
-          <span className="truncate">{metaText}</span>
+          {reading && <span>{verb}</span>}
+          <span className="truncate">{item.name}</span>
+          {reading && !missed && <span>· {readingLabel}</span>}
+          <span>· {relativeTime(item.createdAt)}</span>
         </div>
         {!isMine && <FollowButton did={item.actorDid} />}
       </div>

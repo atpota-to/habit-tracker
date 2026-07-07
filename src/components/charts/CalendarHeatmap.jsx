@@ -14,21 +14,29 @@ export default function CalendarHeatmap({ cells = [], color, height = 132 }) {
 
   const geom = useMemo(() => {
     if (!width || cells.length === 0) return null
-    const weeks = Math.ceil(cells.length / 7)
     const labelLeft = 26 // room for weekday labels
     const labelTop = 14 // room for month labels
     const gap = 3
+    const minCell = 6
     const avail = width - labelLeft
-    const cell = Math.max(6, Math.min(18, (avail - (weeks - 1) * gap) / weeks))
+    // How many weeks fit at the minimum cell size? In a narrow (half-width
+    // widget) cell 26 weeks would overflow the svg; trim to the most recent
+    // weeks that fit so the grid never spills past the card. Cells are
+    // column-major (7 rows/week), so slice whole weeks off the front.
+    const fitWeeks = Math.max(1, Math.floor((avail + gap) / (minCell + gap)))
+    const allWeeks = Math.ceil(cells.length / 7)
+    const shown = allWeeks > fitWeeks ? cells.slice((allWeeks - fitWeeks) * 7) : cells
+    const weeks = Math.ceil(shown.length / 7)
+    const cell = Math.max(minCell, Math.min(18, (avail - (weeks - 1) * gap) / weeks))
     const step = cell + gap
     let hi = 0
-    for (const c of cells) if (c.value > hi) hi = c.value
+    for (const c of shown) if (c.value > hi) hi = c.value
     const intensity = scaleLinear().domain([0, hi || 1]).range([0.18, 1]).clamp(true)
     // Month labels: mark the column where the month changes.
     const months = []
     let prevMonth = -1
     for (let col = 0; col < weeks; col++) {
-      const top = cells[col * 7]
+      const top = shown[col * 7]
       if (!top) continue
       const mo = top.date.getMonth()
       if (mo !== prevMonth) {
@@ -37,7 +45,7 @@ export default function CalendarHeatmap({ cells = [], color, height = 132 }) {
       }
     }
     const h = labelTop + 7 * step - gap
-    return { weeks, labelLeft, labelTop, gap, cell, step, intensity, months, hi, h }
+    return { weeks, labelLeft, labelTop, gap, cell, step, intensity, months, hi, h, cells: shown }
   }, [width, cells])
 
   return (
@@ -69,7 +77,7 @@ export default function CalendarHeatmap({ cells = [], color, height = 132 }) {
               </text>
             ) : null,
           )}
-          {cells.map((c, i) => {
+          {geom.cells.map((c, i) => {
             const col = Math.floor(i / 7)
             const row = i % 7
             const x = geom.labelLeft + col * geom.step

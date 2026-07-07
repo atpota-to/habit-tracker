@@ -3,7 +3,7 @@ import TrackerGlyph from './TrackerGlyph.jsx'
 import { openLog } from '../state/uiStore.js'
 import { substrateStyle } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
-import { formatNum, dayLabel, timeLabel, pluralize } from '../utils/format.js'
+import { formatNum, formatCompact, dayLabel, timeLabel, pluralize } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { buildFeed } from '../utils/feed.js'
 
@@ -37,7 +37,9 @@ function ValueBadge({ item }) {
   if (item.inputMethod === 'toggle') {
     return item.value >= 1 ? <span className="feed-val success">Kept</span> : <span className="feed-val miss">Missed</span>
   }
-  const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
+  // Compact so a big value ("1,234,567 km") doesn't grow an un-shrinkable chip
+  // that squeezes the entry name to nothing on a narrow row.
+  const n = formatCompact(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
   return (
     <span className="feed-val">
       {n}

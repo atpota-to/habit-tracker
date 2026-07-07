@@ -238,10 +238,11 @@ export default function HeroInstrument({ tracker, entries = [] }) {
       }
     >
       <div className="hero-head">
-        <span className="hero-label truncate">
-          {name}
-          {statusText ? ` — ${statusText}` : ''}
-        </span>
+        {/* Name truncates; the goal-status reading is a separate protected span
+            (flex:none) so "needs 750 more" / "4h 42m / 8h" survives a long name
+            instead of being eaten by the ellipsis. */}
+        <span className="hero-label truncate">{name}</span>
+        {statusText && <span className="hero-status">— {statusText}</span>}
         {connected && (
           <span className="conn-pip" title={`Auto-tracked from ${v.connection.collection}`}>
             <Zap size={11} /> auto

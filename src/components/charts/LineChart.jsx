@@ -59,7 +59,15 @@ export default function LineChart({ points = [], area = false, goal = null, colo
               </g>
             ))}
             {geom.xTicks.map((t, i) => (
-              <text key={i} className="chart-axis" x={geom.x(t)} y={geom.ih + 16} textAnchor="middle">
+              // Anchor the first/last labels to the edge so they don't overrun
+              // the plot (and the last doesn't collide with the y-axis numbers).
+              <text
+                key={i}
+                className="chart-axis"
+                x={geom.x(t)}
+                y={geom.ih + 16}
+                textAnchor={i === 0 ? 'start' : i === geom.xTicks.length - 1 ? 'end' : 'middle'}
+              >
                 {t.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
               </text>
             ))}

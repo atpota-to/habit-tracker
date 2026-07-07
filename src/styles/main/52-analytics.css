@@ -299,6 +299,12 @@
   line-height: 1;
   letter-spacing: -0.01em;
   color: var(--color-text);
+  min-width: 0;
+}
+/* half-width stat tiles: drop the headline a step so a duration like "23h 59m"
+   fits the ~130px cell (the hero keeps 2.6rem — see .widget-hero override) */
+.widget:not(.widget-hero) .stat-widget-val {
+  font-size: 1.7rem;
 }
 /* unit + label take the mono-label voice under/next to the reading */
 .stat-widget-unit {

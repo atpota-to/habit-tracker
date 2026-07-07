@@ -286,46 +286,50 @@ function NumberData({ tracker, entries }) {
   )
 }
 
-// The mono config line under the name: SUBSTRATE · INPUT · GOAL · STREAK —
-// only the parts that exist for this tracker.
+// The mono line under the name, split into two lists: `config` = the static
+// descriptors (SUBSTRATE · INPUT · CATEGORIES) which may safely ride the
+// overflow ticker, and `status` = the LIVE data (goal reading, streak, project
+// progress) which must stay static — it used to scroll past inside the marquee
+// (and got clipped entirely under prefers-reduced-motion).
 function configLine(tracker, entries, substrate, method) {
-  const parts = []
+  const config = []
+  const status = []
   const meta = SUBSTRATE_META[substrate]
-  if (meta) parts.push(meta.label)
+  if (meta) config.push(meta.label)
   const mm = method ? INPUT_METHOD_META[method] : null
-  if (mm) parts.push(mm.label)
+  if (mm) config.push(mm.label)
   if (substrate === 'project') {
     const ms = tracker.value?.milestones || []
     if (ms.length) {
       const done = projectMilestoneStatus(tracker).filter((r) => r.done).length
-      parts.push(`${done}/${ms.length} done`)
+      status.push(`${done}/${ms.length} done`)
     }
-    return parts
+    return { config, status }
   }
   if (substrate === 'time') {
     const cats = tracker.value?.categories || []
-    if (cats.length) parts.push(`${cats.length} ${cats.length === 1 ? 'category' : 'categories'}`)
+    if (cats.length) config.push(`${cats.length} ${cats.length === 1 ? 'category' : 'categories'}`)
   }
-  const status = deriveGoalStatus(tracker, entries)
-  if (status.type !== 'none') {
+  const goalStatus = deriveGoalStatus(tracker, entries)
+  if (goalStatus.type !== 'none') {
     // A time goal's readings are summed seconds — speak them as durations, not
     // raw numbers (the limit-0 "days clean" label counts days, so it passes).
     const timeLabel =
       substrate === 'time' &&
-      !status.indeterminate &&
-      (status.type === 'reach' || (status.type === 'limit' && status.target > 0))
-        ? `${formatDuration(status.current)} / ${formatDuration(status.target)}`
+      !goalStatus.indeterminate &&
+      (goalStatus.type === 'reach' || (goalStatus.type === 'limit' && goalStatus.target > 0))
+        ? `${formatDuration(goalStatus.current)} / ${formatDuration(goalStatus.target)}`
         : null
     // A resolvable goal reads its live summary; an unresolved one names its type.
-    parts.push(timeLabel || (!status.indeterminate && status.label ? status.label : status.type))
+    status.push(timeLabel || (!goalStatus.indeterminate && goalStatus.label ? goalStatus.label : goalStatus.type))
   }
-  if (status.type !== 'streak') {
+  if (goalStatus.type !== 'streak') {
     // Streak goals already carry the streak in their label — don't repeat it.
     const series = substrate === 'number' ? entries : dailyItemCounts(entries)
     const streak = habitStreak(series, habitPeriod(tracker), habitTarget(tracker))
-    if (streak > 0) parts.push(`streak ${streak}`)
+    if (streak > 0) status.push(`streak ${streak}`)
   }
-  return parts
+  return { config, status }
 }
 
 export default function TrackerDetailSheet({ open, uri, onClose }) {
@@ -399,7 +403,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
 
   // Compressed one-row header: glyph orb + name + a mono config line, with the
   // view toggle (⋯ into settings, back arrow out) beside the Sheet's close.
-  const cfg = tracker ? configLine(tracker, entries, substrate, method) : []
+  const cfg = tracker ? configLine(tracker, entries, substrate, method) : { config: [], status: [] }
   const header = tracker ? (
     <div className="detail-head" style={substrateStyle(substrate)}>
       {view === 'settings' && (
@@ -413,7 +417,14 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       <div className="grow detail-head-text">
         <div className="detail-head-name">{tracker.value?.name || 'Tracker'}</div>
         <div className="detail-head-kind">
-          <Ticker className="detail-head-cfg" text={view === 'settings' ? 'Settings' : cfg.join(' · ')} />
+          {view === 'settings' ? (
+            <Ticker className="detail-head-cfg" text="Settings" />
+          ) : (
+            <>
+              <Ticker className="detail-head-cfg" text={cfg.config.join(' · ')} />
+              {cfg.status.length > 0 && <span className="detail-head-status">{cfg.status.join(' · ')}</span>}
+            </>
+          )}
         </div>
       </div>
       {view === 'data' && (
