@@ -70,7 +70,11 @@ function SkyMoon({ path, tilt }) {
           <stop offset="64%" stopColor="#0a1330" stopOpacity="0" />
           <stop offset="100%" stopColor="#0a1330" stopOpacity="0.38" />
         </radialGradient>
-        <filter id="skyMoonHalo" x="-80%" y="-80%" width="260%" height="260%">
+        {/* userSpaceOnUse (not the default objectBoundingBox): the halo region is
+            a FIXED box around the disc, so a thin crescent's small path bbox can't
+            shrink the region and clip the blur into a hard rectangle that would
+            drift into view on scroll. */}
+        <filter id="skyMoonHalo" filterUnits="userSpaceOnUse" x="-40" y="-40" width="180" height="180">
           <feGaussianBlur stdDeviation="5" />
         </filter>
         <clipPath id="skyMoonLit">
