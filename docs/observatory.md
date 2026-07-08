@@ -278,6 +278,29 @@ touch the UI — currently the accent glow breathes with it. `?moonp=0..1`
 forces the phase for dev/screenshots (the date, unlike `?skyt`, isn't otherwise
 reachable).
 
+**Atmospheric elements** (`src/utils/skyElements.js` + `components/SkyElements.jsx`,
+`styles/main/05-sky-elements.css`). Over the deterministic gradient drifts a
+layer of organic WEATHER and TRAFFIC, rendered as the top child of
+`.sky-backdrop` (in front of the sun/moon/stars, behind all content). Two
+families: slow **weather fronts** — cloud cover, rain, fog — that roll through
+as `WEATHER_REGIMES` (a weighted regime is picked every few minutes; the sampled
+intensities land on `--wx-cloud/-rain/-fog` and long CSS opacity transitions ease
+them in and out); and transient **flybys** scheduled at jittered gaps and gated
+to the sky — daytime airplanes with contrails + bird flocks of random size,
+nighttime airplanes with red/green nav lights + a white strobe, shooting stars,
+and satellites. `skyElements.js` is the PURE model (day/night eligibility, weighted
+picks, per-element geometry from an injected random source); the component owns
+the timers/DOM. None of it is persisted or synced — it is deliberately ephemeral
+(no two skies alike), which is why it uses `Math.random` (unlike the
+cross-device-deterministic moon phase). Clouds/fog tint from `--sky-cloud`/
+`--sky-cloud-soft` so weather matches the hour and the scheme's `--sky-filter`;
+the only literal hues (aviation nav lights, the white glint of a
+satellite/shooting star) are representational depictions, not UI signal colors.
+Motion honors `prefers-reduced-motion`: flybys and rain drop, clouds/fog hold
+still (a calm weathered sky). Dev/screenshot overrides mirror `?skyt`:
+`?wx=clear|fair|cloudy|overcast|rain|fog` pins a front, `?flyby=<type>` forces a
+crossing.
+
 ## What the anisota ui-style means now
 
 `data-ui-style="anisota"` still collapses radii and swaps to serif — it rides

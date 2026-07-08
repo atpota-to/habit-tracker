@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { skyForChoice, skyDebugDate, moonLitPath, moonTilt } from '../utils/sky.js'
 import { getThemeChoice } from '../utils/theme.js'
+import SkyElements from './SkyElements.jsx'
 
 // The living sky (docs/observatory.md). Mounted ONCE at the app root — behind
 // the logged-in shell AND the landing page. Applies the current sky frame as
@@ -96,6 +97,10 @@ function SkyMoon({ path, tilt }) {
 
 export default function SkyBackdrop() {
   const [moon, setMoon] = useState({ path: '', tilt: 0 })
+  // A lightweight day/night signal for SkyElements — enough to gate which
+  // weather traffic (day planes/birds vs. night lights/shooting stars) fits the
+  // current sky, without it re-deriving the frame on its own clock.
+  const [sky, setSky] = useState({ sunUp: 1, stars: 0 })
 
   useEffect(() => {
     const frozen = skyDebugDate()
@@ -107,6 +112,7 @@ export default function SkyBackdrop() {
         path: moonLitPath(frame.moonIllum ?? 0, frame.moonWaxing ?? true),
         tilt: moonTilt(now),
       })
+      setSky({ sunUp: frame.sunPos?.up ?? (frame.mode === 'light' ? 1 : 0), stars: frame.stars })
     }
 
     tick()
@@ -135,6 +141,7 @@ export default function SkyBackdrop() {
         <div className="sky-stars sky-stars-a" />
         <div className="sky-stars sky-stars-b" />
       </div>
+      <SkyElements sky={sky} />
     </div>
   )
 }
