@@ -601,7 +601,16 @@ choice `'system'` now means **auto = live sky** ('light'/'dark' pin a fixed
 day/night sky; the header toggle cycles all three; `initTheme` must NOT
 persist the clock-derived mode or auto silently becomes a pin). Blur budget:
 chrome only (header/nav/sheets/FAB) — cards are plain translucency.
-`data-ui-style` ('anisota') still overlays geometry/type on top.
+`data-ui-style` ('anisota') still overlays geometry/type on top. Over the
+gradient drifts a layer of organic **atmospheric elements** (`utils/skyElements.js`
++ `components/SkyElements.jsx`, top child of `SkyBackdrop`): slow **weather
+fronts** (cloud cover, rain, fog — weighted `WEATHER_REGIMES` eased via `--wx-*`
+opacity transitions) and transient **flybys** scheduled at jittered gaps and
+gated to day/night — day airplanes w/ contrails + random-size bird flocks, night
+airplanes w/ red/green nav lights, shooting stars, satellites. The model is PURE
++ `Math.random`-driven (ephemeral, never synced, unlike the deterministic moon);
+clouds/fog tint from `--sky-cloud(-soft)`; motion honors `prefers-reduced-motion`.
+Dev overrides mirror `?skyt`: `?wx=<regime>`, `?flyby=<type>`.
 
 **Observatory phase 2 (layout grammar)**: every tab opens with a glance zone
 on the sky (`PageGreeting` = `SkyKicker` + one light sentence; home's answers

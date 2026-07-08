@@ -1,0 +1,383 @@
+/* Organic atmospheric elements over the living sky (docs/observatory.md).
+   SkyElements.jsx renders this layer as the top child of .sky-backdrop, so
+   weather + traffic drift in FRONT of the sun/moon/stars yet stay behind all
+   app content (the whole backdrop is z-index:-1). It reads live intensities off
+   --wx-cloud / --wx-rain / --wx-fog and per-element inline custom props; the
+   heavy lifting is composited transforms and opacity only. Motion collapses
+   under prefers-reduced-motion via the global kill (00-base.css) plus the
+   `.is-static` guards here.
+
+   Clouds + fog tint from --sky-cloud / --sky-cloud-soft (theme.css), which are
+   derived from the live sky and weathered by --sky-filter, so weather matches
+   the hour automatically. The ONE place outside sky.js that names literal hues
+   is the representational element palette below — aviation nav lights and the
+   white glint of a satellite/shooting star are DEPICTIONS in the sky layer, not
+   UI signal colors; everything else uses white/black alpha neutrals. */
+
+.sky-elements {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* representational element colors — see header note */
+  --fx-nav-red: #ff5a52;
+  --fx-nav-green: #57f08c;
+  --fx-strobe: #ffffff;
+  --fx-star: #ffffff;
+}
+.sky-elements > * {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- clouds ------------------------------------------------------------
+   A fixed pool of big, soft, blurred puffs drifting on the prevailing wind.
+   Cover changes the container opacity only (a long transition eases fronts in
+   and out); the sprites themselves persist. */
+.sky-clouds {
+  opacity: var(--wx-cloud, 0);
+  transition: opacity 12s linear;
+}
+.sky-cloud {
+  position: absolute;
+  left: 0;
+  width: 46vmax;
+  height: 15vmax;
+  background:
+    radial-gradient(closest-side at 28% 62%, var(--sky-cloud) 0%, transparent 68%),
+    radial-gradient(closest-side at 46% 42%, var(--sky-cloud) 0%, transparent 70%),
+    radial-gradient(closest-side at 62% 58%, var(--sky-cloud) 0%, transparent 66%),
+    radial-gradient(closest-side at 79% 66%, var(--sky-cloud) 0%, transparent 62%),
+    radial-gradient(closest-side at 50% 76%, var(--sky-cloud-soft) 0%, transparent 78%);
+  filter: blur(8px);
+  will-change: transform;
+  animation: sky-cloud-drift linear infinite;
+}
+@keyframes sky-cloud-drift {
+  from {
+    transform: translate3d(-62vmax, 0, 0) scale(var(--cloud-scale, 1));
+  }
+  to {
+    transform: translate3d(120vw, 0, 0) scale(var(--cloud-scale, 1));
+  }
+}
+
+/* ---- fog --------------------------------------------------------------
+   Wide, soft banks sitting low in the sky, breathing slowly side to side. */
+.sky-fog {
+  top: auto;
+  left: -12%;
+  right: -12%;
+  bottom: 0;
+  height: 62%;
+  opacity: var(--wx-fog, 0);
+  transition: opacity 10s linear;
+}
+.sky-fog-band {
+  position: absolute;
+  left: -22%;
+  right: -22%;
+  background: radial-gradient(120% 100% at 50% 100%, var(--sky-cloud-soft) 0%, var(--sky-cloud-soft) 32%, transparent 76%);
+  filter: blur(16px);
+  will-change: transform;
+}
+.sky-fog-1 {
+  bottom: 0;
+  height: 64%;
+  animation: sky-fog-drift 66s ease-in-out infinite alternate;
+}
+.sky-fog-2 {
+  bottom: 12%;
+  height: 48%;
+  opacity: 0.7;
+  animation: sky-fog-drift 92s ease-in-out infinite alternate-reverse;
+}
+@keyframes sky-fog-drift {
+  from {
+    transform: translateX(-6%);
+  }
+  to {
+    transform: translateX(6%);
+  }
+}
+
+/* ---- rain -------------------------------------------------------------
+   Two repeating-gradient sheets (near + far) sliding down at a wind angle;
+   animating background-position keeps it to a couple of composited layers, no
+   per-drop nodes. Intensity rides the container opacity. */
+.sky-rain {
+  opacity: var(--wx-rain, 0);
+  transition: opacity 6s linear;
+  overflow: hidden;
+}
+.sky-rain-layer {
+  position: absolute;
+  inset: -25%;
+  background-repeat: repeat;
+}
+.sky-rain-near {
+  background-image: repeating-linear-gradient(
+    105deg,
+    transparent 0 21px,
+    rgba(255, 255, 255, 0.3) 21px 22px,
+    transparent 22px 26px
+  );
+  background-size: 200px 200px;
+  animation: sky-rain-fall 0.5s linear infinite;
+}
+.sky-rain-far {
+  background-image: repeating-linear-gradient(
+    105deg,
+    transparent 0 29px,
+    rgba(255, 255, 255, 0.15) 29px 30px,
+    transparent 30px 35px
+  );
+  background-size: 260px 260px;
+  opacity: 0.7;
+  animation: sky-rain-fall 0.85s linear infinite;
+}
+@keyframes sky-rain-fall {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -40px 200px;
+  }
+}
+
+/* ---- flybys (shared) --------------------------------------------------
+   Crossing elements share the translate animation; the inner wrapper is
+   mirrored by --fly-dir so silhouettes face their travel. Each is a zero-size
+   anchor positioned by `top` with content hung off (0,0). */
+.sky-fly {
+  position: absolute;
+  left: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+  animation: sky-fly linear both;
+}
+@keyframes sky-fly {
+  from {
+    transform: translate3d(var(--fly-x0, -40vw), 0, 0);
+  }
+  to {
+    transform: translate3d(var(--fly-x1, 120vw), 0, 0);
+  }
+}
+.sky-fly-inner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: scaleX(var(--fly-dir, 1));
+  transform-origin: 0 0;
+}
+
+/* ---- airplanes --------------------------------------------------------- */
+.sky-plane-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(22px * var(--plane-scale, 1));
+  height: calc(22px * var(--plane-scale, 1));
+  transform: translate(-50%, -50%);
+  fill: rgba(30, 34, 46, 0.62);
+}
+.sky-plane-night .sky-plane-svg {
+  fill: rgba(6, 9, 20, 0.82);
+}
+/* day contrail — a soft line trailing BEHIND the plane (its scaleX flips it to
+   the correct side for either direction) that fades out toward the tail */
+.sky-contrail {
+  position: absolute;
+  right: 6px;
+  top: -1.5px;
+  width: 34vw;
+  height: 3px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.5) 100%);
+  filter: blur(1.2px);
+}
+/* night nav lights: steady-ish red (port) + green (starboard) blinking in
+   counterpoint, plus a quick white anticollision strobe */
+.sky-plane-lights {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.sky-nav {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.sky-nav-red {
+  left: -8px;
+  top: 1px;
+  background: var(--fx-nav-red);
+  box-shadow: 0 0 5px var(--fx-nav-red);
+  animation: sky-blink-a 1.6s steps(1, end) infinite;
+}
+.sky-nav-green {
+  left: 8px;
+  top: 1px;
+  background: var(--fx-nav-green);
+  box-shadow: 0 0 5px var(--fx-nav-green);
+  animation: sky-blink-b 1.6s steps(1, end) infinite;
+}
+.sky-strobe {
+  left: 0;
+  top: -2px;
+  background: var(--fx-strobe);
+  box-shadow: 0 0 6px var(--fx-strobe);
+  animation: sky-strobe 2.2s linear infinite;
+}
+@keyframes sky-blink-a {
+  0%,
+  48% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.12;
+  }
+}
+@keyframes sky-blink-b {
+  0%,
+  48% {
+    opacity: 0.12;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes sky-strobe {
+  0%,
+  90% {
+    opacity: 0;
+  }
+  92%,
+  95% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- satellite --------------------------------------------------------
+   A single faint dot, slow + steady with a slight slant and an occasional
+   glint — no trail, no colored lights (the tell that it isn't a plane). */
+.sky-satellite .sky-fly-inner {
+  transform: scaleX(var(--fly-dir, 1)) rotate(var(--sat-ang, 0deg));
+}
+.sky-satellite-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--fx-star);
+  box-shadow: 0 0 3px rgba(255, 255, 255, 0.6);
+  animation: sky-sat-glint 3.6s ease-in-out infinite;
+}
+@keyframes sky-sat-glint {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  45% {
+    opacity: 0.9;
+  }
+  62% {
+    opacity: 0.5;
+  }
+}
+
+/* ---- shooting star ----------------------------------------------------
+   A bright head trailing a tapering streak, flung along its own axis once and
+   faded out. transform-origin at the head so it rotates about the point. */
+.sky-shooting {
+  position: absolute;
+  width: var(--ss-len, 140px);
+  height: 2px;
+  transform-origin: right center;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.75) 100%);
+  filter: blur(0.4px);
+  animation: sky-shoot ease-in forwards;
+}
+.sky-shooting-head {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  margin-right: -1px;
+  border-radius: 50%;
+  background: var(--fx-star);
+  box-shadow: 0 0 6px 1px var(--fx-star);
+}
+@keyframes sky-shoot {
+  0% {
+    opacity: 0;
+    transform: scaleX(var(--ss-dir, 1)) rotate(var(--ss-ang, 25deg)) translateX(0);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(var(--ss-dir, 1)) rotate(var(--ss-ang, 25deg)) translateX(var(--ss-travel, 40vw));
+  }
+}
+
+/* ---- bird flock -------------------------------------------------------
+   A drifting echelon of small silhouettes, each flapping on its own clock. */
+.sky-bird {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: rgba(0, 0, 0, 0.5);
+}
+:root[data-theme-mode='dark'] .sky-bird {
+  color: rgba(0, 0, 0, 0.66);
+}
+/* the flap lives on the svg so it can't clobber the bird's translate placement */
+.sky-bird-svg {
+  display: block;
+  width: var(--bird-w, 16px);
+  height: auto;
+  overflow: visible;
+  animation: sky-flap var(--flap, 0.5s) ease-in-out infinite;
+  animation-delay: var(--flap-delay, 0s);
+}
+@keyframes sky-flap {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.4);
+  }
+}
+
+/* ---- reduced motion ---------------------------------------------------
+   The global kill (00-base.css) already freezes every animation. Here we also
+   drop the rain sheet (frozen diagonal lines read as artifacts) and hide any
+   flyby that slipped in; clouds + fog simply hold still as a calm sky. */
+.sky-elements.is-static .sky-rain,
+.sky-elements.is-static .sky-flybys {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-rain,
+  .sky-flybys {
+    display: none;
+  }
+}
