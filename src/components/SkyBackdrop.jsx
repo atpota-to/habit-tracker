@@ -15,7 +15,7 @@ import SkyElements from './SkyElements.jsx'
 // local time — sky.js#skyDebugDate is shared with SkyKicker and Quick Log so
 // the backdrop, the kicker phase, and the day/night copy always agree.
 
-export function applySkyFrame(frame) {
+export function applySkyFrame(frame, forceMode = false) {
   const el = document.documentElement
   const s = el.style
   s.setProperty('--sky-0', frame.stops[0])
@@ -43,7 +43,9 @@ export function applySkyFrame(frame) {
 
   // In auto ('system') the clock owns light/dark; pinned choices already set
   // the attribute via setThemeChoice, and frame.mode matches the pin anyway.
-  if (getThemeChoice() === 'system' && el.getAttribute('data-theme-mode') !== frame.mode) {
+  // `forceMode` (the logged-out landing) makes the live clock win even over a
+  // stale pin, so the marketing sky is never stuck at a previously-pinned night.
+  if ((forceMode || getThemeChoice() === 'system') && el.getAttribute('data-theme-mode') !== frame.mode) {
     el.setAttribute('data-theme-mode', frame.mode)
   }
 
@@ -95,7 +97,11 @@ function SkyMoon({ path, tilt }) {
   )
 }
 
-export default function SkyBackdrop() {
+// `live` forces the live clock sky regardless of any stored pin — the logged-out
+// landing passes it so the marketing sky is always the living hero (never stuck
+// at a night a returning-then-signed-out user once pinned). Signed in, the
+// user's own theme choice is honored.
+export default function SkyBackdrop({ live = false }) {
   const [moon, setMoon] = useState({ path: '', tilt: 0 })
   // A lightweight day/night signal for SkyElements — enough to gate which
   // weather traffic (day planes/birds vs. night lights/shooting stars) fits the
@@ -106,8 +112,8 @@ export default function SkyBackdrop() {
     const frozen = skyDebugDate()
     const tick = () => {
       const now = frozen || new Date()
-      const frame = skyForChoice(getThemeChoice(), now)
-      applySkyFrame(frame)
+      const frame = skyForChoice(live ? 'system' : getThemeChoice(), now)
+      applySkyFrame(frame, live)
       setMoon({
         path: moonLitPath(frame.moonIllum ?? 0, frame.moonWaxing ?? true),
         tilt: moonTilt(now),
@@ -129,7 +135,7 @@ export default function SkyBackdrop() {
       window.removeEventListener('focus', onWake)
       window.removeEventListener('tracker:themechoice', tick)
     }
-  }, [])
+  }, [live])
 
   return (
     <div className="sky-backdrop" aria-hidden="true">
