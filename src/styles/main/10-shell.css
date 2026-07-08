@@ -188,6 +188,13 @@
     radial-gradient(58% 120px at 16% 74px, var(--sky-cloud-soft), transparent 72%),
     radial-gradient(66% 150px at 50% 58px, var(--sky-cloud-soft), transparent 74%),
     radial-gradient(60% 128px at 84% 70px, var(--sky-cloud-soft), transparent 72%),
+    /* dark veil (theme.css --dock-scrim) keeps the chrome legible when a
+       sunrise/sunset sky turns the cloud bank bright while the UI is still in
+       dark mode; wrapped in a gradient because a bare color is only valid as
+       the final background layer. Sits above the solid cloud, below the puffs,
+       masked/faded with the rest. --sky-cloud is left untouched so the drifting
+       weather clouds stay lit by the sky. */
+    linear-gradient(var(--dock-scrim), var(--dock-scrim)),
     var(--sky-cloud);
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 104px, #000 100%);
   mask-image: linear-gradient(180deg, transparent 0%, #000 104px, #000 100%);
