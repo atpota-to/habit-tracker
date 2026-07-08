@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   makeClouds,
+  makeRain,
   makeFlyby,
   pickFlyby,
   pickRegime,
@@ -52,12 +53,26 @@ export default function SkyElements({ sky }) {
   const [weather, setWeather] = useState({ cloud: 0, rain: 0, fog: 0 })
   const [flybys, setFlybys] = useState([])
 
-  // The session's clouds + prevailing wind — generated once so the cover reads
-  // as one coherent, unrepeating sky as fronts change its opacity.
-  const { clouds, wind } = useMemo(() => {
+  // The session's clouds, rain field + prevailing wind — generated once so the
+  // sky reads as one coherent, unrepeating system as fronts change its opacity.
+  const { clouds, rain } = useMemo(() => {
     const w = Math.random() < 0.5 ? 1 : -1
-    return { wind: w, clouds: makeClouds(Math.random, w) }
+    return { clouds: makeClouds(Math.random, w), rain: makeRain(Math.random, w) }
   }, [])
+
+  // Mount the rain drops only while it's actually raining (they animate
+  // continuously, so we don't want the field running over a clear sky). Kept
+  // mounted for the fade-out so the shower eases away with the container opacity
+  // rather than vanishing mid-fall.
+  const [rainMounted, setRainMounted] = useState(false)
+  useEffect(() => {
+    if (weather.rain > 0.02) {
+      setRainMounted(true)
+      return undefined
+    }
+    const t = window.setTimeout(() => setRainMounted(false), 6500)
+    return () => window.clearTimeout(t)
+  }, [weather.rain > 0.02])
 
   // Live environment (day/night from the sky frame + current cloud cover) read
   // by the flyby scheduler at spawn time, kept in a ref so the timer loop always
@@ -151,8 +166,23 @@ export default function SkyElements({ sky }) {
       </div>
 
       <div className="sky-rain" style={{ '--wx-rain': weather.rain.toFixed(3) }}>
-        <div className="sky-rain-layer sky-rain-far" />
-        <div className="sky-rain-layer sky-rain-near" />
+        {rainMounted &&
+          rain.map((d) => (
+            <span
+              key={d.id}
+              className="sky-drop"
+              style={{
+                left: `${d.left}%`,
+                height: `${d.len}px`,
+                width: `${d.width}px`,
+                opacity: d.opacity,
+                '--drop-ang': `${d.angle.toFixed(1)}deg`,
+                '--drop-x': `${d.drift.toFixed(1)}vh`,
+                animationDuration: `${d.dur.toFixed(2)}s`,
+                animationDelay: `${d.delay.toFixed(2)}s`,
+              }}
+            />
+          ))}
       </div>
 
       <div className="sky-flybys">
@@ -231,7 +261,14 @@ function Flyby({ f }) {
   // plane-day (contrail) / plane-night (nav lights)
   const night = f.type === 'plane-night'
   return (
-    <div className={`sky-fly sky-plane${night ? ' sky-plane-night' : ''}`} style={{ ...flyStyle, '--plane-scale': f.scale.toFixed(2) }}>
+    <div
+      className={`sky-fly sky-plane${night ? ' sky-plane-night' : ''}`}
+      style={{
+        ...flyStyle,
+        '--plane-scale': f.scale.toFixed(2),
+        '--plane-op': (f.opacity ?? 1).toFixed(2),
+      }}
+    >
       <div className="sky-fly-inner">
         {!night && <span className="sky-contrail" />}
         <PlaneGlyph />
@@ -263,12 +300,14 @@ function BirdGlyph() {
   )
 }
 
-// A right-facing airplane silhouette (day: dark against the light sky; night:
-// a darker body carrying the nav lights).
+// A right-facing airliner planform seen from below — pointed nose, slim
+// fuselage, swept-back wings and a smaller swept tailplane (the shape a jet
+// makes at altitude, matching the reference). Symmetric about the centerline;
+// day = dark against the light sky, night = a darker body carrying the lights.
 function PlaneGlyph() {
   return (
-    <svg className="sky-plane-svg" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M2 13.5 L15 12 L11 4.5 L13 4 L20 11 L22.5 11.6 L22.5 12.4 L20 13 L13 20 L11 19.5 L15 12 L2 10.5 Z" />
+    <svg className="sky-plane-svg" viewBox="0 0 48 32" aria-hidden="true">
+      <path d="M44 16 L42 14.9 L37 14.2 L30 14 L13.5 4.6 L15.8 6.9 L24.5 13.8 L13 13.8 L12 13.6 L7 9.6 L8.5 11 L10.5 13.6 L6 16 L10.5 18.4 L8.5 21 L7 22.4 L12 18.4 L13 18.2 L24.5 18.2 L15.8 25.1 L13.5 27.4 L30 18 L37 17.8 L42 17.1 Z" />
     </svg>
   )
 }

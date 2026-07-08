@@ -81,6 +81,33 @@ export function makeClouds(rnd = Math.random, wind = 1, n = 7) {
   })
 }
 
+// Rain as a field of individually varied drops (not a repeating gradient sheet,
+// which read as a jerky, uniform grid). Each drop is short + fast with its own
+// column, length, speed, opacity and phase, so the shower looks dense and
+// dynamic rather than tiled. Two depths (near = bigger/faster/brighter, far =
+// smaller/slower/fainter) add parallax. Slant follows the shared `wind`; the
+// per-drop horizontal drift is derived from the slant so each streak travels
+// along its own axis (no direction/orientation mismatch). Generated once per
+// mount; the container opacity carries the intensity.
+export function makeRain(rnd = Math.random, wind = 1, n = 66) {
+  const angle = rand(rnd, 8, 15) // degrees off vertical
+  const driftVh = Math.tan((angle * Math.PI) / 180) * 132 // matches the 132vh fall
+  return Array.from({ length: n }, (_, i) => {
+    const near = rnd() < 0.42
+    return {
+      id: i,
+      left: rand(rnd, -8, 108), // % — overscan so the slant never bares an edge
+      len: near ? rand(rnd, 11, 20) : rand(rnd, 6, 12), // px — short, drop-like
+      width: near ? 1.5 : 1,
+      dur: near ? rand(rnd, 0.42, 0.62) : rand(rnd, 0.6, 0.95), // s — fast
+      delay: -rand(rnd, 0, 1.4), // negative → mid-fall on first paint, desynced
+      opacity: near ? rand(rnd, 0.42, 0.72) : rand(rnd, 0.2, 0.42),
+      angle: wind * angle,
+      drift: wind * driftVh,
+    }
+  })
+}
+
 // ---- flyby traffic ------------------------------------------------------
 // A flyby is one moving element with a full lifecycle. The component schedules
 // them at organic (jittered) intervals, gates the eligible types by day/night +
@@ -134,15 +161,20 @@ export function makeFlyby(type, env, rnd = Math.random) {
   const dir = rnd() < 0.5 ? 1 : -1 // 1 = L→R, -1 = R→L
 
   if (type === 'plane-day' || type === 'plane-night') {
-    const dur = rand(rnd, 15, 27)
+    // dist 0 = far/high (small, faint, slow-crossing, short thin trail),
+    // 1 = near (bigger, bolder, quicker, a long fat contrail). One knob drives
+    // scale/opacity/speed/trail so a plane reads at a consistent distance.
+    const dist = rand(rnd, 0, 1)
     return {
       id,
       type,
       dir,
-      top: rand(rnd, 7, 40), // % — planes ride the upper sky
-      dur,
-      scale: rand(rnd, 0.7, 1.2),
-      life: dur * 1000 + 400,
+      top: rand(rnd, 6, 34) - dist * 4, // far planes sit a touch higher
+      dur: rand(rnd, 20, 26) - dist * 8, // near ≈ 15s, far ≈ 26s
+      dist,
+      scale: 0.42 + dist * 0.82, // 0.42 (far) .. 1.24 (near)
+      opacity: 0.4 + dist * 0.55, // haze thins the far ones
+      life: 34_000,
     }
   }
 

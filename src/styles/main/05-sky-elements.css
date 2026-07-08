@@ -102,46 +102,34 @@
 }
 
 /* ---- rain -------------------------------------------------------------
-   Two repeating-gradient sheets (near + far) sliding down at a wind angle;
-   animating background-position keeps it to a couple of composited layers, no
-   per-drop nodes. Intensity rides the container opacity. */
+   A field of individually varied drops (skyElements.makeRain) — short, fast,
+   each in its own column with its own length/speed/opacity/phase — instead of a
+   tiled gradient sheet (which looked uniform and jerked on the loop seam). Each
+   drop falls the full 132vh from above the top edge to below the bottom, so the
+   loop wraps entirely off-screen (never a visible jump); the slant + matching
+   horizontal drift keep every streak travelling along its own axis. Intensity
+   rides the container opacity. */
 .sky-rain {
   opacity: var(--wx-rain, 0);
-  transition: opacity 6s linear;
+  transition: opacity 5s linear;
   overflow: hidden;
 }
-.sky-rain-layer {
+.sky-drop {
   position: absolute;
-  inset: -25%;
-  background-repeat: repeat;
+  top: 0;
+  border-radius: 1px;
+  background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.85));
+  will-change: transform;
+  animation-name: sky-drop-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
-.sky-rain-near {
-  background-image: repeating-linear-gradient(
-    105deg,
-    transparent 0 21px,
-    rgba(255, 255, 255, 0.3) 21px 22px,
-    transparent 22px 26px
-  );
-  background-size: 200px 200px;
-  animation: sky-rain-fall 0.5s linear infinite;
-}
-.sky-rain-far {
-  background-image: repeating-linear-gradient(
-    105deg,
-    transparent 0 29px,
-    rgba(255, 255, 255, 0.15) 29px 30px,
-    transparent 30px 35px
-  );
-  background-size: 260px 260px;
-  opacity: 0.7;
-  animation: sky-rain-fall 0.85s linear infinite;
-}
-@keyframes sky-rain-fall {
+@keyframes sky-drop-fall {
   from {
-    background-position: 0 0;
+    transform: translate3d(0, -16vh, 0) rotate(var(--drop-ang, 12deg));
   }
   to {
-    background-position: -40px 200px;
+    transform: translate3d(var(--drop-x, 6vh), 116vh, 0) rotate(var(--drop-ang, 12deg));
   }
 }
 
@@ -173,28 +161,38 @@
   transform-origin: 0 0;
 }
 
-/* ---- airplanes --------------------------------------------------------- */
+/* ---- airplanes ---------------------------------------------------------
+   The glyph is a 48×32 airliner planform (3:2). --plane-scale + --plane-op set
+   its apparent DISTANCE: near planes are big + bold, far ones small + hazy. */
+.sky-plane {
+  opacity: var(--plane-op, 1);
+}
 .sky-plane-svg {
   position: absolute;
   left: 0;
   top: 0;
-  width: calc(22px * var(--plane-scale, 1));
-  height: calc(22px * var(--plane-scale, 1));
+  width: calc(34px * var(--plane-scale, 1));
+  height: calc(22.7px * var(--plane-scale, 1));
   transform: translate(-50%, -50%);
-  fill: rgba(30, 34, 46, 0.62);
+  fill: rgba(30, 34, 46, 0.66);
+}
+.sky-plane-night {
+  opacity: 1; /* night bodies stay dim but the lights read at any distance */
 }
 .sky-plane-night .sky-plane-svg {
   fill: rgba(6, 9, 20, 0.82);
 }
 /* day contrail — a soft line trailing BEHIND the plane (its scaleX flips it to
-   the correct side for either direction) that fades out toward the tail */
+   the correct side for either direction) that fades out toward the tail; its
+   length + thickness scale with the plane's distance so near jets pull a long
+   fat trail and far ones only a thin wisp */
 .sky-contrail {
   position: absolute;
-  right: 6px;
-  top: -1.5px;
-  width: 34vw;
-  height: 3px;
-  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.5) 100%);
+  right: calc(9px * var(--plane-scale, 1));
+  top: calc(-1px * var(--plane-scale, 1));
+  width: calc(30vw * var(--plane-scale, 1));
+  height: calc(2px + 1.6px * var(--plane-scale, 1));
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 100%);
   filter: blur(1.2px);
 }
 /* night nav lights: steady-ish red (port) + green (starboard) blinking in
@@ -204,30 +202,32 @@
   left: 0;
   top: 0;
 }
+/* placed at the wingtips + tail of the planform and scaled with the plane's
+   distance so a far jet's lights sit close together and a near one's spread out */
 .sky-nav {
   position: absolute;
-  width: 3px;
-  height: 3px;
+  width: calc(2.2px + 1px * var(--plane-scale, 1));
+  height: calc(2.2px + 1px * var(--plane-scale, 1));
   border-radius: 50%;
   transform: translate(-50%, -50%);
 }
 .sky-nav-red {
-  left: -8px;
-  top: 1px;
+  left: calc(-7px * var(--plane-scale, 1));
+  top: calc(-7px * var(--plane-scale, 1));
   background: var(--fx-nav-red);
   box-shadow: 0 0 5px var(--fx-nav-red);
   animation: sky-blink-a 1.6s steps(1, end) infinite;
 }
 .sky-nav-green {
-  left: 8px;
-  top: 1px;
+  left: calc(-7px * var(--plane-scale, 1));
+  top: calc(7px * var(--plane-scale, 1));
   background: var(--fx-nav-green);
   box-shadow: 0 0 5px var(--fx-nav-green);
   animation: sky-blink-b 1.6s steps(1, end) infinite;
 }
 .sky-strobe {
-  left: 0;
-  top: -2px;
+  left: calc(-13px * var(--plane-scale, 1));
+  top: 0;
   background: var(--fx-strobe);
   box-shadow: 0 0 6px var(--fx-strobe);
   animation: sky-strobe 2.2s linear infinite;
