@@ -364,21 +364,6 @@
   --sky-cloud: color-mix(in srgb, var(--sky-3) 84%, hsl(var(--scheme-h) 26% 78%));
   --sky-cloud-soft: color-mix(in srgb, var(--sky-cloud) 55%, transparent);
 
-  /* DOCK SCRIM — a dark veil laid over the near-ground cloud bank BEHIND the
-     bottom dock (10-shell.css .bottom-nav::before), so the dark-mode chrome
-     (whisper-muted tab + bell/theme/settings icons, the sync strip) keeps
-     contrast. At dawn/sunrise/golden hour/sunset the ground sky (--sky-3) —
-     and so the cloud bank — turns bright peach/cream while the UI is still in
-     dark mode, and the light-on-dark icons wash out against it. The veil is
-     scaled by --sky-horizon-a (high only during those glowing transitions,
-     ~0 at deep night and midday) so it darkens the dock exactly then and
-     leaves the night cloud's moonlit haze essentially untouched; a small floor
-     covers the brief near-white window late in sunrise as the glow fades. It
-     tints the dock only — NOT --sky-cloud, which also colors the drifting
-     weather clouds that should stay lit by the sunrise. */
-  --dock-scrim: color-mix(in srgb, hsl(var(--scheme-h) 46% 9%)
-    calc(24% + var(--sky-horizon-a, 0) * 82%), transparent);
-
   /* GLASS surfaces — darkening night-glass so text stays legible even over
      the bright horizon band of a sunrise/sunset sky. Panels do NOT blur
      (docs/observatory.md blur budget); sheets/chrome do. */
@@ -493,9 +478,6 @@
      the live lower sky so golden hour warms it. Opaque for concealment. */
   --sky-cloud: color-mix(in srgb, var(--sky-2) 26%, #ffffff);
   --sky-cloud-soft: color-mix(in srgb, var(--sky-cloud) 55%, transparent);
-  /* No dock scrim by day: the cloud bank is near-white and the chrome icons are
-     dark ink, so they already have contrast (see the dark block's --dock-scrim). */
-  --dock-scrim: transparent;
 
   /* frosted daylight glass — fills stay white-alpha (the sky shows through);
      EDGES are ink hairlines: white borders vanish on the near-white sheet
@@ -579,6 +561,21 @@
    leaderboard row). Derives lazily from the active mode's accent + border. */
 :root {
   --color-border-accent: color-mix(in srgb, var(--color-accent) 38%, var(--color-border));
+
+  /* DOCK INK — the at-rest color of the bottom dock's chrome (inactive tab
+     icons, the bell/theme/settings cluster, the sync telemetry strip). These
+     sit on the near-ground cloud bank, which at dawn/sunrise/golden hour/sunset
+     turns bright peach/cream while the UI is still in dark mode — so the light
+     whisper-muted ink washes out against it (docs/observatory.md). Instead of
+     darkening the sky, we darken the INK: blend the muted color toward a deep
+     scheme-tinted ink in proportion to --sky-horizon-a, which is high only
+     during those glowing transitions and ~0 at deep night and midday. So the
+     chrome reads dark-on-bright when the horizon glows and stays the light
+     whisper on the dark night sky — the living sky itself is untouched.
+     Resolves per mode via --color-text-muted; in light mode horizon-a≈0 so it
+     is just the (already dark) daytime muted ink. */
+  --dock-ink: color-mix(in srgb, var(--color-text-muted),
+    hsl(var(--scheme-h) 24% 22%) calc(var(--sky-horizon-a, 0) * 120%));
 }
 
 /* The html canvas holds the opaque fallback; body is transparent so the
