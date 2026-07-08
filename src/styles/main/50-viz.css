@@ -57,13 +57,13 @@
   gap: 3px;
   width: 100%;
 }
-/* Day cells are SQUARE — the square-edged system's data grid (circles are
-   reserved for dials, not grids). Unlogged sits at the quiet end of the
-   intensity ramp — the shared ring track, visible over glass in BOTH modes
-   (matches .daycell / .lpm-cell); logged days take the inline --k color. */
+/* Day cells are DOTS (circles) — the calendar grid's one round exception in the
+   square-edged system, matching the landing heatmap. Unlogged sits at the quiet
+   end of the intensity ramp — the shared ring track, visible over glass in BOTH
+   modes (matches .daycell / .lpm-cell); logged days take the inline --k color. */
 .hm-cell {
   aspect-ratio: 1;
-  border-radius: 0;
+  border-radius: 50%;
   background: var(--color-ring-track);
 }
 .hm-cell.today { outline: 1.5px solid var(--color-accent); outline-offset: 1px; }

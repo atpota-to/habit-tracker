@@ -85,21 +85,22 @@ export default function CalendarHeatmap({ cells = [], color, height = 132 }) {
             const logged = c.value != null && !c.future
             const fill = logged && c.value > 0 ? 'var(--k)' : 'var(--color-ring-track)'
             const opacity = logged && c.value > 0 ? geom.intensity(c.value) : c.future ? 0.25 : 1
-            // Calendar cells are SQUARE — the square-edged system's data
-            // grid (matches Heatmap.jsx and the profile year grid).
+            // Calendar cells are DOTS (circles) — the calendar grid's one round
+            // exception in the square-edged system (matches Heatmap.jsx, the
+            // profile year grid, and the landing heatmap).
+            const r = geom.cell / 2
             return (
-              <rect
+              <circle
                 key={c.key}
-                x={x}
-                y={y}
-                width={geom.cell}
-                height={geom.cell}
+                cx={x + r}
+                cy={y + r}
+                r={r}
                 fill={fill}
                 opacity={opacity}
                 className={c.today ? 'hm-today' : undefined}
               >
                 <title>{`${c.key}${c.value != null ? ` · ${formatNum(c.value)}` : ''}`}</title>
-              </rect>
+              </circle>
             )
           })}
         </svg>

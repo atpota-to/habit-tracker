@@ -272,12 +272,9 @@
 }
 
 /* ---- calendar heatmap ---- */
-/* Day cells are SQUARE (the square-edged system's data grid); intensity is
-   the inline --k opacity ramp set by CalendarHeatmap.jsx. */
-.heatmap-chart rect {
-  rx: 0;
-}
-.heatmap-chart rect.hm-today {
+/* Day cells are DOTS (circles) — the calendar grid's round exception; intensity
+   is the inline --k opacity ramp set by CalendarHeatmap.jsx. */
+.heatmap-chart circle.hm-today {
   stroke: var(--color-accent);
   stroke-width: 1.5;
 }
