@@ -52,6 +52,17 @@ export function applySkyFrame(frame, forceMode = false) {
   // Seamless iOS/Android chrome: status bar matches the zenith color.
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', frame.stops[0])
+
+  // Keep the root's opaque background in step with the LIVE sky. It's the
+  // fallback the browser paints wherever the fixed .sky-backdrop can't reach —
+  // the safe-area insets behind iOS Safari's status bar / bottom toolbar. The
+  // pre-paint script (index.html) seeds a flat mode color before JS, but only
+  // this keeps it current: otherwise a returning-then-signed-out user who once
+  // pinned dark keeps a near-black root under a live DAY sky, which reads as a
+  // dark band over the top/bottom safe areas. Use the horizon stop so the
+  // bottom inset blends with the lower sky (the top inset is the zenith-tinted
+  // theme-color bar above).
+  el.style.backgroundColor = frame.stops[3]
 }
 
 // The moon: a soft-glowing orb carved to the current phase by a true elliptical
