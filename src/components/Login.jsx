@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import {
-  ArrowRight, Search, UserPlus, ShieldCheck, X,
+  ArrowRight, Search, X,
   Database, Globe, Wifi,
 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
@@ -171,17 +171,18 @@ export default function Login() {
           )}
         </div>
 
-        <button className="btn btn-primary btn-lg btn-block" disabled={submitting || !handle.trim()}>
-          {submitting ? 'Redirecting…' : (<>Sign in <ArrowRight size={17} /></>)}
-        </button>
+        <div className="lp-actions">
+          <button className="btn btn-primary btn-lg" disabled={submitting || !handle.trim()}>
+            {submitting ? 'Redirecting…' : 'Sign in'}
+          </button>
+          <button type="button" className="btn btn-lg lp-join" onClick={() => setModal('create')}>
+            Join
+          </button>
+        </div>
       </form>
 
-      <button type="button" className="btn btn-block lp-create" onClick={() => setModal('create')}>
-        <UserPlus size={16} /> Create an account
-      </button>
-
       <button type="button" className="lp-learn" onClick={() => setModal('info')}>
-        <ShieldCheck size={15} /> How your data works
+        How your data works
       </button>
     </div>
   )
