@@ -19,8 +19,41 @@
   border: 2px solid var(--color-accent);
   color: var(--color-text-secondary);
 }
+/* the name/handle/link stack — takes the whole line between avatar and actions
+   so the display name gets real room (it truncates only at the panel edge). */
+.profile-ident {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
 /* the name is a human word — sans voice */
-.profile-name { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
+.profile-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.profile-name .truncate { min-width: 0; }
+/* the handle is a literal identifier — mono, literal case */
+.profile-handle {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+/* Follow + ⋯ cluster, held to the right, never squeezing the name. */
+.profile-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .profile-link {
   display: inline-flex;
   align-items: center;
@@ -28,6 +61,49 @@
   margin-top: 4px;
   color: var(--color-accent);
   font-weight: 550;
+}
+
+/* Following / Followers as a full-width pair of tappable glass tiles (they jump
+   to the People tab), below the identity row — value over a mono label. */
+.profile-counts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.profile-count {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s var(--ease-out), background 0.16s ease;
+}
+@media (hover: hover) {
+  .profile-count:hover { background: var(--color-surface-2); }
+}
+.profile-count:active { transform: scale(0.98); }
+.profile-count-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+.profile-count-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 
 .profile-stats {
@@ -490,35 +566,4 @@
 .pf-sheet .profile-head > .feed-avatar {
   outline: 2px solid var(--color-ring-track);
   outline-offset: 3px;
-}
-.pf-sheet .profile-name { font-weight: 650; }
-/* handle line joins the mono telemetry voice */
-.pf-sheet .profile-head .small.muted.truncate {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-}
-/* Following / Followers counts → mini stat tiles (value over mono label) */
-.pf-sheet .profile-head .row > .small {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 6px 10px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-}
-.pf-sheet .profile-head .row > .small .strong.tnum {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 0.95rem;
-  letter-spacing: -0.01em;
-}
-.pf-sheet .profile-head .row > .small .muted {
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }

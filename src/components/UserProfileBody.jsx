@@ -99,7 +99,7 @@ function PeopleList({ title, dids, emptyCopy }) {
 // (UserProfileSheet) and the standalone page (ProfilePage). `active` gates the
 // data load (the sheet passes `open`; the page passes `true`). Everything shown
 // is public data; degrades gracefully while the AppView consumer is dark.
-export default function UserProfileBody({ did, actor, tab, active = true }) {
+export default function UserProfileBody({ did, actor, tab, active = true, hideModeration = false }) {
   const { session } = useAuth()
   const { follows, blocks, profile: myProfile } = useTrackers()
   const isMe = did && did === session?.did
@@ -203,22 +203,19 @@ export default function UserProfileBody({ did, actor, tab, active = true }) {
           {bannerUrl && <FadeImg src={bannerUrl} alt="" />}
         </div>
       )}
+      {/* Identity row: avatar · name/handle/link · a right-aligned actions cluster
+          (Follow + ⋯). In the sheet the ⋯ is lifted into the sheet header
+          (hideModeration), leaving just Follow here; the standalone page keeps both.
+          Counts moved to their own full-width tile row below so the display name
+          gets the whole line and no longer truncates to a few characters. */}
       <div className="profile-head">
-        <Avatar src={avatarUrl} name={name} size={56} />
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="profile-name row" style={{ gap: 6 }}>
+        <Avatar src={avatarUrl} name={name} size={64} />
+        <div className="profile-ident">
+          <div className="profile-name">
             <span className="truncate">{name}</span>
             <SupporterBadge show={supporter} />
           </div>
-          {handle && <div className="small muted truncate">@{handle}</div>}
-          <div className="row" style={{ gap: 14, marginTop: 6 }}>
-            <span className="small">
-              <span className="strong tnum">{followingCount}</span> <span className="muted">Following</span>
-            </span>
-            <span className="small">
-              <span className="strong tnum">{followerCount}</span> <span className="muted">Followers</span>
-            </span>
-          </div>
+          {handle && <div className="profile-handle truncate">@{handle}</div>}
           {handle && (
             <a className="profile-link small" href={`https://bsky.app/profile/${handle}`} target="_blank" rel="noreferrer">
               View on Bluesky <ExternalLink size={12} />
@@ -226,12 +223,25 @@ export default function UserProfileBody({ did, actor, tab, active = true }) {
           )}
         </div>
         {!isMe && (
-          <div className="row" style={{ gap: 4 }}>
+          <div className="profile-actions">
             {!blocked && <FollowButton did={did} />}
-            <ModerationMenu target={{ type: 'account', did, handle }} />
+            {!hideModeration && <ModerationMenu target={{ type: 'account', did, handle }} />}
           </div>
         )}
       </div>
+
+      {!blocked && (
+        <div className="profile-counts">
+          <button className="profile-count" onClick={() => setSection('people')}>
+            <span className="profile-count-val tnum">{followingCount}</span>
+            <span className="profile-count-label">Following</span>
+          </button>
+          <button className="profile-count" onClick={() => setSection('people')}>
+            <span className="profile-count-val tnum">{followerCount}</span>
+            <span className="profile-count-label">Followers</span>
+          </button>
+        </div>
+      )}
 
       {blocked ? (
         <div className="empty">
@@ -287,8 +297,10 @@ export default function UserProfileBody({ did, actor, tab, active = true }) {
                 </p>
               ) : (
                 <div className="feed-list">
+                  {/* Every card here is this profile's owner — the header already
+                      carries the one Follow control, so suppress the per-card one. */}
                   {feed.map((it) => (
-                    <FeedActivityCard key={it.id} item={it} />
+                    <FeedActivityCard key={it.id} item={it} hideFollow />
                   ))}
                   {feedMore && (
                     <button className="btn btn-block" onClick={loadOlder}>

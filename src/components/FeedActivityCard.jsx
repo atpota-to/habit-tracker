@@ -112,7 +112,7 @@ function weekCellsFor(item, entriesByTracker) {
 // quote), then the facts row (like/reply). Liked-state is read from the local
 // store (reactive + optimistic); the displayed count adjusts the AppView count
 // by the local delta.
-export default function FeedActivityCard({ item }) {
+export default function FeedActivityCard({ item, hideFollow = false }) {
   const { session } = useAuth()
   const { likes, entriesByTracker } = useTrackers()
 
@@ -212,7 +212,7 @@ export default function FeedActivityCard({ item }) {
           {reading && !missed && <span>· {readingLabel}</span>}
           <span>· {relativeTime(item.createdAt)}</span>
         </div>
-        {!isMine && <FollowButton did={item.actorDid} />}
+        {!isMine && !hideFollow && <FollowButton did={item.actorDid} />}
       </div>
 
       {reading ? (
