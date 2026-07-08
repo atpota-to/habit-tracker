@@ -132,10 +132,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 4px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-border);
 }
-.sheet-head h2 { font-size: 1.1rem; }
+/* The title takes the slack so header actions (⋯, toggles) huddle at the right
+   next to the close X instead of floating in the middle (space-between). */
+.sheet-head h2 { flex: 1 1 auto; min-width: 0; font-size: 1.1rem; }
 /* Rich header for the tracker detail sheet: glyph + name + type in one compact row */
 .sheet-head-custom { flex: 1 1 auto; min-width: 0; }
 .detail-head {
