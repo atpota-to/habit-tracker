@@ -182,7 +182,7 @@ export default function Login() {
       </form>
 
       <button type="button" className="lp-learn" onClick={() => setModal('info')}>
-        How your data works
+        How the Atmosphere works
       </button>
     </div>
   )
@@ -198,7 +198,7 @@ export default function Login() {
       >
         <div className="lp-modal-head">
           <h2 id="lp-modal-title" className="lp-modal-title">
-            {modal === 'create' ? 'Create an account' : 'How your data works'}
+            {modal === 'create' ? 'Create an account' : 'How the Atmosphere works'}
           </h2>
           <button type="button" className="lp-modal-close" onClick={() => setModal(null)} aria-label="Close">
             <X size={18} />
