@@ -77,7 +77,9 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted);
+  /* --dock-ink darkens with the horizon glow so this reads on a bright
+     sunrise/sunset cloud bank; = --color-text-muted the rest of the day. */
+  color: var(--dock-ink);
 }
 .status-strip .status-dot {
   width: 6px;
@@ -188,13 +190,6 @@
     radial-gradient(58% 120px at 16% 74px, var(--sky-cloud-soft), transparent 72%),
     radial-gradient(66% 150px at 50% 58px, var(--sky-cloud-soft), transparent 74%),
     radial-gradient(60% 128px at 84% 70px, var(--sky-cloud-soft), transparent 72%),
-    /* dark veil (theme.css --dock-scrim) keeps the chrome legible when a
-       sunrise/sunset sky turns the cloud bank bright while the UI is still in
-       dark mode; wrapped in a gradient because a bare color is only valid as
-       the final background layer. Sits above the solid cloud, below the puffs,
-       masked/faded with the rest. --sky-cloud is left untouched so the drifting
-       weather clouds stay lit by the sky. */
-    linear-gradient(var(--dock-scrim), var(--dock-scrim)),
     var(--sky-cloud);
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 104px, #000 100%);
   mask-image: linear-gradient(180deg, transparent 0%, #000 104px, #000 100%);
@@ -257,9 +252,10 @@
 [data-hand='left'] .dock-sub-tools { margin-left: 0; margin-right: -9px; }
 .dock-sub .btn-icon { width: 36px; height: 36px; }
 /* the icon cluster whispers at the same level as the telemetry strip beside
-   it — muted at rest, full text color under the finger; :not(.active-icon)
-   leaves the accent active state (00-base.css) in charge */
-.dock-sub-tools .btn-icon:not(.active-icon) { color: var(--color-text-muted); }
+   it — muted at rest (--dock-ink, which darkens with the horizon glow so it
+   reads on a bright sunrise/sunset cloud), full text color under the finger;
+   :not(.active-icon) leaves the accent active state (00-base.css) in charge */
+.dock-sub-tools .btn-icon:not(.active-icon) { color: var(--dock-ink); }
 .dock-sub-tools .btn-icon:not(.active-icon):hover,
 .dock-sub-tools .btn-icon:not(.active-icon):active { color: var(--color-text); }
 /* THE DOCK — a floating glass pill (docs/observatory.md): blurred (bottom-nav
@@ -286,7 +282,9 @@
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--color-text-muted);
+  /* --dock-ink darkens with the horizon glow so inactive tabs read on a bright
+     sunrise/sunset cloud bank; = --color-text-muted the rest of the day. */
+  color: var(--dock-ink);
   -webkit-tap-highlight-color: transparent;
   transition: color 0.16s ease;
 }
