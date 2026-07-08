@@ -19,11 +19,21 @@ export function ProfileHeaderSkeleton() {
     <div className="stack gap-16 sk-soft" aria-hidden="true">
       {SHOW_PROFILE_BANNER && <div className="profile-banner" />}
       <div className="profile-head">
-        <SkCircle size={56} />
-        <div className="grow stack" style={{ gap: 8 }}>
-          <SkLine w="45%" h={15} />
-          <SkLine w="30%" h={11} />
-          <SkLine w="55%" h={11} style={{ marginTop: 2 }} />
+        <SkCircle size={64} />
+        <div className="profile-ident stack" style={{ gap: 8 }}>
+          <SkLine w="55%" h={16} />
+          <SkLine w="35%" h={11} />
+          <SkLine w="30%" h={11} style={{ marginTop: 2 }} />
+        </div>
+      </div>
+      <div className="profile-counts">
+        <div className="profile-count">
+          <SkLine w="40%" h={16} />
+          <SkLine w="60%" h={9} style={{ marginTop: 4 }} />
+        </div>
+        <div className="profile-count">
+          <SkLine w="40%" h={16} />
+          <SkLine w="60%" h={9} style={{ marginTop: 4 }} />
         </div>
       </div>
     </div>
