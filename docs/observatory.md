@@ -196,6 +196,12 @@ One screen, one signal. Concretely:
   solid `--sky-cloud` (a per-mode, live-sky-derived, `--sky-filter`-weathered
   token) behind the rows, masked to taper fully transparent at its top — NO
   horizontal bleed (a negative inset there scrolls the whole page sideways).
+  Over that cloud (below the puffs) sits a **dark veil** (`--dock-scrim`) so the
+  dark-mode chrome keeps contrast when a sunrise/sunset sky turns the ground —
+  and so the cloud bank — bright while the UI is still in dark mode; it is
+  scaled by `--sky-horizon-a` (strong only during those glowing transitions,
+  ~0 at night/midday) and tints the dock alone, leaving `--sky-cloud` (which
+  also colors the drifting weather clouds) lit by the sky.
 - **FAB**: desktop-only (accent circle + `--glow-accent`); mobile's quick-log
   affordance is the dock square.
 - **Sheets**: `--color-bg-elevated` glass, `--radius-lg` top corners, grab

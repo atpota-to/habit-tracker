@@ -364,6 +364,21 @@
   --sky-cloud: color-mix(in srgb, var(--sky-3) 84%, hsl(var(--scheme-h) 26% 78%));
   --sky-cloud-soft: color-mix(in srgb, var(--sky-cloud) 55%, transparent);
 
+  /* DOCK SCRIM — a dark veil laid over the near-ground cloud bank BEHIND the
+     bottom dock (10-shell.css .bottom-nav::before), so the dark-mode chrome
+     (whisper-muted tab + bell/theme/settings icons, the sync strip) keeps
+     contrast. At dawn/sunrise/golden hour/sunset the ground sky (--sky-3) —
+     and so the cloud bank — turns bright peach/cream while the UI is still in
+     dark mode, and the light-on-dark icons wash out against it. The veil is
+     scaled by --sky-horizon-a (high only during those glowing transitions,
+     ~0 at deep night and midday) so it darkens the dock exactly then and
+     leaves the night cloud's moonlit haze essentially untouched; a small floor
+     covers the brief near-white window late in sunrise as the glow fades. It
+     tints the dock only — NOT --sky-cloud, which also colors the drifting
+     weather clouds that should stay lit by the sunrise. */
+  --dock-scrim: color-mix(in srgb, hsl(var(--scheme-h) 46% 9%)
+    calc(24% + var(--sky-horizon-a, 0) * 82%), transparent);
+
   /* GLASS surfaces — darkening night-glass so text stays legible even over
      the bright horizon band of a sunrise/sunset sky. Panels do NOT blur
      (docs/observatory.md blur budget); sheets/chrome do. */
@@ -478,6 +493,9 @@
      the live lower sky so golden hour warms it. Opaque for concealment. */
   --sky-cloud: color-mix(in srgb, var(--sky-2) 26%, #ffffff);
   --sky-cloud-soft: color-mix(in srgb, var(--sky-cloud) 55%, transparent);
+  /* No dock scrim by day: the cloud bank is near-white and the chrome icons are
+     dark ink, so they already have contrast (see the dark block's --dock-scrim). */
+  --dock-scrim: transparent;
 
   /* frosted daylight glass — fills stay white-alpha (the sky shows through);
      EDGES are ink hairlines: white borders vanish on the near-white sheet
