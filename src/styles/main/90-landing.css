@@ -25,6 +25,21 @@
 
 .lp > * { position: relative; z-index: 1; }
 
+/* Text that sits DIRECTLY on the sky (not on a glass panel) keeps a whisper of a
+   dark shadow so it stays legible over the BRIGHT sunrise/sunset sky — at golden
+   hour the mode is still 'dark' (light text tokens) while the sky is nearly
+   peach. Scoped away from light/day mode, where the text is already dark on a
+   pale sky; invisible against the dark night sky. Glass-backed content
+   (sign-in card, bento tiles, ownership cards) is excluded — it has its own
+   contrast. */
+:root:not([data-theme-mode='light']) :is(
+  .lp-brand, .lp-title, .lp-sub, .lp-facts li, .lp-foot,
+  .lp-eyebrow, .lp-h2, .lp-lead, .lp-tl-item,
+  .lp-cta-title, .lp-cta-sub, .lp-cta-foot
+) {
+  text-shadow: 0 1px 3px color-mix(in srgb, #04081a 42%, transparent);
+}
+
 /* ---------------- mission deck (above the fold) ---------------- */
 .lp-deck {
   max-width: var(--lp-max);
@@ -348,17 +363,19 @@
   position: absolute; left: -26px; top: 7px; width: 7px; height: 7px; border-radius: 50%;
   background: var(--color-text-secondary);
 }
-.lp-tl-time { flex: none; width: 46px; font-family: var(--font-mono); font-size: 0.76rem; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.lp-tl-time { flex: none; width: 46px; font-family: var(--font-mono); font-size: 0.76rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
 .lp-tl-text { flex: 1; font-size: 0.92rem; color: var(--color-text); }
+/* a more opaque pill so the chip label keeps its contrast even on the bright
+   sunrise/sunset sky (the raw sky shows through a too-transparent fill) */
 .lp-tl-chip {
   flex: none; display: inline-flex; align-items: center; gap: 5px;
   font-family: var(--font-mono); font-size: 0.58rem; font-weight: 500;
   letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--color-text-muted); padding: 3px 8px;
-  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
-  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary); padding: 3px 8px;
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  border: 1px solid var(--color-border-strong);
 }
-.lp-tl-chip svg { opacity: 0.7; }
+.lp-tl-chip svg { opacity: 0.8; }
 
 /* ==========================================================================
    Ownership strip
