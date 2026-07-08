@@ -367,7 +367,9 @@
   flex: none;
   width: 9px;
   height: 9px;
-  /* square cell — day grids are square in the square-edged system */
+  /* calendar cells are DOTS (circles) — the one round exception in the
+     square-edged system, matching the landing's habit trail */
+  border-radius: 50%;
   background: var(--color-ring-track);
 }
 .daycell.hit { background: var(--k); }

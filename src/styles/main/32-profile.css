@@ -445,7 +445,9 @@
 .pf-year-grid i {
   width: 7px;
   height: 7px;
-  /* square cell — calendar grids are square in the square-edged system */
+  /* calendar cells are DOTS (circles) — the round exception, matching the app's
+     other heatmaps and the landing */
+  border-radius: 50%;
   background: var(--color-ring-track);
 }
 .pf-year-grid i.pad { background: transparent; }
