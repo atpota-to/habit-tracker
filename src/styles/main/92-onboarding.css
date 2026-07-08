@@ -480,64 +480,95 @@
   font-weight: 600;
 }
 
+/* Layered flow: a vertical stack of full-width rows so every layer aligns on
+   one left edge (the old horizontal row misaligned because only some nodes had
+   captions). Reads top-to-bottom: you -> this app -> your repo -> the network. */
 .atm-flow {
   display: flex;
+  flex-direction: column;
   align-items: stretch;
-  gap: 6px;
-  padding: 14px 8px;
+  padding: 14px;
   border-radius: var(--radius);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
 }
-.atm-node {
-  flex: 1;
+.atm-layer {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 5px;
-  text-align: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: var(--radius-tile);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
 }
-.atm-node-icon {
-  width: 40px;
-  height: 40px;
+.atm-layer-icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
   border-radius: var(--radius-tile);
   display: grid;
   place-items: center;
   color: var(--color-text-secondary);
-  background: var(--color-surface-2);
+  background: var(--color-surface-3);
   border: 1px solid var(--color-border);
 }
-.atm-node-strong .atm-node-icon {
+.atm-layer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.atm-layer-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-text);
+}
+.atm-layer-sub {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+}
+
+/* "your repo" is the signal of the diagram — where your data actually lives */
+.atm-layer-strong {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.atm-layer-strong .atm-layer-icon {
   color: var(--color-on-accent);
   background: var(--color-accent);
   border-color: var(--color-accent);
-  /* "your repo" is the signal of the diagram — the sanctioned glow */
   box-shadow: var(--glow-accent);
 }
-.atm-node-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  line-height: 1.1;
+
+/* the Atmosphere is a separate downstream layer, not your canonical data —
+   dashed + quiet so it reads as "a different branch", not the same spine */
+.atm-layer-net {
+  border-style: dashed;
+  background: transparent;
 }
-/* node captions ("on your host") — mono micro-labels; tracking eased so they
-   fit the narrow centered columns */
-.atm-node-sub {
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  line-height: 1.3;
+.atm-layer-net .atm-layer-icon {
+  border-style: dashed;
+  background: transparent;
 }
-/* connector: a plain hairline — the accent stays reserved for the signal node */
-.atm-flow-line {
+
+/* vertical connector between layers — accent stays reserved for the signal */
+.atm-flow-link {
   align-self: center;
-  flex-shrink: 0;
-  width: 16px;
-  height: 2px;
-  margin-top: -18px;
+  flex: none;
+  width: 2px;
+  height: 14px;
   background: var(--color-border-strong);
+}
+/* the hop out to the network is a branch, not a continuation: dashed to match
+   the network layer and signal that only the public parts flow onward */
+.atm-flow-link-branch {
+  height: 18px;
+  background: repeating-linear-gradient(
+    var(--color-border-strong) 0 3px,
+    transparent 3px 6px
+  );
 }
 
 .atm-tiers {
