@@ -63,7 +63,9 @@ export default function ReferralInvitePrompt({ onDone, compact }) {
     <div className="g-stack" data-compact={compact ? 'true' : undefined}>
       <span className="g-ident">
         <Avatar src={profile?.avatar} name={name || handle} size={40} />
-        <span className="g-grow g-trunc">
+        {/* Column, not two inline spans: side by side they render as one
+            run-on token ("dame.art@dame.art"). Same fix as ProfileFormFields. */}
+        <span className="g-grow g-trunc" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           <span className="g-ident-name g-trunc">{name} invited you</span>
           {handle && <span className="g-handle g-trunc">@{handle}</span>}
         </span>

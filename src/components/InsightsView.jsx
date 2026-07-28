@@ -86,7 +86,9 @@ export default function InsightsView() {
 
   return (
     <div>
-      <PageHead title="Insights" note={note} count={cores.length || undefined} />
+      {/* No `count`: the note under the title already says "across 9 trackers",
+          and the bare 9 in the head repeated it 30px away with no label at all. */}
+      <PageHead title="Insights" note={note} />
 
       {cores.length > 0 && (
         <Section label={`Core sample · ${CORE_DAYS} days`}>
@@ -133,20 +135,23 @@ export default function InsightsView() {
         }
       >
         {dashboards.length === 0 ? (
+          // `bare`: the section head above already says REPORTS, and the head
+          // drops its own "+ New" while this state is showing, so there is
+          // exactly one call to action on the screen.
           <EmptyState
-            label="Build a report"
+            bare
             action={
               <Btn icon={<Plus size={16} />} onClick={() => openDashboardEdit()}>
-                New dashboard
+                New report
               </Btn>
             }
           >
-            A dashboard collects charts of your trackers — heatmaps, trends, headline numbers — into a report you can
-            revisit.
+            A report collects charts of your trackers — heatmaps, trends, headline numbers — into one page you can come
+            back to.
           </EmptyState>
         ) : (
           <>
-            <ChipStrip role="tablist" aria-label="Dashboards">
+            <ChipStrip role="tablist" aria-label="Reports">
               {dashboards.map((d) => {
                 const active = selected?.uri === d.uri
                 return (
@@ -214,8 +219,8 @@ function DashboardBody({ dashboard }) {
             iconOnly
             icon={<Pencil size={16} />}
             onClick={() => openDashboardEdit(dashboard.uri)}
-            title="Edit dashboard"
-            ariaLabel="Edit dashboard"
+            title="Edit report"
+            ariaLabel="Edit report"
           />
         </span>
       </Row>

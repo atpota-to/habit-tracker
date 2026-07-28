@@ -5,8 +5,14 @@ import { HAPTIC } from './constants.js'
 
 /**
  * OptionList — a radio group where every option is a ROW, not a control with a
- * dot bolted on. Arrow keys rove and select; Enter/Space selects; the selected
- * row carries a filled 14px square mark (styled from `aria-checked`).
+ * dot bolted on. Arrow keys rove and select; Enter/Space selects.
+ *
+ * The selected row carries NO mark. A filled square is the multi-select signal
+ * (`.g-toggle` / `.g-check`), and wearing it here meant a five-row "None /
+ * Streak / Reach / Range / Limit" group could not tell the user whether picking
+ * one would deselect another. Single select ranks itself the way the nav does:
+ * the chosen row is ink, the rest are dim, and `.g-u--on` draws the 2px ink
+ * left edge (see 10-controls.css).
  *
  *   <OptionList value={v} onChange={setV} ariaLabel="Visibility"
  *               options={[{ value: 'public', label: 'Public', sub: 'On the feed' }]} />
@@ -63,7 +69,6 @@ export default function OptionList({ value, onChange, options = [], name, ariaLa
                 <b>{o.label}</b>
                 {o.sub != null && <span className="g-sub">{o.sub}</span>}
               </span>
-              <span className="g-opt-mark" aria-hidden="true" />
             </div>
           </div>
         )

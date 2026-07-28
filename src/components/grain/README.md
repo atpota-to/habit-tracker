@@ -229,6 +229,17 @@ this block. Pass `text` when `value` is a node, so the copy is still plain lines
 
 `TextField` / `Select` call `onChange` with **the value, not the event**.
 `Toggle` and `OptionList` are rows, not widgets — that is the whole point.
+`OptionList` draws **no mark**: the chosen row is ink (the rest dim) plus the 2px
+ink left edge. The filled square belongs to multi-select (`Toggle` / `.g-check`)
+only, so a radio group can never be mistaken for one.
+
+Two things the recipes handle so no screen has to:
+
+- **Truncation.** A `sub` under a name makes the key a `.g-k--stack`, and the
+  stack owns the ellipsis for its `<b>`. Never re-add `overflow`/`text-overflow`
+  at a call site.
+- **Empty states.** `EmptyState` sits directly under the head it belongs to; pass
+  `bare` wherever the head already says the same words, and give it ONE action.
 
 ---
 
@@ -252,9 +263,13 @@ thumb. The dim scrim is a single shared `.g-sheet-scrim` layer owned by
 ## Feedback, identity, chrome
 
 ```jsx
-<EmptyState label="No trackers" action={<Btn onClick={create}>Create one</Btn>}>
+{/* on a page, under its own head */}
+<EmptyState label="No trackers" action={<Btn onClick={create}>New tracker</Btn>}>
   Everything you track lives on your own PDS.
 </EmptyState>
+
+{/* in a sheet, or under a .g-sec-head — the surface already names itself */}
+<EmptyState bare>Nothing here yet.</EmptyState>
 
 {loading ? <SkeletonRows rows={5} units={2} /> : <Group>…</Group>}
 <Skeleton w="60%" h={12} />

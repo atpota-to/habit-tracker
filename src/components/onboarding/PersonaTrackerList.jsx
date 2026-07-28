@@ -1,10 +1,8 @@
 import Section from '../grain/Section.jsx'
 import Row, { Group } from '../grain/Row.jsx'
 import Btn from '../grain/Btn.jsx'
-import Badge from '../grain/Badge.jsx'
 import Glyph from '../grain/Glyph.jsx'
 import Toggle from '../grain/Toggle.jsx'
-import { SUBSTRATE_META } from '../../constants/kinds.js'
 
 // The review step: recommended trackers grouped by the personas the user picked,
 // already de-duplicated (each tracker shows once, under the first persona that
@@ -18,8 +16,11 @@ import { SUBSTRATE_META } from '../../constants/kinds.js'
 //
 // Grain: one Section per persona — a caps head with the running count and a
 // single Add all / Clear action, a hairline run of checkbox rows, then the
-// folder switch as its own row. Substrate reads as a word in a bordered badge;
-// there is no per-substrate colour.
+// folder switch as its own row. There is deliberately NO substrate badge: it
+// cost 44–99px of every row (the dataset one was 99px of a 358px row), hard-cut
+// names like "Discover 100 new artists" down to "Discover 100 new", and named a
+// system concept ("Multi-field") at a user who has never heard of a substrate.
+// Grain already says substrates are told apart by name and shape.
 export default function PersonaTrackerList({
   groups,
   enabled,
@@ -62,7 +63,6 @@ export default function PersonaTrackerList({
                       <b>{p.name}</b>
                       {p.blurb && <span className="g-sub">{p.blurb}</span>}
                     </span>
-                    <Badge>{SUBSTRATE_META[p.substrate]?.label}</Badge>
                     <span className="g-toggle-mark" aria-hidden="true" />
                   </Row>
                 )
@@ -70,8 +70,11 @@ export default function PersonaTrackerList({
 
               {canFolder && (
                 <Toggle
-                  label={`Group into a “${persona.label}” folder`}
-                  sub={onCount < 2 ? 'Add at least two trackers to group them' : undefined}
+                  // The folder name goes in the sub, not the label: inlined, a
+                  // long persona ("Cook / homesteader") pushed the label past
+                  // the row and it read "Group into a “Cook / homesteader” f…".
+                  label="Group into a folder"
+                  sub={onCount < 2 ? 'Add at least two trackers to group them' : `Named “${persona.label}”`}
                   checked={folders.has(persona.id) && onCount >= 2}
                   disabled={onCount < 2}
                   onChange={() => onToggleFolder(persona.id)}

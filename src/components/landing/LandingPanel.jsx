@@ -56,7 +56,9 @@ export default function LandingPanel() {
     <>
       <Section label="Today">
         <Group>
-          <CoreSample label="Morning run" days={DAYS} value="12-day streak" />
+          {/* "12-day streak" is 85px of nowrap value; at 320px it left the name
+              47px and the app's own showcase row rendered "M..". */}
+          <CoreSample label="Morning run" days={DAYS} value="12 days" />
           {/* A running clock is a LIVE value — the one thing the accent is for. */}
           <Row units={2} label="Deep work" sub="Reading" value={formatClock(secs)} tone={running ? 'accent' : 'ink'} />
         </Group>

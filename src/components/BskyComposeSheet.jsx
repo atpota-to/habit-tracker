@@ -21,6 +21,15 @@ import { pushToast } from '../state/toastStore.js'
 // link card is fixed and always attached.
 const TITLE = { log: 'Share to Bluesky', challenge: 'Invite on Bluesky', invite: 'Invite friends' }
 
+// Just the host of a link — never throws on a malformed uri.
+function hostOf(uri) {
+  try {
+    return new URL(uri).host
+  } catch {
+    return uri
+  }
+}
+
 export default function BskyComposeSheet({ open, payload, onClose }) {
   const { session, oauthClient } = useAuth()
   const p = payload || {}
@@ -135,7 +144,10 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
         <Section label="Link card">
           <Group>
             <Row units={2} label={external.title} sub={external.description || undefined} />
-            <Row label="url" value={<span className="g-trunc">{external.uri}</span>} tone="quiet" />
+            {/* The full URL never fit the value slot — it ran to the row's edge
+                and was cut mid-query-string. The host is the part that answers
+                "where does this go?"; the rest is the referral code. */}
+            <Row label="Links to" value={hostOf(external.uri)} tone="quiet" />
           </Group>
         </Section>
       )}

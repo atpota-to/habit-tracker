@@ -292,7 +292,7 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
                 value={form.startValue}
                 onChange={(v) => set({ startValue: v })}
                 placeholder={bounds ? String(bounds.min) : '0'}
-                hint="Optional — where you're starting from."
+                hint="Optional — where you’re starting from."
               />
             ) : null}
           </>

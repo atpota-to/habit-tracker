@@ -15,28 +15,32 @@ import Badge from '../grain/Badge.jsx'
 // data server), where your data actually lives. The Atmosphere is a separate
 // downstream layer that reads the public parts of your PDS (this app is just
 // one of many apps that can).
+// The 01–04 ordinals that used to sit on the right of each line are gone: they
+// restated the order the rows were already in, in the retired instrument voice.
 const LAYERS = [
-  { id: 'you', step: '01', label: 'You', sub: 'log and manage your trackers' },
-  { id: 'app', step: '02', label: 'This app', sub: 'the interface — reads & writes on your behalf' },
+  { id: 'you', label: 'You', sub: 'log and manage your trackers' },
+  { id: 'app', label: 'This app', sub: 'the interface — reads & writes on your behalf' },
   {
     id: 'repo',
-    step: '03',
     label: 'Your PDS',
     sub: 'personal data server — where your data lives, on a host you pick',
   },
-  { id: 'net', step: '04', label: 'The Atmosphere', sub: 'friends, feeds & other apps read the public parts' },
+  { id: 'net', label: 'The Atmosphere', sub: 'friends, feeds & other apps read the public parts' },
 ]
 
+// The "Default" tag belongs to Unlisted, not Public: createTracker() writes
+// visibility:'unlisted' and the create sheet's draft starts there. Tagging
+// Public as the default made the app's first privacy statement untrue.
 const TIERS = [
   {
     id: 'public',
     label: 'Public',
-    tag: 'Default',
     blurb: 'Anyone can find it on the global feed and your profile. Good for accountability with friends.',
   },
   {
     id: 'unlisted',
     label: 'Unlisted',
+    tag: 'Default',
     blurb:
       'Hidden from this app’s feed and profiles. It still saves to your public PDS, so anyone who looks can read it. This hides a tracker; it does not encrypt it.',
   },
@@ -78,7 +82,7 @@ export default function AtmosphereExplainer() {
       <Section label="Where your data goes">
         <div role="img" aria-label={FLOW_DESC}>
           {LAYERS.map((l) => (
-            <Line key={l.id} heading={l.label} badge={<span className="g-label">{l.step}</span>}>
+            <Line key={l.id} heading={l.label}>
               {l.sub}
             </Line>
           ))}
@@ -92,7 +96,9 @@ export default function AtmosphereExplainer() {
           </Line>
         ))}
         <div className="g-hr g-mt-4" />
-        <p className="g-lede g-mt-3">You set this per tracker, and can change it anytime.</p>
+        <p className="g-lede g-mt-3">
+          New trackers start Unlisted. You set this per tracker, and can change it anytime.
+        </p>
       </Section>
     </>
   )

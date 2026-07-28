@@ -111,6 +111,9 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
       {checking ? (
         <p className="g-lede g-mt-4">Checking your Bluesky profile…</p>
       ) : (
+        // The step used to end at the bio box with 325px of empty paper above the
+        // footer. The closing note is the thing a first-run user actually needs
+        // to know here — where this profile lives and that nothing is final.
         <>
           {bsky && (
             <Section label="Profile source">
@@ -138,6 +141,15 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
               />
             </div>
           )}
+
+          <Section label="Where this lives">
+            <p className="g-lede">
+              {mode === 'sync'
+                ? 'Nothing is written yet — the app just reads your Bluesky profile. Make one of your own anytime from the Profile tab, and it takes over field by field.'
+                : 'Your name, photo and bio save as a record in your own account, so any app on the network can read them and they stay yours. Nothing here is final — edit it whenever from the Profile tab.'}
+            </p>
+            <p className="g-lede g-mt-3">You can add a banner image later, on the same screen.</p>
+          </Section>
         </>
       )}
     </>

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { Send } from 'lucide-react'
 import Section from './grain/Section.jsx'
-import Row, { Group } from './grain/Row.jsx'
+import { Group } from './grain/Row.jsx'
 import Toggle from './grain/Toggle.jsx'
+import Field from './grain/Field.jsx'
 import OptionList from './grain/OptionList.jsx'
 import ScrubRow from './grain/ScrubRow.jsx'
 import Btn from './grain/Btn.jsx'
@@ -63,20 +64,21 @@ function triggersFor(tracker) {
   return TRIGGERS.number
 }
 
+// One line each: these ride a `.g-sub`, which is a single line inside a 2u row.
 const TRIGGER_HELP = {
-  cadence: 'Posts on a fixed cadence as you log.',
-  goal: 'Posts once, the moment you reach your goal.',
-  record: 'Posts when a log beats your all-time best.',
-  streak: 'Posts when you hit a streak milestone (7, 30, 100 days…).',
+  cadence: 'On a fixed cadence, as you log',
+  goal: 'Once, the moment you reach your goal',
+  record: 'When a log beats your all-time best',
+  streak: 'At 7 days, 30 days, 100 days…',
 }
 
 // Per-tracker "auto cross-post to Bluesky" config, shown in the tracker detail
 // sheet's Settings. Opt-in per tracker; connected (auto-tracked) trackers can't
 // manual-log so sharing is disabled for them.
 //
-// GRAIN: rows all the way down. The switch is a row, the trigger is a row that
-// opens its option list underneath, and the cadence is a scrub along the row with
-// the typed fallback every scrub has.
+// GRAIN: rows all the way down. The switch is a row, the triggers are a radio
+// group of rows, and the cadence is a scrub along the row with the typed
+// fallback every scrub has.
 export default function ShareSettings({ tracker }) {
   const { trackers } = useTrackers()
   const cur = trackers.find((t) => t.uri === tracker.uri) || tracker
@@ -86,7 +88,6 @@ export default function ShareSettings({ tracker }) {
   const trigger = share.trigger && triggers.some((t) => t.value === share.trigger) ? share.trigger : 'cadence'
 
   const [every, setEvery] = useState(String(share.every || 1))
-  const [pickTrigger, setPickTrigger] = useState(false)
   useEffect(() => {
     setEvery(String(cur.value?.share?.every || 1))
   }, [cur.value?.share?.every])
@@ -97,15 +98,14 @@ export default function ShareSettings({ tracker }) {
   const isProject = substrateOf(cur) === 'project'
   const isTime = substrateOf(cur) === 'time'
   const unitWord = isLog ? 'entries' : isProject ? 'milestones' : isTime ? 'sessions' : 'logs'
+  const unitOne = isLog ? 'entry' : isProject ? 'milestone' : isTime ? 'session' : 'log'
+  const words = (n) => `${n} ${n === 1 ? unitOne : unitWord}`
 
   const setEnabled = (on) => {
     saveShareConfig(cur, { ...share, enabled: on, trigger, every: Math.max(1, Number(every) || 1) })
     if (on && globalOff) pushToast('Auto-sharing is paused app-wide. Turn it on in Settings.', 'info', 4000)
   }
-  const setTrigger = (t) => {
-    setPickTrigger(false)
-    saveShareConfig(cur, { ...share, trigger: t })
-  }
+  const setTrigger = (t) => saveShareConfig(cur, { ...share, trigger: t })
   const commitEvery = (n) => {
     const clamped = Math.max(1, Math.min(365, Math.floor(Number(n) || 1)))
     setEvery(String(clamped))
@@ -124,8 +124,6 @@ export default function ShareSettings({ tracker }) {
     )
   }
 
-  const triggerLabel = triggers.find((t) => t.value === trigger)?.label || 'Every N logs'
-
   return (
     <Section label="Share to Bluesky">
       <div className="g-stack">
@@ -134,50 +132,41 @@ export default function ShareSettings({ tracker }) {
           shows a preview before anything publishes.
         </p>
 
-        {/* Flush groups (no stack gap): the trigger list expands directly under
-            the row that opened it, and the seam stays one hairline. */}
-        <div>
-          <Group>
-            <Toggle
-              label="Auto-post"
-              sub="Publishes to your own Bluesky account"
-              checked={enabled}
-              onChange={setEnabled}
-              onLabel="On"
-              offLabel="Off"
-            />
-            {enabled && triggers.length > 1 && (
-              <Row
-                units={2}
-                label="Post when"
-                sub={TRIGGER_HELP[trigger]}
-                value={triggerLabel}
-                onPress={() => setPickTrigger((o) => !o)}
-                aria-expanded={pickTrigger}
-              />
-            )}
-          </Group>
-          {enabled && triggers.length > 1 && pickTrigger && (
+        <Group>
+          <Toggle
+            label="Auto-post"
+            sub="Publishes to your own Bluesky account"
+            checked={enabled}
+            onChange={setEnabled}
+            onLabel="On"
+            offLabel="Off"
+          />
+        </Group>
+
+        {/* The triggers are on screen once auto-post is on: a summary row that
+            unfolded them carried no affordance, and its `.g-sub` was cut. */}
+        {enabled && triggers.length > 1 && (
+          <Field label="Post when">
             <OptionList
               ariaLabel="Post when"
               value={trigger}
               onChange={setTrigger}
               options={triggers.map((t) => ({ value: t.value, label: t.label, sub: TRIGGER_HELP[t.value] }))}
             />
-          )}
-        </div>
+          </Field>
+        )}
 
         {enabled && trigger === 'cadence' && (
           <ScrubRow
             label="Post every"
-            sub={`${unitWord} — 1 posts every time`}
+            sub={`Drag to change — 1 ${unitOne} posts every time`}
             value={Math.max(1, Number(every) || 1)}
             min={1}
             max={365}
             step={1}
             fine
             top
-            format={(n) => `${n} ${unitWord}`}
+            format={words}
             parse={(s) => {
               const n = Math.floor(Number(String(s).replace(/[^0-9.-]/g, '')))
               return Number.isFinite(n) ? n : null
@@ -192,7 +181,7 @@ export default function ShareSettings({ tracker }) {
           <Group>
             <Toggle
               label={isLog ? 'Include a text snippet' : 'Include streak / value'}
-              sub="Off posts the tracker's name alone"
+              sub="Off posts the tracker’s name alone"
               checked={share.includeStreak !== false}
               onChange={setIncludeStreak}
               onLabel="Included"

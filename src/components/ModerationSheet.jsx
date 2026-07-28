@@ -39,7 +39,7 @@ export default function ModerationSheet({ open, target, onClose }) {
           <span className="g-row-icon">
             <Flag size={16} />
           </span>
-          <span className="g-k g-k--stack g-grow g-trunc">
+          <span className="g-k g-k--stack g-grow">
             <b>Report {thing}</b>
             <span className="g-sub">Sends a private note to the moderators.</span>
           </span>
@@ -48,13 +48,15 @@ export default function ModerationSheet({ open, target, onClose }) {
         {canBlock && (
           <Row onPress={toggleBlock}>
             <span className="g-row-icon">{blocked ? <UserCheck size={16} /> : <Ban size={16} />}</span>
-            <span className="g-k g-k--stack g-grow g-trunc">
+            <span className="g-k g-k--stack g-grow">
               <b>{blocked ? `Unblock ${handleAt}` : `Block ${handleAt}`}</b>
               <span className="g-sub">
                 {blocked ? 'They can appear on your surfaces again.' : 'Hide each other’s activity on this app.'}
               </span>
             </span>
-            <span className={`g-v${blocked ? ' g-v--q' : ' g-neg'}`}>{blocked ? 'Unblock' : 'Block'}</span>
+            {/* No value chip: the row already reads "Block @alex" — a red "Block"
+                against it said the same word twice and looked like a second,
+                separately tappable control inside a row that IS the control. */}
           </Row>
         )}
       </Group>

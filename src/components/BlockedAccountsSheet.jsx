@@ -30,9 +30,10 @@ export default function BlockedAccountsSheet({ open, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title="Blocked accounts">
       {dids.length === 0 ? (
-        <EmptyState label="No blocked accounts">
-          Accounts you block are hidden from your feed, profiles and notifications here — and they can’t see yours on
-          this app. Everything you log stays a public record on the network.
+        // `bare`: the sheet head is already called "Blocked accounts".
+        <EmptyState bare>
+          You haven’t blocked anyone. Accounts you block are hidden from your feed, profiles and notifications here —
+          and they can’t see yours on this app. Everything you log stays a public record on the network.
         </EmptyState>
       ) : (
         <>

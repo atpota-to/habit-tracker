@@ -16,7 +16,6 @@ import {
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical } from 'lucide-react'
 import { TABS, displayOrder, canonicalOrder, toCanonical, DEFAULT_NAV_ORDER } from '../utils/navConfig.js'
 import { getHand } from '../utils/hand.js'
 import { useTrackers, savePreferences } from '../state/trackerStore.js'
@@ -117,22 +116,46 @@ function SortableRow({ id }) {
   return <RowBody tab={TABS[id]} ref={setNodeRef} style={style} dragging={isDragging} {...attributes} {...listeners} />
 }
 
-// Presentational row. A plain 2u row: icon, label, grip. The row IS the control
+// The drag affordance: three square-ended hairlines. `GripVertical` is six
+// filled CIRCLES, and rule 2 reserves circles for the tap-tempo dots and the
+// ping ring — so the grip is drawn out of the one mark Grain does have.
+function Grip() {
+  return (
+    <span
+      aria-hidden="true"
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-3)', width: '18px' }}
+    >
+      <span className="g-hr g-hr--strong" />
+      <span className="g-hr g-hr--strong" />
+      <span className="g-hr g-hr--strong" />
+    </span>
+  )
+}
+
+// Presentational row. A plain 2u row: icon, name, grip. The row IS the control
 // — nothing is bolted on but the affordance telling you it moves.
+//
+// THE NAME IS THE DOCK'S OWN WORD. This editor claims to be WYSIWYG, but it was
+// listing `label` ("Challenges", "Trackers") while the bar underneath it reads
+// `short` ("Arena", "Home") — so dragging "Challenges" moved a tab the user
+// could not find. The dock word leads; the longer name follows underneath when
+// the two differ.
 const RowBody = forwardRef(function RowBody({ tab, dragging, ...rest }, ref) {
   if (!tab) return null
   const Icon = tab.Icon
+  const alias = tab.label !== tab.short ? tab.label : null
   return (
     <li ref={ref} className={`g-u2 g-u--press${dragging ? ' g-u--on' : ''}`} {...rest}>
       <div className="g-row">
         <span className="g-row-icon">
           <Icon size={18} />
         </span>
-        <span className="g-k g-grow g-trunc">
-          <b>{tab.label}</b>
+        <span className="g-k g-k--stack g-grow">
+          <b>{tab.short}</b>
+          {alias && <span className="g-sub">{alias}</span>}
         </span>
-        <span className="g-chev" aria-hidden="true">
-          <GripVertical size={18} />
+        <span className="g-chev">
+          <Grip />
         </span>
       </div>
     </li>

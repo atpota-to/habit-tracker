@@ -87,10 +87,20 @@ function useProfileRows(dids) {
   return rows
 }
 
-function PeopleList({ title, dids, emptyCopy }) {
+// `total` is the graph count from the AppView; `dids` is the page of it this
+// list actually holds (loadFollowerDids caps at 200). Showing a bare "3" under
+// a header tile reading "128 FOLLOWERS" is two numbers for one quantity, so the
+// head states the relationship the moment they differ.
+function PeopleList({ title, dids, total, emptyCopy }) {
   const rows = useProfileRows(dids)
+  const capped = Number.isFinite(total) && total > dids.length
   return (
-    <Section label={title} action={<span className="g-count">{dids.length}</span>}>
+    <Section
+      label={title}
+      action={
+        <span className="g-count">{capped ? `${dids.length} of ${total.toLocaleString()}` : dids.length}</span>
+      }
+    >
       {dids.length === 0 ? (
         <p className="g-lede">{emptyCopy}</p>
       ) : (
@@ -112,7 +122,18 @@ function PeopleList({ title, dids, emptyCopy }) {
 // GRAIN: a flat identity block on paper (square avatar, name, handle), a
 // bordered 2-up count strip, then sections of rows. No banner card, no orbit,
 // no glass.
-export default function UserProfileBody({ did, actor, tab, active = true, hideModeration = false }) {
+export default function UserProfileBody({
+  did,
+  actor,
+  tab,
+  active = true,
+  hideModeration = false,
+  // The sheet puts the person's NAME in its title, so the identity block below
+  // it carries the avatar and handle only rather than printing the name a
+  // second time 60px lower. The standalone page (whose topbar title is generic)
+  // leaves this off and keeps the full block.
+  hideName = false,
+}) {
   const { session } = useAuth()
   const { follows, blocks, profile: myProfile } = useTrackers()
   const isMe = did && did === session?.did
@@ -218,10 +239,18 @@ export default function UserProfileBody({ did, actor, tab, active = true, hideMo
           <span className="g-inline g-grow" style={{ minWidth: 0 }}>
             <Avatar src={avatarUrl} name={name} size={48} />
             <span className="g-k g-k--stack g-grow g-trunc">
-              <b className="g-trunc">
-                {name} <SupporterBadge show={supporter} />
-              </b>
-              {handle && <span className="g-sub g-trunc">@{handle}</span>}
+              {hideName && handle ? (
+                <b className="g-trunc">
+                  @{handle} <SupporterBadge show={supporter} />
+                </b>
+              ) : (
+                <>
+                  <b className="g-trunc">
+                    {name} <SupporterBadge show={supporter} />
+                  </b>
+                  {handle && <span className="g-sub g-trunc">@{handle}</span>}
+                </>
+              )}
             </span>
           </span>
           {!isMe && (
@@ -244,21 +273,13 @@ export default function UserProfileBody({ did, actor, tab, active = true, hideMo
         />
       )}
 
+      {/* Two 2u rows, not two bordered tiles: the same pair of numbers, the same
+          taps, on the unit grid and without the card-panels rule 2 bans. */}
       {!blocked && (
-        <div className="g-cols g-mt-4">
-          <Btn onClick={() => setSection('people')} ariaLabel={`${followingCount} following`}>
-            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 'var(--sp-1)' }}>
-              <span className="g-num">{followingCount}</span>
-              <span className="g-label">Following</span>
-            </span>
-          </Btn>
-          <Btn onClick={() => setSection('people')} ariaLabel={`${followerCount} followers`}>
-            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 'var(--sp-1)' }}>
-              <span className="g-num">{followerCount}</span>
-              <span className="g-label">Followers</span>
-            </span>
-          </Btn>
-        </div>
+        <Group>
+          <Row onPress={() => setSection('people')} label="Followers" value={followerCount.toLocaleString()} chevron />
+          <Row onPress={() => setSection('people')} label="Following" value={followingCount.toLocaleString()} chevron />
+        </Group>
       )}
 
       {blocked ? (
@@ -299,8 +320,9 @@ export default function UserProfileBody({ did, actor, tab, active = true, hideMo
 
           {dark ? (
             <div className="g-mt-4">
-              <EmptyState label="Profiles are coming online">
-                Public activity, trackers, and the follow graph appear here once the shared AppView is live.
+              <EmptyState label="Not switched on yet">
+                Other people’s activity, trackers and follows aren’t showing yet. They’ll appear here when it’s
+                switched on.
               </EmptyState>
             </div>
           ) : section === 'activity' ? (
@@ -313,10 +335,11 @@ export default function UserProfileBody({ did, actor, tab, active = true, hideMo
                 </EmptyState>
               ) : (
                 <>
-                  {/* Every card here is this profile's owner — the header already
-                      carries the one Follow control, so suppress the per-card one. */}
+                  {/* Every card here is this profile's owner — the header above
+                      already carries their name, avatar and the one Follow
+                      control, so neither is redrawn 30 times down the list. */}
                   {feed.map((it) => (
-                    <FeedActivityCard key={it.id} item={it} hideFollow />
+                    <FeedActivityCard key={it.id} item={it} hideFollow showActor={false} />
                   ))}
                   {feedMore && (
                     <div className="g-mt-4">
@@ -359,9 +382,15 @@ export default function UserProfileBody({ did, actor, tab, active = true, hideMo
                   <PeopleList
                     title="Following"
                     dids={followingDids}
-                    emptyCopy="Not following anyone yet (or the AppView hasn’t indexed it)."
+                    total={followingCount}
+                    emptyCopy="Not following anyone yet, or we haven’t seen it."
                   />
-                  <PeopleList title="Followers" dids={followerDids} emptyCopy="No followers indexed yet." />
+                  <PeopleList
+                    title="Followers"
+                    dids={followerDids}
+                    total={followerCount}
+                    emptyCopy="No followers yet."
+                  />
                 </>
               )}
             </Crossfade>

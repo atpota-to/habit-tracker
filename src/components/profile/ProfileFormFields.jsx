@@ -60,7 +60,11 @@ export default function ProfileFormFields({
       <div className="g-spread">
         <span className="g-ident g-grow">
           <Avatar src={avatarUrl} name={shownName} size={44} />
-          <span className="g-grow g-trunc">
+          {/* Name over handle, not beside it: both spans are inline and both
+              nowrap, so side by side they render as one run-on token —
+              "dame.art@dame.art" at 390px, "dame.art@da…" at 320px, which reads
+              as a mangled email address. The row is 44px; two lines fit. */}
+          <span className="g-grow g-trunc" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <span className="g-ident-name g-trunc">{shownName}</span>
             {handle && <span className="g-handle g-trunc">@{handle}</span>}
           </span>

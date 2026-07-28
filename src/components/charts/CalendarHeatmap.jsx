@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useChartWidth } from './useChartWidth.js'
 import { formatNum } from '../../utils/format.js'
 import { cx } from '../../utils/grain.js'
+import { UNIT } from '../grain/constants.js'
 
 // The contribution calendar. `cells` come from analytics.calendarCells
 // (column-major, 7 rows per week).
@@ -11,14 +12,32 @@ import { cx } from '../../utils/grain.js'
 // intensity scale, no round dots: density IS the reading.
 //
 // THE CELL IS A SQUARE. A calendar that is not on a square grid is not a
-// calendar — it is seven bars. So the edge is derived from BOTH the available
-// width and the fixed seven-row height, the smaller wins, and the grid is
-// left-aligned at its natural size rather than stretched to fill. Only when even
-// the minimum square will not fit are whole weeks trimmed off the front (the
-// most recent weeks are kept).
+// calendar — it is seven bars. Only when even the minimum square will not fit
+// are whole weeks trimmed off the front (the most recent weeks are kept).
+//
+// WIDTH DRIVES THE CELL; THE HEIGHT IS DERIVED. A heatmap is seven rows tall, so
+// its height is an OUTCOME, not a budget. Capping the cell at 15px (a 4u block)
+// drew a 13-week calendar 207px wide in a 358px column — 151px, 42% of the
+// paper, left blank to its right, with the month labels bunched into the left
+// 58%. So the square grows to whatever the column allows, and the block height
+// is then snapped DOWN to a whole unit (never up: rounding up would widen the
+// grid past the column it has to fit in).
 const GAP = 1
 const MIN_CELL = 3
-const MAX_CELL = 15 // 7 rows + 6 gaps = 111px ≈ 4u, the tallest a chart block goes
+const MIN_UNITS = 4 // a chart block is never shorter than 4u
+const MAX_UNITS = 8 // …nor taller than a doubled one
+
+// The largest square whose 7 rows + 6 gaps land on a whole unit, at or under
+// `cell`. Returns the cell edge; falls back to `cell` when even MIN_UNITS is
+// taller than the width allows (a narrow screen with many weeks).
+function snapCell(cell) {
+  let best = null
+  for (let u = MIN_UNITS; u <= MAX_UNITS; u += 1) {
+    const c = Math.floor((u * UNIT - 6 * GAP) / 7)
+    if (c <= cell) best = c
+  }
+  return best ?? cell
+}
 
 export default function CalendarHeatmap({ cells = [], color, height, ariaLabel }) {
   const [ref, width] = useChartWidth()
@@ -31,11 +50,12 @@ export default function CalendarHeatmap({ cells = [], color, height, ariaLabel }
     const weeks = Math.min(allWeeks, fitWeeks)
     const shown = allWeeks > weeks ? cells.slice((allWeeks - weeks) * 7) : cells
 
-    // The square edge: as wide as the width allows, never taller than the
-    // block's height budget.
+    // The square edge: as wide as the column allows, snapped down so the seven
+    // rows it implies measure a whole number of units. An explicit `height` is
+    // still honoured as a ceiling for the callers that pass one.
     const fromWidth = Math.floor((width - (weeks - 1) * GAP) / weeks)
     const fromHeight = Math.floor((Number(height) > 0 ? Number(height) - 6 * GAP : Infinity) / 7)
-    const cell = Math.max(MIN_CELL, Math.min(fromWidth, fromHeight, MAX_CELL))
+    const cell = Math.max(MIN_CELL, snapCell(Math.min(fromWidth, fromHeight)))
 
     const first = shown.find((c) => c?.date)
     const last = [...shown].reverse().find((c) => c?.date)

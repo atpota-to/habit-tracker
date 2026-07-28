@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Btn from './grain/Btn.jsx'
@@ -55,7 +55,9 @@ export function buildFields(draft) {
 
   base.inputMethod = substrate === 'dataset' ? 'form' : inputMethod
 
-  if (isConnectable(substrate) && draft.connection) {
+  // substrateOf() reads `.substrate` off a tracker-shaped object; a bare
+  // string always returned false, so a configured connection was dropped.
+  if (isConnectable({ substrate }) && draft.connection) {
     const conn = cleanConnection(draft.connection)
     if (conn) base.connection = { ...conn, connectedAt: new Date().toISOString() }
   }
@@ -263,6 +265,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const [specText, setSpecText] = useState('')
   const [specErr, setSpecErr] = useState('')
   const [specNote, setSpecNote] = useState('')
+  const specErrRef = useRef(null)
   const state = useTrackers()
 
   useEffect(() => {
@@ -312,10 +315,18 @@ export default function CreateTrackerSheet({ open, onClose }) {
     setStep(3)
   }
 
+  const stopPasting = () => {
+    setPasting(false)
+    setSpecErr('')
+  }
+
   const applySpec = () => {
     const res = parseSpec(specText)
     if (res.error) {
       setSpecErr(res.error)
+      // The message sits under the textarea, which can be below the fold on a
+      // short sheet — bring it to the user rather than making them hunt for it.
+      requestAnimationFrame(() => specErrRef.current?.scrollIntoView({ block: 'nearest' }))
       return
     }
     setSpecErr('')
@@ -343,10 +354,39 @@ export default function CreateTrackerSheet({ open, onClose }) {
     }
   }
 
-  const title = step === 1 ? 'Name it' : step === 2 ? 'How you’ll log it' : draft.name.trim() || 'Anything else'
+  // Every step is named for the step, including the last — a title that becomes
+  // the tracker's name repeats the Name field 90px below it and stops saying
+  // what the step is for.
+  const title = step === 1 ? 'Name it' : step === 2 ? 'How you’ll log it' : 'Anything else'
+
+  // What is stopping Create, in the user's words. It becomes the button label so
+  // a disabled primary always says why it is disabled. A started-but-unnamed
+  // column already reads as a column on screen, so "add" would be a lie there.
+  const blocker = !nameOk
+    ? 'Name it to continue'
+    : !datasetOk
+      ? (draft.config.fields || []).length
+        ? 'Name your column to continue'
+        : 'Add a column to continue'
+      : !gameOk
+        ? (draft.config.roundFields || []).length
+          ? 'Name your score column to continue'
+          : 'Add a score column to continue'
+        : ''
 
   const footer =
-    step === 1 ? (
+    step === 1 && pasting ? (
+      // While the paste form is open the footer IS its action — an inline
+      // Read it / Cancel pair 33px above a second Cancel is two of everything.
+      <div className="g-inline">
+        <Btn variant="quiet" onClick={stopPasting}>
+          Cancel
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={applySpec} disabled={!specText.trim()}>
+          Read it
+        </Btn>
+      </div>
+    ) : step === 1 ? (
       <div className="g-inline">
         <Btn variant="quiet" onClick={onClose} disabled={submitting}>
           Cancel
@@ -370,18 +410,24 @@ export default function CreateTrackerSheet({ open, onClose }) {
           Back
         </Btn>
         <Btn variant="primary" className="g-grow" onClick={submit} disabled={!canSubmit || submitting} loading={submitting}>
-          {submitting ? 'Creating…' : 'Create'}
+          {submitting ? 'Creating…' : blocker || 'Create'}
         </Btn>
       </div>
     )
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} footer={footer} scrollResetKey={step}>
-      <p className="g-label g-mb-3">Step {step} of 3</p>
-
-      {step === 1 && (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      headerActions={<span className="g-count">{step} of 3</span>}
+      footer={footer}
+      scrollResetKey={step}
+    >
+      {step === 1 && !pasting && (
         <>
           <TextField
+            className="g-mt-5"
             label="What are you tracking?"
             value={draft.name}
             onChange={(v) => patch({ name: v })}
@@ -394,11 +440,12 @@ export default function CreateTrackerSheet({ open, onClose }) {
             <Section label="Sounds like">
               <Group>
                 {suggestions.map((s) => (
+                  // The shape is the choice here, so the shape gets the name
+                  // slot; the typed name is already in the input just above.
                   <Row
                     key={s.preset.id}
-                    label={draft.name.trim()}
-                    value={s.hint}
-                    tone="quiet"
+                    label={s.preset.label}
+                    sub={s.hint}
                     on={draft.presetId === s.preset.id}
                     onPress={() => takeSuggestion(s)}
                     chevron
@@ -409,45 +456,46 @@ export default function CreateTrackerSheet({ open, onClose }) {
           )}
 
           <div className="g-mt-5">
-            {pasting ? (
-              <Field label="Paste a spec" error={specErr || undefined} hint="Any tracker’s copied spec — “substrate: number”, “unit: ml”, one per line.">
-                <textarea
-                  className="g-textarea"
-                  rows={6}
-                  value={specText}
-                  onChange={(e) => setSpecText(e.target.value)}
-                  placeholder={'name: Water\nsubstrate: number\ninput: Measurement\nunit: ml\ngoal: reach · sum · target 2000 · daily'}
-                  aria-label="Tracker spec"
-                />
-                <div className="g-inline g-mt-3">
-                  <Btn onClick={applySpec} disabled={!specText.trim()}>
-                    Read it
-                  </Btn>
-                  <Btn variant="quiet" onClick={() => setPasting(false)}>
-                    Cancel
-                  </Btn>
-                </div>
-              </Field>
-            ) : (
-              <Btn variant="quiet" size="sm" className="g-spec-link" onClick={() => setPasting(true)}>
-                or paste a spec
-              </Btn>
-            )}
+            <Btn variant="quiet" size="sm" className="g-spec-link" onClick={() => setPasting(true)}>
+              or paste a spec
+            </Btn>
           </div>
         </>
+      )}
+
+      {step === 1 && pasting && (
+        <Field
+          className="g-mt-5"
+          label="Paste a spec"
+          hint={specErr ? undefined : 'Any tracker’s copied spec — “substrate: number”, “unit: ml”, one per line.'}
+        >
+          <textarea
+            className={specErr ? 'g-textarea g-input--err' : 'g-textarea'}
+            rows={6}
+            value={specText}
+            onChange={(e) => {
+              setSpecText(e.target.value)
+              if (specErr) setSpecErr('')
+            }}
+            placeholder={'name: Water\nsubstrate: number\ninput: Measurement\nunit: ml\ngoal: reach · sum · target 2000 · daily'}
+            aria-label="Tracker spec"
+            aria-invalid={specErr ? true : undefined}
+            autoFocus
+          />
+          {specErr && (
+            <span className="g-field-err" ref={specErrRef} role="alert">
+              {specErr}
+            </span>
+          )}
+        </Field>
       )}
 
       {step === 2 && <CreatePresetGrid onPick={pickPreset} selectedId={draft.presetId} />}
 
       {step === 3 && substrate && (
         <>
-          {specNote && <p className="g-banner g-mb-3">{specNote}</p>}
+          {specNote && <p className="g-banner g-mt-5 g-mb-3">{specNote}</p>}
           <CreateInputConfig draft={draft} patch={patch} patchConfig={patchConfig} />
-          <div className="g-mt-5">
-            <Btn variant="quiet" size="sm" onClick={submit} disabled={!canSubmit || submitting}>
-              skip — I’ll set it later
-            </Btn>
-          </div>
         </>
       )}
     </Sheet>

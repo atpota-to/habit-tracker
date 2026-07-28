@@ -94,14 +94,54 @@ export default function LogDetailSheet({ open, item, onClose }) {
 
   const reading = valueOf({ isMilestone, substrate, input, value, scale, unit })
   const images = (liveEntry ? liveEntry.value?.images : item.images) || []
+  // "Entry: Logged" / "Entry: Log entry" / "Entry: Row" are rows that say
+  // nothing — a Number datapoint and an untitled list page both got one. Show it
+  // only when the entry really carries a name of its own.
+  const showEntryRow = isMilestone || (isTid && substrate !== 'time' && !!title)
+
+  // Thumb-first: the two actions used to be stacked full-width buttons at the
+  // bottom of the BODY, with the sheet's 60dvh floor leaving blank paper under
+  // them. They belong in the footer, on one line, like every other sheet here.
+  const footer = (
+    <div className="g-inline">
+      {confirm ? (
+        <>
+          <Btn variant="quiet" className="g-grow" onClick={() => setConfirm(false)}>
+            Keep
+          </Btn>
+          <Btn variant="danger" className="g-grow" onClick={remove}>
+            {isMilestone ? 'Mark not done' : 'Delete'}
+          </Btn>
+        </>
+      ) : (
+        <>
+          <Btn
+            variant="danger"
+            iconOnly
+            icon={<Trash2 size={18} />}
+            onClick={() => setConfirm(true)}
+            ariaLabel={isMilestone ? 'Remove completion' : substrate === 'time' ? 'Delete session' : 'Delete log'}
+          />
+          <Btn variant="primary" className="g-grow" icon={<ArrowUpRight size={16} />} onClick={openTracker}>
+            Open tracker
+          </Btn>
+        </>
+      )}
+    </div>
+  )
 
   return (
-    <Sheet open={open} onClose={onClose} title="Log">
+    <Sheet open={open} onClose={onClose} title="Log" footer={footer}>
+      {/* No top offset here: this body opens on a row run, and a `.g-group`'s own
+          top hairline IS the join to the head. Offsetting it drew two parallel
+          hairlines 14px apart. */}
       <div className="g-stack">
         <Group>
           <Row units={2} rowClassName="g-row--pe">
             <span className="g-inline">
-              <Glyph icon={item.icon} />
+              {/* An icon-less tracker used to draw an empty hairline square —
+                  the Observatory's icon-in-a-box with nothing in it. */}
+              {item.icon && <Glyph icon={item.icon} />}
               <span className="g-k g-k--stack g-trunc">
                 <b>{item.name}</b>
                 <span className="g-sub">{SUBSTRATE_META[substrate]?.label || 'Tracker'}</span>
@@ -120,7 +160,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
               label="When"
               value={`${dayLabel(item.date)}${item.createdAt ? ` · ${timeLabel(item.createdAt)}` : ''}`}
             />
-            <Row units={1} label={isMilestone ? 'Milestone' : 'Entry'} value={entryLabel} />
+            {showEntryRow && <Row units={1} label={isMilestone ? 'Milestone' : 'Entry'} value={entryLabel} />}
             {substrate === 'time' && startedAt && (
               <Row units={1} label="Session" value={`${timeLabel(startedAt)}–${timeLabel(endedAt || startedAt)}`} />
             )}
@@ -139,20 +179,6 @@ export default function LogDetailSheet({ open, item, onClose }) {
           </p>
         )}
         {isTid && <EntryImages did={session?.did} images={images} />}
-
-        <Btn block icon={<ArrowUpRight size={16} />} onClick={openTracker}>
-          Open tracker
-        </Btn>
-
-        {!confirm ? (
-          <Btn variant="danger" block icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>
-            {isMilestone ? 'Remove completion' : substrate === 'time' ? 'Delete session' : 'Delete log'}
-          </Btn>
-        ) : (
-          <Btn variant="danger" block onClick={remove}>
-            {isMilestone ? 'Confirm: mark not done' : 'Confirm delete'}
-          </Btn>
-        )}
       </div>
     </Sheet>
   )

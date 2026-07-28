@@ -11,11 +11,18 @@ import PersonaTrackerList from './PersonaTrackerList.jsx'
 import Btn from '../grain/Btn.jsx'
 import Toggle from '../grain/Toggle.jsx'
 import Section from '../grain/Section.jsx'
-import { Group } from '../grain/Row.jsx'
+import Row, { Group } from '../grain/Row.jsx'
 
 // Steps that count toward the progress line (Done is a terminal outro).
-const FLOW_STEPS = 5 // welcome · atmosphere · profile · personas · review
-const STEP = { WELCOME: 0, ATMOSPHERE: 1, PROFILE: 2, PERSONAS: 3, REVIEW: 4, DONE: 5 }
+//
+// Welcome and the Atmosphere explainer used to be two screens. Welcome carried a
+// title and two sentences and then 606px of empty paper on an 844px phone (72%
+// of the viewport), and the Atmosphere step opened with a lede that ran straight
+// into the explainer's own opening paragraph with a zero-pixel gap, so they read
+// as one five-line block anyway. They are one screen now: the same words, no
+// void, and the wizard is four steps of real content instead of five.
+const FLOW_STEPS = 4 // welcome+atmosphere · profile · personas · review
+const STEP = { WELCOME: 0, PROFILE: 1, PERSONAS: 2, REVIEW: 3, DONE: 4 }
 
 // De-duplicate the chosen personas' presets: each tracker is assigned to the
 // first chooser (essentials first, then personas in canonical order) that
@@ -56,7 +63,10 @@ export default function Onboarding() {
   const [enabled, setEnabled] = useState(() => new Set())
   const [folders, setFolders] = useState(() => new Set())
   const [seeding, setSeeding] = useState(false)
-  const [addedCount, setAddedCount] = useState(0)
+  // What the outro shows. It used to hold a count and nothing else, which left
+  // 679px (80% of the viewport) of empty paper directly after the app created
+  // nine trackers the user never saw.
+  const [added, setAdded] = useState({ presets: [], folders: [] })
   const [savingProfile, setSavingProfile] = useState(false)
   const profileRef = useRef(null)
 
@@ -149,12 +159,14 @@ export default function Onboarding() {
     if (seeding) return
     setSeeding(true)
     const items = []
+    const picked = []
     const seen = new Set()
     for (const g of groups) {
       for (const p of g.presets) {
         if (!enabled.has(p.id) || seen.has(p.id)) continue
         seen.add(p.id)
         items.push({ id: p.id, substrate: p.substrate, fields: buildPresetFields(p) })
+        picked.push(p)
       }
     }
     const folderDefs = groups
@@ -171,7 +183,7 @@ export default function Onboarding() {
       // Writes are offline-first (queued locally), so a failure here is unusual;
       // don't trap the user — record what we attempted and move on.
     }
-    setAddedCount(items.length)
+    setAdded({ presets: picked, folders: folderDefs.map((f) => f.name) })
     setSeeding(false)
     setStep(STEP.DONE)
   }
@@ -212,14 +224,12 @@ export default function Onboarding() {
                   <ReferralInvitePrompt />
                 </div>
               )}
-            </>
-          )}
-
-          {step === STEP.ATMOSPHERE && (
-            <>
-              <h1 className="g-h1">Your data, your account</h1>
-              <p className="g-lede g-mt-2">Where your trackers are stored, and who can see them.</p>
-              <AtmosphereExplainer />
+              {/* The explainer opens with its own paragraph, so it needs no lede
+                  of its own here — two identically-styled ledes back to back was
+                  the run-on the reviewers read as one paragraph. */}
+              <div className="g-mt-5">
+                <AtmosphereExplainer />
+              </div>
             </>
           )}
 
@@ -232,14 +242,16 @@ export default function Onboarding() {
                 Pick any that fit. We’ll suggest trackers for each; you can edit or remove them, and add your
                 own later.
               </p>
-              <Section label="Pick what fits">
+              {/* No section label here — "Pick what fits" only restated the
+                  heading two lines above it. */}
+              <Section>
                 <PersonaGrid selected={selected} onToggle={togglePersona} />
               </Section>
               <Section label="Not sure yet">
                 <Group>
                   <Toggle
                     label="Start with a few essentials"
-                    sub="Sleep, water and mood, added to whatever else you pick"
+                    sub="Sleep, water and mood"
                     checked={essentials}
                     onChange={setEssentials}
                     onLabel="Added"
@@ -275,10 +287,25 @@ export default function Onboarding() {
             <>
               <h1 className="g-h1">You’re all set</h1>
               <p className="g-lede g-mt-3">
-                {addedCount > 0
-                  ? `Added ${addedCount} tracker${addedCount === 1 ? '' : 's'}. Tap one to log your first entry.`
+                {added.presets.length > 0
+                  ? `Here’s what’s waiting for you${
+                      added.folders.length === 1
+                        ? ', in one folder'
+                        : added.folders.length
+                          ? `, in ${added.folders.length} folders`
+                          : ''
+                    }. Tap any of them to log your first entry.`
                   : 'No trackers yet. Tap the + button to log, or make one whenever you like.'}
               </p>
+              {added.presets.length > 0 && (
+                <Section label={`${added.presets.length} tracker${added.presets.length === 1 ? '' : 's'}`}>
+                  <Group>
+                    {added.presets.map((p) => (
+                      <Row key={p.id} units={1} icon={p.icon} label={p.name} />
+                    ))}
+                  </Group>
+                </Section>
+              )}
             </>
           )}
         </div>
@@ -286,18 +313,9 @@ export default function Onboarding() {
 
       <div className="g-form-foot">
         {step === STEP.WELCOME && (
-          <Btn variant="primary" size="lg" block onClick={() => setStep(STEP.ATMOSPHERE)}>
+          <Btn variant="primary" size="lg" block onClick={() => setStep(STEP.PROFILE)}>
             Get started <ArrowRight size={17} />
           </Btn>
-        )}
-
-        {step === STEP.ATMOSPHERE && (
-          <>
-            <Btn size="lg" iconOnly icon={<ArrowLeft size={17} />} ariaLabel="Back" onClick={() => setStep(STEP.WELCOME)} />
-            <Btn variant="primary" size="lg" block onClick={() => setStep(STEP.PROFILE)}>
-              Got it <ArrowRight size={17} />
-            </Btn>
-          </>
         )}
 
         {step === STEP.PROFILE && (
@@ -307,7 +325,7 @@ export default function Onboarding() {
               iconOnly
               icon={<ArrowLeft size={17} />}
               ariaLabel="Back"
-              onClick={() => setStep(STEP.ATMOSPHERE)}
+              onClick={() => setStep(STEP.WELCOME)}
               disabled={savingProfile}
             />
             <Btn variant="primary" size="lg" block onClick={continueFromProfile} disabled={savingProfile}>

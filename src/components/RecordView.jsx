@@ -8,10 +8,7 @@ import StructuredDetail from './StructuredDetail.jsx'
 import TimeDetail from './TimeDetail.jsx'
 import ProjectDetail from './ProjectDetail.jsx'
 import Section from './grain/Section.jsx'
-import Row, { Group } from './grain/Row.jsx'
 import Btn from './grain/Btn.jsx'
-import Badge from './grain/Badge.jsx'
-import Glyph from './grain/Glyph.jsx'
 import Segmented from './grain/Segmented.jsx'
 import SpecList from './grain/SpecList.jsx'
 import EmptyState from './grain/EmptyState.jsx'
@@ -58,11 +55,14 @@ function RecordBody({ nsid, value }) {
   const [view, setView] = useState('spec')
   const items = useMemo(() => toSpecItems(value), [value])
   const json = useMemo(() => JSON.stringify(value ?? {}, null, 2), [value])
+  // The Spec / Raw JSON switch used to ride in the section head's action slot,
+  // where it had ~110px and cut "Raw JSON" to "Raw JSO…". It is the block's own
+  // control, so it gets the block's width.
   return (
-    <Section
-      label="Record"
-      action={<Segmented value={view} onChange={setView} options={VIEWS} ariaLabel="Record view" />}
-    >
+    <Section label="Record">
+      <div className="g-mb-3">
+        <Segmented value={view} onChange={setView} options={VIEWS} ariaLabel="Record view" block />
+      </div>
       {view === 'spec' ? (
         items.length > 0 ? (
           <SpecList items={items} />
@@ -131,16 +131,16 @@ export default function RecordView() {
     const entries = entriesByTracker[ownTracker.uri] || []
     const meta = SUBSTRATE_META[sub] || SUBSTRATE_META.number
     return (
-      <RecordPage title={ownTracker.value?.name || 'Tracker'} kicker={meta?.label} actions={editAction}>
-        <Group>
-          <Row
-            units={2}
-            label={ownTracker.value?.name || 'Tracker'}
-            sub={ownTracker.value?.description || undefined}
-            icon={ownTracker.value?.icon ? <Glyph icon={ownTracker.value.icon} /> : undefined}
-            value={<Badge>{meta?.label}</Badge>}
-          />
-        </Group>
+      <RecordPage
+        title={ownTracker.value?.name || 'Tracker'}
+        kicker={meta?.label}
+        icon={ownTracker.value?.icon}
+        actions={editAction}
+      >
+        {/* The identity row that used to sit here repeated the topbar exactly —
+            same name, and the substrate as both the kicker and a badge. Only the
+            description was new, so only the description stayed. */}
+        {ownTracker.value?.description && <p className="g-lede g-mt-3">{ownTracker.value.description}</p>}
 
         {sub === 'number' && <NumberDetail tracker={ownTracker} entries={entries} />}
         {sub === 'time' && <TimeDetail tracker={ownTracker} entries={entries} />}
@@ -156,28 +156,27 @@ export default function RecordView() {
   const value = fetched?.value || null
   const title = value?.name || value?.displayName || rkey
   return (
-    <RecordPage title={title} kicker={nsid}>
+    <RecordPage title={title} kicker={substrate ? SUBSTRATE_META[substrate]?.label : nsid} icon={value?.icon}>
       {status === 'loading' && <p className="g-lede g-mt-4">Loading record…</p>}
       {status === 'missing' && (
-        <EmptyState label="Record not found">
-          This record may be private to the app’s surfaces, deleted, or on a PDS we couldn’t reach.
+        <EmptyState label="Record not found" action={<Btn to="/">Back to your trackers</Btn>}>
+          This record may be deleted, or on a PDS we couldn’t reach.
         </EmptyState>
       )}
       {value && (
         <>
-          {substrate && (
-            <Group>
-              <Row
-                units={2}
-                label={title}
-                sub={value.description || undefined}
-                icon={value.icon ? <Glyph icon={value.icon} /> : undefined}
-                value={<Badge>{SUBSTRATE_META[substrate]?.label}</Badge>}
-              />
-            </Group>
-          )}
+          {value.description && <p className="g-lede g-mt-3">{value.description}</p>}
 
           <RecordBody nsid={nsid} value={value} />
+
+          <Section label="Record type">
+            <SpecList
+              items={[
+                { key: 'nsid', label: 'collection', value: nsid, text: nsid },
+                { key: 'rkey', label: 'record key', value: rkey, text: rkey },
+              ]}
+            />
+          </Section>
 
           <p className="g-lede g-mt-4">
             Owned by <Link to={`/profile/${did}`}>{actor}</Link>

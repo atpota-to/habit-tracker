@@ -103,10 +103,13 @@ export default function FeedView() {
   let bodyKey
   if (!configured) {
     bodyKey = 'dark'
+    // Plain words. This said "The shared AppView isn't running in this build
+    // yet… still save to your PDS" — four internal terms in the one screen a
+    // real person sees first.
     body = (
-      <EmptyState label="Feed is coming online">
-        The shared AppView isn’t running in this build yet. Your logs, follows, likes, and replies still save to your
-        PDS and appear here once it’s live.
+      <EmptyState label="Not switched on yet">
+        Other people’s activity isn’t switched on yet. Everything you log is already saved to your account and will
+        show up here when it is.
       </EmptyState>
     )
   } else if (loading && items.length === 0) {
@@ -133,8 +136,10 @@ export default function FeedView() {
     bodyKey = 'rows'
     body = (
       <>
-        {items.map((it) => (
-          <FeedActivityCard key={it.id} item={it} />
+        {/* One actor row per RUN, not per item: a person logging three things in
+            a row gets their identity drawn once. */}
+        {items.map((it, i) => (
+          <FeedActivityCard key={it.id} item={it} showActor={items[i - 1]?.actorDid !== it.actorDid} />
         ))}
         {hasMore && (
           <div className="g-mt-4">
@@ -157,7 +162,10 @@ export default function FeedView() {
     <PullToRefresh onRefresh={refresh}>
       <PageHead
         title="Feed"
-        note="Public activity from your people, newest first."
+        // No promise the screen can't keep: while the feed is dark the body
+        // says so, and "Public activity from your people, newest first." over
+        // "Not switched on yet" was the page arguing with itself.
+        note={configured ? 'Public activity from your people, newest first.' : undefined}
         actions={
           <Btn
             iconOnly

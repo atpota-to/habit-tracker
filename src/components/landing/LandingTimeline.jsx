@@ -1,6 +1,3 @@
-import Badge from '../grain/Badge.jsx'
-import { SUBSTRATE_META } from '../../constants/kinds.js'
-
 // A day of logs, one entry per tracker type, so a visitor sees the whole toolset
 // used in sequence.
 //
@@ -8,14 +5,20 @@ import { SUBSTRATE_META } from '../../constants/kinds.js'
 // gutter with the words beside it — so the landing page shows the same object
 // the app is built from rather than an illustration of one. No spine, no dots,
 // no scroll-triggered reveal (motion is not content).
+//
+// The substrate badge that used to sit on the right of each line is gone. It was
+// worth 44–99px of a ~230px text column, so at 320px every line was cut mid-word
+// ("Added “Klara and the Sun”, rated…") — and the whole point of this block is
+// that a stranger can read the day. The kinds are named a section above, in the
+// mechanics themselves.
 const ENTRIES = [
-  { t: '07:12', substrate: 'number', text: 'Ran 5.2 km before work' },
-  { t: '09:40', substrate: 'time', text: 'Deep work session, 2h 15m' },
-  { t: '12:15', substrate: 'dataset', text: 'Added “Klara and the Sun”, rated 4' },
-  { t: '15:00', substrate: 'list', text: 'Garden log: repotted the basil' },
-  { t: '18:30', substrate: 'number', text: 'Darts vs Sam, 217 to 191' },
-  { t: '21:00', substrate: 'project', text: 'Finish the novel: first edit done' },
-  { t: '21:30', substrate: 'number', text: 'Meditated, 8-day streak' },
+  { t: '07:12', text: 'Ran 5.2 km before work' },
+  { t: '09:40', text: 'Deep work session, 2h 15m' },
+  { t: '12:15', text: 'Rated “Klara and the Sun” 4/5' },
+  { t: '15:00', text: 'Garden log: repotted the basil' },
+  { t: '18:30', text: 'Darts vs Sam, 217 to 191' },
+  { t: '21:00', text: 'Novel: first edit done' },
+  { t: '21:30', text: 'Meditated, 8-day streak' },
 ]
 
 export default function LandingTimeline() {
@@ -26,12 +29,7 @@ export default function LandingTimeline() {
           <div className="g-jot-gut">
             <span>{e.t}</span>
           </div>
-          <div className="g-jot-text g-grow">
-            <span className="g-spread">
-              <span className="g-grow g-trunc">{e.text}</span>
-              <Badge>{SUBSTRATE_META[e.substrate]?.label || e.substrate}</Badge>
-            </span>
-          </div>
+          <div className="g-jot-text g-grow">{e.text}</div>
         </div>
       ))}
     </div>

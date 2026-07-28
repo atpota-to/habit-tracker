@@ -3,7 +3,7 @@ import { Trash2, History } from 'lucide-react'
 import Segmented from './Segmented.jsx'
 import SwipeRow from './SwipeRow.jsx'
 import DayTimeline from './charts/DayTimeline.jsx'
-import { GoalStatus, StatRows } from './NumberDetail.jsx'
+import { GoalStatus, StatRows, RANGE_LABEL, axisEnds } from './NumberDetail.jsx'
 import Btn from './grain/Btn.jsx'
 import Section from './grain/Section.jsx'
 import Banner from './grain/Banner.jsx'
@@ -28,8 +28,8 @@ import { dayLabel, timeLabel } from '../utils/format.js'
 // (DayTimeline — the "where did my day go" read, the lead chart, and the one
 // place the running session grows in place) → a range-controlled
 // seconds-per-day bar chart → where-the-time-went distribution → a day-grouped
-// session list (tap a row to edit it in the session sheet, swipe it or use the
-// trailing button to delete). Every second-count reads through formatDuration.
+// session list (tap a row to edit or delete it in the session sheet; swipe it
+// left for the fast delete). Every second-count reads through formatDuration.
 
 const INITIAL_SESSIONS = 25
 const RANGE_DAYS = { week: 7, month: 30, year: 365 }
@@ -39,18 +39,16 @@ const RANGE_OPTIONS = [
   { value: 'year', label: 'Year', short: '1y' },
 ]
 
-// One session: the row IS the edit target; the trailing button is the only
-// nested control, so the row carries .g-row--pe. A left-swipe reveals the same
-// Delete as a fast path — the gesture is additive, never the only way out.
+// One session: THE ROW IS THE CONTROL — the whole row opens the session sheet,
+// which is where editing and deleting both live. No permanent Delete button:
+// nine visible sessions each wearing one put nine unconfirmed destructive
+// targets on a screen, drawn in `--dim` so they didn't even read as
+// destructive. A left-swipe keeps the fast path.
 function SessionRow({ tracker, session }) {
   const edit = () => openTimeEntry(tracker.uri, session.entry.rkey)
   const remove = async () => {
     await deleteTimeEntry(tracker, session.entry)
     pushToast('Session deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, session.entry) })
-  }
-  const del = (ev) => {
-    ev.stopPropagation()
-    remove()
   }
   const sub = [session.category, session.note].filter(Boolean).join(' · ')
   return (
@@ -68,7 +66,7 @@ function SessionRow({ tracker, session }) {
         }}
         aria-label={`Edit session — ${formatDuration(session.seconds)}${session.category ? `, ${session.category}` : ''}`}
       >
-        <div className="g-row g-row--pe">
+        <div className="g-row">
           <span className="g-k g-k--stack g-trunc">
             <b>
               {timeLabel(session.startedAt)}–{timeLabel(session.endedAt)}
@@ -76,7 +74,6 @@ function SessionRow({ tracker, session }) {
             {sub ? <span className="g-sub g-trunc">{sub}</span> : null}
           </span>
           <span className="g-v">{formatDuration(session.seconds)}</span>
-          <Btn iconOnly size="sm" variant="quiet" icon={<Trash2 size={15} />} ariaLabel="Delete session" onClick={del} />
         </div>
       </div>
     </SwipeRow>
@@ -103,7 +100,6 @@ export default function TimeDetail({ tracker, entries }) {
   // Sessions collapse to one summed-seconds entry per day, then ride the same
   // numeric pipeline every other substrate uses (series/streaks, scale 0).
   const daily = useMemo(() => dailyDurationTotals(entries), [entries])
-  const todaySecs = daily.find((d) => d.value.date === todayKey)?.value.value || 0
   const weekSecs = useMemo(() => withinRange(daily, 7).reduce((s, d) => s + (d.value.value || 0), 0), [daily])
   const streak = useMemo(() => habitStreak(daily, 'daily', 1), [daily])
 
@@ -178,33 +174,35 @@ export default function TimeDetail({ tracker, entries }) {
           body keeps ONE live reading of the running session — the 24-hour
           DayTimeline below, which grows in place and answers "when", not
           "how long". */}
+      {/* Today's total is NOT here. DayTimeline right below prints it as its
+          own "Tracked" reading, and the section head above it named it too —
+          "TODAY · 20M", "today 20m" and "Tracked 20m" put twenty minutes on
+          screen three times inside 250px. The stat block keeps what the
+          24-hour band cannot say. */}
       <StatRows
         items={[
-          { label: 'today', val: formatDuration(todaySecs) },
           { label: 'last 7 days', val: formatDuration(weekSecs) },
           { label: 'day streak', val: streak },
+          { label: entries.length === 1 ? 'session' : 'sessions', val: entries.length },
         ]}
       />
 
       {/* The lead chart: today as a 24-hour band, every session in its real
           place. Daily totals live below — they answer "how much", this answers
           "when". */}
-      <Section label={`Today · ${formatDuration(todaySecs)}`}>
+      <Section label="Today">
         <DayTimeline sessions={todaySessions} date={todayKey} live={liveSession} />
       </Section>
 
       <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} block ariaLabel="Chart range" />
-      <Section label={`Logged · ${formatDuration(rangeTotal)}`}>
+      <Section label={`${RANGE_LABEL[range]} · ${formatDuration(rangeTotal)}`}>
         {bars.length > 0 ? (
-          <Bars
-            data={bars}
-            axis={[bars[0].label, bars[bars.length - 1].label]}
-            format={formatDuration}
-            ariaLabel="Time per day"
-          />
+          <Bars data={bars} axis={axisEnds(bars)} format={formatDuration} ariaLabel={RANGE_LABEL[range]} />
         ) : (
-          <EmptyState label={entries.length ? 'No time in this range' : 'No data yet'}>
-            {entries.length ? 'Try a wider range above.' : 'Hold the band at the bottom to start your first session.'}
+          <EmptyState bare>
+            {entries.length
+              ? 'No time in this range. Try a wider one above.'
+              : 'Hold the band at the bottom to start your first session.'}
           </EmptyState>
         )}
       </Section>

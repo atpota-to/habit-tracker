@@ -22,6 +22,19 @@ npx vite --config dev/vite.harness.mjs
 Query params: `mode=dark|light`, `hand=left|right`, `fresh=1` (drops the seed to
 get empty states).
 
+`seed.mjs` deliberately omits `theme` from the seeded preferences. If it sets
+one, `SettingsSync` applies that record to the DOM once the store hydrates and
+silently overrides `?mode=` — which made every `--mode=light` run shoot dark
+pages. Goal objects have three traps worth knowing, all of which produce a
+plausible-looking but wrong readout rather than an error:
+
+- the target field is `targetValue`, not `target` (a wrong key derives 0, and
+  every goal prints "Goal met — 46650 / 0 ml");
+- cadence is `{ frequency: 'daily' | 'weekly' | … }`, not `{ period: 'day' }`;
+- a **daily target** is `reach` + `aggregation: 'latest'`. `reach` + `sum` is a
+  *cumulative* goal and sums the whole series, so a "2 L a day" goal written
+  with `sum` correctly reads "46,650 / 2,000 ml".
+
 Screenshot everything:
 
 ```sh

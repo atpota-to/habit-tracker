@@ -271,9 +271,9 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   return (
     <div>
       <Row units={2} top rowClassName="g-row--pe">
-        <span className="g-k g-k--stack g-trunc">
-          <b className="g-trunc">{heading}</b>
-          <span className="g-sub g-trunc">{subtitle}</span>
+        <span className="g-k g-k--stack g-grow">
+          <b>{heading}</b>
+          <span className="g-sub">{subtitle}</span>
         </span>
         <span className="g-inline">
           {tracker && (

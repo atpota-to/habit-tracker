@@ -12,9 +12,9 @@ import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy, s
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, X, FolderPlus, Plus, Ungroup } from 'lucide-react'
 import Sheet from './Sheet.jsx'
-import Segmented from './Segmented.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import Section from './grain/Section.jsx'
+import Toggle from './grain/Toggle.jsx'
 import Btn from './grain/Btn.jsx'
 import Chip, { ChipStrip } from './grain/Chip.jsx'
 import Glyph from './grain/Glyph.jsx'
@@ -38,11 +38,6 @@ import {
 } from '../utils/quicklog.js'
 
 const keyOf = (it) => (it.type === 'folder' ? it.id : it.uri)
-
-const SIZE_OPTIONS = [
-  { value: 'full', label: 'Full' },
-  { value: 'square', label: 'One tap' },
-]
 
 function presetLabel(p, scale, unit) {
   if (p.label) return p.label
@@ -127,7 +122,7 @@ function TrackerEditRows({ tracker, item, folders, folderId, onSize, onTap, onAs
       <div className="g-u2">
         <div className="g-row g-row--pe">
           {grip}
-          <Glyph icon={tracker.value?.icon || ''} size={20} />
+          {tracker.value?.icon ? <Glyph icon={tracker.value.icon} size={20} /> : null}
           <span className="g-k g-grow g-trunc">
             <b>{tracker.value?.name || 'Untitled'}</b>
           </span>
@@ -135,12 +130,17 @@ function TrackerEditRows({ tracker, item, folders, folderId, onSize, onTap, onAs
         </div>
       </div>
 
-      <div className="g-u2">
-        <div className="g-row g-row--pe">
-          <span className="g-k g-nowrap">Size</span>
-          <Segmented value={item.size} onChange={onSize} options={SIZE_OPTIONS} ariaLabel="Row size" />
-        </div>
-      </div>
+      {/* THE ROW IS THE CONTROL. A 2u segmented control inside a 2u row put its
+          own border exactly on the row's hairlines and ran to the page edge; a
+          two-way choice is a row that flips. */}
+      <Toggle
+        label="One-tap row"
+        sub="Save it in one press"
+        checked={item.size === 'square'}
+        onChange={(next) => onSize(next ? 'square' : 'full')}
+        onLabel="On"
+        offLabel="Off"
+      />
 
       {item.size === 'square' && <OnTapRow tracker={tracker} item={item} onChange={onTap} />}
 
@@ -302,22 +302,24 @@ export default function QuickLogEditor({ open, onClose }) {
     onClose()
   }
 
+  // One footer ROW, not two stacked blocks: two full-width buttons made the
+  // sticky footer 4u and put Cancel at the thumb.
   const footer = (
-    <>
-      <Btn variant="quiet" block onClick={onClose}>
+    <div className="g-inline">
+      <Btn className="g-grow" variant="quiet" onClick={onClose}>
         Cancel
       </Btn>
-      <Btn variant="primary" block onClick={save}>
+      <Btn className="g-grow" variant="primary" onClick={save}>
         Save layout
       </Btn>
-    </>
+    </div>
   )
 
   return (
     <Sheet open={open} onClose={onClose} title="Customize Quick Log" footer={footer}>
       <p className="g-lede g-mt-4">
-        Drag the handle to reorder, then size each row: <b>Full</b> carries the tracker&apos;s own control;{' '}
-        <b>One tap</b> saves in a single press. Group rows into folders to keep the sheet short.
+        Drag the handle to reorder. A <b>one-tap</b> row saves in a single press; otherwise the row carries the
+        tracker&apos;s own control. Group rows into folders to keep the sheet short.
       </p>
 
       <Section label="Arrangement">

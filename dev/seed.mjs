@@ -11,21 +11,21 @@ const E = (trackerUri, rkey, value) => ({ uri: uri('entry', rkey), cid: 'bafy', 
 
 const trackers = [
   T('number', 'water', { name: 'Water', inputMethod: 'value', unit: 'ml', scale: 0, icon: '💧',
-    goal: { type: 'reach', target: 2000, aggregation: 'sum', cadence: { period: 'day' } } }),
+    goal: { type: 'reach', targetValue: 2000, aggregation: 'latest', cadence: { frequency: 'daily' } } }),
   T('number', 'weight', { name: 'Body weight', inputMethod: 'value', unit: 'kg', scale: 1, description: 'Morning, before breakfast.' }),
   T('number', 'mood', { name: 'Mood', inputMethod: 'rating', rating: { min: 1, max: 10, labels: ['flat','low','meh','ok','fine','fine','steady','good','great','flying'] } }),
   T('number', 'pushups', { name: 'Push-ups', inputMethod: 'counter', unit: 'reps', icon: '💪' }),
   T('number', 'steps', { name: 'Steps', inputMethod: 'value', unit: 'steps', scale: 0,
     connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: iso(new Date(Date.UTC(2026, 5, 1))) } }),
   T('time', 'practice', { name: 'Practice', inputMethod: 'clock', categories: ['Scales', 'Repertoire', 'Sight-reading'], icon: '🎻',
-    goal: { type: 'reach', target: 3600, aggregation: 'sum', cadence: { period: 'day' } } }),
+    goal: { type: 'reach', targetValue: 3600, aggregation: 'latest', cadence: { frequency: 'daily' } } }),
   T('list', 'garden', { name: 'Garden log', inputMethod: 'note', icon: '🌱' }),
   T('list', 'films', { name: 'Films watched', inputMethod: 'choice', vocabulary: ['Cinema', 'Home', 'Plane'] }),
   T('dataset', 'workout', { name: 'Workout', inputMethod: 'form', icon: '🏋️',
     fields: [ { key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'sets', label: 'Sets', type: 'number', scale: 0 },
               { key: 'reps', label: 'Reps', type: 'number', scale: 0 }, { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 0 } ],
     rollups: [ { key: 'volume', label: 'Volume', expr: 'reps * weight' } ],
-    goal: { type: 'reach', basis: 'rollup', key: 'volume', target: 12000, aggregation: 'sum', cadence: { period: 'week' } } }),
+    goal: { type: 'reach', basis: 'rollup', key: 'volume', targetValue: 12000, aggregation: 'sum', cadence: { frequency: 'weekly' } } }),
   T('game', 'darts', { name: 'Darts', inputMethod: 'scorecard', game: { id: 'x01', label: '501' } }),
   T('project', 'shed', { name: 'Build the shed', inputMethod: 'milestones',
     milestones: [ { id: 'm1', title: 'Clear the ground', done: true, order: 0 }, { id: 'm2', title: 'Pour the base', done: true, order: 1 },
@@ -77,10 +77,10 @@ const folders = [
 const challenges = [
   { uri: uri('challenge', 'c1'), cid: 'bafy', rkey: 'c1', value: { name: 'July hydration', substrate: 'number', description: 'Two litres a day, all month.',
       startDate: iso(new Date(Date.UTC(2026, 6, 1))), endDate: iso(new Date(Date.UTC(2026, 7, 1))), visibility: 'public', icon: '💧',
-      goal: { type: 'reach', target: 2000, aggregation: 'sum', cadence: { period: 'day' } }, template: { inputMethod: 'value', unit: 'ml', scale: 0 } } },
+      goal: { type: 'reach', targetValue: 2000, aggregation: 'latest', cadence: { frequency: 'daily' } }, template: { inputMethod: 'value', unit: 'ml', scale: 0 } } },
   { uri: uri('challenge', 'c2'), cid: 'bafy', rkey: 'c2', value: { name: 'Deep work week', substrate: 'time',
       startDate: iso(new Date(Date.UTC(2026, 6, 20))), endDate: iso(new Date(Date.UTC(2026, 6, 27))), visibility: 'public',
-      goal: { type: 'reach', target: 7200, aggregation: 'sum', cadence: { period: 'day' } }, template: { inputMethod: 'clock' } } },
+      goal: { type: 'reach', targetValue: 7200, aggregation: 'sum', cadence: { frequency: 'daily' } }, template: { inputMethod: 'clock' } } },
 ]
 const participations = [{ uri: uri('challengeParticipant', 'p1'), cid: 'bafy', rkey: 'p1', value: { challenge: challenges[0].uri, tracker: byName('Water'), substrate: 'number', displayName: 'dame', joinedAt: iso(new Date()) } }]
 const dashboards = [{ uri: uri('dashboard.widget', 'dash1'), cid: 'bafy', rkey: 'dash1', value: { title: 'Health', widgets: [uri('dashboard.widget', 'w1'), uri('dashboard.widget', 'w2'), uri('dashboard.widget', 'w3')], createdAt: iso(new Date()) } }]
@@ -93,7 +93,7 @@ const widgets = [
 export const SNAPSHOT = {
   trackers, entriesByTracker, folders, challenges, participations, dashboards, widgets,
   follows: [], likes: [], blocks: [],
-  preferences: { uri: uri('preferences', 'self'), cid: 'bafy', rkey: 'self', value: { hand: 'right', theme: 'dark', scheme: 'sky', onboardedAt: iso(new Date(Date.UTC(2026, 3, 1))), defaultEngagement: 'everyone' } },
+  preferences: { uri: uri('preferences', 'self'), cid: 'bafy', rkey: 'self', value: { hand: 'right', scheme: 'sky', onboardedAt: iso(new Date(Date.UTC(2026, 3, 1))), defaultEngagement: 'everyone' } },
   progress: { uri: uri('progress', 'self'), cid: 'bafy', rkey: 'self', value: { claimedLevel: 12, badge: 'recruiter' } },
   referral: null,
   profile: { uri: uri('profile', 'self'), cid: 'bafy', rkey: 'self', value: { displayName: 'dame', description: 'Building a habit tracker on the AT Protocol. Mostly gardening and scales.' } },

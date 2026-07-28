@@ -193,10 +193,10 @@ Rows override to `line-height: 1` (flex-centred). Only weights 400, 600, 700 exi
 | `--sp-5` | `28px` | Section gap (`1u`). |
 | `--sp-6` | `56px` | Major break (`2u`). |
 | `--gut` | `16px` | Page side gutter. Matches the existing `.page` grid. |
-| `--jot-gut` | `44px` | The permanent margin-jot timestamp column. |
-| `--tap` | `44px` | Minimum touch target. |
+| `--jot-gut` | `calc(var(--u) * 2)` | The permanent margin-jot timestamp column. **2u, not 44px** — a 12-hour stamp ("2:05 PM" ≈ 40px at `--fs-micro`) had 35px of usable gutter and wrapped to two lines on every row of a timeline, dragging the jot rows to 45/47/65/108px. |
+| `--tap` | `44px` | Minimum touch target. Still the floor for a control that is a *mark* (`.g-btn--icon`, `.g-chip`); anything that sits in the row rhythm is `2u`. |
 | `--page-max` | `680px` | Page content max-width. |
-| `--dock-h-base` | `calc(var(--u) * 3)` | 84px — the dock's own box: util row (1u) + main row (2u). |
+| `--dock-h-base` | `calc(var(--u) * 4)` | 112px — the dock's own box: util row (**2u**) + main row (2u). The util row was 1u, but its three children are real buttons at the 44px floor: they overhung the dock's own top hairline by 8px and `elementFromPoint` above the dock returned the bell, not the page row — the same tap-swallowing failure recorded for the old floating clock chip. Rule 7 pads the target, so the row is 2u and nothing crosses the dock's border. |
 | `--dock-h` | `var(--dock-h-base)` | The whole bottom BAND every page reserves (`.g-page` bottom padding) and the toaster floats above. `:root[data-clock='running']` grows it by `2u` so the running-clock strip is reserved in the layout instead of floating over the page. |
 | `--scroll-buffer` | `24px` | Permanent overflow so iOS never reflows the sticky dock. **Keep — load-bearing.** |
 | `--header-h` | `env(safe-area-inset-top)` | There is no top chrome. Set on `.g-app`. |
@@ -320,7 +320,17 @@ to a new pure helper `utils/daynight.js#modeAt(date) -> 'light'|'dark'`
    open a group.
 5. Charts are sized in units: `--chart-h` defaults to `calc(var(--u) * 4)`;
    sparkline strips are `1u`; the core sample is `1u` of cells.
-6. Nothing between `1u` and `2u` exists. Do not write `height: 40px`.
+6. Nothing between `1u` and `2u` exists. Do not write `height: 40px`. **This
+   binds controls as well as rows:** `.g-btn` (every size), `.g-seg`, `.g-jot`
+   and `.g-toast` are `2u`, because a 44–47px control standing between 56px rows
+   aligns with nothing — a section head with an action measured 45px, a
+   segmented control 46px beside a 56px input, a jot row 47px. The two
+   exceptions are the controls that are *marks* rather than rows —
+   `.g-btn--icon` and `.g-chip` — which stay at the 44px floor so a cluster of
+   them (a sheet head, the dock's util row) still fits a 320px screen. Where an
+   icon button shares a line with a 2u control (the action bar) it squares up to
+   2u. A head that carries a `.g-btn` gives back its own padding and hairline so
+   the block still measures exactly 1u/2u.
 7. **The 44px floor is absolute and applies to every control, not just rows.**
    Buttons, chips, segmented cells, the clock chip and every drag surface
    (`.g-combwrap`, `.g-strata`) are ≥ `var(--tap)` in their smaller dimension.
@@ -341,14 +351,14 @@ class expects; deviating breaks the mechanic.
 | --- | --- | --- |
 | `.g-app` | Root shell. `flex column`, `min-height: calc(100dvh + var(--scroll-buffer))`, `background: var(--pa)`, sets `--header-h`. | `<div class="g-app">` wrapping `<main class="g-page">` + `<nav class="g-dock">`. |
 | `.g-page` | Page container: `max-width: var(--page-max)`, centred, `padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--gut) calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-5))`, `flex: 1 0 auto`. | `<main class="g-page">` |
-| `.g-page-head` | Page title block: 4u tall, `g-h1` + optional right slot, bottom hairline. | `<header class="g-page-head"><h1 class="g-h1">…</h1><span class="g-count">…</span></header>` |
+| `.g-page-head` | Page title block: **2u** tall, `g-h1` + optional right slot, bottom hairline. It was 4u and bottom-aligned, which bought 76px of blank paper above the title on every screen — 2u of head plus the `.g-page-note` line under it is already 4u, so the head was being paid for twice. A `.g-btn` inside it takes `2u − --sp-3 − 1px` so the block still measures 2u. | `<header class="g-page-head"><h1 class="g-h1">…</h1><span class="g-count">…</span></header>` |
 | `.g-page-note` | One dim sentence directly under the title. Replaces `PageGreeting`/`SkyKicker`. | `<p class="g-page-note">4 of 6 kept. Water's short.</p>` |
 | `.g-sec` | A section: `margin-top: var(--sp-5)`. | `<section class="g-sec">` |
 | `.g-sec-head` | 1u row: a `.g-label` left, optional action right. Bottom hairline. | `<div class="g-sec-head"><span class="g-label">…</span><button class="g-btn g-btn--quiet g-btn--sm">…</button></div>` |
 | `.g-group` | A hairline-bounded run of rows. `border-top: 1px solid var(--hr)`; last child loses its bottom hairline. `data-top="false"` (emitted by `Group top={false}`) drops the top hairline — an attribute, not a class, so the vocabulary stays closed. | `<div class="g-group">` + `.g-u` / `.g-u2` children. |
 | `.g-stack` | Vertical flow, `gap: var(--sp-4)`. For blocks, **not** for rows (rows carry their own hairlines and must not be gapped). | `<div class="g-stack">` |
-| `.g-cols` | 2-column grid, `gap: var(--sp-4)`. | `<div class="g-cols">` |
-| `.g-cols-3` / `.g-cols-4` | 3- / 4-column grid, same gap. | |
+| `.g-cols` | 2-column grid, `gap: var(--sp-4)`. **The count is a maximum, not a promise:** `repeat(auto-fit, minmax(min(150px,100%), 1fr))`, so it drops to one column at 320px rather than cutting a label. Children get `min-width: 0`. | `<div class="g-cols">` |
+| `.g-cols-3` / `.g-cols-4` | 3- / 4-column grid, same gap, same `auto-fit` rule with a `136px` / `96px` floor. **Any grid whose cells hold a title plus a subtitle must have a real floor** — the onboarding persona grid at 3×120px hard-cut every title. | |
 | `.g-spread` | `display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3)`. | |
 | `.g-inline` | `display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap`. | |
 | `.g-grow` | `flex:1; min-width:0`. | |
@@ -376,7 +386,7 @@ class expects; deviating breaks the mechanic.
 | `.g-v--ac` | Value is derived or live → `color: var(--ac)`. | modifier |
 | `.g-v--q` | Value is absent/placeholder → `color:var(--dim); font-weight:400`. | modifier |
 | `.g-sub` | A second dim line stacked under `.g-k` inside a 2u row. `font-size:var(--fs-micro); color:var(--dim)`. | `<span class="g-k"><b>Name</b><span class="g-sub">3 day streak</span></span>` with the `.g-k` set to `flex-direction:column; align-items:flex-start` via `.g-k--stack`. |
-| `.g-k--stack` | Makes `.g-k` a 2-line column. | modifier |
+| `.g-k--stack` | Makes `.g-k` a 2-line column. **Carries the truncation for its `<b>`** (`min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap`): a stack is a flex COLUMN, so `.g-k`'s own ellipsis never reaches the block-level name inside it and long names were sliced mid-glyph on the leaderboard, the challenge rows and every profile list. Never fix this at a call site. | modifier |
 | `.g-row-icon` | Leading 20px glyph slot, `color:var(--dim); flex:none`. | first child of `.g-row` |
 | `.g-chev` | Trailing chevron slot, `color:var(--dim); flex:none`. | last child of `.g-row` |
 | `.g-count` | A tabular number in the caps-label voice. | `<span class="g-count">12</span>` |
@@ -450,7 +460,7 @@ class expects; deviating breaks the mechanic.
 | --- | --- | --- |
 | `.g-core` | CORE SAMPLE band: a grid row, `grid-template-columns: minmax(0,1fr) auto`, name left, cells right. **Read-only → `.g-u` (1u). Pressable → `.g-u2 .g-u--press` (2u)** — §B rule 1 admits no exception, and this is the most-tapped row in the app. `CoreSample` picks the pair for you from `to`/`onPress`. | `<a class="g-core g-u2 g-u--press">` |
 | `.g-core-label` | Name cell: `--fs-k`, ink, truncating. | |
-| `.g-core-cells` | The strip: `display:grid; grid-auto-flow:column; grid-auto-columns:var(--core-cell, 4px); gap:1px; height:calc(var(--u) / 2)`. Today is the **right-most** cell. Set `--core-cell` inline (a geometry prop) to widen the cells. | 28 `<i>` children by default |
+| `.g-core-cells` | The strip: `display:grid; grid-auto-flow:column; grid-auto-columns:var(--core-cell, 4px); gap:1px; height:calc(var(--u) / 2)`. Today is the **right-most** cell. Set `--core-cell` inline (a geometry prop) to widen the cells. Below 360px the cells drop to 3px: a fixed 139px strip was 43% of the content width and the tracker's NAME truncated instead. | 28 `<i>` children by default |
 | `.g-core-cell` | A day cell: `background:var(--hr)` (missed). | |
 | `.g-core-cell--on` | Kept: `background:var(--tx)`. | |
 | `.g-core-cell--part` | Partial: `background:var(--hr2)`. | |
@@ -463,14 +473,14 @@ class expects; deviating breaks the mechanic.
 | `.g-bars--mini` | `height:var(--u)` — the inline sparkline form. | modifier on `.g-bars` |
 | `.g-bars-axis` | A 1u strip of dim `--fs-micro` labels under the bars, `justify-content:space-between`. | |
 | `.g-goal-line` | A target across a chart: `position:absolute; left:0; right:0; height:0; border-top:1px dashed var(--ac)`. `top` set inline. Chart container needs `position:relative`. | |
-| `.g-daydots` | The compact day strip (the `DayDots` primitive). `display:flex; gap:2px`. **Cells are squares** — circles are reserved. | |
+| `.g-daydots` | The compact day strip (the `DayDots` primitive). A **1u row** (rule 5) with the squares centred in it and `justify-content: space-between` so they span the width they are given — bare, it was a 6px band whose cells sat flush on the next row's hairline and used 150 of 358px. **Cells are squares** — circles are reserved. | |
 | `.g-daydot` | `width:6px; height:6px; background:var(--hr)`. | |
 | `.g-daydot--on` | `background:var(--tx)`. | |
 | `.g-daydot--today` | `box-shadow: inset 0 0 0 1px var(--ac)`. | |
 | `.g-dist` | Distribution list: one 2u row per category. | `<div class="g-dist">` + `.g-dist-row` |
 | `.g-dist-row` | `.g-u2` with a label, an inline bar, and a value. | |
 | `.g-dist-bar` | The proportion bar: `height:3px; background:var(--hr2)`; width inline %. | |
-| `.g-progress` | A 1u progress row: `position:relative; background:transparent; border-bottom:1px solid var(--hr)` with an inner `.g-fill`. Used for derived percentages only. | |
+| `.g-progress` | A 1u progress row: `position:relative; background:transparent; border-bottom:1px solid var(--hr)` with an inner `.g-fill`. **The fill is a 3px accent rule along the BOTTOM of the row, not a wash behind the label** — full-height, a 3% value lit the first letter and read as a text-selection artefact. Used for derived percentages only. | |
 
 ### C.5 Chrome
 
@@ -478,10 +488,10 @@ class expects; deviating breaks the mechanic.
 | --- | --- | --- |
 | `.g-dock` | The bottom dock: `position:sticky; bottom:0; z-index:20; background:var(--pa); border-top:1px solid var(--hr); padding-bottom:env(safe-area-inset-bottom)`. **Opaque paper, no blur.** | `<nav class="g-dock">` |
 | `.g-dock-inner` | `max-width:var(--page-max); margin:0 auto; padding-inline:var(--gut)`. | |
-| `.g-dock-util` | 1u row: the bell / theme / settings cluster and the status strip. Bottom hairline. | `<div class="g-dock-util">` |
+| `.g-dock-util` | **2u** row: the bell / theme / settings cluster and the status strip. Bottom hairline. At 1u its 44px children overhung the dock's top hairline and swallowed the page's taps. | `<div class="g-dock-util">` |
 | `.g-dock-main` | 2u row: `display:flex; align-items:stretch`. | `<div class="g-dock-main">` |
 | `.g-dock-tabs` | `display:flex; flex:1; min-width:0`. | |
-| `.g-tab` | One tab: `flex:1; display:flex; align-items:center; justify-content:center; height:calc(var(--u)*2); color:var(--dim); background:none; border:0; position:relative`. | `<a class="g-tab">` or `<button>` |
+| `.g-tab` | One tab: `flex:1; display:flex; align-items:center; justify-content:center; height:calc(var(--u)*2); color:var(--dim); background:none; border:0; position:relative`. Its `.g-label` runs at `.04em` tracking (and, under 360px, `.58rem` with 2px side padding) and ellipses rather than clipping — **the dock never abbreviates a tab name.** The words live in `utils/navConfig.js`. | `<a class="g-tab">` or `<button>` |
 | `.g-tab--on` | Active tab: `color:var(--tx)`. **Never accent — nav is chrome.** | |
 | `.g-tab-mark` | The active marker: `position:absolute; top:0; left:0; right:0; height:2px; background:var(--tx)`. | inside `.g-tab--on` |
 | `.g-dock-act` | The quick-log action cell: `width:calc(var(--u)*2); border-left:1px solid var(--hr); background:var(--tx); color:var(--pa); display:flex; align-items:center; justify-content:center`. A bordered rectangle — never a pill, never a circle. | `<button class="g-dock-act">` |
@@ -498,37 +508,37 @@ class expects; deviating breaks the mechanic.
 
 | class | renders | markup |
 | --- | --- | --- |
-| `.g-btn` | Bordered rectangle: `display:inline-flex; align-items:center; justify-content:center; gap:var(--sp-2); min-height:var(--tap); padding:0 var(--sp-4); border:1px solid var(--hr2); background:transparent; color:var(--tx); font-weight:600; font-size:var(--fs-v); line-height:1; border-radius:0; cursor:pointer`. `:active { background: var(--pr) }`. **Never a pill.** | `<button class="g-btn">` |
+| `.g-btn` | Bordered rectangle: `display:inline-flex; align-items:center; justify-content:center; gap:var(--sp-2); min-height:calc(var(--u)*2); padding:0 var(--sp-4); border:1px solid var(--hr2); background:transparent; color:var(--tx); font-weight:600; font-size:var(--fs-v); line-height:1; border-radius:0; cursor:pointer`. `:active { background: var(--pr) }`. **Never a pill.** | `<button class="g-btn">` |
 | `.g-btn--primary` | Ink fill: `background:var(--tx); color:var(--pa); border-color:var(--tx)`. | |
 | `.g-btn--quiet` | `border-color:transparent; color:var(--dim)`. | |
 | `.g-btn--danger` | `color:var(--neg); border-color:var(--neg)`; `:active { background: var(--neg-w) }`. | |
 | `.g-btn--block` | `width:100%`. | |
-| `.g-btn--sm` | `min-height:var(--tap); font-size:var(--fs-tiny); padding-inline:var(--sp-3)`. **`--sm` is a quieter button, not a smaller target** — the type and the side padding shrink, the 44px minimum does not. | |
+| `.g-btn--sm` | `min-height:calc(var(--u)*2); font-size:var(--fs-tiny); padding-inline:var(--sp-3)`. **`--sm` is a quieter button, not a smaller target** — the type and the side padding shrink, the height does not. | |
 | `.g-btn--lg` | `min-height:calc(var(--u)*2); font-size:var(--fs-body)`. | |
-| `.g-btn--icon` | `width:var(--tap); height:var(--tap); padding:0`. | |
-| `.g-btn[disabled]` | `opacity:.4; cursor:default`. | |
+| `.g-btn--icon` | `width:var(--tap); height:var(--tap); padding:0`. **The one control that stays 44px** — it is a mark, and three of them at 2u wrapped a 320px sheet head. Inside `.g-form-foot` / `.g-sheet-foot` it squares up to 2u so it aligns with the `.g-input` beside it. | |
+| `.g-btn[disabled]` | `opacity:.4; cursor:default` — for the quiet / default / icon forms, which carry no fill. **`.g-btn--primary[disabled]` is a different state, not a dimmed one:** `opacity:1; background:transparent; color:var(--dim); border-color:var(--hr)`. `opacity:.4` over an ink fill composites to a solid mid-grey rectangle (≈`#6B6B67` night, `#928F8C` day) that reads as the most filled — therefore the most live — control on the screen. Grain has hairlines and one ink and no grey ramp, so a disabled primary degrades to a ghosted outline. `.g-chip--on[disabled]` follows the same rule. | |
 | `.g-chip` | Small bordered rectangle: `font-size:var(--fs-tiny); font-weight:600; letter-spacing:.02em; padding:8px 11px; min-height:var(--tap); background:transparent; color:var(--dim); border:1px solid var(--hr2); border-radius:0`. `:active { transform: translateY(1px) }`. | `<button class="g-chip" aria-pressed="false">` |
 | `.g-chip--on` | Selected: `background:var(--tx); color:var(--pa); border-color:var(--tx)`. Also set `aria-pressed="true"`. | |
 | `.g-chip--ghost` | Advisory / add-new: `border-style:dashed`. | |
 | `.g-chip-strip` | A `.g-scroll-x` row of chips, `gap:var(--sp-3); padding-block:var(--sp-3)`. | |
-| `.g-seg` | Segmented control: `display:flex; border:1px solid var(--hr2)`; children divided by `border-left:1px solid var(--hr2)`. Radius 0. | `<div class="g-seg" role="tablist">` |
-| `.g-seg-btn` | One cell: `flex:1; min-height:var(--tap); background:transparent; color:var(--dim); font-size:var(--fs-tiny); font-weight:600; border:0`. | `<button class="g-seg-btn" role="tab">` |
+| `.g-seg` | Segmented control: `display:flex; align-items:stretch; min-height:calc(var(--u)*2); border:1px solid var(--hr2)`; children divided by `border-left:1px solid var(--hr2)`. Radius 0. 2u so it lines up with the `.g-input` it shares a row with. | `<div class="g-seg" role="tablist">` |
+| `.g-seg-btn` | One cell: `flex:1; min-height:calc(var(--u)*2 - 2px); background:transparent; color:var(--dim); font-size:var(--fs-tiny); font-weight:600; border:0`. | `<button class="g-seg-btn" role="tab">` |
 | `.g-seg-btn--on` | `background:var(--tx); color:var(--pa)`. | |
 | `.g-seg--block` | Full-width segmented control (`width:100%`). Matches `Segmented block`. | modifier on `.g-seg` |
 | `.g-toggle` | **A row, not a switch.** A `.g-u2 .g-u--press` carrying `role="switch"` + `aria-checked`. State reads as text in `.g-v` plus `.g-toggle-mark`. | `<div class="g-u2 g-u--press g-toggle" role="switch" aria-checked="true" tabindex="0">` |
 | `.g-toggle-mark` | A 14px square: `border:1px solid var(--hr2)`; when on, `background:var(--tx); border-color:var(--tx)`. | last child of `.g-row` |
-| `.g-opt` | One option row in a radio group: `.g-u2 .g-u--press` with `role="radio"`. | |
-| `.g-opt-mark` | A 14px square mark, filled `--tx` when selected. | |
+| `.g-opt` | One option row in a radio group: `.g-u2 .g-u--press` with `role="radio"`. **It carries NO mark.** A filled square is the multi-select signal, and wearing it here left the user unable to tell whether picking one option would deselect another. Single select ranks itself the way the nav does: the chosen row's `.g-k b` is ink, the rest are `--dim`, plus the 2px ink left edge from `.g-u--on`. | |
+| `.g-opt-mark` | A 14px square mark, filled `--tx` when selected. **Multi-select only** (`.g-check`, a grid cell that toggles) — `OptionList` no longer renders one. | |
 | `.g-check` | A checkbox row — same shape as `.g-toggle`, `role="checkbox"`. | |
-| `.g-scheme-grid` | `display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:var(--sp-2)`. | Settings › Appearance |
-| `.g-scheme-swatch` | A 2u bordered-rectangle option row: square dot + label. `.g-scheme-swatch--on` → `border-color:var(--tx)`. | |
+| `.g-scheme-grid` | `display:grid; grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr)); gap:var(--sp-2)`. **The option-cell grid recipe** — two columns at 390/430px, a plain list at 320px. At a 120px floor the persona grid ran three columns at 390px and hard-cut every title. | Settings › Appearance, onboarding persona/preset grids |
+| `.g-scheme-swatch` | A bordered-rectangle option cell, `min-height` 2u with `--sp-3` padding so it can grow: square dot / glyph + label. Its `.g-k--stack > b` clamps to **two lines** instead of ellipsing (a cell's name is the payload); the `.g-sub` under it stays one line. `.g-scheme-swatch--on` → `border-color:var(--tx)`. | |
 | `.g-scheme-dot` | A **14px square**, `background: hsl(var(--sw-h) var(--sw-s) var(--sw-l))` from inline props. | |
 
 ### C.7 Forms
 
 | class | renders | markup |
 | --- | --- | --- |
-| `.g-field` | `display:flex; flex-direction:column; gap:var(--sp-2)`. | `<div class="g-field"><label class="g-label">…</label>…</div>` |
+| `.g-field` | `display:flex; flex-direction:column; gap:var(--sp-2)`. **A field's own label is not a section header:** `.g-field > .g-label` drops the caps and the tracking (`font-size:var(--fs-k); letter-spacing:0; text-transform:none; color:var(--dim)`) so the two roles stop sharing one voice — stacked identically they read as noise ("STEP 1 OF 3" over "WHAT ARE YOU TRACKING?") and a section rule between them read as an underline of the field. A `.g-sec-head` followed by a field / stack / grid gets `margin-top: var(--sp-5)`. | `<div class="g-field"><label class="g-label">…</label>…</div>` |
 | `.g-field-hint` | `--fs-micro`, `--dim`, under the control. | |
 | `.g-field-err` | `--fs-micro`, `--neg`. | |
 | `.g-input` | `width:100%; min-width:0; max-width:100%; min-height:calc(var(--u)*2); padding:0 var(--sp-4); border:1px solid var(--hr2); background:transparent; color:var(--tx); font:inherit; font-size:var(--fs-body); border-radius:0`. Focus → `border-color:var(--ac)` only (**no glow ring**). | `<input class="g-input">` |
@@ -550,30 +560,30 @@ otherwise forces an intrinsic width that overflows a sheet). Keep this rule.
 | --- | --- | --- |
 | `.g-sheet-layer` | `position:fixed; inset:0; z-index:41; display:flex; align-items:flex-end; pointer-events:none`. | |
 | `.g-sheet-scrim` | `position:fixed; inset:0; z-index:40; background:var(--scrim)`. **Flat colour, never blurred.** | |
-| `.g-sheet` | The panel: `pointer-events:auto; width:100%; max-height:88dvh; background:var(--pa); border-top:1px solid var(--hr2); border-radius:0; display:flex; flex-direction:column`. ≥720px: centred, `max-width:520px`, `border:1px solid var(--hr2)`, `max-height:80dvh`; `data-size="lg"` (from `Sheet size="lg"`) widens that desktop `max-width` — again an attribute, not a class. | `<div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby=…>` |
+| `.g-sheet` | The panel: `pointer-events:auto; width:100%; min-height:60dvh; max-height:88dvh; background:var(--pa); border-top:1px solid var(--hr2); border-radius:0; display:flex; flex-direction:column`. ≥720px: centred, `max-width:520px`, `border:1px solid var(--hr2)`, `max-height:80dvh`; `data-size="lg"` (from `Sheet size="lg"`) widens that desktop `max-width` — again an attribute, not a class. **A sheet has a floor as well as a ceiling:** sized by content alone, step 1 of the create wizard opened 363px tall and step 2 jumped the footer 380px up the screen. The body takes the slack, so a short sheet reads as a surface and the footer never moves between steps (desktop modal: `min-height:40dvh`). | `<div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby=…>` |
 | `.g-sheet-grab` | A 2u drag zone containing a `28px × 2px` `--hr2` bar. Square ends. | |
 | `.g-sheet-head` | Title + `.g-sheet-actions`, bottom hairline. **The title outranks the actions.** One 2u line while everything fits; `flex-wrap: wrap-reverse` breaks the actions onto their own line the moment they would squeeze the title below half the head — reversed, so the close X stays top-right and the full title reads underneath it (1u + 2u = 3u, still on the grid). A rigid `flex:none` actions cell left a tracker sheet's title 120 of 390px and rendered "Body weight" as "Body w…". `column-gap:var(--sp-3); row-gap:0`. | |
-| `.g-sheet-title` | `.g-h2`, truncating; carries the `id` referenced by `aria-labelledby`. `flex:1 1 auto; min-width:50%; min-height:var(--u)` — it never shrinks past half the head; the actions wrap away instead. | |
+| `.g-sheet-title` | `.g-h2`, truncating; carries the `id` referenced by `aria-labelledby`. `flex:1 1 0; min-width:40%; min-height:var(--u)` — **basis `0`, not `auto`, is what stops the head wrapping**: with an `auto` basis a header node's metadata sub-line (233px of "Number · Measurement · 46650 / 2000 ml · streak 30") widened the title cell, broke the actions onto their own line and pushed the tracker's NAME to line two — exactly backwards. Its children also get `min-width:0` + ellipsis. It never shrinks past 40% of the head; the actions wrap away instead. | |
 | `.g-sheet-actions` | `display:flex; gap:var(--sp-2); flex:0 0 auto; margin-left:auto; min-height:calc(var(--u)*2)` — hard right on its own line too. | |
-| `.g-sheet-body` | `flex:1; overflow-y:auto; overscroll-behavior:contain; padding:0 var(--gut) var(--sp-5)`. | |
+| `.g-sheet-body` | `flex:1; overflow-y:auto; overscroll-behavior:contain; padding:0 var(--gut) var(--sp-5)`. A `.g-empty` as its first child tightens to `padding-top: var(--sp-4)` — the head's hairline is already the separation. | |
 | `.g-sheet-foot` | Sticky footer = `.g-form-foot`'s recipe inside a sheet. | |
 
 ### C.9 Feedback
 
 | class | renders | markup |
 | --- | --- | --- |
-| `.g-empty` | Empty state: `padding:var(--sp-6) 0; text-align:left`. A `.g-label`, a `.g-lede`, an optional `.g-btn`. **No icon tile, no illustration, no centred graphic.** | `<div class="g-empty">` |
+| `.g-empty` | Empty state: `padding:var(--sp-5) 0; text-align:left` (1u — at 2u the only sentence on a short surface floated in the middle of nothing; less again as a sheet body's first child). An **optional** `.g-label`, a `.g-lede`, and **one** `.g-btn`. **No icon tile, no illustration, no centred graphic. The label must not restate the head above it** — see `EmptyState`'s `bare`. | `<div class="g-empty">` |
 | `.g-skel` | Skeleton bone: `background:var(--hr)`, radius 0, `animation: g-breathe 1.4s ease-in-out infinite` (opacity `.55 ↔ 1` — **opacity only, no shimmer gradient**). `width`/`height` inline. | `<div class="g-skel" style="height:12px;width:60%">` |
 | `.g-skel--soft` | Container: `opacity:.7`, `aria-hidden="true"`. | |
 | `.g-toaster` | `position:fixed; z-index:60; left:0; right:0; bottom:calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-3)); display:flex; flex-direction:column; gap:var(--sp-2); align-items:center; pointer-events:none`, `aria-live="polite"`. | |
-| `.g-toast` | `pointer-events:auto; background:var(--pa); border:1px solid var(--hr2); color:var(--tx); padding:var(--sp-3) var(--sp-4); font-size:var(--fs-v); max-width:calc(var(--page-max) - var(--gut)*2)`. | |
-| `.g-toast--err` | `border-color:var(--neg); color:var(--neg)`. | |
-| `.g-toast--ac` | Carries a derived value (a level-up, a goal met): `border-color:var(--acw)`; the value inside uses `.g-v--ac`. | |
+| `.g-toast` | **The transient layer is ink, not paper:** `pointer-events:auto; min-height:calc(var(--u)*2); background:var(--tx); border:1px solid var(--tx); color:var(--pa); padding:var(--sp-3) var(--sp-4); font-size:var(--fs-v); max-width:calc(var(--page-max) - var(--gut)*2)` — the same treatment `.g-float` uses. Paper + `--hr2` + radius 0 was byte-identical to `.g-input`, so a toast read as an empty text field. Everything inside it renders in `--pa` (an accent value on an ink fill measures under 2:1). | |
+| `.g-toast--err` | `background:var(--neg); border-color:var(--neg); color:var(--pa)`. | |
+| `.g-toast--ac` | Carries a derived value (a level-up, a goal met): `box-shadow: inset 3px 0 0 var(--ac)` — on an ink fill the accent has to be the edge, not the text. | |
 | `.g-banner` | Inline notice: `border:1px solid var(--hr2); padding:var(--sp-3) var(--sp-4); font-size:var(--fs-k); color:var(--dim)`. | |
 | `.g-banner--err` | `border-color:var(--neg); color:var(--neg)`. | |
-| `.g-badge` | A caps label in a bordered rectangle: `--fs-label`, `border:1px solid var(--hr2)`, `padding:3px 6px`, `color:var(--dim)`. Levels, supporter, substrate. | |
-| `.g-badge--ac` | A derived badge (level, XP): `color:var(--ac); border-color:var(--acw)`. | |
-| `.g-badge--neg` | An error/blocked badge: `color:var(--neg); border-color:var(--neg)`. Matches `Badge tone="neg"`. | |
+| `.g-badge` | **A status is a word, not a control:** the caps-label voice inline — `--fs-label`, `border:0`, `padding:0`, `color:var(--dim)`. It used to be an 18px bordered uppercase rectangle, visually identical to `.g-chip`, so "JOINED" beside a chevron in a pressable row read as a second tappable thing. Levels, supporter, substrate, status. | |
+| `.g-badge--ac` | A derived badge (level, XP): `color:var(--ac)`. | |
+| `.g-badge--neg` | An error/blocked badge: `color:var(--neg)`. Matches `Badge tone="neg"`. | |
 | `.g-spin` | `animation: g-spin 1s linear infinite`. | |
 
 ### C.10 Lists, tables, spec text
@@ -597,7 +607,7 @@ otherwise forces an intrinsic width that overflows a sheet). Keep this rule.
 | --- | --- | --- |
 | `.g-avatar` | A **square** image: `border-radius:0; object-fit:cover; border:1px solid var(--hr); background:var(--pr); flex:none`. Size via `--av` (default 32px) set inline. | `<img class="g-avatar" style="--av:40px">` |
 | `.g-avatar--fb` | Fallback: initials centred, `--fs-tiny`, `--dim`. | |
-| `.g-ident` | `display:flex; align-items:center; gap:var(--sp-3); min-width:0`. | |
+| `.g-ident` | `display:flex; align-items:center; gap:var(--sp-3); min-width:0; text-align:left`. **`text-align` is load-bearing** — it renders as a `<button>`, and the UA default `center` centred short names inside their flex cell, leaving a 69px ragged left edge between adjacent rows of the same list. | |
 | `.g-ident-name` | `--fs-v`, ink, truncating. | |
 | `.g-handle` | `--fs-k`, `--dim`, truncating. | |
 | `.g-glyph` | A tracker's emoji in a square hairline box: `width:calc(var(--u)); height:calc(var(--u)); border:1px solid var(--hr); display:grid; place-items:center; font-size:.9rem`. | `<span class="g-glyph">🌱</span>` |
@@ -651,7 +661,7 @@ Conventions for every primitive:
 | `src/components/grain/PageHead.jsx` | `PageHead` | `{ title, note, count, actions, className }` | `.g-page-head` + `.g-page-note`. Replaces `PageGreeting`/`SkyKicker`. |
 | `src/components/grain/ScrubRow.jsx` | `ScrubRow` | `{ label, sub, value, min, max, step = 1, onChange, onCommit, format = String, parse, unit, target = null, ghosts = [], fine = false, disabled = false, typed = true, ariaLabel, className, ...rest }` | SCRUB. `value`/`min`/`max`/`step` are **scaled integers** (`utils/scale.js`). `onChange(next)` fires per step crossing while dragging; `onCommit(next)` fires once on release/blur/Enter. `format(v) -> string` for the bubble and `.g-v`. `parse(str) -> number \| null` for typed mode (defaults to the inverse of `format` via `Number`). `target` draws a `.g-mark`; `ghosts: [{ value, label }]` draw `.g-mark--ghost`. `fine` enables the away-drag multipliers. |
 | `src/components/grain/Comb.jsx` | `Comb` | `{ label, teeth = 10, value = 0, onChange, onCommit, words = [], min = 1, disabled = false, typed = true, ariaLabel, className }` | COMB. `value` `0` = unset (renders `.g-v--q`). `words[i]` is the optional word shown beside the number for value `i`. |
-| `src/components/grain/TapCounter.jsx` | `TapCounter` | `{ label, count = 0, onTap, onSettle, settleMs = 2000, showGaps = true, disabled = false, ariaLabel, className }` | TAP TEMPO. `onTap(count)` per tap; `onSettle({ count, gapsMs, avgMs, firstMs, lastMs, slowed })` `settleMs` after the last tap. Renders the tap row plus a `.g-taps` strip whose dot spacing encodes the gaps. |
+| `src/components/grain/TapCounter.jsx` | `TapCounter` | `{ label, count = 0, onTap, onSettle, settleMs = 2000, showGaps = true, disabled = false, ariaLabel, className }` | TAP TEMPO. `onTap(count)` per tap; `onSettle({ count, gapsMs, avgMs, firstMs, lastMs, slowed })` `settleMs` after the last tap. Renders the tap row plus a `.g-taps` strip whose dot spacing encodes the gaps — **the strip's row is rendered only once there are taps** (an empty one reserved 1u of blank between two trackers), and it is 2u when it carries the typed fallback. |
 | `src/components/grain/RunningBand.jsx` | `RunningBand` | `{ label, running = false, startedAt = null, nominalMs = 2700000, onStart, onStop, holdMs = 330, format, category, disabled = false, ariaLabel, className }` | RUNNING BAND. Press-and-hold `holdMs` to start; a single tap while running stops. `startedAt` is an ISO string or epoch ms — **the source of truth is the caller** (the `…tracker.timer` PDS singleton), so a cross-device stop reads the right elapsed. Ticks on `requestAnimationFrame`; the `.g-fill` grows against `nominalMs`. |
 | `src/components/grain/MarginJot.jsx` | `MarginJot` | `{ placeholder = 'jot…', gutter = 'time', onCommit, maxLength, autoFocus = false, disabled = false, ariaLabel, className }` | MARGIN JOT. `gutter` is `'time'` (live `HH:MM`, refreshed every 20s) or a node. `onCommit(text)` on Enter with non-empty trimmed text, then clears. |
 | `src/components/grain/Strata.jsx` | `Strata` | `{ items, selectedIndex, onSelect, onSelectEnd, ariaLabel, className }` | STRATA SCRUB. `items: [{ key, label, filled }]`. Horizontal drag selects; `onSelect(index, item)` fires live, `onSelectEnd(index, item)` on release. Pair with a `ScrubRow` above it to edit the selected day in place. |
@@ -671,9 +681,9 @@ Conventions for every primitive:
 | `src/components/grain/Field.jsx` | `TextField` | `{ label, value, onChange, placeholder, type = 'text', inputMode, multiline = false, rows = 4, hint, error, maxLength, autoFocus, disabled, name, id, className, ...rest }` | `Field` + `.g-input` / `.g-textarea`. `onChange(nextString)` — **the value, not the event**. |
 | `src/components/grain/Select.jsx` | `Select` | `{ label, value, onChange, options, hint, error, disabled, id, className }` | `options: [{ value, label, disabled }]`. `onChange(nextValue)`. |
 | `src/components/grain/Toggle.jsx` | `Toggle` | `{ label, sub, checked, onChange, onLabel = 'On', offLabel = 'Off', disabled, id, className }` | **The row IS the switch.** `.g-u2` with `role="switch"`, `aria-checked`, Enter/Space, a `.g-toggle-mark` square. `onChange(nextBool)`. |
-| `src/components/grain/OptionList.jsx` | `OptionList` | `{ value, onChange, options, name, ariaLabel, className }` | Radio group: one `.g-opt` row per option (`role="radiogroup"` / `role="radio"`), arrow-key roving. `options: [{ value, label, sub, disabled }]`. |
+| `src/components/grain/OptionList.jsx` | `OptionList` | `{ value, onChange, options, name, ariaLabel, className }` | Radio group: one `.g-opt` row per option (`role="radiogroup"` / `role="radio"`), arrow-key roving. `options: [{ value, label, sub, disabled }]`. **No mark** — the selected row is ink + the `.g-u--on` edge; see `.g-opt`. |
 | `src/components/grain/Label.jsx` | `Label` | `{ as = 'span', className, children }` | `.g-label`. |
-| `src/components/grain/EmptyState.jsx` | `EmptyState` | `{ label, children, action, className }` | `.g-empty`. No icon prop — illustrations are banned. |
+| `src/components/grain/EmptyState.jsx` | `EmptyState` | `{ label, children, action, bare = false, className }` | `.g-empty`. No icon prop — illustrations are banned. **`bare` (or simply omitting `label`) drops the caps label**: inside a sheet, or under a `.g-sec-head`, a label restates the head — "Notifications" over "NO NOTIFICATIONS YET", "Nothing running yet." beside "NO CHALLENGES YET". `action` is ONE node; if the head already carries a "+ New", pass none. |
 | `src/components/grain/Skeleton.jsx` | `Skeleton` | `{ w = '100%', h = 12, className, style }` | One `.g-skel` bone. |
 | `src/components/grain/Skeleton.jsx` | `SkeletonRows` *(named)* | `{ rows = 5, units = 2, className }` | `rows` bones sized to `units` — mirrors a `.g-group` so the swap to content never shifts layout. |
 | `src/components/grain/Avatar.jsx` | `Avatar` | `{ src, alt, size = 32, name, className }` | Square avatar; falls back to initials from `name`. |
@@ -914,9 +924,9 @@ rows. Every control is a row: `Toggle` for booleans, `OptionList` for enums,
 </Dock>
 ```
 
-- 1u util row (bell · theme · settings · status strip) above a 2u main row
+- 2u util row (bell · theme · settings · status strip) above a 2u main row
   (tabs + the ink-filled action cell). The dock's own box is `--dock-h-base` =
-  84px + safe area; the band pages reserve is `--dock-h`, which grows by 2u
+  112px + safe area; the band pages reserve is `--dock-h`, which grows by 2u
   while `.g-clock-chip` is showing (`<html data-clock="running">`).
 - **Sticky, not fixed** — the document is the scroll region and `--scroll-buffer`
   keeps iOS from reflowing it. Preserve both mechanics exactly.
@@ -925,6 +935,9 @@ rows. Every control is a row: `Toggle` for booleans, `OptionList` for enums,
   `[data-hand='left']` also flips `.g-dock-main` and `.g-dock-util` to
   `row-reverse` so the action cell and the tool cluster land under the thumb.
 - Active tab = ink text + a 2px ink `.g-tab-mark`. **No accent on nav, ever.**
+- **Tab words are whole words** (`Home · Feed · Stats · Arena · You`). Five tabs
+  share 288px at 320px, so the budget is about five characters each; if a tab
+  ever needs more, change what the dock shows rather than shipping a stump.
 - No FAB. Desktop uses a `.g-btn--primary .g-btn--block` at the top of `.g-rail`.
 
 ---

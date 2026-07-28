@@ -156,7 +156,9 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
       footer={tracker ? footer : null}
     >
       {tracker && (
-        <div className="g-stack">
+        // g-mt-4: the sheet body carries no top padding, so "Date" sat with its
+        // cap-height flush on the head's hairline and read as clipped.
+        <div className="g-stack g-mt-4">
           <div className="g-cols">
             <TextField
               label="Date"
@@ -180,7 +182,10 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
             />
           </div>
 
-          <div className="g-cols">
+          {/* Hours and Minutes hold two characters each. On `.g-cols` (150px
+              floor) they dropped to one column at 320px and ate 152px of the
+              sheet; `.g-cols-3`'s 136px floor keeps them paired at every width. */}
+          <div className="g-cols-3">
             <TextField
               label="Hours"
               type="number"

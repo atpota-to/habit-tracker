@@ -9,8 +9,12 @@ import Btn from './grain/Btn.jsx'
 import { useTrackers, createDashboard, updateDashboard, deleteDashboard } from '../state/trackerStore.js'
 import { isTouchDevice } from '../utils/device.js'
 
-// Create / edit an analytics dashboard's metadata (title, icon, visibility).
-// Widgets are added from the dashboard view, not here.
+// Create / edit a report's metadata (title, icon, visibility). Widgets are added
+// from the report itself, not here.
+//
+// ONE WORD FOR THE THING. The record is a `dashboard` in the lexicon, but the
+// Insights tab calls the section "Reports" and shares it as "my report", so the
+// user-facing copy says REPORT everywhere. The stored field names are untouched.
 //
 // GRAIN: fields stacked in one column, the primary action in the sheet footer at
 // the thumb, and the destructive path as its own labelled section — nothing is
@@ -55,13 +59,13 @@ export default function DashboardSheet({ open, uri, onClose }) {
         Cancel
       </Btn>
       <Btn variant="primary" block onClick={submit} disabled={!title.trim() || submitting} loading={submitting}>
-        {submitting ? 'Saving…' : editing ? 'Save' : 'Create dashboard'}
+        {submitting ? 'Saving…' : editing ? 'Save' : 'Create report'}
       </Btn>
     </div>
   )
 
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? 'Edit dashboard' : 'New dashboard'} footer={footer}>
+    <Sheet open={open} onClose={onClose} title={editing ? 'Edit report' : 'New report'} footer={footer}>
       <div className="g-stack g-mt-4">
         <TextField
           label="Title"
@@ -77,7 +81,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
 
         <Field
           label="Visibility"
-          hint="All AT Protocol records are public; “unlisted” just keeps the dashboard out of social features."
+          hint="All AT Protocol records are public; “unlisted” just keeps this report out of social features."
         >
           <Segmented
             value={visibility}
@@ -95,7 +99,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
         <Section label="Danger">
           {!confirm ? (
             <Btn variant="danger" block icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>
-              Delete dashboard
+              Delete report
             </Btn>
           ) : (
             <Btn
@@ -109,7 +113,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
               Confirm delete
             </Btn>
           )}
-          <p className="g-lede g-mt-3">Deleting a dashboard removes its widgets, not your trackers.</p>
+          <p className="g-lede g-mt-3">Deleting a report removes its widgets, not your trackers.</p>
         </Section>
       )}
     </Sheet>

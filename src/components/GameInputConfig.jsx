@@ -130,7 +130,7 @@ export default function GameInputConfig({ config, patch }) {
                         { value: 'sum', label: 'Total', short: 'Total' },
                         { value: 'last', label: 'Last round', short: 'Last' },
                         { value: 'count', label: 'Round count', short: 'Count' },
-                        { value: 'mean', label: 'Average', short: 'Avg' },
+                        { value: 'mean', label: 'Average' },
                       ]}
                     />
                   </Field>

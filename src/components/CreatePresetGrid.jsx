@@ -47,13 +47,23 @@ const GESTURE_IDS = GESTURES.map((g) => g.preset.id)
 const OTHERS = PRESET_CATALOG.filter((p) => !GESTURE_IDS.includes(p.id))
 
 const JOT_WORDS = ['sowed', 'the', 'broad', 'beans']
-const FORM_LINES = 3
+// Two named cells, because three grey rules read as a loading skeleton, not a form.
+const FORM_CELLS = [
+  { label: 'reps', value: '12' },
+  { label: 'kg', value: '40' },
+]
 const DEMO_NOMINAL_MS = 60000
 
-export default function CreatePresetGrid({ onPick, selectedId = null }) {
+// The lede only promises what the first group actually does; the rows under the
+// second head are picked by name, not tried. `lede` / `moreLabel` let the
+// challenge wizard say the same thing in its own words.
+const DEFAULT_LEDE = 'The six rows here are live — drag one, tap one, hold one. Whichever feels right is how you’ll log it.'
+const DEFAULT_MORE_LABEL = 'More ways to log'
+
+export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEFAULT_LEDE, moreLabel = DEFAULT_MORE_LABEL }) {
   return (
     <>
-      <p className="g-lede">Try them. Every row below is the real thing — drag it, tap it, hold it — and the one that feels right is the one you keep.</p>
+      <p className="g-lede g-mt-5">{lede}</p>
 
       <div className="g-group g-mt-4" role="radiogroup" aria-label="How you will log it">
         {GESTURES.map((g) => (
@@ -61,7 +71,7 @@ export default function CreatePresetGrid({ onPick, selectedId = null }) {
         ))}
       </div>
 
-      <Section label="Other shapes">
+      <Section label={moreLabel}>
         <Group>
           {OTHERS.map((p) => (
             <Row
@@ -151,10 +161,9 @@ function ScrubMini({ title, sub, selected, onSelect }) {
       bind={{ ref: scrub.bind.ref, onPointerDown: scrub.bind.onPointerDown }}
       onKeyExtra={scrub.bind.onKeyDown}
       pre={
-        <>
-          <span className={cx('g-fill', scrub.dragging && 'g-fill--live')} style={{ width: pctStr(v, 0, 100) }} aria-hidden="true" />
-          <span className="g-mark g-mark--end" aria-hidden="true" />
-        </>
+        // No end notch: `--ac` is for a target, and this demo has no target —
+        // the bar only collided with the value sitting against the right edge.
+        <span className={cx('g-fill', scrub.dragging && 'g-fill--live')} style={{ width: pctStr(v, 0, 100) }} aria-hidden="true" />
       }
       value={`${v} km`}
       valueLive={scrub.dragging}
@@ -319,7 +328,9 @@ function BandMini({ title, sub, selected, onSelect }) {
   )
 }
 
-// MARGIN JOT — a line of words and a caret. Tap to write the next one.
+// MARGIN JOT — the timestamp gutter, then the words. Tap to write the next one.
+// (The caret this used to draw — a 1px hairline stood on end — floated above the
+// text as a stray dot; the stamp is the mechanic's real signature anyway.)
 function JotMini({ title, sub, selected, onSelect }) {
   const [n, setN] = useState(0)
   const write = () => {
@@ -335,21 +346,25 @@ function JotMini({ title, sub, selected, onSelect }) {
       selected={selected}
       onSelect={write}
       right={
-        <span className="g-inline" style={{ width: 'calc(var(--u) * 4)', flex: 'none' }} aria-hidden="true">
-          <span className={cx('g-v', 'g-trunc', !text && 'g-v--q')}>{text || 'jot…'}</span>
-          <span className="g-hr g-hr--strong" style={{ width: '1px', height: '16px', flex: 'none' }} />
+        <span
+          className="g-inline"
+          style={{ flex: 'none', gap: 'var(--sp-3)' }}
+          aria-hidden="true"
+        >
+          <span className="g-label">9:41</span>
+          <span className={cx('g-v', 'g-trunc', !text && 'g-v--q')}>{text || 'jot a line…'}</span>
         </span>
       }
     />
   )
 }
 
-// FORM — ruled lines you fill in, one column at a time.
+// FORM — named cells you fill in, one column at a time.
 function FormMini({ title, sub, selected, onSelect }) {
   const [filled, setFilled] = useState(0)
   const fill = () => {
     haptic(HAPTIC.pick)
-    setFilled((f) => (f >= FORM_LINES ? 0 : f + 1))
+    setFilled((f) => (f >= FORM_CELLS.length ? 0 : f + 1))
     onSelect()
   }
   return (
@@ -359,14 +374,19 @@ function FormMini({ title, sub, selected, onSelect }) {
       selected={selected}
       onSelect={fill}
       right={
-        <span className="g-stack" style={{ width: 'calc(var(--u) * 3)', gap: 'var(--sp-3)', flex: 'none' }} aria-hidden="true">
-          {Array.from({ length: FORM_LINES }, (_, i) => (
-            <span key={i} className={cx('g-hr', i < filled && 'g-hr--strong')} style={{ width: i < filled ? '100%' : '62%' }} />
+        <span
+          className="g-inline"
+          style={{ flex: 'none', gap: 'var(--sp-4)' }}
+          aria-hidden="true"
+        >
+          {FORM_CELLS.map((c, i) => (
+            <span key={c.label} className="g-inline" style={{ gap: 'var(--sp-2)' }}>
+              <span className="g-label">{c.label}</span>
+              <span className={cx('g-v', i >= filled && 'g-v--q')}>{c.value}</span>
+            </span>
           ))}
         </span>
       }
-      value={filled ? `${filled}/${FORM_LINES}` : '—'}
-      valueLive={filled > 0}
     />
   )
 }

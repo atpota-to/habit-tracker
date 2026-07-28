@@ -71,7 +71,7 @@ export default function CommentBox({ subjectUri, subjectDid, subjectCollection }
       </div>
 
       <p className="g-lede g-mt-3">
-        Replies from others appear here once the AppView is live. Comments are public AT Protocol records.
+        Other people’s replies aren’t switched on yet. Anything you write here is public — anyone can read it.
       </p>
     </div>
   )

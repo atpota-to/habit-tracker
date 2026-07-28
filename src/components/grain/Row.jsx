@@ -46,6 +46,7 @@ const Row = forwardRef(function Row(
     className,
     rowClassName,
     children,
+    ariaLabel,
     ...rest
   },
   ref,
@@ -87,28 +88,28 @@ const Row = forwardRef(function Row(
 
   if (to != null && !disabled) {
     return (
-      <Link ref={ref} to={to} className={cls} {...rest}>
+      <Link ref={ref} to={to} className={cls} aria-label={ariaLabel} {...rest}>
         {inner}
       </Link>
     )
   }
   if (href != null && !disabled) {
     return (
-      <a ref={ref} href={href} className={cls} {...rest}>
+      <a ref={ref} href={href} className={cls} aria-label={ariaLabel} {...rest}>
         {inner}
       </a>
     )
   }
   if (typeof onPress === 'function') {
     return (
-      <button ref={ref} type="button" className={cls} onClick={onPress} disabled={disabled} {...rest}>
+      <button ref={ref} type="button" className={cls} onClick={onPress} disabled={disabled} aria-label={ariaLabel} {...rest}>
         {inner}
       </button>
     )
   }
   const Tag = as || 'div'
   return (
-    <Tag ref={ref} className={cls} aria-disabled={disabled || undefined} {...rest}>
+    <Tag ref={ref} className={cls} aria-disabled={disabled || undefined} aria-label={ariaLabel} {...rest}>
       {inner}
     </Tag>
   )

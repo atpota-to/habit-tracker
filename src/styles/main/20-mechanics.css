@@ -104,9 +104,14 @@
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
   cursor: ew-resize;
-  /* 30px of comb + 14px of padding = the 44px touch minimum. The teeth stay
+  /* THE COMB BELONGS TO THE ROW ABOVE IT, SO IT SITS FLUSH UNDER IT.
+     With 8px above and 6px below, the teeth sat 8px below their own label row
+     and 6px above the NEXT tracker's row — reading either as a divider between
+     two trackers or as the wrong tracker's control. All the air goes below:
+     30px of comb + 14px = the 44px touch minimum, unchanged. The teeth stay
      30px tall; the surface a finger lands on does not shrink with them. */
-  padding: 8px 0 6px;
+  padding: 0 0 var(--sp-4);
+  min-height: var(--tap);
 }
 .g-comb {
   display: flex;
@@ -148,11 +153,17 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The strip belongs to the tap row above it — same rule as the comb. It is
+   rendered only once there are taps to encode (TapCounter.jsx): an empty strip
+   reserved 28px of blank between one tracker and the next. */
 .g-taps {
   display: flex;
   align-items: center;
   height: 22px;
   overflow: hidden;
+}
+.g-taps:empty {
+  display: none;
 }
 /* ONE OF THE TWO SANCTIONED CIRCLES. margin-left is set inline to
    clamp(gapMs / 45, 4, 46)px, so the strip encodes the tempo. */
@@ -204,11 +215,18 @@
    Enter commits.
    ============================================================ */
 
+/* 2u, like every other interactive row. It measured 47px — between 1u and 2u,
+   which rule 6 says does not exist, and only 3px clear of the touch floor. */
 .g-jot {
   display: flex;
   align-items: stretch;
+  min-height: calc(var(--u) * 2);
   border-bottom: 1px solid var(--hr);
 }
+/* --jot-gut is 2u (theme.css). At 44px, minus the 9px right padding, a 12-hour
+   stamp ("2:05 PM" ≈ 40px at --fs-micro) had 35px and wrapped to two lines on
+   EVERY row of a timeline — jot heights measured 45/47/65/108px, none of them
+   on the grid. The stamp never wraps. */
 .g-jot-gut {
   width: var(--jot-gut);
   flex: none;
@@ -220,6 +238,7 @@
   font-size: var(--fs-micro);
   color: var(--dim);
   line-height: 1;
+  white-space: nowrap;
 }
 .g-jot-in {
   flex: 1;

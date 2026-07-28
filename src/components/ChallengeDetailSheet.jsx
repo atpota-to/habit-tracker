@@ -73,13 +73,18 @@ function challengeWindow(v, now = new Date()) {
 // The hero's big reading: "{current} / {target}" when both resolve, the bare
 // current otherwise, an em-dash when there's nothing to read yet. `fmt` renders
 // the numbers — formatDuration for a Time challenge's seconds, formatNum else.
+//
+// A target of 0 is NOT a target. A goal that carries none (or whose target
+// hasn't resolved) used to print "42,750 / 0 ml" — a reading divided by
+// nothing, next to a MET badge. When there's no target to climb toward, the
+// current reading stands alone.
 function heroReading(status, fmt = formatNum) {
   const cur = Number(status?.current)
   const tgt = Number(status?.target)
-  if (Number.isFinite(cur) && status?.target != null && Number.isFinite(tgt))
-    return { big: `${fmt(cur)} / ${fmt(tgt)}`, unit: status.unit || '' }
-  if (Number.isFinite(cur)) return { big: fmt(cur), unit: status.unit || '' }
-  return { big: '—', unit: '' }
+  if (Number.isFinite(cur) && Number.isFinite(tgt) && tgt > 0)
+    return { big: `${fmt(cur)} / ${fmt(tgt)}`, unit: status.unit || '', paired: true }
+  if (Number.isFinite(cur)) return { big: fmt(cur), unit: status.unit || '', paired: false }
+  return { big: '—', unit: '', paired: false }
 }
 
 // The derived pace line. Projection only makes sense for cumulative
@@ -228,15 +233,25 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const pace = status ? paceLine(status, lifecycle, win, fmtValue) : null
 
   const substrateLabel = SUBSTRATE_META[substrate]?.label || 'Tracker'
-  const invitedLine = v?.allowlist?.length ? `${v.allowlist.length} invited` : 'open to anyone'
 
-  // Lifecycle + window + days-left, as one dim strip under the title.
+  // The header strip was a four-clause run-on that wrapped to two lines at
+  // 390px and three at 320px ("Most ml · open to anyone · Jul 1, 2026 – Aug 1,
+  // 2026 · 4d left"). Who may join is a setting, and it already reads as
+  // `invited` in the Spec list — the strip keeps what changes: the window and
+  // the time left.
   const statusBits = []
   if (v) {
     if (v.startDate || v.endDate) statusBits.push(`${fmtDate(v.startDate)} – ${fmtDate(v.endDate)}`)
     if (lifecycle === 'upcoming' && win.startsInDays != null) statusBits.push(`starts in ${win.startsInDays}d`)
     else if (lifecycle === 'active' && win.daysLeft != null) statusBits.push(`${win.daysLeft}d left`)
   }
+
+  // An ENDED challenge cannot be joined. `lifecycle` was computed and shown in
+  // the badge but never consulted, so a window that closed yesterday still
+  // offered "JOIN THE CHALLENGE", "Or bind an existing tracker" and a sticky
+  // "+ Join with a new tracker".
+  const ended = lifecycle === 'ended'
+  const canJoin = !joined && !ended
 
   // Back / ⋯ ride in the sheet head beside the close button.
   const headerActions = v ? (
@@ -257,7 +272,13 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
         Invite
       </Btn>
     ) : null
-    if (!joined) {
+    if (ended) {
+      // The window has closed: there is nothing to join, nothing to log and
+      // nobody left to invite. Grain's footer holds THE primary action, so when
+      // there isn't one it holds nothing — the standing above is the result and
+      // ⋯ still reaches the spec. (`invite` is deliberately unused here.)
+      footer = null
+    } else if (!joined) {
       footer = (
         <div className="g-inline">
           <Btn variant="primary" size="lg" className="g-grow" icon={<Plus size={18} />} onClick={doClone} disabled={joining}>
@@ -297,7 +318,11 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     <Sheet
       open={open}
       onClose={onClose}
-      title={view === 'meta' ? 'Details' : v?.name || 'Challenge'}
+      // The subject is the title on both views — "Details" was a noun that lost
+      // the challenge's name from the one full-width line on the screen. The
+      // `.g-trunc` span is needed because `.g-sheet-title` is `display: flex`,
+      // which stops `text-overflow` reaching a bare string (see UserProfileSheet).
+      title={<span className="g-trunc">{v?.name || 'Challenge'}</span>}
       headerActions={headerActions}
       footer={footer}
       scrollResetKey={view}
@@ -334,19 +359,26 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
             </Section>
           )}
 
+          {/* Edit → Leave → Delete. The block used to LEAD with destruction:
+              "Leave challenge" first, widest and in `--neg`, flanking the only
+              neutral control with a second red button. Leaving is reversible —
+              you can rejoin — so it is an ordinary control, and `--neg` is left
+              to the one action that isn't. */}
           {(joined || (isOwner && local) || !isOwner) && (
             <Section label="Actions">
               <div className="g-inline">
+                {isOwner && local && (
+                  <Btn icon={<Pencil size={16} />} onClick={() => openChallengeCreate(uri)}>
+                    Edit
+                  </Btn>
+                )}
                 {joined && (
-                  <Btn variant="danger" icon={<LogOut size={16} />} onClick={() => leaveChallenge(uri)}>
+                  <Btn icon={<LogOut size={16} />} onClick={() => leaveChallenge(uri)}>
                     Leave challenge
                   </Btn>
                 )}
                 {isOwner && local && (
                   <>
-                    <Btn icon={<Pencil size={16} />} onClick={() => openChallengeCreate(uri)}>
-                      Edit
-                    </Btn>
                     {!confirmDel ? (
                       <Btn variant="danger" icon={<Trash2 size={16} />} onClick={() => setConfirmDel(true)}>
                         Delete
@@ -377,9 +409,9 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
       ) : (
         <>
           <div className="g-inline g-mt-4">
-            {isEmojiGlyph(v.icon) ? <Glyph icon={v.icon} size={20} /> : <Trophy size={16} className="g-dim" />}
+            <Glyph icon={isEmojiGlyph(v.icon) ? v.icon : <Trophy size={13} />} size={20} />
             <Badge>{LIFECYCLE_LABEL[lifecycle]}</Badge>
-            <span className="g-lede">{[rankDescriptor(v), invitedLine, ...statusBits].join(' · ')}</span>
+            <span className="g-lede">{[rankDescriptor(v), ...statusBits].join(' · ')}</span>
           </div>
 
           {/* The pitch stays on the main view — someone deciding whether to join
@@ -391,17 +423,39 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
             <Section
               aria-label="Your standing"
               label={myRank != null ? `You · rank ${myRank}` : 'You'}
-              action={status.met ? <Badge tone="accent">Met</Badge> : null}
             >
+              {/* THE HERO. This number is what the whole sheet exists to say, and
+                  it used to be an ordinary right-aligned `.g-v` on a 2u row, the
+                  same weight as "Bound tracker" underneath it. 4u, like every
+                  tracker detail screen's readout. */}
+              <div className="g-u4 g-u--top">
+                <div className="g-row">
+                  <span className="g-k g-k--stack g-grow g-trunc">
+                    {/* `paceLine` and `status.label` BOTH read "Goal met" once
+                        it is, so a met goal printed the phrase on the line and
+                        again underneath it. When it's met the badge and the
+                        line say so; the sub only carries pace while there is
+                        still ground to cover. */}
+                    <b className="g-trunc">{status.met ? 'Goal met' : 'Your standing'}</b>
+                    {!status.met && (pace || status.label) && (
+                      <span className="g-sub g-trunc">{pace || status.label}</span>
+                    )}
+                  </span>
+                  {/* Accent: a standing is derived, never stored. */}
+                  <span className="g-hero-num g-ac">
+                    {reading.big}
+                    {reading.unit ? <span className="g-k"> {reading.unit}</span> : null}
+                  </span>
+                </div>
+              </div>
               <Group>
-                <Row
-                  units={2}
-                  label="Your standing"
-                  sub={pace || status.label || undefined}
-                  value={reading.unit ? `${reading.big} ${reading.unit}` : reading.big}
-                  tone="accent"
-                />
-                <Progress label={status.met ? 'Goal met' : 'Progress'} value={pct} max={100} />
+                {/* The percentage is only shown when it agrees with the derived
+                    status. A met goal over a 0% bar (no target resolved) is the
+                    screen arguing with itself, and "Goal met" was already
+                    printed on the row above and on the section badge. */}
+                {(reading.paired || pct > 0) && !(status.met && pct <= 0) && (
+                  <Progress label="Progress" value={pct} max={100} />
+                )}
                 {boundTracker && (
                   <Row
                     onPress={() => openDetail(boundTracker.uri)}
@@ -418,7 +472,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 </Banner>
               )}
             </Section>
-          ) : !joined ? (
+          ) : canJoin ? (
             <Section aria-label="Join the challenge" label="Join the challenge">
               <p className="g-lede">
                 Joining clones the challenge template into a fresh public tracker carrying its goal, so everyone
@@ -451,17 +505,29 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 </>
               )}
             </Section>
+          ) : ended && !joined ? (
+            <Section aria-label="Challenge ended">
+              <p className="g-lede">This one’s finished — the window closed on {fmtDate(v.endDate)}.</p>
+            </Section>
           ) : null}
 
-          {/* ---- THE FIELD: the leaderboard, dark until the consumer deploys ---- */}
-          <Section aria-label="Leaderboard" label="The field" action={<span className="g-label">{rankDescriptor(v)}</span>}>
-            {joined && status && (
+          {/* ---- THE FIELD: the leaderboard, dark until the consumer deploys ----
+              No section-head label: `rankDescriptor` was printed there as "MOST
+              ML" while the header strip 300px above already said "Most ml", and
+              the challenge row on the list behind said it a third time. */}
+          <Section aria-label="Leaderboard" label="The field">
+            {/* A one-row board of yourself, printing the number the hero above
+                already printed, is not a leaderboard — it's the same reading
+                twice in 400px. The row appears when there is a field to stand
+                in (a rank from the AppView); until then the section carries its
+                explanation and nothing else. */}
+            {joined && status && myRank != null && (
               <Group>
                 <Progress
                   aria-label="Your standing in the field"
                   label={
                     <>
-                      {myRank ?? '—'} · {displayName || 'You'}
+                      {myRank} · {displayName || 'You'}
                       {myLevel && myLevel.xp > 0 ? ` · Lv ${levelingFromXp(myLevel.xp).level}` : ''}
                     </>
                   }
@@ -477,8 +543,8 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 on-device self-progress until a later migration. */}
             <p className="g-lede g-mt-3">
               {substrate === 'number' || substrate === 'time' || substrate === 'list'
-                ? 'Standings are computed by the AppView from participants’ public entries; they appear here once the consumer/AppView is deployed. Keep your bound tracker public so your entries count.'
-                : 'Cross-user standings for this substrate are on the roadmap; for now everyone tracks their own progress above.'}
+                ? 'Everyone else’s standing isn’t switched on yet. Keep your tracker public and you’ll appear here when it is.'
+                : 'Side-by-side standings for this kind of tracker aren’t built yet — for now everyone follows their own progress above.'}
             </p>
           </Section>
 
@@ -488,7 +554,11 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
             </Btn>
           </div>
 
-          <CommentBox subjectUri={uri} subjectDid={ownerDid} subjectCollection="to.atpota.tracker.challenge" />
+          {/* A section break, not 27px: the Full spec link sat close enough to
+              the COMMENTS head to read as part of it. */}
+          <Section aria-label="Comments">
+            <CommentBox subjectUri={uri} subjectDid={ownerDid} subjectCollection="to.atpota.tracker.challenge" />
+          </Section>
         </>
       )}
     </Sheet>

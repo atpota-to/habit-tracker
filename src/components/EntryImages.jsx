@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import FadeImg from './FadeImg.jsx'
 import { resolveImageUrl, imageCid } from '../utils/images.js'
 
 // The image strip on a list/dataset entry (timeline pages, log detail, feed
@@ -32,7 +33,9 @@ export default function EntryImages({ did, images, size = 96 }) {
       {images.map((img, i) =>
         urls[i] ? (
           <a key={imageCid(img) || i} href={urls[i]} target="_blank" rel="noreferrer">
-            <img
+            {/* FadeImg, not a bare <img>: a blob arriving over the network
+                snapped in against the paper. Opacity only — the Grain fade. */}
+            <FadeImg
               className="g-avatar"
               style={{ '--av': `${size}px` }}
               src={urls[i]}

@@ -115,7 +115,10 @@ export default function LogComposerSheet({ open, uri, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'New entry'} footer={tracker ? footer : null}>
       {tracker && (
-        <div className="g-stack">
+        // g-mt-4: the sheet body has no top padding (row runs open flush on the
+        // head's hairline, which is correct for them). A form's first FIELD LABEL
+        // measured its cap-height 0px below that hairline and read as clipped.
+        <div className="g-stack g-mt-4">
           <TextField
             label="Title"
             placeholder="Optional"
@@ -162,11 +165,15 @@ export default function LogComposerSheet({ open, uri, onClose }) {
               ))}
             </div>
           )}
+          {/* One short honest line, not a paragraph. The old copy ran four lines
+              — 18% of the sheet body — before you had typed anything, and it
+              pushed the writing area off the fold. */}
           <p className="g-lede">
-            {canAttach
-              ? `Up to ${MAX_ENTRY_IMAGES} images. Photos are resized before upload and stored in your PDS, world-readable, like the text.`
-              : 'Sign in to attach images.'}
-            {!online && ' You’re offline: text still saves and syncs later; images need a connection.'}
+            {!canAttach
+              ? 'Sign in to attach images.'
+              : !online
+                ? 'You’re offline. The words save now and sync later; images need a connection.'
+                : `Saved to your PDS, world-readable. Up to ${MAX_ENTRY_IMAGES} images, resized before upload.`}
           </p>
         </div>
       )}

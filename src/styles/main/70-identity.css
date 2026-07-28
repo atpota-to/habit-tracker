@@ -29,11 +29,18 @@
   overflow: hidden;
 }
 
+/* `text-align: left` is load-bearing: `.g-ident` renders as a <button> on every
+   social surface, and the UA default `text-align: center` centred the name
+   inside its flex:1 cell whenever the name was short — on one feed screen
+   "Marguerite Vandermeulen" started at x=51, "Jo" at x=120 and "dame" at x=95,
+   a 69px ragged left edge between adjacent rows of the same list. Invisible on
+   long names, glaring on short ones, so it reads as a rendering fault. */
 .g-ident {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   min-width: 0;
+  text-align: left;
 }
 .g-ident-name {
   font-size: var(--fs-v);

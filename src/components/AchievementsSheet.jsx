@@ -29,9 +29,16 @@ export default function AchievementsSheet({ open, onClose }) {
       <Section label="Level">
         <Group>
           <Row label={title} value={`Level ${level}`} tone="accent" />
-          <Progress label={`Toward Level ${level + 1}`} value={progress.into} max={progress.span} />
-          <Row label="Total XP" value={`${xp.toLocaleString()} XP`} tone="accent" />
-          <Row label={`To Level ${level + 1}`} value={`${progress.toNext.toLocaleString()} XP`} />
+          {/* Two rows, not four. The next level was named on three of them —
+              "Toward Level 8 3%", "Total XP 2,120 XP", "To Level 8 680 XP" —
+              for one gap. The bar carries where you are and the row underneath
+              carries what's left. */}
+          <Progress
+            label={`Level ${level + 1} · ${xp.toLocaleString()} / ${(xp + progress.toNext).toLocaleString()} XP`}
+            value={progress.into}
+            max={progress.span}
+          />
+          <Row label="Still to go" value={`${progress.toNext.toLocaleString()} XP`} tone="quiet" />
         </Group>
       </Section>
 

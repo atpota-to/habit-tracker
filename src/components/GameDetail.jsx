@@ -3,7 +3,6 @@ import { Trash2 } from 'lucide-react'
 import SwipeRow from './SwipeRow.jsx'
 import { GoalStatus, StatRows } from './NumberDetail.jsx'
 import Row, { Group } from './grain/Row.jsx'
-import Btn from './grain/Btn.jsx'
 import Badge from './grain/Badge.jsx'
 import Section from './grain/Section.jsx'
 import Distribution from './grain/Distribution.jsx'
@@ -27,10 +26,25 @@ import { formatNum, formatCompact, dayLabel, timeLabel } from '../utils/format.j
 
 const RESULT_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drew' }
 
+// The one match that is actually in play: the MOST RECENT scorecard with no
+// result yet. The detail sheet's "Resume match…" footer resolves it the same
+// way, so the badge in the list and the button at the thumb always mean the
+// same match — six abandoned cards, one of them twelve days old, all read
+// "LIVE" when "no result yet" was mistaken for "happening now".
+export function liveMatchRkey(entries) {
+  let best = null
+  for (const e of entries || []) {
+    if (e.value?.endedAt || e.value?.result) continue
+    const key = `${e.value?.date || ''}T${e.value?.createdAt || ''}`
+    if (!best || key >= best.key) best = { key, rkey: e.rkey }
+  }
+  return best?.rkey || null
+}
+
 // The Game (scorecard) detail body in Grain: a record stat band, a win/loss
-// distribution, a score-per-match spark, head-to-head rows, and a day-grouped run
-// of MATCH ROWS — tap one to open its scorecard, or delete it with undo (swipe
-// left for the fast path, the trailing button for the explicit one).
+// distribution, a score-per-match spark, head-to-head rows, and a day-grouped
+// run of MATCH ROWS — the whole row opens its scorecard, which is where editing
+// and discarding live; a left-swipe is the fast delete, with undo.
 export default function GameDetail({ tracker, entries }) {
   const v = tracker.value || {}
   const scoring = v.scoring || null
@@ -61,10 +75,21 @@ export default function GameDetail({ tracker, entries }) {
 
   const wl = useMemo(() => winLossRecord(finished), [finished])
   const h2h = useMemo(() => headToHead(finished), [finished])
-  const streak = habitStreak(dailyItemCounts(finished), 'daily', 1)
+  // A day you played is a day you played, finished or not — this is the same
+  // number the sheet head prints as "streak n", which counted ALL entries while
+  // this counted only finished ones, so a head reading "streak 1" sat 200px
+  // above a row reading "day streak 0".
+  const streak = habitStreak(dailyItemCounts(entries), 'daily', 1)
+  const unfinished = entries.length - finished.length
+  const liveRkey = liveMatchRkey(entries)
 
   const groups = useMemo(() => {
-    const rows = [...entries].reverse()
+    // Newest first, sorted rather than assumed (the stored order varies by
+    // substrate, and a reversed array made List read oldest-first).
+    const rows = [...entries].sort((a, b) => {
+      const d = String(b.value?.date || '').localeCompare(String(a.value?.date || ''))
+      return d !== 0 ? d : String(b.value?.createdAt || '').localeCompare(String(a.value?.createdAt || ''))
+    })
     const out = []
     const byDate = {}
     for (const e of rows) {
@@ -89,11 +114,15 @@ export default function GameDetail({ tracker, entries }) {
   return (
     <div className="g-stack">
       <GoalStatus status={status} />
+      {/* These rows count the SAME records the list below renders. "matches 0"
+          over a list of six matches was `finished` being reported under a label
+          that reads as "how many did I play". */}
       <StatRows
         items={[
-          { label: finished.length === 1 ? 'match' : 'matches', val: finished.length },
+          { label: entries.length === 1 ? 'match' : 'matches', val: entries.length },
+          unfinished > 0 ? { label: 'unfinished', val: unfinished } : null,
           versus
-            ? { label: 'record', val: `${wins}–${losses}${draws ? `–${draws}` : ''}` }
+            ? { label: 'record', val: decisive || draws ? `${wins}–${losses}${draws ? `–${draws}` : ''}` : '—' }
             : { label: 'best', val: best == null ? '—' : formatCompact(best), tone: 'accent' },
           versus && winPct != null
             ? { label: 'win rate', val: `${winPct}%`, tone: 'accent' }
@@ -134,7 +163,7 @@ export default function GameDetail({ tracker, entries }) {
       )}
 
       {entries.length === 0 ? (
-        <EmptyState label="No matches yet">Start one below — every scorecard stays in your own PDS.</EmptyState>
+        <EmptyState bare>No matches yet. Start one below — every scorecard stays in your own PDS.</EmptyState>
       ) : (
         <Section label="Matches">
           {groups.map((g) => (
@@ -154,6 +183,7 @@ export default function GameDetail({ tracker, entries }) {
                   scoreScale={scoreScale}
                   versus={versus}
                   cricket={cricket}
+                  live={e.rkey === liveRkey}
                   onRemove={() => remove(e)}
                 />
               ))}
@@ -165,7 +195,7 @@ export default function GameDetail({ tracker, entries }) {
   )
 }
 
-function MatchRow({ tracker, entry, scoring, scoreScale, versus, cricket, onRemove }) {
+function MatchRow({ tracker, entry, scoring, scoreScale, versus, cricket, live, onRemove }) {
   const v = entry.value || {}
   const rounds = v.rounds || []
   const inProgress = !isFinishedMatch(entry)
@@ -191,6 +221,10 @@ function MatchRow({ tracker, entry, scoring, scoreScale, versus, cricket, onRemo
     .filter(Boolean)
     .join(' · ')
 
+  // "In progress" is only honest for the one match you can resume. Every other
+  // scoreless card is simply unfinished.
+  const title = v.result ? RESULT_LABEL[v.result] || v.result : live ? 'In progress' : inProgress ? 'Unfinished' : 'Match'
+
   const open = () => openScorecard(tracker.uri, entry.rkey)
 
   return (
@@ -208,24 +242,14 @@ function MatchRow({ tracker, entry, scoring, scoreScale, versus, cricket, onRemo
         }}
         aria-label={`Open scorecard${v.opponent ? ` vs ${v.opponent}` : ''}`}
       >
-        <div className="g-row g-row--pe">
+        <div className="g-row">
           <span className="g-k g-k--stack g-trunc">
-            <b>{v.result ? RESULT_LABEL[v.result] || v.result : inProgress ? 'In progress' : 'Match'}</b>
+            <b>{title}</b>
             <span className="g-sub g-trunc">{sub}</span>
           </span>
           {score && <span className="g-v g-v--ac">{score}</span>}
-          {inProgress && <Badge>live</Badge>}
-          <Btn
-            iconOnly
-            size="sm"
-            variant="quiet"
-            icon={<Trash2 size={15} />}
-            ariaLabel="Delete match"
-            onClick={(e) => {
-              e.stopPropagation()
-              onRemove()
-            }}
-          />
+          {/* A running match is a LIVE value, so the badge reads in the accent. */}
+          {live && <Badge tone="accent">live</Badge>}
         </div>
       </div>
     </SwipeRow>

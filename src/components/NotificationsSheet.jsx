@@ -85,8 +85,11 @@ export default function NotificationsSheet({ open, onClose }) {
         loading ? (
           <SkeletonRows rows={5} units={2} />
         ) : (
-          <EmptyState label="No notifications yet">
-            You’ll be notified when someone invites you to a challenge, joins yours, or replies to your activity.
+          // The sheet head already says "Notifications" — a label here would say
+          // it twice, so the sentence stands alone.
+          <EmptyState bare>
+            Nothing yet. You’ll hear when someone invites you to a challenge, joins yours, follows you, or replies to
+            your activity.
           </EmptyState>
         )
       ) : (
@@ -109,10 +112,10 @@ export default function NotificationsSheet({ open, onClose }) {
                 {unread && <span className="g-mark" style={{ left: 0 }} aria-hidden="true" />}
                 <div className="g-row">
                   <span className="g-row-icon">{iconFor(n.type)}</span>
-                  <span className="g-k g-k--stack g-grow g-trunc">
-                    <b className="g-trunc" style={{ maxWidth: '100%' }}>
-                      {textFor(n)}
-                    </b>
+                  {/* `.g-k--stack` owns the ellipsis for its <b> (grain README):
+                      re-adding overflow here is what sliced names mid-glyph. */}
+                  <span className="g-k g-k--stack g-grow">
+                    <b>{textFor(n)}</b>
                     <span className="g-sub">
                       {relTime(tsOf(n))}
                       {unread && <span className="g-sr"> · unread</span>}

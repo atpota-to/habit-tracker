@@ -67,14 +67,19 @@ export default function ScrubRow({
   // Enter commits and unmounts the input; a trailing blur must not commit twice.
   const closingRef = useRef(false)
 
-  const [shown, setShown] = useState(() => snapToStep(value, step, min, max))
+  // `shown` is GESTURE state — where the finger has dragged to, which is always
+  // on the step grid. It is NOT what the row reads at rest: snapping the incoming
+  // prop made the control disagree with the record it edits (a logged 1,250 ml
+  // displayed as 1,260 ml against a 20ml step). A step constrains what a DRAG can
+  // produce; it must never rewrite a value the user already has.
+  const [shown, setShown] = useState(value)
   const [typing, setTyping] = useState(false)
   const [draft, setDraft] = useState('')
 
-  // The caller owns the value: adopt it whenever it changes underneath us.
+  // The caller owns the value: adopt it verbatim whenever it changes underneath us.
   useEffect(() => {
-    setShown(snapToStep(value, step, min, max))
-  }, [value, step, min, max])
+    setShown(value)
+  }, [value])
 
   const fmt = useCallback((v) => {
     try {

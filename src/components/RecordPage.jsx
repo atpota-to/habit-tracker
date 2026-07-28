@@ -8,7 +8,7 @@ import Btn from './grain/Btn.jsx'
 //
 // Back pops in-app history when there is any, else falls home — so a shared link
 // opened cold still has a way back into the app rather than leaving it.
-export default function RecordPage({ title, kicker, actions, children }) {
+export default function RecordPage({ title, kicker, icon, actions, children }) {
   const navigate = useNavigate()
   const location = useLocation()
   const canGoBack = location.key !== 'default'
@@ -25,8 +25,15 @@ export default function RecordPage({ title, kicker, actions, children }) {
               {kicker}
             </span>
           )}
-          <span className="g-h3 g-trunc" style={{ display: 'block' }}>
-            {title}
+          {/* The glyph rides on the title line rather than beside the back
+              button, so the title stays optically centred between the two
+              mirrored 44px control boxes. */}
+          <span
+            className="g-h3"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--sp-2)', minWidth: 0 }}
+          >
+            {icon && <span aria-hidden="true">{icon}</span>}
+            <span className="g-trunc">{title}</span>
           </span>
         </span>
         {/* Mirrors the back button's box so the title stays optically centred. */}

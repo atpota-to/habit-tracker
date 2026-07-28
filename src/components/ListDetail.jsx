@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Trash2, Pencil, History, Check, X } from 'lucide-react'
+import { Trash2, Pencil, History } from 'lucide-react'
 import EntryImages from './EntryImages.jsx'
 import SwipeRow from './SwipeRow.jsx'
 import { GoalStatus, StatRows } from './NumberDetail.jsx'
@@ -7,15 +7,13 @@ import Btn from './grain/Btn.jsx'
 import Badge from './grain/Badge.jsx'
 import Section from './grain/Section.jsx'
 import EmptyState from './grain/EmptyState.jsx'
-import MarginJot from './grain/MarginJot.jsx'
 import { TextField } from './grain/Field.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { addListEntry, editListEntry, deleteListEntry, restoreEntry } from '../state/trackerStore.js'
+import { editListEntry, deleteListEntry, restoreEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { habitStreak } from '../utils/metrics.js'
 import { dailyItemCounts } from '../utils/analytics.js'
-import { inputMethodOf } from '../constants/kinds.js'
 import { dayLabel, timeLabel } from '../utils/format.js'
 
 // The List detail body (the substrate that absorbed logbook): a day-grouped
@@ -23,16 +21,22 @@ import { dayLabel, timeLabel } from '../utils/format.js'
 // (rkey-addressed — a day holds many pages). Choice-vocabulary lists render the
 // picked label as a badge.
 //
-// Grain: the MARGIN JOT is the mechanic. A permanent 44px gutter holds the time
-// so you only write words; every committed page reads in the same margin. A
-// page also swipes left to reveal Delete — additive to the two-tap trailing
-// button, never a replacement for it.
+// Grain: the margin gutter holds the time so the words own the row. Writing
+// happens ONCE, from the composer in the sticky footer at the thumb. A page
+// swipes left for the fast Delete; the explicit one lives inside the row's own
+// edit mode, which is where a destructive action belongs.
 
 const INITIAL_PAGES = 25
 
-function ListEditRow({ tracker, entry, onDone }) {
+// The edit mode is where destruction lives. Grain's rule is that a row is the
+// control and `⋯` (or an explicit edit) holds the destructive action — a
+// permanent trash icon on every page of a journal is two 44px targets and ~100px
+// of a row spent on a thing you almost never want, squeezing the words that ARE
+// the entry down to two lines.
+function ListEditRow({ tracker, entry, onDone, onRemove }) {
   const [text, setText] = useState(entry.value?.note || '')
   const [title, setTitle] = useState(entry.value?.title || '')
+  const [confirm, setConfirm] = useState(false)
   const save = async () => {
     const res = await editListEntry(tracker, entry, { text, title })
     if (res?.ok !== false) onDone()
@@ -49,11 +53,20 @@ function ListEditRow({ tracker, entry, onDone }) {
           Save
         </Btn>
       </div>
+      {confirm ? (
+        <Btn variant="danger" block icon={<Trash2 size={15} />} onClick={onRemove}>
+          Delete this entry
+        </Btn>
+      ) : (
+        <Btn variant="quiet" block icon={<Trash2 size={15} />} onClick={() => setConfirm(true)}>
+          Delete entry
+        </Btn>
+      )}
     </div>
   )
 }
 
-function ListPage({ entry, did, confirming, onEdit, onDelete, onConfirmDelete, onCancelConfirm, onSwipeDelete }) {
+function ListPage({ entry, did, onEdit, onSwipeDelete }) {
   const v = entry.value || {}
   return (
     <SwipeRow actions={[{ icon: <Trash2 size={16} />, label: 'Delete', danger: true, onAction: onSwipeDelete }]}>
@@ -68,17 +81,7 @@ function ListPage({ entry, did, confirming, onEdit, onDelete, onConfirmDelete, o
           <EntryImages did={did} images={v.images} />
         </div>
         <div className="g-inline" style={{ flex: 'none', paddingLeft: 'var(--sp-2)' }}>
-          {confirming ? (
-            <>
-              <Btn iconOnly size="sm" variant="quiet" icon={<X size={15} />} ariaLabel="Cancel delete" onClick={onCancelConfirm} />
-              <Btn iconOnly size="sm" variant="danger" icon={<Check size={15} />} ariaLabel="Confirm delete" onClick={onConfirmDelete} />
-            </>
-          ) : (
-            <>
-              <Btn iconOnly size="sm" variant="quiet" icon={<Pencil size={14} />} ariaLabel="Edit entry" onClick={onEdit} />
-              <Btn iconOnly size="sm" variant="quiet" icon={<Trash2 size={14} />} ariaLabel="Delete entry" onClick={onDelete} />
-            </>
-          )}
+          <Btn iconOnly size="sm" variant="quiet" icon={<Pencil size={14} />} ariaLabel="Edit entry" onClick={onEdit} />
         </div>
       </div>
     </SwipeRow>
@@ -89,21 +92,23 @@ export default function ListDetail({ tracker, entries }) {
   const { session } = useAuth() // own repo — blobs resolve against your PDS
   const [showAll, setShowAll] = useState(false)
   const [editRkey, setEditRkey] = useState(null)
-  const [confirmRkey, setConfirmRkey] = useState(null)
   useEffect(() => {
     setShowAll(false)
     setEditRkey(null)
-    setConfirmRkey(null)
   }, [tracker.uri])
 
   const status = deriveGoalStatus(tracker, entries)
-  const method = inputMethodOf(tracker)
-  const archived = !!tracker.value?.archivedAt
-  // Choice-vocabulary lists pick from a fixed list — words aren't the input.
-  const canJot = !archived && method !== 'choice'
 
-  const { streak, total, groups } = useMemo(() => {
-    const rows = [...entries].reverse() // stored oldest-first → timeline newest-first
+  const { streak, total, days, groups } = useMemo(() => {
+    // NEWEST FIRST, sorted rather than assumed. Reversing the stored array
+    // depended on how the entries happened to arrive, and this substrate came
+    // out oldest-first while Time, Dataset and Game all read newest-first — so
+    // moving between two of your own trackers reversed the reading order and
+    // today's page was the LAST thing in the journal.
+    const rows = [...entries].sort((a, b) => {
+      const d = String(b.value?.date || '').localeCompare(String(a.value?.date || ''))
+      return d !== 0 ? d : String(b.value?.createdAt || '').localeCompare(String(a.value?.createdAt || ''))
+    })
     const shown = showAll ? rows : rows.slice(0, INITIAL_PAGES)
     const groups = []
     const byDate = {}
@@ -122,40 +127,36 @@ export default function ListDetail({ tracker, entries }) {
       // also survives an entry that arrives without `value`.
       streak: habitStreak(dailyItemCounts(entries), 'daily', 1),
       total: rows.length,
+      days: new Set(entries.map((e) => e.value?.date).filter(Boolean)).size,
       groups,
     }
   }, [entries, showAll])
 
   const removeEntry = async (e) => {
     await deleteListEntry(tracker, e)
-    setConfirmRkey(null)
+    setEditRkey(null)
     pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, e) })
   }
 
   return (
     <div className="g-stack">
       <GoalStatus status={status} />
-      {/* The entry/active-day counts are printed once, by the detail sheet's own
-          stat block directly above this body. All this adds is the reading the
-          sheet does not have — the same numbers under a second set of labels is
-          noise, not density. */}
-      <StatRows items={[{ label: 'day streak', val: streak }]} />
+      {/* ONE run of stat rows, not two Groups with a seam between them. */}
+      <StatRows
+        items={[
+          { label: entries.length === 1 ? 'entry' : 'entries', val: entries.length },
+          { label: days === 1 ? 'active day' : 'active days', val: days },
+          { label: 'day streak', val: streak },
+        ]}
+      />
 
-      {canJot && (
-        <Section label="Jot">
-          <MarginJot
-            placeholder="jot…"
-            maxLength={3000}
-            ariaLabel="Write an entry"
-            onCommit={(text) => addListEntry(tracker, { text })}
-          />
-        </Section>
-      )}
+      {/* No jot row here. The composer in the sticky footer is the one way in,
+          at the thumb — a second write box at the top of the body was two
+          inputs for one job on a screen you open to READ. The fast one-liner
+          still lives on the home board and in Quick Log. */}
 
       {entries.length === 0 ? (
-        <EmptyState label="Nothing logged yet">
-          Add your first entry — it all stays in your own PDS.
-        </EmptyState>
+        <EmptyState bare>Nothing logged yet. Write the first entry below — it all stays in your own PDS.</EmptyState>
       ) : (
         <Section label="Timeline">
           {groups.map((g) => (
@@ -168,23 +169,19 @@ export default function ListDetail({ tracker, entries }) {
               </div>
               {g.items.map((e) =>
                 editRkey === e.rkey ? (
-                  <ListEditRow key={e.rkey} tracker={tracker} entry={e} onDone={() => setEditRkey(null)} />
+                  <ListEditRow
+                    key={e.rkey}
+                    tracker={tracker}
+                    entry={e}
+                    onDone={() => setEditRkey(null)}
+                    onRemove={() => removeEntry(e)}
+                  />
                 ) : (
                   <ListPage
                     key={e.rkey}
                     entry={e}
                     did={session?.did}
-                    confirming={confirmRkey === e.rkey}
-                    onEdit={() => {
-                      setConfirmRkey(null)
-                      setEditRkey(e.rkey)
-                    }}
-                    onDelete={() => {
-                      setEditRkey(null)
-                      setConfirmRkey(e.rkey)
-                    }}
-                    onConfirmDelete={() => removeEntry(e)}
-                    onCancelConfirm={() => setConfirmRkey(null)}
+                    onEdit={() => setEditRkey(e.rkey)}
                     onSwipeDelete={() => removeEntry(e)}
                   />
                 ),
