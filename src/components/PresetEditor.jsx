@@ -1,5 +1,7 @@
 import { Plus, X } from 'lucide-react'
-import Segmented from './Segmented.jsx'
+import Btn from './grain/Btn.jsx'
+import Chip from './grain/Chip.jsx'
+import { Group } from './grain/Row.jsx'
 import { generateRkey } from '../utils/tid.js'
 import { toStored, fromStored } from '../utils/scale.js'
 
@@ -35,6 +37,8 @@ export function serializePresets(rows, scale = 0) {
   return out.length ? out : undefined
 }
 
+// GRAIN: one 2u row per preset — name, value, and the op as a word you tap to
+// flip (Set ⇄ Add). No stepper, no select, no card.
 export default function PresetEditor({ presets, onChange, unit }) {
   const rows = presets || []
   const update = (id, patch) => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)))
@@ -42,44 +46,49 @@ export default function PresetEditor({ presets, onChange, unit }) {
   const add = () => onChange([...rows, emptyPreset()])
 
   return (
-    <div className="stack" style={{ gap: 8 }}>
-      {rows.map((r) => (
-        <div className="row preset-row" key={r.id} style={{ gap: 8, alignItems: 'flex-start' }}>
-          <input
-            className="input grow"
-            value={r.label}
-            onChange={(e) => update(r.id, { label: e.target.value })}
-            placeholder="Label (e.g. Coffee)"
-            maxLength={40}
-          />
-          <input
-            className="input tnum"
-            style={{ maxWidth: 96 }}
-            type="number"
-            inputMode="decimal"
-            value={r.value}
-            onChange={(e) => update(r.id, { value: e.target.value })}
-            placeholder={unit || 'value'}
-          />
-          <Segmented
-            value={r.op}
-            onChange={(v) => update(r.id, { op: v })}
-            options={[
-              { value: 'set', label: 'Set' },
-              { value: 'add', label: 'Add' },
-            ]}
-          />
-          <button className="btn btn-icon btn-ghost" onClick={() => remove(r.id)} aria-label="Remove preset">
-            <X size={15} />
-          </button>
-        </div>
-      ))}
-      <button className="btn" onClick={add} type="button">
-        <Plus size={16} /> Add preset
-      </button>
-      <p className="tiny muted" style={{ marginTop: 2 }}>
-        One-tap quick-log buttons shown on the FAB and detail view. “Set” overwrites today’s value; “Add” adds to it.
-      </p>
-    </div>
+    <>
+      {rows.length > 0 && (
+        <Group>
+          {rows.map((r) => (
+            <div className="g-u2" key={r.id}>
+              <div className="g-row g-row--pe" style={{ gap: 'var(--sp-3)' }}>
+                <input
+                  className="g-input g-grow"
+                  value={r.label}
+                  onChange={(e) => update(r.id, { label: e.target.value })}
+                  placeholder="Name (e.g. Coffee)"
+                  maxLength={40}
+                  aria-label="Preset name"
+                />
+                <input
+                  className="g-input g-num"
+                  style={{ width: 'calc(var(--u) * 3)', flex: 'none' }}
+                  type="number"
+                  inputMode="decimal"
+                  value={r.value}
+                  onChange={(e) => update(r.id, { value: e.target.value })}
+                  placeholder={unit || 'value'}
+                  aria-label={unit ? `Preset value in ${unit}` : 'Preset value'}
+                />
+                <Chip
+                  selected={r.op === 'add'}
+                  onClick={() => update(r.id, { op: r.op === 'add' ? 'set' : 'add' })}
+                  ariaLabel={r.op === 'add' ? 'Adds to today’s value — tap to set instead' : 'Sets today’s value — tap to add instead'}
+                >
+                  {r.op === 'add' ? 'Add' : 'Set'}
+                </Chip>
+                <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel="Remove preset" onClick={() => remove(r.id)} />
+              </div>
+            </div>
+          ))}
+        </Group>
+      )}
+      <div className="g-mt-3">
+        <Btn icon={<Plus size={16} />} onClick={add}>
+          Add preset
+        </Btn>
+      </div>
+      <p className="g-field-hint">One-tap buttons on Quick Log and the detail view. “Set” overwrites today’s value; “Add” adds to it.</p>
+    </>
   )
 }

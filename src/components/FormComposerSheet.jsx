@@ -1,11 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Btn from './grain/Btn.jsx'
+import { TextField } from './grain/Field.jsx'
+import Select from './grain/Select.jsx'
+import Toggle from './grain/Toggle.jsx'
+import Avatar from './grain/Avatar.jsx'
+import { Group } from './grain/Row.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, addRow } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { substrateStyle } from '../constants/kinds.js'
 import { toStored } from '../utils/scale.js'
 import { uploadEntryImages, MAX_ENTRY_IMAGES } from '../utils/images.js'
 import { isTouchDevice } from '../utils/device.js'
@@ -34,9 +39,11 @@ function draftToFields(fields, draft) {
   return out
 }
 
-// The Structured (dataset) composer: a full sheet with one control per schema
-// field + an optional note and up to four images. Text-only rows ride the
-// offline outbox; images need a connection (the record embeds server blob refs).
+const fieldLabel = (f) => `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}${f.required ? ' *' : ''}`
+
+// The Structured (dataset) composer: one row per schema field + an optional
+// note and up to four images. Text-only rows ride the offline outbox; images
+// need a connection (the record embeds server blob refs).
 export default function FormComposerSheet({ open, uri, onClose }) {
   const { oauthClient, isAuthenticated } = useAuth()
   const { trackers } = useTrackers()
@@ -125,115 +132,114 @@ export default function FormComposerSheet({ open, uri, onClose }) {
   }
 
   const footer = (
-    <>
-      <button className="btn btn-lg btn-ghost" onClick={() => openDetail(tracker.uri)} disabled={busy}>
+    <div className="g-inline">
+      <Btn variant="quiet" onClick={() => openDetail(tracker.uri)} disabled={busy}>
         Cancel
-      </button>
-      <button
-        type="button"
-        className="btn btn-lg btn-note"
+      </Btn>
+      <Btn
+        iconOnly
+        icon={<ImagePlus size={18} />}
         onClick={() => fileRef.current?.click()}
         disabled={!canAttach || !online || drafts.length >= MAX_ENTRY_IMAGES || busy}
-        aria-label="Attach images"
+        ariaLabel="Attach images"
         title={!online ? 'Images need a connection' : 'Attach images'}
-      >
-        <ImagePlus size={20} />
-      </button>
-      <button className="btn btn-primary btn-lg grow" onClick={submit} disabled={!canSubmit}>
+      />
+      <Btn variant="primary" className="g-grow" onClick={submit} disabled={!canSubmit}>
         {busy ? (drafts.length ? 'Uploading…' : 'Adding…') : 'Add row'}
-      </button>
-    </>
+      </Btn>
+    </div>
   )
 
   return (
     <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'New row'} footer={tracker ? footer : null}>
       {tracker && (
-        <div className="stack gap-16" style={substrateStyle('dataset')}>
+        <div className="g-stack">
           {fields.length === 0 && (
-            <p className="muted small">This tracker has no fields yet. Add some in its schema settings.</p>
+            <p className="g-lede">This tracker has no fields yet. Add some in its schema settings.</p>
           )}
-          {fields.map((f) => (
-            <div className="field" key={f.key}>
-              <label>
-                {f.label || f.key}
-                {f.unit ? ` (${f.unit})` : ''}
-                {f.required ? ' *' : ''}
-              </label>
-              {f.type === 'toggle' ? (
-                <button
-                  type="button"
-                  className={`chip${draft[f.key] ? ' chip-active' : ''}`}
-                  onClick={() => setField(f.key, !draft[f.key])}
-                  aria-pressed={!!draft[f.key]}
-                  disabled={busy}
-                >
-                  {draft[f.key] ? 'Yes' : 'No'}
-                </button>
-              ) : f.type === 'text' ? (
-                <input
-                  className="input"
-                  value={draft[f.key] || ''}
-                  onChange={(e) => setField(f.key, e.target.value)}
-                  maxLength={2000}
+          {fields.map((f) =>
+            f.type === 'toggle' ? (
+              <Group key={f.key}>
+                <Toggle
+                  label={fieldLabel(f)}
+                  checked={!!draft[f.key]}
+                  onChange={(v) => setField(f.key, v)}
+                  onLabel="Yes"
+                  offLabel="No"
                   disabled={busy}
                 />
-              ) : f.type === 'choice' ? (
-                <select className="select" value={draft[f.key] || ''} onChange={(e) => setField(f.key, e.target.value)} disabled={busy}>
-                  <option value="">—</option>
-                  {(f.vocabulary || []).map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  className="input tnum"
-                  type="number"
-                  inputMode="decimal"
-                  value={draft[f.key] || ''}
-                  onChange={(e) => setField(f.key, e.target.value)}
-                  disabled={busy}
-                />
-              )}
-            </div>
-          ))}
+              </Group>
+            ) : f.type === 'choice' ? (
+              <Select
+                key={f.key}
+                label={fieldLabel(f)}
+                value={draft[f.key] || ''}
+                onChange={(v) => setField(f.key, v)}
+                disabled={busy}
+                options={[{ value: '', label: '—' }, ...(f.vocabulary || []).map((c) => ({ value: c, label: c }))]}
+              />
+            ) : f.type === 'text' ? (
+              <TextField
+                key={f.key}
+                label={fieldLabel(f)}
+                value={draft[f.key] || ''}
+                onChange={(v) => setField(f.key, v)}
+                maxLength={2000}
+                disabled={busy}
+              />
+            ) : (
+              <TextField
+                key={f.key}
+                label={fieldLabel(f)}
+                type="number"
+                inputMode="decimal"
+                value={draft[f.key] || ''}
+                onChange={(v) => setField(f.key, v)}
+                disabled={busy}
+              />
+            ),
+          )}
 
-          <div className="field">
-            <label>Note (optional)</label>
-            <textarea
-              className="textarea"
-              rows={2}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={3000}
-              disabled={busy}
-              autoFocus={!isTouchDevice() && fields.length === 0}
-            />
-          </div>
+          <TextField
+            label="Note"
+            placeholder="Optional"
+            multiline
+            rows={2}
+            value={note}
+            onChange={setNote}
+            maxLength={3000}
+            disabled={busy}
+            autoFocus={!isTouchDevice() && fields.length === 0}
+          />
 
           <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={pick} />
           {drafts.length > 0 && (
-            <div className="lc-thumbs">
+            <div className="g-stack">
               {drafts.map((d) => (
-                <div key={d.id} className="lc-thumb">
-                  <img src={d.previewUrl} alt="" />
-                  <button className="lc-thumb-x" onClick={() => removeDraft(d.id)} aria-label="Remove image" disabled={busy}>
-                    <X size={13} strokeWidth={2.6} />
-                  </button>
+                <div className="g-inline" key={d.id}>
+                  <Avatar src={d.previewUrl} size={44} alt="" />
                   <input
-                    className="lc-alt"
+                    className="g-input g-grow"
                     placeholder="Alt text"
+                    aria-label="Alt text"
                     value={d.alt}
                     onChange={(e) => setDrafts((ds) => ds.map((x) => (x.id === d.id ? { ...x, alt: e.target.value } : x)))}
                     maxLength={1000}
+                    disabled={busy}
+                  />
+                  <Btn
+                    variant="quiet"
+                    iconOnly
+                    icon={<X size={16} />}
+                    ariaLabel="Remove image"
+                    onClick={() => removeDraft(d.id)}
                     disabled={busy}
                   />
                 </div>
               ))}
             </div>
           )}
-          <p className="tiny muted" style={{ margin: 0 }}>
+          <p className="g-lede">
             {canAttach
               ? `Up to ${MAX_ENTRY_IMAGES} images. Photos are resized before upload and stored in your PDS, world-readable, like the row.`
               : 'Sign in to attach images.'}

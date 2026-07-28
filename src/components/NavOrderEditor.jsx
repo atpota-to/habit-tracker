@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, forwardRef } from 'react'
-import { createPortal } from 'react-dom'
 import {
   DndContext,
-  DragOverlay,
   PointerSensor,
   TouchSensor,
   KeyboardSensor,
@@ -23,11 +21,12 @@ import { TABS, displayOrder, canonicalOrder, toCanonical, DEFAULT_NAV_ORDER } fr
 import { getHand } from '../utils/hand.js'
 import { useTrackers, savePreferences } from '../state/trackerStore.js'
 import { haptic } from '../utils/haptics.js'
+import Btn from './grain/Btn.jsx'
 
 // Drag-to-reorder editor for the bottom tab bar (Settings → Tab bar), built on
-// @dnd-kit/sortable. The whole row is the drag target; the grip on the right is
-// just an affordance. Reordering animates, and a DragOverlay lifts the active
-// row for feedback.
+// @dnd-kit/sortable. Each tab is a 2u row and the WHOLE row is the drag target;
+// the grip on the right is just an affordance. The row being dragged carries the
+// ink left edge (`.g-u--on`) — that is the whole lift, no floating card.
 //
 // The list is shown in the same order as the live bottom bar (WYSIWYG), so what
 // you drag is what you get. On drop we un-mirror back to the canonical
@@ -89,26 +88,17 @@ export default function NavOrderEditor() {
       onDragCancel={onDragCancel}
     >
       <SortableContext items={items} strategy={verticalListSortingStrategy}>
-        <ul className="nav-order">
+        <ul className="g-group">
           {items.map((key) => (
             <SortableRow key={key} id={key} />
           ))}
         </ul>
       </SortableContext>
-      {/* Floating copy that follows the pointer while dragging — the lift
-          feedback. Portaled to <body>: dnd-kit positions it `fixed`, and a page
-          transform (the RoutedPages pan / any sheet) would otherwise make
-          `fixed` resolve against that transformed box, offsetting the drag from
-          the finger. */}
-      {createPortal(
-        <DragOverlay>{activeKey ? <RowBody tab={TABS[activeKey]} overlay /> : null}</DragOverlay>,
-        document.body,
-      )}
       {!isDefault && (
-        <div className="nav-order-reset">
-          <button type="button" className="btn-link" onClick={() => savePreferences({ navOrder: DEFAULT_NAV_ORDER })}>
+        <div className="g-mt-3">
+          <Btn size="sm" variant="quiet" onClick={() => savePreferences({ navOrder: DEFAULT_NAV_ORDER })}>
             Reset to default
-          </button>
+          </Btn>
         </div>
       )}
     </DndContext>
@@ -118,35 +108,33 @@ export default function NavOrderEditor() {
 // A single sortable row — the whole element carries the drag listeners.
 function SortableRow({ id }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+  // Geometry only: dnd-kit's own translate + its reorder transition.
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
+    ...(isDragging ? { position: 'relative', zIndex: 2 } : null),
   }
-  return (
-    <RowBody
-      tab={TABS[id]}
-      ref={setNodeRef}
-      style={style}
-      dragging={isDragging}
-      {...attributes}
-      {...listeners}
-    />
-  )
+  return <RowBody tab={TABS[id]} ref={setNodeRef} style={style} dragging={isDragging} {...attributes} {...listeners} />
 }
 
-// Presentational row, shared by the sortable list items and the drag overlay.
-const RowBody = forwardRef(function RowBody({ tab, dragging, overlay, ...rest }, ref) {
+// Presentational row. A plain 2u row: icon, label, grip. The row IS the control
+// — nothing is bolted on but the affordance telling you it moves.
+const RowBody = forwardRef(function RowBody({ tab, dragging, ...rest }, ref) {
   if (!tab) return null
   const Icon = tab.Icon
   return (
-    <li
-      ref={ref}
-      className={`nav-order-row${dragging ? ' dragging' : ''}${overlay ? ' overlay' : ''}`}
-      {...rest}
-    >
-      <Icon size={18} className="muted" />
-      <span className="grow">{tab.label}</span>
-      <GripVertical size={18} className="nav-order-handle" aria-hidden="true" />
+    <li ref={ref} className={`g-u2 g-u--press${dragging ? ' g-u--on' : ''}`} {...rest}>
+      <div className="g-row">
+        <span className="g-row-icon">
+          <Icon size={18} />
+        </span>
+        <span className="g-k g-grow g-trunc">
+          <b>{tab.label}</b>
+        </span>
+        <span className="g-chev" aria-hidden="true">
+          <GripVertical size={18} />
+        </span>
+      </div>
     </li>
   )
 })

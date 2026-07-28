@@ -1,5 +1,6 @@
 import { Flag, Ban, UserCheck } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Row, { Group } from './grain/Row.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, blockUser, unblockUser } from '../state/trackerStore.js'
 import { openReport, closeSheet } from '../state/uiStore.js'
@@ -7,8 +8,9 @@ import { pushToast } from '../state/toastStore.js'
 
 const SUBJECT_LABEL = { account: 'account', tracker: 'tracker', entry: 'activity', challenge: 'challenge' }
 
-// A small action sheet offering the moderation actions for a target: file a
-// private report, and (for someone else's account) block or unblock them.
+// The moderation actions for a target: file a private report, and (for someone
+// else's account) block or unblock them. A flat, bordered run of full-width
+// rows — the row IS the action; there is no menu chrome around it.
 export default function ModerationSheet({ open, target, onClose }) {
   const { session } = useAuth()
   const { blocks } = useTrackers()
@@ -32,27 +34,34 @@ export default function ModerationSheet({ open, target, onClose }) {
 
   return (
     <Sheet open={open} onClose={onClose} title={`Moderate ${thing}`}>
-      <div className="stack" style={{ gap: 8 }}>
-        <button type="button" className="mod-action" onClick={report}>
-          <Flag size={18} />
-          <div className="grow">
-            <div className="strong">Report {thing}</div>
-            <div className="tiny muted">Send a private note to the moderators.</div>
-          </div>
-        </button>
+      <Group>
+        <Row onPress={report}>
+          <span className="g-row-icon">
+            <Flag size={16} />
+          </span>
+          <span className="g-k g-k--stack g-grow g-trunc">
+            <b>Report {thing}</b>
+            <span className="g-sub">Sends a private note to the moderators.</span>
+          </span>
+        </Row>
 
         {canBlock && (
-          <button type="button" className={`mod-action${blocked ? '' : ' danger-text'}`} onClick={toggleBlock}>
-            {blocked ? <UserCheck size={18} /> : <Ban size={18} />}
-            <div className="grow">
-              <div className="strong">{blocked ? `Unblock ${handleAt}` : `Block ${handleAt}`}</div>
-              <div className="tiny muted">
-                {blocked ? 'They can appear on your surfaces again.' : "Hide each other's activity on this app."}
-              </div>
-            </div>
-          </button>
+          <Row onPress={toggleBlock}>
+            <span className="g-row-icon">{blocked ? <UserCheck size={16} /> : <Ban size={16} />}</span>
+            <span className="g-k g-k--stack g-grow g-trunc">
+              <b>{blocked ? `Unblock ${handleAt}` : `Block ${handleAt}`}</b>
+              <span className="g-sub">
+                {blocked ? 'They can appear on your surfaces again.' : 'Hide each other’s activity on this app.'}
+              </span>
+            </span>
+            <span className={`g-v${blocked ? ' g-v--q' : ' g-neg'}`}>{blocked ? 'Unblock' : 'Block'}</span>
+          </Row>
         )}
-      </div>
+      </Group>
+
+      <p className="g-lede g-mt-4">
+        Blocking works on this app’s surfaces. Everything either of you logs stays a public record on the network.
+      </p>
     </Sheet>
   )
 }

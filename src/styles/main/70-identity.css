@@ -1,0 +1,77 @@
+/* GRAIN — 70 · identity
+   Avatars are SQUARE. Radius 0 applies to people too — a rounded avatar is the
+   single most common way a system leaks its old identity back in.
+   A tracker's emoji sits in a square hairline box with NO per-substrate colour.
+   Contract: docs/grain.md §C.11, §E.12. */
+
+.g-avatar {
+  width: var(--av, 32px);
+  height: var(--av, 32px);
+  flex: none;
+  display: block;
+  border-radius: 0;
+  object-fit: cover;
+  border: 1px solid var(--hr);
+  background: var(--pr);
+}
+
+/* initials fallback */
+.g-avatar--fb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-tiny);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dim);
+  overflow: hidden;
+}
+
+.g-ident {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.g-ident-name {
+  font-size: var(--fs-v);
+  font-weight: 600;
+  color: var(--tx);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.g-handle {
+  font-size: var(--fs-k);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* a tracker's emoji — a square hairline box, never a tinted circle */
+.g-glyph {
+  width: var(--u);
+  height: var(--u);
+  flex: none;
+  border: 1px solid var(--hr);
+  border-radius: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.g-banner-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  object-fit: cover;
+  border-radius: 0;
+  border-bottom: 1px solid var(--hr);
+  background: var(--pr);
+}

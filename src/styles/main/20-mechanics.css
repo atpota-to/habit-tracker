@@ -1,0 +1,301 @@
+/* GRAIN — 20 · the six input mechanics
+   SCRUB · COMB · TAP TEMPO · RUNNING BAND · MARGIN JOT · STRATA SCRUB
+
+   These values are COPIED FROM THE WORKING RIG (docs/grain-rig.html), which is
+   real tested pointer-event code. Do not reinvent them. The class names are the
+   Grain `g-` renames of the rig's (docs/grain.md §0.3); the geometry, the
+   touch-action rules and the transition timings are the rig's.
+
+   THE ROW IS THE CONTROL: none of these mechanics adds a widget to a row. The
+   row you read is the row you touch.
+
+   Touch invariants for every gesture surface:
+     touch-action: pan-y      horizontal mechanics — the PAGE must still scroll
+                              vertically from on top of the row
+     touch-action: manipulation   tap / hold mechanics
+     user-select: none, -webkit-user-select: none, -webkit-touch-callout: none
+     -webkit-tap-highlight-color: transparent
+   The JS side uses setPointerCapture and only calls preventDefault() inside
+   pointermove AFTER the 4px intent threshold, so a vertical scroll gesture is
+   never swallowed. Contract: docs/grain.md §C.3, §D.2, §D.3, §E.7. */
+
+/* ============================================================
+   1 · SCRUB — number / value
+   Drag along the row; it fills; the value floats above the finger; the target
+   is a notch. Drag AWAY vertically for fine mode (×1/4 past 44px, ×1/12 past
+   110px). A 4px intent threshold means a TAP NEVER SETS A VALUE.
+   ============================================================ */
+
+/* reserves room for the floating value bubble — wrap EVERY scrub row */
+.g-scrubwrap { padding-top: 30px; }
+
+.g-scrub {
+  touch-action: pan-y; /* vertical scroll still belongs to the page */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: ew-resize;
+}
+
+.g-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--acs);
+  pointer-events: none;
+}
+/* finger is down — the leading edge becomes a live accent rule */
+.g-fill--live { border-right: 2px solid var(--ac); }
+
+/* a target notch — a target IS a derived value, so the accent is correct */
+.g-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ac);
+  pointer-events: none;
+}
+.g-mark--end {
+  left: auto;
+  right: 0;
+}
+/* a reference line, not a target */
+.g-mark--ghost {
+  background: var(--hr2);
+  width: 1px;
+}
+
+.g-float {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  background: var(--tx);
+  color: var(--pa);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  white-space: nowrap;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-2) linear;
+}
+.g-float--on { opacity: 1; }
+/* the fine-mode multiplier suffix, e.g. ×¼ */
+.g-float i {
+  font-style: normal;
+  opacity: 0.6;
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+/* ============================================================
+   2 · COMB — number / rating
+   A row of teeth; run a thumb across; teeth rise.
+   ============================================================ */
+
+.g-combwrap {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: ew-resize;
+  /* 30px of comb + 14px of padding = the 44px touch minimum. The teeth stay
+     30px tall; the surface a finger lands on does not shrink with them. */
+  padding: 8px 0 6px;
+}
+.g-comb {
+  display: flex;
+  align-items: flex-end;
+  height: 30px;
+  width: 100%;
+  gap: 1px;
+  pointer-events: none;
+}
+.g-comb i {
+  flex: 1;
+  height: 8px;
+  background: var(--hr2);
+  display: block;
+  transition: height var(--dur-1) linear, background-color var(--dur-1) linear;
+}
+/* below the selected value */
+.g-comb i.up {
+  height: 18px;
+  background: var(--ac);
+}
+/* the selected tooth */
+.g-comb i.on {
+  height: 30px;
+  background: var(--ac);
+}
+
+/* ============================================================
+   3 · TAP TEMPO — number / counter
+   Tap once per rep; the GAPS are recorded too and drawn as dot spacing.
+   ============================================================ */
+
+.g-tapper {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.g-taps {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  overflow: hidden;
+}
+/* ONE OF THE TWO SANCTIONED CIRCLES. margin-left is set inline to
+   clamp(gapMs / 45, 4, 46)px, so the strip encodes the tempo. */
+.g-taps i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ac);
+  display: block;
+  flex: none;
+}
+
+/* THE OTHER SANCTIONED CIRCLE. */
+.g-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--ac);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+}
+.g-pulse--go { animation: g-ping 0.45s ease-out; }
+
+/* ============================================================
+   4 · RUNNING BAND — time / clock
+   Press-and-hold 330ms to start; the row itself fills in real time against the
+   nominal session length; a single tap stops it. A running clock is a LIVE
+   value, so the accent is correct on both the fill edge and the value.
+   ============================================================ */
+
+.g-band {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.g-band--live .g-fill { border-right: 2px solid var(--ac); }
+.g-band--live .g-v { color: var(--ac); }
+
+/* ============================================================
+   5 · MARGIN JOT — list / note
+   A permanent 44px left gutter holds the timestamp; you type words only.
+   Enter commits.
+   ============================================================ */
+
+.g-jot {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--hr);
+}
+.g-jot-gut {
+  width: var(--jot-gut);
+  flex: none;
+  border-right: 1px solid var(--hr);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 9px;
+  font-size: var(--fs-micro);
+  color: var(--dim);
+  line-height: 1;
+}
+.g-jot-in {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  font-size: var(--fs-v);
+  padding: 12px 0 12px 11px;
+  outline: none;
+  min-height: var(--tap);
+}
+.g-jot-in::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+.g-jot-text {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0 10px 11px;
+  font-size: var(--fs-v);
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+/* a committed line */
+.g-jot--done { opacity: 0.5; }
+
+/* ============================================================
+   6 · STRATA SCRUB — any substrate / past periods
+   The sediment bars under a tracker ARE the timeline. Drag ACROSS them
+   (horizontal only — a vertical drag would fight page scroll on every screen
+   this appears on) to rewind the row above to a past day, editable in place.
+   ============================================================ */
+
+.g-strata {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  /* The sediment bars are 3–7px of ink, but the drag surface is a full 44px —
+     the mark is thin, the target is not. */
+  min-height: var(--tap);
+  padding: 9px 0;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: ew-resize;
+}
+.g-strata i {
+  height: 3px;
+  flex: 1;
+  min-width: 0;
+  background: var(--hr);
+  display: block;
+  transition: height var(--dur-1) linear, background-color var(--dur-1) linear;
+}
+/* kept / filled */
+.g-strata i.on { background: var(--ac); }
+/* the selected period */
+.g-strata i.sel {
+  background: var(--tx);
+  height: 7px;
+  margin-top: -2px;
+}
+
+/* ============================================================
+   reduced motion — a tooth must not animate, a ping must not run
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .g-comb i,
+  .g-strata i,
+  .g-float,
+  .g-fill {
+    transition: none;
+  }
+  .g-pulse--go { animation: none; }
+}

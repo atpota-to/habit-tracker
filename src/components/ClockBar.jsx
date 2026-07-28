@@ -1,19 +1,27 @@
 import { useState, useEffect } from 'react'
-import { Play, Square, Plus } from 'lucide-react'
 import { useClock, startClock, stopClock, cancelClock, setClockCategory } from '../state/clockStore.js'
 import { trackerByUri } from '../state/trackerStore.js'
 import { openTimeEntry } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { formatClock, formatDuration } from '../utils/duration.js'
+import RunningBand from './grain/RunningBand.jsx'
+import Chip, { ChipStrip } from './grain/Chip.jsx'
+import Banner from './grain/Banner.jsx'
 
-// Time footer control — the start/stop clock for a Time tracker's detail sheet.
-// Three states: idle (category preselect chips + Start + a small manual '+'),
-// running HERE (mono ticking readout, tappable category, Stop, a two-tap
-// discard), and running ELSEWHERE (one clock per account — a mono caption plus
-// a 'Switch here' Start that commits the other session first, in clockStore).
-// The running session is device-local; a record only exists once Stop fires.
+// Time entry control — the RUNNING BAND. The row itself is the clock: press and
+// hold to start, tap to stop, and the fill grows in real time. Categories stay a
+// chip strip above it.
+//
+// Three states, unchanged: idle (category preselect + hold to start + a manual
+// session), running HERE (live readout, tappable category, tap to stop, a
+// two-tap discard), and running ELSEWHERE (one clock per account — a note plus
+// a hold-to-switch that commits the other session first, in the store). The
+// running session is a PDS singleton; a session record only exists once Stop
+// fires.
 
 const elapsedSeconds = (startedAt) => Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 1000))
+// RunningBand ticks in ms; the app speaks whole seconds everywhere else.
+const fmtClock = (ms) => formatClock(Math.floor(ms / 1000))
 
 export default function ClockBar({ tracker }) {
   const { running } = useClock()
@@ -21,20 +29,11 @@ export default function ClockBar({ tracker }) {
   const mine = running?.trackerUri === tracker.uri
   const [pick, setPick] = useState(null) // idle-state category preselection
   const [confirmCancel, setConfirmCancel] = useState(false)
-  const [, setTick] = useState(0)
 
   useEffect(() => {
     setPick(null)
     setConfirmCancel(false)
   }, [tracker.uri])
-
-  // Tick the elapsed readout once a second while OUR clock runs (the store
-  // deliberately holds no interval — consumers derive from startedAt).
-  useEffect(() => {
-    if (!mine) return
-    const id = setInterval(() => setTick((t) => t + 1), 1000)
-    return () => clearInterval(id)
-  }, [mine])
 
   // An armed discard quietly stands down if it isn't confirmed.
   useEffect(() => {
@@ -43,9 +42,10 @@ export default function ClockBar({ tracker }) {
     return () => clearTimeout(t)
   }, [confirmCancel])
 
+  const name = tracker.value?.name || 'Session'
+
   // ---- running on THIS tracker ----
   if (mine) {
-    const secs = elapsedSeconds(running.startedAt)
     const stop = async () => {
       const logged = elapsedSeconds(running.startedAt)
       const res = await stopClock()
@@ -57,47 +57,37 @@ export default function ClockBar({ tracker }) {
       pushToast('Session discarded', 'info', 2000)
     }
     return (
-      <div className="clockbar grow">
-        {/* Category chips + the discard affordance ride ABOVE the counter row so
-            the readout and Stop button own the full width of the bar. Tapping a
-            chip sets/clears the running session's category. */}
-        <div className="clockbar-cats clockbar-running-head">
+      <>
+        <ChipStrip aria-label="Session category">
           {categories.map((c) => (
-            <button
+            <Chip
               key={c}
-              type="button"
-              className={`chip choice-chip${running.category === c ? ' chip-active' : ''}`}
+              selected={running.category === c}
               onClick={() => setClockCategory(running.category === c ? null : c)}
             >
               {c}
-            </button>
+            </Chip>
           ))}
-          <span className="grow" />
           {confirmCancel ? (
-            <button type="button" className="clockbar-discard danger-text" onClick={discard}>
+            <Chip key="discard" ghost className="g-neg" onClick={discard}>
               Discard session?
-            </button>
+            </Chip>
           ) : (
-            <button
-              type="button"
-              className="clockbar-discard"
-              onClick={() => setConfirmCancel(true)}
-              title="Discard without logging"
-            >
+            <Chip key="discard" ghost onClick={() => setConfirmCancel(true)} ariaLabel="Discard without logging">
               Discard
-            </button>
+            </Chip>
           )}
-        </div>
-        <div className="clockbar-row">
-          <div className="clockbar-readout tnum" aria-live="polite">
-            {formatClock(secs)}
-          </div>
-          <span className="grow" />
-          <button className="btn btn-primary btn-lg" onClick={stop}>
-            <Square size={18} /> Stop
-          </button>
-        </div>
-      </div>
+        </ChipStrip>
+        <RunningBand
+          label={name}
+          category={running.category || undefined}
+          running
+          startedAt={running.startedAt}
+          format={fmtClock}
+          onStop={stop}
+          ariaLabel={`${name}, stop the clock`}
+        />
+      </>
     )
   }
 
@@ -109,52 +99,46 @@ export default function ClockBar({ tracker }) {
       const prevName = other?.value?.name || 'the other tracker'
       const res = await startClock(tracker, { category: pick }) // stops + logs the other one
       // Only claim we logged it if the prior session actually committed (not a
-      // deleted/archived source, which clockStore keeps or discards silently).
+      // deleted/archived source, which the store keeps or discards silently).
       if (res?.ok) pushToast(`Logged ${formatDuration(prevSecs)} on ${prevName}`, 'success', 2500)
     }
     return (
-      <div className="clockbar grow">
-        <div className="clockbar-row">
-          <span className="clockbar-elsewhere grow">Clock running on {other?.value?.name || 'another tracker'}</span>
-          <button className="btn btn-primary btn-lg" onClick={switchHere}>
-            <Play size={18} /> Switch here
-          </button>
-        </div>
-      </div>
+      <>
+        <Banner>Clock running on {other?.value?.name || 'another tracker'}</Banner>
+        <RunningBand
+          label={name}
+          running={false}
+          format={fmtClock}
+          idleLabel="Hold to switch here"
+          onStart={switchHere}
+          ariaLabel={`${name}, switch the clock here`}
+        />
+      </>
     )
   }
 
   // ---- idle ----
   return (
-    <div className="clockbar grow">
-      {categories.length > 0 && (
-        <div className="clockbar-cats">
-          {categories.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={`chip choice-chip${pick === c ? ' chip-active' : ''}`}
-              onClick={() => setPick(pick === c ? null : c)}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="clockbar-row">
-        <button
-          type="button"
-          className="btn btn-lg btn-note"
-          onClick={() => openTimeEntry(tracker.uri)}
-          aria-label="Add a session manually"
-          title="Add a session manually"
-        >
-          <Plus size={20} />
-        </button>
-        <button className="btn btn-primary btn-lg grow" onClick={() => startClock(tracker, { category: pick })}>
-          <Play size={18} /> Start
-        </button>
-      </div>
-    </div>
+    <>
+      <ChipStrip aria-label="Session category">
+        {categories.map((c) => (
+          <Chip key={c} selected={pick === c} onClick={() => setPick(pick === c ? null : c)}>
+            {c}
+          </Chip>
+        ))}
+        <Chip key="manual" ghost onClick={() => openTimeEntry(tracker.uri)} ariaLabel="Add a session manually">
+          + Session
+        </Chip>
+      </ChipStrip>
+      <RunningBand
+        label={name}
+        category={pick || undefined}
+        running={false}
+        format={fmtClock}
+        idleLabel="Hold to start"
+        onStart={() => startClock(tracker, { category: pick })}
+        ariaLabel={`${name}, start the clock`}
+      />
+    </>
   )
 }

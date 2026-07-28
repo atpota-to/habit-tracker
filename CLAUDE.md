@@ -17,13 +17,13 @@ Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 ## Repository layout
 
 - `lexicons/` — `to.atpota.tracker.*` record schemas (the data model; source of truth).
-- `src/` — React app: `components/`, `hooks/useAuth.js`, `services/`, `utils/`, `styles/main/*.css`.
+- `src/` — React app: `components/` (incl. `components/grain/` — the Grain primitive library every screen is built from), `hooks/useAuth.js`, `services/`, `utils/`, `styles/main/*.css` (15 Grain partials, one owner each — see `docs/grain.md` §E).
 - `oauth-client-backend.js` — frontend BFF OAuth client (routes XRPC through `backend/`).
 - `backend/` — confidential OAuth client (`@atproto/oauth-client-node`): `api/oauth/*`, `lib/`. Its own Vercel project.
 - `jetstream-consumer/` — firehose → Supabase worker (registry-driven). Not Vercel; long-running host. Deploy in the social phase.
 - `sql/` — Supabase migrations: `001`/`002` (BFF session tables, required for auth), `010` (AppView tables). All objects live in a dedicated **`trackerapp` Postgres schema** (see Conventions).
 - `scripts/` — `build-main-css.js` (concat `src/styles/main/*.css` → `public/main.css`), `validate-lexicons.js`.
-- `public/theme.css` — `--color-*` tokens. `docs/SETUP.md` — deploy/config.
+- `public/theme.css` — the Grain tokens (`--u`, `--pa`/`--tx`/`--dim`/`--hr`/`--hr2`/`--ac`, type + space scales) plus the legacy `--color-*` compatibility aliases. `docs/grain.md` — the design contract; `docs/grain-rig.html` — the interaction reference; `docs/observatory.md` — RETIRED, historical only. `docs/SETUP.md` — deploy/config.
 
 ## Commands
 
@@ -86,11 +86,14 @@ The old habit/target/average/logbook lexicons are **deleted**. New migration is
 
 ## Conventions
 
-- **Colors:** only use the `--color-*` tokens from `public/theme.css`. Never
-  hardcode a hex in component CSS. The visual identity is **the Observatory**
-  (glass over a living time-of-day sky, mono data voice, one gold signal) —
-  read `docs/observatory.md` (the design contract: recipes, blur budget, the
-  five rules) BEFORE touching any stylesheet.
+- **Design:** the visual identity is **GRAIN** — read `docs/grain.md` (the
+  binding contract: tokens, the closed class vocabulary, the primitive
+  signatures, what's banned) BEFORE touching any stylesheet or writing any JSX,
+  and `docs/grain-rig.html` (working pointer-event code) for the interaction
+  mechanics. Never hardcode a hex; the Grain primitives (`--pa` paper, `--tx`
+  ink, `--dim`, `--hr`/`--hr2` hairlines, `--ac` accent) live in
+  `public/theme.css`, with the legacy `--color-*` names kept as compatibility
+  aliases for straggler call sites — **new code uses the primitives**.
 - **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`
   — now `number`/`time`/`list`/`dataset`/`project`/`entry` + the social/UI collections),
   the consumer registry (`jetstream-consumer/src/collections.js`), the MCP server
@@ -143,22 +146,25 @@ offer 'unlisted'. Surface this honestly in user-facing copy.
   sync on reconnect (`resync` = flush then load). Only permanent (4xx) writes are
   dropped (then we reload to reconcile) — transient/offline failures stay queued.
 - Outbox ops are keyed `did::collection::rkey`, so repeated edits to one record
-  coalesce (last-write-wins). `src/state/syncStore.js` drives the header offline/
-  syncing chip.
+  coalesce (last-write-wins). `src/state/syncStore.js` drives the offline/syncing
+  status strip in the dock's util row (`.g-status`, `--warn` when degraded).
 - **Installable PWA:** `vite-plugin-pwa` (manifest + icons in `public/pwa-*.png`,
   Workbox SW with `navigateFallback` for offline launch). The app shell is
   precached; data comes from the IndexedDB/localStorage caches offline.
 - **Thumb-first:** primary data-entry/save controls live in sticky **bottom**
-  bars (the detail sheet's per-input log bar, the create sheet's footer, the FAB).
+  bars (`.g-form-foot` / `.g-sheet-foot`) and in the bottom dock's ink-filled
+  quick-log action cell (`.g-dock-act` — a rectangle, not a FAB).
 
 ## Status
 
 Done: lexicons + scaffold + BFF auth + Supabase schema + Jetstream consumer
 (authored) + a polished, optimistic, offline-first PWA UI. Tabs: **Trackers ·
-Feed · Insights · Challenges · Profile** (+ a header notifications bell + settings). The **+
-FAB opens Quick Log** (fast per-tracker entry); creating a tracker is a secondary
+Feed · Insights · Challenges · Profile** (the bell / theme / settings cluster
+lives in the dock's 1u util row — there is no top chrome). The dock's **action
+cell opens Quick Log** (fast per-tracker entry); creating a tracker is a secondary
 action. Trackers can carry an **emoji glyph** (stored in `icon`, chosen with a
-dependency-free `EmojiPicker`, rendered via `TrackerGlyph`) and be organized into
+dependency-free `EmojiPicker`, rendered in a square hairline box by
+`grain/Glyph`) and be organized into
 **folders** (`to.atpota.tracker.folder`, embedded member AT-URIs). **Challenges**
 (`…challenge` + `…challengeParticipant`) are **goal-driven and all-substrate**: a
 challenge embeds a `substrate`, the shared `#goal` object, and a cloneable
@@ -181,7 +187,7 @@ migration, and the whole board stays dark until the consumer deploys.
 **Comments** (`…comment`) +
 **notifications** are authored end-to-end: the consumer's `notify()` hooks derive
 `trackerapp_notifications` rows (challenge invites/joins, comment replies) read by
-a header bell + `NotificationsSheet`. **Settings** (handedness, theme, color scheme, bottom-tab order) sync across
+the dock util row's bell + `NotificationsSheet`. **Settings** (handedness, theme, color scheme, bottom-tab order) sync across
 devices via a singleton `to.atpota.tracker.preferences` record (rkey `self`):
 local storage is the pre-paint cache, the record is the source of truth on sign-in
 (`trackerStore.savePreferences` writes through the offline-first outbox;
@@ -190,8 +196,8 @@ the consumer ignores it. The **Quick Log** rows honor the handedness setting too
 The **bottom tab bar** order (`preferences.navOrder`) is drag-reorderable in
 Settings (`NavOrderEditor`) and **adapts to handedness**: the order is stored in a
 right-hand frame and mirrored for left hand (`utils/navConfig.js` — `displayOrder`/
-`toCanonical`), and the **top nav** header cluster mirrors to the reachable side via
-`[data-hand]` CSS. Right-hand default order: Insights · Challenges · Feed · Profile ·
+`toCanonical`), and the dock's util cluster + action cell mirror to the reachable
+side via `[data-hand]` CSS. Right-hand default order: Insights · Challenges · Feed · Profile ·
 Trackers (home tab under the right thumb).
 
 **Social graph + Feed** (`sql/014`): a **Feed** tab (`FeedView`) shows a **Global**
@@ -275,9 +281,14 @@ and each `to.atpota.tracker.dashboard.widget` record is a sub-record that
 (heatmap/line/area/bar/stat) and an embedded `config` (rangeDays, period,
 aggregation, stat kind, showGoal, color). Both are personal report records — like
 `preferences`, the **consumer ignores them** (no AppView table yet; public sharing
-is a later phase). Charts are **D3** (`d3-scale`/`d3-shape`/`d3-array`/`d3-time`
-submodules) rendered as **React SVG** in `components/charts/*` (CalendarHeatmap,
-LineChart, BarChart, StatCard) sized to their container via `useChartWidth`; pure
+is a later phase). Simple charts are Grain primitives — flat CSS bars, no axes,
+no SVG (`grain/Bars` + `Spark`, `CoreSample`, `DayDots`, `Distribution`,
+`Progress`); the richer widgets are still **D3** (`d3-scale`/`d3-shape`/
+`d3-array`/`d3-time` submodules) rendered as **React SVG** in
+`components/charts/*` (CalendarHeatmap, LineChart, BarChart, DayTimeline,
+StatCard) sized to their container via `useChartWidth`, drawn in ink (`--tx`)
+and hairline (`--hr`) with `--ac` reserved for a goal line or the selected
+series. Pure
 `utils/analytics.js` maps entries → real (unscaled) series/period-buckets/calendar
 cells, reusing `utils/metrics.js` for streak/rate stats. Dashboards + widgets
 live in the offline-first `trackerStore` (`createDashboard`/`createWidget`/… →
@@ -325,8 +336,10 @@ parser in `analytics.js` — no `eval`/`new Function`). Entries share List's plu
 `addRow`/`editRow`/`deleteRow`). Analytics are per-field series + computed rollups;
 a goal binds to a numeric field/rollup/row-count via `goal.basis` + `key`.
 
-**Tracker settings overhaul**: everything settable at create is now editable in
-the detail sheet's Settings — name + description (`DetailsSettings`), the **goal**
+**Tracker settings overhaul**: everything settable at create is editable
+afterwards, and under Grain rule 5 none of it is gated or hidden — the settings
+are rows in the detail view's Spec section (the `⋯` menu holds only
+destructive/rare actions) — name + description (`DetailsSettings`), the **goal**
 as an editable embedded object added/changed/removed anytime (`GoalSettings.jsx`
 reusing `GoalPicker`/`GoalParamsForm`, + `GoalFieldBinding` for dataset; Project
 has no goal of its own — it mounts a milestone builder instead), and per-substrate
@@ -346,7 +359,8 @@ Feed's Global/Following timelines paginate ("Show older activity") on an
 `indexed_at` cursor. Related fixes: Duplicate re-stamps `connection.connectedAt` (no phantom history
 import), editing a connection preserves `connectedAt`, connected-tracker sync
 never overwrites manually-logged days, editing an entry preserves `backfill`,
-success toasts use the success style (+ an `info` style), sheets manage focus
+a toast carrying a derived value uses `.g-toast--ac` (there is no success
+green), sheets manage focus
 (`aria-labelledby`, focus on open / restore on close), row buttons handle
 Enter/Space, the toaster is `aria-live`, and HistorySheet can log a past day.
 
@@ -435,8 +449,9 @@ against derived stats; earned ones are equippable as flair beside your name), an
 `schemes.js` with `unlockLevel` + hue blocks in `public/theme.css`, added to the
 `preferences.scheme` enum) that appear in the Settings picker only once your level
 qualifies (`isSchemeUnlocked`); existing free schemes are never gated. **Surfaces:**
-a `LevelBadge` + `LevelProgressCard` (level ring, XP bar, next-unlock, badge row) on
-the **Profile** tab, and an `AchievementsSection` (level summary, badge gallery with
+a `LevelBadge` plus the level rows on the **Profile** tab (the level reads in the
+accent because it is derived; XP toward the next level is a `Progress` row — no
+ring), and an `AchievementsSection` (level summary, badge gallery with
 equip, XP breakdown) in **Settings**. A `LevelWatcher` (mounted in `Layout`'s Shell)
 compares the derived level to `claimedLevel` and fires a celebratory `LevelUpSheet`
 (via `state/levelStore.js`) when it advances — silently adopting the current level
@@ -586,51 +601,90 @@ authoritative once the consumer deploys; the local outgoing-block + follow-graph
 paths work now. Deploy `sql/021` BEFORE the consumer (missing column/table = a
 real upsert error).
 
-**The Observatory (visual identity + living sky)**: the app-wide design system
-(`docs/observatory.md` is the contract). The background is a **live sky
-gradient that tracks the user's local clock** — dawn, sunrise, day, golden
-hour, sunset, dusk, night — via pure `utils/sky.js` (17 interpolated
-keyframes; light/day tokens 08:00–18:30) applied by `SkyBackdrop` (mounted in
-`App.jsx`, sets `--sky-*` inline props each minute + tints `<meta
-theme-color>`; `?skyt=HH:MM` freezes the sky for screenshots/dev). Content
-sits on translucent **glass** panels; labels/values/dates speak the **mono
-voice** while human words stay sans; the single signal color is **starlight
-gold** (default scheme id `indigo`, relabeled "Starlight": indigo sky seeds +
-gold `--accent-*` seeds; other schemes keep their own accent hue). Theme
-choice `'system'` now means **auto = live sky** ('light'/'dark' pin a fixed
-day/night sky; the header toggle cycles all three; `initTheme` must NOT
-persist the clock-derived mode or auto silently becomes a pin). Blur budget:
-chrome only (header/nav/sheets/FAB) — cards are plain translucency.
-`data-ui-style` ('anisota') still overlays geometry/type on top. Over the
-gradient drifts a layer of organic **atmospheric elements** (`utils/skyElements.js`
-+ `components/SkyElements.jsx`, top child of `SkyBackdrop`): slow **weather
-fronts** (cloud cover, rain, fog — weighted `WEATHER_REGIMES` eased via `--wx-*`
-opacity transitions) and transient **flybys** scheduled at jittered gaps and
-gated to day/night — day airplanes w/ contrails + random-size bird flocks, night
-airplanes w/ red/green nav lights, shooting stars, satellites. The model is PURE
-+ `Math.random`-driven (ephemeral, never synced, unlike the deterministic moon);
-clouds/fog tint from `--sky-cloud(-soft)`; motion honors `prefers-reduced-motion`.
-Dev overrides mirror `?skyt`: `?wx=<regime>`, `?flyby=<type>`.
+**GRAIN (visual identity)**: the app-wide design system, replacing the retired
+Observatory. `docs/grain.md` is the **binding contract** (tokens, the closed
+class vocabulary, primitive signatures, the ban list) and `docs/grain-rig.html`
+is the interaction reference — real, tested pointer-event code whose *behaviour*
+is normative. Five rules. **(1) THE UNIT** — `--u: 28px`; every vertical measure
+is `1u` (read-only row), `2u` (56px — **every** interactive row, because 28px is
+under the 44px touch floor) or `4u` (a hero readout or chart block). Nothing in
+between exists. **(2) HAIRLINES CARRY ALL STRUCTURE** — a 1px `--hr` line is the
+only separator. No cards, no panels, no glass, no `backdrop-filter`, no
+`box-shadow` (except an *inset* hairline), no gradients, no blur;
+`border-radius: 0` everywhere, and the only circles in the app are the tap-tempo
+dots and the ping ring. **(3) ONE ACCENT** — `--ac` appears only on a *derived*
+value, a *live* value, or a target notch; never on chrome, never on nav (an
+active tab is ink), and there is no success green — a met goal is derived, so it
+reads accent. `--neg` is destructive/error only. **(4) ONE TYPE FAMILY** — one
+system sans at weights 400/600/700 with `tabular-nums` globally; **no
+monospace**, the old mono instrument voice is gone. Small labels are the same
+sans, uppercase, `.61rem`, `.16em` tracking, `--dim`. **(5) DENSITY IS A RECORD,
+NOT A PERMISSION LEVEL** — nothing is gated or unlocked by usage; every
+configuration option is reachable from the first second and every
+tracker/detail/settings screen exposes a **Full spec** link. Colour is four inks
+(`--pa` paper, `--tx` ink, `--dim`, `--hr`/`--hr2`) plus the one accent; a
+`preferences.scheme` now changes **only the accent hue** (all 12 lexicon ids
+preserved, default `sky`), and **per-substrate colour is retired** — substrates
+are told apart by name and shape. Theme `'system'` means day/night paper by the
+local clock (`initTheme` still must NOT persist the clock-derived mode or auto
+becomes a pin). `data-ui-style` is retained for the preferences enum but no CSS
+keys off it — Grain is the only style.
 
-**Observatory phase 2 (layout grammar)**: every tab opens with a glance zone
-on the sky (`PageGreeting` = `SkyKicker` + one light sentence; home's answers
-"how am I doing" — "4 of 6 kept. Water's short."), instruments on glass below,
-actions at the thumb. Shared gauges live in `components/instruments/*`
-(`TickRuler`/`WeekSegments`/`MiniSpark`) — never roll bespoke ones. Home =
-`HeroInstrument` (the needs-you-most tracker: unmet-goal → last-logged →
-first; inline ± steppers for toggle/counter only) + a 2-col `InstrumentTile`
-grid (glance-only, tap→detail, thin goal underline) + full-width list rows
-(`TrackerCard`). Quick Log partitions OPEN (gold `--color-border-accent`
-hairline) above a collapsible KEPT stratum; its one button is an honest
-"Close" (rows save instantly). Detail is chart-first (range segmented → hero
-chart w/ goal line → 2×2 quartet → tappable calendar dots) with ALL settings
-behind a header ⋯ view. Feed cards lead with a one-line mono telemetry header
-(verb varies: Kept/Missed). Challenge detail: YOU hero (ruler + derived pace
-line) → compressed field rows → sticky bottom action bar. Insights: dashboard
-chips, widget[0] full-width hero, rest in a 2-col grid + dashed add tile.
-Profile: `OrbitAvatar` identity directly on the sky, 4-up stat strip, year
-dot-grid. `?skyt=HH:MM` freezes the WHOLE sky system (captured once at module
-load — sheet routing rewrites the URL).
+**GRAIN — the row is the control**: no widget is ever added to a row. There are
+**no steppers, no sliders, no star ratings, no picker wheels, no switches, no
+FAB**. The row you read is the row you touch, via six mechanics, all built from
+one shared pointer-capture engine (`grain/useScrub.js` — never reimplement
+pointer handling) with a 4px intent threshold so a tap never commits,
+`touch-action: pan-y` so the page still scrolls from on top of a row, haptics
+through `utils/haptics.js`, and a full keyboard + typed fallback each
+(`docs/grain.md` §D.3 is the required table). **SCRUB** (`ScrubRow`) — drag along
+the row to set a number; an accent fill tracks the value, a floating bubble shows
+it, `target` draws a notch, `fine` adds away-drag ×¼ / ×⅟₁₂ multipliers; values
+are scaled integers (`utils/scale.js`). **COMB** (`Comb`) — a comb of teeth the
+width of the row for ratings; `0` means unset. **TAP TEMPO** (`TapCounter`) — tap
+once per rep; the *gaps* are kept too and drawn as a dot strip, and `onSettle`
+fires 2s after the last tap (that is when you write). **RUNNING BAND**
+(`RunningBand`) — press-and-hold 330ms to start a clock, tap to stop; the caller
+owns `startedAt` (the `…tracker.timer` singleton), so a cross-device stop reads
+the right elapsed. **MARGIN JOT** (`MarginJot`) — a 44px gutter holds the
+timestamp so you only type words; Enter commits and clears. **STRATA SCRUB**
+(`Strata`) — drag horizontally across a strip of period bars to rewind the row
+above to a past day and edit it in place. Everything on screen is composed from
+`src/components/grain/*` (see its `README.md`); the primitives are presentational
+only — nothing there imports from `src/state` or `src/services`.
+
+**GRAIN (layout grammar)**: a page is `PageHead` (title, optional count/actions,
+and ONE dim sentence — "4 of 6 kept. Water's short.", the only greeting there is)
+→ an optional chip strip → `Section`s of hairline-bounded `Group`/`List` row runs.
+No hero card, no tile grid, no two-column board. The home surface is a single
+column of **CORE SAMPLE** bands (`CoreSample`) — one per tracker, a name left and
+a strip of day cells right with **today as the right-most cell** — which reads as
+a core and is denser than the old tiles. A detail view is `.g-topbar` → a `4u`
+hero number → the log row (whichever mechanic the input method calls for) →
+`Strata` to rewind it → a `Bars` trend with a dashed accent goal line → history
+rows → the **Spec** section. **SPEC TEXT** (`grain/spec.js` + `SpecList`) is the
+signature move: a tracker is only ever a handful of decisions, so its entire
+configuration renders as a dozen `key: value` lines that can be copied, pasted,
+diffed and mailed — `serializeSpec`/`specItems` write them, `parseSpec` reads
+them back (never throws; unknown keys land in `errors`), so a spec pasted into
+create rebuilds the same tracker. Settings are **not** hidden behind a `⋯` menu —
+every configurable thing is a row in the Spec section; `⋯` holds only
+destructive/rare actions (archive, delete, export, report). Chrome is the bottom
+**dock** (`Dock`): a `1u` util row (bell · theme · settings · status strip) over a
+`2u` main row (tabs + the ink-filled `DockAction` quick-log rectangle), sticky not
+fixed, opaque paper, no blur — total `--dock-h` = 84px + safe area. There is no
+top chrome; the running-clock chip is the one fixed top element. `navOrder` +
+`utils/navConfig.js` mirroring and `[data-hand]` are unchanged. Desktop (≥1000px)
+swaps the dock for a left `.g-rail`. Sheets: grab zone → head → scrolling body →
+sticky footer holding the single primary action, at the thumb.
+
+**The sky is retired.** `SkyBackdrop`/`SkyElements`/`SkyKicker` are unmounted and
+`utils/skyElements.js` is dead, but **`src/utils/sky.js` still exists** — its
+17-keyframe time-of-day interpolation is unused for rendering, and the only live
+caller is `utils/theme.js`, which reads `skyAt(new Date()).mode` for the auto
+light/dark decision (day = 08:00–18:30 local). Keep it if anyone ever wants the
+time-of-day maths back; everything else about the old identity is history in
+`docs/observatory.md`, which describes nothing in the current app.
 
 **Time substrate (start/stop time tracking)** (`to.atpota.tracker.time`,
 `sql/022`): a fifth substrate — Toggl-style **sessions** with a start/stop clock,
@@ -660,8 +714,9 @@ write a session sharing the singleton's exact `startedAt` (distinct rkeys);
 in `TimeDetail`, and `ReconcileTimerSheet` lets the user pick the official stop
 (`resolveTimerConflict` deletes the losers). Start/stop stay instant + offline
 (local mirror + outbox; a start+stop before sync coalesces on the `…timer/self`
-key). A global **`RunningClockChip`** sits **top-right on the sky** (the one
-intentional exception to "the sky owns the top") ticking the elapsed anywhere,
+key). A global **`RunningClockChip`** (`.g-clock-chip`) is the app's only fixed
+top element — a hairline rectangle whose side follows `[data-hand]`, accent
+because a running clock is a live value — ticking the elapsed anywhere,
 and Quick Log shows a pinned **"recording now"** banner for one-tap access.
 Detail =
 chart-first `TimeDetail` (today's 24h **`DayTimeline`** session chart → daily

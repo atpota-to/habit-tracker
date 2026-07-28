@@ -1,24 +1,46 @@
 import { useState, useEffect } from 'react'
 import { Play, Square } from 'lucide-react'
+import Section from '../grain/Section.jsx'
+import Row, { Group } from '../grain/Row.jsx'
+import Btn from '../grain/Btn.jsx'
+import Bars from '../grain/Bars.jsx'
+import Progress from '../grain/Progress.jsx'
+import CoreSample from '../grain/CoreSample.jsx'
 import { formatClock } from '../../utils/duration.js'
 
-// The hero's right-hand instrument panel for the Mission Deck layout: a small
-// "today at a glance" dashboard of real tracker readouts sitting on glass over
-// the live sky. One tile is genuinely live (the stopwatch ticks and toggles);
-// the rest are static readouts. Throwaway local state, no auth/store, so it
-// runs on the logged-out page.
+// "Today at a glance" — a compact, honest sample of what the app shows you once
+// you're in. The old version was a glass panel of tinted tiles floating over the
+// live sky; Grain has neither glass nor sky, so it is now one hairline section of
+// the real primitives. One readout is genuinely live (the stopwatch ticks and
+// toggles); the rest are fixed sample values. Throwaway local state, no auth and
+// no store, so it runs on the logged-out page.
 
-// A fixed two-row habit heatmap (levels 0..3), deterministic, not random.
+// A fixed 28-day habit history, deterministic, not random.
 const HEAT = [
-  2, 1, 3, 0, 2, 3, 1, 2, 0, 3, 1, 2, 3, 1, 0, 2, 1, 3, 2, 1,
-  1, 3, 2, 0, 1, 2, 3, 1, 2, 0, 3, 2, 1, 3, 2, 1, 0, 2, 3, 3,
+  1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1,
 ]
-const SLEEP = [62, 74, 52, 88, 100, 70, 80] // % of goal, per weekday
+const SLEEP = [
+  { key: 'mon', label: 'Mon', value: 6.2 },
+  { key: 'tue', label: 'Tue', value: 7.4 },
+  { key: 'wed', label: 'Wed', value: 5.2 },
+  { key: 'thu', label: 'Thu', value: 8.0 },
+  { key: 'fri', label: 'Fri', value: 8.4 },
+  { key: 'sat', label: 'Sat', value: 7.0 },
+  { key: 'sun', label: 'Sun', value: 8.0 },
+]
 const RACE = [
   { r: 1, name: 'maya', pct: 92 },
   { r: 2, name: 'you', pct: 81, me: true },
   { r: 3, name: 'devin', pct: 64 },
 ]
+
+// Day keys for the core sample, oldest → newest.
+const DAYS = HEAT.map((kept, i) => {
+  const d = new Date()
+  d.setDate(d.getDate() - (HEAT.length - 1 - i))
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return { date: key, state: kept ? 'kept' : 'missed' }
+})
 
 export default function LandingPanel() {
   const [running, setRunning] = useState(true)
@@ -31,54 +53,42 @@ export default function LandingPanel() {
   }, [running])
 
   return (
-    <div className="lp-panel" aria-hidden="true">
-      <div className="lp-tile lp-tile-heat">
-        <span className="lp-tile-lbl">Morning run · 12-day streak</span>
-        <div className="lp-heat">
-          {HEAT.map((lvl, i) => (
-            <span key={i} className="lp-heatcell" data-lvl={lvl} />
-          ))}
-        </div>
-      </div>
-
-      <div className="lp-tile lp-tile-clock">
-        <span className="lp-tile-lbl">Deep work · today</span>
-        <span className="lp-readout tnum">{formatClock(secs)}</span>
-        <div className="lp-clock-row">
-          <button
-            type="button"
-            className={`lp-clock-btn${running ? ' running' : ''}`}
+    <>
+      <Section label="Today">
+        <Group>
+          <CoreSample label="Morning run" days={DAYS} value="12-day streak" />
+          {/* A running clock is a LIVE value — the one thing the accent is for. */}
+          <Row units={2} label="Deep work" sub="Reading" value={formatClock(secs)} tone={running ? 'accent' : 'ink'} />
+        </Group>
+        <div className="g-mt-3">
+          <Btn
+            size="sm"
+            icon={running ? <Square size={13} /> : <Play size={13} />}
             onClick={() => setRunning((v) => !v)}
-            aria-label={running ? 'Stop the timer' : 'Start the timer'}
+            ariaLabel={running ? 'Stop the timer' : 'Start the timer'}
           >
-            {running ? <Square size={13} strokeWidth={2.5} /> : <Play size={13} strokeWidth={2.5} />}
             {running ? 'Stop' : 'Start'}
-          </button>
-          <span className="lp-chip-mini">Reading</span>
+          </Btn>
         </div>
-      </div>
+      </Section>
 
-      <div className="lp-tile lp-tile-sleep">
-        <span className="lp-tile-lbl">Hours slept · goal 8</span>
-        <div className="lp-bars">
-          {SLEEP.map((h, i) => (
-            <span key={i} className={`lp-bar${h >= 100 ? ' hit' : ''}`} style={{ height: `${h}%` }} />
-          ))}
-        </div>
-      </div>
+      <Section label="Hours slept · goal 8">
+        <Bars data={SLEEP} goal={8} max={9} axis={['Mon', 'Sun']} ariaLabel="Hours slept this week, goal 8" />
+      </Section>
 
-      <div className="lp-tile lp-tile-board">
-        <span className="lp-tile-lbl">Summer reading race</span>
-        <div className="lp-board">
+      <Section label="Summer reading race">
+        <Group>
           {RACE.map((row) => (
-            <div key={row.name} className={`lp-brow${row.me ? ' me' : ''}`}>
-              <span className="lp-brank tnum">{row.r}</span>
-              <span className="lp-bname">{row.name}</span>
-              <span className="lp-btrack"><span style={{ width: `${row.pct}%` }} /></span>
-            </div>
+            <Progress
+              key={row.name}
+              className={row.me ? 'g-u--on' : undefined}
+              label={`${row.r} · ${row.name}`}
+              value={row.pct}
+              max={100}
+            />
           ))}
-        </div>
-      </div>
-    </div>
+        </Group>
+      </Section>
+    </>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Segmented from './Segmented.jsx'
+import Field, { TextField } from './grain/Field.jsx'
 import { toStored, fromStored } from '../utils/scale.js'
 import { hmsToSeconds, formatDuration } from '../utils/duration.js'
 import { PERIOD_LABEL } from '../utils/metrics.js'
@@ -12,8 +13,8 @@ import { REACH_AGG_FOR_INPUT } from '../constants/kinds.js'
 // an in-progress number. Reach aggregation is constrained by REACH_AGG_FOR_INPUT;
 // the limit branch exposes a cadence period (R13). `basis`/`key` (dataset binding)
 // pass straight through into the emitted goal.
-// Compact single-letter labels (D/W/M/Y) — the four full words overflow the
-// half-width "PER" column; the full word rides title/aria via Segmented.
+// Compact single-letter labels (D/W/M/Y) — the four full words overflow a narrow
+// segmented control; the full word rides title/aria via Segmented.
 const FREQ_OPTS = [
   { value: 'daily', label: 'Daily', short: 'D' },
   { value: 'weekly', label: 'Weekly', short: 'W' },
@@ -43,41 +44,26 @@ function reachAggFor(substrate, inputMethod) {
   return REACH_AGG_FOR_INPUT[substrate] || ['latest']
 }
 
-// Hours + minutes inputs for a TIME goal target (whole seconds under the hood,
-// scale 0) with a live formatDuration readout — the same .time-entry-* recipe
-// the manual session sheet uses, so second-counts never print as raw numbers.
+// Hours + minutes for a TIME goal target (whole seconds under the hood, scale 0)
+// with a live readout. The total is DERIVED, so it is the one value here that
+// reads in the accent.
 function DurationFields({ hours, minutes, onChange }) {
   const secs = hmsToSeconds({ hours, minutes })
   return (
-    <div className="time-entry-dur">
-      <div className="time-entry-dur-field">
-        <input
-          className="input time-entry-input"
-          type="number"
-          inputMode="numeric"
-          min="0"
-          placeholder="0"
-          value={hours}
-          onChange={(e) => onChange({ targetHours: e.target.value })}
-          aria-label="Hours"
-        />
-        <span className="time-entry-unit">h</span>
+    <>
+      <div className="g-cols">
+        <TextField label="Hours" type="number" inputMode="numeric" min="0" placeholder="0" value={hours} onChange={(v) => onChange({ targetHours: v })} />
+        <TextField label="Minutes" type="number" inputMode="numeric" min="0" placeholder="0" value={minutes} onChange={(v) => onChange({ targetMinutes: v })} />
       </div>
-      <div className="time-entry-dur-field">
-        <input
-          className="input time-entry-input"
-          type="number"
-          inputMode="numeric"
-          min="0"
-          placeholder="0"
-          value={minutes}
-          onChange={(e) => onChange({ targetMinutes: e.target.value })}
-          aria-label="Minutes"
-        />
-        <span className="time-entry-unit">m</span>
+      <div className="g-u g-u--top">
+        <div className="g-row">
+          <span className="g-k">
+            <b>That’s</b>
+          </span>
+          <span className={secs > 0 ? 'g-v g-v--ac' : 'g-v g-v--q'}>{secs > 0 ? formatDuration(secs) : '—'}</span>
+        </div>
       </div>
-      <span className="time-entry-total tnum">{secs > 0 ? formatDuration(secs) : '—'}</span>
-    </div>
+    </>
   )
 }
 
@@ -167,164 +153,212 @@ export default function GoalParamsForm({ type, substrate, inputMethod, scale = 0
 
   if (type === 'streak') {
     return (
-      <div className="stack" style={{ gap: 12 }}>
-        <div className="field">
-          <label>How often</label>
-          <Segmented value={form.frequency} onChange={(v) => set({ frequency: v })} options={FREQ_OPTS} />
+      <>
+        <Field label="How often">
+          <Segmented value={form.frequency} onChange={(v) => set({ frequency: v })} options={FREQ_OPTS} ariaLabel="How often" />
+        </Field>
+        <div className="g-cols g-mt-4">
+          <TextField
+            label={`Times per ${PERIOD_LABEL[form.frequency]}`}
+            type="number"
+            inputMode="numeric"
+            min="1"
+            step="1"
+            value={form.timesPerPeriod}
+            onChange={(v) => set({ timesPerPeriod: v })}
+          />
+          <TextField
+            label="Forgiving rate %"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            step="1"
+            value={form.rate}
+            onChange={(v) => set({ rate: v })}
+            placeholder="off"
+          />
         </div>
-        <div className="row gap-16">
-          <div className="field grow">
-            <label>Times per {PERIOD_LABEL[form.frequency]}</label>
-            <input className="input tnum" type="number" min="1" step="1" value={form.timesPerPeriod} onChange={(e) => set({ timesPerPeriod: e.target.value })} />
-          </div>
-          <div className="field grow">
-            <label>Forgiving rate %</label>
-            <input className="input tnum" type="number" min="0" max="100" step="1" value={form.rate} onChange={(e) => set({ rate: e.target.value })} placeholder="off" />
-          </div>
-        </div>
-        <p className="tiny muted" style={{ margin: 0 }}>
-          A rate lets you miss some periods and still keep the streak (e.g. hit 80% of days).
-        </p>
-      </div>
+        <p className="g-field-hint">A rate lets you miss some periods and still keep the streak (e.g. hit 80% of days).</p>
+      </>
     )
   }
 
   if (type === 'reach') {
     return (
-      <div className="stack" style={{ gap: 12 }}>
+      <>
         {isCount ? (
-          <div className="field">
-            <label>Reach a count of</label>
-            <input className="input tnum" type="number" min="0" step="1" value={form.targetValue} onChange={(e) => set({ targetValue: e.target.value })} placeholder="e.g. 100" />
-            <p className="tiny muted" style={{ marginTop: 2 }}>Counts items logged (a cumulative total).</p>
-          </div>
+          <TextField
+            label="Reach a count of"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            step="1"
+            value={form.targetValue}
+            onChange={(v) => set({ targetValue: v })}
+            placeholder="e.g. 100"
+            hint="Counts items logged (a cumulative total)."
+          />
         ) : (
           <>
             {aggs.length > 1 && (
-              <div className="field">
-                <label>How entries combine</label>
-                <Segmented value={form.aggregation || aggs[0]} onChange={(v) => set({ aggregation: v })} options={aggs.map((a) => ({ value: a, label: AGG_LABEL[a] || a }))} />
-              </div>
+              <Field label="How entries combine">
+                <Segmented
+                  value={form.aggregation || aggs[0]}
+                  onChange={(v) => set({ aggregation: v })}
+                  options={aggs.map((a) => ({ value: a, label: AGG_LABEL[a] || a }))}
+                  ariaLabel="How entries combine"
+                />
+              </Field>
             )}
             {isTime ? (
               <>
-                <div className="field">
-                  <label>Target time</label>
+                <Field label="Target time" className="g-mt-4">
                   <DurationFields hours={form.targetHours} minutes={form.targetMinutes} onChange={set} />
-                </div>
-                <div className="field">
-                  <label>Direction</label>
+                </Field>
+                <Field label="Direction" className="g-mt-4">
                   <Segmented
                     value={form.direction}
                     onChange={(v) => set({ direction: v })}
+                    ariaLabel="Direction"
                     options={[
                       { value: 'increase', label: 'Up' },
                       { value: 'decrease', label: 'Down' },
                     ]}
                   />
-                </div>
+                </Field>
               </>
             ) : (
-              <div className="row gap-16">
-                <div className="field grow">
-                  <label>Target value{unitSuffix}</label>
-                  <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.targetValue} onChange={(e) => set({ targetValue: e.target.value })} placeholder={bounds ? `${bounds.min}–${bounds.max}` : 'e.g. 100'} />
-                </div>
-                <div className="field grow">
-                  <label>Direction</label>
+              <div className="g-cols g-mt-4">
+                <TextField
+                  label={`Target value${unitSuffix}`}
+                  type="number"
+                  inputMode="decimal"
+                  {...boundAttrs}
+                  value={form.targetValue}
+                  onChange={(v) => set({ targetValue: v })}
+                  placeholder={bounds ? `${bounds.min}–${bounds.max}` : 'e.g. 100'}
+                />
+                <Field label="Direction">
                   <Segmented
                     value={form.direction}
                     onChange={(v) => set({ direction: v })}
+                    ariaLabel="Direction"
                     options={[
                       { value: 'increase', label: 'Up' },
                       { value: 'decrease', label: 'Down' },
                     ]}
                   />
-                </div>
+                </Field>
               </div>
             )}
             {form.aggregation === 'mean' ? (
-              <div className="row gap-16">
-                <div className="field grow">
-                  <label>Average over</label>
-                  <Segmented value={form.period} onChange={(v) => set({ period: v })} options={SCOPE_PERIOD} />
+              <div className="g-cols g-mt-4">
+                <Field label="Average over">
+                  <Segmented value={form.period} onChange={(v) => set({ period: v })} options={SCOPE_PERIOD} ariaLabel="Average over" />
                   {form.period === 'rolling' && (
-                    <input className="input tnum" type="number" min="1" max="365" value={form.rollingWindowDays} onChange={(e) => set({ rollingWindowDays: e.target.value })} style={{ marginTop: 8, maxWidth: 140 }} placeholder="days" />
+                    <input
+                      className="g-input g-num g-mt-3"
+                      type="number"
+                      inputMode="numeric"
+                      min="1"
+                      max="365"
+                      value={form.rollingWindowDays}
+                      onChange={(e) => set({ rollingWindowDays: e.target.value })}
+                      placeholder="days"
+                      aria-label="Rolling window in days"
+                    />
                   )}
-                </div>
-                <div className="field grow">
-                  <label>Scope</label>
+                </Field>
+                <Field label="Scope">
                   <Segmented
                     value={form.scope}
                     onChange={(v) => set({ scope: v })}
+                    ariaLabel="Scope"
                     options={[
                       { value: 'current', label: 'Current' },
                       { value: 'overall', label: 'Overall' },
                     ]}
                   />
-                </div>
+                </Field>
               </div>
             ) : !isTime ? (
-              <div className="field">
-                <label>Start value{unitSuffix} (optional)</label>
-                <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.startValue} onChange={(e) => set({ startValue: e.target.value })} placeholder={bounds ? String(bounds.min) : '0'} style={{ maxWidth: 160 }} />
-              </div>
+              <TextField
+                label={`Start value${unitSuffix}`}
+                className="g-mt-4"
+                type="number"
+                inputMode="decimal"
+                {...boundAttrs}
+                value={form.startValue}
+                onChange={(v) => set({ startValue: v })}
+                placeholder={bounds ? String(bounds.min) : '0'}
+                hint="Optional — where you're starting from."
+              />
             ) : null}
           </>
         )}
-        <div className="field">
-          <label>Deadline (optional)</label>
-          <input className="input" type="date" value={form.deadline} onChange={(e) => set({ deadline: e.target.value })} style={{ maxWidth: 200 }} />
-        </div>
-      </div>
+        <TextField label="Deadline" className="g-mt-4" type="date" value={form.deadline} onChange={(v) => set({ deadline: v })} hint="Optional." />
+      </>
     )
   }
 
   if (type === 'range') {
     return (
-      <div className="row gap-16">
-        <div className="field grow">
-          <label>At least{unitSuffix}</label>
-          <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.min} onChange={(e) => set({ min: e.target.value })} placeholder={bounds ? String(bounds.min) : 'min'} />
-        </div>
-        <div className="field grow">
-          <label>At most{unitSuffix}</label>
-          <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.max} onChange={(e) => set({ max: e.target.value })} placeholder={bounds ? String(bounds.max) : 'max'} />
-        </div>
+      <div className="g-cols">
+        <TextField
+          label={`At least${unitSuffix}`}
+          type="number"
+          inputMode="decimal"
+          {...boundAttrs}
+          value={form.min}
+          onChange={(v) => set({ min: v })}
+          placeholder={bounds ? String(bounds.min) : 'min'}
+        />
+        <TextField
+          label={`At most${unitSuffix}`}
+          type="number"
+          inputMode="decimal"
+          {...boundAttrs}
+          value={form.max}
+          onChange={(v) => set({ max: v })}
+          placeholder={bounds ? String(bounds.max) : 'max'}
+        />
       </div>
     )
   }
 
   if (type === 'limit') {
     return (
-      <div className="stack" style={{ gap: 12 }}>
+      <>
         {isTime ? (
           <>
-            <div className="field">
-              <label>Cap</label>
+            <Field label="Cap">
               <DurationFields hours={form.targetHours} minutes={form.targetMinutes} onChange={set} />
-            </div>
-            <div className="field">
-              <label>Per</label>
-              <Segmented value={form.frequency} onChange={(v) => set({ frequency: v })} options={FREQ_OPTS} />
-            </div>
+            </Field>
+            <Field label="Per" className="g-mt-4">
+              <Segmented value={form.frequency} onChange={(v) => set({ frequency: v })} options={FREQ_OPTS} ariaLabel="Per" />
+            </Field>
           </>
         ) : (
-          <div className="row gap-16">
-            <div className="field grow">
-              <label>Cap{unitSuffix}</label>
-              <input className="input tnum" type="number" inputMode="decimal" {...boundAttrs} value={form.targetValue} onChange={(e) => set({ targetValue: e.target.value })} placeholder={bounds ? `${bounds.min}–${bounds.max}` : 'e.g. 2'} />
-            </div>
-            <div className="field grow">
-              <label>Per</label>
-              <Segmented value={form.frequency} onChange={(v) => set({ frequency: v })} options={FREQ_OPTS} />
-            </div>
+          <div className="g-cols">
+            <TextField
+              label={`Cap${unitSuffix}`}
+              type="number"
+              inputMode="decimal"
+              {...boundAttrs}
+              value={form.targetValue}
+              onChange={(v) => set({ targetValue: v })}
+              placeholder={bounds ? `${bounds.min}–${bounds.max}` : 'e.g. 2'}
+            />
+            <Field label="Per">
+              <Segmented value={form.frequency} onChange={(v) => set({ frequency: v })} options={FREQ_OPTS} ariaLabel="Per" />
+            </Field>
           </div>
         )}
-        <p className="tiny muted" style={{ margin: 0 }}>
+        <p className="g-field-hint">
           Stay at or under the cap each {PERIOD_LABEL[form.frequency]}. A cap of 0 becomes a “days since” / quit tracker.
         </p>
-      </div>
+      </>
     )
   }
 

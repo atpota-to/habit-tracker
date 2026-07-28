@@ -1,41 +1,54 @@
-/*
- * Handedness. The BASE layout is right-hand optimized: the primary log/save
- * controls and the FAB sit on the right, under the right thumb. [data-hand=left]
- * mirrors the thumb-zone controls to the left. Controls are authored with the
- * primary action LAST in the DOM, so "right" is the natural flex order and
- * "left" is a simple row-reverse.
- */
+/* GRAIN — 80 · handedness
+   preferences.hand is a SYNCED user preference and must keep working.
 
-/* base = right-hand */
-.habit-row { flex-direction: row-reverse; } /* the big check on the right */
-.quick-chips { justify-content: flex-end; }
-.habit-mini-actions { justify-content: flex-end; }
+   The BASE layout is right-hand optimized: the dock's action cell, the util
+   cluster and the primary save control sit on the right, under the right
+   thumb. Controls are authored with the primary action LAST in the DOM, so
+   "right" is the natural flex order and "left" is a simple row-reverse.
 
-/* Top nav: mirror the header so the action cluster (sync/bell/theme/settings)
-   sits on the reachable side. Base (right) keeps the wordmark left + controls
-   right; left-hand swaps them and reverses the icon order for a true mirror. */
-[data-hand='left'] .app-header-inner { flex-direction: row-reverse; }
-[data-hand='left'] .app-header-inner .row { flex-direction: row-reverse; }
+   The bottom-tab ORDER is data-driven — utils/navConfig.js stores it in a
+   right-hand frame and mirrors it for left (displayOrder / toCanonical), so
+   there is no CSS flip for the tab sequence itself. What CSS mirrors is the
+   thumb-zone furniture.
 
-/* Bottom nav order is data-driven (navConfig mirrors the tab order for left
-   hand); no CSS flip needed there. */
+   [data-hand] lives on <html>. Contract: docs/grain.md §C.5, §E.14, §F.5. */
 
-/* left-hand mirror */
-[data-hand='left'] .habit-row { flex-direction: row; }
-[data-hand='left'] .proj-row { flex-direction: row-reverse; }
-[data-hand='left'] .quick-log { flex-direction: row-reverse; }
-[data-hand='left'] .sheet-foot { flex-direction: row-reverse; }
-[data-hand='left'] .quick-chips { justify-content: flex-start; }
-[data-hand='left'] .habit-mini-actions { justify-content: flex-start; }
-/* Quick Log rows: glyph→right, control (check / value+log) under the left thumb. */
-[data-hand='left'] .ql-row { flex-direction: row-reverse; }
-[data-hand='left'] .ql-main { text-align: right; }
-[data-hand='left'] .ql-num { flex-direction: row-reverse; }
-[data-hand='left'] .fab {
-  right: auto;
-  left: max(18px, calc(50% - 340px + 18px));
+/* the action cell lands under the left thumb; its dividing hairline follows it */
+[data-hand='left'] .g-dock-main { flex-direction: row-reverse; }
+[data-hand='left'] .g-dock-act {
+  border-left: 0;
+  border-right: 1px solid var(--hr);
 }
-/* the dock row mirrors too: the quick-log square lands under the left thumb */
-[data-hand='left'] .dock-row-main { flex-direction: row-reverse; }
-[data-hand='left'] .dock-sub { flex-direction: row-reverse; }
-[data-hand='left'] .dock-sub-tools { flex-direction: row-reverse; }
+
+/* the bell / theme / settings cluster + status strip pack to the reachable side */
+[data-hand='left'] .g-dock-util { flex-direction: row-reverse; }
+
+/* the running-clock strip spans the dock band, so what mirrors is its contents:
+   the stop target crosses to the reachable side */
+[data-hand='left'] .g-clock-chip-inner { flex-direction: row-reverse; }
+
+/* the primary save control ends up under the thumb in both footers */
+[data-hand='left'] .g-form-foot,
+[data-hand='left'] .g-sheet-foot {
+  flex-direction: row-reverse;
+}
+
+/* MARGIN JOT: the permanent timestamp column swaps sides so the writing hand
+   never covers the time. The text stays left-aligned — mirroring the gutter is
+   a reach fix, not a reading-direction change. */
+[data-hand='left'] .g-jot { flex-direction: row-reverse; }
+[data-hand='left'] .g-jot-gut {
+  border-right: 0;
+  border-left: 1px solid var(--hr);
+  justify-content: flex-start;
+  padding-right: 0;
+  padding-left: 9px;
+}
+[data-hand='left'] .g-jot-in {
+  padding-left: 0;
+  padding-right: 11px;
+}
+[data-hand='left'] .g-jot-text {
+  padding-left: 0;
+  padding-right: 11px;
+}

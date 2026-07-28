@@ -1,17 +1,29 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Check, X, Trash2, Pencil } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import EntryImages from './EntryImages.jsx'
-import Sparkline from './Sparkline.jsx'
-import SwipeRow from './SwipeRow.jsx'
-import { Stat, GoalStatus } from './NumberDetail.jsx'
+import { GoalStatus, StatRows } from './NumberDetail.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Table from './grain/Table.jsx'
+import Section from './grain/Section.jsx'
+import Toggle from './grain/Toggle.jsx'
+import Select from './grain/Select.jsx'
+import { TextField } from './grain/Field.jsx'
+import { Spark } from './grain/Bars.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { editRow, deleteRow, restoreEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { fieldSeries, rollupSeries } from '../utils/analytics.js'
+import { fieldSeries, rollupSeries, parseRollupExpr, evalRollup, dailyItemCounts } from '../utils/analytics.js'
 import { habitStreak } from '../utils/metrics.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
+
+// The Dataset detail body in Grain: each entry is a ROW OF A TABLE — hairline
+// separated, numeric columns right-aligned, and every computed rollup printed in
+// the accent because a rollup is a DERIVED value. Tapping a row opens the form
+// editor for it.
 
 const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration']
 const round2 = (n) => Math.round(n * 100) / 100
@@ -59,111 +71,78 @@ function draftToFields(fields, draft) {
   return out
 }
 
-function RowEditor({ tracker, fields, entry, onDone }) {
+function RowEditor({ tracker, fields, entry, did, onDone, onRemove }) {
   const [draft, setDraft] = useState(() => rowToDraft(fields, entry))
+  const [confirm, setConfirm] = useState(false)
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }))
   const save = async () => {
     const res = await editRow(tracker, entry, { fields: draftToFields(fields, draft) })
     if (res?.ok !== false) onDone()
   }
-  return (
-    <div className="hist-edit stack">
-      {fields.map((f) => (
-        <div className="field" key={f.key}>
-          <label>{f.label || f.key}{f.unit ? ` (${f.unit})` : ''}</label>
-          {f.type === 'toggle' ? (
-            <button
-              type="button"
-              className={`chip${draft[f.key] ? ' chip-active' : ''}`}
-              onClick={() => set(f.key, !draft[f.key])}
-              aria-pressed={!!draft[f.key]}
-            >
-              {draft[f.key] ? 'Yes' : 'No'}
-            </button>
-          ) : f.type === 'text' ? (
-            <input className="input" value={draft[f.key]} onChange={(e) => set(f.key, e.target.value)} maxLength={2000} />
-          ) : f.type === 'choice' ? (
-            <select className="select" value={draft[f.key]} onChange={(e) => set(f.key, e.target.value)}>
-              <option value="">—</option>
-              {(f.vocabulary || []).map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              className="input tnum"
-              type="number"
-              inputMode="decimal"
-              value={draft[f.key]}
-              onChange={(e) => set(f.key, e.target.value)}
-            />
-          )}
-        </div>
-      ))}
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn grow" onClick={onDone}>
-          Cancel
-        </button>
-        <button className="btn btn-primary grow" onClick={save}>
-          Save
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function RowPage({ tracker, fields, entry, did, editing, onEdit, confirming, onDelete, onConfirmDelete, onCancelConfirm, onCancel }) {
   const v = entry.value || {}
-  if (editing) {
-    return (
-      <div className="lb-item editing">
-        <RowEditor tracker={tracker} fields={fields} entry={entry} onDone={onCancel} />
-      </div>
-    )
-  }
-  const byKey = {}
-  for (const fv of v.fields || []) byKey[fv.key] = fv
   return (
-    <div className="lb-item">
-      <div className="lb-head">
-        <span className="lb-time tnum">{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
-        <span className="grow" />
-        {confirming ? (
-          <div className="hist-actions">
-            <button className="btn btn-icon btn-ghost" onClick={onCancelConfirm} aria-label="Cancel delete">
-              <X size={15} />
-            </button>
-            <button className="btn btn-icon btn-danger" onClick={onConfirmDelete} aria-label="Confirm delete">
-              <Check size={15} strokeWidth={3} />
-            </button>
-          </div>
-        ) : (
-          <div className="hist-actions">
-            <button className="btn btn-icon btn-ghost" onClick={onEdit} aria-label="Edit row">
-              <Pencil size={14} />
-            </button>
-            <button className="btn btn-icon btn-ghost danger-text" onClick={onDelete} aria-label="Delete row">
-              <Trash2 size={14} />
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="ds-row-fields">
-        {fields.map((f) => (
-          <div className="ds-field" key={f.key}>
-            <span className="ds-field-label">{f.label || f.key}</span>
-            {/* free text is a human word — sans voice that wraps, not a clipped
-                mono tabular reading */}
-            <span className={`ds-field-val${f.type === 'text' ? ' ds-field-val-text' : ' tnum'}`}>
-              {fieldDisplay(f, byKey[f.key])}
-            </span>
-          </div>
-        ))}
-      </div>
-      {v.note && <div className="lb-text">{v.note}</div>}
+    <div className="g-stack">
+      {fields.map((f) => {
+        const label = `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}`
+        if (f.type === 'toggle') {
+          return (
+            <Group key={f.key}>
+              <Toggle label={label} checked={!!draft[f.key]} onChange={(next) => set(f.key, next)} />
+            </Group>
+          )
+        }
+        if (f.type === 'choice') {
+          return (
+            <Select
+              key={f.key}
+              label={label}
+              value={draft[f.key]}
+              onChange={(next) => set(f.key, next)}
+              options={[{ value: '', label: '—' }, ...(f.vocabulary || []).map((c) => ({ value: c, label: c }))]}
+            />
+          )
+        }
+        if (f.type === 'text') {
+          return (
+            <TextField
+              key={f.key}
+              label={label}
+              value={draft[f.key]}
+              onChange={(next) => set(f.key, next)}
+              maxLength={2000}
+            />
+          )
+        }
+        return (
+          <TextField
+            key={f.key}
+            label={label}
+            value={draft[f.key]}
+            onChange={(next) => set(f.key, next)}
+            type="number"
+            inputMode="decimal"
+          />
+        )
+      })}
+      {v.note ? <p className="g-lede">{v.note}</p> : null}
       <EntryImages did={did} images={v.images} />
+      <div className="g-inline">
+        <Btn className="g-grow" onClick={onDone}>
+          Cancel
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={save}>
+          Save
+        </Btn>
+      </div>
+      {confirm ? (
+        <Btn variant="danger" block icon={<Trash2 size={15} />} onClick={onRemove}>
+          Delete this row
+        </Btn>
+      ) : (
+        <Btn variant="quiet" block icon={<Trash2 size={15} />} onClick={() => setConfirm(true)}>
+          Delete row
+        </Btn>
+      )}
     </div>
   )
 }
@@ -171,10 +150,8 @@ function RowPage({ tracker, fields, entry, did, editing, onEdit, confirming, onD
 export default function StructuredDetail({ tracker, entries }) {
   const { session } = useAuth()
   const [editRkey, setEditRkey] = useState(null)
-  const [confirmRkey, setConfirmRkey] = useState(null)
   useEffect(() => {
     setEditRkey(null)
-    setConfirmRkey(null)
   }, [tracker.uri])
 
   const v = tracker.value || {}
@@ -187,6 +164,30 @@ export default function StructuredDetail({ tracker, entries }) {
     for (const f of fields) m[f.key] = f.scale || 0
     return m
   }, [fields])
+
+  // Per-ROW rollups (rollupSeries is per-date and can't be mapped back to an
+  // rkey when a day holds several rows), evaluated by the same CSP-safe engine.
+  const rollupAsts = useMemo(
+    () =>
+      rollups.map((r) => {
+        try {
+          return { def: r, ast: parseRollupExpr(r.expr, Object.keys(fieldScales)) }
+        } catch {
+          return { def: r, ast: null }
+        }
+      }),
+    [rollups, fieldScales],
+  )
+  const rowRollup = (entry, ast) => {
+    if (!ast) return null
+    const vals = {}
+    for (const fv of entry.value?.fields || []) {
+      if (fv?.key == null || fv.value == null) continue
+      vals[fv.key] = fromStored(Number(fv.value) || 0, fieldScales[fv.key] || 0)
+    }
+    const n = evalRollup(ast, vals)
+    return Number.isFinite(n) ? n : null
+  }
 
   const groups = useMemo(() => {
     const rows = [...entries].reverse()
@@ -205,106 +206,148 @@ export default function StructuredDetail({ tracker, entries }) {
   }, [entries])
 
   const days = new Set(entries.map((e) => e.value?.date)).size
-  const streak = habitStreak(entries, 'daily', 1)
+  // Dataset entries deliberately OMIT `value` (a phantom value:1 would corrupt
+  // SUM(value) leaderboard maths), so metrics' day tally — which reads
+  // Number(e.value.value) — sees nothing and every streak comes back 0. Count
+  // ROWS PER DAY instead: dailyItemCounts collapses the many-per-day rows into
+  // one de-duped (tracker, date) datapoint, the same active-day rule the XP
+  // model and sql/018 use.
+  const streak = habitStreak(dailyItemCounts(entries), 'daily', 1)
+  const anyImages = entries.some((e) => (e.value?.images || []).length > 0)
+
+  const columns = [
+    { key: 'time', label: 'Time' },
+    ...fields.map((f) => ({
+      key: f.key,
+      label: f.label || f.key,
+      numeric: NUMERIC_FIELD_TYPES.includes(f.type),
+    })),
+    ...rollupAsts.map((r) => ({ key: `@${r.def.key}`, label: r.def.label || r.def.key, numeric: true })),
+    ...(anyImages ? [{ key: '_img', label: '' }] : []),
+  ]
+
+  const toRows = (items) =>
+    items.map((e) => {
+      const byKey = {}
+      for (const fv of e.value?.fields || []) byKey[fv.key] = fv
+      const cells = { time: e.value?.createdAt ? timeLabel(e.value.createdAt) : '' }
+      for (const f of fields) cells[f.key] = fieldDisplay(f, byKey[f.key])
+      for (const r of rollupAsts) {
+        const n = rowRollup(e, r.ast)
+        // a rollup is DERIVED — the one thing that reads in the accent
+        cells[`@${r.def.key}`] = n == null ? '—' : <span className="g-ac">{formatNum(round2(n))}</span>
+      }
+      if (anyImages) cells._img = <EntryImages did={session?.did} images={e.value?.images} size={44} />
+      return { id: e.rkey, cells }
+    })
+
+  const editing = editRkey ? entries.find((e) => e.rkey === editRkey) : null
+
+  const removeRow = async (entry) => {
+    await deleteRow(tracker, entry)
+    setEditRkey(null)
+    pushToast('Row deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
+  }
 
   return (
-    <div className="stack">
+    <div className="g-stack">
       <GoalStatus status={status} />
-      <div className="detail-stats">
-        <Stat val={entries.length} label={entries.length === 1 ? 'row' : 'rows'} />
-        <Stat val={days} label={days === 1 ? 'day' : 'days'} />
-        <Stat val={streak} label="day streak" />
-      </div>
+      <StatRows
+        items={[
+          { label: entries.length === 1 ? 'row' : 'rows', val: entries.length },
+          { label: days === 1 ? 'day' : 'days', val: days },
+          { label: 'day streak', val: streak },
+        ]}
+      />
 
-      {entries.length > 0 && (fields.some((f) => NUMERIC_FIELD_TYPES.includes(f.type)) || rollups.length > 0) && (
-        <div className="ds-charts">
+      {editing && (
+        <Section label="Edit row">
+          <RowEditor
+            key={editing.rkey}
+            tracker={tracker}
+            fields={fields}
+            entry={editing}
+            did={session?.did}
+            onDone={() => setEditRkey(null)}
+            onRemove={() => removeRow(editing)}
+          />
+        </Section>
+      )}
+
+      {entries.length > 0 && rollupAsts.length > 0 && (
+        <Section label="Derived">
+          <Group>
+            {rollupAsts.map((r) => {
+              const pts = rollupSeries(entries, r.def, fieldScales).map((e) => e.value.value)
+              const latest = pts.length ? pts[pts.length - 1] : null
+              return (
+                <Row
+                  key={r.def.key}
+                  units={1}
+                  label={r.def.label || r.def.key}
+                  value={latest == null ? '—' : formatNum(round2(latest))}
+                  tone="accent"
+                />
+              )
+            })}
+          </Group>
+          {rollupAsts.map((r) => {
+            const pts = rollupSeries(entries, r.def, fieldScales).map((e) => e.value.value)
+            if (pts.length < 2) return null
+            return (
+              <Spark
+                key={r.def.key}
+                data={pts.map((n, i) => ({ key: i, value: n }))}
+                ariaLabel={`${r.def.label || r.def.key} trend`}
+              />
+            )
+          })}
+        </Section>
+      )}
+
+      {entries.length > 0 && fields.some((f) => NUMERIC_FIELD_TYPES.includes(f.type)) && (
+        <Section label="Fields">
           {fields
             .filter((f) => NUMERIC_FIELD_TYPES.includes(f.type))
             .map((f) => {
               const pts = fieldSeries(entries, f.key, f.scale || 0).map((e) => e.value.value)
               if (pts.length < 2) return null
               return (
-                <div className="ds-chart" key={f.key}>
-                  <div className="small muted">{f.label || f.key}{f.unit ? ` (${f.unit})` : ''}</div>
-                  <Sparkline points={pts} height={48} />
+                <div key={f.key}>
+                  <div className="g-u">
+                    <div className="g-row">
+                      <span className="g-label">
+                        {f.label || f.key}
+                        {f.unit ? ` (${f.unit})` : ''}
+                      </span>
+                      <span className="g-count">{formatNum(round2(pts[pts.length - 1]))}</span>
+                    </div>
+                  </div>
+                  <Spark data={pts.map((n, i) => ({ key: i, value: n }))} ariaLabel={`${f.label || f.key} trend`} />
                 </div>
               )
             })}
-          {rollups.map((r) => {
-            const series = rollupSeries(entries, r, fieldScales)
-            const pts = series.map((e) => e.value.value)
-            if (pts.length < 2) return null
-            const latest = pts[pts.length - 1]
-            return (
-              <div className="ds-chart" key={r.key}>
-                <div className="row spread">
-                  <span className="small muted">{r.label || r.key}</span>
-                  <span className="small secondary tnum">{formatNum(round2(latest))}</span>
-                </div>
-                <Sparkline points={pts} height={48} />
-              </div>
-            )
-          })}
-        </div>
+        </Section>
       )}
 
       {entries.length === 0 ? (
-        <div className="muted small" style={{ padding: '18px 0', textAlign: 'center' }}>
-          No rows yet. Add one below — each row captures {fields.length || 'your'} field{fields.length === 1 ? '' : 's'}.
-        </div>
+        <EmptyState label="No rows yet">
+          Add one below — each row captures {fields.length || 'your'} field{fields.length === 1 ? '' : 's'}.
+        </EmptyState>
       ) : (
-        <div className="lb-timeline">
+        <Section label="Rows">
           {groups.map((g) => (
-            <div key={g.date} className="lb-day">
-              <div className="lb-day-label">{dayLabel(g.date)}</div>
-              {g.items.map((e) => {
-                const row = (
-                  <RowPage
-                    tracker={tracker}
-                    fields={fields}
-                    entry={e}
-                    did={session?.did}
-                    editing={editRkey === e.rkey}
-                    onEdit={() => {
-                      setConfirmRkey(null)
-                      setEditRkey(e.rkey)
-                    }}
-                    confirming={confirmRkey === e.rkey}
-                    onDelete={() => {
-                      setEditRkey(null)
-                      setConfirmRkey(e.rkey)
-                    }}
-                    onConfirmDelete={async () => {
-                      await deleteRow(tracker, e)
-                      setConfirmRkey(null)
-                    }}
-                    onCancelConfirm={() => setConfirmRkey(null)}
-                    onCancel={() => setEditRkey(null)}
-                  />
-                )
-                if (editRkey === e.rkey) return <div key={e.rkey}>{row}</div>
-                return (
-                  <SwipeRow
-                    key={e.rkey}
-                    actions={[
-                      {
-                        icon: <Trash2 size={17} />,
-                        label: 'Delete',
-                        danger: true,
-                        onAction: async () => {
-                          await deleteRow(tracker, e)
-                          pushToast('Row deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, e) })
-                        },
-                      },
-                    ]}
-                  >
-                    {row}
-                  </SwipeRow>
-                )
-              })}
+            <div key={g.date}>
+              <div className="g-u g-u--top">
+                <div className="g-row">
+                  <span className="g-label">{dayLabel(g.date)}</span>
+                  <span className="g-count">{g.items.length}</span>
+                </div>
+              </div>
+              <Table columns={columns} rows={toRows(g.items)} onRowPress={(r) => setEditRkey(r.id)} />
             </div>
           ))}
-        </div>
+        </Section>
       )}
     </div>
   )

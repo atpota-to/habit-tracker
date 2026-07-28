@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { motion, AnimatePresence } from 'motion/react'
-import { BarChart3, ArrowLeft, ArrowRight, Star, PartyPopper } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { PERSONAS, ESSENTIALS, getPreset, buildPresetFields } from '../../constants/onboardingPresets.js'
 import { seedOnboarding, completeOnboarding, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding, closeOnboarding } from '../../state/onboardingStore.js'
@@ -9,15 +8,14 @@ import AtmosphereExplainer from './AtmosphereExplainer.jsx'
 import ProfileStep from './ProfileStep.jsx'
 import PersonaGrid from './PersonaGrid.jsx'
 import PersonaTrackerList from './PersonaTrackerList.jsx'
-import { FOCUS } from '../../utils/motion.js'
+import Btn from '../grain/Btn.jsx'
+import Toggle from '../grain/Toggle.jsx'
+import Section from '../grain/Section.jsx'
+import { Group } from '../grain/Row.jsx'
 
-// Steps that show the progress dots (Done is a terminal outro, not counted).
+// Steps that count toward the progress line (Done is a terminal outro).
 const FLOW_STEPS = 5 // welcome · atmosphere · profile · personas · review
 const STEP = { WELCOME: 0, ATMOSPHERE: 1, PROFILE: 2, PERSONAS: 3, REVIEW: 4, DONE: 5 }
-
-// Step-to-step transition: each wizard step resolves into focus (the shared
-// FOCUS move) — the name RISE is historical.
-const RISE = FOCUS
 
 // De-duplicate the chosen personas' presets: each tracker is assigned to the
 // first chooser (essentials first, then personas in canonical order) that
@@ -46,6 +44,10 @@ function buildGroups(selectedIds, essentials) {
 // Full-screen first-run wizard. Rendered by Layout when it's the user's first
 // sign-in (no preferences.onboardedAt) or when replayed from Settings / the
 // empty Trackers state. Always skippable; seeding rides the offline-first store.
+//
+// Grain: it IS a page — paper, a title, hairline sections, and one bordered
+// footer that carries Back and the single forward action at the thumb. The step
+// counter is a caps label, not a row of dots.
 export default function Onboarding() {
   const { pendingReferrer } = useTrackers()
   const [step, setStep] = useState(STEP.WELCOME)
@@ -71,14 +73,17 @@ export default function Onboarding() {
     openOnboarding()
   }, [])
 
-  // Lock body scroll while the wizard owns the screen.
+  // NOTE: the old wizard was a fixed overlay with its own inner scroller, so it
+  // locked body scroll behind itself. In Grain the wizard IS the document — it
+  // replaces the whole app (Layout returns it instead of the Shell) and scrolls
+  // as one paper page. Locking body overflow here would clip the persona grid
+  // and the review list, so there is deliberately no lock.
+
+  // Each step starts at the top of the page (the old wizard got this free from
+  // its inner scroller; the document scroller has to be told).
   useEffect(() => {
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prev
-    }
-  }, [])
+    window.scrollTo(0, 0)
+  }, [step])
 
   // Whenever the selection changes, default every suggested tracker to "on" and
   // pre-enable a folder per multi-tracker group. Resets toggles on re-selection,
@@ -171,181 +176,180 @@ export default function Onboarding() {
     setStep(STEP.DONE)
   }
 
+  // NOT a dialog. It was one when it was a fixed overlay over the app; in Grain
+  // it IS the document — Layout returns it INSTEAD of the Shell, it scrolls as
+  // the page, and there is deliberately no body-scroll lock. `aria-modal="true"`
+  // on the whole document tells assistive tech everything else is inert when
+  // nothing else exists, so it is simply a lie. It is the app shell wrapping one
+  // `main` landmark, named by the step's own heading.
   return (
-    <div className="ob" role="dialog" aria-modal="true" aria-label="Welcome">
-      <div className="ob-glow" aria-hidden="true" />
+    <div className="g-app">
+      <main className="g-page" aria-label="Getting started">
+        <div className="g-spread">
+          <span className="g-label">
+            {step < STEP.DONE ? `Step ${step + 1} of ${FLOW_STEPS}` : 'Done'}
+          </span>
+          {step < STEP.DONE && (
+            <Btn size="sm" variant="quiet" onClick={skip}>
+              Skip
+            </Btn>
+          )}
+        </div>
 
-      <div className="ob-bar">
-        {step < STEP.DONE ? (
-          <div className="ob-dots" aria-hidden="true">
-            {Array.from({ length: FLOW_STEPS }).map((_, i) => (
-              <span key={i} className={`ob-dot${i === step ? ' ob-dot-on' : ''}${i < step ? ' ob-dot-done' : ''}`} />
-            ))}
-          </div>
-        ) : (
-          <span />
-        )}
-        {step < STEP.DONE && (
-          <button type="button" className="ob-skip" onClick={skip}>
-            Skip
-          </button>
-        )}
-      </div>
+        {/* Opacity only — a value settles, it does not perform. */}
+        <div key={step} className="g-fade g-mt-4">
+          {step === STEP.WELCOME && (
+            <>
+              <h1 className="g-h1">{pendingReferrer ? 'Welcome. You were invited.' : 'Welcome to tracker'}</h1>
+              <p className="g-lede g-mt-3">
+                Track habits, daily goals, and numbers like sleep, weight, or savings, on your own or with
+                friends. Setup takes about a minute.
+              </p>
+              {/* Tailored for referred users: who invited them + accept/follow.
+                  Renders nothing when there's no pending invite. */}
+              {pendingReferrer && (
+                <div className="g-mt-4">
+                  <ReferralInvitePrompt />
+                </div>
+              )}
+            </>
+          )}
 
-      <div className="ob-scroll">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={step} className="ob-step" {...RISE}>
-            {step === STEP.WELCOME && (
-              <div className="ob-hero">
-                <div className="ob-mark"><BarChart3 size={30} strokeWidth={2.25} /></div>
-                <h1 className="ob-title">{pendingReferrer ? 'Welcome. You were invited!' : 'Welcome to tracker'}</h1>
-                <p className="ob-sub">
-                  Track habits, daily goals, and numbers like sleep, weight, or savings,
-                  on your own or with friends. Setup takes about a minute.
-                </p>
-                {/* Tailored for referred users: who invited them + accept/follow.
-                    Renders nothing when there's no pending invite. */}
-                {pendingReferrer && (
-                  <div style={{ width: '100%', marginTop: 8 }}>
-                    <ReferralInvitePrompt />
-                  </div>
-                )}
-              </div>
-            )}
+          {step === STEP.ATMOSPHERE && (
+            <>
+              <h1 className="g-h1">Your data, your account</h1>
+              <p className="g-lede g-mt-2">Where your trackers are stored, and who can see them.</p>
+              <AtmosphereExplainer />
+            </>
+          )}
 
-            {step === STEP.ATMOSPHERE && (
-              <div className="ob-body">
-                <h1 className="ob-title">Your data, your account</h1>
-                <p className="ob-sub">Where your trackers are stored, and who can see them.</p>
-                <AtmosphereExplainer />
-              </div>
-            )}
+          {step === STEP.PROFILE && <ProfileStep ref={profileRef} />}
 
-            {step === STEP.PROFILE && <ProfileStep ref={profileRef} />}
-
-            {step === STEP.PERSONAS && (
-              <div className="ob-body">
-                <h1 className="ob-title">What do you want to track?</h1>
-                <p className="ob-sub">
-                  Pick any that fit. We’ll suggest trackers for each; you can edit or remove
-                  them, and add your own later.
-                </p>
+          {step === STEP.PERSONAS && (
+            <>
+              <h1 className="g-h1">What do you want to track?</h1>
+              <p className="g-lede g-mt-2">
+                Pick any that fit. We’ll suggest trackers for each; you can edit or remove them, and add your
+                own later.
+              </p>
+              <Section label="Pick what fits">
                 <PersonaGrid selected={selected} onToggle={togglePersona} />
-                <button
-                  type="button"
-                  className={`ob-essentials${essentials ? ' ob-essentials-on' : ''}`}
-                  onClick={() => setEssentials((v) => !v)}
-                  aria-pressed={essentials}
-                >
-                  <Star size={15} />
-                  {essentials ? 'Essentials added' : 'Or start with a few essentials'}
-                </button>
-              </div>
-            )}
-
-            {step === STEP.REVIEW && (
-              <div className="ob-body">
-                <h1 className="ob-title">Your starter trackers</h1>
-                <p className="ob-sub">
-                  Keep the ones you want. Turn any group into a folder. You can edit or
-                  delete a tracker later.
-                </p>
-                {hasSelection ? (
-                  <PersonaTrackerList
-                    groups={groups}
-                    enabled={enabled}
-                    folders={folders}
-                    onTogglePreset={togglePreset}
-                    onSetGroupAll={setGroupAll}
-                    onToggleFolder={toggleFolder}
+              </Section>
+              <Section label="Not sure yet">
+                <Group>
+                  <Toggle
+                    label="Start with a few essentials"
+                    sub="Sleep, water and mood, added to whatever else you pick"
+                    checked={essentials}
+                    onChange={setEssentials}
+                    onLabel="Added"
+                    offLabel="Off"
                   />
-                ) : (
-                  <p className="muted">Go back and pick a persona to see recommendations.</p>
-                )}
-              </div>
-            )}
+                </Group>
+              </Section>
+            </>
+          )}
 
-            {step === STEP.DONE && (
-              <div className="ob-hero">
-                <div className="ob-mark ob-mark-done"><PartyPopper size={30} strokeWidth={2.25} /></div>
-                <h1 className="ob-title">You’re all set</h1>
-                <p className="ob-sub">
-                  {addedCount > 0
-                    ? `Added ${addedCount} tracker${addedCount === 1 ? '' : 's'}. Tap one to log your first entry.`
-                    : 'No trackers yet. Tap the + button to log, or make one whenever you like.'}
-                </p>
-              </div>
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </div>
+          {step === STEP.REVIEW && (
+            <>
+              <h1 className="g-h1">Your starter trackers</h1>
+              <p className="g-lede g-mt-2">
+                Keep the ones you want. Turn any group into a folder. You can edit or delete a tracker later.
+              </p>
+              {hasSelection ? (
+                <PersonaTrackerList
+                  groups={groups}
+                  enabled={enabled}
+                  folders={folders}
+                  onTogglePreset={togglePreset}
+                  onSetGroupAll={setGroupAll}
+                  onToggleFolder={toggleFolder}
+                />
+              ) : (
+                <p className="g-lede g-mt-4">Go back and pick a persona to see recommendations.</p>
+              )}
+            </>
+          )}
 
-      <div className="ob-foot">
-        <div className="ob-foot-inner">
+          {step === STEP.DONE && (
+            <>
+              <h1 className="g-h1">You’re all set</h1>
+              <p className="g-lede g-mt-3">
+                {addedCount > 0
+                  ? `Added ${addedCount} tracker${addedCount === 1 ? '' : 's'}. Tap one to log your first entry.`
+                  : 'No trackers yet. Tap the + button to log, or make one whenever you like.'}
+              </p>
+            </>
+          )}
+        </div>
+      </main>
+
+      <div className="g-form-foot">
         {step === STEP.WELCOME && (
-          <button className="btn btn-primary btn-lg btn-block" onClick={() => setStep(STEP.ATMOSPHERE)}>
+          <Btn variant="primary" size="lg" block onClick={() => setStep(STEP.ATMOSPHERE)}>
             Get started <ArrowRight size={17} />
-          </button>
+          </Btn>
         )}
 
         {step === STEP.ATMOSPHERE && (
-          <div className="ob-foot-row">
-            <button className="btn btn-lg ob-back" onClick={() => setStep(STEP.WELCOME)}>
-              <ArrowLeft size={17} />
-            </button>
-            <button className="btn btn-primary btn-lg grow" onClick={() => setStep(STEP.PROFILE)}>
+          <>
+            <Btn size="lg" iconOnly icon={<ArrowLeft size={17} />} ariaLabel="Back" onClick={() => setStep(STEP.WELCOME)} />
+            <Btn variant="primary" size="lg" block onClick={() => setStep(STEP.PROFILE)}>
               Got it <ArrowRight size={17} />
-            </button>
-          </div>
+            </Btn>
+          </>
         )}
 
         {step === STEP.PROFILE && (
-          <div className="ob-foot-row">
-            <button className="btn btn-lg ob-back" onClick={() => setStep(STEP.ATMOSPHERE)} disabled={savingProfile}>
-              <ArrowLeft size={17} />
-            </button>
-            <button className="btn btn-primary btn-lg grow" onClick={continueFromProfile} disabled={savingProfile}>
+          <>
+            <Btn
+              size="lg"
+              iconOnly
+              icon={<ArrowLeft size={17} />}
+              ariaLabel="Back"
+              onClick={() => setStep(STEP.ATMOSPHERE)}
+              disabled={savingProfile}
+            />
+            <Btn variant="primary" size="lg" block onClick={continueFromProfile} disabled={savingProfile}>
               {savingProfile ? 'Saving…' : 'Continue'} <ArrowRight size={17} />
-            </button>
-          </div>
+            </Btn>
+          </>
         )}
 
         {step === STEP.PERSONAS && (
-          <div className="ob-foot-row">
-            <button className="btn btn-lg ob-back" onClick={() => setStep(STEP.PROFILE)}>
-              <ArrowLeft size={17} />
-            </button>
-            <button
-              className="btn btn-primary btn-lg grow"
-              onClick={() => setStep(STEP.REVIEW)}
-              disabled={!hasSelection}
-            >
+          <>
+            <Btn size="lg" iconOnly icon={<ArrowLeft size={17} />} ariaLabel="Back" onClick={() => setStep(STEP.PROFILE)} />
+            <Btn variant="primary" size="lg" block onClick={() => setStep(STEP.REVIEW)} disabled={!hasSelection}>
               Continue <ArrowRight size={17} />
-            </button>
-          </div>
+            </Btn>
+          </>
         )}
 
         {step === STEP.REVIEW && (
-          <div className="ob-foot-row">
-            <button className="btn btn-lg ob-back" onClick={() => setStep(STEP.PERSONAS)} disabled={seeding}>
-              <ArrowLeft size={17} />
-            </button>
-            <button
-              className="btn btn-primary btn-lg grow"
-              onClick={finish}
-              disabled={enabledCount === 0 || seeding}
-            >
-              {seeding ? 'Adding…' : enabledCount === 0 ? 'Pick some trackers' : `Add ${enabledCount} tracker${enabledCount === 1 ? '' : 's'}`}
-            </button>
-          </div>
+          <>
+            <Btn
+              size="lg"
+              iconOnly
+              icon={<ArrowLeft size={17} />}
+              ariaLabel="Back"
+              onClick={() => setStep(STEP.PERSONAS)}
+              disabled={seeding}
+            />
+            <Btn variant="primary" size="lg" block onClick={finish} disabled={enabledCount === 0 || seeding}>
+              {seeding
+                ? 'Adding…'
+                : enabledCount === 0
+                  ? 'Pick some trackers'
+                  : `Add ${enabledCount} tracker${enabledCount === 1 ? '' : 's'}`}
+            </Btn>
+          </>
         )}
 
         {step === STEP.DONE && (
-          <button className="btn btn-primary btn-lg btn-block" onClick={dismiss}>
+          <Btn variant="primary" size="lg" block onClick={dismiss}>
             Start tracking <ArrowRight size={17} />
-          </button>
+          </Btn>
         )}
-        </div>
       </div>
     </div>
   )

@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react'
-import { Heart, Send, EyeOff, Eye, Trash2 } from 'lucide-react'
+import { Heart, EyeOff, Eye, Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Section from './grain/Section.jsx'
+import Row from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Banner from './grain/Banner.jsx'
+import EmptyState from './grain/EmptyState.jsx'
+import { Ident } from './grain/Avatar.jsx'
+import { JotLine } from './grain/MarginJot.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
-import { Avatar, ActivityValue, subLabel, isTextPayload } from './FeedActivityCard.jsx'
-import { openUserProfile } from '../state/uiStore.js'
 import ModerationMenu from './ModerationMenu.jsx'
+import EntryImages from './EntryImages.jsx'
+import { ActivityValue, subLabel, isTextPayload } from './FeedActivityCard.jsx'
+import { openUserProfile } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
 import {
   useTrackers,
@@ -22,12 +30,16 @@ import {
 import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
 import { canEngage, needsOwnerEdge, engagementBlockedReason } from '../utils/engagement.js'
-import { substrateStyle } from '../constants/kinds.js'
 import { relativeTime } from '../utils/format.js'
+import { hhmm } from '../utils/grain.js'
 
 // The thread view for a single feed activity: the entry, a like toggle, its
 // public replies (from the AppView), and a composer. Likes/replies are public
 // AT Protocol records; others' engagement lights up once the consumer is live.
+//
+// GRAIN: rows and hairlines — actor row, entry row (or the words at body size),
+// owner actions, the reply thread as margin-jot lines, and the composer with
+// its primary action in the sheet footer, at the thumb.
 export default function ActivityDetailSheet({ open, uri, item, onClose }) {
   const { session } = useAuth()
   const { likes, trackers, entriesByTracker } = useTrackers()
@@ -122,131 +134,153 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
   }
 
   const comments = [...eng.comments, ...mine]
+  const actorName = item?.actorName || (item?.actorHandle ? `@${item.actorHandle}` : 'someone')
 
   return (
-    <Sheet open={open} onClose={onClose} title="Activity">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Activity"
+      scrollResetKey={uri}
+      footer={
+        allowed ? (
+          <Btn variant="primary" block onClick={submit} disabled={!text.trim() || busy}>
+            Post reply
+          </Btn>
+        ) : undefined
+      }
+    >
       {item && (
-        <div className="activity-card static" style={substrateStyle(item.substrate)}>
-          <div className="activity-head">
-            <div
-              className="row activity-actor-hit"
-              style={{ gap: 10, minWidth: 0, flex: 1 }}
-              onClick={() => openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar })}
-              onKeyDown={(e) =>
-                e.target === e.currentTarget &&
-                (e.key === 'Enter' || e.key === ' ') &&
-                (e.preventDefault(), openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar }))
-              }
-              role="button"
-              tabIndex={0}
-              aria-label="View profile"
-            >
-              <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} />
-              <div className="grow" style={{ minWidth: 0 }}>
-                <div className="activity-actor row" style={{ gap: 5 }}>
-                  <span className="truncate">{item.actorName || (item.actorHandle ? `@${item.actorHandle}` : 'someone')}</span>
-                  <SupporterBadge show={!!item.actorSupporter} />
-                </div>
-                <div className="activity-meta">
-                  {item.actorHandle ? `@${item.actorHandle} · ` : ''}
-                  {relativeTime(item.createdAt)}
-                </div>
-              </div>
-            </div>
-            {item.actorDid !== session?.did && (
-              <div className="row" style={{ gap: 4 }}>
-                <FollowButton did={item.actorDid} />
-                <ModerationMenu
-                  target={{
-                    type: 'entry',
-                    uri,
-                    did: item.actorDid,
-                    collection: FEED_SUBJECT_COLLECTION,
+        <>
+          <div className="g-u2 g-u--bare g-u--top">
+            <div className="g-row g-row--pe">
+              <Ident
+                className="g-grow"
+                src={item.actorAvatar}
+                name={actorName}
+                handle={item.actorHandle ? `@${item.actorHandle}` : null}
+                size={32}
+                onPress={() =>
+                  openUserProfile(item.actorDid, {
                     handle: item.actorHandle,
-                    label: 'this activity',
-                  }}
-                />
-              </div>
-            )}
-          </div>
-          <div className="activity-body">
-            <div className="activity-glyph">
-              <TrackerGlyph icon={item.icon} substrate={item.substrate} size={18} />
+                    displayName: item.actorName,
+                    avatar: item.actorAvatar,
+                  })
+                }
+                aria-label="View profile"
+                badge={<SupporterBadge show={!!item.actorSupporter} />}
+              />
+              {item.actorDid !== session?.did && (
+                <span className="g-inline g-nowrap">
+                  <FollowButton did={item.actorDid} />
+                  <ModerationMenu
+                    target={{
+                      type: 'entry',
+                      uri,
+                      did: item.actorDid,
+                      collection: FEED_SUBJECT_COLLECTION,
+                      handle: item.actorHandle,
+                      label: 'this activity',
+                    }}
+                  />
+                </span>
+              )}
             </div>
-            <div className="grow" style={{ minWidth: 0 }}>
-              <div className="activity-title">{item.name}</div>
-              <div className={`activity-note${isTextPayload(item) ? ' activity-note-text' : ''}`}>{subLabel(item)}</div>
-            </div>
-            <ActivityValue item={item} />
           </div>
-        </div>
+
+          <div className={isTextPayload(item) ? 'g-u g-u--bare' : 'g-u2'}>
+            <div className="g-row">
+              <span className="g-row-icon">
+                <TrackerGlyph icon={item.icon} substrate={item.substrate} size={16} />
+              </span>
+              <span className="g-k g-k--stack g-grow g-trunc">
+                <b className="g-trunc">{item.name}</b>
+                <span className="g-sub g-trunc">{relativeTime(item.createdAt)}</span>
+              </span>
+              <ActivityValue item={item} />
+            </div>
+          </div>
+
+          {isTextPayload(item) && (
+            <div style={{ paddingBottom: 'var(--sp-4)' }}>
+              <p>{subLabel(item)}</p>
+              {item.images?.length > 0 && (
+                <div className="g-mt-3">
+                  <EntryImages did={item.actorDid} images={item.images} size={96} />
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {isMine && myTracker && myEntry && (
-        <div className="owner-actions">
-          <button className="btn" onClick={toggleVisibility}>
-            {entryPublic ? (
-              <>
-                <EyeOff size={15} /> Unlist from feed
-              </>
+        <Section label="Your entry">
+          <div className="g-inline">
+            <Btn size="sm" onClick={toggleVisibility} icon={entryPublic ? <EyeOff size={15} /> : <Eye size={15} />}>
+              {entryPublic ? 'Unlist from feed' : 'Show in feed'}
+            </Btn>
+            {!confirmDelete ? (
+              <Btn size="sm" variant="danger" onClick={() => setConfirmDelete(true)} icon={<Trash2 size={15} />}>
+                Delete
+              </Btn>
             ) : (
-              <>
-                <Eye size={15} /> Show in feed
-              </>
+              <Btn size="sm" variant="danger" onClick={doDelete}>
+                Delete entry
+              </Btn>
             )}
-          </button>
-          {!confirmDelete ? (
-            <button className="btn danger-text" onClick={() => setConfirmDelete(true)}>
-              <Trash2 size={15} /> Delete
-            </button>
-          ) : (
-            <button className="btn btn-danger" onClick={doDelete}>
-              Delete entry
-            </button>
-          )}
-        </div>
+          </div>
+        </Section>
       )}
 
       {allowed && (
-        <div className="activity-like-row">
-          <button className={`act-btn lg${likedLocal ? ' liked' : ''}`} onClick={toggleLike} aria-pressed={likedLocal}>
-            <Heart size={17} fill={likedLocal ? 'currentColor' : 'none'} />
-            {likeCount > 0 ? likeCount : ''} {likedLocal ? 'Liked' : 'Like'}
-          </button>
-        </div>
+        <Row
+          units={2}
+          top
+          onPress={toggleLike}
+          aria-pressed={likedLocal}
+          icon={<Heart size={16} fill={likedLocal ? 'currentColor' : 'none'} />}
+          label={likedLocal ? 'Liked' : 'Like'}
+          value={likeCount > 0 ? String(likeCount) : undefined}
+        />
       )}
 
-      <div className="thread">
+      <Section label={`Replies${comments.length ? ` · ${comments.length}` : ''}`}>
         {comments.length === 0 ? (
-          <p className="tiny muted">No replies yet. Be the first.</p>
+          <EmptyState label="No replies yet">Be the first to say something.</EmptyState>
         ) : (
           comments.map((c, i) => (
-            <div key={c.uri || `mine-${i}`} className="thread-row">
-              <span className="tiny strong secondary">{c.handle ? `@${c.handle}` : (c.did || 'someone').slice(0, 16)}</span>
-              <span className="thread-text">{c.text}</span>
-              <span className="thread-time">{relativeTime(c.createdAt)}</span>
-            </div>
+            <JotLine key={c.uri || `mine-${i}`} time={relativeTime(c.createdAt)}>
+              <span className="g-k">{c.handle ? `@${c.handle}` : (c.did || 'someone').slice(0, 16)}</span> {c.text}
+            </JotLine>
           ))
         )}
-      </div>
+      </Section>
 
       {allowed ? (
-        <div className="comment-compose" style={{ marginTop: 12 }}>
+        <div className="g-jot g-mt-4">
+          <div className="g-jot-gut">
+            <span>{hhmm()}</span>
+          </div>
           <input
-            className="input"
+            className="g-jot-in"
+            type="text"
             placeholder="Write a reply…"
             value={text}
+            disabled={busy}
+            autoComplete="off"
+            enterKeyHint="done"
+            aria-label="Write a reply"
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && submit()}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              submit()
+            }}
           />
-          <button className="btn btn-primary" onClick={submit} disabled={!text.trim() || busy} aria-label="Post reply">
-            <Send size={16} />
-          </button>
         </div>
       ) : (
-        <p className="gate-note" style={{ marginTop: 12 }}>
-          {engagementBlockedReason(mode) || 'Engagement is limited here.'}
-        </p>
+        <Banner className="g-mt-4">{engagementBlockedReason(mode) || 'Engagement is limited here.'}</Banner>
       )}
     </Sheet>
   )

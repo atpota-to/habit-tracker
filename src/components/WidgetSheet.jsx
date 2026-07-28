@@ -1,21 +1,31 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Check } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import DashboardWidget from './DashboardWidget.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import { TextField } from './grain/Field.jsx'
+import Select from './grain/Select.jsx'
+import Toggle from './grain/Toggle.jsx'
+import Btn from './grain/Btn.jsx'
 import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
-import { useTrackers, createWidget, updateWidget, deleteWidget } from '../state/trackerStore.js'
+import { useTrackers, createWidget, updateWidget } from '../state/trackerStore.js'
 
 // Chart kinds a widget can be. Widgets bind to the data-bearing substrates
 // (number/time/list/dataset); projects carry no datapoints.
 const CHARTABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
+// Labels name the MARK THAT IS DRAWN. Grain has no line and no area mark — both
+// of those stored types render one flat bar per day — so `line` reads "Daily
+// bars" and `area` is offered only to a widget that already carries it (the
+// `type` enum is lexicon-backed and nothing may be deleted from it, but a new
+// widget should not be able to pick two options that draw the same chart).
 const BASE_TYPES = [
-  { value: 'heatmap', label: 'Calendar heatmap' },
-  { value: 'line', label: 'Line chart' },
-  { value: 'area', label: 'Area chart' },
-  { value: 'bar', label: 'Bar chart' },
+  { value: 'heatmap', label: 'Calendar grid' },
+  { value: 'line', label: 'Daily bars' },
+  { value: 'bar', label: 'Bars, grouped by period' },
   { value: 'stat', label: 'Big number' },
 ]
+const LEGACY_AREA_TYPE = { value: 'area', label: 'Daily bars (area)' }
 // Distribution reads the per-entry `choice`: a List's picked vocabulary word,
 // or a Time session's category (summed seconds per bucket).
 const DISTRIBUTION_TYPE = { value: 'distribution', label: 'Choice distribution' }
@@ -32,6 +42,8 @@ const AGGS = ['sum', 'mean', 'max', 'min', 'last', 'count']
 const STATS = ['total', 'average', 'current', 'best', 'days', 'streak', 'rate']
 const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
 
+const titleCase = (s) => s[0].toUpperCase() + s.slice(1)
+
 // The dataset source picker encodes basis+key as a single select value:
 // 'count' | 'field:<key>' | 'rollup:<key>'.
 function datasetSourceOptions(tracker) {
@@ -44,6 +56,8 @@ function datasetSourceOptions(tracker) {
   return opts
 }
 
+// GRAIN: every option is a row or a bare select — no accordions, no "advanced"
+// gate, and the live preview renders the real widget, not a mock.
 export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const { trackers, widgets } = useTrackers()
   const editing = widgets.find((w) => w.uri === uri) || null
@@ -58,7 +72,6 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const [stat, setStat] = useState('total')
   const [showGoal, setShowGoal] = useState(false)
   const [datasetSource, setDatasetSource] = useState('count')
-  const [confirm, setConfirm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -74,7 +87,6 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
     setStat(c.stat || 'total')
     setShowGoal(!!c.showGoal)
     setDatasetSource(c.basis === 'field' || c.basis === 'rollup' ? `${c.basis}:${c.fieldKey || ''}` : 'count')
-    setConfirm(false)
   }, [open, uri])
 
   const selected = trackers.find((t) => t.uri === trackerUri) || null
@@ -83,10 +95,12 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const isList = selSubstrate === 'list'
   const isTime = selSubstrate === 'time'
 
-  const types = useMemo(
-    () => (isList ? [...BASE_TYPES, DISTRIBUTION_TYPE] : isTime ? [...BASE_TYPES, TIME_DISTRIBUTION_TYPE] : BASE_TYPES),
-    [isList, isTime]
-  )
+  const types = useMemo(() => {
+    const base = type === 'area' ? [...BASE_TYPES, LEGACY_AREA_TYPE] : BASE_TYPES
+    if (isList) return [...base, DISTRIBUTION_TYPE]
+    if (isTime) return [...base, TIME_DISTRIBUTION_TYPE]
+    return base
+  }, [isList, isTime, type])
   const sourceOpts = useMemo(() => (isDataset ? datasetSourceOptions(selected) : []), [isDataset, selected])
 
   // Keep `type`/`datasetSource` valid when the chosen tracker changes.
@@ -135,157 +149,126 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   }
 
   const footer = (
-    <>
-      <button className="btn btn-ghost grow" onClick={onClose} disabled={submitting}>
+    <div className="g-cols">
+      <Btn block onClick={onClose} disabled={submitting}>
         Cancel
-      </button>
-      <button className="btn btn-primary grow" onClick={submit} disabled={!trackerUri || submitting}>
+      </Btn>
+      <Btn variant="primary" block onClick={submit} disabled={!trackerUri || submitting} loading={submitting}>
         {submitting ? 'Saving…' : editing ? 'Save widget' : 'Add widget'}
-      </button>
-    </>
+      </Btn>
+    </div>
   )
 
   return (
     <Sheet open={open} onClose={onClose} title={editing ? 'Edit widget' : 'Add widget'} footer={footer}>
-      <div className="stack gap-16">
-        <div className="field">
-          <label>Chart type</label>
-          <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
-            {types.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div className="g-stack g-mt-4">
+        <Select label="Chart type" value={type} onChange={setType} options={types} />
 
-        <div className="field">
-          <label>Tracker</label>
-          {options.length === 0 ? (
-            <p className="tiny muted">Create a Number, Time, List, or Multi-field tracker first. Those carry the datapoints charts read.</p>
-          ) : (
-            <div className="folder-picklist">
-              {options.map((t) => {
-                const on = trackerUri === t.uri
-                const sub = substrateOf(t)
-                return (
-                  <button
-                    key={t.uri}
-                    type="button"
-                    className={`folder-pick${on ? ' on' : ''}`}
-                    onClick={() => setTrackerUri(t.uri)}
-                  >
-                    <span className="folder-pick-glyph">
-                      <TrackerGlyph icon={t.value?.icon} substrate={sub} size={16} />
-                    </span>
-                    <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
-                    <span className="tiny muted">{SUBSTRATE_META[sub]?.label}</span>
-                    <span className={`folder-pick-check${on ? ' on' : ''}`}>{on && <Check size={13} strokeWidth={3} />}</span>
-                  </button>
-                )
-              })}
+        <TextField
+          label="Title (optional)"
+          value={title}
+          onChange={setTitle}
+          placeholder="Defaults to the tracker name"
+        />
+      </div>
+
+      <Section label="Tracker">
+        {options.length === 0 ? (
+          <p className="g-lede">
+            Create a Number, Time, List, or Multi-field tracker first. Those carry the datapoints charts read.
+          </p>
+        ) : (
+          <Group>
+            {options.map((t) => {
+              const on = trackerUri === t.uri
+              const sub = substrateOf(t)
+              return (
+                <Row
+                  key={t.uri}
+                  units={2}
+                  on={on}
+                  icon={<TrackerGlyph icon={t.value?.icon} substrate={sub} size={16} />}
+                  label={t.value?.name || 'Untitled'}
+                  value={SUBSTRATE_META[sub]?.label}
+                  tone={on ? 'ink' : 'quiet'}
+                  onPress={() => setTrackerUri(t.uri)}
+                  aria-pressed={on}
+                />
+              )
+            })}
+          </Group>
+        )}
+      </Section>
+
+      <Section label="Configuration">
+        <div className="g-stack">
+          {isDataset && type !== 'distribution' && (
+            <Select
+              label="Measure"
+              value={datasetSource}
+              onChange={setDatasetSource}
+              options={sourceOpts}
+              hint="Which field, rollup, or the count of rows this chart plots."
+            />
+          )}
+
+          {type !== 'stat' && type !== 'distribution' && (
+            <Select
+              label="Date range"
+              value={String(rangeDays)}
+              onChange={(v) => setRangeDays(Number(v))}
+              options={RANGES.map((r) => ({ value: String(r.value), label: r.label }))}
+            />
+          )}
+
+          {type === 'bar' && (
+            <div className="g-cols">
+              <Select
+                label="Bucket"
+                value={period}
+                onChange={setPeriod}
+                options={PERIODS.map((p) => ({ value: p, label: titleCase(p) }))}
+              />
+              <Select
+                label="Aggregate"
+                value={aggregation}
+                onChange={setAggregation}
+                options={AGGS.map((a) => ({ value: a, label: titleCase(a) }))}
+              />
             </div>
           )}
+
+          {type === 'stat' && (
+            <Select
+              label="Statistic"
+              value={stat}
+              onChange={setStat}
+              options={STATS.map((s) => ({ value: s, label: titleCase(s) }))}
+              hint="Streak & success rate apply to streak goals. List & Multi-field charts count items per day; Time charts sum tracked time per day."
+            />
+          )}
+
+          {type === 'distribution' && (
+            <p className="g-lede">
+              {isTime
+                ? 'Where the time went: total tracked time per category.'
+                : 'Tallies each choice logged in this List tracker.'}
+            </p>
+          )}
+
+          {(type === 'line' || type === 'area') && (
+            <Group>
+              <Toggle label="Goal line" sub="Draw the target across the chart" checked={showGoal} onChange={setShowGoal} />
+            </Group>
+          )}
         </div>
+      </Section>
 
-        {isDataset && type !== 'distribution' && (
-          <div className="field">
-            <label>Measure</label>
-            <select className="input" value={datasetSource} onChange={(e) => setDatasetSource(e.target.value)}>
-              {sourceOpts.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <p className="tiny muted">Which field, rollup, or the count of rows this chart plots.</p>
-          </div>
-        )}
-
-        {type !== 'stat' && type !== 'distribution' && (
-          <div className="field">
-            <label>Date range</label>
-            <select className="input" value={rangeDays} onChange={(e) => setRangeDays(Number(e.target.value))}>
-              {RANGES.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {type === 'bar' && (
-          <div className="row gap-16">
-            <div className="field grow">
-              <label>Bucket</label>
-              <select className="input" value={period} onChange={(e) => setPeriod(e.target.value)}>
-                {PERIODS.map((p) => (
-                  <option key={p} value={p}>
-                    {p[0].toUpperCase() + p.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field grow">
-              <label>Aggregate</label>
-              <select className="input" value={aggregation} onChange={(e) => setAggregation(e.target.value)}>
-                {AGGS.map((a) => (
-                  <option key={a} value={a}>
-                    {a[0].toUpperCase() + a.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-
-        {type === 'stat' && (
-          <div className="field">
-            <label>Statistic</label>
-            <select className="input" value={stat} onChange={(e) => setStat(e.target.value)}>
-              {STATS.map((s) => (
-                <option key={s} value={s}>
-                  {s[0].toUpperCase() + s.slice(1)}
-                </option>
-              ))}
-            </select>
-            <p className="tiny muted">Streak &amp; success rate apply to streak goals. List &amp; Multi-field charts count items per day; Time charts sum tracked time per day.</p>
-          </div>
-        )}
-
-        {type === 'distribution' && (
-          <p className="tiny muted">
-            {isTime
-              ? 'Where the time went: total tracked time per category.'
-              : 'Tallies each choice logged in this List tracker.'}
-          </p>
-        )}
-
-        {(type === 'line' || type === 'area') && (
-          <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
-            <input type="checkbox" checked={showGoal} onChange={(e) => setShowGoal(e.target.checked)} />
-            <span>Show goal / target line</span>
-          </label>
-        )}
-
-        <div className="field">
-          <label>Title (optional)</label>
-          <input
-            className="input"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Defaults to the tracker name"
-          />
-        </div>
-
-        {preview && (
-          <div className="field">
-            <label>Preview</label>
-            <DashboardWidget widget={preview} />
-          </div>
-        )}
-      </div>
+      {preview && (
+        <Section label="Preview">
+          <DashboardWidget widget={preview} />
+        </Section>
+      )}
     </Sheet>
   )
 }

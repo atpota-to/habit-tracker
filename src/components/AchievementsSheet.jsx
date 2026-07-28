@@ -1,86 +1,99 @@
-import { Check } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Section from './grain/Section.jsx'
+import Chip from './grain/Chip.jsx'
+import Progress from './grain/Progress.jsx'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { equipBadge } from '../state/trackerStore.js'
 import { BADGES } from '../utils/leveling.js'
 
-// The user's progression home, as a sheet (opened from the Profile level card).
+// The user's progression home, as a sheet (opened from the Profile level row).
 // Level + XP, an achievement gallery (earned badges are equippable as profile
-// flair; locked ones show what to do), and a breakdown of where the XP came from.
+// flair; locked ones state what to do), and where the XP came from.
+//
+// GRAIN: the level ring is gone — progress is a Progress bar and the XP numbers
+// are stated in words underneath it. Badges are a flat bordered grid of chips;
+// the breakdown is a run of 1-unit rows, not a <details> accordion (rule 5:
+// nothing is gated or folded away).
 export default function AchievementsSheet({ open, onClose }) {
   const { level, title, xp, progress, earnedIds, equippedBadge, sources } = useLeveling()
   const earned = new Set(earnedIds)
-  const pct = Math.round(progress.pct * 100)
 
   const toggleEquip = (id) => equipBadge(equippedBadge === id ? '' : id)
 
+  const locked = BADGES.filter((b) => !earned.has(b.id))
+  const ranked = sources.slice().sort((a, b) => b.xp - a.xp)
+
   return (
     <Sheet open={open} onClose={onClose} title="Level &amp; achievements">
-      <div className="level-summary">
-        <div className="level-ring" style={{ '--pct': progress.pct }}>
-          <span className="level-ring-num tnum">{level}</span>
-        </div>
-        <div className="grow">
-          <div className="strong">{title}</div>
-          <div className="level-bar" style={{ marginTop: 6 }}>
-            <div className="level-bar-fill" style={{ width: `${pct}%` }} />
-          </div>
-          <div className="tiny muted" style={{ marginTop: 4 }}>
-            <span className="tnum">{xp.toLocaleString()}</span> XP ·{' '}
-            <span className="tnum">{progress.toNext.toLocaleString()}</span> to Level {level + 1}
-          </div>
-        </div>
-      </div>
+      <Section label="Level">
+        <Group>
+          <Row label={title} value={`Level ${level}`} tone="accent" />
+          <Progress label={`Toward Level ${level + 1}`} value={progress.into} max={progress.span} />
+          <Row label="Total XP" value={`${xp.toLocaleString()} XP`} tone="accent" />
+          <Row label={`To Level ${level + 1}`} value={`${progress.toNext.toLocaleString()} XP`} />
+        </Group>
+      </Section>
 
-      <div className="field">
-        <label>Badges</label>
-        <p className="tiny muted" style={{ marginTop: 0 }}>
-          Tap an earned badge to wear it as flair beside your name.
+      <Section label="Badges">
+        <p className="g-lede g-mb-4">
+          {earned.size > 0
+            ? 'Tap an earned badge to wear it as flair beside your name.'
+            : 'Log, follow and finish things to earn these.'}
         </p>
-        <div className="badge-grid">
+        <div className="g-cols-3">
           {BADGES.map((b) => {
             const has = earned.has(b.id)
             const equipped = equippedBadge === b.id
             return (
-              <button
+              <Chip
                 key={b.id}
-                type="button"
-                className={`badge-tile${has ? ' earned' : ' locked'}${equipped ? ' equipped' : ''}`}
-                onClick={() => has && toggleEquip(b.id)}
+                selected={equipped}
+                ghost={!has}
                 disabled={!has}
+                onClick={() => has && toggleEquip(b.id)}
+                ariaLabel={has ? (equipped ? `${b.name}, equipped` : `${b.name}, tap to equip`) : `${b.name}, locked: ${b.desc}`}
                 title={has ? (equipped ? 'Equipped, tap to remove' : 'Tap to equip as flair') : b.desc}
               >
-                <span className="badge-tile-icon">{b.icon}</span>
-                <span className="badge-tile-name">{b.name}</span>
-                <span className="badge-tile-desc tiny muted">{b.desc}</span>
-                {equipped && (
-                  <span className="badge-tile-check" aria-label="Equipped">
-                    <Check size={12} />
+                <span
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 'var(--sp-2)',
+                    width: '100%',
+                    minWidth: 0,
+                  }}
+                >
+                  <span aria-hidden="true">{b.icon}</span>
+                  <span className="g-trunc" style={{ maxWidth: '100%' }}>
+                    {b.name}
                   </span>
-                )}
-              </button>
+                </span>
+              </Chip>
             )
           })}
         </div>
-      </div>
+      </Section>
 
-      {sources.length > 0 && (
-        <details className="level-breakdown">
-          <summary className="small">How you earned it</summary>
-          <ul className="level-breakdown-list">
-            {sources
-              .slice()
-              .sort((a, b) => b.xp - a.xp)
-              .map((r) => (
-                <li key={r.key} className="row spread small">
-                  <span className="muted">
-                    {r.label} <span className="tiny">×{r.count.toLocaleString()}</span>
-                  </span>
-                  <span className="tnum">+{r.xp.toLocaleString()}</span>
-                </li>
-              ))}
-          </ul>
-        </details>
+      {locked.length > 0 && (
+        <Section label="How to earn the rest">
+          <Group>
+            {locked.map((b) => (
+              <Row key={b.id} units={2} label={b.name} sub={b.desc} />
+            ))}
+          </Group>
+        </Section>
+      )}
+
+      {ranked.length > 0 && (
+        <Section label="How you earned it">
+          <Group>
+            {ranked.map((r) => (
+              <Row key={r.key} label={`${r.label} ×${r.count.toLocaleString()}`} value={`+${r.xp.toLocaleString()}`} />
+            ))}
+          </Group>
+        </Section>
       )}
     </Sheet>
   )

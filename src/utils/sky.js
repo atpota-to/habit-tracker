@@ -1,3 +1,7 @@
+// RETIRED with the Observatory — GRAIN's ground is paper and nothing renders this
+// sky. Kept as the preserved time-of-day maths; the ONE line still live is
+// `skyAt(now).mode`, which theme.js uses as the auto light/dark clock threshold.
+//
 // The living sky — the Observatory's time-of-day engine (see docs/observatory.md).
 //
 // Pure module: local clock time → an interpolated sky frame. A frame is the

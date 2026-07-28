@@ -1,13 +1,20 @@
 import { useState, useEffect } from 'react'
-import { Gift, Check, X, UserPlus } from 'lucide-react'
+import { Check, X } from 'lucide-react'
+import Avatar from './grain/Avatar.jsx'
+import Btn from './grain/Btn.jsx'
+import Toggle from './grain/Toggle.jsx'
+import { Group } from './grain/Row.jsx'
 import { useTrackers, acceptReferral, declineReferral, followUser } from '../state/trackerStore.js'
 import { getProfiles } from '../services/bskyService.js'
 
-// "You were invited by @X" — an opt-in accept/decline. Nothing is written until
-// the user accepts (referral attribution is a choice, not automatic). Shown in
-// onboarding (when a ?ref= invite is pending) and in the Settings referral card.
-// Once accepted, it collapses to a small confirmation. `onDone(outcome)` fires
-// after the user chooses (so onboarding can advance).
+// "You were invited by @X" — an opt-in accept/decline. NOTHING is written until
+// the user accepts: referral attribution is a choice, never automatic. Shown in
+// onboarding (when a ?ref= invite is pending) and in the Settings referral
+// section. Once accepted it collapses to a small confirmation. `onDone(outcome)`
+// fires after the user chooses (so onboarding can advance).
+//
+// GRAIN: an identity line, one honest sentence, the "also follow" choice as a
+// row that flips, and two bordered buttons. No card, no tinted gift icon.
 export default function ReferralInvitePrompt({ onDone, compact }) {
   const { pendingReferrer, referral } = useTrackers()
   const referrerDid = pendingReferrer?.did || referral?.value?.referrer || null
@@ -31,21 +38,12 @@ export default function ReferralInvitePrompt({ onDone, compact }) {
   const handle = profile?.handle || ''
   const name = profile?.displayName || (handle ? `@${handle}` : 'someone')
 
-  const avatar = profile?.avatar ? (
-    <img className="avatar" style={{ width: 40, height: 40 }} src={profile.avatar} alt="" />
-  ) : (
-    <div className="avatar center" style={{ width: 40, height: 40, display: 'flex', color: 'var(--color-text-secondary)', fontWeight: 700 }}>
-      {(handle || '?')[0]?.toUpperCase()}
-    </div>
-  )
-
   // Already accepted → a compact confirmation only.
   if (accepted) {
     return (
-      <div className="ref-invite">
-        <Gift size={16} className="muted" />
-        <span className="small">Invited by <strong>{name}</strong></span>
-      </div>
+      <p className="g-lede">
+        Invited by <b>{name}</b>.
+      </p>
     )
   }
 
@@ -62,29 +60,36 @@ export default function ReferralInvitePrompt({ onDone, compact }) {
   }
 
   return (
-    <div className={`card stack ref-invite-card${compact ? ' compact' : ''}`}>
-      <div className="row" style={{ gap: 11 }}>
-        {avatar}
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="strong truncate">{name} invited you 🎉</div>
-          {handle && <div className="small muted">@{handle}</div>}
-        </div>
-      </div>
-      <p className="tiny muted" style={{ marginTop: -2 }}>
+    <div className="g-stack" data-compact={compact ? 'true' : undefined}>
+      <span className="g-ident">
+        <Avatar src={profile?.avatar} name={name || handle} size={40} />
+        <span className="g-grow g-trunc">
+          <span className="g-ident-name g-trunc">{name} invited you</span>
+          {handle && <span className="g-handle g-trunc">@{handle}</span>}
+        </span>
+      </span>
+
+      <p className="g-lede">
         Accepting credits {name} for bringing you here — that’s all it does. It’s entirely optional and you can decline.
       </p>
-      <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
-        <input type="checkbox" checked={alsoFollow} onChange={(e) => setAlsoFollow(e.target.checked)} />
-        <span className="small">Also follow {name}</span>
-        <UserPlus size={14} className="muted" style={{ marginLeft: 'auto' }} />
-      </label>
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn btn-ghost grow" onClick={decline} disabled={busy}>
-          <X size={16} /> No thanks
-        </button>
-        <button className="btn btn-primary grow" onClick={accept} disabled={busy}>
-          <Check size={16} /> {busy ? 'Saving…' : 'Accept'}
-        </button>
+
+      <Group>
+        <Toggle
+          label={`Also follow ${name}`}
+          checked={alsoFollow}
+          onChange={setAlsoFollow}
+          onLabel="Yes"
+          offLabel="No"
+        />
+      </Group>
+
+      <div className="g-inline">
+        <Btn className="g-grow" variant="quiet" icon={<X size={16} />} onClick={decline} disabled={busy}>
+          No thanks
+        </Btn>
+        <Btn className="g-grow" variant="primary" icon={<Check size={16} />} onClick={accept} disabled={busy} loading={busy}>
+          {busy ? 'Saving…' : 'Accept'}
+        </Btn>
       </div>
     </div>
   )

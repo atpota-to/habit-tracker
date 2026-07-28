@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import VocabularyEditor from './VocabularyEditor.jsx'
+import Section from './grain/Section.jsx'
+import Btn from './grain/Btn.jsx'
 import { updateTracker } from '../state/trackerStore.js'
 import { inputMethodOf } from '../constants/kinds.js'
 import { pushToast } from '../state/toastStore.js'
@@ -8,8 +9,9 @@ import { pushToast } from '../state/toastStore.js'
 // Post-create edit surface for a Choice list's vocabulary. Only shown for
 // inputMethod=choice; note/composer lists have no config. Adding choices is always
 // safe; removing one doesn't rewrite past entries (they keep their stored label).
+//
+// GRAIN: flat — the choices are rows, on screen, from the first second.
 export default function ListConfigSettings({ tracker }) {
-  const [open, setOpen] = useState(false)
   const inputMethod = inputMethodOf(tracker)
   const [vocab, setVocab] = useState(() => tracker.value?.vocabulary || [])
   const [dirty, setDirty] = useState(false)
@@ -17,7 +19,6 @@ export default function ListConfigSettings({ tracker }) {
   useEffect(() => {
     setVocab(tracker.value?.vocabulary || [])
     setDirty(false)
-    setOpen(false)
   }, [tracker.uri])
 
   if (inputMethod !== 'choice') return null
@@ -30,29 +31,25 @@ export default function ListConfigSettings({ tracker }) {
   }
 
   return (
-    <div className="field">
-      <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        <span className="grow" style={{ textAlign: 'left' }}>
-          Choices
-        </span>
-      </button>
-      {open && (
-        <div className="stack" style={{ gap: 12, marginTop: 8 }}>
-          <VocabularyEditor
-            value={vocab}
-            onChange={(v) => {
-              setVocab(v)
-              setDirty(true)
-            }}
-          />
-          {dirty && (
-            <button className="btn btn-primary" onClick={save} style={{ marginTop: 4 }}>
-              Save
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <Section label="Choices">
+      <div className="g-stack">
+        <VocabularyEditor
+          value={vocab}
+          onChange={(v) => {
+            setVocab(v)
+            setDirty(true)
+          }}
+        />
+        <p className="g-lede">
+          What this list picks from. Adding is always safe; removing one leaves past entries with the label they were
+          logged under.
+        </p>
+        {dirty && (
+          <Btn variant="primary" onClick={save}>
+            Save choices
+          </Btn>
+        )}
+      </div>
+    </Section>
   )
 }

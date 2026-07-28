@@ -1,24 +1,20 @@
 import { useState, useEffect } from 'react'
-import {
-  Trophy,
-  Trash2,
-  Pencil,
-  LogOut,
-  Users,
-  Calendar,
-  Share2,
-  Check,
-  Plus,
-  ArrowLeft,
-  MoreHorizontal,
-} from 'lucide-react'
+import { Trophy, Trash2, Pencil, LogOut, Share2, Plus, ArrowLeft, MoreHorizontal } from 'lucide-react'
 import Sheet from './Sheet.jsx'
-import TrackerGlyph from './TrackerGlyph.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Section from './grain/Section.jsx'
+import Btn from './grain/Btn.jsx'
+import Badge from './grain/Badge.jsx'
+import Banner from './grain/Banner.jsx'
+import Glyph from './grain/Glyph.jsx'
+import Progress from './grain/Progress.jsx'
+import SpecList from './grain/SpecList.jsx'
+import EmptyState from './grain/EmptyState.jsx'
+import { SkeletonRows } from './grain/Skeleton.jsx'
 import CommentBox from './CommentBox.jsx'
 import ModerationMenu from './ModerationMenu.jsx'
-import TickRuler from './instruments/TickRuler.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
-import { substrateOf, substrateStyle, SUBSTRATE_META } from '../constants/kinds.js'
+import { substrateOf, SUBSTRATE_META } from '../constants/kinds.js'
 import { useAuth } from '../hooks/useAuth.js'
 import {
   useTrackers,
@@ -36,7 +32,7 @@ import { rankDescriptor, challengeLifecycle, LIFECYCLE_LABEL } from '../utils/ch
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { useUserLevel } from '../hooks/useUserLevel.js'
 import { levelingFromXp } from '../utils/leveling.js'
-import { formatNum, formatCompact } from '../utils/format.js'
+import { formatNum } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 
 const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
@@ -86,15 +82,15 @@ function heroReading(status, fmt = formatNum) {
   return { big: '—', unit: '' }
 }
 
-// Derived mono pace line. Projection only makes sense for cumulative
+// The derived pace line. Projection only makes sense for cumulative
 // climb-to-a-target goals (reach/increase, project milestones); every other
-// goal type falls back to the derived status label. CSS uppercases the string.
+// goal type falls back to the derived status label.
 function paceLine(status, lifecycle, win, fmt = formatNum) {
   if (!status || status.indeterminate) return null
   const cur = Number(status.current)
   if (lifecycle === 'ended') return Number.isFinite(cur) ? `Ended, final ${fmt(cur)}` : 'Ended'
   // Before the start there's no elapsed window to project from (the status
-  // area already says "starts in Nd") — a "/day" figure would be fiction.
+  // strip already says "starts in Nd") — a "/day" figure would be fiction.
   if (lifecycle === 'upcoming') return null
   if (status.met) return 'Goal met'
   const tgt = Number(status.target)
@@ -107,9 +103,9 @@ function paceLine(status, lifecycle, win, fmt = formatNum) {
   return `On pace for ${fmt(round2(projection))} · ${fmt(round2(perDay))}/day to ${verb}`
 }
 
-// Resolve a DID to a handle chip (cached in didResolver), with the account's
-// AppView level appended when available (undeployed → just the handle).
-function ActorChip({ did }) {
+// One invitee: a 2u row resolving the DID to a handle (cached in didResolver),
+// with the account's AppView level as a derived accent value when it's known.
+function ActorRow({ did }) {
   const [handle, setHandle] = useState('')
   const level = useUserLevel(did)
   useEffect(() => {
@@ -117,11 +113,16 @@ function ActorChip({ did }) {
     resolveDidToHandle(did).then((h) => live && setHandle(h || ''))
     return () => (live = false)
   }, [did])
+  const link = handle
+    ? { href: `https://bsky.app/profile/${handle}`, target: '_blank', rel: 'noreferrer' }
+    : { units: 2 }
   return (
-    <a className="chip" href={handle ? `https://bsky.app/profile/${handle}` : undefined} target="_blank" rel="noreferrer">
-      @{handle || `${did.slice(0, 16)}…`}
-      {level && level.xp > 0 && <span className="chip-lv">Lv {levelingFromXp(level.xp).level}</span>}
-    </a>
+    <Row
+      {...link}
+      label={`@${handle || `${did.slice(0, 16)}…`}`}
+      value={level && level.xp > 0 ? `Lv ${levelingFromXp(level.xp).level}` : null}
+      tone="accent"
+    />
   )
 }
 
@@ -135,9 +136,8 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const [binding, setBinding] = useState(false)
   const [joining, setJoining] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
-  // 'main' = you-first hero + the field; 'meta' = the collapsed detail view
-  // behind the header ⋯ (rules, template, invitees, leave/delete) — the same
-  // local-view pattern the tracker detail sheet uses.
+  // 'main' = you-first standing + the field; 'meta' = the full spec behind the
+  // header ⋯ (window, template, invitees, leave/delete/report).
   const [view, setView] = useState('main')
 
   const parts = uri ? uri.split('/') : []
@@ -215,80 +215,22 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     })
   }
 
-  // ---- hero gauge inputs (defensive: no goal / no entries → quiet 0% bar) ----
+  // ---- the YOU readings (defensive: no goal / no entries → a quiet 0% bar) ----
   // Time challenges read in seconds (goals.js resolves the series to summed
   // seconds/day, unit '') → format as durations. Streak counts and the cap-0
   // "days clean" limit variant (unit 'days') stay plain numbers.
   const fmtValue =
     substrate === 'time' && status && !status.unit && (status.type === 'reach' || status.type === 'limit')
       ? formatDuration
-      : formatCompact // compact so a paired reading ("12k / 100k") fits the YOU hero + field rows
+      : formatNum // a paired reading never compacts: "1,250 / 2,000", not "1.3k / 2k"
   const reading = status ? heroReading(status, fmtValue) : null
   const pct = status ? clamp01(status.progress ?? 0) * 100 : 0
-  const notch = status && status.progress != null ? 100 : null
   const pace = status ? paceLine(status, lifecycle, win, fmtValue) : null
 
-  // ---- compressed one-row header: back/⋯ ride beside the Sheet's close ----
+  const substrateLabel = SUBSTRATE_META[substrate]?.label || 'Tracker'
   const invitedLine = v?.allowlist?.length ? `${v.allowlist.length} invited` : 'open to anyone'
-  const header = v ? (
-    <div className="detail-head" style={substrateStyle(substrate)}>
-      {view === 'meta' && (
-        <button className="btn btn-icon btn-ghost" onClick={() => setView('main')} aria-label="Back to challenge">
-          <ArrowLeft size={18} />
-        </button>
-      )}
-      <div className="tcard-icon">
-        {isEmojiGlyph(v.icon) ? <span className="glyph-emoji" style={{ fontSize: 22 }}>{v.icon}</span> : <Trophy size={20} />}
-      </div>
-      <div className="grow detail-head-text">
-        <div className="detail-head-name">{v.name || 'Challenge'}</div>
-        <div className="detail-head-kind">
-          <span className="detail-head-cfg">{view === 'meta' ? 'Details' : `${rankDescriptor(v)} · ${invitedLine}`}</span>
-        </div>
-      </div>
-      {view === 'main' && (
-        <button className="btn btn-icon btn-ghost" onClick={() => setView('meta')} aria-label="Challenge details & settings">
-          <MoreHorizontal size={18} />
-        </button>
-      )}
-    </div>
-  ) : null
 
-  // ---- thumb-first sticky action bar (the only always-visible action) ----
-  // Joined → the gold action routes to the bound tracker's own logging (its
-  // detail sheet carries the entry bar); not joined → the clone-first join.
-  // The meta view keeps the footer clear, like the tracker detail sheet.
-  let footer = null
-  if (v && view === 'main') {
-    const invite = session?.did ? (
-      <button className="btn btn-ghost btn-lg" onClick={shareInvite}>
-        <Share2 size={16} /> Invite
-      </button>
-    ) : null
-    if (!joined) {
-      footer = (
-        <>
-          <button className="btn btn-primary btn-lg grow" onClick={doClone} disabled={joining}>
-            <Plus size={18} /> {joining ? 'Joining…' : isOwner ? 'Join with a new tracker' : 'Get the tracker & join'}
-          </button>
-          {invite}
-        </>
-      )
-    } else {
-      footer = (
-        <>
-          {boundTracker && (
-            <button className="btn btn-primary btn-lg grow" onClick={() => openDetail(boundTracker.uri)}>
-              <Plus size={18} /> Log progress
-            </button>
-          )}
-          {invite}
-        </>
-      )
-    }
-  }
-
-  // Mono status readout near the top: lifecycle + window + days-left.
+  // Lifecycle + window + days-left, as one dim strip under the title.
   const statusBits = []
   if (v) {
     if (v.startDate || v.endDate) statusBits.push(`${fmtDate(v.startDate)} – ${fmtDate(v.endDate)}`)
@@ -296,213 +238,258 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     else if (lifecycle === 'active' && win.daysLeft != null) statusBits.push(`${win.daysLeft}d left`)
   }
 
-  return (
-    <Sheet open={open} onClose={onClose} title={v?.name || 'Challenge'} header={header} footer={footer}>
-      {!v ? (
-        <div className="empty">
-          <p className="muted">{loading ? 'Loading challenge…' : 'Couldn’t load this challenge.'}</p>
-        </div>
-      ) : view === 'meta' ? (
-        <div className="stack gap-16" style={substrateStyle(substrate)}>
-          {v.description && <div className="small secondary">{v.description}</div>}
+  // Back / ⋯ ride in the sheet head beside the close button.
+  const headerActions = v ? (
+    view === 'meta' ? (
+      <Btn variant="quiet" iconOnly icon={<ArrowLeft size={18} />} ariaLabel="Back to challenge" onClick={() => setView('main')} />
+    ) : (
+      <Btn variant="quiet" iconOnly icon={<MoreHorizontal size={18} />} ariaLabel="Challenge details & settings" onClick={() => setView('meta')} />
+    )
+  ) : null
 
-          <div className="ch-meta">
-            <div className="ch-meta-item">
-              <Calendar size={15} className="muted" />
-              <span>{fmtDate(v.startDate)} – {fmtDate(v.endDate)}</span>
-            </div>
-            <div className="ch-meta-item">
-              <Trophy size={15} className="muted" />
-              <span>{rankDescriptor(v)}</span>
-            </div>
-            <div className="ch-meta-item">
-              <Users size={15} className="muted" />
-              <span>{v.allowlist?.length ? `${v.allowlist.length} invited` : 'Open to anyone'}</span>
-            </div>
-            {/* template = the cloneable metric everyone competes on */}
-            <div className="ch-meta-item">
-              <span className="muted" style={{ width: 15, textAlign: 'center' }}>≡</span>
-              <span>
-                {SUBSTRATE_META[substrate]?.label || 'Tracker'} template
-                {v.template?.unit ? ` · ${v.template.unit}` : ''}
-              </span>
-            </div>
-          </div>
+  // ---- the bordered action strip (the only always-visible action) ----
+  // Joined → route to the bound tracker's own logging; not joined → the
+  // clone-first join. The meta view keeps the strip clear.
+  let footer = null
+  if (v && view === 'main') {
+    const invite = session?.did ? (
+      <Btn size="lg" icon={<Share2 size={16} />} onClick={shareInvite}>
+        Invite
+      </Btn>
+    ) : null
+    if (!joined) {
+      footer = (
+        <div className="g-inline">
+          <Btn variant="primary" size="lg" className="g-grow" icon={<Plus size={18} />} onClick={doClone} disabled={joining}>
+            {joining ? 'Joining…' : isOwner ? 'Join with a new tracker' : 'Get the tracker & join'}
+          </Btn>
+          {invite}
+        </div>
+      )
+    } else {
+      footer = (
+        <div className="g-inline">
+          {boundTracker && (
+            <Btn variant="primary" size="lg" className="g-grow" icon={<Plus size={18} />} onClick={() => openDetail(boundTracker.uri)}>
+              Log progress
+            </Btn>
+          )}
+          {invite}
+        </div>
+      )
+    }
+  }
+
+  const specItems = v
+    ? [
+        { key: 'status', label: 'status', value: LIFECYCLE_LABEL[lifecycle] },
+        { key: 'window', label: 'window', value: `${fmtDate(v.startDate)} – ${fmtDate(v.endDate)}` },
+        { key: 'ranking', label: 'ranking', value: rankDescriptor(v) },
+        { key: 'substrate', label: 'substrate', value: substrateLabel },
+        { key: 'template', label: 'template', value: v.template?.unit ? `${substrateLabel} · ${v.template.unit}` : substrateLabel },
+        { key: 'goal', label: 'goal', value: v.goal?.type || 'none' },
+        { key: 'invited', label: 'invited', value: v.allowlist?.length ? `${v.allowlist.length} people` : 'Open to anyone' },
+        { key: 'joined', label: 'joined', value: joined ? (mine?.value?.joinedVia === 'bind' ? 'bound tracker' : 'cloned tracker') : 'not joined' },
+      ]
+    : []
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={view === 'meta' ? 'Details' : v?.name || 'Challenge'}
+      headerActions={headerActions}
+      footer={footer}
+      scrollResetKey={view}
+    >
+      {!v ? (
+        loading ? (
+          <SkeletonRows rows={4} />
+        ) : (
+          <EmptyState label="Challenge">Couldn’t load this challenge.</EmptyState>
+        )
+      ) : view === 'meta' ? (
+        <>
+          {v.description && <p className="g-lede g-mt-4">{v.description}</p>}
+
+          <Section label="Spec">
+            <SpecList items={specItems} />
+          </Section>
 
           {session?.did && (
-            <button className="btn" onClick={shareInvite}>
-              <Share2 size={16} /> {v.allowlist?.length ? 'Invite them on Bluesky' : 'Share invite on Bluesky'}
-            </button>
+            <div className="g-mt-4">
+              <Btn icon={<Share2 size={16} />} onClick={shareInvite}>
+                {v.allowlist?.length ? 'Invite them on Bluesky' : 'Share invite on Bluesky'}
+              </Btn>
+            </div>
           )}
 
           {v.allowlist?.length > 0 && (
-            <div className="field">
-              <label>Invited</label>
-              <div className="row wrap" style={{ gap: 6 }}>
+            <Section label="Invited">
+              <Group>
                 {v.allowlist.map((did) => (
-                  <ActorChip key={did} did={did} />
+                  <ActorRow key={did} did={did} />
                 ))}
-              </div>
-            </div>
+              </Group>
+            </Section>
           )}
 
-          {joined && (
-            <button className="btn danger-text" onClick={() => leaveChallenge(uri)}>
-              <LogOut size={16} /> Leave challenge
-            </button>
-          )}
-
-          {isOwner && local && (
-            <div className="row rule-top" style={{ gap: 8 }}>
-              <button className="btn" onClick={() => openChallengeCreate(uri)}>
-                <Pencil size={16} /> Edit
-              </button>
-              {!confirmDel ? (
-                <button className="btn danger-text" style={{ marginLeft: 'auto' }} onClick={() => setConfirmDel(true)}>
-                  <Trash2 size={16} /> Delete
-                </button>
-              ) : (
-                <button
-                  className="btn btn-danger"
-                  style={{ marginLeft: 'auto' }}
-                  onClick={async () => {
-                    await deleteChallenge(local)
-                    onClose()
-                  }}
-                >
-                  Confirm delete
-                </button>
-              )}
-            </div>
-          )}
-
-          {!isOwner && (
-            <div className="row rule-top" style={{ gap: 8, alignItems: 'center' }}>
-              <span className="tiny muted grow">Something wrong with this challenge?</span>
-              <ModerationMenu
-                target={{ type: 'challenge', uri, did: ownerDid, collection: 'to.atpota.tracker.challenge', label: 'this challenge' }}
-                label="Report or block"
-              />
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="stack gap-16" style={substrateStyle(substrate)}>
-          <div className="ch-status">
-            <span className={`ch-life ch-life-${lifecycle}`}>{LIFECYCLE_LABEL[lifecycle]}</span>
-            {statusBits.map((b) => (
-              <span key={b}>{b}</span>
-            ))}
-          </div>
-
-          {/* The pitch stays visible on the main view — a viewer deciding
-              whether to join shouldn't have to find it behind ⋯. */}
-          {v.description && <p className="small secondary clamp-2">{v.description}</p>}
-
-          {/* ---- YOU: the hero instrument (or the join panel when not in) ---- */}
-          {joined && boundTracker && status ? (
-            <section className="ch-you" aria-label="Your standing">
-              <div className="ch-you-label">You{myRank != null ? `, rank ${myRank}` : ''}</div>
-              <div className="ch-you-reading-row">
-                <span className="ch-you-reading tnum">{reading.big}</span>
-                {reading.unit && <span className="ch-you-unit">{reading.unit}</span>}
-                {status.met && (
-                  <span className="feed-val success">
-                    <Check size={12} strokeWidth={3} /> Met
-                  </span>
+          {(joined || (isOwner && local) || !isOwner) && (
+            <Section label="Actions">
+              <div className="g-inline">
+                {joined && (
+                  <Btn variant="danger" icon={<LogOut size={16} />} onClick={() => leaveChallenge(uri)}>
+                    Leave challenge
+                  </Btn>
+                )}
+                {isOwner && local && (
+                  <>
+                    <Btn icon={<Pencil size={16} />} onClick={() => openChallengeCreate(uri)}>
+                      Edit
+                    </Btn>
+                    {!confirmDel ? (
+                      <Btn variant="danger" icon={<Trash2 size={16} />} onClick={() => setConfirmDel(true)}>
+                        Delete
+                      </Btn>
+                    ) : (
+                      <Btn
+                        variant="danger"
+                        onClick={async () => {
+                          await deleteChallenge(local)
+                          onClose()
+                        }}
+                      >
+                        Confirm delete
+                      </Btn>
+                    )}
+                  </>
+                )}
+                {!isOwner && (
+                  <ModerationMenu
+                    target={{ type: 'challenge', uri, did: ownerDid, collection: 'to.atpota.tracker.challenge', label: 'this challenge' }}
+                    label="Report or block"
+                  />
                 )}
               </div>
-              <TickRuler percent={pct} target={notch} />
-              {(pace || status.label) && <div className="ch-pace">{pace || status.label}</div>}
-              <div className="row ch-you-tracker">
-                <span className="folder-pick-glyph">
-                  <TrackerGlyph icon={boundTracker.value?.icon} substrate={substrateOf(boundTracker)} size={16} />
-                </span>
-                <span className="grow truncate">{boundTracker.value?.name}</span>
-              </div>
-              {boundTracker.value?.visibility !== 'public' && (
-                <div className="tiny warn-text">Make this tracker public so your entries are scored on the leaderboard.</div>
+            </Section>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="g-inline g-mt-4">
+            {isEmojiGlyph(v.icon) ? <Glyph icon={v.icon} size={20} /> : <Trophy size={16} className="g-dim" />}
+            <Badge>{LIFECYCLE_LABEL[lifecycle]}</Badge>
+            <span className="g-lede">{[rankDescriptor(v), invitedLine, ...statusBits].join(' · ')}</span>
+          </div>
+
+          {/* The pitch stays on the main view — someone deciding whether to join
+              shouldn't have to find it behind ⋯. */}
+          {v.description && <p className="g-lede g-mt-3">{v.description}</p>}
+
+          {/* ---- YOU: your own standing, the one accented block ---- */}
+          {joined && status ? (
+            <Section
+              aria-label="Your standing"
+              label={myRank != null ? `You · rank ${myRank}` : 'You'}
+              action={status.met ? <Badge tone="accent">Met</Badge> : null}
+            >
+              <Group>
+                <Row
+                  units={2}
+                  label="Your standing"
+                  sub={pace || status.label || undefined}
+                  value={reading.unit ? `${reading.big} ${reading.unit}` : reading.big}
+                  tone="accent"
+                />
+                <Progress label={status.met ? 'Goal met' : 'Progress'} value={pct} max={100} />
+                {boundTracker && (
+                  <Row
+                    onPress={() => openDetail(boundTracker.uri)}
+                    icon={<Glyph icon={boundTracker.value?.icon} size={20} />}
+                    label={boundTracker.value?.name || 'Untitled'}
+                    sub="Bound tracker"
+                    chevron
+                  />
+                )}
+              </Group>
+              {boundTracker && boundTracker.value?.visibility !== 'public' && (
+                <Banner className="g-mt-3">
+                  Make this tracker public so your entries are scored on the leaderboard.
+                </Banner>
               )}
-            </section>
-          ) : joined && status ? (
-            /* participation exists but the bound tracker is gone — still show the derivation */
-            <section className="ch-you" aria-label="Your standing">
-              <div className="ch-you-label">You</div>
-              <div className="ch-you-reading-row">
-                <span className="ch-you-reading tnum">{reading.big}</span>
-                {reading.unit && <span className="ch-you-unit">{reading.unit}</span>}
-              </div>
-              <TickRuler percent={pct} target={notch} />
-              {(pace || status.label) && <div className="ch-pace">{pace || status.label}</div>}
-            </section>
+            </Section>
           ) : !joined ? (
-            <section className="ch-you ch-join" aria-label="Join the challenge">
-              <div className="ch-you-label">Join the challenge</div>
-              <p className="small secondary" style={{ margin: 0 }}>
+            <Section aria-label="Join the challenge" label="Join the challenge">
+              <p className="g-lede">
                 Joining clones the challenge template into a fresh public tracker carrying its goal, so everyone
                 competes on an identical metric.
               </p>
               {!binding ? (
-                <button className="btn btn-ghost" onClick={() => setBinding(true)} disabled={compatible.length === 0}>
-                  {compatible.length === 0
-                    ? `No ${SUBSTRATE_META[substrate]?.label.toLowerCase() || ''} tracker to bind`
-                    : 'Or bind an existing tracker'}
-                </button>
-              ) : (
-                <div className="field">
-                  <label>Bind an existing {SUBSTRATE_META[substrate]?.label.toLowerCase()} tracker</label>
-                  <div className="folder-picklist">
-                    {compatible.map((t) => (
-                      <button key={t.uri} type="button" className="folder-pick" onClick={() => doBind(t)}>
-                        <span className="folder-pick-glyph">
-                          <TrackerGlyph icon={t.value?.icon} substrate={substrateOf(t)} size={16} />
-                        </span>
-                        <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
-                        {t.value?.visibility !== 'public' && <span className="tiny warn-text">make public to score</span>}
-                      </button>
-                    ))}
-                  </div>
+                <div className="g-mt-3">
+                  <Btn onClick={() => setBinding(true)} disabled={compatible.length === 0}>
+                    {compatible.length === 0
+                      ? `No ${substrateLabel.toLowerCase()} tracker to bind`
+                      : 'Or bind an existing tracker'}
+                  </Btn>
                 </div>
+              ) : (
+                <>
+                  <span className="g-label">Bind an existing {substrateLabel.toLowerCase()} tracker</span>
+                  <Group>
+                    {compatible.map((t) => (
+                      <Row
+                        key={t.uri}
+                        onPress={() => doBind(t)}
+                        icon={<Glyph icon={t.value?.icon} size={20} />}
+                        label={t.value?.name || 'Untitled'}
+                        value={t.value?.visibility !== 'public' ? 'make public to score' : null}
+                        tone="quiet"
+                        chevron
+                      />
+                    ))}
+                  </Group>
+                </>
               )}
-            </section>
+            </Section>
           ) : null}
 
-          {/* ---- THE FIELD: compressed leaderboard (dark until the consumer) ---- */}
-          <section className="ch-field" aria-label="Leaderboard">
-            <div className="ch-field-label">
-              <Trophy size={13} className="muted" /> The field · {rankDescriptor(v)}
-            </div>
+          {/* ---- THE FIELD: the leaderboard, dark until the consumer deploys ---- */}
+          <Section aria-label="Leaderboard" label="The field" action={<span className="g-label">{rankDescriptor(v)}</span>}>
             {joined && status && (
-              <div className="ch-frow me">
-                <span className="ch-frow-rank">{myRank ?? '—'}</span>
-                <span className="folder-pick-glyph">
-                  {boundTracker ? (
-                    <TrackerGlyph icon={boundTracker.value?.icon} substrate={substrateOf(boundTracker)} size={14} />
-                  ) : (
-                    <Trophy size={14} />
-                  )}
-                </span>
-                <span className="ch-frow-name truncate">{displayName || 'You'}</span>
-                {myLevel && myLevel.xp > 0 && <span className="chip-lv">Lv {levelingFromXp(myLevel.xp).level}</span>}
-                <span className="ch-frow-bar" aria-hidden="true">
-                  <i style={{ width: `${pct}%` }} />
-                </span>
-                <span className="ch-frow-reading">{reading.big}</span>
-              </div>
+              <Group>
+                <Progress
+                  aria-label="Your standing in the field"
+                  label={
+                    <>
+                      {myRank ?? '—'} · {displayName || 'You'}
+                      {myLevel && myLevel.xp > 0 ? ` · Lv ${levelingFromXp(myLevel.xp).level}` : ''}
+                    </>
+                  }
+                  value={pct}
+                  max={100}
+                  format={() => reading.big}
+                />
+              </Group>
             )}
             {/* SUM-scorable substrates ride the goal-driven leaderboard SQL:
                 number + list (sql/020) and time (sql/022 — entry value = whole
                 seconds, so SUM ranks correctly). dataset/project stay on
                 on-device self-progress until a later migration. */}
-            <p className="tiny muted">
+            <p className="g-lede g-mt-3">
               {substrate === 'number' || substrate === 'time' || substrate === 'list'
                 ? 'Standings are computed by the AppView from participants’ public entries; they appear here once the consumer/AppView is deployed. Keep your bound tracker public so your entries count.'
                 : 'Cross-user standings for this substrate are on the roadmap; for now everyone tracks their own progress above.'}
             </p>
-          </section>
+          </Section>
+
+          <div className="g-mt-4">
+            <Btn variant="quiet" size="sm" className="g-spec-link" onClick={() => setView('meta')}>
+              Full spec
+            </Btn>
+          </div>
 
           <CommentBox subjectUri={uri} subjectDid={ownerDid} subjectCollection="to.atpota.tracker.challenge" />
-        </div>
+        </>
       )}
     </Sheet>
   )

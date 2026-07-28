@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react'
-import { Bot, Copy, Check, Download, ChevronDown, ChevronRight } from 'lucide-react'
+import { Copy, Check, Download } from 'lucide-react'
+import Section from './grain/Section.jsx'
+import Btn from './grain/Btn.jsx'
+import Row, { Group } from './grain/Row.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { resolvePdsEndpoint } from '../utils/didResolver.js'
@@ -11,6 +14,10 @@ import { pushToast } from '../state/toastStore.js'
 // data model, record schemas, and how to read/write it — so an agent can help
 // them log and review. The doc is generated locally and describes the user's own
 // AT Protocol repo, so this app isn't a dependency.
+//
+// GRAIN: no card. Two actions, and the document itself is one row away — the
+// preview is long enough that it stays folded so it can't push the actions off
+// the screen, but nothing about it is gated.
 export default function AgentAccess() {
   const { session } = useAuth()
   const { trackers } = useTrackers()
@@ -61,54 +68,47 @@ export default function AgentAccess() {
   }
 
   return (
-    <div className="card stack">
-      <div className="row" style={{ gap: 8 }}>
-        <Bot size={16} className="muted" />
-        <div className="sec-label">Agent access</div>
+    <Section label="Agent access">
+      <div className="g-stack">
+        <p className="g-lede">
+          Give an AI agent (like Claude) a guide to your data so it can log and review for you. It explains how your AT
+          Protocol repo is stored, lists your {count} tracker{count === 1 ? '' : 's'}, and shows how to read and write
+          entries, so “log my run” just works.
+        </p>
+
+        <div className="g-inline">
+          <Btn variant="primary" className="g-grow" icon={copied ? <Check size={16} /> : <Copy size={16} />} onClick={copyInstructions}>
+            {copied ? 'Copied' : 'Copy'}
+          </Btn>
+          <Btn className="g-grow" icon={<Download size={16} />} onClick={downloadSkill}>
+            Download
+          </Btn>
+        </div>
+
+        <p className="g-lede">
+          Paste the instructions into your agent, or download a <b>SKILL.md</b> for agents that support skills. Your
+          agent signs in to write on your behalf; reading is public.
+        </p>
+
+        <Group>
+          <Row
+            units={2}
+            label="The instructions"
+            value={open ? 'Hide' : 'Read'}
+            tone="quiet"
+            onPress={() => setOpen((o) => !o)}
+            aria-expanded={open}
+          />
+        </Group>
+        {open && (
+          <div
+            className="g-lede"
+            style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 'calc(var(--u) * 12)', overflowY: 'auto' }}
+          >
+            {buildAgentInstructions(ctx)}
+          </div>
+        )}
       </div>
-
-      <p className="tiny muted" style={{ marginTop: -4 }}>
-        Give an AI agent (like Claude) a guide to your data so it can log and review for you. It explains how your AT
-        Protocol repo is stored, lists your {count} tracker{count === 1 ? '' : 's'}, and shows how to read and write
-        entries, so “log my run” just works.
-      </p>
-
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn btn-primary grow" onClick={copyInstructions}>
-          {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy'}
-        </button>
-        <button className="btn grow" onClick={downloadSkill}>
-          <Download size={16} /> Download
-        </button>
-      </div>
-
-      <p className="tiny muted">
-        Paste the instructions into your agent, or download a <code>SKILL.md</code> for agents that support skills. Your
-        agent signs in to write on your behalf; reading is public.
-      </p>
-
-      <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        <span className="grow" style={{ textAlign: 'left' }}>Preview instructions</span>
-      </button>
-      {open && (
-        <pre
-          className="tiny"
-          style={{
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-            maxHeight: 320,
-            overflow: 'auto',
-            background: 'var(--color-surface-2, var(--color-surface))',
-            padding: 12,
-            borderRadius: 8,
-            margin: 0,
-            userSelect: 'text',
-          }}
-        >
-          {buildAgentInstructions(ctx)}
-        </pre>
-      )}
-    </div>
+    </Section>
   )
 }

@@ -1,109 +1,96 @@
 import { useMemo } from 'react'
-import { scaleLinear } from 'd3-scale'
 import { useChartWidth } from './useChartWidth.js'
 import { formatNum } from '../../utils/format.js'
+import { cx } from '../../utils/grain.js'
 
-const WEEKDAY = ['Mon', '', 'Wed', '', 'Fri', '', '']
+// The contribution calendar. `cells` come from analytics.calendarCells
+// (column-major, 7 rows per week).
+//
+// GRAIN: the CORE SAMPLE grid — one square per day, filled where the day was
+// logged, `--hr` where it was not, transparent in the future. No colour ramp, no
+// intensity scale, no round dots: density IS the reading.
+//
+// THE CELL IS A SQUARE. A calendar that is not on a square grid is not a
+// calendar — it is seven bars. So the edge is derived from BOTH the available
+// width and the fixed seven-row height, the smaller wins, and the grid is
+// left-aligned at its natural size rather than stretched to fill. Only when even
+// the minimum square will not fit are whole weeks trimmed off the front (the
+// most recent weeks are kept).
+const GAP = 1
+const MIN_CELL = 3
+const MAX_CELL = 15 // 7 rows + 6 gaps = 111px ≈ 4u, the tallest a chart block goes
 
-// GitHub-style contribution calendar. `cells` come from analytics.calendarCells
-// (column-major, 7 rows/week). Intensity is opacity of the --k tracker color, so
-// it stays theme-correct; unlogged days show the track color.
-export default function CalendarHeatmap({ cells = [], color, height = 132 }) {
+export default function CalendarHeatmap({ cells = [], color, height, ariaLabel }) {
   const [ref, width] = useChartWidth()
-  const style = color ? { '--k': color } : undefined
 
   const geom = useMemo(() => {
     if (!width || cells.length === 0) return null
-    const labelLeft = 26 // room for weekday labels
-    const labelTop = 14 // room for month labels
-    const gap = 3
-    const minCell = 6
-    const avail = width - labelLeft
-    // How many weeks fit at the minimum cell size? In a narrow (half-width
-    // widget) cell 26 weeks would overflow the svg; trim to the most recent
-    // weeks that fit so the grid never spills past the card. Cells are
-    // column-major (7 rows/week), so slice whole weeks off the front.
-    const fitWeeks = Math.max(1, Math.floor((avail + gap) / (minCell + gap)))
+    // Whole weeks only, so every column is a real Monday→Sunday run.
+    const fitWeeks = Math.max(1, Math.floor((width + GAP) / (MIN_CELL + GAP)))
     const allWeeks = Math.ceil(cells.length / 7)
-    const shown = allWeeks > fitWeeks ? cells.slice((allWeeks - fitWeeks) * 7) : cells
-    const weeks = Math.ceil(shown.length / 7)
-    const cell = Math.max(minCell, Math.min(18, (avail - (weeks - 1) * gap) / weeks))
-    const step = cell + gap
-    let hi = 0
-    for (const c of shown) if (c.value > hi) hi = c.value
-    const intensity = scaleLinear().domain([0, hi || 1]).range([0.18, 1]).clamp(true)
-    // Month labels: mark the column where the month changes.
-    const months = []
-    let prevMonth = -1
-    for (let col = 0; col < weeks; col++) {
-      const top = shown[col * 7]
-      if (!top) continue
-      const mo = top.date.getMonth()
-      if (mo !== prevMonth) {
-        months.push({ col, label: top.date.toLocaleDateString(undefined, { month: 'short' }) })
-        prevMonth = mo
-      }
+    const weeks = Math.min(allWeeks, fitWeeks)
+    const shown = allWeeks > weeks ? cells.slice((allWeeks - weeks) * 7) : cells
+
+    // The square edge: as wide as the width allows, never taller than the
+    // block's height budget.
+    const fromWidth = Math.floor((width - (weeks - 1) * GAP) / weeks)
+    const fromHeight = Math.floor((Number(height) > 0 ? Number(height) - 6 * GAP : Infinity) / 7)
+    const cell = Math.max(MIN_CELL, Math.min(fromWidth, fromHeight, MAX_CELL))
+
+    const first = shown.find((c) => c?.date)
+    const last = [...shown].reverse().find((c) => c?.date)
+    const mo = (c) => (c?.date ? c.date.toLocaleDateString(undefined, { month: 'short' }) : null)
+    const axis = [mo(first), mo(last)].filter(Boolean)
+    return {
+      shown,
+      weeks,
+      cell,
+      gridW: weeks * cell + (weeks - 1) * GAP,
+      gridH: 7 * cell + 6 * GAP,
+      axis: axis[0] === axis[1] ? axis.slice(0, 1) : axis,
     }
-    const h = labelTop + 7 * step - gap
-    return { weeks, labelLeft, labelTop, gap, cell, step, intensity, months, hi, h, cells: shown }
-  }, [width, cells])
+  }, [width, cells, height])
 
   return (
-    <div className="chart heatmap-chart" ref={ref} style={style}>
+    <div ref={ref}>
       {geom && (
-        <svg width={width} height={geom.h} role="img" className="chart-svg">
-          {geom.months.map((m) => (
-            <text
-              key={`${m.col}-${m.label}`}
-              className="chart-axis"
-              x={geom.labelLeft + m.col * geom.step}
-              y={10}
-              textAnchor="start"
-            >
-              {m.label}
-            </text>
-          ))}
-          {WEEKDAY.map((d, row) =>
-            d ? (
-              <text
-                key={row}
-                className="chart-axis"
-                x={geom.labelLeft - 6}
-                y={geom.labelTop + row * geom.step + geom.cell / 2}
-                dy="0.32em"
-                textAnchor="end"
-              >
-                {d}
-              </text>
-            ) : null,
+        <div style={{ width: `${geom.gridW}px`, maxWidth: '100%' }}>
+          <div
+            className="g-core-cells"
+            style={{
+              gridTemplateColumns: `repeat(${geom.weeks}, ${geom.cell}px)`,
+              gridTemplateRows: `repeat(7, ${geom.cell}px)`,
+              gap: `${GAP}px`,
+              width: `${geom.gridW}px`,
+              height: `${geom.gridH}px`,
+            }}
+            role="img"
+            aria-label={ariaLabel || 'Calendar of logged days'}
+          >
+            {geom.shown.map((c) => {
+              const logged = c.value != null && !c.future
+              return (
+                <i
+                  key={c.key}
+                  className={cx(
+                    'g-core-cell',
+                    logged && c.value > 0 && 'g-core-cell--on',
+                    c.future && 'g-core-cell--void',
+                    c.today && 'g-core-cell--today'
+                  )}
+                  title={`${c.key}${c.value != null ? ` · ${formatNum(c.value)}` : ''}`}
+                />
+              )
+            })}
+          </div>
+          {geom.axis.length > 0 && (
+            <div className="g-bars-axis">
+              {geom.axis.map((m, i) => (
+                <span key={`${m}-${i}`}>{m}</span>
+              ))}
+            </div>
           )}
-          {geom.cells.map((c, i) => {
-            const col = Math.floor(i / 7)
-            const row = i % 7
-            const x = geom.labelLeft + col * geom.step
-            const y = geom.labelTop + row * geom.step
-            const logged = c.value != null && !c.future
-            const fill = logged && c.value > 0 ? 'var(--k)' : 'var(--color-ring-track)'
-            const opacity = logged && c.value > 0 ? geom.intensity(c.value) : c.future ? 0.25 : 1
-            // Calendar cells are DOTS (circles) — the calendar grid's one round
-            // exception in the square-edged system (matches Heatmap.jsx, the
-            // profile year grid, and the landing heatmap).
-            const r = geom.cell / 2
-            return (
-              <circle
-                key={c.key}
-                cx={x + r}
-                cy={y + r}
-                r={r}
-                fill={fill}
-                opacity={opacity}
-                className={c.today ? 'hm-today' : undefined}
-              >
-                <title>{`${c.key}${c.value != null ? ` · ${formatNum(c.value)}` : ''}`}</title>
-              </circle>
-            )
-          })}
-        </svg>
+        </div>
       )}
     </div>
   )

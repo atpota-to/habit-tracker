@@ -1,211 +1,223 @@
 import { useState, useEffect } from 'react'
-import { Play, Square, Plus, Check, ArrowRight } from 'lucide-react'
-import { SUBSTRATE_META } from '../../constants/kinds.js'
-import SubstrateIcon from '../SubstrateIcon.jsx'
-import { formatClock, formatDuration } from '../../utils/duration.js'
+import { Plus } from 'lucide-react'
+import Section from '../grain/Section.jsx'
+import Row, { Group } from '../grain/Row.jsx'
+import Btn from '../grain/Btn.jsx'
+import Badge from '../grain/Badge.jsx'
+import Toggle from '../grain/Toggle.jsx'
+import Table from '../grain/Table.jsx'
+import Bars from '../grain/Bars.jsx'
+import Progress from '../grain/Progress.jsx'
+import CoreSample from '../grain/CoreSample.jsx'
+import ScrubRow from '../grain/ScrubRow.jsx'
+import RunningBand from '../grain/RunningBand.jsx'
+import MarginJot from '../grain/MarginJot.jsx'
+import { hhmm } from '../../utils/grain.js'
 
-// The "Instrument bento" showcase section: an asymmetric grid of tiles, one per
-// tracker type plus a few capability tiles. Several are genuinely interactive
-// (tap habit days, run a timer, log a book, score a game round, check off a
-// milestone); the rest are lively readouts. All throwaway local state.
+// The tracker-type showcase. The old version was a bento of tinted, glassy,
+// glowing tiles; Grain has no tiles, so this is now a run of hairline sections —
+// and each one is the REAL primitive, wired to throwaway local state. A visitor
+// scrubs an actual scrub row, holds an actual running band, jots into an actual
+// margin jot. Nothing here touches auth or the store.
 
-function TileHead({ substrate, label }) {
-  return (
-    <div className="bt-head" style={{ '--k': SUBSTRATE_META[substrate]?.color || 'var(--color-accent)' }}>
-      <span className="bt-glyph"><SubstrateIcon substrate={substrate} size={14} strokeWidth={2.25} /></span>
-      <span className="bt-type">{label}</span>
-    </div>
-  )
+// Last `n` local day keys, oldest → newest (today is the right-most cell).
+function lastDays(n) {
+  const out = []
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date()
+    d.setDate(d.getDate() - i)
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
+  }
+  return out
 }
 
-function HabitTile() {
-  const [days, setDays] = useState([true, true, true, false, true, true, false])
+const WEEK = lastDays(7)
+
+function NumberSection() {
+  const [ml, setMl] = useState(1250)
+  const [kept, setKept] = useState([true, true, true, false, true, true, false])
+
   const streak = (() => {
     let n = 0
-    for (let i = days.length - 1; i >= 0; i--) { if (!days[i]) break; n++ }
+    for (let i = kept.length - 1; i >= 0; i--) {
+      if (!kept[i]) break
+      n++
+    }
     return n
   })()
+
+  const days = WEEK.map((date, i) => ({ date, state: kept[i] ? 'kept' : 'missed' }))
+
   return (
-    <div className="bento-tile w3" style={{ '--k': SUBSTRATE_META.number.color, '--k-soft': SUBSTRATE_META.number.soft }}>
-      <TileHead substrate="number" label="Number" />
-      <p className="bt-name">Did I run today?</p>
-      <div className="bt-days">
-        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
-          <button
-            key={i}
-            type="button"
-            className={`bt-day${days[i] ? ' on' : ''}`}
-            aria-pressed={days[i]}
-            aria-label={`Toggle day ${i + 1}`}
-            onClick={() => setDays((p) => p.map((v, j) => (j === i ? !v : v)))}
-          >
-            <span className="bt-day-l">{d}</span>
-            <span className="bt-day-dot">{days[i] && <Check size={12} strokeWidth={3} />}</span>
-          </button>
+    <Section label="Number — scrub, toggle, count" action={<Badge>Number</Badge>}>
+      <Group>
+        <ScrubRow
+          label="Water"
+          sub="today"
+          value={ml}
+          min={0}
+          max={2000}
+          step={50}
+          target={2000}
+          unit="ml"
+          format={(v) => `${(v / 1000).toFixed(2)} L`}
+          parse={(s) => Math.round(parseFloat(s) * 1000)}
+          onChange={setMl}
+          onCommit={setMl}
+        />
+        <Toggle
+          label="Did I run today?"
+          sub={`${streak}-day streak`}
+          checked={kept[kept.length - 1]}
+          onChange={(next) => setKept((p) => p.map((v, i) => (i === p.length - 1 ? next : v)))}
+          onLabel="Kept"
+          offLabel="Not yet"
+        />
+        <CoreSample label="Morning run" days={days} cells={7} value={`${kept.filter(Boolean).length}/7`} />
+      </Group>
+      <p className="g-lede g-mt-3">
+        Drag along the row to set a value; tap the row to flip a habit. The row is the control — there are no
+        steppers and no sliders.
+      </p>
+    </Section>
+  )
+}
+
+function TimeSection() {
+  const [startedAt, setStartedAt] = useState(null)
+  return (
+    <Section label="Time — one clock, every device" action={<Badge>Time</Badge>}>
+      <Group>
+        <RunningBand
+          label="Deep work"
+          category="Writing"
+          running={startedAt != null}
+          startedAt={startedAt}
+          onStart={() => setStartedAt(Date.now())}
+          onStop={() => setStartedAt(null)}
+        />
+      </Group>
+      <p className="g-lede g-mt-3">
+        Press and hold to start, tap to stop. In the app the running clock is a record on your own account, so a
+        session started on your phone stops on your laptop.
+      </p>
+    </Section>
+  )
+}
+
+function ListSection() {
+  const [logs, setLogs] = useState([
+    { t: '08:12', text: 'Planted tomato starts' },
+    { t: '18:40', text: 'Covered the beds, frost tonight' },
+  ])
+  return (
+    <Section label="List — a running log" action={<Badge>List</Badge>}>
+      <div>
+        {logs.map((e, i) => (
+          <div className="g-jot" key={i}>
+            <div className="g-jot-gut">
+              <span>{e.t}</span>
+            </div>
+            <div className="g-jot-text g-grow g-trunc">{e.text}</div>
+          </div>
         ))}
+        <MarginJot
+          placeholder="Add to the garden log…"
+          ariaLabel="Add a garden log entry"
+          onCommit={(text) => setLogs((l) => [...l.slice(-3), { t: hhmm(), text }])}
+        />
       </div>
-      <span className="bt-foot tnum">{streak}-day streak</span>
-    </div>
+      <p className="g-lede g-mt-3">
+        The gutter keeps the time so you only write words. Press Enter and the line commits.
+      </p>
+    </Section>
   )
 }
 
-function TimerTile() {
-  const [running, setRunning] = useState(false)
-  const [secs, setSecs] = useState(0)
-  useEffect(() => {
-    if (!running) return
-    const id = setInterval(() => setSecs((s) => s + 1), 1000)
-    return () => clearInterval(id)
-  }, [running])
-  return (
-    <div className="bento-tile w3" style={{ '--k': SUBSTRATE_META.time.color, '--k-soft': SUBSTRATE_META.time.soft }}>
-      <TileHead substrate="time" label="Time" />
-      <p className="bt-name">Time on deep work</p>
-      <span className="bt-readout tnum">{formatClock(secs)}</span>
-      <button
-        type="button"
-        className={`bt-run${running ? ' running' : ''}`}
-        onClick={() => setRunning((v) => !v)}
-      >
-        {running ? <Square size={13} strokeWidth={2.5} /> : <Play size={13} strokeWidth={2.5} />}
-        {running ? 'Stop timer' : 'Start timer'}
-      </button>
-    </div>
-  )
-}
+const NEXT_BOOKS = [
+  { title: 'A Psalm for the Wild-Built', rating: 5 },
+  { title: 'The Fifth Season', rating: 5 },
+  { title: 'Babel', rating: 4 },
+]
 
-function BookTile() {
+function DatasetSection() {
   const [rows, setRows] = useState([
     { title: 'Piranesi', rating: 5 },
     { title: 'Project Hail Mary', rating: 4 },
     { title: 'The Left Hand of Darkness', rating: 5 },
     { title: 'Klara and the Sun', rating: 4 },
   ])
-  const NEXT = [
-    { title: 'A Psalm for the Wild-Built', rating: 5 },
-    { title: 'The Fifth Season', rating: 5 },
-    { title: 'Babel', rating: 4 },
-  ]
   return (
-    <div className="bento-tile w3 h2" style={{ '--k': SUBSTRATE_META.dataset.color, '--k-soft': SUBSTRATE_META.dataset.soft }}>
-      <TileHead substrate="dataset" label="Multi-field" />
-      <p className="bt-name">Books read</p>
-      <ul className="bt-rows">
-        {rows.map((r, i) => (
-          <li key={i} className="bt-row">
-            <span className="truncate">{r.title}</span>
-            <span className="bt-stars">{'★'.repeat(r.rating)}<span className="bt-stars-off">{'★'.repeat(5 - r.rating)}</span></span>
-          </li>
-        ))}
-      </ul>
-      <button type="button" className="bt-add" onClick={() => setRows((p) => [...p.slice(-3), NEXT[p.length % NEXT.length]])}>
-        <Plus size={14} /> Log a book
-      </button>
-    </div>
+    <Section
+      label="Multi-field — typed rows"
+      action={
+        <Btn
+          size="sm"
+          variant="quiet"
+          icon={<Plus size={14} />}
+          onClick={() => setRows((p) => [...p.slice(-3), NEXT_BOOKS[p.length % NEXT_BOOKS.length]])}
+        >
+          Log a book
+        </Btn>
+      }
+    >
+      <Table
+        columns={[
+          { key: 'title', label: 'Book' },
+          { key: 'rating', label: 'Rating', numeric: true },
+        ]}
+        rows={rows.map((r, i) => ({ id: `${r.title}-${i}`, cells: { title: r.title, rating: `${r.rating}/5` } }))}
+      />
+      <p className="g-lede g-mt-3">
+        Define the columns once — exercise, sets, reps, weight; book, rating, pages — and every entry is a row.
+      </p>
+    </Section>
   )
 }
 
-function GameTile() {
-  const ROUNDS = [{ me: 60, opp: 45 }, { me: 100, opp: 80 }, { me: 57, opp: 66 }, { me: 41, opp: 39 }]
-  const [n, setN] = useState(2)
-  const shown = ROUNDS.slice(0, n)
-  const me = shown.reduce((a, r) => a + r.me, 0)
-  const opp = shown.reduce((a, r) => a + r.opp, 0)
-  return (
-    <div className="bento-tile w3" style={{ '--k': SUBSTRATE_META.game.color, '--k-soft': SUBSTRATE_META.game.soft }}>
-      <TileHead substrate="game" label="Games" />
-      <p className="bt-name">Darts vs Sam</p>
-      <div className="bt-score">
-        <div className={`bt-side${me >= opp ? ' lead' : ''}`}><span>You</span><b className="tnum">{me}</b></div>
-        <div className={`bt-side${opp > me ? ' lead' : ''}`}><span>Sam</span><b className="tnum">{opp}</b></div>
-      </div>
-      <button type="button" className="bt-add" onClick={() => setN((v) => (v >= ROUNDS.length ? 1 : v + 1))}>
-        {n >= ROUNDS.length ? 'New match' : 'Score a round'}
-      </button>
-    </div>
-  )
-}
+const STEPS = ['Outline chapters', 'Draft 10k words', 'First edit', 'Send to readers']
 
-function ListTile() {
-  const [logs, setLogs] = useState([
-    { t: '8:12', text: 'Planted tomato starts' },
-    { t: '18:40', text: 'Covered the beds, frost tonight' },
-  ])
-  const [val, setVal] = useState('')
-  const add = () => {
-    const text = val.trim()
-    if (!text) return
-    setLogs((l) => [...l.slice(-2), { t: 'now', text }])
-    setVal('')
-  }
-  return (
-    <div className="bento-tile w3" style={{ '--k': SUBSTRATE_META.list.color, '--k-soft': SUBSTRATE_META.list.soft }}>
-      <TileHead substrate="list" label="List" />
-      <p className="bt-name">Garden log</p>
-      <ul className="bt-loglist">
-        {logs.map((e, i) => (
-          <li key={i}><span className="bt-logtime tnum">{e.t}</span><span className="truncate">{e.text}</span></li>
-        ))}
-      </ul>
-      <div className="bt-compose">
-        <input value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Add an entry" aria-label="Add a list entry" />
-        <button type="button" onClick={add} disabled={!val.trim()} aria-label="Add entry"><Plus size={15} /></button>
-      </div>
-    </div>
-  )
-}
-
-function ProjectTile() {
-  const STEPS = ['Outline chapters', 'Draft 10k words', 'First edit', 'Send to readers']
+function ProjectSection() {
   const [done, setDone] = useState([true, true, false, false])
-  const pct = (done.filter(Boolean).length / done.length) * 100
+  const count = done.filter(Boolean).length
   return (
-    <div className="bento-tile w3" style={{ '--k': SUBSTRATE_META.project.color, '--k-soft': SUBSTRATE_META.project.soft }}>
-      <TileHead substrate="project" label="Project" />
-      <p className="bt-name">Finish the novel</p>
-      <ul className="bt-steps">
+    <Section label="Project — milestones" action={<Badge>Project</Badge>}>
+      <Group>
         {STEPS.map((s, i) => (
-          <li key={i}>
-            <button type="button" className={`bt-step${done[i] ? ' done' : ''}`} aria-pressed={done[i]} onClick={() => setDone((p) => p.map((v, j) => (j === i ? !v : v)))}>
-              <span className="bt-check">{done[i] && <Check size={11} strokeWidth={3} />}</span>
-              <span>{s}</span>
-            </button>
-          </li>
+          <Toggle
+            key={s}
+            label={s}
+            checked={done[i]}
+            onChange={(next) => setDone((p) => p.map((v, j) => (j === i ? next : v)))}
+            onLabel="Done"
+            offLabel="To do"
+          />
         ))}
-      </ul>
-      <span className="bt-progress"><span style={{ width: `${pct}%` }} /></span>
-    </div>
+        <Progress label="Finish the novel" value={count} max={STEPS.length} />
+      </Group>
+    </Section>
   )
 }
 
-// --- capability tiles ---
+const SLEEP = [
+  { key: 'mon', label: 'Mon', value: 6.5 },
+  { key: 'tue', label: 'Tue', value: 7 },
+  { key: 'wed', label: 'Wed', value: 6 },
+  { key: 'thu', label: 'Thu', value: 7.5 },
+  { key: 'fri', label: 'Fri', value: 8 },
+  { key: 'sat', label: 'Sat', value: 8.5 },
+  { key: 'sun', label: 'Sun', value: 7.5 },
+]
 
-function chartGeom(series, goal, w = 300, h = 90, pad = 8) {
-  const lo = Math.min(goal, ...series)
-  const hi = Math.max(goal, ...series)
-  const span = hi - lo || 1
-  const x = (i) => pad + (i * (w - pad * 2)) / (series.length - 1)
-  const y = (v) => h - pad - ((v - lo) / span) * (h - pad * 2)
-  const pts = series.map((v, i) => [x(i), y(v)])
-  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ')
-  const area = `${line} L${pts[pts.length - 1][0].toFixed(1)} ${h - pad} L${pts[0][0].toFixed(1)} ${h - pad} Z`
-  return { pts, line, area, goalY: y(goal), w, h }
-}
-
-function InsightsTile() {
-  const g = chartGeom([6.5, 7, 6, 7.5, 8, 8.5, 7.5], 8)
+function InsightsSection() {
   return (
-    <div className="bento-tile w6 bento-feature">
-      <div className="bt-head bt-head-feat"><span className="bt-feat-tag">Insights</span></div>
-      <p className="bt-name">Every tracker becomes charts</p>
-      <p className="bt-sub">Line, area, calendar and stat widgets you arrange into your own dashboards.</p>
-      <svg className="bt-chart" viewBox={`0 0 ${g.w} ${g.h}`} preserveAspectRatio="none" role="presentation">
-        <path className="bt-chart-area" d={g.area} />
-        <line className="bt-chart-goal" x1="0" x2={g.w} y1={g.goalY} y2={g.goalY} />
-        <path className="bt-chart-line" d={g.line} />
-        {g.pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="2.6" className="bt-chart-dot" />)}
-      </svg>
-    </div>
+    <Section label="Insights — your own dashboards">
+      <Bars data={SLEEP} goal={8} max={9} axis={['Mon', 'Sun']} ariaLabel="Hours slept this week, goal 8" />
+      <p className="g-lede g-mt-3">
+        Every tracker becomes charts you arrange into reports — bars, calendars and stats, saved to your account
+        like everything else.
+      </p>
+    </Section>
   )
 }
 
@@ -215,41 +227,38 @@ const SOURCES = [
   { nsid: 'social.popfeed.feed.listItem', label: 'Books' },
 ]
 
-function ConnectedTile() {
+function ConnectedSection() {
   const [i, setI] = useState(0)
   useEffect(() => {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const id = setInterval(() => setI((v) => (v + 1) % SOURCES.length), 3200)
     return () => clearInterval(id)
   }, [])
-  const s = SOURCES[i]
   return (
-    <div className="bento-tile w3 bento-feature">
-      <div className="bt-head bt-head-feat"><span className="bt-feat-tag">Connected</span></div>
-      <p className="bt-name">Trackers that log themselves</p>
-      <div className="bt-flow" key={s.nsid}>
-        <span className="bt-nsid">{s.nsid}</span>
-        <ArrowRight size={14} className="muted" />
-        <span className="bt-nsid bt-nsid-out">{s.label}</span>
-      </div>
-    </div>
+    <Section label="Connected — trackers that log themselves">
+      <Group>
+        {SOURCES.map((s, idx) => (
+          <Row key={s.nsid} label={s.nsid} value={s.label} tone={idx === i ? 'ink' : 'quiet'} on={idx === i} />
+        ))}
+      </Group>
+      <p className="g-lede g-mt-3">
+        Point a tracker at another collection in your own account and it fills itself in — posts, scrobbles,
+        anything already on the network.
+      </p>
+    </Section>
   )
 }
 
-// Order matters: with the tall Book tile (h2) this set packs into a clean
-// rectangle on the 6-col grid (Habit+Timer / Book·Game·List / Project+Connected /
-// Insights). Ownership gets its own full section below, so no gold tile here.
 export default function LandingBento() {
   return (
-    <div className="lp-bento">
-      <HabitTile />
-      <TimerTile />
-      <BookTile />
-      <GameTile />
-      <ListTile />
-      <ProjectTile />
-      <ConnectedTile />
-      <InsightsTile />
-    </div>
+    <>
+      <NumberSection />
+      <TimeSection />
+      <ListSection />
+      <DatasetSection />
+      <ProjectSection />
+      <InsightsSection />
+      <ConnectedSection />
+    </>
   )
 }

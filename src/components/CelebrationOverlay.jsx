@@ -3,22 +3,13 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { useCelebration, clearCelebration } from '../state/celebrationStore.js'
 import { haptic } from '../utils/haptics.js'
 
-// A brief, non-blocking celebration: a pill (emoji + message) springs in center
-// screen while confetti particles radiate out, then it auto-dismisses. Unlike the
-// level-up sheet this never blocks — pointer-events are off so a log flow keeps
-// going. Fired by GoalWatcher on goal-met / project-complete / streak milestones.
-const N = 16
-// Evenly-spread radial particles (deterministic — no per-render randomness).
-// A completion is the ACCENT (docs/observatory.md), so the confetti stays on
-// the signal — accent shades + the neutral data blue for spread — never the
-// fixed-meaning positive(green)/negative(red) tokens.
-const HUES = ['var(--color-accent)', 'var(--color-accent-strong)', 'var(--color-data)']
-const PARTICLES = Array.from({ length: N }, (_, i) => {
-  const ang = (i / N) * Math.PI * 2
-  const dist = 96 + (i % 3) * 30
-  return { x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, hue: HUES[i % HUES.length] }
-})
-
+// A brief, non-blocking celebration: one accent-edged strip in the middle of the
+// screen that fades in, holds, and goes. Unlike the level-up sheet this never
+// blocks — pointer-events are off so a log flow keeps going. Fired by GoalWatcher
+// on goal-met / project-complete / streak milestones.
+//
+// GRAIN: no confetti, no particles, no pop. A completion is a DERIVED value, so
+// it reads in the accent (`.g-toast--ac`) and nothing else changes.
 export default function CelebrationOverlay() {
   const { pending } = useCelebration()
   const reduce = useReducedMotion()
@@ -32,38 +23,32 @@ export default function CelebrationOverlay() {
   }, [pending, reduce])
 
   return (
-    <div className="celebrate-layer" aria-hidden="true">
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 'var(--gut)',
+        pointerEvents: 'none',
+      }}
+      aria-hidden="true"
+    >
       <AnimatePresence>
         {open && (
           <motion.div
             key={pending.id}
-            className="celebrate-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
+            className="g-toast g-toast--ac"
+            initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+            animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: reduce ? 0.001 : 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
-            {!reduce &&
-              PARTICLES.map((p, i) => (
-                <motion.span
-                  key={i}
-                  className="celebrate-dot"
-                  style={{ background: p.hue }}
-                  initial={{ x: 0, y: 0, scale: 0, opacity: 0 }}
-                  animate={{ x: p.x, y: p.y, scale: [0, 1, 0.4], opacity: [0, 1, 0] }}
-                  transition={{ duration: 0.95, delay: 0.02 * (i % 5), ease: [0.22, 1, 0.36, 1] }}
-                />
-              ))}
-            <motion.div
-              className="celebrate-pill"
-              initial={{ scale: 0.88, opacity: 0, filter: 'blur(5px)' }}
-              animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, filter: 'blur(3px)' }}
-              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <span className="celebrate-emoji">{pending.emoji || '🎉'}</span>
-              <span className="celebrate-title">{pending.title}</span>
-            </motion.div>
+            <span className="g-inline">
+              <span>{pending.emoji || '🎉'}</span>
+              <span className="g-v g-v--ac">{pending.title}</span>
+            </span>
           </motion.div>
         )}
       </AnimatePresence>

@@ -1,42 +1,32 @@
 import { useState, useEffect } from 'react'
-import { Check, Trash2, ArrowUpRight } from 'lucide-react'
+import { Trash2, ArrowUpRight } from 'lucide-react'
 import Sheet from './Sheet.jsx'
-import TrackerGlyph from './TrackerGlyph.jsx'
 import EntryImages from './EntryImages.jsx'
+import Btn from './grain/Btn.jsx'
+import Glyph from './grain/Glyph.jsx'
+import Badge from './grain/Badge.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { SUBSTRATE_META, substrateStyle, substrateOf, inputMethodOf } from '../constants/kinds.js'
+import { SUBSTRATE_META, substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { useTrackers, clearDay, toggleMilestone, deleteListEntry, deleteRow, deleteTimeEntry } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { fromStored } from '../utils/scale.js'
 import { formatDuration } from '../utils/duration.js'
-import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
+import { formatReading, dayLabel, timeLabel } from '../utils/format.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
-// Renders the logged value the way the timeline does: a milestone completion, a
+// The logged value the way the timeline reads it: a milestone completion, a
 // toggle Done/Missed, a Time session's duration, or a formatted numeric
-// datapoint. List/Dataset entries have no value chip — their text / fields
-// below are the payload.
-function ValueBadge({ isMilestone, substrate, input, value, scale, unit }) {
-  if (isMilestone) {
-    return (
-      <span className="feed-val success">
-        <Check size={13} strokeWidth={3} /> Done
-      </span>
-    )
-  }
-  if (substrate === 'time') return <span className="feed-val">{formatDuration(value || 0)}</span>
+// datapoint. List/Dataset entries have no value — their text / fields below are
+// the payload.
+function valueOf({ isMilestone, substrate, input, value, scale, unit }) {
+  if (isMilestone) return { text: 'Done', tone: 'ink' }
+  if (substrate === 'time') return { text: formatDuration(value || 0), tone: 'ink' }
   if (substrate === 'list' || substrate === 'dataset') return null
-  if (input === 'toggle') {
-    return value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
-  }
-  const n = formatNum(round3(fromStored(value || 0, scale)))
-  return (
-    <span className="feed-val">
-      {n}
-      {unit ? ` ${unit}` : ''}
-    </span>
-  )
+  if (input === 'toggle') return value >= 1 ? { text: 'Done', tone: 'ink' } : { text: 'Missed', tone: 'quiet' }
+  return { text: formatReading(round3(fromStored(value || 0, scale)), unit), tone: 'ink' }
 }
 
 // Detail for a single activity from your own timeline: the entry (or milestone
@@ -102,66 +92,66 @@ export default function LogDetailSheet({ open, item, onClose }) {
         ? title || (substrate === 'dataset' ? 'Row' : 'Log entry')
         : 'Logged'
 
+  const reading = valueOf({ isMilestone, substrate, input, value, scale, unit })
+  const images = (liveEntry ? liveEntry.value?.images : item.images) || []
+
   return (
     <Sheet open={open} onClose={onClose} title="Log">
-      <div className="stack gap-16" style={substrateStyle(substrate)}>
-        <div className="detail-hero">
-          <div className="tcard-icon">
-            <TrackerGlyph icon={item.icon} substrate={substrate} size={22} />
-          </div>
-          <div className="grow">
-            <div className="strong">{item.name}</div>
-            <div className="tcard-kind">{SUBSTRATE_META[substrate]?.label || 'Tracker'}</div>
-          </div>
-          <ValueBadge isMilestone={isMilestone} substrate={substrate} input={input} value={value} scale={scale} unit={unit} />
-        </div>
-
-        <div className="log-detail-meta">
-          <div className="row spread">
-            <span className="small muted">When</span>
-            <span className="small strong">
-              {dayLabel(item.date)}
-              {item.createdAt ? ` · ${timeLabel(item.createdAt)}` : ''}
-            </span>
-          </div>
-          <div className="row spread">
-            <span className="small muted">{isMilestone ? 'Milestone' : 'Entry'}</span>
-            <span className="small strong">{entryLabel}</span>
-          </div>
-          {substrate === 'time' && startedAt && (
-            <div className="row spread">
-              <span className="small muted">Session</span>
-              <span className="small strong tnum">
-                {timeLabel(startedAt)}–{timeLabel(endedAt || startedAt)}
+      <div className="g-stack">
+        <Group>
+          <Row units={2} rowClassName="g-row--pe">
+            <span className="g-inline">
+              <Glyph icon={item.icon} />
+              <span className="g-k g-k--stack g-trunc">
+                <b>{item.name}</b>
+                <span className="g-sub">{SUBSTRATE_META[substrate]?.label || 'Tracker'}</span>
               </span>
-            </div>
-          )}
-          {substrate === 'time' && choice && (
-            <div className="row spread">
-              <span className="small muted">Category</span>
-              <span className="chip choice-chip">{choice}</span>
-            </div>
-          )}
-          {note && (
-            <p className="small secondary" style={{ marginTop: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-              {note}
-            </p>
-          )}
-          {isTid && <EntryImages did={session?.did} images={(liveEntry ? liveEntry.value?.images : item.images) || []} />}
-        </div>
+            </span>
+            {reading && (
+              <span className={reading.tone === 'quiet' ? 'g-v g-v--q' : 'g-v'}>{reading.text}</span>
+            )}
+          </Row>
+        </Group>
 
-        <button className="btn btn-block" onClick={openTracker}>
-          <ArrowUpRight size={16} /> Open tracker
-        </button>
+        <Section label="Detail">
+          <Group>
+            <Row
+              units={1}
+              label="When"
+              value={`${dayLabel(item.date)}${item.createdAt ? ` · ${timeLabel(item.createdAt)}` : ''}`}
+            />
+            <Row units={1} label={isMilestone ? 'Milestone' : 'Entry'} value={entryLabel} />
+            {substrate === 'time' && startedAt && (
+              <Row units={1} label="Session" value={`${timeLabel(startedAt)}–${timeLabel(endedAt || startedAt)}`} />
+            )}
+            {substrate === 'time' && choice && (
+              <Row units={2} rowClassName="g-row--pe">
+                <span className="g-k">Category</span>
+                <Badge>{choice}</Badge>
+              </Row>
+            )}
+          </Group>
+        </Section>
+
+        {note && (
+          <p className="g-lede" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            {note}
+          </p>
+        )}
+        {isTid && <EntryImages did={session?.did} images={images} />}
+
+        <Btn block icon={<ArrowUpRight size={16} />} onClick={openTracker}>
+          Open tracker
+        </Btn>
 
         {!confirm ? (
-          <button className="btn btn-block danger-text" onClick={() => setConfirm(true)}>
-            <Trash2 size={16} /> {isMilestone ? 'Remove completion' : substrate === 'time' ? 'Delete session' : 'Delete log'}
-          </button>
+          <Btn variant="danger" block icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>
+            {isMilestone ? 'Remove completion' : substrate === 'time' ? 'Delete session' : 'Delete log'}
+          </Btn>
         ) : (
-          <button className="btn btn-block btn-danger" onClick={remove}>
+          <Btn variant="danger" block onClick={remove}>
             {isMilestone ? 'Confirm: mark not done' : 'Confirm delete'}
-          </button>
+          </Btn>
         )}
       </div>
     </Sheet>

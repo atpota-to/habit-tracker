@@ -1,20 +1,27 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { Pencil } from 'lucide-react'
 import RecordPage from './RecordPage.jsx'
-import TrackerGlyph from './TrackerGlyph.jsx'
 import NumberDetail from './NumberDetail.jsx'
 import ListDetail from './ListDetail.jsx'
 import StructuredDetail from './StructuredDetail.jsx'
 import TimeDetail from './TimeDetail.jsx'
 import ProjectDetail from './ProjectDetail.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Badge from './grain/Badge.jsx'
+import Glyph from './grain/Glyph.jsx'
+import Segmented from './grain/Segmented.jsx'
+import SpecList from './grain/SpecList.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useResolvedDid } from '../hooks/useResolvedDid.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { recordUri, recordPathForUri } from '../utils/sheetRoutes.js'
-import { SUBSTRATE_META, substrateStyle, substrateOf } from '../constants/kinds.js'
+import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 
 const NSID_TO_SUBSTRATE = {
   [TRACKER_COLLECTIONS.number]: 'number',
@@ -24,10 +31,63 @@ const NSID_TO_SUBSTRATE = {
   [TRACKER_COLLECTIONS.project]: 'project',
 }
 
+const VIEWS = [
+  { value: 'spec', label: 'Spec' },
+  { value: 'json', label: 'Raw JSON' },
+]
+
+// One record field as a spec line. Scalars read as themselves; nested objects
+// and arrays are compact JSON, which is what they are — the raw view is one tap
+// away for anything that needs the shape.
+function specValue(v) {
+  if (v == null) return '—'
+  if (typeof v === 'object') return JSON.stringify(v)
+  return String(v)
+}
+
+function toSpecItems(value) {
+  return Object.entries(value || {})
+    .filter(([k]) => k !== '$type')
+    .map(([k, v]) => ({ key: k, label: k, value: specValue(v), text: specValue(v) }))
+}
+
+// SPEC / RAW JSON — an AT Protocol record read two ways. The spec lines are the
+// readable form (rule 5: nothing about a record is hidden); the raw JSON is the
+// literal bytes, selectable and copyable out of a read-only field.
+function RecordBody({ nsid, value }) {
+  const [view, setView] = useState('spec')
+  const items = useMemo(() => toSpecItems(value), [value])
+  const json = useMemo(() => JSON.stringify(value ?? {}, null, 2), [value])
+  return (
+    <Section
+      label="Record"
+      action={<Segmented value={view} onChange={setView} options={VIEWS} ariaLabel="Record view" />}
+    >
+      {view === 'spec' ? (
+        items.length > 0 ? (
+          <SpecList items={items} />
+        ) : (
+          <EmptyState label="No fields">This record carries nothing but its type.</EmptyState>
+        )
+      ) : (
+        <textarea
+          className="g-textarea"
+          readOnly
+          value={json}
+          rows={16}
+          spellCheck={false}
+          aria-label={`Raw JSON for ${nsid}`}
+        />
+      )}
+    </Section>
+  )
+}
+
 // A standalone permalink page for a single record: /profile/:actor/:nsid/:rkey.
 // Own tracker records render the rich per-substrate detail body (reused from the
 // mobile sheet) with an Edit button; anything else (a challenge/folder, another
-// user's record, or a non-tracker NSID) renders a read-only structured view.
+// user's record, or a non-tracker NSID) renders a read-only spec view. Both keep
+// the raw record available.
 export default function RecordView() {
   const { actor, nsid, rkey } = useParams()
   const { session } = useAuth()
@@ -61,9 +121,9 @@ export default function RecordView() {
 
   const editAction =
     isMe && ownTracker ? (
-      <Link className="btn" to={recordPathForUri(uri, 'edit')}>
-        <Pencil size={15} /> Edit
-      </Link>
+      <Btn size="sm" icon={<Pencil size={15} />} to={recordPathForUri(uri, 'edit')}>
+        Edit
+      </Btn>
     ) : null
 
   if (ownTracker) {
@@ -71,24 +131,24 @@ export default function RecordView() {
     const entries = entriesByTracker[ownTracker.uri] || []
     const meta = SUBSTRATE_META[sub] || SUBSTRATE_META.number
     return (
-      <RecordPage
-        title={ownTracker.value?.name || 'Tracker'}
-        kicker={meta?.label}
-        actions={editAction}
-      >
-        <div className="record-hero" style={substrateStyle(sub)}>
-          <div className="tcard-icon">
-            <TrackerGlyph icon={ownTracker.value?.icon} substrate={sub} size={22} />
-          </div>
-          {ownTracker.value?.description && <div className="small secondary">{ownTracker.value.description}</div>}
-        </div>
-        <div className="stack gap-16" style={substrateStyle(sub)}>
-          {sub === 'number' && <NumberDetail tracker={ownTracker} entries={entries} />}
-          {sub === 'time' && <TimeDetail tracker={ownTracker} entries={entries} />}
-          {sub === 'list' && <ListDetail tracker={ownTracker} entries={entries} />}
-          {sub === 'dataset' && <StructuredDetail tracker={ownTracker} entries={entries} />}
-          {sub === 'project' && <ProjectDetail tracker={ownTracker} />}
-        </div>
+      <RecordPage title={ownTracker.value?.name || 'Tracker'} kicker={meta?.label} actions={editAction}>
+        <Group>
+          <Row
+            units={2}
+            label={ownTracker.value?.name || 'Tracker'}
+            sub={ownTracker.value?.description || undefined}
+            icon={ownTracker.value?.icon ? <Glyph icon={ownTracker.value.icon} /> : undefined}
+            value={<Badge>{meta?.label}</Badge>}
+          />
+        </Group>
+
+        {sub === 'number' && <NumberDetail tracker={ownTracker} entries={entries} />}
+        {sub === 'time' && <TimeDetail tracker={ownTracker} entries={entries} />}
+        {sub === 'list' && <ListDetail tracker={ownTracker} entries={entries} />}
+        {sub === 'dataset' && <StructuredDetail tracker={ownTracker} entries={entries} />}
+        {sub === 'project' && <ProjectDetail tracker={ownTracker} />}
+
+        <RecordBody nsid={nsid} value={ownTracker.value} />
       </RecordPage>
     )
   }
@@ -97,50 +157,33 @@ export default function RecordView() {
   const title = value?.name || value?.displayName || rkey
   return (
     <RecordPage title={title} kicker={nsid}>
-      {status === 'loading' && <p className="muted">Loading record…</p>}
+      {status === 'loading' && <p className="g-lede g-mt-4">Loading record…</p>}
       {status === 'missing' && (
-        <div className="empty">
-          <h3>Record not found</h3>
-          <p className="muted" style={{ marginTop: 6 }}>
-            This record may be private to the app’s surfaces, deleted, or on a PDS we couldn’t reach.
-          </p>
-        </div>
+        <EmptyState label="Record not found">
+          This record may be private to the app’s surfaces, deleted, or on a PDS we couldn’t reach.
+        </EmptyState>
       )}
       {value && (
-        <div className="stack gap-16">
+        <>
           {substrate && (
-            <div className="record-hero" style={substrateStyle(substrate)}>
-              <div className="tcard-icon">
-                <TrackerGlyph icon={value.icon} substrate={substrate} size={22} />
-              </div>
-              {value.description && <div className="small secondary">{value.description}</div>}
-            </div>
+            <Group>
+              <Row
+                units={2}
+                label={title}
+                sub={value.description || undefined}
+                icon={value.icon ? <Glyph icon={value.icon} /> : undefined}
+                value={<Badge>{SUBSTRATE_META[substrate]?.label}</Badge>}
+              />
+            </Group>
           )}
-          <GenericRecordFields value={value} />
-          <div className="tiny muted">
-            Owned by{' '}
-            <Link to={`/profile/${did}`}>{actor}</Link>
-          </div>
-        </div>
+
+          <RecordBody nsid={nsid} value={value} />
+
+          <p className="g-lede g-mt-4">
+            Owned by <Link to={`/profile/${did}`}>{actor}</Link>
+          </p>
+        </>
       )}
     </RecordPage>
-  )
-}
-
-// A flat, read-only rendering of a record's own fields — enough to see what an
-// arbitrary AT Protocol record holds without a per-type editor. Nested objects
-// and arrays are shown as compact JSON.
-function GenericRecordFields({ value }) {
-  const entries = Object.entries(value || {}).filter(([k]) => k !== '$type')
-  if (!entries.length) return null
-  return (
-    <dl className="record-fields">
-      {entries.map(([k, v]) => (
-        <div className="record-field" key={k}>
-          <dt>{k}</dt>
-          <dd>{typeof v === 'object' && v !== null ? <code>{JSON.stringify(v)}</code> : String(v)}</dd>
-        </div>
-      ))}
-    </dl>
   )
 }

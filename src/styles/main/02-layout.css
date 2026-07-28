@@ -1,0 +1,144 @@
+/* GRAIN — 02 · layout
+   The shell and the page grammar. Contract: docs/grain.md §C.1, §E.3.
+
+   Every page opens with a title block, one dim sentence, then sections of
+   hairline-bounded row groups. There is no hero card, no tile grid, no glass
+   panel — there is no panel at all. */
+
+/* ---- the shell -----------------------------------------------------------
+   The DOCUMENT scrolls. The dock sticks to the bottom of the viewport and
+   .g-page flows above it.
+
+   Why not a full-height position:fixed shell wrapping an inner scroller? On an
+   iOS standalone PWA that shell (and any bottom-anchored fixed bar) is
+   mis-placed while the launch viewport settles, leaving a gap under the dock
+   that only closes once you scroll or drag. Sticky chrome is positioned from
+   the scroll flow, not the layout viewport, so it lands correctly at launch;
+   100dvh is a dynamic unit that tracks the viewport rather than a JS-measured
+   pixel snapshot. The one catch is that iOS shortens the layout viewport while
+   a page ISN'T scrollable, which drops the sticky dock ~12px on the
+   skeleton→content swap; --scroll-buffer forces a permanent tiny overflow so
+   the page is always scrollable and that never happens.
+
+   GRAIN CHANGES HOW THE CHROME LOOKS, NEVER HOW IT IS ANCHORED. */
+.g-app {
+  /* There is no top chrome in Grain. Anything sticky parks just under the
+     status-bar safe area. */
+  --header-h: env(safe-area-inset-top);
+  min-height: calc(100dvh + var(--scroll-buffer));
+  display: flex;
+  flex-direction: column;
+  background: var(--pa);
+}
+
+/* ---- the page ---- */
+
+.g-page {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  /* With no top chrome the page carries the status-bar inset itself; the bottom
+     clears the dock and the home indicator. */
+  padding:
+    calc(var(--sp-4) + env(safe-area-inset-top))
+    var(--gut)
+    calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-5));
+}
+
+/* 4u title block. Replaces PageGreeting / SkyKicker: a title, then one dim
+   sentence — never a kicker over a gradient. */
+.g-page-head {
+  min-height: calc(var(--u) * 4);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--hr);
+}
+.g-page-note {
+  margin-top: var(--sp-3);
+  font-size: var(--fs-lede);
+  color: var(--dim);
+  line-height: 1.5;
+}
+.g-page-note b {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+/* ---- sections ----
+   Blocks are separated by --sp-5 (1u) OR by a hairline, never both. */
+
+.g-sec { margin-top: var(--sp-5); }
+
+.g-sec-head {
+  min-height: var(--u);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  border-bottom: 1px solid var(--hr);
+}
+/* A group directly under a section head would otherwise draw a second hairline
+   one pixel below the first. The head's rule opens the run. */
+.g-sec-head + .g-group,
+.g-sec-head + .g-list {
+  border-top: 0;
+}
+
+/* ---- flow helpers ----
+   .g-stack is for BLOCKS. Never gap a run of rows: rows carry their own
+   hairlines and a gap would break the run into floating slivers. */
+
+.g-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.g-cols,
+.g-cols-3,
+.g-cols-4 {
+  display: grid;
+  gap: var(--sp-4);
+}
+.g-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.g-spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.g-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.g-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Push a hairline, a strip or a full-bleed row out to the page edge. */
+.g-bleed { margin-inline: calc(var(--gut) * -1); }
+
+/* Horizontal scroller for chip strips and wide tables. touch-action:pan-x keeps
+   the horizontal gesture here and out of the page's vertical scroll. */
+.g-scroll-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.g-scroll-x::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}

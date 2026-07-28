@@ -14,20 +14,22 @@ import {
 } from 'lucide-react'
 import { INPUT_METHOD_META } from '../constants/kinds.js'
 
-// Substrate + input-method icon resolver (replaces the old per-kind icon).
+// Substrate + input-method icon resolver.
+//
+// GRAIN: the icon is INK. There is no per-substrate colour, no tint, no fill —
+// substrates are told apart by name and shape (docs/grain.md §G). This component
+// returns a bare lucide icon that inherits `currentColor` from its row.
 //
 // Three ways to select an icon (checked in order):
 //   1. `name`        — a lucide icon-name STRING (the values kinds.js uses in
 //                      INPUT_METHOD_META / PRESET_CATALOG, e.g. "ToggleLeft").
 //   2. `inputMethod` — resolved to its lucide name via INPUT_METHOD_META.
-//   3. `substrate`   — the base per-substrate glyph (number/list/dataset/project).
-//                      `kind` is accepted as a tolerant alias during the sweep.
+//   3. `substrate`   — the base per-substrate glyph (number/time/list/dataset/
+//                      game/project). `kind` is a tolerant alias.
 //
 // Pass `overlay` together with a `substrate` + `inputMethod` to composite the
 // input-method glyph as a small badge over the substrate base icon.
 
-// lucide name string -> component. Covers every icon string referenced by
-// INPUT_METHOD_META and PRESET_CATALOG, plus the substrate base glyphs.
 const ICONS = {
   Hash,
   ListChecks,
@@ -43,7 +45,6 @@ const ICONS = {
   Trophy,
 }
 
-// Base glyph per substrate.
 const SUBSTRATE_MAP = {
   number: Hash,
   time: Clock,
@@ -55,7 +56,6 @@ const SUBSTRATE_MAP = {
 
 const FALLBACK = Hash
 
-// Resolve the icon component for the given selection props.
 function resolve({ substrate, kind, inputMethod, name }) {
   const sub = substrate ?? kind
   if (name && ICONS[name]) return ICONS[name]
@@ -79,13 +79,14 @@ export default function SubstrateIcon({
   const sub = substrate ?? kind
 
   // Composite: substrate base with a small input-method badge in the corner.
-  if (overlay && (sub != null) && inputMethod) {
+  // Geometry-only inline styles (docs/grain.md §0.2) — no colour, no border.
+  if (overlay && sub != null && inputMethod) {
     const Base = SUBSTRATE_MAP[sub] || FALLBACK
-    const Glyph = resolve({ inputMethod })
+    const Badge = resolve({ inputMethod })
     return (
-      <span className="substrate-icon-overlay" style={{ position: 'relative', display: 'inline-flex' }} {...rest}>
+      <span style={{ position: 'relative', display: 'inline-flex' }} {...rest}>
         <Base size={size} strokeWidth={strokeWidth} />
-        <Glyph
+        <Badge
           size={Math.round(size * 0.6)}
           strokeWidth={strokeWidth}
           style={{ position: 'absolute', right: -3, bottom: -3 }}

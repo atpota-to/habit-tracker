@@ -1,10 +1,16 @@
 import { useState, useEffect } from 'react'
-import { Trophy, Plus, Users, Calendar, Check } from 'lucide-react'
+import { Trophy, Plus } from 'lucide-react'
+import Row, { Group } from './grain/Row.jsx'
+import Section from './grain/Section.jsx'
+import PageHead from './grain/PageHead.jsx'
+import Btn from './grain/Btn.jsx'
+import Badge from './grain/Badge.jsx'
+import Glyph from './grain/Glyph.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import { useTrackers } from '../state/trackerStore.js'
 import { openChallengeCreate, openChallengeDetail } from '../state/uiStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { isEmojiGlyph } from '../constants/emojis.js'
-import { substrateStyle } from '../constants/kinds.js'
 import { rankDescriptor, challengeLifecycle, LIFECYCLE_LABEL } from '../utils/challenge.js'
 
 const fmtDate = (iso) => {
@@ -16,10 +22,14 @@ const fmtDate = (iso) => {
   }
 }
 
-function ChallengeCard({ uri, value: initial, joined }) {
+// One challenge = one 2u row. Everything the old card stacked (lifecycle, how it
+// ranks, the unit, the window, the invite count) reads as a single dim sub-line;
+// the row itself is the control.
+function ChallengeRow({ uri, value: initial, joined }) {
   const [value, setValue] = useState(initial || null)
   const [loading, setLoading] = useState(!initial)
 
+  // A joined challenge belongs to someone else's repo — read it publicly.
   useEffect(() => {
     if (initial) {
       setValue(initial)
@@ -36,44 +46,23 @@ function ChallengeCard({ uri, value: initial, joined }) {
 
   const v = value
   const lifecycle = v ? challengeLifecycle(v) : 'active'
+  const window = v && (v.startDate || v.endDate) ? `${fmtDate(v.startDate)}–${fmtDate(v.endDate)}` : null
+  const sub = v
+    ? [LIFECYCLE_LABEL[lifecycle], rankDescriptor(v), v.template?.unit || null, window].filter(Boolean).join(' · ')
+    : loading
+      ? 'Loading…'
+      : 'Tap to view'
+
   return (
-    <div className="ch-card" onClick={() => openChallengeDetail(uri)} role="button" tabIndex={0} style={v ? substrateStyle(v.substrate) : undefined}>
-      <div className="ch-card-icon">
-        {isEmojiGlyph(v?.icon) ? <span className="glyph-emoji" style={{ fontSize: 20 }}>{v.icon}</span> : <Trophy size={19} />}
-      </div>
-      <div className="grow" style={{ minWidth: 0 }}>
-        <div className="ch-card-name truncate">{v?.name || (loading ? 'Loading…' : 'Challenge')}</div>
-        <div className="ch-card-sub">
-          {v ? (
-            <>
-              {rankDescriptor(v)}
-              {v.template?.unit ? ` · ${v.template.unit}` : ''}
-              {v.startDate && (
-                <>
-                  {' '}
-                  <span className="dim">
-                    · <Calendar size={11} style={{ verticalAlign: '-1px' }} /> {fmtDate(v.startDate)}–{fmtDate(v.endDate)}
-                  </span>
-                </>
-              )}
-            </>
-          ) : (
-            'Tap to view'
-          )}
-        </div>
-      </div>
-      {v && <span className={`ch-life ch-life-${lifecycle}`}>{LIFECYCLE_LABEL[lifecycle]}</span>}
-      {joined && (
-        <span className="feed-val success">
-          <Check size={12} strokeWidth={3} /> Joined
-        </span>
-      )}
-      {!joined && v?.allowlist?.length > 0 && (
-        <span className="chip">
-          <Users size={12} /> {v.allowlist.length}
-        </span>
-      )}
-    </div>
+    <Row
+      onPress={() => openChallengeDetail(uri)}
+      icon={isEmojiGlyph(v?.icon) ? <Glyph icon={v.icon} size={20} /> : <Trophy size={16} />}
+      label={v?.name || (loading ? 'Loading…' : 'Challenge')}
+      sub={sub}
+      value={joined ? <Badge>Joined</Badge> : v?.allowlist?.length ? `${v.allowlist.length} invited` : null}
+      tone={joined ? 'ink' : 'quiet'}
+      chevron
+    />
   )
 }
 
@@ -84,57 +73,60 @@ export default function ChallengesView() {
   const joinedNotMine = [...joinedUris].filter((u) => !createdUris.has(u))
 
   const empty = challenges.length === 0 && joinedNotMine.length === 0
+  const total = challenges.length + joinedNotMine.length
+  // Derived from the local records only — a joined challenge's window is fetched
+  // per-row, so counting it here would flicker.
+  const active = challenges.filter((c) => challengeLifecycle(c.value) === 'active').length
+  const note = empty
+    ? 'Nothing running yet.'
+    : `${active} of yours active. You're in ${joinedUris.size}.`
 
   return (
-    <div>
-      <div className="page-title">
-        <h1>Challenges</h1>
-        <button className="btn btn-primary" onClick={() => openChallengeCreate(null)}>
-          <Plus size={16} /> New
-        </button>
-      </div>
+    <>
+      <PageHead
+        title="Challenges"
+        note={note}
+        count={total || null}
+        actions={
+          <Btn size="sm" icon={<Plus size={15} />} onClick={() => openChallengeCreate(null)}>
+            New
+          </Btn>
+        }
+      />
 
       {empty ? (
-        <div className="empty fade-in">
-          <div className="empty-icon">
-            <Trophy size={24} />
-          </div>
-          <h3>No challenges yet</h3>
-          <p className="muted" style={{ marginTop: 6, marginBottom: 16 }}>
-            Start a shared challenge and invite people to compete or track together.
-          </p>
-          <button className="btn btn-primary" onClick={() => openChallengeCreate(null)}>
-            <Plus size={16} /> New challenge
-          </button>
-        </div>
+        <EmptyState
+          label="No challenges yet"
+          action={
+            <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openChallengeCreate(null)}>
+              New challenge
+            </Btn>
+          }
+        >
+          Start a shared challenge and invite people to compete or track together.
+        </EmptyState>
       ) : (
-        <div className="stack gap-16 fade-in">
+        <div className="g-fade">
           {challenges.length > 0 && (
-            <div>
-              <div className="sec-label" style={{ marginBottom: 10 }}>
-                Created by you
-              </div>
-              <div className="ch-list">
+            <Section label="Created by you">
+              <Group>
                 {challenges.map((c) => (
-                  <ChallengeCard key={c.uri} uri={c.uri} value={c.value} joined={joinedUris.has(c.uri)} />
+                  <ChallengeRow key={c.uri} uri={c.uri} value={c.value} joined={joinedUris.has(c.uri)} />
                 ))}
-              </div>
-            </div>
+              </Group>
+            </Section>
           )}
           {joinedNotMine.length > 0 && (
-            <div>
-              <div className="sec-label" style={{ marginBottom: 10 }}>
-                Joined
-              </div>
-              <div className="ch-list">
+            <Section label="Joined">
+              <Group>
                 {joinedNotMine.map((u) => (
-                  <ChallengeCard key={u} uri={u} joined />
+                  <ChallengeRow key={u} uri={u} joined />
                 ))}
-              </div>
-            </div>
+              </Group>
+            </Section>
           )}
         </div>
       )}
-    </div>
+    </>
   )
 }

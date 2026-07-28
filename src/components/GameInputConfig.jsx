@@ -3,10 +3,13 @@ import { ChevronLeft } from 'lucide-react'
 import Segmented from './Segmented.jsx'
 import StructuredFieldBuilder, { serializeFields, numericFieldKeys } from './StructuredFieldBuilder.jsx'
 import RollupEditor from './RollupEditor.jsx'
+import Field from './grain/Field.jsx'
+import Select from './grain/Select.jsx'
+import Chip, { ChipStrip } from './grain/Chip.jsx'
 import { GAME_TEMPLATES, toDraftRoundFields } from '../constants/gamePresets.js'
 
-// Step-2 config fragment for a Game (scorecard) tracker. A two-level template
-// picker (game type → variant) pre-fills the whole scorecard; below it the format
+// Config fragment for a Game (scorecard) tracker. A two-level template picker
+// (game type → variant) pre-fills the whole scorecard; below it the format
 // (solo/versus), the per-round field builder (reused from dataset), the scoring
 // rule, and optional rollups. Cricket (entryMode) locks the schema — its columns +
 // scoring are fixed and rendered/scored by the dedicated engine. Writes into the
@@ -15,8 +18,8 @@ export default function GameInputConfig({ config, patch }) {
   // Which game type's variants are showing (null = the top-level type row).
   const [gameType, setGameType] = useState(null)
 
-  // Hydrate serialized roundFields (e.g. from the PRESET_CATALOG tile default,
-  // which has no `id`) into editable builder rows once on mount.
+  // Hydrate serialized roundFields (e.g. from the preset default, which has no
+  // `id`) into editable builder rows once on mount.
   useEffect(() => {
     const rows = config.roundFields || []
     if (rows.some((f) => !f.id)) patch({ roundFields: toDraftRoundFields(rows) })
@@ -50,113 +53,107 @@ export default function GameInputConfig({ config, patch }) {
   const setScoring = (p) => patch({ scoring: { ...scoring, ...p } })
 
   return (
-    <div className="stack gap-16">
-      <div className="field">
-        <label>Start from a template</label>
+    <>
+      <Field
+        label="Start from a template"
+        hint={
+          isCricket
+            ? 'Cricket uses a fixed 15–20 + bull scorecard with automatic scoring.'
+            : 'Picks a ready-made scorecard you can tune below, or build your own.'
+        }
+      >
         {gameType ? (
-          <div className="stack" style={{ gap: 8 }}>
-            <button type="button" className="chip" onClick={() => setGameType(null)} style={{ alignSelf: 'flex-start' }}>
-              <ChevronLeft size={13} /> {gameType.label}
-            </button>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {gameType.variants.map((vt) => (
-                <button key={vt.id} type="button" className="chip" onClick={() => applyTemplate(vt)} title={vt.blurb}>
-                  {vt.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <ChipStrip>
+            <Chip icon={<ChevronLeft size={13} />} onClick={() => setGameType(null)}>
+              {gameType.label}
+            </Chip>
+            {gameType.variants.map((vt) => (
+              <Chip key={vt.id} onClick={() => applyTemplate(vt)} title={vt.blurb}>
+                {vt.label}
+              </Chip>
+            ))}
+          </ChipStrip>
         ) : (
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <ChipStrip>
             {GAME_TEMPLATES.map((t) => (
-              <button key={t.id} type="button" className="chip" onClick={() => pickType(t)} title={t.blurb}>
+              <Chip key={t.id} onClick={() => pickType(t)} title={t.blurb}>
                 {t.label}
                 {t.variants ? ' ›' : ''}
-              </button>
+              </Chip>
             ))}
-          </div>
+          </ChipStrip>
         )}
-        <p className="tiny muted" style={{ marginTop: 6 }}>
-          {isCricket
-            ? 'Cricket uses a fixed 15–20 + bull scorecard with automatic scoring.'
-            : 'Picks a ready-made scorecard you can tune below, or build your own.'}
-        </p>
-      </div>
+      </Field>
 
       {isCricket ? null : (
-      <>
-      <div className="field">
-        <label>Format</label>
-        <Segmented
-          value={format}
-          onChange={(v) => patch({ format: v })}
-          options={[
-            { value: 'versus', label: 'Head-to-head' },
-            { value: 'solo', label: 'Solo score' },
-          ]}
-        />
-        <p className="tiny muted" style={{ marginTop: 6 }}>
-          {format === 'versus'
-            ? 'Log an opponent’s score alongside yours each round; win/loss is worked out from the totals.'
-            : 'A personal score log — no opponent (golf, high scores).'}
-        </p>
-      </div>
+        <>
+          <Field
+            label="Format"
+            className="g-mt-4"
+            hint={
+              format === 'versus'
+                ? 'Log an opponent’s score alongside yours each round; win/loss is worked out from the totals.'
+                : 'A personal score log — no opponent (golf, high scores).'
+            }
+          >
+            <Segmented
+              value={format}
+              onChange={(v) => patch({ format: v })}
+              options={[
+                { value: 'versus', label: 'Head-to-head', short: 'Versus' },
+                { value: 'solo', label: 'Solo score', short: 'Solo' },
+              ]}
+            />
+          </Field>
 
-      <div className="field">
-        <label>Round fields</label>
-        <StructuredFieldBuilder fields={roundFields} onChange={(f) => patch({ roundFields: f })} />
-        <p className="tiny muted" style={{ marginTop: 6 }}>
-          The columns you log each round (leg / set / hole).
-        </p>
-      </div>
+          <Field label="Round fields" className="g-mt-4" hint="The columns you log each round (leg / set / hole).">
+            <StructuredFieldBuilder fields={roundFields} onChange={(f) => patch({ roundFields: f })} />
+          </Field>
 
-      {scoreOptions.length > 0 && (
-        <div className="field">
-          <label>Scoring</label>
-          <div className="stack" style={{ gap: 8 }}>
-            <select className="select" value={scoring.key || ''} onChange={(e) => setScoring({ key: e.target.value })}>
-              <option value="">No total (just log rounds)</option>
-              {scoreOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            {scoring.key && (
-              <>
-                <Segmented
-                  value={scoring.aggregation || 'sum'}
-                  onChange={(v) => setScoring({ aggregation: v })}
-                  options={[
-                    { value: 'sum', label: 'Total' },
-                    { value: 'last', label: 'Last round' },
-                    { value: 'count', label: 'Round count' },
-                    { value: 'mean', label: 'Average' },
-                  ]}
-                />
-                <Segmented
-                  value={scoring.direction || 'high'}
-                  onChange={(v) => setScoring({ direction: v })}
-                  options={[
-                    { value: 'high', label: 'Higher wins' },
-                    { value: 'low', label: 'Lower wins' },
-                  ]}
-                />
-              </>
-            )}
-          </div>
-          <p className="tiny muted" style={{ marginTop: 6 }}>
-            How a match’s rounds add up, and which side wins on that total.
-          </p>
-        </div>
+          {scoreOptions.length > 0 && (
+            <>
+              <Select
+                label="Scoring"
+                className="g-mt-4"
+                value={scoring.key || ''}
+                onChange={(v) => setScoring({ key: v })}
+                options={[{ value: '', label: 'No total (just log rounds)' }, ...scoreOptions]}
+                hint="How a match’s rounds add up, and which side wins on that total."
+              />
+              {scoring.key && (
+                <>
+                  <Field label="Rounds combine by" className="g-mt-4">
+                    <Segmented
+                      value={scoring.aggregation || 'sum'}
+                      onChange={(v) => setScoring({ aggregation: v })}
+                      options={[
+                        { value: 'sum', label: 'Total', short: 'Total' },
+                        { value: 'last', label: 'Last round', short: 'Last' },
+                        { value: 'count', label: 'Round count', short: 'Count' },
+                        { value: 'mean', label: 'Average', short: 'Avg' },
+                      ]}
+                    />
+                  </Field>
+                  <Field label="Who wins" className="g-mt-4">
+                    <Segmented
+                      value={scoring.direction || 'high'}
+                      onChange={(v) => setScoring({ direction: v })}
+                      options={[
+                        { value: 'high', label: 'Higher wins', short: 'Higher' },
+                        { value: 'low', label: 'Lower wins', short: 'Lower' },
+                      ]}
+                    />
+                  </Field>
+                </>
+              )}
+            </>
+          )}
+
+          <Field label="Rollups" className="g-mt-4" hint="Optional computed columns (e.g. reps × weight).">
+            <RollupEditor rollups={config.rollups || []} fieldKeys={numericKeys} onChange={(r) => patch({ rollups: r })} />
+          </Field>
+        </>
       )}
-
-      <div className="field">
-        <label>Rollups (optional)</label>
-        <RollupEditor rollups={config.rollups || []} fieldKeys={numericKeys} onChange={(r) => patch({ rollups: r })} />
-      </div>
-      </>
-      )}
-    </div>
+    </>
   )
 }

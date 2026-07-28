@@ -7,8 +7,11 @@ import { haptic } from '../utils/haptics.js'
 // follows with resistance, and releasing past the threshold runs onRefresh while a
 // spinner shows. Touch listeners are attached natively (non-passive) so the pull
 // can preventDefault the browser's own overscroll — React's synthetic touch
-// handlers are passive and can't. No-ops on non-touch/desktop (uses the header
-// refresh button there).
+// handlers are passive and can't. No-ops on non-touch/desktop.
+//
+// GRAIN: the indicator is a strip that OPENS to reveal the mark (the height is
+// the animation — no fade, no blur, no spinner glow). The mark turns with the
+// pull and spins while the refresh runs.
 const THRESHOLD = 68
 const MAX = 108
 const RESIST = 0.5
@@ -86,17 +89,22 @@ export default function PullToRefresh({ onRefresh, children }) {
   }, [])
 
   return (
-    <div className="ptr" ref={wrapRef}>
-      <div className="ptr-indicator" style={{ height: pull }}>
+    <div ref={wrapRef}>
+      <div
+        style={{ height: pull, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        aria-hidden="true"
+      >
         <RefreshCw
           size={18}
-          className={`ptr-icon${busy ? ' spin' : ''}`}
-          style={{ opacity: Math.min(1, pull / 40), transform: busy ? undefined : `rotate(${pull * 3}deg)` }}
+          className={busy ? 'g-dim g-spin' : 'g-dim'}
+          style={busy ? undefined : { transform: `rotate(${pull * 3}deg)` }}
         />
       </div>
       <div
-        className="ptr-content"
-        style={{ transform: `translateY(${pull}px)`, transition: settling ? 'transform 0.25s var(--ease-out)' : 'none' }}
+        style={{
+          transform: `translateY(${pull}px)`,
+          transition: settling ? 'transform 0.18s var(--ease-out)' : 'none',
+        }}
       >
         {children}
       </div>

@@ -1,34 +1,27 @@
 import { useState, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence, useMotionValue, useTransform, useDragControls, animate } from 'motion/react'
 import { Search, X } from 'lucide-react'
+import Sheet from './Sheet.jsx'
+import Btn from './grain/Btn.jsx'
+import Chip, { ChipStrip } from './grain/Chip.jsx'
 import SubstrateIcon from './SubstrateIcon.jsx'
 import { EMOJI_CATEGORIES, ALL_EMOJIS, isEmojiGlyph } from '../constants/emojis.js'
 import { isTouchDevice } from '../utils/device.js'
+import { cx } from '../utils/grain.js'
 
-// Drag past this far (px) or fling faster than this (px/s) to dismiss.
-const DISMISS_OFFSET = 100
-const DISMISS_VELOCITY = 700
-
-// Emoji picker for choosing a tracker glyph. Dependency-free: renders a trigger
-// showing the current glyph; tapping it opens a half-height bottom sheet with a
-// searchable, categorized grid. Like the app's other sheets it has a drag handle
-// and can be flung down to dismiss. `value` is the emoji string (or '');
-// `onChange(emoji|'')` updates it. `substrate` (tolerant `kind` alias) drives the
-// fallback icon preview when no emoji is chosen.
+// Emoji picker for choosing a tracker glyph. Dependency-free: the trigger shows
+// the current glyph; tapping it opens a sheet with a searchable, categorized
+// grid. `value` is the emoji string (or ''); `onChange(emoji|'')` updates it.
+// `substrate` (tolerant `kind` alias) drives the fallback icon when no emoji is
+// chosen. `variant='glyph'` renders the tile alone, for inlining beside a field.
 //
-// The overlay is portaled to document.body because this picker is used inside
-// other sheets, whose motion transform would otherwise clip a fixed-position
-// child to the sheet instead of the viewport.
+// GRAIN: flat bordered cells, no radius, no tint — the chosen cell is ink-filled.
+// The sheet is PORTALED to document.body because this picker lives inside other
+// sheets, whose slide transform would otherwise clip a fixed-position child.
 export default function EmojiPicker({ value, onChange, substrate, kind, variant = 'full' }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState(EMOJI_CATEGORIES[0].id)
-
-  const dragControls = useDragControls()
-  // Live drag distance (px, >= 0) — drives the backdrop dim while dragging.
-  const dragY = useMotionValue(0)
-  const scrimOpacity = useTransform(dragY, [0, 360], [1, 0.2])
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -46,158 +39,90 @@ export default function EmojiPicker({ value, onChange, substrate, kind, variant 
     close()
   }
 
-  // Escape to close + lock body scroll while the overlay is up.
+  // Escape closes. (The sheet owns focus management and the body-scroll lock.)
   useEffect(() => {
-    if (!open) return
+    if (!open) return undefined
     const onKey = (e) => {
       if (e.key === 'Escape') close()
     }
     document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
-    }
+    return () => document.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  // `glyph` variant is just the emoji tile — no label, no clear button — for
-  // inlining next to another field (e.g. the compact icon+name row in Settings).
-  const glyph = isEmojiGlyph(value) ? value : <SubstrateIcon substrate={substrate ?? kind} size={22} />
+  const chosen = isEmojiGlyph(value)
+  const glyph = chosen ? value : <SubstrateIcon substrate={substrate ?? kind} size={18} />
+  const label = chosen ? 'Change emoji' : 'Choose an emoji'
 
   return (
-    <div className={`emoji-picker${variant === 'glyph' ? ' emoji-picker-glyph' : ''}`}>
+    <>
       {variant === 'glyph' ? (
-        <button
-          type="button"
-          className="emoji-glyph-btn"
+        <Btn
+          iconOnly
+          icon={<span className="g-glyph">{glyph}</span>}
           onClick={() => setOpen(true)}
+          ariaLabel={label}
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-label={isEmojiGlyph(value) ? 'Change emoji' : 'Choose an emoji'}
-        >
-          <span className="emoji-trigger-glyph">{glyph}</span>
-        </button>
+        />
       ) : (
-        <button type="button" className="emoji-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
-          <span className="emoji-trigger-glyph">{glyph}</span>
-          <span className="emoji-trigger-label">{isEmojiGlyph(value) ? 'Change emoji' : 'Choose an emoji'}</span>
-          {isEmojiGlyph(value) && (
-            <span
-              className="emoji-clear"
-              role="button"
-              tabIndex={0}
-              aria-label="Remove emoji"
-              onClick={(e) => {
-                e.stopPropagation()
-                onChange('')
-              }}
-            >
-              <X size={14} />
-            </span>
-          )}
-        </button>
+        <div className="g-inline">
+          <Btn icon={<span className="g-glyph">{glyph}</span>} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
+            {label}
+          </Btn>
+          {chosen && <Btn variant="quiet" size="sm" icon={<X size={14} />} onClick={() => onChange('')} ariaLabel="Remove emoji" />}
+        </div>
       )}
 
       {createPortal(
-        <AnimatePresence onExitComplete={() => dragY.set(0)}>
-          {open && (
-            <motion.div
-              className="sheet-backdrop emoji-backdrop"
-              onClick={close}
-              // No entry fade — Safari defers the scrim/panel backdrop-filter
-              // inside an opacity-animated ancestor (the blur popped in late).
-              // The scrim fades itself in via the sheet-scrim-in keyframes.
-              initial={{ opacity: 1 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.3, ease: 'easeIn' } }}
-            >
-              <motion.div className="sheet-scrim" style={{ opacity: scrimOpacity }} aria-hidden="true" />
-              <motion.div
-                className="sheet emoji-sheet"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Choose an emoji"
-                onClick={(e) => e.stopPropagation()}
-                drag="y"
-                dragControls={dragControls}
-                dragListener={false}
-                dragMomentum={false}
-                dragConstraints={{ top: 0, bottom: 0 }}
-                dragElastic={{ top: 0, bottom: 1 }}
-                onDrag={(_, info) => dragY.set(Math.max(0, info.offset.y))}
-                onDragEnd={(_, info) => {
-                  if (info.offset.y > DISMISS_OFFSET || info.velocity.y > DISMISS_VELOCITY) {
-                    close()
-                  } else {
-                    animate(dragY, 0, { type: 'spring', stiffness: 550, damping: 45 })
-                  }
-                }}
-                initial={{ y: '100%' }}
-                animate={{ y: 0 }}
-                exit={{ y: '100%' }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <div
-                  className="sheet-handle-hit"
-                  onPointerDown={(e) => dragControls.start(e)}
-                  aria-hidden="true"
-                >
-                  <div className="sheet-handle" />
-                </div>
-                <div className="sheet-head">
-                  <h2>Choose an emoji</h2>
-                  <button className="btn btn-icon btn-ghost" onClick={close} aria-label="Close">
-                    <X size={18} />
-                  </button>
-                </div>
-                <div className="emoji-sheet-body">
-                  <div className="emoji-search">
-                    <Search size={15} className="muted" />
-                    <input
-                      className="emoji-search-input"
-                      placeholder="Search emoji…"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      autoFocus={!isTouchDevice()}
-                    />
-                  </div>
-                  {!query && (
-                    <div className="emoji-tabs">
-                      {EMOJI_CATEGORIES.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          className={`emoji-tab${cat === c.id ? ' active' : ''}`}
-                          onClick={() => setCat(c.id)}
-                          title={c.label}
-                          aria-label={c.label}
-                        >
-                          {c.icon}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="emoji-grid emoji-grid-full">
-                    {results.length === 0 && <div className="tiny muted" style={{ padding: '10px 4px' }}>No matches</div>}
-                    {results.map((e) => (
-                      <button
-                        key={e}
-                        type="button"
-                        className={`emoji-cell${e === value ? ' selected' : ''}`}
-                        onClick={() => pick(e)}
-                      >
-                        {e}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
-            </motion.div>
+        <Sheet open={open} onClose={close} title="Choose an emoji" scrollResetKey={query ? 'q' : cat}>
+          <div className="g-search g-bleed">
+            <Search size={15} aria-hidden="true" />
+            <input
+              className="g-search-in"
+              placeholder="Search emoji…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              autoFocus={!isTouchDevice()}
+              aria-label="Search emoji"
+            />
+            {query && <Btn iconOnly variant="quiet" icon={<X size={16} />} ariaLabel="Clear search" onClick={() => setQuery('')} />}
+          </div>
+
+          {!query && (
+            <ChipStrip>
+              {EMOJI_CATEGORIES.map((c) => (
+                <Chip key={c.id} selected={cat === c.id} onClick={() => setCat(c.id)} ariaLabel={c.label} title={c.label}>
+                  {c.icon}
+                </Chip>
+              ))}
+            </ChipStrip>
           )}
-        </AnimatePresence>,
-        document.body
+
+          {results.length === 0 ? (
+            <p className="g-lede g-mt-4">No matches</p>
+          ) : (
+            <div
+              className="g-mt-3"
+              style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(var(--tap), 1fr))', gap: 'var(--sp-1)' }}
+            >
+              {results.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  className={cx('g-btn', e === value && 'g-btn--primary')}
+                  style={{ padding: 0, height: 'var(--tap)' }}
+                  onClick={() => pick(e)}
+                  aria-pressed={e === value}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+          )}
+        </Sheet>,
+        document.body,
       )}
-    </div>
+    </>
   )
 }

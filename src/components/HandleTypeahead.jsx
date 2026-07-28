@@ -1,19 +1,17 @@
 import { useState, useEffect, useRef } from 'react'
 import { X, Search } from 'lucide-react'
+import Row, { List } from './grain/Row.jsx'
+import Avatar from './grain/Avatar.jsx'
+import Chip, { ChipStrip } from './grain/Chip.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
-
-function Avatar({ actor, size = 26 }) {
-  if (actor.avatar) return <img className="ta-avatar" src={actor.avatar} alt="" style={{ width: size, height: size }} />
-  return (
-    <div className="ta-avatar center" style={{ width: size, height: size, display: 'flex' }}>
-      {(actor.handle || '?')[0]?.toUpperCase()}
-    </div>
-  )
-}
 
 // Bluesky handle typeahead → builds an allowlist of { did, handle, displayName, avatar }.
 // `selected` is the current list; `onChange(next)` updates it. Debounced public
-// AppView search; already-selected actors are filtered out of results.
+// AppView search (app.bsky.actor.searchActorsTypeahead); already-selected actors
+// are filtered out of the results.
+//
+// GRAIN: a 2u search row, results as 2u rows in a hairline list, and the chosen
+// people as chips you tap to remove. No dropdown card, no rounded pills.
 export default function HandleTypeahead({ selected = [], onChange }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
@@ -46,14 +44,16 @@ export default function HandleTypeahead({ selected = [], onChange }) {
   const remove = (did) => onChange(selected.filter((s) => s.did !== did))
 
   return (
-    <div className="ta">
-      <div className="ta-input-wrap">
-        <Search size={15} className="muted" />
+    <div>
+      <div className="g-search">
+        <Search size={16} aria-hidden="true" />
         <input
-          className="ta-input"
+          className="g-search-in"
+          type="search"
           placeholder="Search a Bluesky handle…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search a Bluesky handle"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -61,33 +61,40 @@ export default function HandleTypeahead({ selected = [], onChange }) {
       </div>
 
       {query.trim() && (
-        <div className="ta-results">
-          {loading && <div className="ta-empty tiny muted">Searching…</div>}
-          {!loading && results.length === 0 && <div className="ta-empty tiny muted">No matches</div>}
-          {results.map((a) => (
-            <button key={a.did} type="button" className="ta-result" onClick={() => add(a)}>
-              <Avatar actor={a} />
-              <span className="ta-result-main">
-                <span className="ta-result-name truncate">{a.displayName || a.handle}</span>
-                <span className="ta-result-handle truncate">@{a.handle}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <List>
+          {loading && (
+            <Row units={1}>
+              <span className="g-k">Searching…</span>
+            </Row>
+          )}
+          {!loading && results.length === 0 && (
+            <Row units={1}>
+              <span className="g-k">No matches</span>
+            </Row>
+          )}
+          {!loading &&
+            results.map((a) => (
+              <Row key={a.did} units={2} onPress={() => add(a)} aria-label={`Invite @${a.handle}`}>
+                <span className="g-row-icon">
+                  <Avatar src={a.avatar} name={a.displayName || a.handle} size={24} />
+                </span>
+                <span className="g-k g-k--stack g-grow g-trunc">
+                  <b>{a.displayName || a.handle}</b>
+                  <span className="g-sub g-trunc">@{a.handle}</span>
+                </span>
+              </Row>
+            ))}
+        </List>
       )}
 
       {selected.length > 0 && (
-        <div className="ta-chips">
+        <ChipStrip>
           {selected.map((a) => (
-            <span key={a.did} className="ta-chip">
-              <Avatar actor={a} size={20} />
-              <span className="truncate">@{a.handle}</span>
-              <button type="button" className="ta-chip-x" onClick={() => remove(a.did)} aria-label={`Remove ${a.handle}`}>
-                <X size={13} />
-              </button>
-            </span>
+            <Chip key={a.did} selected onClick={() => remove(a.did)} ariaLabel={`Remove ${a.handle}`} icon={<X size={13} />}>
+              @{a.handle}
+            </Chip>
           ))}
-        </div>
+        </ChipStrip>
       )}
     </div>
   )

@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import GoalParamsForm from './GoalParamsForm.jsx'
 import GoalFieldBinding from './GoalFieldBinding.jsx'
+import OptionList from './grain/OptionList.jsx'
 import { goalsForInput } from '../constants/kinds.js'
 
-// Shared goal editor used by both the create sheet (Step 3) and tracker Settings
+// Shared goal editor used by both the create flow and tracker Settings
 // (GoalSettings). Offers only the goal types valid for this substrate + input
 // (goalsForInput), lets you clear back to "None" (open tracker), and composes the
 // dataset field/rollup binding + the per-type params form. Fully controlled:
 // `goal` is the current #goal object (or null); `onChange(goalObj | null)`.
+//
+// GRAIN: the types are rows in a radio group — the row IS the choice. No tiles.
 const TYPE_LABEL = { none: 'None', streak: 'Streak', reach: 'Reach', range: 'Range', limit: 'Limit' }
 const TYPE_BLURB = {
   none: 'Just capture, no target',
@@ -57,18 +60,16 @@ export default function GoalPicker({ substrate, inputMethod, scale = 0, unit = '
   }
 
   return (
-    <div className="stack" style={{ gap: 14 }}>
-      <div className="goal-type-grid">
-        {types.map((t) => (
-          <button key={t} type="button" className={`goal-type${activeType === t ? ' selected' : ''}`} onClick={() => pickType(t)}>
-            <span className="goal-type-name">{TYPE_LABEL[t] || t}</span>
-            <span className="goal-type-blurb">{TYPE_BLURB[t]}</span>
-          </button>
-        ))}
-      </div>
+    <>
+      <OptionList
+        value={activeType}
+        onChange={pickType}
+        ariaLabel="Goal type"
+        options={types.map((t) => ({ value: t, label: TYPE_LABEL[t] || t, sub: TYPE_BLURB[t] }))}
+      />
 
       {activeType !== 'none' && (
-        <div className="stack" style={{ gap: 12 }}>
+        <div className="g-mt-4">
           {needsBinding && (
             <GoalFieldBinding
               fields={fields}
@@ -79,22 +80,24 @@ export default function GoalPicker({ substrate, inputMethod, scale = 0, unit = '
             />
           )}
           {(!needsBinding || binding) && (
-            <GoalParamsForm
-              type={activeType}
-              substrate={substrate}
-              inputMethod={inputMethod}
-              scale={effScale}
-              unit={effUnit}
-              bounds={effBounds}
-              basis={effBasis}
-              key={`${activeType}:${effBasis || ''}:${effKey || ''}`}
-              bindKey={effKey}
-              goal={goal}
-              onChange={onChange}
-            />
+            <div className={needsBinding ? 'g-mt-4' : undefined}>
+              <GoalParamsForm
+                type={activeType}
+                substrate={substrate}
+                inputMethod={inputMethod}
+                scale={effScale}
+                unit={effUnit}
+                bounds={effBounds}
+                basis={effBasis}
+                key={`${activeType}:${effBasis || ''}:${effKey || ''}`}
+                bindKey={effKey}
+                goal={goal}
+                onChange={onChange}
+              />
+            </div>
           )}
         </div>
       )}
-    </div>
+    </>
   )
 }

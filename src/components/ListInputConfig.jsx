@@ -1,7 +1,8 @@
 import VocabularyEditor from './VocabularyEditor.jsx'
+import Field from './grain/Field.jsx'
 
-// Step-2 config fragment for a List tracker. Note/composer need no config (just a
-// help line); choice reveals the vocabulary editor. Writes into the draft `config`
+// Config fragment for a List tracker. Note/composer need no config (just a help
+// line); choice reveals the vocabulary editor. Writes into the draft `config`
 // bag via `patch(partial)`.
 const HELP = {
   note: 'A one-line inline write box: jot quick lines through the day. Reads newest-first as a timeline.',
@@ -11,18 +12,10 @@ const HELP = {
 export default function ListInputConfig({ inputMethod, config, patch }) {
   if (inputMethod === 'choice') {
     return (
-      <div className="field">
-        <label>Choices</label>
+      <Field label="Choices" hint="Each entry records one of these labels. The native view is a distribution (“42% run, 30% rest”).">
         <VocabularyEditor value={config.vocabulary || []} onChange={(v) => patch({ vocabulary: v })} />
-        <p className="tiny muted" style={{ marginTop: 6 }}>
-          Each entry records one of these labels. The native view is a distribution (“42% run, 30% rest”).
-        </p>
-      </div>
+      </Field>
     )
   }
-  return (
-    <p className="tiny muted" style={{ margin: 0 }}>
-      {HELP[inputMethod] || HELP.note}
-    </p>
-  )
+  return <p className="g-lede">{HELP[inputMethod] || HELP.note}</p>
 }

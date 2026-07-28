@@ -1,25 +1,33 @@
+import { useEffect } from 'react'
 import Layout from './components/Layout.jsx'
-import SkyBackdrop from './components/SkyBackdrop.jsx'
-import { useParallax } from './hooks/useParallax.js'
-import { useAuth } from './hooks/useAuth.js'
+import { getThemeChoice, setThemeChoice } from './utils/theme.js'
 
-// A single, stable Layout owns the chrome and routes the page content internally
-// (Shell → AppRoutes), so switching tabs animates against a persistent shell
-// rather than remounting the layout (and every sheet/watcher) per route.
-// SkyBackdrop is the Observatory's living time-of-day sky — mounted here, above
-// Layout, so it sits behind BOTH the logged-in shell and the landing page.
-// useParallax publishes scroll offset (--lp-y) app-wide so the sky drifts subtly
-// over the scroll on every page, not just the landing.
+// The app root. GRAIN's ground is PAPER — a flat `--pa` page — so there is no
+// backdrop layer, no parallax and nothing animating behind the content: Layout
+// owns the whole frame.
+//
+// One job survives from the retired sky: the theme choice 'system' means AUTO —
+// day/night paper by the user's local clock — and something has to keep that
+// current while the app stays open (the sky backdrop used to own the tick).
+// Re-applying the choice is idempotent: utils/theme.js#setThemeChoice('system')
+// re-derives `data-theme-mode` from the clock and, critically, does NOT persist
+// a pin (writing one would silently turn auto into a fixed mode).
 export default function App() {
-  useParallax()
-  // The logged-out landing is a marketing surface where the live sky is the
-  // hero — force it live there so a stale pinned mode can't leave it stuck on
-  // night. Once the session resolves as signed-in, the user's theme choice wins.
-  const { isReady, isAuthenticated } = useAuth()
-  return (
-    <>
-      <SkyBackdrop live={isReady && !isAuthenticated} />
-      <Layout />
-    </>
-  )
+  useEffect(() => {
+    const retick = () => {
+      if (getThemeChoice() === 'system') setThemeChoice('system')
+    }
+    const id = setInterval(retick, 60_000)
+    // A PWA resumed from the background may have missed hours of ticks.
+    const onVisible = () => {
+      if (!document.hidden) retick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+
+  return <Layout />
 }

@@ -60,6 +60,22 @@ export function formatCompact(n) {
   return formatNum(num)
 }
 
+// A tracker READING — a measured value the user is trying to hit precisely.
+// Full precision, thousands-separated, with its unit appended: (2000, 'ml') →
+// "2,000 ml". NEVER compact a reading: "2k ml" throws away the digits the scrub
+// mechanic exists to give, and a goal of 2 L that reads "2k ml" is worse than
+// no reading at all. It must also read identically to the target it is measured
+// against, so "1,250 / 2,000 ml" stays consistent.
+//
+// Pass a REAL (unscaled) number — run stored ints through utils/scale.js
+// #fromStored first. Durations go through utils/duration.js#formatDuration and
+// never come here; formatCompact stays for large UNITLESS counts (XP, followers).
+export function formatReading(value, unit, dash = '—') {
+  if (value == null || value === '' || Number.isNaN(Number(value))) return dash
+  const n = formatNum(value)
+  return unit ? `${n} ${unit}` : n
+}
+
 export function pluralize(n, one, many) {
   return `${n} ${n === 1 ? one : many || `${one}s`}`
 }

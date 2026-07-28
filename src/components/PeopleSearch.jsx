@@ -1,11 +1,18 @@
 import { useState, useEffect, useRef } from 'react'
-import { searchActorsTypeahead } from '../services/bskyService.js'
-import { Avatar } from './FeedActivityCard.jsx'
+import { Search } from 'lucide-react'
+import Row, { List } from './grain/Row.jsx'
+import { Ident } from './grain/Avatar.jsx'
 import FollowButton from './FollowButton.jsx'
+import { searchActorsTypeahead } from '../services/bskyService.js'
 import { openUserProfile } from '../state/uiStore.js'
 
 // Find people by Bluesky handle/name and follow them, to seed the following
-// feed. Uses the same public typeahead as the challenge-invite flow.
+// feed. Uses the same public typeahead as the challenge-invite flow
+// (app.bsky.actor.searchActorsTypeahead).
+//
+// GRAIN: a 2u search row over a hairline list of 2u rows. The identity cluster
+// is the control that opens the profile; Follow sits at the right of the row,
+// so the row holds two real controls (.g-row--pe).
 export default function PeopleSearch() {
   const [q, setQ] = useState('')
   const [results, setResults] = useState([])
@@ -25,36 +32,39 @@ export default function PeopleSearch() {
   }, [q])
 
   return (
-    <div className="people-search">
-      <input
-        className="input"
-        placeholder="Find people by handle…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        autoCapitalize="none"
-        autoCorrect="off"
-        spellCheck={false}
-      />
+    <div>
+      <div className="g-search">
+        <Search size={16} aria-hidden="true" />
+        <input
+          className="g-search-in"
+          type="search"
+          placeholder="Find people by handle…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Find people by handle"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+      </div>
+
       {results.length > 0 && (
-        <div className="people-list">
+        <List>
           {results.map((a) => (
-            <div
-              key={a.did}
-              className="people-row"
-              onClick={() => openUserProfile(a.did, a)}
-              onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openUserProfile(a.did, a))}
-              role="button"
-              tabIndex={0}
-            >
-              <Avatar src={a.avatar} name={a.displayName || a.handle} size={32} />
-              <div className="grow" style={{ minWidth: 0 }}>
-                <div className="people-name">{a.displayName || a.handle}</div>
-                <div className="people-handle">@{a.handle}</div>
-              </div>
+            <Row key={a.did} units={2} rowClassName="g-row--pe">
+              <Ident
+                className="g-grow"
+                src={a.avatar}
+                name={a.displayName || a.handle}
+                handle={`@${a.handle}`}
+                size={28}
+                onPress={() => openUserProfile(a.did, a)}
+                aria-label={`View @${a.handle}'s profile`}
+              />
               <FollowButton did={a.did} />
-            </div>
+            </Row>
           ))}
-        </div>
+        </List>
       )}
     </div>
   )

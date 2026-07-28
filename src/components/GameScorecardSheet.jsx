@@ -1,6 +1,12 @@
 import { useState, useEffect } from 'react'
 import { Trash2, Plus } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Btn from './grain/Btn.jsx'
+import { TextField } from './grain/Field.jsx'
+import Select from './grain/Select.jsx'
+import Toggle from './grain/Toggle.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
 import {
   useTrackers,
   startGameSession,
@@ -13,7 +19,6 @@ import { pushToast } from '../state/toastStore.js'
 import { useScreen, exitFocus } from '../state/screenStore.js'
 import { useWakeLock } from '../hooks/useWakeLock.js'
 import SheetScreenControls from './SheetScreenControls.jsx'
-import { substrateStyle } from '../constants/kinds.js'
 import { gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { deriveCricketResult } from '../utils/cricket.js'
 import CricketGrid from './CricketGrid.jsx'
@@ -39,50 +44,54 @@ function draftToFieldValues(fields, draft) {
 }
 
 const blankDraft = (fields) => Object.fromEntries((fields || []).map((f) => [f.key, f.type === 'toggle' ? false : '']))
+const fieldLabel = (f) => `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}`
 
 // One control per round field (shared by the You / Opponent columns).
 function RoundFieldInputs({ fields, draft, setField, busy }) {
   return (
-    <div className="stack" style={{ gap: 8 }}>
-      {fields.map((f) => (
-        <div className="field" key={f.key} style={{ margin: 0 }}>
-          <label className="tiny">
-            {f.label || f.key}
-            {f.unit ? ` (${f.unit})` : ''}
-          </label>
-          {f.type === 'toggle' ? (
-            <button
-              type="button"
-              className={`chip${draft[f.key] ? ' chip-active' : ''}`}
-              onClick={() => setField(f.key, !draft[f.key])}
-              aria-pressed={!!draft[f.key]}
-              disabled={busy}
-            >
-              {draft[f.key] ? 'Yes' : 'No'}
-            </button>
-          ) : f.type === 'choice' ? (
-            <select className="select" value={draft[f.key] || ''} onChange={(e) => setField(f.key, e.target.value)} disabled={busy}>
-              <option value="">—</option>
-              {(f.vocabulary || []).map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          ) : f.type === 'text' ? (
-            <input className="input" value={draft[f.key] || ''} onChange={(e) => setField(f.key, e.target.value)} maxLength={2000} disabled={busy} />
-          ) : (
-            <input
-              className="input tnum"
-              type="number"
-              inputMode="decimal"
-              value={draft[f.key] || ''}
-              onChange={(e) => setField(f.key, e.target.value)}
+    <div className="g-stack">
+      {fields.map((f) =>
+        f.type === 'toggle' ? (
+          <Group key={f.key}>
+            <Toggle
+              label={fieldLabel(f)}
+              checked={!!draft[f.key]}
+              onChange={(v) => setField(f.key, v)}
+              onLabel="Yes"
+              offLabel="No"
               disabled={busy}
             />
-          )}
-        </div>
-      ))}
+          </Group>
+        ) : f.type === 'choice' ? (
+          <Select
+            key={f.key}
+            label={fieldLabel(f)}
+            value={draft[f.key] || ''}
+            onChange={(v) => setField(f.key, v)}
+            disabled={busy}
+            options={[{ value: '', label: '—' }, ...(f.vocabulary || []).map((c) => ({ value: c, label: c }))]}
+          />
+        ) : f.type === 'text' ? (
+          <TextField
+            key={f.key}
+            label={fieldLabel(f)}
+            value={draft[f.key] || ''}
+            onChange={(v) => setField(f.key, v)}
+            maxLength={2000}
+            disabled={busy}
+          />
+        ) : (
+          <TextField
+            key={f.key}
+            label={fieldLabel(f)}
+            type="number"
+            inputMode="decimal"
+            value={draft[f.key] || ''}
+            onChange={(v) => setField(f.key, v)}
+            disabled={busy}
+          />
+        ),
+      )}
     </div>
   )
 }
@@ -243,39 +252,43 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   let footer = null
   if (tracker && !started) {
     footer = (
-      <>
-        <button className="btn btn-lg btn-ghost" onClick={onClose} disabled={busy}>
+      <div className="g-inline">
+        <Btn variant="quiet" onClick={onClose} disabled={busy}>
           Cancel
-        </button>
-        <button className="btn btn-primary btn-lg grow" onClick={start} disabled={busy}>
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={start} disabled={busy}>
           Start match
-        </button>
-      </>
+        </Btn>
+      </div>
     )
   } else if (tracker && started && !finished) {
     footer = (
-      <>
-        <button className="btn btn-lg btn-ghost danger-text" onClick={abandon} disabled={busy} aria-label="Discard match">
-          <Trash2 size={18} />
-        </button>
+      <div className="g-inline">
+        <Btn variant="danger" iconOnly icon={<Trash2 size={18} />} onClick={abandon} disabled={busy} ariaLabel="Discard match" />
         {resultMode === 'manual' ? (
-          <div className="row grow" style={{ gap: 6 }}>
-            <button className="btn btn-lg grow" onClick={() => end('win')} disabled={busy}>Win</button>
-            <button className="btn btn-lg grow" onClick={() => end('loss')} disabled={busy}>Loss</button>
-            <button className="btn btn-lg grow" onClick={() => end('draw')} disabled={busy}>Draw</button>
-          </div>
+          <>
+            <Btn className="g-grow" onClick={() => end('win')} disabled={busy}>
+              Win
+            </Btn>
+            <Btn className="g-grow" onClick={() => end('loss')} disabled={busy}>
+              Loss
+            </Btn>
+            <Btn className="g-grow" onClick={() => end('draw')} disabled={busy}>
+              Draw
+            </Btn>
+          </>
         ) : (
-          <button className="btn btn-primary btn-lg grow" onClick={() => end()} disabled={busy}>
+          <Btn variant="primary" className="g-grow" onClick={() => end()} disabled={busy}>
             {resultMode === 'derived' && derived ? `End — ${derived}` : 'End match'}
-          </button>
+          </Btn>
         )}
-      </>
+      </div>
     )
   } else if (tracker && finished) {
     footer = (
-      <button className="btn btn-lg btn-ghost grow" onClick={onClose} disabled={busy}>
+      <Btn variant="quiet" block onClick={onClose} disabled={busy}>
         Close
-      </button>
+      </Btn>
     )
   }
 
@@ -288,25 +301,21 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       footer={footer}
     >
       {tracker && (
-        <div className="stack gap-16" style={substrateStyle('game')}>
+        <div className="g-stack">
           {!started && (
             <>
               {versus && (
-                <div className="field">
-                  <label>Opponent (optional)</label>
-                  <input
-                    className="input"
-                    value={opponent}
-                    onChange={(e) => setOpponent(e.target.value)}
-                    placeholder="Who are you playing?"
-                    maxLength={100}
-                    disabled={busy}
-                  />
-                </div>
+                <TextField
+                  label="Opponent"
+                  placeholder="Who are you playing?"
+                  value={opponent}
+                  onChange={setOpponent}
+                  maxLength={100}
+                  disabled={busy}
+                  hint="Optional"
+                />
               )}
-              <p className="muted small" style={{ margin: 0 }}>
-                Start the match, then log each round as you go. You can end it anytime.
-              </p>
+              <p className="g-lede">Start the match, then log each round as you go. You can end it anytime.</p>
             </>
           )}
 
@@ -314,77 +323,94 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
             <>
               <CricketGrid session={session} busy={busy} onCommitTurn={commitCricketTurn} />
               {!finished && rounds.length > 0 && (
-                <button className="btn btn-ghost" onClick={undoLastTurn} disabled={busy} style={{ alignSelf: 'flex-start' }}>
-                  <Trash2 size={14} /> Undo last turn
-                </button>
+                <div>
+                  <Btn variant="quiet" icon={<Trash2 size={14} />} onClick={undoLastTurn} disabled={busy}>
+                    Undo last turn
+                  </Btn>
+                </div>
               )}
-              {finished && session.value?.result && (
-                <p className="muted small" style={{ margin: 0 }}>Match ended — {session.value.result}.</p>
-              )}
+              {finished && session.value?.result && <p className="g-lede">Match ended — {session.value.result}.</p>}
             </>
           )}
 
           {started && !cricket && (
             <>
-              {/* running score header */}
-              <div className="row" style={{ gap: 12, alignItems: 'baseline', justifyContent: 'space-between' }}>
+              {/* running score — derived, so it reads in the accent */}
+              <div className="g-cols">
                 <div>
-                  <div className="tiny muted">You</div>
-                  <div className="tnum" style={{ fontSize: 24, fontWeight: 600 }}>{fmt(myTotal)}</div>
+                  <div className="g-label">You</div>
+                  <div className="g-hero-num g-ac">{fmt(myTotal)}</div>
                 </div>
                 {versus && (
                   <div style={{ textAlign: 'right' }}>
-                    <div className="tiny muted">{session.value?.opponent || 'Opponent'}</div>
-                    <div className="tnum" style={{ fontSize: 24, fontWeight: 600 }}>{fmt(oppTotal)}</div>
+                    <div className="g-label">{session.value?.opponent || 'Opponent'}</div>
+                    <div className="g-hero-num g-ac">{fmt(oppTotal)}</div>
                   </div>
                 )}
               </div>
 
-              {/* logged rounds */}
               {rounds.length > 0 && (
-                <div className="stack" style={{ gap: 4 }}>
-                  {rounds.map((r, i) => {
-                    const mineVal = scoring?.key ? gameSessionTotal({ value: { rounds: [r] } }, scoring, { side: 'mine', scale: scoreScale }) : null
-                    const oppVal = scoring?.key && versus ? gameSessionTotal({ value: { rounds: [r] } }, scoring, { side: 'opp', scale: scoreScale }) : null
-                    return (
-                      <div className="row" key={i} style={{ gap: 8, alignItems: 'center' }}>
-                        <span className="tiny muted" style={{ width: 48 }}>Round {i + 1}</span>
-                        <span className="tnum grow">{fmt(mineVal)}{versus ? ` — ${fmt(oppVal)}` : ''}</span>
-                        {!finished && (
-                          <button className="btn btn-icon btn-ghost" onClick={() => removeRound(i)} disabled={busy} aria-label={`Remove round ${i + 1}`}>
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
+                <Section label="Rounds">
+                  <Group>
+                    {rounds.map((r, i) => {
+                      const mineVal = scoring?.key
+                        ? gameSessionTotal({ value: { rounds: [r] } }, scoring, { side: 'mine', scale: scoreScale })
+                        : null
+                      const oppVal =
+                        scoring?.key && versus
+                          ? gameSessionTotal({ value: { rounds: [r] } }, scoring, { side: 'opp', scale: scoreScale })
+                          : null
+                      return (
+                        <Row key={i} units={2} rowClassName="g-row--pe">
+                          <span className="g-k g-trunc">
+                            <b>{`Round ${i + 1}`}</b>
+                          </span>
+                          <span className="g-v">
+                            {fmt(mineVal)}
+                            {versus ? ` — ${fmt(oppVal)}` : ''}
+                          </span>
+                          {!finished && (
+                            <Btn
+                              variant="quiet"
+                              iconOnly
+                              icon={<Trash2 size={14} />}
+                              onClick={() => removeRound(i)}
+                              disabled={busy}
+                              ariaLabel={`Remove round ${i + 1}`}
+                            />
+                          )}
+                        </Row>
+                      )
+                    })}
+                  </Group>
+                </Section>
               )}
 
-              {/* add-round form */}
               {!finished && (
-                <div className="stack" style={{ gap: 12 }}>
-                  <div className="row" style={{ gap: 16, alignItems: 'flex-start' }}>
-                    <div className="grow">
-                      {versus && <div className="tiny muted" style={{ marginBottom: 4 }}>You</div>}
-                      <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
-                    </div>
-                    {versus && (
-                      <div className="grow">
-                        <div className="tiny muted" style={{ marginBottom: 4 }}>{session.value?.opponent || 'Opponent'}</div>
-                        <RoundFieldInputs fields={roundFields} draft={oppDraft} setField={setOpp} busy={busy} />
+                <Section label="Add a round">
+                  <div className="g-stack">
+                    {versus ? (
+                      <div className="g-cols">
+                        <div>
+                          <div className="g-label">You</div>
+                          <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
+                        </div>
+                        <div>
+                          <div className="g-label">{session.value?.opponent || 'Opponent'}</div>
+                          <RoundFieldInputs fields={roundFields} draft={oppDraft} setField={setOpp} busy={busy} />
+                        </div>
                       </div>
+                    ) : (
+                      <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
                     )}
+                    <Btn block icon={<Plus size={16} />} onClick={addRound} disabled={busy}>
+                      Add round
+                    </Btn>
                   </div>
-                  <button className="btn btn-note" onClick={addRound} disabled={busy}>
-                    <Plus size={16} /> Add round
-                  </button>
-                </div>
+                </Section>
               )}
 
-              {finished && session.value?.result && (
-                <p className="muted small" style={{ margin: 0 }}>Match ended — {session.value.result}.</p>
-              )}
+              {finished && session.value?.result && <p className="g-lede">Match ended — {session.value.result}.</p>}
             </>
           )}
         </div>

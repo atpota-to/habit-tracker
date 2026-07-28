@@ -1,68 +1,59 @@
-import { useState } from 'react'
-import { motion, AnimatePresence } from 'motion/react'
 import { Heart, MessageCircle } from 'lucide-react'
+import Row from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import DayDots from './grain/DayDots.jsx'
+import { Ident } from './grain/Avatar.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import FollowButton from './FollowButton.jsx'
 import LevelBadge from './LevelBadge.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import EntryImages from './EntryImages.jsx'
-import WeekSegments from './instruments/WeekSegments.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, likeSubject, unlikeSubject, isFollowing } from '../state/trackerStore.js'
 import { openActivity, openUserProfile } from '../state/uiStore.js'
-import { canEngage } from '../utils/engagement.js'
-import { substrateStyle } from '../constants/kinds.js'
+import { canEngage, engagementBlockedReason } from '../utils/engagement.js'
 import { fromStored } from '../utils/scale.js'
-import { formatNum, relativeTime } from '../utils/format.js'
+import { formatReading, relativeTime } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
 import { FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 
-// Initial-fallback avatar (mirrors ProfileView's fallback) so we never block the
-// feed on a per-row image; real avatars come from a batched getProfiles call.
-export function Avatar({ src, name, size = 34 }) {
-  if (src) return <img className="feed-avatar" src={src} alt="" style={{ width: size, height: size }} />
-  return (
-    <div className="feed-avatar center" style={{ width: size, height: size }}>
-      {(name || '?')[0]?.toUpperCase()}
-    </div>
-  )
-}
+// The square Grain avatar, re-exported under its historical name so the other
+// social surfaces (profile, leaderboard, blocked accounts) keep their import.
+export { default as Avatar } from './grain/Avatar.jsx'
 
-// List + Dataset entries carry text/rows as their payload — no value chip, and
-// their note renders as body text (like the old logbook branch).
+// List + Dataset entries carry text/rows as their payload — no reading, and
+// their words are the point, so they read at body size on their own line.
 export const isTextPayload = (item) => item.substrate === 'list' || item.substrate === 'dataset'
 
-// The value chip: Done/Missed for a Number/toggle entry, formatted number + unit
-// for other Number inputs; List/Dataset/Project entries have no chip. Still used
-// by ActivityDetailSheet — the feed card itself renders .activity-reading now.
+// The reading for an entry: a duration (+ its category) for a time session, a
+// Kept/Missed word for a toggle, a formatted number + unit otherwise. List /
+// dataset / project entries have none. Still used by ActivityDetailSheet.
 export function ActivityValue({ item }) {
-  // Time sessions read as a duration chip (+ the category, when filed under one).
   if (item.substrate === 'time') {
     return (
-      <span className="row" style={{ gap: 6 }}>
-        {item.choice && <span className="chip">{item.choice}</span>}
-        <span className="feed-val">{formatDuration(item.value)}</span>
+      <span className="g-v g-nowrap">
+        {item.choice ? `${item.choice} · ` : ''}
+        {formatDuration(item.value)}
       </span>
     )
   }
   if (item.substrate !== 'number') return null
   if (item.inputMethod === 'toggle') {
-    return item.value >= 1 ? <span className="feed-val success">Kept</span> : <span className="feed-val miss">Missed</span>
+    return item.value >= 1 ? <span className="g-v">Kept</span> : <span className="g-v g-v--q">Missed</span>
   }
-  const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
-  return (
-    <span className="feed-val">
-      {n}
-      {item.unit ? ` ${item.unit}` : ''}
-    </span>
-  )
+  return <span className="g-v g-nowrap">{formatReading(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000, item.unit)}</span>
 }
 
+// The one-line description of what happened — the words for a text entry, the
+// note or status for everything else.
 export function subLabel(item) {
   if (isTextPayload(item)) {
     if (item.choice) return item.choice
-    return [item.title, item.note].filter(Boolean).join(' — ') || (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
+    return (
+      [item.title, item.note].filter(Boolean).join(' — ') ||
+      (item.substrate === 'dataset' ? 'Added a row' : 'Wrote an entry')
+    )
   }
   if (item.note) return item.note
   if (item.substrate === 'time') return 'Tracked'
@@ -70,48 +61,54 @@ export function subLabel(item) {
   return 'Logged'
 }
 
-// The card's numeric reading, split for typography: { num, unit } for value
-// inputs, { word, cls } for a toggle's Done/Missed (semantic colors keep their
-// fixed meanings — rule 3). Null-safe: a missing value reads as 0, never NaN.
+// The row's reading, split so a toggle's word can read quiet when it's a miss.
 function numericReading(item) {
   if (item.inputMethod === 'toggle') {
-    return item.value >= 1 ? { word: 'Kept', cls: ' success' } : { word: 'Missed', cls: ' miss' }
+    return item.value >= 1 ? { text: 'Kept' } : { text: 'Missed', missed: true }
   }
-  const num = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
-  return { num, unit: item.unit || '', cls: '' }
+  const real = Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000
+  return { text: formatReading(real, item.unit) }
 }
 
-const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0))
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-// 7-day kept/missed cells (oldest→today) for the WeekSegments micro-gauge.
-// Enrichment may someday attach `weekCells`; until then the only history that
-// exists client-side is the viewer's OWN store — entriesByTracker is keyed by
-// at-uri (which embeds the DID), so it can only ever match the viewer's own
-// trackers. No AppView query is added; returns null when there's nothing to
-// draw so the card omits the viz cleanly for other actors / empty history.
-function weekCellsFor(item, entriesByTracker) {
-  if (Array.isArray(item.weekCells) && item.weekCells.length) return item.weekCells.map(clamp01)
+// 7 day cells (oldest→today) for the DayDots micro-gauge. Enrichment may some
+// day attach `weekCells`; until then the only history that exists client-side is
+// the viewer's OWN store — entriesByTracker is keyed by at-uri (which embeds the
+// DID), so it can only ever match the viewer's own trackers. No AppView query is
+// added; returns null when there's nothing to draw so the row omits the gauge
+// cleanly for other actors / empty history.
+function weekDaysFor(item, entriesByTracker) {
+  const dates = []
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date()
+    d.setDate(d.getDate() - i)
+    dates.push(isoDay(d))
+  }
+  if (Array.isArray(item.weekCells) && item.weekCells.length) {
+    const cells = item.weekCells.slice(-7)
+    return cells.map((c, i) => ({
+      date: dates[dates.length - cells.length + i],
+      state: Number(c) >= 1 ? 'kept' : Number(c) > 0 ? 'partial' : 'missed',
+    }))
+  }
   const list = entriesByTracker?.[item.trackerUri]
   if (!Array.isArray(list) || !list.length) return null
   const kept = new Set()
   for (const e of list) {
     if (e?.value?.date && Number(e.value.value) > 0) kept.add(e.value.date)
   }
-  const cells = []
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date()
-    d.setDate(d.getDate() - i)
-    cells.push(kept.has(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`) ? 1 : 0)
-  }
-  return cells
+  return dates.map((date) => ({ date, state: kept.has(date) ? 'kept' : 'missed' }))
 }
 
-// One activity card in the global/following feed, meta-first telemetry shape:
-// ONE header line (avatar orb · name · chips · a mono "KEPT {TRACKER} ·
-// {READING} · {TIME}" run), then the payload (large mono reading or the prose
-// quote), then the facts row (like/reply). Liked-state is read from the local
-// store (reactive + optimistic); the displayed count adjusts the AppView count
-// by the local delta.
+// One activity in the global / following feed. GRAIN: not a card — three
+// hairline-bounded lines that end in the separator every other item shares.
+//   1. the actor (avatar · name · level · supporter · Follow)
+//   2. the payload: a 2u row carrying "Kept · Water … 1.25 L", or, for a list /
+//      dataset entry, the words themselves at body size on their own line
+//   3. a quiet meta line: like · reply · when
+// Liked-state is read from the local store (reactive + optimistic); the shown
+// count adjusts the AppView count by the local delta.
 export default function FeedActivityCard({ item, hideFollow = false }) {
   const { session } = useAuth()
   const { likes, entriesByTracker } = useTrackers()
@@ -122,159 +119,151 @@ export default function FeedActivityCard({ item, hideFollow = false }) {
   const isMine = item.actorDid === session?.did
   const handle = item.actorHandle ? `@${item.actorHandle}` : 'someone'
   // Engagement gate: hide the inline like when the viewer isn't allowed. The
-  // card can only cheaply know the viewer→owner edge (local follow store); the
+  // row can only cheaply know the viewer→owner edge (local follow store); the
   // owner→viewer edge is unknown here, so following/mutuals gates fall back to
   // deny — the activity thread does the authoritative check with a graph fetch.
+  const mode = item.engagement || 'everyone'
   const canLike =
     isMine ||
     canEngage({
       ownerDid: item.actorDid,
       viewerDid: session?.did,
-      mode: item.engagement || 'everyone',
+      mode,
       rel: { viewerFollowsOwner: isFollowing(item.actorDid), ownerFollowsViewer: null },
     })
   const authorLevel = item.actorXp != null ? levelingFromXp(item.actorXp).level : null
   const authorFlair = item.actorFlair ? BADGES_BY_ID[item.actorFlair]?.icon : undefined
 
-  // Time sessions get the same big mono reading treatment as numbers — the
-  // duration IS the datapoint (verb "Tracked", not Kept/Missed).
+  const text = isTextPayload(item)
+  // Time sessions read as a duration — the duration IS the datapoint (verb
+  // "Tracked", not Kept/Missed).
   const reading =
     item.substrate === 'number'
       ? numericReading(item)
       : item.substrate === 'time'
-        ? { num: formatDuration(item.value), unit: '', cls: '' }
+        ? { text: formatDuration(item.value) }
         : null
-  const readingLabel = reading ? reading.word || `${reading.num}${reading.unit ? ` ${reading.unit}` : ''}` : null
-  // The mono meta run — CSS uppercases it into the instrument voice. The verb
-  // must match the reading: a recorded miss (toggle 0) is "Missed", never
-  // "KEPT X · MISSED".
-  const missed = reading?.word === 'Missed'
+  const missed = !!reading?.missed
   const verb = missed ? 'Missed' : item.substrate === 'time' ? 'Tracked' : 'Kept'
-  const cells = reading ? weekCellsFor(item, entriesByTracker) : null
+  const detail = [item.choice, item.note].filter(Boolean).join(' · ')
+  const week = reading ? weekDaysFor(item, entriesByTracker) : null
 
-  const [burst, setBurst] = useState(false)
   const open = () => openActivity(item.uri, item)
   const openProfile = () =>
     openUserProfile(item.actorDid, { handle: item.actorHandle, displayName: item.actorName, avatar: item.actorAvatar })
   const toggleLike = (e) => {
     e.stopPropagation()
     if (likedLocal) unlikeSubject(item.uri)
-    else {
-      likeSubject({ subjectUri: item.uri, subjectDid: item.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
-      setBurst(true)
-      setTimeout(() => setBurst(false), 650)
-    }
+    else likeSubject({ subjectUri: item.uri, subjectDid: item.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }
+  const onWordsKey = (e) =>
+    e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())
 
   return (
-    <div
-      className="activity-card"
-      style={substrateStyle(item.substrate)}
-      onClick={open}
-      // Only when the card ITSELF is focused — bubbled keydown from the
-      // like/reply/follow buttons must keep their native activation.
-      onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
-      role="button"
-      tabIndex={0}
-    >
-      <div className="activity-head">
-        {/* The actor cluster opens their profile; stopPropagation keeps the
-            card's own click (the activity thread) from firing too. The handle
-            no longer has its own line — it rides the aria-label/title. */}
-        <div
-          className="activity-actor-hit activity-actor activity-actor-line"
-          onClick={(e) => {
-            e.stopPropagation()
-            openProfile()
-          }}
-          onKeyDown={(e) =>
-            e.target === e.currentTarget &&
-            (e.key === 'Enter' || e.key === ' ') &&
-            (e.preventDefault(), e.stopPropagation(), openProfile())
-          }
-          role="button"
-          tabIndex={0}
-          aria-label={`View ${item.actorName || handle}'s profile${item.actorName && item.actorHandle ? ` (${handle})` : ''}`}
-          title={item.actorName && item.actorHandle ? handle : undefined}
-        >
-          <Avatar src={item.actorAvatar} name={item.actorName || item.actorHandle} size={22} />
-          <span className="truncate">{item.actorName || handle}</span>
-          {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
-          <SupporterBadge show={!!item.actorSupporter} />
+    <article className="g-fade">
+      {/* 1 — the actor */}
+      <div className="g-u2 g-u--bare">
+        <div className="g-row g-row--pe">
+          <Ident
+            className="g-grow"
+            src={item.actorAvatar}
+            name={item.actorName || handle}
+            handle={item.actorName && item.actorHandle ? handle : null}
+            size={28}
+            onPress={openProfile}
+            aria-label={`View ${item.actorName || handle}'s profile`}
+            badge={
+              <span className="g-inline g-nowrap">
+                {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
+                <SupporterBadge show={!!item.actorSupporter} />
+              </span>
+            }
+          />
+          {!isMine && !hideFollow && <FollowButton did={item.actorDid} />}
         </div>
-        {/* Split into pieces so ONLY the tracker name (.truncate) shrinks — the
-            reading and the timestamp (the card's only copy of when it happened)
-            are flex:none siblings, protected from the ellipsis. */}
-        <div className="activity-meta activity-meta-run">
-          <TrackerGlyph icon={item.icon} substrate={item.substrate} size={12} />
-          {reading && <span>{verb}</span>}
-          <span className="truncate">{item.name}</span>
-          {reading && !missed && <span>· {readingLabel}</span>}
-          <span>· {relativeTime(item.createdAt)}</span>
-        </div>
-        {!isMine && !hideFollow && <FollowButton did={item.actorDid} />}
       </div>
 
+      {/* 2 — the payload */}
       {reading ? (
-        <div className="activity-payload">
-          <div className={`activity-reading${reading.cls}`}>
-            {reading.word || (
-              <>
-                {reading.num}
-                {reading.unit && <span className="activity-reading-unit">{reading.unit}</span>}
-              </>
+        <Row units={2} bare onPress={open} aria-label={`Open ${item.name} activity`}>
+          <span className="g-row-icon">
+            <TrackerGlyph icon={item.icon} substrate={item.substrate} size={15} />
+          </span>
+          <span className="g-k g-k--stack g-grow g-trunc">
+            <b className="g-trunc">
+              {verb} · {item.name}
+            </b>
+            {detail && <span className="g-sub g-trunc">{detail}</span>}
+          </span>
+          {week && <DayDots days={week} ariaLabel="Last seven days" />}
+          <span className={missed ? 'g-v g-v--q' : 'g-v'}>{reading.text}</span>
+        </Row>
+      ) : (
+        <>
+          <div className="g-u g-u--bare">
+            <div className="g-row">
+              <span className="g-row-icon">
+                <TrackerGlyph icon={item.icon} substrate={item.substrate} size={13} />
+              </span>
+              <span className="g-k g-grow g-trunc">
+                {item.name}
+                {text && item.choice ? ` · ${item.choice}` : ''}
+              </span>
+            </div>
+          </div>
+          <div
+            className="g-u--press"
+            role="button"
+            tabIndex={0}
+            onClick={open}
+            onKeyDown={onWordsKey}
+            aria-label={`Open ${item.name} activity`}
+            style={{ paddingBottom: 'var(--sp-4)' }}
+          >
+            <p>{subLabel(item)}</p>
+            {item.images?.length > 0 && (
+              <div className="g-mt-3">
+                <EntryImages did={item.actorDid} images={item.images} size={72} />
+              </div>
             )}
           </div>
-          {item.substrate === 'time' && item.choice && (
-            <div className="row">
-              <span className="chip">{item.choice}</span>
-            </div>
-          )}
-          {item.note && <div className="activity-note">{item.note}</div>}
-          {cells && <WeekSegments cells={cells} />}
-        </div>
-      ) : (
-        <div className="activity-payload">
-          <div className="activity-note activity-note-text activity-quote">{subLabel(item)}</div>
-          <EntryImages did={item.actorDid} images={item.images} size={72} />
-        </div>
+        </>
       )}
 
-      <div className="activity-actions">
-        {canLike && (
-          <button className={`act-btn${likedLocal ? ' liked' : ''}`} onClick={toggleLike} aria-label={likedLocal ? 'Unlike' : 'Like'}>
-            <span className="act-heart-wrap">
-              <motion.span
-                key={likedLocal ? 'on' : 'off'}
-                style={{ display: 'inline-flex' }}
-                initial={{ scale: 0.8, filter: 'blur(2px)' }}
-                animate={{ scale: 1, filter: 'blur(0px)' }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      {/* 3 — the quiet meta line; its hairline separates this item from the next */}
+      <div className="g-u2">
+        <div className="g-row g-row--pe">
+          <span className="g-inline">
+            {canLike ? (
+              <Btn
+                size="sm"
+                variant="quiet"
+                onClick={toggleLike}
+                ariaLabel={likedLocal ? 'Unlike' : 'Like'}
+                aria-pressed={likedLocal}
+                icon={<Heart size={15} fill={likedLocal ? 'currentColor' : 'none'} />}
               >
-                <Heart size={15} fill={likedLocal ? 'currentColor' : 'none'} />
-              </motion.span>
-              <AnimatePresence>
-                {burst && (
-                  <motion.span
-                    className="act-heart-burst"
-                    initial={{ scale: 0.4, opacity: 0.9 }}
-                    animate={{ scale: 2.1, opacity: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.6, ease: 'easeOut' }}
-                  >
-                    <Heart size={15} fill="currentColor" />
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </span>
-            {likeCount > 0 && <span>{likeCount}</span>}
-          </button>
-        )}
-        <button className="act-btn" onClick={(e) => { e.stopPropagation(); open() }} aria-label={canLike ? 'Reply' : 'View thread'}>
-          <MessageCircle size={15} />
-          {item.commentCount > 0 && <span>{item.commentCount}</span>}
-        </button>
+                {likeCount > 0 ? likeCount : ''}
+              </Btn>
+            ) : (
+              <span className="g-k g-trunc">{engagementBlockedReason(mode) || 'Responses are limited here.'}</span>
+            )}
+            <Btn
+              size="sm"
+              variant="quiet"
+              onClick={(e) => {
+                e.stopPropagation()
+                open()
+              }}
+              ariaLabel={canLike ? 'Reply' : 'View thread'}
+              icon={<MessageCircle size={15} />}
+            >
+              {item.commentCount > 0 ? item.commentCount : ''}
+            </Btn>
+          </span>
+          <span className="g-k g-nowrap">{relativeTime(item.createdAt)}</span>
+        </div>
       </div>
-    </div>
+    </article>
   )
 }

@@ -1,13 +1,20 @@
-import { motion } from 'motion/react'
+import Comb from './grain/Comb.jsx'
+import ScrubRow from './grain/ScrubRow.jsx'
 import { logNumber } from '../state/trackerStore.js'
 import { haptic } from '../utils/haptics.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { todayValueScaled } from '../utils/metrics.js'
 
-// Rating footer control — a row of tappable faces (min..max) that SET today's
-// bounded value, or a slider when the range is too wide for discrete faces. The
-// chosen integer is stored as a scaled int at the tracker scale (rating scale is
-// normally 0). Reads its bounds from the tracker's `rating` config.
+const round3 = (n) => Math.round(n * 1000) / 1000
+
+// Rating entry control — the COMB. Teeth the full width of the row that rise
+// under your thumb: never stars, never a row of faces, never a range input.
+// The chosen integer SETS today's bounded value and is stored as a scaled int
+// at the tracker scale (rating scale is normally 0). Bounds come from the
+// tracker's `rating` config.
+//
+// A range too wide for teeth falls back to SCRUB (the number mechanic), not a
+// slider.
 export default function RatingBar({ tracker, entries, note, onLogged }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
@@ -16,7 +23,7 @@ export default function RatingBar({ tracker, entries, note, onLogged }) {
   const max = Number.isFinite(r.max) ? r.max : 5
   const labels = Array.isArray(r.labels) ? r.labels : []
   const today = todayValueScaled(entries)
-  const currentReal = today != null ? fromStored(today, scale) : null
+  const currentReal = today != null ? round3(fromStored(today, scale)) : null
 
   const pick = async (n) => {
     haptic('light')
@@ -24,46 +31,43 @@ export default function RatingBar({ tracker, entries, note, onLogged }) {
     if (res?.ok !== false) onLogged?.()
   }
 
-  // Too many steps for a tap row → fall back to a slider (log on release).
+  const label = v.name || 'Rating'
+
+  // Too many steps for a comb → scrub the row instead (log on release).
   if (max - min > 10) {
-    const val = currentReal != null ? currentReal : min
+    const minScaled = toStored(min, scale)
+    const maxScaled = toStored(max, scale)
     return (
-      <div className="rating-slider grow">
-        <input
-          className="log-range"
-          type="range"
-          min={min}
-          max={max}
-          step={1}
-          defaultValue={val}
-          onChange={(e) => pick(Number(e.target.value))}
-          aria-label="Rating"
-        />
-        <div className="log-slider-readout tnum">{currentReal != null ? currentReal : '—'}</div>
-      </div>
+      <ScrubRow
+        label={label}
+        value={today != null ? today : minScaled}
+        min={minScaled}
+        max={maxScaled}
+        step={toStored(1, scale) || 1}
+        format={(x) => String(round3(fromStored(x, scale)))}
+        parse={(s) => {
+          const n = Number(String(s).replace(/[^0-9.eE+-]/g, ''))
+          return Number.isFinite(n) ? toStored(n, scale) : null
+        }}
+        onCommit={(x) => pick(round3(fromStored(x, scale)))}
+        ariaLabel="Rating"
+      />
     )
   }
 
-  const faces = []
-  for (let n = min; n <= max; n++) faces.push(n)
+  // words[i] is the word shown beside value i (and read out as aria-valuetext).
+  const words = []
+  for (let n = min; n <= max; n++) words[n] = labels[n - min] || ''
+
   return (
-    <div className="rating-bar grow" role="radiogroup" aria-label="Rating">
-      {faces.map((n) => (
-        <motion.button
-          key={n}
-          type="button"
-          className={`rating-face${currentReal === n ? ' active' : ''}`}
-          onClick={() => pick(n)}
-          role="radio"
-          aria-checked={currentReal === n}
-          title={labels[n - min] || String(n)}
-          whileTap={{ scale: 0.9 }}
-          animate={{ scale: currentReal === n ? 1.08 : 1 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {n}
-        </motion.button>
-      ))}
-    </div>
+    <Comb
+      label={label}
+      teeth={max}
+      min={min}
+      value={currentReal != null ? currentReal : 0}
+      words={words}
+      onCommit={pick}
+      ariaLabel="Rating"
+    />
   )
 }

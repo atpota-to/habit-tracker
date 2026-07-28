@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Btn from './grain/Btn.jsx'
 import ProfileFormFields from './profile/ProfileFormFields.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, saveProfile, importBskyProfile, getBskyProfileRecord } from '../state/trackerStore.js'
@@ -109,23 +110,26 @@ export default function EditProfileSheet({ open, onClose }) {
     }
   }
 
+  // Thumb-first: the one primary control sits in the sticky footer.
   const footer = (
-    <>
-      <button className="btn btn-lg btn-ghost" onClick={onClose} disabled={busy}>
+    <div className="g-spread">
+      <Btn size="lg" variant="quiet" onClick={onClose} disabled={busy}>
         Cancel
-      </button>
-      <button className="btn btn-primary btn-lg grow" onClick={save} disabled={!dirty || busy}>
+      </Btn>
+      <Btn size="lg" variant="primary" className="g-grow" onClick={save} disabled={!dirty || busy} loading={busy}>
         {busy ? 'Saving…' : 'Save profile'}
-      </button>
-    </>
+      </Btn>
+    </div>
   )
 
   return (
     <Sheet open={open} onClose={onClose} title="Edit profile" footer={footer}>
       {hasBsky && (
-        <button className="btn btn-block pe-import" onClick={doImport} disabled={busy}>
-          <Download size={16} /> Import from Bluesky
-        </button>
+        <div className="g-mb-4">
+          <Btn block icon={<Download size={16} />} onClick={doImport} disabled={busy}>
+            Import from Bluesky
+          </Btn>
+        </div>
       )}
       <ProfileFormFields
         name={session?.displayName}

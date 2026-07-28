@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { Pencil, Trash2, Share2 } from 'lucide-react'
 import { useTrackers } from '../state/trackerStore.js'
-import { SUBSTRATE_META, substrateOf, goalOf } from '../constants/kinds.js'
+import { substrateOf, goalOf } from '../constants/kinds.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { openBskyCompose } from '../state/uiStore.js'
 import { widgetPostText, widgetCardEmbed } from '../utils/shareText.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
-import { formatNum, formatCompact } from '../utils/format.js'
+import { formatNum } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import {
   series,
@@ -27,20 +27,28 @@ import {
   successCount,
   loggedPeriodCount,
 } from '../utils/metrics.js'
+import Row from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
 import LineChart from './charts/LineChart.jsx'
 import BarChart from './charts/BarChart.jsx'
 import CalendarHeatmap from './charts/CalendarHeatmap.jsx'
 import StatCard from './charts/StatCard.jsx'
 import DistributionChart from './charts/DistributionChart.jsx'
 
+// The subtitle is the only thing telling the reader what they are looking at,
+// so it names the MARK THAT IS DRAWN, not the stored `type` id. Grain retired
+// line and area marks — both render as one flat bar per day — so both say so.
+// The ids stay untouched: `type` is lexicon-backed.
 const TYPE_LABEL = {
-  heatmap: 'Heatmap',
-  line: 'Line',
-  area: 'Area',
-  bar: 'Bar',
-  stat: 'Stat',
+  heatmap: 'Calendar',
+  line: 'Daily bars',
+  area: 'Daily bars',
+  bar: 'Bars',
+  stat: 'Number',
   distribution: 'Distribution',
 }
+// A `bar` widget buckets by period — say which, since that is the whole config.
+const PERIOD_LABEL = { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }
 // Stable identities for absent data, so the useMemos below actually hold for
 // widgets whose tracker has no entries (a fresh `[]` per render would bust them).
 const EMPTY_ENTRIES = []
@@ -123,8 +131,10 @@ function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum, strea
   }
 }
 
-// `hero` marks the report's headline widget (index 0 of the dashboard's
-// ordered widgets array) — it spans the full grid width via .widget-hero.
+// One widget: a 2u header row (name · what it plots, then its actions) over a
+// flat chart. GRAIN — no card, no panel, no per-substrate tint; the hairline
+// under the header is the whole frame. `hero` marks the report's headline widget
+// (index 0), which spans the grid and prints its number in full.
 export default function DashboardWidget({ widget, hero, editing, onEdit, onDelete }) {
   const { trackers, entriesByTracker } = useTrackers()
   const { session } = useAuth()
@@ -150,45 +160,50 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   )
   const entries = projected.entries
   const scale = projected.scale
-  const color = cfg.color || SUBSTRATE_META[substrate]?.color || 'var(--color-accent)'
   // Time series are whole seconds — headline stats read as durations, not raw
   // numbers (the substrate contract: second-counts never print bare).
   const isTime = substrate === 'time'
-  // Half-width stat tiles compact their headline number (12,345 -> "12k") so it
-  // fits the ~130px cell; the full-width hero keeps the exact grouped figure.
-  const fmtValue = isTime ? formatDuration : hero ? formatNum : formatCompact
+  // Every stat prints the exact grouped figure, hero or not — a headline the
+  // user reads against a goal must not be rounded off to "2k".
+  const fmtValue = isTime ? formatDuration : formatNum
   // Time streak/rate stats count sessions per day, not summed seconds (goals.js parity).
   const streakEntries = isTime ? dailyItemCounts(rawEntries) : entries
 
+  // A count series (items per day, dataset rows) reads from zero — its distance
+  // from zero IS the reading. Measures (weight, seconds) let Bars decide.
+  const isCount = substrate === 'list' || (substrate === 'dataset' && (cfg.basis || 'count') === 'count')
+  const baseline = isCount ? 0 : 'auto'
+
   const heading = widget.value?.title || tracker?.value?.name || TYPE_LABEL[type] || 'Widget'
+  const markLabel = type === 'bar' ? `${PERIOD_LABEL[cfg.period || 'week'] || 'Weekly'} bars` : TYPE_LABEL[type]
   const subtitle = tracker
     ? type === 'stat'
       ? STAT_LABEL[cfg.stat || 'total']
-      : `${TYPE_LABEL[type]}${cfg.rangeDays ? ` · ${cfg.rangeDays}d` : ''}`
+      : `${markLabel}${cfg.rangeDays ? ` · ${cfg.rangeDays}d` : ''}`
     : 'Tracker unavailable'
 
   const body = useMemo(() => {
     if (!tracker) {
-      return <div className="widget-empty tiny muted">This tracker was deleted. Edit or remove this widget.</div>
+      return <p className="g-lede">This tracker was deleted. Edit or remove this widget.</p>
     }
     if (type === 'distribution') {
       // Time: where-the-time-went by category (seconds, duration-formatted);
       // List: how often each choice was logged (counts).
       if (isTime) {
         const dist = durationByCategory(rawEntries)
-        return <DistributionChart data={dist} color={color} valueKey="seconds" format={formatDuration} />
+        return <DistributionChart data={dist} valueKey="seconds" format={formatDuration} />
       }
       const dist = distributionByChoice(rawEntries)
-      return <DistributionChart data={dist} color={color} />
+      return <DistributionChart data={dist} />
     }
     if (type === 'stat') {
       const s = computeStat(cfg.stat || 'total', entries, scale, projected.unit, tracker, fmtValue, streakEntries)
-      return <StatCard value={s.value} unit={s.unit} label={STAT_LABEL[cfg.stat || 'total']} sublabel={s.sublabel} color={color} />
+      return <StatCard value={s.value} unit={s.unit} label={STAT_LABEL[cfg.stat || 'total']} sublabel={s.sublabel} />
     }
     if (type === 'heatmap') {
       const weeks = cfg.rangeDays ? Math.max(4, Math.ceil(cfg.rangeDays / 7)) : 26
       const cells = calendarCells(entries, { weeks, scale })
-      return <CalendarHeatmap cells={cells} color={color} />
+      return <CalendarHeatmap cells={cells} ariaLabel={`${heading} — days logged`} />
     }
     if (type === 'bar') {
       const bars = buckets(entries, {
@@ -197,14 +212,43 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
         rangeDays: cfg.rangeDays || 0,
         scale,
       })
-      if (!bars.length) return <div className="widget-empty tiny muted">No data logged yet.</div>
-      return <BarChart bars={bars} color={color} />
+      if (!bars.length) return <p className="g-lede">No data logged yet.</p>
+      return (
+        <BarChart
+          bars={bars}
+          baseline={cfg.aggregation === 'count' ? 0 : baseline}
+          format={isTime ? formatDuration : formatNum}
+          ariaLabel={heading}
+        />
+      )
     }
     // line / area
     const pts = series(entries, { rangeDays: cfg.rangeDays || 0, scale })
-    if (!pts.length) return <div className="widget-empty tiny muted">No data logged yet.</div>
-    return <LineChart points={pts} area={type === 'area'} goal={cfg.showGoal ? goalLine : null} color={color} />
-  }, [tracker, type, cfg, entries, scale, color, rawEntries, projected.unit, goalLine, isTime, fmtValue])
+    if (!pts.length) return <p className="g-lede">No data logged yet.</p>
+    return (
+      <LineChart
+        points={pts}
+        area={type === 'area'}
+        baseline={baseline}
+        goal={cfg.showGoal ? goalLine : null}
+        ariaLabel={heading}
+      />
+    )
+  }, [
+    tracker,
+    type,
+    cfg,
+    entries,
+    scale,
+    rawEntries,
+    projected.unit,
+    goalLine,
+    isTime,
+    fmtValue,
+    heading,
+    streakEntries,
+    baseline,
+  ])
 
   // Share this widget's headline stat to Bluesky (with an OG card image).
   const shareWidget = () => {
@@ -225,31 +269,49 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   }
 
   return (
-    <div className={`widget card${hero ? ' widget-hero' : ''}`}>
-      <div className="widget-head">
-        <div className="grow truncate">
-          <div className="widget-title truncate">{heading}</div>
-          <div className="widget-sub tiny muted truncate">{subtitle}</div>
-        </div>
-        <div className="row" style={{ gap: 2 }}>
+    <div>
+      <Row units={2} top rowClassName="g-row--pe">
+        <span className="g-k g-k--stack g-trunc">
+          <b className="g-trunc">{heading}</b>
+          <span className="g-sub g-trunc">{subtitle}</span>
+        </span>
+        <span className="g-inline">
           {tracker && (
-            <button className="btn btn-icon btn-ghost" onClick={shareWidget} title="Share to Bluesky" aria-label="Share to Bluesky">
-              <Share2 size={15} />
-            </button>
+            <Btn
+              variant="quiet"
+              size="sm"
+              iconOnly
+              icon={<Share2 size={15} />}
+              onClick={shareWidget}
+              title="Share to Bluesky"
+              ariaLabel="Share to Bluesky"
+            />
           )}
           {editing && (
             <>
-              <button className="btn btn-icon btn-ghost" onClick={onEdit} title="Edit widget" aria-label="Edit widget">
-                <Pencil size={15} />
-              </button>
-              <button className="btn btn-icon btn-ghost" onClick={onDelete} title="Remove widget" aria-label="Remove widget">
-                <Trash2 size={15} />
-              </button>
+              <Btn
+                variant="quiet"
+                size="sm"
+                iconOnly
+                icon={<Pencil size={15} />}
+                onClick={onEdit}
+                title="Edit widget"
+                ariaLabel="Edit widget"
+              />
+              <Btn
+                variant="quiet"
+                size="sm"
+                iconOnly
+                icon={<Trash2 size={15} />}
+                onClick={onDelete}
+                title="Remove widget"
+                ariaLabel="Remove widget"
+              />
             </>
           )}
-        </div>
-      </div>
-      <div className="widget-body">{body}</div>
+        </span>
+      </Row>
+      <div className="g-mt-3">{body}</div>
     </div>
   )
 }

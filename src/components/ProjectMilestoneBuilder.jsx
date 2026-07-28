@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { Plus, X, ChevronUp, ChevronDown, Link2 } from 'lucide-react'
 import LinkedTrackerPicker from './LinkedTrackerPicker.jsx'
+import Btn from './grain/Btn.jsx'
+import Chip from './grain/Chip.jsx'
+import { Group } from './grain/Row.jsx'
 import { generateRkey } from '../utils/tid.js'
 
 // Builds a project's milestone list — a mix of MANUAL checklist items and LINKED
@@ -10,6 +13,9 @@ import { generateRkey } from '../utils/tid.js'
 // linked picker (the project's own uri + already-linked trackers). Serialization
 // to lexicon #milestone (adding `done`/`order`, stripping `done` from linked rows)
 // happens in the caller (create sheet / settings).
+//
+// Grain: every milestone is a 2-unit row whose title cell IS the input. No cards,
+// no drag widget — reorder is two hairline buttons on the row itself.
 export default function ProjectMilestoneBuilder({ milestones, onChange, excludeUris = [] }) {
   const rows = milestones || []
   const [text, setText] = useState('')
@@ -38,47 +44,78 @@ export default function ProjectMilestoneBuilder({ milestones, onChange, excludeU
   const linkedUris = rows.map((m) => m.trackerUri).filter(Boolean)
 
   return (
-    <div className="stack" style={{ gap: 10 }}>
+    <div className="g-stack">
       {rows.length > 0 && (
-        <div className="stack" style={{ gap: 6 }}>
+        <Group>
           {rows.map((m, i) => (
-            <div className="ms-build-row" key={m.id}>
-              {m.trackerUri && <Link2 size={14} className="muted" aria-label="Linked milestone" />}
-              <input className="input grow" value={m.title} onChange={(e) => rename(m.id, e.target.value)} placeholder="Milestone" maxLength={200} />
-              <div className="field-move-col">
-                <button className="vocab-move" type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">
-                  <ChevronUp size={14} />
-                </button>
-                <button className="vocab-move" type="button" onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label="Move down">
-                  <ChevronDown size={14} />
-                </button>
+            <div className="g-u2" key={m.id}>
+              <div className="g-row g-row--pe">
+                {m.trackerUri && (
+                  <span className="g-row-icon" aria-label="Linked milestone">
+                    <Link2 size={14} />
+                  </span>
+                )}
+                <input
+                  className="g-jot-in g-grow"
+                  style={{ minHeight: 0, padding: 0 }}
+                  value={m.title}
+                  onChange={(e) => rename(m.id, e.target.value)}
+                  placeholder="Milestone"
+                  maxLength={200}
+                  aria-label="Milestone title"
+                />
+                <Btn
+                  iconOnly
+                  size="sm"
+                  variant="quiet"
+                  icon={<ChevronUp size={15} />}
+                  ariaLabel="Move up"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                />
+                <Btn
+                  iconOnly
+                  size="sm"
+                  variant="quiet"
+                  icon={<ChevronDown size={15} />}
+                  ariaLabel="Move down"
+                  disabled={i === rows.length - 1}
+                  onClick={() => move(i, 1)}
+                />
+                <Btn
+                  iconOnly
+                  size="sm"
+                  variant="quiet"
+                  icon={<X size={15} />}
+                  ariaLabel="Remove milestone"
+                  onClick={() => remove(m.id)}
+                />
               </div>
-              <button className="btn btn-icon btn-ghost" type="button" onClick={() => remove(m.id)} aria-label="Remove milestone">
-                <X size={15} />
-              </button>
             </div>
           ))}
-        </div>
+        </Group>
       )}
 
-      <div className="row" style={{ gap: 8 }}>
+      <div className="g-inline">
         <input
-          className="input grow"
+          className="g-input g-grow"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addManual())}
           placeholder="Add a milestone"
+          maxLength={200}
+          aria-label="Add a milestone"
         />
-        <button className="btn" type="button" onClick={addManual} disabled={!text.trim()}>
-          <Plus size={16} />
-        </button>
+        <Btn iconOnly icon={<Plus size={16} />} ariaLabel="Add milestone" onClick={addManual} disabled={!text.trim()} />
       </div>
 
-      <button type="button" className="chip chip-ghost" onClick={() => setLinking((o) => !o)} aria-expanded={linking}>
-        <Link2 size={13} /> {linking ? 'Cancel link' : 'Link a tracker as a milestone'}
-      </button>
+      <div>
+        <Chip ghost onClick={() => setLinking((o) => !o)} aria-expanded={linking} icon={<Link2 size={13} />}>
+          {linking ? 'Cancel link' : 'Link a tracker as a milestone'}
+        </Chip>
+      </div>
       {linking && <LinkedTrackerPicker onPick={addLinked} excludeUris={[...excludeUris, ...linkedUris]} />}
-      <p className="tiny muted" style={{ margin: 0 }}>
+      <p className="g-lede">
         Linked milestones auto-complete when the linked tracker’s goal is met. Manual ones you tick off yourself.
       </p>
     </div>

@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
-import { Bell, Trophy, UserPlus, MessageCircle, Heart, Gift } from 'lucide-react'
+import { Trophy, UserPlus, MessageCircle, Heart, Gift } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import { List } from './grain/Row.jsx'
+import EmptyState from './grain/EmptyState.jsx'
+import { SkeletonRows } from './grain/Skeleton.jsx'
 import { useNotifications, refreshNotifications, markAllRead, tsOf } from '../state/notificationStore.js'
 import { openChallengeDetail, openDetail, openActivity } from '../state/uiStore.js'
 
@@ -56,6 +59,8 @@ function navigate(n) {
   }
 }
 
+// One 2u row per notification. Unread is a leading accent tick on the row edge —
+// never a coloured background; a wash would make the whole list shout.
 export default function NotificationsSheet({ open, onClose }) {
   const { items, lastSeen, loading } = useNotifications()
 
@@ -64,7 +69,7 @@ export default function NotificationsSheet({ open, onClose }) {
     let alive = true
     let t
     // Mark read AFTER the fetch resolves (not on a blind timer) so a slow load
-    // still clears the badge; the short delay lets unseen rows render highlighted.
+    // still clears the badge; the short delay lets unseen rows render marked.
     refreshNotifications().then(() => {
       if (alive) t = setTimeout(markAllRead, 800)
     })
@@ -77,38 +82,47 @@ export default function NotificationsSheet({ open, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title="Notifications">
       {items.length === 0 ? (
-        <div className="empty">
-          <div className="empty-icon">
-            <Bell size={24} />
-          </div>
-          <h3>{loading ? 'Loading…' : 'No notifications yet'}</h3>
-          <p className="muted" style={{ marginTop: 6 }}>
+        loading ? (
+          <SkeletonRows rows={5} units={2} />
+        ) : (
+          <EmptyState label="No notifications yet">
             You’ll be notified when someone invites you to a challenge, joins yours, or replies to your activity.
-          </p>
-        </div>
+          </EmptyState>
+        )
       ) : (
-        <div className="notif-list">
+        <List>
           {items.map((n) => {
             const unread = tsOf(n) > lastSeen
+            const go = () => navigate(n)
             return (
               <div
                 key={n.key || n.id}
-                className={`notif-row${unread ? ' unread' : ''}`}
-                onClick={() => navigate(n)}
-                onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), navigate(n))}
+                className="g-u2 g-u--press"
+                onClick={go}
+                onKeyDown={(e) =>
+                  e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go())
+                }
                 role="button"
                 tabIndex={0}
               >
-                <div className="notif-icon">{iconFor(n.type)}</div>
-                <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="notif-text">{textFor(n)}</div>
-                  <div className="notif-time">{relTime(tsOf(n))}</div>
+                {/* the unread tick: a 2px accent edge, the same mark a target notch uses */}
+                {unread && <span className="g-mark" style={{ left: 0 }} aria-hidden="true" />}
+                <div className="g-row">
+                  <span className="g-row-icon">{iconFor(n.type)}</span>
+                  <span className="g-k g-k--stack g-grow g-trunc">
+                    <b className="g-trunc" style={{ maxWidth: '100%' }}>
+                      {textFor(n)}
+                    </b>
+                    <span className="g-sub">
+                      {relTime(tsOf(n))}
+                      {unread && <span className="g-sr"> · unread</span>}
+                    </span>
+                  </span>
                 </div>
-                {unread && <span className="notif-dot" />}
               </div>
             )
           })}
-        </div>
+        </List>
       )}
     </Sheet>
   )

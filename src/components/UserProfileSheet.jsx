@@ -8,11 +8,8 @@ import { useAuth } from '../hooks/useAuth.js'
 // the standalone /profile/:actor page (ProfilePage) reuses. Everything shown is
 // public data; degrades gracefully while the AppView consumer is dark.
 //
-// The .pf-sheet scope gives the shared body the Observatory identity treatment
-// INSIDE the sheet — transparent header region on the sheet surface, the banner
-// blended to a soft masked band, orbit-ringed avatar, stat-tile counts — purely
-// via CSS (32-profile.css), so the body markup ProfilePage also renders stays
-// untouched.
+// GRAIN: there is no sheet-scoped identity treatment any more — the body is the
+// same flat run of rows in the sheet and on the page, so no wrapper class.
 export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
   const { session } = useAuth()
   const isMe = did && did === session?.did
@@ -28,9 +25,7 @@ export default function UserProfileSheet({ open, did, actor, tab, onClose }) {
       title={isMe ? 'Your public profile' : 'Profile'}
       headerActions={did && <ModerationMenu target={{ type: 'account', did, handle: actor?.handle }} />}
     >
-      <div className="pf-sheet">
-        <UserProfileBody did={did} actor={actor} tab={tab} active={open} hideModeration />
-      </div>
+      <UserProfileBody did={did} actor={actor} tab={tab} active={open} hideModeration />
     </Sheet>
   )
 }

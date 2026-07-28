@@ -1,9 +1,13 @@
 import { useState, useEffect } from 'react'
 import { resolveImageUrl, imageCid } from '../utils/images.js'
 
-// The image strip on a logbook entry (timeline pages, log detail, feed cards).
-// Resolves each blob to a public getBlob URL on the owner's PDS; images that
-// fail to resolve are simply dropped. Tapping opens the full-size blob.
+// The image strip on a list/dataset entry (timeline pages, log detail, feed
+// cards). Resolves each blob to a public getBlob URL on the owner's PDS via
+// com.atproto.sync.getBlob — unchanged; images that fail to resolve are simply
+// dropped. Tapping opens the full-size blob.
+//
+// Grain: flat square thumbnails on a hairline (`.g-avatar`), no radius, no
+// shadow. `size` rides the `--av` custom property the class already owns.
 export default function EntryImages({ did, images, size = 96 }) {
   const [urls, setUrls] = useState([])
   const key = (images || []).map(imageCid).join(',')
@@ -24,11 +28,17 @@ export default function EntryImages({ did, images, size = 96 }) {
 
   if (!images?.length) return null
   return (
-    <div className="lb-images" onClick={(e) => e.stopPropagation()}>
+    <div className="g-inline" onClick={(e) => e.stopPropagation()}>
       {images.map((img, i) =>
         urls[i] ? (
-          <a key={imageCid(img) || i} href={urls[i]} target="_blank" rel="noreferrer" className="lb-thumb-link">
-            <img className="lb-thumb" src={urls[i]} alt={img.alt || ''} loading="lazy" style={{ height: size }} />
+          <a key={imageCid(img) || i} href={urls[i]} target="_blank" rel="noreferrer">
+            <img
+              className="g-avatar"
+              style={{ '--av': `${size}px` }}
+              src={urls[i]}
+              alt={img.alt || ''}
+              loading="lazy"
+            />
           </a>
         ) : null,
       )}

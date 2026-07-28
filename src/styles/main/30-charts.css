@@ -1,0 +1,146 @@
+/* GRAIN — 30 · charts
+   Flat bars, square cells, one hairline. NO AXES DECORATION, no grid, no ticks,
+   no gradients, no rounded caps, no rings. Charts are ink; the accent appears
+   only on a derived series, the live/selected bar, or a target line.
+   Contract: docs/grain.md §C.4, §E.8. */
+
+/* ============================================================
+   CORE SAMPLE — the dashboard primitive.
+   One horizontal band per tracker, 28 day cells, TODAY AT THE RIGHT EDGE,
+   filled = kept. Reads like a geological core.
+   ============================================================ */
+
+.g-core {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.g-core-label {
+  font-size: var(--fs-k);
+  color: var(--tx);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.g-core-cells {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--core-cell, 4px);
+  gap: 1px;
+  height: calc(var(--u) / 2);
+  flex: none;
+}
+.g-core-cell { background: var(--hr); }          /* missed */
+.g-core-cell--on { background: var(--tx); }      /* kept */
+.g-core-cell--part { background: var(--hr2); }   /* partial */
+.g-core-cell--void { background: transparent; }  /* before the tracker existed */
+/* today — an inset hairline in the accent, the target-notch use of the signal */
+.g-core-cell--today { box-shadow: inset 0 0 0 1px var(--ac); }
+
+/* ============================================================
+   BARS — flat vertical bars. --chart-h defaults to 4u.
+   ============================================================ */
+
+.g-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: var(--chart-h, calc(var(--u) * 4));
+  width: 100%;
+}
+.g-bar {
+  flex: 1;
+  min-width: 0;
+  min-height: 1px;
+  background: var(--hr2);
+  align-self: flex-end;
+  display: block;
+}
+.g-bar--on { background: var(--tx); }
+/* accent = the live/selected bar or a derived series ONLY */
+.g-bar--ac { background: var(--ac); }
+
+/* the inline sparkline form */
+.g-bars--mini { height: var(--u); }
+
+.g-bars-axis {
+  height: var(--u);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-micro);
+  color: var(--dim);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* a target across a chart — the container needs position:relative (.g-bars has
+   it); `top` is set inline */
+.g-goal-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed var(--ac);
+  pointer-events: none;
+}
+
+/* ============================================================
+   DAY DOTS — the compact day strip. CELLS ARE SQUARES; the name is historical
+   and circles are reserved for tap-dots and pulse rings.
+   ============================================================ */
+
+.g-daydots {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.g-daydot {
+  width: var(--dd, 6px);
+  height: var(--dd, 6px);
+  flex: none;
+  background: var(--hr);
+}
+.g-daydot--on { background: var(--tx); }
+.g-daydot--today { box-shadow: inset 0 0 0 1px var(--ac); }
+
+/* ============================================================
+   DISTRIBUTION — one 2u row per category: label, a proportion bar, a value.
+   ============================================================ */
+
+.g-dist { display: block; }
+.g-dist-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+/* The proportion mark. A 3px rule read as a hairline inside a 2u row — the
+   magnitude was unreadable — so the mark is a quarter-unit tall. Still flat,
+   still square-ended, still --hr2: a bar, not a hairline. min-width keeps a
+   1%-of-the-whole category visible instead of vanishing. */
+.g-dist-bar {
+  height: var(--sp-3);
+  background: var(--hr2);
+  flex: none;
+  display: block;
+  min-width: 3px;
+}
+
+/* ============================================================
+   PROGRESS — a 1u derived-percentage row. Derived, so the fill is the accent
+   wash; the number beside it is .g-v--ac.
+   ============================================================ */
+
+.g-progress {
+  position: relative;
+  height: var(--u);
+  display: flex;
+  align-items: center;
+  background: transparent;
+  border-bottom: 1px solid var(--hr);
+}

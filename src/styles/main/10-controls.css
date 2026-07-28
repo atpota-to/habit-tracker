@@ -1,0 +1,308 @@
+/* GRAIN — 10 · controls
+   Buttons are BORDERED RECTANGLES, never pills. Radius is 0 everywhere.
+   Toggles, radios and checkboxes are ROWS, not widgets — the row is the
+   control. Contract: docs/grain.md §C.6, §E.5. */
+
+/* ---- button --------------------------------------------------------------- */
+
+.g-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--hr2);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tx);
+  font-family: inherit;
+  font-size: var(--fs-v);
+  font-weight: 600;
+  /* collapse the line-box to the glyph height so a leading icon and its label
+     share one optical centre */
+  line-height: 1;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-2) linear,
+    border-color var(--dur-2) linear,
+    color var(--dur-2) linear,
+    opacity var(--dur-2) linear;
+}
+.g-btn:active { background-color: var(--pr); }
+@media (hover: hover) {
+  .g-btn:hover { background-color: var(--pr); }
+}
+
+/* Ink fill. The primary action is ink on paper — never the accent, which is
+   reserved for derived and live values. */
+.g-btn--primary {
+  background: var(--tx);
+  color: var(--pa);
+  border-color: var(--tx);
+}
+.g-btn--primary:active { background: var(--tx); opacity: 0.82; }
+@media (hover: hover) {
+  .g-btn--primary:hover { background: var(--tx); opacity: 0.88; }
+}
+
+.g-btn--quiet {
+  border-color: transparent;
+  color: var(--dim);
+}
+
+.g-btn--danger {
+  color: var(--neg);
+  border-color: var(--neg);
+}
+.g-btn--danger:active { background-color: var(--neg-w); }
+@media (hover: hover) {
+  .g-btn--danger:hover { background-color: var(--neg-w); }
+}
+
+.g-btn--block {
+  width: 100%;
+  display: flex;
+}
+
+/* --sm is a QUIETER button, not a smaller touch target: the type and the
+   horizontal padding shrink, the 44px minimum does not. Rule 1 is absolute. */
+.g-btn--sm {
+  min-height: var(--tap);
+  font-size: var(--fs-tiny);
+  padding-inline: var(--sp-3);
+}
+.g-btn--lg {
+  min-height: calc(var(--u) * 2);
+  font-size: var(--fs-body);
+}
+.g-btn--icon {
+  width: var(--tap);
+  height: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  flex: none;
+}
+.g-btn--sm.g-btn--icon {
+  width: var(--tap);
+  height: var(--tap);
+  min-height: var(--tap);
+}
+
+.g-btn[disabled],
+.g-btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.g-btn[disabled]:active,
+.g-btn[aria-disabled='true']:active {
+  background-color: transparent;
+}
+.g-btn--primary[disabled]:active {
+  background: var(--tx);
+}
+
+/* ---- chip ---------------------------------------------------------------- */
+
+.g-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  font-family: inherit;
+  font-size: var(--fs-tiny);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  /* 44px in BOTH dimensions — a short label ("All") or an icon-only chip was
+     41.5x44 and 37x44, failing the touch minimum on its smaller axis. */
+  min-width: var(--tap);
+  line-height: 1;
+  padding: 8px 11px;
+  min-height: var(--tap);
+  background: transparent;
+  color: var(--dim);
+  border: 1px solid var(--hr2);
+  border-radius: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-2) linear,
+    color var(--dur-2) linear,
+    border-color var(--dur-2) linear,
+    transform var(--dur-1) linear;
+}
+/* the one sanctioned press transform: a 1px depress, no scale */
+.g-chip:active { transform: translateY(1px); }
+
+.g-chip--on,
+.g-chip[aria-pressed='true'] {
+  background: var(--tx);
+  color: var(--pa);
+  border-color: var(--tx);
+}
+
+/* advisory / add-new */
+.g-chip--ghost {
+  border-style: dashed;
+  color: var(--dim);
+}
+.g-chip--ghost.g-chip--on,
+.g-chip--ghost[aria-pressed='true'] {
+  border-style: solid;
+}
+
+.g-chip[disabled],
+.g-chip[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.g-chip[disabled]:active {
+  transform: none;
+}
+
+.g-chip-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding-block: var(--sp-3);
+}
+.g-chip-strip > * { flex: none; }
+
+/* ---- segmented ----------------------------------------------------------- */
+
+.g-seg {
+  display: flex;
+  border: 1px solid var(--hr2);
+  border-radius: 0;
+}
+.g-seg > * + * { border-left: 1px solid var(--hr2); }
+.g-seg--block { width: 100%; }
+
+.g-seg-btn {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3);
+  background: transparent;
+  color: var(--dim);
+  font-family: inherit;
+  font-size: var(--fs-tiny);
+  font-weight: 600;
+  line-height: 1;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-2) linear, color var(--dur-2) linear;
+}
+.g-seg-btn--on,
+.g-seg-btn[aria-selected='true'] {
+  background: var(--tx);
+  color: var(--pa);
+}
+.g-seg-btn[disabled] { opacity: 0.4; cursor: default; }
+
+/* ---- toggle / checkbox / radio — ROWS, not widgets ------------------------
+   There is no switch. State reads as a word in .g-v plus a 14px square mark. */
+
+.g-toggle,
+.g-check,
+.g-opt {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.g-toggle-mark,
+.g-opt-mark {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid var(--hr2);
+  border-radius: 0;
+  background: transparent;
+  transition: background-color var(--dur-1) linear, border-color var(--dur-1) linear;
+}
+
+.g-toggle[aria-checked='true'] .g-toggle-mark,
+.g-check[aria-checked='true'] .g-toggle-mark,
+.g-toggle[aria-checked='true'] .g-opt-mark,
+.g-check[aria-checked='true'] .g-opt-mark,
+.g-opt[aria-checked='true'] .g-opt-mark,
+.g-opt[aria-selected='true'] .g-opt-mark,
+.g-opt[aria-checked='true'] .g-toggle-mark {
+  background: var(--tx);
+  border-color: var(--tx);
+}
+
+.g-toggle[aria-disabled='true'],
+.g-check[aria-disabled='true'],
+.g-opt[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- colour-scheme picker (Settings › Appearance) ------------------------
+   A scheme changes ONLY the accent hue: paper, ink, dim and both hairlines are
+   constant across all twelve. The dot is a 14px SQUARE — circles are reserved
+   for tap-dots and pulse rings. */
+
+.g-scheme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: var(--sp-2);
+}
+
+.g-scheme-swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: calc(var(--u) * 2);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--hr2);
+  border-radius: 0;
+  background: transparent;
+  color: var(--dim);
+  font-family: inherit;
+  font-size: var(--fs-k);
+  font-weight: 600;
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color var(--dur-2) linear, color var(--dur-2) linear;
+}
+.g-scheme-swatch--on {
+  border-color: var(--tx);
+  color: var(--tx);
+}
+.g-scheme-swatch[disabled],
+.g-scheme-swatch[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* --sw-h / --sw-s / --sw-l are set inline from constants/schemes.js `accent`. */
+.g-scheme-dot {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 0;
+  background: hsl(var(--sw-h, 212) var(--sw-s, 41%) var(--sw-l, 30%));
+}

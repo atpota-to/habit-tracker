@@ -1,10 +1,16 @@
 import { X } from 'lucide-react'
+import Btn from './grain/Btn.jsx'
+import Field, { TextField } from './grain/Field.jsx'
+import { Group } from './grain/Row.jsx'
 
 // Controlled editor for a #rating object: { min, max, labels? }. Rating values are
 // plain integers between min and max; labels[] optionally names each step from
 // min→max. `value` may be undefined. Reused by NumberInputConfig (rating input)
 // and StructuredFieldBuilder (a rating-typed field). `locked` freezes the range
 // once entries exist (R16) — changing min/max would re-read stored integers.
+//
+// GRAIN: the range is two bare fields; each step is a row whose number sits on
+// the left and whose name is written straight into the row.
 export default function RatingRangeEditor({ value, onChange, locked = false }) {
   const rating = value || { min: 1, max: 5, labels: [] }
   const min = Number.isFinite(Number(rating.min)) ? Number(rating.min) : 1
@@ -20,63 +26,59 @@ export default function RatingRangeEditor({ value, onChange, locked = false }) {
   }
 
   return (
-    <div className="stack" style={{ gap: 10 }}>
-      <div className="row gap-16">
-        <div className="field grow">
-          <label>Lowest</label>
-          <input
-            className="input tnum"
-            type="number"
-            step="1"
-            value={String(min)}
-            disabled={locked}
-            onChange={(e) => onChange({ ...rating, min: Math.floor(Number(e.target.value) || 0), max, labels })}
-          />
-        </div>
-        <div className="field grow">
-          <label>Highest</label>
-          <input
-            className="input tnum"
-            type="number"
-            step="1"
-            value={String(max)}
-            disabled={locked}
-            onChange={(e) => onChange({ ...rating, max: Math.floor(Number(e.target.value) || 0), min, labels })}
-          />
-        </div>
+    <>
+      <div className="g-cols">
+        <TextField
+          label="Lowest"
+          type="number"
+          inputMode="numeric"
+          step="1"
+          value={String(min)}
+          disabled={locked}
+          onChange={(v) => onChange({ ...rating, min: Math.floor(Number(v) || 0), max, labels })}
+        />
+        <TextField
+          label="Highest"
+          type="number"
+          inputMode="numeric"
+          step="1"
+          value={String(max)}
+          disabled={locked}
+          onChange={(v) => onChange({ ...rating, max: Math.floor(Number(v) || 0), min, labels })}
+        />
       </div>
+
       {steps > 0 && steps <= 16 && (
-        <div className="field">
-          <label>Step labels (optional)</label>
-          <div className="stack" style={{ gap: 6 }}>
+        <Field label="Step names" className="g-mt-4" hint="Optional — what each number means.">
+          <Group>
             {Array.from({ length: steps }).map((_, i) => (
-              <div className="row" key={i} style={{ gap: 8, alignItems: 'center' }}>
-                <span className="tnum small muted" style={{ minWidth: 22, textAlign: 'right' }}>
-                  {min + i}
-                </span>
-                <input
-                  className="input grow"
-                  value={labels[i] || ''}
-                  onChange={(e) => setLabel(i, e.target.value)}
-                  placeholder={`Label for ${min + i}`}
-                  maxLength={40}
-                />
-                {labels[i] ? (
-                  <button className="btn btn-icon btn-ghost" type="button" onClick={() => setLabel(i, '')} aria-label="Clear label">
-                    <X size={14} />
-                  </button>
-                ) : null}
+              <div className="g-u2" key={i}>
+                <div className="g-row g-row--pe">
+                  <span className="g-num" style={{ width: 'var(--sp-5)', textAlign: 'right' }}>
+                    {min + i}
+                  </span>
+                  <input
+                    className="g-input g-grow"
+                    value={labels[i] || ''}
+                    onChange={(e) => setLabel(i, e.target.value)}
+                    placeholder={`Name for ${min + i}`}
+                    maxLength={40}
+                    aria-label={`Name for ${min + i}`}
+                  />
+                  {labels[i] ? (
+                    <Btn iconOnly variant="quiet" icon={<X size={14} />} ariaLabel="Clear name" onClick={() => setLabel(i, '')} />
+                  ) : null}
+                </div>
               </div>
             ))}
-          </div>
-        </div>
+          </Group>
+        </Field>
       )}
+
       {locked && (
-        <p className="tiny muted" style={{ margin: 0 }}>
-          The range is locked because entries already use it — changing it would re-read data you’ve logged.
-        </p>
+        <p className="g-field-hint">The range is locked because entries already use it — changing it would re-read data you’ve logged.</p>
       )}
-    </div>
+    </>
   )
 }
 

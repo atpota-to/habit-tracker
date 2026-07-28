@@ -1,16 +1,19 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Btn from './grain/Btn.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Section from './grain/Section.jsx'
+import Field, { TextField } from './grain/Field.jsx'
 import CreatePresetGrid from './CreatePresetGrid.jsx'
 import CreateInputConfig from './CreateInputConfig.jsx'
-import GoalPicker from './GoalPicker.jsx'
 import { serializePresets } from './PresetEditor.jsx'
 import { serializeFields } from './StructuredFieldBuilder.jsx'
 import { serializeRollups } from './RollupEditor.jsx'
 import { serializeMilestones } from './ProjectMilestoneBuilder.jsx'
 import { cleanRating } from './RatingRangeEditor.jsx'
 import { createTracker, refreshConnection, toggleFolderMember, useTrackers } from '../state/trackerStore.js'
-import { isConnectable, substrateStyle, SUBSTRATE_META } from '../constants/kinds.js'
+import { isConnectable, INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, SUBSTRATE_META, SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { cleanConnection } from '../utils/connection.js'
 
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
@@ -19,10 +22,12 @@ const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
 const EMPTY_DRAFT = {
   substrate: null,
   inputMethod: null,
+  presetId: null,
   name: '',
   description: '',
   icon: '',
   visibility: 'unlisted',
+  engagement: '',
   folderUri: '',
   config: {},
   connection: null,
@@ -38,6 +43,8 @@ export function buildFields(draft) {
   const base = { name: draft.name.trim(), visibility: draft.visibility }
   if (draft.description.trim()) base.description = draft.description.trim()
   if (draft.icon) base.icon = draft.icon
+  // Absent = inherit preferences.defaultEngagement (stamped by createTracker).
+  if (draft.engagement) base.engagement = draft.engagement
 
   if (substrate === 'project') {
     base.milestones = serializeMilestones(config.milestones || [])
@@ -110,10 +117,152 @@ export function buildFields(draft) {
   return base
 }
 
+// ---- step 1: live suggestions -------------------------------------------------
+// A typed name usually already says what shape it wants ("workout time" is a
+// clock, "workouts" is a table of sets). These are cheap keyword reads over the
+// SAME preset objects step 2 offers — never a separate code path.
+const preset = (id) => PRESET_CATALOG.find((p) => p.id === id)
+const NOTE_PRESET = { id: 'note', label: 'Note', blurb: 'Quick lines', icon: 'PenLine', substrate: 'list', inputMethod: 'note', defaults: {} }
+
+const RULES = [
+  { re: /\b(time|hours?|hrs?|minutes?|mins?|practice|session|focus|deep work|study|rehears)\b/i, id: 'stopwatch', hint: 'a clock' },
+  { re: /\b(workout|lift|lifting|gym|sets?|reps?|meal|meals|recipe|macros|wine|coffee|books?|reading|film|films|movies?|shows?|birds?)\b/i, id: 'multifield', hint: 'a table of columns' },
+  { re: /\b(mood|energy|pain|stress|sleep quality|rating|rate|feel|feeling|happiness)\b/i, id: 'rating', hint: 'a comb, 1 to 10' },
+  { re: /\b(weight|kg|lbs?|km|miles?|distance|steps?|water|litres?|liters?|ml|money|spend|spent|cost|budget|calories|pages?)\b/i, id: 'measurement', hint: 'a measurement' },
+  { re: /\b(cups?|glasses|coffees?|cigarettes?|posts?|count|number of|smokes?|beers?)\b/i, id: 'counter', hint: 'a count you tap' },
+  { re: /\b(journal|diary|notes?|note|ideas?|dreams?|thoughts?|gratitude|log)\b/i, id: 'textlog', hint: 'a written log' },
+  { re: /\b(darts|golf|tennis|chess|pool|snooker|game|games|match|matches|score|scores)\b/i, id: 'game', hint: 'a scorecard' },
+  { re: /\b(project|launch|ship|build|renovation|milestones?|thesis)\b/i, id: 'project', hint: 'a milestone list' },
+  { re: /\b(type|kind|category|which|choice|choose)\b/i, id: 'choice', hint: 'a pick from a list' },
+]
+const FALLBACKS = [
+  { id: 'yesno', hint: 'a yes / no a day' },
+  { id: 'counter', hint: 'a count you tap' },
+  { id: 'measurement', hint: 'a measurement' },
+]
+
+function suggestFor(name) {
+  const q = (name || '').trim()
+  if (!q) return []
+  const out = []
+  const push = (id, hint) => {
+    const p = id === 'note' ? NOTE_PRESET : preset(id)
+    if (p && !out.some((s) => s.preset.id === p.id)) out.push({ preset: p, hint })
+  }
+  for (const r of RULES) if (r.re.test(q)) push(r.id, r.hint)
+  for (const f of FALLBACKS) if (out.length < 3) push(f.id, f.hint)
+  return out.slice(0, 4)
+}
+
+// ---- step 1: paste a spec -----------------------------------------------------
+// The inverse of the SpecList a tracker screen copies: `key: value` lines. Only
+// the shape-defining keys are read; anything unknown is ignored, and the result
+// always lands on step 3 so the user sees exactly what it built.
+const lc = (s) => String(s || '').trim().toLowerCase()
+
+function resolveSubstrate(v) {
+  const s = lc(v)
+  if (SUBSTRATE_ORDER.includes(s)) return s
+  return SUBSTRATE_ORDER.find((k) => lc(SUBSTRATE_META[k]?.label) === s) || null
+}
+function resolveInput(v) {
+  const s = lc(v)
+  if (INPUT_METHOD_META[s]) return s
+  return Object.keys(INPUT_METHOD_META).find((k) => lc(INPUT_METHOD_META[k].label) === s) || null
+}
+
+export function parseSpec(text) {
+  const map = {}
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const i = line.indexOf(':')
+    if (i < 0) continue
+    const k = lc(line.slice(0, i))
+    const v = line.slice(i + 1).trim()
+    if (k && !(k in map)) map[k] = v
+  }
+
+  let substrate = resolveSubstrate(map.substrate)
+  let inputMethod = resolveInput(map.input || map.inputmethod)
+  if (!substrate && inputMethod) substrate = INPUT_METHOD_META[inputMethod].substrate
+  if (!substrate) return { error: 'No substrate line found — a spec needs at least “substrate: number”.' }
+  const methods = INPUT_METHODS[substrate] || []
+  if (!inputMethod || !methods.includes(inputMethod)) inputMethod = methods[0] || null
+
+  const config = {}
+  if (map.unit) config.unit = map.unit
+  if (map.scale != null && map.scale !== '') config.scale = Math.max(0, Math.min(6, Math.floor(Number(map.scale) || 0)))
+  if (map.rating) {
+    const m = map.rating.match(/(-?\d+)\s*[–-]\s*(-?\d+)/)
+    if (m) config.rating = { min: Number(m[1]), max: Number(m[2]) }
+  }
+  if (map.categories) config.categories = map.categories.split(',').map((s) => s.trim()).filter(Boolean)
+  if (map.vocabulary) config.vocabulary = map.vocabulary.split(',').map((s) => s.trim()).filter(Boolean)
+  if (substrate === 'dataset') {
+    config.fields = []
+    config.rollups = []
+  }
+  if (substrate === 'game') Object.assign(config, preset('game')?.defaults || {})
+  if (substrate === 'project') config.milestones = []
+
+  // goal: "streak · daily" / "reach · sum · target 2000 · daily" / "none (open)"
+  let goal = null
+  if (map.goal && !/^none/i.test(map.goal)) {
+    const parts = map.goal.split('·').map((s) => s.trim()).filter(Boolean)
+    const type = ['streak', 'reach', 'range', 'limit'].find((t) => lc(parts[0]) === t)
+    if (type) {
+      goal = { type }
+      for (const p of parts.slice(1)) {
+        const t = lc(p)
+        if (['latest', 'sum', 'mean'].includes(t)) goal.aggregation = t
+        else if (['daily', 'weekly', 'monthly', 'yearly'].includes(t)) goal.cadence = { frequency: t }
+        else {
+          const m = t.match(/^target\s+(-?\d+(?:\.\d+)?)$/)
+          if (m) goal.targetValue = Number(m[1])
+        }
+      }
+    }
+  }
+
+  return {
+    draft: {
+      ...EMPTY_DRAFT,
+      substrate,
+      inputMethod,
+      presetId: null,
+      name: map.name && map.name !== '—' ? map.name : '',
+      description: map.description || '',
+      icon: map.icon || '',
+      visibility: lc(map.visibility) === 'public' ? 'public' : 'unlisted',
+      engagement: ['everyone', 'followers', 'following', 'mutuals', 'nobody'].includes(lc(map.engagement)) ? lc(map.engagement) : '',
+      config,
+      goal,
+    },
+    note:
+      substrate === 'dataset' || substrate === 'game'
+        ? 'Columns can’t be read from a spec — add them below before creating.'
+        : null,
+  }
+}
+
+// A Build/Break toggle gets a habit-flavoured goal the moment the goal step is
+// reachable — still switchable to None (an open tracker).
+function withDefaultGoal(d) {
+  if (d.goal || d.substrate !== 'number' || d.inputMethod !== 'toggle') return d
+  const goal =
+    (d.config.polarity || 'good') === 'bad'
+      ? { type: 'limit', targetValue: 0, direction: 'decrease', cadence: { frequency: 'daily' } }
+      : { type: 'streak', cadence: { frequency: 'daily' } }
+  return { ...d, goal }
+}
+
 export default function CreateTrackerSheet({ open, onClose }) {
   const [step, setStep] = useState(1)
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [submitting, setSubmitting] = useState(false)
+  const [pasting, setPasting] = useState(false)
+  const [specText, setSpecText] = useState('')
+  const [specErr, setSpecErr] = useState('')
+  const [specNote, setSpecNote] = useState('')
   const state = useTrackers()
 
   useEffect(() => {
@@ -121,44 +270,59 @@ export default function CreateTrackerSheet({ open, onClose }) {
     setStep(1)
     setDraft(EMPTY_DRAFT)
     setSubmitting(false)
+    setPasting(false)
+    setSpecText('')
+    setSpecErr('')
+    setSpecNote('')
   }, [open])
 
   const patch = (p) => setDraft((d) => ({ ...d, ...p }))
   const patchConfig = (p) => setDraft((d) => ({ ...d, config: { ...d.config, ...p } }))
 
-  const pickPreset = (preset) => {
-    setDraft((d) => ({
-      ...EMPTY_DRAFT,
-      // keep any name the user might have typed before? No — start clean per preset.
-      substrate: preset.substrate,
-      inputMethod: preset.inputMethod,
-      config: { ...(preset.defaults || {}) },
-      goal: null,
-    }))
-    setStep(2)
-  }
+  // Picking a shape re-seeds the config (and drops a goal/connection that was
+  // configured for the old one) but never touches what the user already typed.
+  const applyPreset = (d, p) => ({
+    ...d,
+    substrate: p.substrate,
+    inputMethod: p.inputMethod,
+    presetId: p.id,
+    config: { ...(p.defaults || {}) },
+    connection: null,
+    goal: null,
+  })
+  // Re-touching the shape you already chose must not wipe the config you tuned.
+  const pickPreset = (p) => setDraft((d) => (d.presetId === p.id ? d : applyPreset(d, p)))
 
   const { substrate } = draft
-  const lastStep = substrate === 'project' ? 2 : 3
   const datasetOk = substrate !== 'dataset' || serializeFields(draft.config.fields || []).length > 0
   const gameOk = substrate !== 'game' || serializeFields(draft.config.roundFields || []).length > 0
   const nameOk = !!draft.name.trim()
-  const canAdvance = nameOk && datasetOk && gameOk
-  const canSubmit = canAdvance
+  const canSubmit = nameOk && !!substrate && datasetOk && gameOk
 
-  const goNext = () => {
-    if (!canAdvance) return
-    // Entering the goal step, give a Toggle a habit-flavored default goal (streak
-    // for "Build", limit-0 for "Break") — still switchable to None (open tracker).
-    if (step === 2 && substrate === 'number' && draft.inputMethod === 'toggle' && !draft.goal) {
-      const polarity = draft.config.polarity || 'good'
-      const goal =
-        polarity === 'bad'
-          ? { type: 'limit', targetValue: 0, direction: 'decrease', cadence: { frequency: 'daily' } }
-          : { type: 'streak', cadence: { frequency: 'daily' } }
-      patch({ goal })
+  const suggestions = useMemo(() => suggestFor(draft.name), [draft.name])
+
+  const goStep3 = () => setDraft((d) => withDefaultGoal(d))
+  const toStep = (n) => {
+    if (n === 3) goStep3()
+    setStep(n)
+  }
+
+  const takeSuggestion = (s) => {
+    setDraft((d) => withDefaultGoal(d.presetId === s.preset.id ? d : applyPreset(d, s.preset)))
+    setStep(3)
+  }
+
+  const applySpec = () => {
+    const res = parseSpec(specText)
+    if (res.error) {
+      setSpecErr(res.error)
+      return
     }
-    setStep((s) => Math.min(lastStep, s + 1))
+    setSpecErr('')
+    setSpecNote(res.note || '')
+    setDraft(withDefaultGoal(res.draft))
+    setPasting(false)
+    setStep(3)
   }
 
   const submit = async () => {
@@ -179,62 +343,113 @@ export default function CreateTrackerSheet({ open, onClose }) {
     }
   }
 
-  const backOrCancel = step === 1 ? onClose : () => setStep((s) => Math.max(1, s - 1))
+  const title = step === 1 ? 'Name it' : step === 2 ? 'How you’ll log it' : draft.name.trim() || 'Anything else'
 
   const footer =
     step === 1 ? (
-      <button className="btn btn-ghost grow" onClick={onClose} disabled={submitting}>
-        Cancel
-      </button>
+      <div className="g-inline">
+        <Btn variant="quiet" onClick={onClose} disabled={submitting}>
+          Cancel
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={() => setStep(2)} disabled={!nameOk}>
+          Next
+        </Btn>
+      </div>
+    ) : step === 2 ? (
+      <div className="g-inline">
+        <Btn variant="quiet" icon={<ChevronLeft size={16} />} onClick={() => setStep(1)}>
+          Back
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={() => toStep(3)} disabled={!substrate}>
+          Next
+        </Btn>
+      </div>
     ) : (
-      <>
-        <button className="btn btn-ghost" onClick={backOrCancel} disabled={submitting}>
-          <ChevronLeft size={16} /> Back
-        </button>
-        {step < lastStep ? (
-          <button className="btn btn-primary grow" onClick={goNext} disabled={!canAdvance}>
-            Next
-          </button>
-        ) : (
-          <button className="btn btn-primary grow" onClick={submit} disabled={!canSubmit || submitting}>
-            {submitting ? 'Creating…' : 'Create'}
-          </button>
-        )}
-      </>
+      <div className="g-inline">
+        <Btn variant="quiet" icon={<ChevronLeft size={16} />} onClick={() => setStep(2)} disabled={submitting}>
+          Back
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={submit} disabled={!canSubmit || submitting} loading={submitting}>
+          {submitting ? 'Creating…' : 'Create'}
+        </Btn>
+      </div>
     )
-
-  const title = step === 1 ? 'New tracker' : SUBSTRATE_META[substrate]?.label || 'New tracker'
 
   return (
     <Sheet open={open} onClose={onClose} title={title} footer={footer} scrollResetKey={step}>
-      <div className="stack gap-16" style={substrate ? substrateStyle(substrate) : undefined}>
-        <div className="wizard-steps" aria-hidden="true">
-          {[1, 2, lastStep === 3 ? 3 : null].filter(Boolean).map((n) => (
-            <span key={n} className={`wizard-dot${step >= n ? ' active' : ''}`} />
-          ))}
-        </div>
+      <p className="g-label g-mb-3">Step {step} of 3</p>
 
-        {step === 1 && <CreatePresetGrid onPick={pickPreset} />}
-        {step === 2 && <CreateInputConfig draft={draft} patch={patch} patchConfig={patchConfig} />}
-        {step === 3 && substrate !== 'project' && (
-          <div className="stack gap-16">
-            <p className="muted" style={{ margin: 0 }}>
-              Any goal? <span className="tiny muted">(optional; leave on None for an open tracker)</span>
-            </p>
-            <GoalPicker
-              substrate={substrate}
-              inputMethod={draft.inputMethod}
-              scale={Math.max(0, Math.min(6, Number(draft.config.scale) || 0))}
-              unit={draft.config.unit || ''}
-              rating={draft.config.rating || null}
-              fields={serializeFields(draft.config.fields || [])}
-              rollups={serializeRollups(draft.config.rollups || [], serializeFields(draft.config.fields || []).filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)) || []}
-              goal={draft.goal}
-              onChange={(g) => patch({ goal: g })}
-            />
+      {step === 1 && (
+        <>
+          <TextField
+            label="What are you tracking?"
+            value={draft.name}
+            onChange={(v) => patch({ name: v })}
+            placeholder="Water, Workouts, Reading time…"
+            maxLength={100}
+            autoFocus
+          />
+
+          {suggestions.length > 0 && (
+            <Section label="Sounds like">
+              <Group>
+                {suggestions.map((s) => (
+                  <Row
+                    key={s.preset.id}
+                    label={draft.name.trim()}
+                    value={s.hint}
+                    tone="quiet"
+                    on={draft.presetId === s.preset.id}
+                    onPress={() => takeSuggestion(s)}
+                    chevron
+                  />
+                ))}
+              </Group>
+            </Section>
+          )}
+
+          <div className="g-mt-5">
+            {pasting ? (
+              <Field label="Paste a spec" error={specErr || undefined} hint="Any tracker’s copied spec — “substrate: number”, “unit: ml”, one per line.">
+                <textarea
+                  className="g-textarea"
+                  rows={6}
+                  value={specText}
+                  onChange={(e) => setSpecText(e.target.value)}
+                  placeholder={'name: Water\nsubstrate: number\ninput: Measurement\nunit: ml\ngoal: reach · sum · target 2000 · daily'}
+                  aria-label="Tracker spec"
+                />
+                <div className="g-inline g-mt-3">
+                  <Btn onClick={applySpec} disabled={!specText.trim()}>
+                    Read it
+                  </Btn>
+                  <Btn variant="quiet" onClick={() => setPasting(false)}>
+                    Cancel
+                  </Btn>
+                </div>
+              </Field>
+            ) : (
+              <Btn variant="quiet" size="sm" className="g-spec-link" onClick={() => setPasting(true)}>
+                or paste a spec
+              </Btn>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
+
+      {step === 2 && <CreatePresetGrid onPick={pickPreset} selectedId={draft.presetId} />}
+
+      {step === 3 && substrate && (
+        <>
+          {specNote && <p className="g-banner g-mb-3">{specNote}</p>}
+          <CreateInputConfig draft={draft} patch={patch} patchConfig={patchConfig} />
+          <div className="g-mt-5">
+            <Btn variant="quiet" size="sm" onClick={submit} disabled={!canSubmit || submitting}>
+              skip — I’ll set it later
+            </Btn>
+          </div>
+        </>
+      )}
     </Sheet>
   )
 }

@@ -3,11 +3,18 @@ import { Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
+import Section from './grain/Section.jsx'
+import Field, { TextField } from './grain/Field.jsx'
+import Btn from './grain/Btn.jsx'
 import { useTrackers, createDashboard, updateDashboard, deleteDashboard } from '../state/trackerStore.js'
 import { isTouchDevice } from '../utils/device.js'
 
 // Create / edit an analytics dashboard's metadata (title, icon, visibility).
 // Widgets are added from the dashboard view, not here.
+//
+// GRAIN: fields stacked in one column, the primary action in the sheet footer at
+// the thumb, and the destructive path as its own labelled section — nothing is
+// hidden behind a menu.
 export default function DashboardSheet({ open, uri, onClose }) {
   const { dashboards } = useTrackers()
   const editing = dashboards.find((d) => d.uri === uri) || null
@@ -43,73 +50,68 @@ export default function DashboardSheet({ open, uri, onClose }) {
   }
 
   const footer = (
-    <>
-      <button className="btn btn-ghost grow" onClick={onClose} disabled={submitting}>
+    <div className="g-cols">
+      <Btn block onClick={onClose} disabled={submitting}>
         Cancel
-      </button>
-      <button className="btn btn-primary grow" onClick={submit} disabled={!title.trim() || submitting}>
+      </Btn>
+      <Btn variant="primary" block onClick={submit} disabled={!title.trim() || submitting} loading={submitting}>
         {submitting ? 'Saving…' : editing ? 'Save' : 'Create dashboard'}
-      </button>
-    </>
+      </Btn>
+    </div>
   )
 
   return (
     <Sheet open={open} onClose={onClose} title={editing ? 'Edit dashboard' : 'New dashboard'} footer={footer}>
-      <div className="stack gap-16">
-        <div className="field">
-          <label>Title</label>
-          <input
-            className="input"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Fitness report"
-            autoFocus={!isTouchDevice()}
-          />
-        </div>
+      <div className="g-stack g-mt-4">
+        <TextField
+          label="Title"
+          value={title}
+          onChange={setTitle}
+          placeholder="e.g. Fitness report"
+          autoFocus={!isTouchDevice()}
+        />
 
-        <div className="field">
-          <label>Icon</label>
-          <EmojiPicker value={icon} onChange={setIcon} kind="target" />
-        </div>
+        <Field label="Icon">
+          <EmojiPicker value={icon} onChange={setIcon} />
+        </Field>
 
-        <div className="field">
-          <label>Visibility</label>
+        <Field
+          label="Visibility"
+          hint="All AT Protocol records are public; “unlisted” just keeps the dashboard out of social features."
+        >
           <Segmented
             value={visibility}
             onChange={setVisibility}
+            ariaLabel="Visibility"
             options={[
               { value: 'unlisted', label: 'Unlisted' },
               { value: 'public', label: 'Public' },
             ]}
           />
-          <p className="tiny muted">
-            All AT Protocol records are public; “unlisted” just keeps the dashboard out of social features.
-          </p>
-        </div>
-
-        {editing && (
-          <div className="row rule-top">
-            {!confirm ? (
-              <button className="btn danger-text" onClick={() => setConfirm(true)}>
-                <Trash2 size={16} /> Delete dashboard
-              </button>
-            ) : (
-              <button
-                className="btn btn-danger"
-                onClick={async () => {
-                  await deleteDashboard(editing)
-                  onClose()
-                }}
-              >
-                Confirm delete
-              </button>
-            )}
-            <span className="tiny muted" style={{ marginLeft: 'auto' }}>
-              Deleting a dashboard removes its widgets, not your trackers.
-            </span>
-          </div>
-        )}
+        </Field>
       </div>
+
+      {editing && (
+        <Section label="Danger">
+          {!confirm ? (
+            <Btn variant="danger" block icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>
+              Delete dashboard
+            </Btn>
+          ) : (
+            <Btn
+              variant="danger"
+              block
+              onClick={async () => {
+                await deleteDashboard(editing)
+                onClose()
+              }}
+            >
+              Confirm delete
+            </Btn>
+          )}
+          <p className="g-lede g-mt-3">Deleting a dashboard removes its widgets, not your trackers.</p>
+        </Section>
+      )}
     </Sheet>
   )
 }
