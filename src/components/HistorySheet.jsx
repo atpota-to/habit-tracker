@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { ArrowLeft, CalendarPlus, Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
+import SwipeRow from './SwipeRow.jsx'
 import Btn from './grain/Btn.jsx'
 import Chip from './grain/Chip.jsx'
 import Banner from './grain/Banner.jsx'
@@ -199,7 +200,8 @@ function AddPastDay({ tracker, entries }) {
 }
 
 // The full log-history sheet for one tracker: every datapoint newest-first, each
-// editable and deletable in place. Reachable from the tracker detail sheet — only
+// editable and deletable in place (tap to expand and edit, or swipe the row left
+// for Delete). Reachable from the tracker detail sheet — only
 // Number trackers keep a per-day history (time/list/dataset append many
 // TID-keyed entries per day).
 export default function HistorySheet({ open, uri, onClose }) {
@@ -263,9 +265,13 @@ export default function HistorySheet({ open, uri, onClose }) {
             <EmptyState label="No logs yet">Days you log show up here, newest first.</EmptyState>
           ) : (
             <Group>
-              {rows.map((entry) => {
+              {rows.map((entry, i) => {
                 const date = entry.value?.date
                 const key = entry.rkey || date
+                // A SwipeRow wrapper sits between .g-group and its row, so the
+                // group's `> :last-child` rule can't close the run — the last
+                // row drops its own hairline instead.
+                const last = i === rows.length - 1
                 const sub = `${date}${entry.value?.createdAt ? ` · logged ${timeLabel(entry.value.createdAt)}` : ''}${
                   entry.value?.note ? ` · ${entry.value.note}` : ''
                 }`
@@ -301,10 +307,11 @@ export default function HistorySheet({ open, uri, onClose }) {
                   )
                 }
 
-                return (
+                const row = (
                   <Row
                     key={key}
                     units={2}
+                    bare={last}
                     label={dayLabel(date)}
                     sub={sub}
                     value={valueText(input, entry.value?.value, scale, unit)}
@@ -319,6 +326,24 @@ export default function HistorySheet({ open, uri, onClose }) {
                     }
                     chevron={!readOnly}
                   />
+                )
+
+                // Auto-tracked history is read-only — no gesture, no button.
+                if (readOnly) return row
+                return (
+                  <SwipeRow
+                    key={key}
+                    actions={[
+                      {
+                        icon: <Trash2 size={16} />,
+                        label: 'Delete',
+                        danger: true,
+                        onAction: () => remove(date, entry),
+                      },
+                    ]}
+                  >
+                    {row}
+                  </SwipeRow>
                 )
               })}
             </Group>

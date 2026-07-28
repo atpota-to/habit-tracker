@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { inputMethodOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored } from '../utils/scale.js'
-import { formatNum, formatCompact, dayLabel } from '../utils/format.js'
+import { formatNum, formatReading, dayLabel } from '../utils/format.js'
 import Row, { Group, List } from './grain/Row.jsx'
 import Section from './grain/Section.jsx'
 import Bars from './grain/Bars.jsx'
@@ -57,7 +57,7 @@ export function RecentList({ entries, scale, unit }) {
             key={e.rkey || e.value.date}
             units={1}
             label={dayLabel(e.value.date)}
-            value={`${formatNum(round3(fromStored(e.value.value || 0, scale)))}${unit ? ` ${unit}` : ''}`}
+            value={formatReading(round3(fromStored(e.value.value || 0, scale)), unit)}
           />
         ))}
       </List>
@@ -68,7 +68,13 @@ export function RecentList({ entries, scale, unit }) {
 // A tracker's goal summary. Renders NOTHING for a no-goal (open) tracker (R12).
 // Shared by every substrate's detail body. A goal reading is DERIVED, so it is
 // the one thing that speaks in the accent — there is no success green.
-export function GoalStatus({ status }) {
+//
+// `fmt` is an optional real-number formatter for the "current / target" pair. A
+// goal's DENOMINATOR must read in exactly the same voice as the tracker's own
+// value ("1,250 / 2,000 ml", never "1250 / 2k"), so a caller that knows how its
+// substrate reads passes that formatter in. Without one we keep the engine's own
+// label — Time already formats its seconds as durations there.
+export function GoalStatus({ status, fmt }) {
   if (!status || status.type === 'none') return null
   if (status.indeterminate) {
     return (
@@ -77,13 +83,25 @@ export function GoalStatus({ status }) {
       </Group>
     )
   }
+  const cur = Number(status.current)
+  const tgt = Number(status.target)
+  // Only a real climb-to-a-number goal has a denominator. A limit of 0 ("days
+  // clean") counts up from nothing, so it keeps its own label.
+  const paired =
+    typeof fmt === 'function' &&
+    (status.type === 'reach' || status.type === 'limit') &&
+    Number.isFinite(cur) &&
+    Number.isFinite(tgt) &&
+    tgt > 0
+      ? `${fmt(cur)} / ${fmt(tgt)}${status.unit ? ` ${status.unit}` : ''}`
+      : null
   const pct = status.progress != null ? Math.round(status.progress * 100) : null
   return (
     <Group>
       <Row
         units={1}
         label={status.met ? 'Goal met' : 'Goal'}
-        value={status.label || status.type}
+        value={paired || status.label || status.type}
         tone="accent"
       />
       {pct != null && <Progress label="Progress" value={pct} max={100} />}
@@ -160,8 +178,8 @@ function CounterBody({ tracker, entries }) {
     <>
       <StatRows
         items={[
-          { label: 'today', val: formatCompact(round2(todayReal)) },
-          { label: 'total', val: formatCompact(round2(total)) },
+          { label: 'today', val: formatReading(round2(todayReal), v.unit) },
+          { label: 'total', val: formatReading(round2(total), v.unit) },
           { label: days === 1 ? 'day' : 'days', val: days },
         ]}
       />
@@ -210,8 +228,8 @@ function RatingBody({ tracker, entries }) {
     <>
       <StatRows
         items={[
-          { label: 'today', val: todayReal != null ? formatCompact(round2(todayReal)) : '—' },
-          { label: 'average', val: entries.length ? formatCompact(round2(avg)) : '—', tone: 'accent' },
+          { label: 'today', val: todayReal != null ? formatNum(round2(todayReal)) : '—' },
+          { label: 'average', val: entries.length ? formatNum(round2(avg)) : '—', tone: 'accent' },
           { label: entries.length === 1 ? 'log' : 'logs', val: entries.length },
         ]}
       />
@@ -231,7 +249,7 @@ export default function NumberDetail({ tracker, entries }) {
   const known = ['toggle', 'counter', 'rating'].includes(method)
   return (
     <div className="g-stack">
-      <GoalStatus status={status} />
+      <GoalStatus status={status} fmt={formatNum} />
       {entries.length === 0 ? (
         <EmptyState label="No data yet">Nothing logged yet. Every datapoint stays in your own PDS.</EmptyState>
       ) : (

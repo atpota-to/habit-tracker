@@ -44,7 +44,7 @@ import { deriveGoalStatus } from '../utils/goals.js'
 import { todayValueScaled, allTimeMaxScaled } from '../utils/metrics.js'
 import { hasConnection } from '../utils/connection.js'
 import { fromStored, toStored } from '../utils/scale.js'
-import { formatNum } from '../utils/format.js'
+import { formatReading } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { todayLocalDate } from '../services/trackerService.js'
 import { isDiscoveryConfigured } from '../services/discoveryService.js'
@@ -75,6 +75,12 @@ function keptOn(tracker, entries, dateKey) {
   }
   return (entries || []).some((e) => e.value?.date === dateKey)
 }
+
+// The ONE predicate behind the week strip: a day's square is inked when
+// anything landed on it. It mirrors DayDots exactly (which inks 'kept' and
+// 'partial' alike), so the "n/7" beside the strip can never disagree with the
+// squares the user is counting.
+const WEEK_DOT_ON = (d) => d?.state === 'kept' || d?.state === 'partial'
 
 // Local civil day of an ISO timestamp (milestone completions stamp a timestamp,
 // not a date, and a late-night UTC day must not leak into "today").
@@ -161,7 +167,7 @@ function ValueRow({ tracker, entries }) {
       target={perDayTarget}
       unit={unit || undefined}
       fine
-      format={(n) => `${formatNum(fromStored(n, scale))}${unit ? ` ${unit}` : ''}`}
+      format={(n) => formatReading(fromStored(n, scale), unit)}
       parse={(s) => {
         const n = Number(String(s).replace(/[^0-9.eE+-]/g, ''))
         return Number.isFinite(n) ? toStored(n, scale) : null
@@ -397,14 +403,18 @@ export default function TrackersView() {
   const weekday = new Date().toLocaleDateString(undefined, { weekday: 'long' })
   const count = daily.length > 0 ? `${keptCount} of ${daily.length}` : undefined
 
-  // The last 7 local days across every daily-shaped tracker: filled when they
-  // all landed, half-filled when some did.
+  // The last 7 local days across every daily-shaped tracker: 'kept' when they
+  // all landed, 'partial' when some did, 'missed' when none did.
   const week = []
   for (let i = 6; i >= 0; i--) {
     const key = todayLocalDate(new Date(Date.now() - i * DAY_MS))
     const hits = daily.filter((t) => keptOn(t, entriesByTracker[t.uri], key)).length
     week.push({ date: key, state: daily.length > 0 && hits === daily.length ? 'kept' : hits > 0 ? 'partial' : 'missed' })
   }
+  // The number beside the strip counts the squares the strip actually fills:
+  // DayDots inks 'kept' AND 'partial' the same, so a count of full keeps only
+  // would read "1/7" next to five filled squares. One array, one predicate.
+  const weekOn = week.filter((d) => WEEK_DOT_ON(d)).length
 
   const filterActive = filter !== 'all'
   const closeSearch = () => {
@@ -641,7 +651,7 @@ export default function TrackersView() {
                     <Row units={1}>
                       <DayDots days={week} ariaLabel="The last seven days" />
                       <span className="g-v">
-                        {week.filter((d) => d.state === 'kept').length}/7
+                        {weekOn}/7
                       </span>
                     </Row>
                   </Group>

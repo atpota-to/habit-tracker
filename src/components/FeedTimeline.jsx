@@ -4,7 +4,7 @@ import EmptyState from './grain/EmptyState.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import { openLog } from '../state/uiStore.js'
 import { fromStored } from '../utils/scale.js'
-import { formatCompact, dayLabel, timeLabel, pluralize } from '../utils/format.js'
+import { formatReading, dayLabel, timeLabel, pluralize } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { buildFeed } from '../utils/feed.js'
 
@@ -28,9 +28,10 @@ function subText(item) {
   return 'Logged'
 }
 
-// The right-hand reading: a duration, a Kept/Missed word, or a compact number +
-// unit. Compact so "1,234,567 km" never squeezes the name off the row. Text
-// entries have no reading — their words already are one.
+// The right-hand reading: a duration, a Kept/Missed word, or the number + unit
+// in FULL ("2,000 ml"). A measured reading is never compacted — "2k ml" reads
+// as a different number from the one that was logged. Text entries have no
+// reading — their words already are one.
 function reading(item) {
   if (item.type === 'milestone') return { text: 'Done' }
   if (item.substrate === 'time') return { text: formatDuration(item.value || 0) }
@@ -38,8 +39,8 @@ function reading(item) {
   if (item.inputMethod === 'toggle') {
     return item.value >= 1 ? { text: 'Kept' } : { text: 'Missed', quiet: true }
   }
-  const n = formatCompact(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
-  return { text: item.unit ? `${n} ${item.unit}` : n }
+  const real = Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000
+  return { text: formatReading(real, item.unit) }
 }
 
 // Renders the day-grouped activity timeline for a set of trackers + entries.

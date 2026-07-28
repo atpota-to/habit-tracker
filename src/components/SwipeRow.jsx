@@ -16,6 +16,22 @@ const ACTION_W = 76 // px per revealed action
 //
 // GRAIN: the revealed actions are bordered rectangles — no coloured slab, no
 // radius. Destructive ones read in `--neg`, which is the only thing red means.
+//
+// TOUCH-ACTION (verified): `drag="x"` makes motion write `touch-action: pan-y`
+// onto the dragged element itself (framer-motion `useHTMLProps` — `pan-${drag
+// === 'x' ? 'y' : 'x'}`), which is exactly the value §D.3 requires of a
+// horizontal gesture surface. Vertical page/sheet scrolling from on top of a
+// swipe row is therefore untouched, and `dragDirectionLock` stops a mostly
+// vertical drag from sliding the row sideways on the way past. Do NOT pass a
+// `style.touchAction` here expecting it to win — motion assigns it after the
+// caller's style object.
+//
+// Never wrap a SCRUB or STRATA row in this: both are horizontal `pan-y`
+// mechanics and the two gestures would compete for the same axis. Everything it
+// does wrap (list pages, sessions, matches, history days, table-free data rows)
+// has no horizontal mechanic of its own, so the axis is free. It also must not
+// go inside a `.g-scroll-x` container, whose `touch-action: pan-x` is the
+// opposite axis budget.
 export default function SwipeRow({ actions = [], className = '', children }) {
   const x = useMotionValue(0)
   const [open, setOpen] = useState(false)

@@ -6,7 +6,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { openBskyCompose } from '../state/uiStore.js'
 import { widgetPostText, widgetCardEmbed } from '../utils/shareText.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
-import { formatNum, formatCompact } from '../utils/format.js'
+import { formatNum } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import {
   series,
@@ -157,8 +157,9 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   // Time series are whole seconds — headline stats read as durations, not raw
   // numbers (the substrate contract: second-counts never print bare).
   const isTime = substrate === 'time'
-  // The hero keeps the exact grouped figure; a half-width stat compacts it.
-  const fmtValue = isTime ? formatDuration : hero ? formatNum : formatCompact
+  // Every stat prints the exact grouped figure, hero or not — a headline the
+  // user reads against a goal must not be rounded off to "2k".
+  const fmtValue = isTime ? formatDuration : formatNum
   // Time streak/rate stats count sessions per day, not summed seconds (goals.js parity).
   const streakEntries = isTime ? dailyItemCounts(rawEntries) : entries
 

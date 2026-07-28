@@ -89,7 +89,7 @@ import {
   PERIOD_LABEL,
 } from '../utils/metrics.js'
 import { fromStored, toStored } from '../utils/scale.js'
-import { formatNum, dayLabel } from '../utils/format.js'
+import { formatNum, formatReading, dayLabel } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import {
   openFolder,
@@ -266,7 +266,9 @@ function NumberData({ tracker, entries }) {
         targetScaled != null ? Math.ceil(targetScaled * 1.25) : 0,
       )
   const step = Number.isFinite(cfg.step) && cfg.step > 0 ? cfg.step : Math.max(1, Math.round(toStored(1, scale) / 10))
-  const fmt = (x) => `${formatNum(round2(fromStored(x, scale)))}${v.unit ? ` ${v.unit}` : ''}`
+  // The reading, its target notch and the goal denominator all speak through
+  // this one formatter — full precision + unit, never compacted.
+  const fmt = (x) => formatReading(round2(fromStored(x, scale)), v.unit)
   const parse = (s) => {
     const n = parseFloat(String(s).replace(/[^0-9.eE+-]/g, ''))
     return Number.isFinite(n) ? toStored(n, scale) : null
@@ -291,7 +293,7 @@ function NumberData({ tracker, entries }) {
     daysMet != null
       ? { val: daysMet, label: daysMet === 1 ? `${metUnit} met` : `${metUnit}s met`, tone: 'accent' }
       : ['counter', 'toggle'].includes(method)
-        ? { val: formatNum(round2(totalReal)), label: v.unit ? `${v.unit} total` : 'total' }
+        ? { val: formatReading(round2(totalReal), v.unit), label: 'total' }
         : { val: entries.length, label: entries.length === 1 ? 'entry' : 'entries' }
 
   const ratingMax = Number.isFinite(v.rating?.max) ? v.rating.max : 5
@@ -358,7 +360,7 @@ function NumberData({ tracker, entries }) {
             : 'Archived — unarchive from the full spec to log again.'}
         </Banner>
       )}
-      <GoalStatus status={status} />
+      <GoalStatus status={status} fmt={(x) => formatNum(round2(x))} />
 
       <Section label="Reading">
         {liveRow}
@@ -411,8 +413,8 @@ function NumberData({ tracker, entries }) {
       <StatRows
         items={[
           { label: `${PERIOD_LABEL[period] || 'day'} streak`, val: streak },
-          { label: 'best', val: best != null ? formatNum(round2(best)) : '—' },
-          { label: '30-d mean', val: mean30 != null ? formatNum(round2(mean30)) : '—', tone: 'accent' },
+          { label: 'best', val: formatReading(best != null ? round2(best) : null, v.unit) },
+          { label: '30-d mean', val: formatReading(mean30 != null ? round2(mean30) : null, v.unit), tone: 'accent' },
           fourth,
         ]}
       />

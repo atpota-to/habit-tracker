@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Trash2 } from 'lucide-react'
+import SwipeRow from './SwipeRow.jsx'
 import { GoalStatus, StatRows } from './NumberDetail.jsx'
 import Row, { Group } from './grain/Row.jsx'
 import Btn from './grain/Btn.jsx'
@@ -28,7 +29,8 @@ const RESULT_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drew' }
 
 // The Game (scorecard) detail body in Grain: a record stat band, a win/loss
 // distribution, a score-per-match spark, head-to-head rows, and a day-grouped run
-// of MATCH ROWS — tap one to open its scorecard, or delete it with undo.
+// of MATCH ROWS — tap one to open its scorecard, or delete it with undo (swipe
+// left for the fast path, the trailing button for the explicit one).
 export default function GameDetail({ tracker, entries }) {
   const v = tracker.value || {}
   const scoring = v.scoring || null
@@ -192,38 +194,40 @@ function MatchRow({ tracker, entry, scoring, scoreScale, versus, cricket, onRemo
   const open = () => openScorecard(tracker.uri, entry.rkey)
 
   return (
-    <div
-      className="g-u2 g-u--press"
-      role="button"
-      tabIndex={0}
-      onClick={open}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return
-        if (e.key !== 'Enter' && e.key !== ' ') return
-        e.preventDefault()
-        open()
-      }}
-      aria-label={`Open scorecard${v.opponent ? ` vs ${v.opponent}` : ''}`}
-    >
-      <div className="g-row g-row--pe">
-        <span className="g-k g-k--stack g-trunc">
-          <b>{v.result ? RESULT_LABEL[v.result] || v.result : inProgress ? 'In progress' : 'Match'}</b>
-          <span className="g-sub g-trunc">{sub}</span>
-        </span>
-        {score && <span className="g-v g-v--ac">{score}</span>}
-        {inProgress && <Badge>live</Badge>}
-        <Btn
-          iconOnly
-          size="sm"
-          variant="quiet"
-          icon={<Trash2 size={15} />}
-          ariaLabel="Delete match"
-          onClick={(e) => {
-            e.stopPropagation()
-            onRemove()
-          }}
-        />
+    <SwipeRow actions={[{ icon: <Trash2 size={16} />, label: 'Delete', danger: true, onAction: onRemove }]}>
+      <div
+        className="g-u2 g-u--press"
+        role="button"
+        tabIndex={0}
+        onClick={open}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          open()
+        }}
+        aria-label={`Open scorecard${v.opponent ? ` vs ${v.opponent}` : ''}`}
+      >
+        <div className="g-row g-row--pe">
+          <span className="g-k g-k--stack g-trunc">
+            <b>{v.result ? RESULT_LABEL[v.result] || v.result : inProgress ? 'In progress' : 'Match'}</b>
+            <span className="g-sub g-trunc">{sub}</span>
+          </span>
+          {score && <span className="g-v g-v--ac">{score}</span>}
+          {inProgress && <Badge>live</Badge>}
+          <Btn
+            iconOnly
+            size="sm"
+            variant="quiet"
+            icon={<Trash2 size={15} />}
+            ariaLabel="Delete match"
+            onClick={(e) => {
+              e.stopPropagation()
+              onRemove()
+            }}
+          />
+        </div>
       </div>
-    </div>
+    </SwipeRow>
   )
 }

@@ -343,7 +343,7 @@ class expects; deviating breaks the mechanic.
 | `.g-page-note` | One dim sentence directly under the title. Replaces `PageGreeting`/`SkyKicker`. | `<p class="g-page-note">4 of 6 kept. Water's short.</p>` |
 | `.g-sec` | A section: `margin-top: var(--sp-5)`. | `<section class="g-sec">` |
 | `.g-sec-head` | 1u row: a `.g-label` left, optional action right. Bottom hairline. | `<div class="g-sec-head"><span class="g-label">…</span><button class="g-btn g-btn--quiet g-btn--sm">…</button></div>` |
-| `.g-group` | A hairline-bounded run of rows. `border-top: 1px solid var(--hr)`; last child loses its bottom hairline. | `<div class="g-group">` + `.g-u` / `.g-u2` children. |
+| `.g-group` | A hairline-bounded run of rows. `border-top: 1px solid var(--hr)`; last child loses its bottom hairline. `data-top="false"` (emitted by `Group top={false}`) drops the top hairline — an attribute, not a class, so the vocabulary stays closed. | `<div class="g-group">` + `.g-u` / `.g-u2` children. |
 | `.g-stack` | Vertical flow, `gap: var(--sp-4)`. For blocks, **not** for rows (rows carry their own hairlines and must not be gapped). | `<div class="g-stack">` |
 | `.g-cols` | 2-column grid, `gap: var(--sp-4)`. | `<div class="g-cols">` |
 | `.g-cols-3` / `.g-cols-4` | 3- / 4-column grid, same gap. | |
@@ -402,7 +402,7 @@ class expects; deviating breaks the mechanic.
 | --- | --- | --- |
 | `.g-combwrap` | The gesture surface: `touch-action:pan-y; user-select:none; cursor:ew-resize; padding:6px 0 2px`. Carries `role="slider"` + `tabindex`. | `<div class="g-combwrap" role="slider" …><div class="g-comb">…</div></div>` |
 | `.g-comb` | `display:flex; align-items:flex-end; height:30px; width:100%; gap:1px; pointer-events:none`. | |
-| `.g-comb i` | A tooth: `flex:1; height:8px; background:var(--hr2); display:block; transition:height var(--dur-1) linear, background var(--dur-1) linear`. | one `<i>` per step |
+| `.g-comb i` | A tooth: `flex:1; height:8px; background:var(--hr2); display:block; transition:height var(--dur-1) linear, background-color var(--dur-1) linear`. | one `<i>` per step |
 | `.g-comb i.up` | Below the selected value: `height:18px; background:var(--ac)`. | |
 | `.g-comb i.on` | The selected tooth: `height:30px; background:var(--ac)`. | |
 
@@ -438,7 +438,7 @@ class expects; deviating breaks the mechanic.
 | class | renders | markup |
 | --- | --- | --- |
 | `.g-strata` | `display:flex; gap:3px; padding:9px 0; touch-action:pan-y; user-select:none; cursor:ew-resize`. Carries `role="slider"` + `tabindex`. **Horizontal drag only** — a vertical drag would fight page scroll. | `<div class="g-strata" role="slider" …>` + one `<i>` per period |
-| `.g-strata i` | `height:3px; flex:1; background:var(--hr); display:block; transition:height var(--dur-1) linear, background var(--dur-1) linear`. | |
+| `.g-strata i` | `height:3px; flex:1; min-width:0; background:var(--hr); display:block; transition:height var(--dur-1) linear, background-color var(--dur-1) linear`. | |
 | `.g-strata i.on` | Kept/filled: `background:var(--ac)`. | |
 | `.g-strata i.sel` | The selected period: `background:var(--tx); height:7px; margin-top:-2px`. | |
 
@@ -448,7 +448,7 @@ class expects; deviating breaks the mechanic.
 | --- | --- | --- |
 | `.g-core` | CORE SAMPLE band: a grid row, `grid-template-columns: minmax(0,1fr) auto`, name left, cells right. **Read-only → `.g-u` (1u). Pressable → `.g-u2 .g-u--press` (2u)** — §B rule 1 admits no exception, and this is the most-tapped row in the app. `CoreSample` picks the pair for you from `to`/`onPress`. | `<a class="g-core g-u2 g-u--press">` |
 | `.g-core-label` | Name cell: `--fs-k`, ink, truncating. | |
-| `.g-core-cells` | The strip: `display:grid; grid-auto-flow:column; gap:1px; height:calc(var(--u) / 2)`. Today is the **right-most** cell. | 28 `<i>` children by default |
+| `.g-core-cells` | The strip: `display:grid; grid-auto-flow:column; grid-auto-columns:var(--core-cell, 4px); gap:1px; height:calc(var(--u) / 2)`. Today is the **right-most** cell. Set `--core-cell` inline (a geometry prop) to widen the cells. | 28 `<i>` children by default |
 | `.g-core-cell` | A day cell: `background:var(--hr)` (missed). | |
 | `.g-core-cell--on` | Kept: `background:var(--tx)`. | |
 | `.g-core-cell--part` | Partial: `background:var(--hr2)`. | |
@@ -511,6 +511,7 @@ class expects; deviating breaks the mechanic.
 | `.g-seg` | Segmented control: `display:flex; border:1px solid var(--hr2)`; children divided by `border-left:1px solid var(--hr2)`. Radius 0. | `<div class="g-seg" role="tablist">` |
 | `.g-seg-btn` | One cell: `flex:1; min-height:var(--tap); background:transparent; color:var(--dim); font-size:var(--fs-tiny); font-weight:600; border:0`. | `<button class="g-seg-btn" role="tab">` |
 | `.g-seg-btn--on` | `background:var(--tx); color:var(--pa)`. | |
+| `.g-seg--block` | Full-width segmented control (`width:100%`). Matches `Segmented block`. | modifier on `.g-seg` |
 | `.g-toggle` | **A row, not a switch.** A `.g-u2 .g-u--press` carrying `role="switch"` + `aria-checked`. State reads as text in `.g-v` plus `.g-toggle-mark`. | `<div class="g-u2 g-u--press g-toggle" role="switch" aria-checked="true" tabindex="0">` |
 | `.g-toggle-mark` | A 14px square: `border:1px solid var(--hr2)`; when on, `background:var(--tx); border-color:var(--tx)`. | last child of `.g-row` |
 | `.g-opt` | One option row in a radio group: `.g-u2 .g-u--press` with `role="radio"`. | |
@@ -546,7 +547,7 @@ otherwise forces an intrinsic width that overflows a sheet). Keep this rule.
 | --- | --- | --- |
 | `.g-sheet-layer` | `position:fixed; inset:0; z-index:41; display:flex; align-items:flex-end; pointer-events:none`. | |
 | `.g-sheet-scrim` | `position:fixed; inset:0; z-index:40; background:var(--scrim)`. **Flat colour, never blurred.** | |
-| `.g-sheet` | The panel: `pointer-events:auto; width:100%; max-height:88dvh; background:var(--pa); border-top:1px solid var(--hr2); border-radius:0; display:flex; flex-direction:column`. ≥720px: centred, `max-width:520px`, `border:1px solid var(--hr2)`, `max-height:80dvh`. | `<div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby=…>` |
+| `.g-sheet` | The panel: `pointer-events:auto; width:100%; max-height:88dvh; background:var(--pa); border-top:1px solid var(--hr2); border-radius:0; display:flex; flex-direction:column`. ≥720px: centred, `max-width:520px`, `border:1px solid var(--hr2)`, `max-height:80dvh`; `data-size="lg"` (from `Sheet size="lg"`) widens that desktop `max-width` — again an attribute, not a class. | `<div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby=…>` |
 | `.g-sheet-grab` | A 2u drag zone containing a `28px × 2px` `--hr2` bar. Square ends. | |
 | `.g-sheet-head` | 2u row: title + `.g-sheet-actions`, bottom hairline. | |
 | `.g-sheet-title` | `.g-h2`, truncating; carries the `id` referenced by `aria-labelledby`. | |
@@ -569,6 +570,7 @@ otherwise forces an intrinsic width that overflows a sheet). Keep this rule.
 | `.g-banner--err` | `border-color:var(--neg); color:var(--neg)`. | |
 | `.g-badge` | A caps label in a bordered rectangle: `--fs-label`, `border:1px solid var(--hr2)`, `padding:3px 6px`, `color:var(--dim)`. Levels, supporter, substrate. | |
 | `.g-badge--ac` | A derived badge (level, XP): `color:var(--ac); border-color:var(--acw)`. | |
+| `.g-badge--neg` | An error/blocked badge: `color:var(--neg); border-color:var(--neg)`. Matches `Badge tone="neg"`. | |
 | `.g-spin` | `animation: g-spin 1s linear infinite`. | |
 
 ### C.10 Lists, tables, spec text
@@ -679,8 +681,13 @@ Conventions for every primitive:
 | `src/components/grain/Dock.jsx` | `Dock` | `{ util, children, className }` | `.g-dock` + `.g-dock-inner`; `util` renders into `.g-dock-util`, `children` into `.g-dock-main`. |
 | `src/components/grain/Dock.jsx` | `Tab` *(named)* | `{ to, label, icon, active, onClick }` | `.g-tab` + `.g-tab-mark` when active. Ink, never accent. |
 | `src/components/grain/Dock.jsx` | `DockAction` *(named)* | `{ onClick, ariaLabel, icon }` | `.g-dock-act` — the ink-filled quick-log rectangle. Mirrors with `[data-hand]`. |
-| `src/components/grain/useScrub.js` | `useScrub` *(hook)* | `({ min, max, step, value, onChange, onCommit, fine, disabled })` → `{ ref, dragging, live, floatLeft, factor, bind }` | The shared pointer-capture engine. **Every horizontal-drag mechanic must use it** — do not reimplement pointer handling. |
+| `src/components/grain/useScrub.js` | `useScrub` *(hook)* | `({ min, max, step, value, onChange, onCommit, fine, disabled, onPaint, zones, immediate, reactive, bigStep })` → `{ ref, dragging, live, floatLeft, factor, bind, get, set }` | The shared pointer-capture engine. **Every horizontal-drag mechanic must use it** — do not reimplement pointer handling. `onPaint(value, meta)` runs synchronously on every `pointermove`: write straight to DOM refs there (fill width, float position, value text) — **never `setState` per move**. `zones` maps x onto N equal zones (comb teeth, strata bars); `immediate` acts on `pointerdown` instead of waiting out `INTENT_PX`; `reactive` re-renders on each step crossing when the screen can afford it; `bigStep` (default 10) is the `Shift+←/→` multiplier. |
 | `src/components/grain/constants.js` | — | see §D.2 | The mechanic constants. Import; never inline a magic number. |
+
+Beyond §D.2, `constants.js` also exports `FINE_LABEL` (the `×¼` / `×⅟₁₂`
+suffixes the scrub bubble prints), `EASE_OUT` (the easing as a cubic-bezier array
+for JS animation) and `DUR_SHEET` (the sheet duration in seconds). Same rule:
+import them.
 
 **Also shipped (additive — the table above is the guaranteed floor, not the ceiling):**
 
@@ -690,6 +697,7 @@ Conventions for every primitive:
 | `Row.jsx` | `List` *(named)* | `.g-list` wrapper — `Group`'s twin for data rows (§C.10). |
 | `MarginJot.jsx` | `JotLine` *(named)* | `{ time, children }` — a committed `.g-jot .g-jot--done` line, the read-only counterpart to the input. |
 | `Comb.jsx` | `clampComb` *(named)* | `(v, teeth, min)` — clamps a comb value into range. |
+| `src/components/grain/spec.js` | `serializeSpec`, `parseSpec`, `specItems`, `goalLine` | **SPEC TEXT — the grammar and its parser.** Pure: no React, no store, no services. `serializeSpec(tracker, substrateHint)` writes a tracker's whole configuration as `key: value` lines; `specItems(...)` returns the `{ key, label, value }` array `SpecList` renders; `parseSpec(text)` reads the lines back (first colon splits, keys case-insensitive, `#` comments and blanks ignored, order irrelevant, unknown keys collected in `errors`) — **it never throws**, so a pasted spec can rebuild the same tracker in the create flow. `goalLine(goal, scale)` formats a goal as one sentence. |
 | `src/utils/grain.js` | `cx`, `clamp`, `snapToStep`, `ratio`, `pct`, `pctStr`, `hhmm`, `formatClockMs`, `toMs`, `dayKey`, `isToday`, `rightAlign`, `tapStats`, `initials`, `specToText`, `prefersReducedMotion` | Pure, DOM-free helpers the primitives share (called inside `pointermove` / rAF ticks). No React, no store, no trackers — presentation only. |
 
 Primitives additionally accept these props beyond the table, all optional and
@@ -797,7 +805,7 @@ order** into `public/main.css`. Do not edit `public/main.css`.
 `52-analytics.css`, `53-distribution.css`, `60-skeleton.css`, `70-toast.css`,
 `72-swipe.css`, `73-celebrate.css`, `74-ptr.css`, `80-hand.css`,
 `82-nav-order.css`, `90-landing.css`, `92-onboarding.css`) are replaced by the
-fourteen below. There are **no feature partials** — features compose the
+fifteen below. There are **no feature partials** — features compose the
 vocabulary.
 
 | # | file | owns |

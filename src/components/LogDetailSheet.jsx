@@ -13,7 +13,7 @@ import { useTrackers, clearDay, toggleMilestone, deleteListEntry, deleteRow, del
 import { openDetail } from '../state/uiStore.js'
 import { fromStored } from '../utils/scale.js'
 import { formatDuration } from '../utils/duration.js'
-import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
+import { formatReading, dayLabel, timeLabel } from '../utils/format.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
@@ -26,7 +26,7 @@ function valueOf({ isMilestone, substrate, input, value, scale, unit }) {
   if (substrate === 'time') return { text: formatDuration(value || 0), tone: 'ink' }
   if (substrate === 'list' || substrate === 'dataset') return null
   if (input === 'toggle') return value >= 1 ? { text: 'Done', tone: 'ink' } : { text: 'Missed', tone: 'quiet' }
-  return { text: `${formatNum(round3(fromStored(value || 0, scale)))}${unit ? ` ${unit}` : ''}`, tone: 'ink' }
+  return { text: formatReading(round3(fromStored(value || 0, scale)), unit), tone: 'ink' }
 }
 
 // Detail for a single activity from your own timeline: the entry (or milestone

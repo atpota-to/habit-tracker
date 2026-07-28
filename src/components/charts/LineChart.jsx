@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { max, min } from 'd3-array'
 import Bars from '../grain/Bars.jsx'
-import { formatCompact } from '../../utils/format.js'
+import { formatNum } from '../../utils/format.js'
 import { UNIT } from '../grain/constants.js'
 
 // A dated series of real values. `points` = [{ key, date, value }] oldest→newest
@@ -35,7 +35,7 @@ export default function LineChart({ points = [], area = false, goal = null, colo
       goal={goal}
       height={`calc(var(--u) * ${units})`}
       axis={axis}
-      format={formatCompact}
+      format={formatNum}
       ariaLabel={ariaLabel || (area ? 'Area series' : 'Line series')}
     />
   )

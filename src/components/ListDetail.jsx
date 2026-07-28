@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Trash2, Pencil, History, Check, X } from 'lucide-react'
 import EntryImages from './EntryImages.jsx'
+import SwipeRow from './SwipeRow.jsx'
 import { GoalStatus, StatRows } from './NumberDetail.jsx'
 import Btn from './grain/Btn.jsx'
 import Badge from './grain/Badge.jsx'
@@ -22,7 +23,9 @@ import { dayLabel, timeLabel } from '../utils/format.js'
 // picked label as a badge.
 //
 // Grain: the MARGIN JOT is the mechanic. A permanent 44px gutter holds the time
-// so you only write words; every committed page reads in the same margin.
+// so you only write words; every committed page reads in the same margin. A
+// page also swipes left to reveal Delete — additive to the two-tap trailing
+// button, never a replacement for it.
 
 const INITIAL_PAGES = 25
 
@@ -49,33 +52,35 @@ function ListEditRow({ tracker, entry, onDone }) {
   )
 }
 
-function ListPage({ entry, did, confirming, onEdit, onDelete, onConfirmDelete, onCancelConfirm }) {
+function ListPage({ entry, did, confirming, onEdit, onDelete, onConfirmDelete, onCancelConfirm, onSwipeDelete }) {
   const v = entry.value || {}
   return (
-    <div className="g-jot">
-      <div className="g-jot-gut">
-        <span>{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
+    <SwipeRow actions={[{ icon: <Trash2 size={16} />, label: 'Delete', danger: true, onAction: onSwipeDelete }]}>
+      <div className="g-jot">
+        <div className="g-jot-gut">
+          <span>{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
+        </div>
+        <div className="g-jot-text g-grow" style={{ minWidth: 0 }}>
+          {v.choice && <Badge>{v.choice}</Badge>}
+          {v.title && <div className="g-h3">{v.title}</div>}
+          {v.note && <div>{v.note}</div>}
+          <EntryImages did={did} images={v.images} />
+        </div>
+        <div className="g-inline" style={{ flex: 'none', paddingLeft: 'var(--sp-2)' }}>
+          {confirming ? (
+            <>
+              <Btn iconOnly size="sm" variant="quiet" icon={<X size={15} />} ariaLabel="Cancel delete" onClick={onCancelConfirm} />
+              <Btn iconOnly size="sm" variant="danger" icon={<Check size={15} />} ariaLabel="Confirm delete" onClick={onConfirmDelete} />
+            </>
+          ) : (
+            <>
+              <Btn iconOnly size="sm" variant="quiet" icon={<Pencil size={14} />} ariaLabel="Edit entry" onClick={onEdit} />
+              <Btn iconOnly size="sm" variant="quiet" icon={<Trash2 size={14} />} ariaLabel="Delete entry" onClick={onDelete} />
+            </>
+          )}
+        </div>
       </div>
-      <div className="g-jot-text g-grow" style={{ minWidth: 0 }}>
-        {v.choice && <Badge>{v.choice}</Badge>}
-        {v.title && <div className="g-h3">{v.title}</div>}
-        {v.note && <div>{v.note}</div>}
-        <EntryImages did={did} images={v.images} />
-      </div>
-      <div className="g-inline" style={{ flex: 'none', paddingLeft: 'var(--sp-2)' }}>
-        {confirming ? (
-          <>
-            <Btn iconOnly size="sm" variant="quiet" icon={<X size={15} />} ariaLabel="Cancel delete" onClick={onCancelConfirm} />
-            <Btn iconOnly size="sm" variant="danger" icon={<Check size={15} />} ariaLabel="Confirm delete" onClick={onConfirmDelete} />
-          </>
-        ) : (
-          <>
-            <Btn iconOnly size="sm" variant="quiet" icon={<Pencil size={14} />} ariaLabel="Edit entry" onClick={onEdit} />
-            <Btn iconOnly size="sm" variant="quiet" icon={<Trash2 size={14} />} ariaLabel="Delete entry" onClick={onDelete} />
-          </>
-        )}
-      </div>
-    </div>
+    </SwipeRow>
   )
 }
 
@@ -179,6 +184,7 @@ export default function ListDetail({ tracker, entries }) {
                     }}
                     onConfirmDelete={() => removeEntry(e)}
                     onCancelConfirm={() => setConfirmRkey(null)}
+                    onSwipeDelete={() => removeEntry(e)}
                   />
                 ),
               )}

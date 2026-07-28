@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { inputMethodOf } from '../constants/kinds.js'
 import { toStored, fromStored, formatStored } from '../utils/scale.js'
-import { formatNum } from '../utils/format.js'
+import { formatReading } from '../utils/format.js'
 import { logNumber, applyPreset, clearDay, tapToggle } from '../state/trackerStore.js'
 import {
   todayValueScaled,
@@ -179,7 +179,7 @@ export default function NumberEntryBar({ tracker, entries }) {
   // ~100 steps across the row, so a drag is usable and haptics don't machine-gun.
   const step = Math.max(1, Math.round(maxScaled / 100))
 
-  const format = (x) => `${formatNum(round3(fromStored(x, scale)))}${v.unit ? ` ${v.unit}` : ''}`
+  const format = (x) => formatReading(round3(fromStored(x, scale)), v.unit)
   const parse = (s) => {
     const n = Number(String(s).replace(/[^0-9.eE+-]/g, ''))
     if (!Number.isFinite(n)) {

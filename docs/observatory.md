@@ -1,4 +1,25 @@
-# The Observatory — design system contract
+> # ⚠ RETIRED — 2026-07-28
+>
+> **The Observatory was superseded by GRAIN on 2026-07-28. Nothing in this file
+> describes the current app.** The live sky, the glass panels, the monospace
+> instrument voice, the gold signal, the blur budget, the instruments
+> (`TickRuler`/`WeekSegments`/`MiniSpark`), `HeroInstrument`, `InstrumentTile`,
+> `PageGreeting`/`SkyKicker`, `OrbitAvatar` and the FAB are all gone. The
+> `--sky-*`, `--glow-*`, `--shadow-*` and `--kind-*` tokens no longer exist.
+>
+> **The binding design contract is now [`grain.md`](./grain.md)**, with
+> [`grain-rig.html`](./grain-rig.html) as the interaction reference. Build
+> against those; do not follow anything below.
+>
+> This file is kept as the record of a real design era — it is the only place
+> the reasoning behind the sky, the time-of-day palette and the instrument
+> vocabulary is written down. Read it as history, never as instruction. (The
+> time-of-day maths itself also survives in `src/utils/sky.js`, unused for
+> rendering.)
+
+---
+
+# The Observatory — design system contract *(historical)*
 
 The app's visual identity: **personal telemetry under a living sky**. The
 background is a real-time sky gradient that tracks the user's local clock
@@ -6,8 +27,8 @@ background is a real-time sky gradient that tracks the user's local clock
 glass panels; data speaks in a monospace voice; one warm signal color (starlight
 gold by default) carries every action and every "your progress" mark.
 
-This file is the contract for anyone (human or agent) touching styles. The
-mockups it encodes were approved on 2026-07-06.
+This file *was* the contract for anyone (human or agent) touching styles. The
+mockups it encodes were approved on 2026-07-06 and retired on 2026-07-28.
 
 ## The five rules
 

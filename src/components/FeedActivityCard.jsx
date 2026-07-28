@@ -13,7 +13,7 @@ import { useTrackers, likeSubject, unlikeSubject, isFollowing } from '../state/t
 import { openActivity, openUserProfile } from '../state/uiStore.js'
 import { canEngage, engagementBlockedReason } from '../utils/engagement.js'
 import { fromStored } from '../utils/scale.js'
-import { formatNum, relativeTime } from '../utils/format.js'
+import { formatReading, relativeTime } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
 import { FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
@@ -42,13 +42,7 @@ export function ActivityValue({ item }) {
   if (item.inputMethod === 'toggle') {
     return item.value >= 1 ? <span className="g-v">Kept</span> : <span className="g-v g-v--q">Missed</span>
   }
-  const n = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
-  return (
-    <span className="g-v g-nowrap">
-      {n}
-      {item.unit ? ` ${item.unit}` : ''}
-    </span>
-  )
+  return <span className="g-v g-nowrap">{formatReading(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000, item.unit)}</span>
 }
 
 // The one-line description of what happened — the words for a text entry, the
@@ -72,8 +66,8 @@ function numericReading(item) {
   if (item.inputMethod === 'toggle') {
     return item.value >= 1 ? { text: 'Kept' } : { text: 'Missed', missed: true }
   }
-  const num = formatNum(Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000)
-  return { text: item.unit ? `${num} ${item.unit}` : num }
+  const real = Math.round(fromStored(item.value || 0, item.scale) * 1000) / 1000
+  return { text: formatReading(real, item.unit) }
 }
 
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

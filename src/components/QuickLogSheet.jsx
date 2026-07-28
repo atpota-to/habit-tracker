@@ -31,7 +31,7 @@ import { normalizeQuickLog, resolveLayout, resolveTap } from '../utils/quicklog.
 import { todayLocalDate } from '../services/trackerService.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored, toStored, formatStored } from '../utils/scale.js'
-import { formatNum } from '../utils/format.js'
+import { formatReading } from '../utils/format.js'
 import { formatClock, formatDuration } from '../utils/duration.js'
 import { haptic } from '../utils/haptics.js'
 import { todayValueScaled, allTimeMaxScaled } from '../utils/metrics.js'
@@ -194,7 +194,8 @@ function statusText(tracker, entries, running) {
     return (todayValueScaled(entries) || 0) >= 1 ? 'Done today' : 'Not logged today'
   }
   const today = todayValueScaled(entries)
-  return today != null ? `Today: ${formatNum(fromStored(today, scale))}${v.unit ? ` ${v.unit}` : ''}` : 'No value today'
+  // A measured reading prints in full — "Today: 2,000 ml", never "2k ml".
+  return today != null ? `Today: ${formatReading(fromStored(today, scale), v.unit)}` : 'No value today'
 }
 
 // ---- the one-tap action shared by square rows and folder children ----

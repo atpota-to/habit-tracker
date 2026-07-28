@@ -4,7 +4,7 @@ import { openDetail } from '../state/uiStore.js'
 import { projectMilestoneStatus } from '../state/trackerStore.js'
 import { todayLocalDate } from '../services/trackerService.js'
 import { fromStored } from '../utils/scale.js'
-import { formatNum, formatCompact } from '../utils/format.js'
+import { formatNum, formatReading } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { todayValueScaled } from '../utils/metrics.js'
 
@@ -84,12 +84,14 @@ export function todaySummary(tracker, entries) {
     const n = (entries || []).filter((e) => e.value?.date === today).length
     return n > 0 ? formatNum(n) : '—'
   }
-  // number
+  // number — a MEASURED reading, so it prints in full ("2,000 ml", never
+  // "2k ml"): this is the number the user is trying to hit, and it has to read
+  // the same as the target beside it.
   const scaled = todayValueScaled(entries)
   if (scaled == null) return '—'
   const real = fromStored(scaled, v.scale || 0)
   if (v.inputMethod === 'toggle') return real >= 1 ? 'Done' : 'Missed'
-  return `${formatCompact(real)}${v.unit ? ` ${v.unit}` : ''}`
+  return formatReading(real, v.unit)
 }
 
 export default function TrackerCard({ tracker, entries = [] }) {
