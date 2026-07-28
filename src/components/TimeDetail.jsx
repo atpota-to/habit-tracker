@@ -5,22 +5,12 @@ import SwipeRow from './SwipeRow.jsx'
 import DayTimeline from './charts/DayTimeline.jsx'
 import { GoalStatus, StatRows } from './NumberDetail.jsx'
 import Btn from './grain/Btn.jsx'
-import Chip, { ChipStrip } from './grain/Chip.jsx'
 import Section from './grain/Section.jsx'
 import Banner from './grain/Banner.jsx'
 import Bars from './grain/Bars.jsx'
 import Distribution from './grain/Distribution.jsx'
-import RunningBand from './grain/RunningBand.jsx'
 import EmptyState from './grain/EmptyState.jsx'
-import {
-  deleteTimeEntry,
-  restoreEntry,
-  useTimerConflicts,
-  useClock,
-  startClock,
-  stopClock,
-  setClockCategory,
-} from '../state/trackerStore.js'
+import { deleteTimeEntry, restoreEntry, useTimerConflicts, useClock } from '../state/trackerStore.js'
 import { openTimeEntry, openReconcileTimer } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
@@ -30,10 +20,13 @@ import { formatDuration } from '../utils/duration.js'
 import { todayLocalDate } from '../services/trackerService.js'
 import { dayLabel, timeLabel } from '../utils/format.js'
 
-// The Time detail body in Grain: the RUNNING BAND is the mechanic — press and
-// hold the row to start, tap to stop, and the row itself fills in real time.
-// Under it: goal reading → stat rows → today's 24-hour session band (DayTimeline
-// — the "where did my day go" read, and the lead chart) → a range-controlled
+// The Time detail body in Grain. The RUNNING BAND is the mechanic — press and
+// hold the row to start, tap to stop, the row itself filling in real time — but
+// it lives ONCE, in the sticky footer (ClockBar), at the thumb. Drawing a second
+// band here put three live readouts of the same clock on one screen.
+// The body reads: goal reading → stat rows → today's 24-hour session band
+// (DayTimeline — the "where did my day go" read, the lead chart, and the one
+// place the running session grows in place) → a range-controlled
 // seconds-per-day bar chart → where-the-time-went distribution → a day-grouped
 // session list (tap a row to edit it in the session sheet, swipe it or use the
 // trailing button to delete). Every second-count reads through formatDuration.
@@ -93,22 +86,19 @@ function SessionRow({ tracker, session }) {
 export default function TimeDetail({ tracker, entries }) {
   const [showAll, setShowAll] = useState(false)
   const [range, setRange] = useState('month')
-  const [cat, setCat] = useState(null)
   useEffect(() => {
     setShowAll(false)
     setRange('month')
-    setCat(null)
   }, [tracker.uri])
 
-  const categories = tracker.value?.categories || []
-  const archived = !!tracker.value?.archivedAt
   const status = deriveGoalStatus(tracker, entries)
   const todayKey = todayLocalDate()
   const hasConflict = useTimerConflicts().some((c) => c.trackerUri === tracker.uri)
-  // A clock ticking on THIS tracker → the Today shape fills it live.
+  // A clock ticking on THIS tracker → the Today shape fills it live. Starting
+  // and stopping belong to ClockBar in the sticky footer; this body only reads
+  // the clock so the 24-hour band can grow in place.
   const { running } = useClock()
   const mine = running?.trackerUri === tracker.uri ? running : null
-  const activeCat = mine ? mine.category : cat
 
   // Sessions collapse to one summed-seconds entry per day, then ride the same
   // numeric pipeline every other substrate uses (series/streaks, scale 0).
@@ -162,12 +152,6 @@ export default function TimeDetail({ tracker, entries }) {
     return { groups: out, total: (entries || []).length, truncated: cut }
   }, [entries, showAll])
 
-  const pickCategory = (name) => {
-    const next = activeCat === name ? null : name
-    if (mine) setClockCategory(next)
-    else setCat(next)
-  }
-
   return (
     <div className="g-stack">
       {hasConflict && (
@@ -185,26 +169,15 @@ export default function TimeDetail({ tracker, entries }) {
 
       <GoalStatus status={status} />
 
-      {categories.length > 0 && (
-        <ChipStrip>
-          {categories.map((c) => (
-            <Chip key={c} selected={activeCat === c} onClick={() => pickCategory(c)}>
-              {c}
-            </Chip>
-          ))}
-        </ChipStrip>
-      )}
-      <RunningBand
-        top
-        label={tracker.value?.name || 'Clock'}
-        category={activeCat || undefined}
-        running={!!mine}
-        startedAt={mine?.startedAt || null}
-        disabled={archived}
-        onStart={() => startClock(tracker, { category: activeCat || undefined })}
-        onStop={() => stopClock()}
-      />
-
+      {/* No clock row here. The clock IS the row — and that row is ClockBar, in
+          the sticky footer at the thumb, which owns the category chips, the
+          hold-to-start/tap-to-stop band, discard, and hold-to-switch when
+          another tracker's clock is running. A second band in the body was the
+          same control drawn twice: three live 23:07 readouts on one 844px
+          viewport (this one, the footer's, and the global dock telltale). The
+          body keeps ONE live reading of the running session — the 24-hour
+          DayTimeline below, which grows in place and answers "when", not
+          "how long". */}
       <StatRows
         items={[
           { label: 'today', val: formatDuration(todaySecs) },
@@ -231,7 +204,7 @@ export default function TimeDetail({ tracker, entries }) {
           />
         ) : (
           <EmptyState label={entries.length ? 'No time in this range' : 'No data yet'}>
-            {entries.length ? 'Try a wider range above.' : 'Hold the band above to start your first session.'}
+            {entries.length ? 'Try a wider range above.' : 'Hold the band at the bottom to start your first session.'}
           </EmptyState>
         )}
       </Section>
@@ -247,7 +220,7 @@ export default function TimeDetail({ tracker, entries }) {
 
       {entries.length === 0 ? (
         <EmptyState label="No sessions yet">
-          Hold the band above to start the clock — every session stays in your own PDS.
+          Hold the band at the bottom to start the clock — every session stays in your own PDS.
         </EmptyState>
       ) : (
         <Section label="Sessions">

@@ -120,6 +120,19 @@ button.g-u4 {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* THE KEY CELL OWNS THE FREE SPACE — load-bearing for row alignment.
+   `.g-row` is `justify-content: space-between`, so without this the leftover
+   width is shared out BETWEEN the children: a row with an icon and no value
+   pushed its label 50–60px to the right of the identical row above it, and a
+   row with both a value and a chevron floated the two apart. Letting the key
+   absorb the slack pins the label to one x on every row — with or without a
+   leading icon, a trailing value or a chevron — and parks the value cell
+   against the right-hand slot as an auto-width column that collapses without
+   moving anything. Value / icon / chevron are all `flex: none` (below), so
+   they never take a share. */
+.g-row > .g-k {
+  flex: 1 1 auto;
+}
 /* the thing's name is ink */
 .g-k b {
   color: var(--tx);

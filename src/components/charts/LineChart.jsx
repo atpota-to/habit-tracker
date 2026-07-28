@@ -12,7 +12,11 @@ import { UNIT } from '../grain/constants.js'
 // `area` is kept in the signature (the widget config model still stores the
 // line/area distinction) but a fill would be decoration, so both render the same
 // honest bars. `color`/`height` are accepted; height snaps to whole units.
-export default function LineChart({ points = [], area = false, goal = null, color, height = 200, ariaLabel }) {
+//
+// `baseline` rides through to `Bars`: `'auto'` lets an offset series (body
+// weight, a barbell log) sit on a labelled floor instead of flattening into a
+// solid block; pass `0` for anything that is a count.
+export default function LineChart({ points = [], area = false, goal = null, baseline = 'auto', color, height = 200, ariaLabel }) {
   // d3 still owns the maths: the value domain the marks are drawn against.
   const domain = useMemo(() => {
     const hi = max(points, (p) => Number(p.value) || 0) ?? 0
@@ -32,6 +36,7 @@ export default function LineChart({ points = [], area = false, goal = null, colo
     <Bars
       data={data}
       max={domain.hi > 0 ? domain.hi : undefined}
+      baseline={baseline}
       goal={goal}
       height={`calc(var(--u) * ${units})`}
       axis={axis}

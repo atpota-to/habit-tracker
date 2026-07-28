@@ -81,6 +81,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  /* A nested .g-trunc inside a column-flex .g-k--stack sized to its CONTENT on
+     the cross axis (a 604px <b> inside a 282px parent), so the PARENT clipped it
+     and the child's own ellipsis never fired — long names were hard-cut with no
+     visual cue. Bounding it to the parent lets the ellipsis do its job. */
+  max-width: 100%;
 }
 .g-nowrap { white-space: nowrap; }
 

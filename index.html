@@ -21,14 +21,22 @@
     <!--
       Pre-paint theme script: set the color mode before first paint to avoid a
       flash. Reads the saved preference; otherwise AUTO — day/night PAPER by
-      the local clock (light 08:00–18:30, mirroring utils/daynight.js#modeAt).
-      utils/theme.js takes over once JS loads and must keep this contract:
-      with no pin it sets the attribute WITHOUT writing localStorage, or auto
-      silently becomes a permanent pin.
+      the local clock (light 08:00–18:30, mirroring the LIGHT_START/LIGHT_END
+      thresholds utils/theme.js#clockMode reads).
+
+      It writes THREE things, and utils/theme.js#applyMode writes exactly the
+      same three on every later mode change — the attribute alone is not enough:
+      the inline <html> background survives into scroll bounce and the PWA
+      status bar reads the theme-color meta, so leaving either behind shows the
+      previous paper after a theme flip.
+
+      utils/theme.js takes over once JS loads and must keep this contract: with
+      no pin it applies the mode WITHOUT writing localStorage, or auto silently
+      becomes a permanent pin.
 
       The colours here are the Grain paper tokens (--pa in public/theme.css):
-      day #DEDCD6, night #1C1D1B. Paper is flat — the theme-color meta is never
-      tinted beyond it.
+      day #DEDCD6, night #1C1D1B — the same literals as PAPER in
+      utils/theme.js. Paper is flat; theme-color is never tinted beyond it.
     -->
     <script>
       (function () {

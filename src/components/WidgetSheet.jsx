@@ -14,13 +14,18 @@ import { useTrackers, createWidget, updateWidget } from '../state/trackerStore.j
 // Chart kinds a widget can be. Widgets bind to the data-bearing substrates
 // (number/time/list/dataset); projects carry no datapoints.
 const CHARTABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
+// Labels name the MARK THAT IS DRAWN. Grain has no line and no area mark — both
+// of those stored types render one flat bar per day — so `line` reads "Daily
+// bars" and `area` is offered only to a widget that already carries it (the
+// `type` enum is lexicon-backed and nothing may be deleted from it, but a new
+// widget should not be able to pick two options that draw the same chart).
 const BASE_TYPES = [
-  { value: 'heatmap', label: 'Calendar heatmap' },
-  { value: 'line', label: 'Line chart' },
-  { value: 'area', label: 'Area chart' },
-  { value: 'bar', label: 'Bar chart' },
+  { value: 'heatmap', label: 'Calendar grid' },
+  { value: 'line', label: 'Daily bars' },
+  { value: 'bar', label: 'Bars, grouped by period' },
   { value: 'stat', label: 'Big number' },
 ]
+const LEGACY_AREA_TYPE = { value: 'area', label: 'Daily bars (area)' }
 // Distribution reads the per-entry `choice`: a List's picked vocabulary word,
 // or a Time session's category (summed seconds per bucket).
 const DISTRIBUTION_TYPE = { value: 'distribution', label: 'Choice distribution' }
@@ -90,10 +95,12 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const isList = selSubstrate === 'list'
   const isTime = selSubstrate === 'time'
 
-  const types = useMemo(
-    () => (isList ? [...BASE_TYPES, DISTRIBUTION_TYPE] : isTime ? [...BASE_TYPES, TIME_DISTRIBUTION_TYPE] : BASE_TYPES),
-    [isList, isTime]
-  )
+  const types = useMemo(() => {
+    const base = type === 'area' ? [...BASE_TYPES, LEGACY_AREA_TYPE] : BASE_TYPES
+    if (isList) return [...base, DISTRIBUTION_TYPE]
+    if (isTime) return [...base, TIME_DISTRIBUTION_TYPE]
+    return base
+  }, [isList, isTime, type])
   const sourceOpts = useMemo(() => (isDataset ? datasetSourceOptions(selected) : []), [isDataset, selected])
 
   // Keep `type`/`datasetSource` valid when the chosen tracker changes.

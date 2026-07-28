@@ -155,11 +155,40 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  /* The bar is a stack of full-width lines, not one crowded row — see below.
+     No row gap: lines meet flush and structure comes from the hairlines the
+     rows carry themselves. */
+  flex-wrap: wrap;
+  column-gap: var(--sp-3);
+  row-gap: 0;
   border-top: 1px solid var(--hr);
   background: var(--pa);
   padding: var(--sp-3) var(--gut) calc(var(--sp-3) + env(safe-area-inset-bottom));
 }
+
+/* THE ROW IS THE CONTROL, SO IT SPANS THE BAR.
+   The entry bar for a number tracker is a chip strip (Note / Clear) plus a
+   SCRUB ROW. On one flex line the scrub came out a 165px fragment starting at
+   x=145 with bare paper after it and its hairline stopping short — a scrub you
+   drag along a third of the width is not a row. Every structural child of the
+   bar therefore takes a line of its own; the chip strip sits above the control
+   it belongs to. */
+.g-form-foot > *,
+.g-sheet-foot > * {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+/* Buttons are the exception: they are the one thing that shares a line, so
+   Cancel · Save still reads as a pair. */
+.g-form-foot > .g-btn,
+.g-sheet-foot > .g-btn,
+.g-form-foot > .g-chip,
+.g-sheet-foot > .g-chip {
+  flex: 0 1 auto;
+}
+/* `flex: 1` (basis 0) on purpose: `.g-btn--block` is `width: 100%`, so an `auto`
+   basis would make it claim the whole bar and push a sibling Back button onto a
+   second line. */
 .g-form-foot > .g-btn--block,
 .g-sheet-foot > .g-btn--block {
   flex: 1;

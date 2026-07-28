@@ -71,7 +71,14 @@
   --jot-gut: 44px; /* the permanent margin-jot timestamp column */
   --tap: 44px; /* minimum touch target */
   --page-max: 680px; /* page content max-width */
-  --dock-h: calc(var(--u) * 3); /* 84px — util row (1u) + main row (2u) */
+  /* The dock's own box: util row (1u) + main row (2u) = 84px. */
+  --dock-h-base: calc(var(--u) * 3);
+  /* The BAND the dock occupies at the bottom of the viewport — what every page
+     reserves as bottom padding and what the toaster floats above. Normally the
+     dock alone; while a clock runs the telltale strip joins the band (2u more),
+     so the running clock has reserved space in the layout instead of floating
+     over the page swallowing taps. See .g-clock-chip in 50-chrome.css. */
+  --dock-h: var(--dock-h-base);
   /* Permanent overflow so iOS never reflows the sticky dock. LOAD-BEARING —
      this is a PWA workaround, not a style choice. */
   --scroll-buffer: 24px;
@@ -88,6 +95,12 @@
   --dur-2: 120ms; /* value / opacity changes */
   --dur-3: 180ms; /* the longest transition permitted, except sheets */
   --dur-sheet: 300ms; /* sheet slide only */
+}
+
+/* A clock is running: the telltale strip (2u) sits in the dock band, so every
+   page reserves it. Set on <html> by src/components/RunningClockChip.jsx. */
+:root[data-clock='running'] {
+  --dock-h: calc(var(--dock-h-base) + var(--u) * 2);
 }
 
 /* ---------------------------------------------------------------------------
@@ -209,7 +222,12 @@
 :root[data-theme-mode='light'] {
   --pa: #dedcd6; /* paper — the only background colour in the app */
   --tx: #1d1f1e; /* ink — text, filled marks, primary button fill */
-  --dim: #6f716c; /* secondary ink — labels, keys, timestamps, inactive nav */
+  /* Secondary ink — labels, keys, timestamps, inactive nav. It carries EVERY
+     .g-label and .g-sub, so it is normal-size body text and must clear WCAG AA
+     4.5:1 on the paper: #6F716C measured 3.6:1 and failed. #5D5F5B is 4.71:1 on
+     --pa and still only 2.57:1 against --tx (which is 12.1:1 on paper), so the
+     two inks stay clearly ranked. */
+  --dim: #5d5f5b;
   --hr: #c5c3bc; /* hairline — every separator and ordinary border */
   --hr2: #adaaa1; /* strong hairline — button/chip/input borders, comb teeth */
 

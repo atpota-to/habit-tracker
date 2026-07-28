@@ -289,10 +289,12 @@ function RunningBanner({ running }) {
 }
 
 // The dim status line under a full block. It is also the way into the tracker's
-// detail — a 1u link row with a chevron (§B rule 1).
+// detail, so it is a row a finger acts on — 2u, never 1u: 28px is under the
+// 44px touch minimum, and Row already promotes an actionable row for us
+// (§B rule 1). No `units` override here on purpose.
 function StatusLine({ tracker, text }) {
   return (
-    <Row units={1} onPress={() => openDetail(tracker.uri)} title={text}>
+    <Row onPress={() => openDetail(tracker.uri)} title={text}>
       <span className="g-k g-trunc">{text}</span>
       <span className="g-chev" aria-hidden="true">
         <ChevronRight size={14} />
@@ -506,14 +508,16 @@ function CounterRow({ tracker, label, taps, step, scale }) {
   return <TapCounter label={label} count={taps} onTap={onTap} />
 }
 
-// A kept item: a 1u row that says when it was settled and opens the tracker.
+// A kept item: a row that says when it was settled and opens the tracker. It is
+// pressable, so it is 2u — Row's own promotion, no `units` override (28px is
+// under the touch minimum).
 function KeptRow({ tracker, entries, status }) {
   const { running } = useClock()
   const mark = status?.miss ? '×' : '✓'
   const at = timeLabel(status?.at)
   const text = statusText(tracker, entries, running)
   return (
-    <Row units={1} onPress={() => openDetail(tracker.uri)} title={text}>
+    <Row onPress={() => openDetail(tracker.uri)} title={text}>
       <span className="g-k g-trunc">
         <b>{tracker.value?.name || 'Untitled'}</b>
       </span>

@@ -630,22 +630,26 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
     </span>
   ) : null
 
-  const headerActions = tracker ? (
-    <>
-      {view === 'data' && (
-        <Btn
-          size="sm"
-          variant="quiet"
-          className="g-spec-link"
-          onClick={() => setView('settings')}
+  // "Full spec" is a ROW, not header chrome. As a header action it cost 99px of a
+  // 390px head and squeezed the tracker's own name to "Body w…" — and the name is
+  // the most important text on the screen. It now sits at the foot of the data
+  // view as a full-width row, which is also the more Grain answer: options live in
+  // rows, and rule 5 means it is always there rather than gated behind a menu.
+  const headerActions = tracker ? <SheetScreenControls /> : null
+
+  const specRow =
+    tracker && view === 'data' ? (
+      <Group top>
+        <Row
+          units={2}
+          label="Full spec"
+          sub="Every option this tracker has"
+          value="→"
+          onPress={() => setView('settings')}
           ariaLabel="Full spec and settings"
-        >
-          Full spec →
-        </Btn>
-      )}
-      <SheetScreenControls />
-    </>
-  ) : null
+        />
+      </Group>
+    ) : null
 
   // Project readings: milestones carry no timestamps, so the fourth number is
   // what's left rather than "most recent".
@@ -718,6 +722,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
                 <ProjectDetail tracker={tracker} />
               </>
             )}
+            {specRow}
           </div>
         ))}
     </Sheet>

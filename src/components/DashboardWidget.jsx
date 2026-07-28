@@ -35,14 +35,20 @@ import CalendarHeatmap from './charts/CalendarHeatmap.jsx'
 import StatCard from './charts/StatCard.jsx'
 import DistributionChart from './charts/DistributionChart.jsx'
 
+// The subtitle is the only thing telling the reader what they are looking at,
+// so it names the MARK THAT IS DRAWN, not the stored `type` id. Grain retired
+// line and area marks — both render as one flat bar per day — so both say so.
+// The ids stay untouched: `type` is lexicon-backed.
 const TYPE_LABEL = {
-  heatmap: 'Heatmap',
-  line: 'Line',
-  area: 'Area',
-  bar: 'Bar',
-  stat: 'Stat',
+  heatmap: 'Calendar',
+  line: 'Daily bars',
+  area: 'Daily bars',
+  bar: 'Bars',
+  stat: 'Number',
   distribution: 'Distribution',
 }
+// A `bar` widget buckets by period — say which, since that is the whole config.
+const PERIOD_LABEL = { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }
 // Stable identities for absent data, so the useMemos below actually hold for
 // widgets whose tracker has no entries (a fresh `[]` per render would bust them).
 const EMPTY_ENTRIES = []
@@ -163,11 +169,17 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   // Time streak/rate stats count sessions per day, not summed seconds (goals.js parity).
   const streakEntries = isTime ? dailyItemCounts(rawEntries) : entries
 
+  // A count series (items per day, dataset rows) reads from zero — its distance
+  // from zero IS the reading. Measures (weight, seconds) let Bars decide.
+  const isCount = substrate === 'list' || (substrate === 'dataset' && (cfg.basis || 'count') === 'count')
+  const baseline = isCount ? 0 : 'auto'
+
   const heading = widget.value?.title || tracker?.value?.name || TYPE_LABEL[type] || 'Widget'
+  const markLabel = type === 'bar' ? `${PERIOD_LABEL[cfg.period || 'week'] || 'Weekly'} bars` : TYPE_LABEL[type]
   const subtitle = tracker
     ? type === 'stat'
       ? STAT_LABEL[cfg.stat || 'total']
-      : `${TYPE_LABEL[type]}${cfg.rangeDays ? ` · ${cfg.rangeDays}d` : ''}`
+      : `${markLabel}${cfg.rangeDays ? ` · ${cfg.rangeDays}d` : ''}`
     : 'Tracker unavailable'
 
   const body = useMemo(() => {
@@ -201,13 +213,42 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
         scale,
       })
       if (!bars.length) return <p className="g-lede">No data logged yet.</p>
-      return <BarChart bars={bars} format={isTime ? formatDuration : formatNum} ariaLabel={heading} />
+      return (
+        <BarChart
+          bars={bars}
+          baseline={cfg.aggregation === 'count' ? 0 : baseline}
+          format={isTime ? formatDuration : formatNum}
+          ariaLabel={heading}
+        />
+      )
     }
     // line / area
     const pts = series(entries, { rangeDays: cfg.rangeDays || 0, scale })
     if (!pts.length) return <p className="g-lede">No data logged yet.</p>
-    return <LineChart points={pts} area={type === 'area'} goal={cfg.showGoal ? goalLine : null} ariaLabel={heading} />
-  }, [tracker, type, cfg, entries, scale, rawEntries, projected.unit, goalLine, isTime, fmtValue, heading, streakEntries])
+    return (
+      <LineChart
+        points={pts}
+        area={type === 'area'}
+        baseline={baseline}
+        goal={cfg.showGoal ? goalLine : null}
+        ariaLabel={heading}
+      />
+    )
+  }, [
+    tracker,
+    type,
+    cfg,
+    entries,
+    scale,
+    rawEntries,
+    projected.unit,
+    goalLine,
+    isTime,
+    fmtValue,
+    heading,
+    streakEntries,
+    baseline,
+  ])
 
   // Share this widget's headline stat to Bluesky (with an OG card image).
   const shareWidget = () => {

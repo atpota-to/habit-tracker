@@ -176,9 +176,15 @@ export default function Onboarding() {
     setStep(STEP.DONE)
   }
 
+  // NOT a dialog. It was one when it was a fixed overlay over the app; in Grain
+  // it IS the document — Layout returns it INSTEAD of the Shell, it scrolls as
+  // the page, and there is deliberately no body-scroll lock. `aria-modal="true"`
+  // on the whole document tells assistive tech everything else is inert when
+  // nothing else exists, so it is simply a lie. It is the app shell wrapping one
+  // `main` landmark, named by the step's own heading.
   return (
-    <div className="g-app" role="dialog" aria-modal="true" aria-label="Welcome">
-      <main className="g-page">
+    <div className="g-app">
+      <main className="g-page" aria-label="Getting started">
         <div className="g-spread">
           <span className="g-label">
             {step < STEP.DONE ? `Step ${step + 1} of ${FLOW_STEPS}` : 'Done'}

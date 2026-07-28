@@ -72,12 +72,18 @@
     bottom: var(--sp-5);
   }
 
+  /* No dock here, so the running-clock strip takes the dock's place: pinned to
+     the bottom of the content column, right of the rail. It still never floats
+     over the page — the page reserves its 2u below. */
   .g-clock-chip {
-    top: var(--sp-4);
-    right: var(--sp-5);
+    left: calc(var(--u) * 8);
+    right: 0;
+    bottom: 0;
   }
-  [data-hand='left'] .g-clock-chip {
-    left: auto;
-    right: var(--sp-5);
+  :root[data-clock='running'] .g-page {
+    padding-bottom: calc(var(--sp-6) + var(--u) * 2);
+  }
+  :root[data-clock='running'] .g-toaster {
+    bottom: calc(var(--sp-5) + var(--u) * 2);
   }
 }

@@ -140,22 +140,30 @@
 .g-status--warn .g-status-dot { background: var(--neg); }
 
 /* ---- the running-clock telltale ----
-   The one intentional piece of chrome that floats over the page. A running
-   clock is a LIVE value, so the accent is correct here. Its side follows
-   [data-hand] (80-hand.css). */
+   IT LIVES IN THE DOCK BAND, NOT OVER THE PAGE. It used to be a small floating
+   rectangle pinned to the top-right corner (position:fixed, z-30) with nothing
+   offsetting the page beneath it: on a scrolled page it sat on top of real
+   rows — document.elementFromPoint over the Settings nav-order rows returned
+   the chip, so their drag handles could not be reached while a clock ran.
+
+   Now it is a 2u paper strip immediately above the dock, and <html> carries
+   data-clock='running' while it shows, which grows --dock-h by the same 2u
+   (theme.css). Every page already pads its bottom by --dock-h and the toaster
+   already floats above it, so the strip has reserved space in the layout and
+   can never trap content. Opaque paper, one top hairline — it reads as part of
+   the dock. A running clock is a LIVE value, so the accent is correct here. */
 .g-clock-chip {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + var(--sp-3));
-  right: max(var(--gut), calc(50% - var(--page-max) / 2 + var(--gut)));
+  left: 0;
+  right: 0;
+  /* +1px clears the dock's own top hairline, so the two strips meet on exactly
+     one line instead of overlapping it */
+  bottom: calc(var(--dock-h-base) + 1px + env(safe-area-inset-bottom));
   z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: var(--tap);
-  padding-inline: var(--sp-3);
-  border: 1px solid var(--acw);
-  border-radius: 0;
+  height: calc(var(--u) * 2);
   background: var(--pa);
+  border-top: 1px solid var(--hr);
+  border-radius: 0;
   color: var(--ac);
   font-family: inherit;
   font-size: var(--fs-tiny);
@@ -163,8 +171,23 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+/* shares the dock's grid — same max-width, same gutter — so the strip's cells
+   line up with the tabs below it */
+.g-clock-chip-inner {
+  height: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding-inline: var(--gut);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.g-clock-chip-inner > button {
+  min-width: 0;
+  cursor: pointer;
 }
 
 /* ---- in-page topbar for detail screens ----

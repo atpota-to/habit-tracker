@@ -265,13 +265,16 @@ export default function ProjectDetail({ tracker }) {
 
   return (
     <div className="g-stack">
+      {/* done / total / linked / to go are already printed once, by the detail
+          sheet's stat block directly above this body. What belongs here is only
+          what is DERIVED from them: the completion percentage and the pace. */}
       <Group>
-        <Row units={1} label="Done" value={`${doneCount} of ${ms.length}`} />
         <Progress
           label="Complete"
           value={indeterminate ? 0 : Math.round(percent * 100)}
           max={100}
           format={(val) => (indeterminate ? '—' : `${val}%`)}
+          aria-label={`Complete — ${doneCount} of ${ms.length} milestones`}
         />
         {pace.hasPace && !indeterminate && (
           <Row units={1} label="Pace" value={pace.onPace ? 'On track' : 'Behind'} tone={pace.onPace ? 'accent' : 'quiet'} />

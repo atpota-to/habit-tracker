@@ -10,7 +10,15 @@ import { UNIT } from '../grain/constants.js'
 // GRAIN: the flat `Bars` primitive. No grid, no axis furniture, no tick text
 // beyond the first/last period label; ink marks, one accent only if a goal notch
 // is drawn. `color` is accepted for call-site compatibility and ignored.
-export default function BarChart({ bars = [], color, height = 200, goal = null, format = formatNum, ariaLabel }) {
+export default function BarChart({
+  bars = [],
+  color,
+  height = 200,
+  goal = null,
+  baseline = 'auto',
+  format = formatNum,
+  ariaLabel,
+}) {
   // d3 still owns the maths: the domain top the bars are drawn against.
   const top = useMemo(() => max(bars, (b) => Number(b.value) || 0) ?? 0, [bars])
   // Charts are sized in units (§B rule 5) — snap a pixel height to whole units,
@@ -25,6 +33,7 @@ export default function BarChart({ bars = [], color, height = 200, goal = null, 
     <Bars
       data={bars}
       max={top > 0 ? top : undefined}
+      baseline={baseline}
       goal={goal}
       height={`calc(var(--u) * ${units})`}
       axis={axis}

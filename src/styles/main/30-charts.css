@@ -119,12 +119,16 @@
   align-items: center;
   gap: var(--sp-3);
 }
+/* The proportion mark. A 3px rule read as a hairline inside a 2u row — the
+   magnitude was unreadable — so the mark is a quarter-unit tall. Still flat,
+   still square-ended, still --hr2: a bar, not a hairline. min-width keeps a
+   1%-of-the-whole category visible instead of vanishing. */
 .g-dist-bar {
-  height: 3px;
+  height: var(--sp-3);
   background: var(--hr2);
   flex: none;
   display: block;
-  min-width: 1px;
+  min-width: 3px;
 }
 
 /* ============================================================

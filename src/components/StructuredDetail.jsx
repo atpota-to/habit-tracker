@@ -15,7 +15,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { editRow, deleteRow, restoreEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { fieldSeries, rollupSeries, parseRollupExpr, evalRollup } from '../utils/analytics.js'
+import { fieldSeries, rollupSeries, parseRollupExpr, evalRollup, dailyItemCounts } from '../utils/analytics.js'
 import { habitStreak } from '../utils/metrics.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
@@ -206,7 +206,13 @@ export default function StructuredDetail({ tracker, entries }) {
   }, [entries])
 
   const days = new Set(entries.map((e) => e.value?.date)).size
-  const streak = habitStreak(entries, 'daily', 1)
+  // Dataset entries deliberately OMIT `value` (a phantom value:1 would corrupt
+  // SUM(value) leaderboard maths), so metrics' day tally — which reads
+  // Number(e.value.value) — sees nothing and every streak comes back 0. Count
+  // ROWS PER DAY instead: dailyItemCounts collapses the many-per-day rows into
+  // one de-duped (tracker, date) datapoint, the same active-day rule the XP
+  // model and sql/018 use.
+  const streak = habitStreak(dailyItemCounts(entries), 'daily', 1)
   const anyImages = entries.some((e) => (e.value?.images || []).length > 0)
 
   const columns = [

@@ -14,6 +14,7 @@ import { addListEntry, editListEntry, deleteListEntry, restoreEntry } from '../s
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { habitStreak } from '../utils/metrics.js'
+import { dailyItemCounts } from '../utils/analytics.js'
 import { inputMethodOf } from '../constants/kinds.js'
 import { dayLabel, timeLabel } from '../utils/format.js'
 
@@ -101,7 +102,7 @@ export default function ListDetail({ tracker, entries }) {
   // Choice-vocabulary lists pick from a fixed list — words aren't the input.
   const canJot = !archived && method !== 'choice'
 
-  const { days, streak, total, groups } = useMemo(() => {
+  const { streak, total, groups } = useMemo(() => {
     const rows = [...entries].reverse() // stored oldest-first → timeline newest-first
     const shown = showAll ? rows : rows.slice(0, INITIAL_PAGES)
     const groups = []
@@ -116,8 +117,10 @@ export default function ListDetail({ tracker, entries }) {
       byDate[d].items.push(e)
     }
     return {
-      days: new Set(entries.map((e) => e.value?.date)).size,
-      streak: habitStreak(entries, 'daily', 1),
+      // Many entries per day, so the streak counts ACTIVE DAYS, not values: one
+      // de-duped (tracker, date) datapoint per day, matching the XP model. It
+      // also survives an entry that arrives without `value`.
+      streak: habitStreak(dailyItemCounts(entries), 'daily', 1),
       total: rows.length,
       groups,
     }
@@ -132,13 +135,11 @@ export default function ListDetail({ tracker, entries }) {
   return (
     <div className="g-stack">
       <GoalStatus status={status} />
-      <StatRows
-        items={[
-          { label: entries.length === 1 ? 'entry' : 'entries', val: entries.length },
-          { label: days === 1 ? 'day' : 'days', val: days },
-          { label: 'day streak', val: streak },
-        ]}
-      />
+      {/* The entry/active-day counts are printed once, by the detail sheet's own
+          stat block directly above this body. All this adds is the reading the
+          sheet does not have — the same numbers under a second set of labels is
+          noise, not density. */}
+      <StatRows items={[{ label: 'day streak', val: streak }]} />
 
       {canJot && (
         <Section label="Jot">

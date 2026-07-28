@@ -23,11 +23,9 @@
 /* the bell / theme / settings cluster + status strip pack to the reachable side */
 [data-hand='left'] .g-dock-util { flex-direction: row-reverse; }
 
-/* the running-clock telltale crosses to the reachable corner */
-[data-hand='left'] .g-clock-chip {
-  right: auto;
-  left: max(var(--gut), calc(50% - var(--page-max) / 2 + var(--gut)));
-}
+/* the running-clock strip spans the dock band, so what mirrors is its contents:
+   the stop target crosses to the reachable side */
+[data-hand='left'] .g-clock-chip-inner { flex-direction: row-reverse; }
 
 /* the primary save control ends up under the thumb in both footers */
 [data-hand='left'] .g-form-foot,

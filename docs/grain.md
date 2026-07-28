@@ -103,7 +103,7 @@ and overridden by `:root[data-theme-mode='dark']`.
 | `--u` | `28px` | `28px` | THE UNIT. Every vertical measure is a multiple. |
 | `--pa` | `#DEDCD6` | `#1C1D1B` | Paper. The only background colour in the app. |
 | `--tx` | `#1D1F1E` | `#E3E1D9` | Ink. Primary text, filled marks, primary button fill. |
-| `--dim` | `#6F716C` | `#8B8C85` | Secondary ink. Labels, keys, timestamps, inactive nav. |
+| `--dim` | `#5D5F5B` | `#8B8C85` | Secondary ink. Labels, keys, timestamps, inactive nav. **Both values clear WCAG AA 4.5:1 on their paper** (day 4.71:1, night 4.99:1) — this token carries every `.g-label` and every `.g-sub`, which are normal-size text. The original day `#6F716C` measured 3.6:1 and failed; never lighten it back. Against `--tx` (12.1:1 on paper) the day dim is 2.57:1, so the two inks stay clearly ranked. |
 | `--hr` | `#C5C3BC` | `#33342F` | Hairline. Every separator and ordinary border. |
 | `--hr2` | `#ADAAA1` | `#4A4B44` | Strong hairline. Button/chip/input borders, comb teeth at rest. |
 | `--ac` | `#2E4A6B` | `#86A9CE` | The accent. Derived / live values and target notches ONLY. |
@@ -196,7 +196,8 @@ Rows override to `line-height: 1` (flex-centred). Only weights 400, 600, 700 exi
 | `--jot-gut` | `44px` | The permanent margin-jot timestamp column. |
 | `--tap` | `44px` | Minimum touch target. |
 | `--page-max` | `680px` | Page content max-width. |
-| `--dock-h` | `calc(var(--u) * 3)` | 84px — util row (1u) + main row (2u). |
+| `--dock-h-base` | `calc(var(--u) * 3)` | 84px — the dock's own box: util row (1u) + main row (2u). |
+| `--dock-h` | `var(--dock-h-base)` | The whole bottom BAND every page reserves (`.g-page` bottom padding) and the toaster floats above. `:root[data-clock='running']` grows it by `2u` so the running-clock strip is reserved in the layout instead of floating over the page. |
 | `--scroll-buffer` | `24px` | Permanent overflow so iOS never reflows the sticky dock. **Keep — load-bearing.** |
 | `--header-h` | `env(safe-area-inset-top)` | There is no top chrome. Set on `.g-app`. |
 | `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | The only easing. |
@@ -286,6 +287,7 @@ both modes. **New Grain code must use the Grain primitives, never these aliases.
 | `data-color-scheme` | `<html>` | the 12 ids in A.2 | Accent hue only. |
 | `data-hand` | `<html>` | `left` \| `right` | Mirrors the dock's action cell + util cluster. |
 | `data-ui-style` | `<html>` | `default` \| `anisota` | **Retained for the preferences enum; no CSS keys off it.** Grain is the only style. `constants/uiStyles.js` keeps its ids unchanged. |
+| `data-clock` | `<html>` | `running` (or absent) | Set by `RunningClockChip` while a Time session runs. Grows `--dock-h` by `2u` so the clock strip has reserved space in the dock band. Presentation only — the clock's source of truth is the `…tracker.timer` PDS singleton. |
 
 **Theme choice `auto` (`'system'`)** now means *day/night paper by the local
 clock*, not a sky. `utils/theme.js#initTheme` must keep its existing contract:
@@ -369,8 +371,8 @@ class expects; deviating breaks the mechanic.
 | `.g-u--on` | Selected/current row: left 2px `--tx` edge (`box-shadow: inset 2px 0 0 var(--tx)` — the ONE permitted `box-shadow`, an inset hairline, not a drop shadow). | modifier |
 | `.g-row` | The inner content flex: `display:flex; align-items:center; justify-content:space-between; gap:var(--sp-4); width:100%; position:relative; z-index:1; pointer-events:none`. **`pointer-events:none` is load-bearing** — gestures must reach the row element, not its text. | direct child of `.g-u*` |
 | `.g-row--pe` | Restores `pointer-events:auto` for rows containing a real nested control (a link inside a row). | modifier on `.g-row` |
-| `.g-k` | Left/key side: `font-size:var(--fs-k); color:var(--dim); min-width:0`. `.g-k b` is ink at weight 600 — the thing's name. | `<span class="g-k"><b>Water</b> · today</span>` |
-| `.g-v` | Right/value side: `font-size:var(--fs-v); font-weight:600; white-space:nowrap`. | `<span class="g-v">1.25 L</span>` |
+| `.g-k` | Left/key side: `font-size:var(--fs-k); color:var(--dim); min-width:0`. `.g-k b` is ink at weight 600 — the thing's name. **As a direct child of `.g-row` it also takes `flex: 1 1 auto` — load-bearing:** it absorbs the row's free space so the label starts at the same x whether or not the row has a leading icon, a trailing value or a chevron, and so the value sits against the right-hand slot instead of floating away from the chevron. Without it, `justify-content: space-between` shares the slack out between the children and two identical rows differing only in a `.g-v` indent their labels ~55px apart. | `<span class="g-k"><b>Water</b> · today</span>` |
+| `.g-v` | Right/value side: `font-size:var(--fs-v); font-weight:600; white-space:nowrap; flex:none`. An auto-width right-aligned slot: it collapses without moving the label. | `<span class="g-v">1.25 L</span>` |
 | `.g-v--ac` | Value is derived or live → `color: var(--ac)`. | modifier |
 | `.g-v--q` | Value is absent/placeholder → `color:var(--dim); font-weight:400`. | modifier |
 | `.g-sub` | A second dim line stacked under `.g-k` inside a 2u row. `font-size:var(--fs-micro); color:var(--dim)`. | `<span class="g-k"><b>Name</b><span class="g-sub">3 day streak</span></span>` with the `.g-k` set to `flex-direction:column; align-items:flex-start` via `.g-k--stack`. |
@@ -486,7 +488,8 @@ class expects; deviating breaks the mechanic.
 | `.g-status` | Telemetry strip: `--fs-label` caps, `--dim`, tabular. | `<span class="g-status">` |
 | `.g-status-dot` | A **6px square** ink mark. Circles are reserved. | |
 | `.g-status--warn` | Offline/degraded: `color:var(--neg)`. | |
-| `.g-clock-chip` | The running-clock telltale: `position:fixed; top:calc(env(safe-area-inset-top) + var(--sp-3)); z-index:30; border:1px solid var(--acw); background:var(--pa); color:var(--ac); height:var(--tap); padding-inline:var(--sp-3); font-size:var(--fs-tiny); font-weight:600`. Its side follows `[data-hand]`. A live value → accent is correct here. | `<button class="g-clock-chip">` |
+| `.g-clock-chip` | The running-clock telltale, and **part of the dock band, never an overlay on the page**: a full-width 2u paper strip pinned directly above the dock — `position:fixed; left:0; right:0; bottom:calc(var(--dock-h-base) + 1px + env(safe-area-inset-bottom)); z-index:30; height:calc(var(--u)*2); background:var(--pa); border-top:1px solid var(--hr); color:var(--ac); font-size:var(--fs-tiny); font-weight:600`. While it shows, `RunningClockChip` stamps `data-clock="running"` on `<html>`, which grows `--dock-h` by the same 2u so every page reserves it — a floating chip pinned to a corner swallowed taps meant for the rows underneath it. A live value → accent is correct here. | `<div class="g-clock-chip"><div class="g-clock-chip-inner">…</div></div>` |
+| `.g-clock-chip-inner` | The strip's content cell, on the dock's grid: `height:100%; max-width:var(--page-max); margin:0 auto; padding-inline:var(--gut); display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3)`. `[data-hand='left']` reverses it so the stop target lands under the thumb. | tracker name + elapsed left, stop button right |
 | `.g-topbar` | An in-page 2u bar for detail screens: back left, title centre, `⋯` right, bottom hairline, `position:sticky; top:0; background:var(--pa); z-index:19`. | `<header class="g-topbar">` |
 | `.g-rail` | Desktop-only left rail (≥1000px): fixed, `width:calc(var(--u)*8)`, right hairline. | `<nav class="g-rail">` |
 | `.g-rail-link` | A 2u rail row: icon + label, `--dim`; `.g-rail-link--on` → ink + a 2px left ink edge. | |
@@ -535,7 +538,7 @@ class expects; deviating breaks the mechanic.
 | `.g-select-wrap` | `position:relative`; `::after` is a dim chevron glyph, `pointer-events:none`. | |
 | `.g-search` | A 2u row: leading icon + a bare input + optional clear button, bottom hairline. | `<div class="g-search"><svg/><input class="g-search-in"/><button class="g-btn g-btn--icon g-btn--quiet"/></div>` |
 | `.g-search-in` | Bare input inside `.g-search`: no border, transparent, `flex:1`. | |
-| `.g-form-foot` | Sticky bottom action bar inside a page or sheet: top hairline, `background:var(--pa)`, `padding:var(--sp-3) var(--gut) calc(var(--sp-3) + env(safe-area-inset-bottom))`. **Primary save controls live here (thumb-first).** | |
+| `.g-form-foot` | Sticky bottom action bar inside a page or sheet: top hairline, `background:var(--pa)`, `padding:var(--sp-3) var(--gut) calc(var(--sp-3) + env(safe-area-inset-bottom))`. **Primary save controls live here (thumb-first).** It is a **stack of full-width lines**, not one crowded row: `flex-wrap:wrap; row-gap:0`, every direct child `flex:1 0 100%`, with `.g-btn` / `.g-chip` the sole exception (`flex:0 1 auto`, so `Cancel · Save` still pairs) and `.g-btn--block` `flex:1 1 auto`. **THE ROW IS THE CONTROL, so a scrub / comb / jot row in the bar spans it end to end** — sharing a line with a chip strip left the scrub a 165px fragment with its hairline stopping short. Put the chip strip above the control; the CSS does the rest. | |
 
 On `@media (pointer: coarse)`, `input[type=date].g-input` and
 `input[type=time].g-input` set `-webkit-appearance:none; appearance:none` (iOS
@@ -549,9 +552,9 @@ otherwise forces an intrinsic width that overflows a sheet). Keep this rule.
 | `.g-sheet-scrim` | `position:fixed; inset:0; z-index:40; background:var(--scrim)`. **Flat colour, never blurred.** | |
 | `.g-sheet` | The panel: `pointer-events:auto; width:100%; max-height:88dvh; background:var(--pa); border-top:1px solid var(--hr2); border-radius:0; display:flex; flex-direction:column`. ≥720px: centred, `max-width:520px`, `border:1px solid var(--hr2)`, `max-height:80dvh`; `data-size="lg"` (from `Sheet size="lg"`) widens that desktop `max-width` — again an attribute, not a class. | `<div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby=…>` |
 | `.g-sheet-grab` | A 2u drag zone containing a `28px × 2px` `--hr2` bar. Square ends. | |
-| `.g-sheet-head` | 2u row: title + `.g-sheet-actions`, bottom hairline. | |
-| `.g-sheet-title` | `.g-h2`, truncating; carries the `id` referenced by `aria-labelledby`. | |
-| `.g-sheet-actions` | `display:flex; gap:var(--sp-2)`. | |
+| `.g-sheet-head` | Title + `.g-sheet-actions`, bottom hairline. **The title outranks the actions.** One 2u line while everything fits; `flex-wrap: wrap-reverse` breaks the actions onto their own line the moment they would squeeze the title below half the head — reversed, so the close X stays top-right and the full title reads underneath it (1u + 2u = 3u, still on the grid). A rigid `flex:none` actions cell left a tracker sheet's title 120 of 390px and rendered "Body weight" as "Body w…". `column-gap:var(--sp-3); row-gap:0`. | |
+| `.g-sheet-title` | `.g-h2`, truncating; carries the `id` referenced by `aria-labelledby`. `flex:1 1 auto; min-width:50%; min-height:var(--u)` — it never shrinks past half the head; the actions wrap away instead. | |
+| `.g-sheet-actions` | `display:flex; gap:var(--sp-2); flex:0 0 auto; margin-left:auto; min-height:calc(var(--u)*2)` — hard right on its own line too. | |
 | `.g-sheet-body` | `flex:1; overflow-y:auto; overscroll-behavior:contain; padding:0 var(--gut) var(--sp-5)`. | |
 | `.g-sheet-foot` | Sticky footer = `.g-form-foot`'s recipe inside a sheet. | |
 
@@ -618,7 +621,8 @@ otherwise forces an intrinsic width that overflows a sheet). Keep this rule.
 | `.g-trunc` | `overflow:hidden; text-overflow:ellipsis; white-space:nowrap` |
 | `.g-nowrap` | `white-space:nowrap` |
 | `.g-sr` | Visually-hidden text for screen readers |
-| `.g-mt-1..5` / `.g-mb-1..5` | `margin-top` / `margin-bottom` = `--sp-1..5` |
+| `.g-mt-1` `.g-mt-2` `.g-mt-3` `.g-mt-4` `.g-mt-5` | `margin-top: var(--sp-1…5)`. The family is exactly these five — there is no bare `.g-mt`, no `.g-mt-0` and no `.g-mt-6` |
+| `.g-mb-1` `.g-mb-2` `.g-mb-3` `.g-mb-4` `.g-mb-5` | `margin-bottom: var(--sp-1…5)`. Same: exactly these five |
 | `.g-fade` | `animation: g-fade var(--dur-3) var(--ease-out) both` (opacity only — no blur, no y-slide) |
 
 ---
@@ -813,17 +817,17 @@ vocabulary.
 | 1 | `00-base.css` | Reset, `html`/`body`/`#root`, box-sizing, scrollbar hiding, `overscroll-behavior`, `--scroll-buffer`, the sans stack + `tabular-nums`, `:focus-visible`, base `h1–h4`/`p`/`a`/`button`/`input` normalisation, `@media (prefers-reduced-motion)`, the `g-fade` / `g-breathe` / `g-spin` / `g-ping` keyframes. |
 | 2 | `01-unit.css` | `.g-u`, `.g-u2`, `.g-u4`, `.g-u--top/--bare/--flush/--press/--on`, `.g-row`, `.g-row--pe`, `.g-k`, `.g-k--stack`, `.g-v`, `.g-v--ac`, `.g-v--q`, `.g-sub`, `.g-row-icon`, `.g-chev`, `.g-group`, `.g-list`, `.g-hr`, `.g-hr--strong`. |
 | 3 | `02-layout.css` | `.g-app`, `.g-page`, `.g-page-head`, `.g-page-note`, `.g-sec`, `.g-sec-head`, `.g-stack`, `.g-cols`, `.g-cols-3`, `.g-cols-4`, `.g-spread`, `.g-inline`, `.g-grow`, `.g-bleed`, `.g-scroll-x`. |
-| 4 | `03-type.css` | `.g-h1`, `.g-h2`, `.g-h3`, `.g-hero-num`, `.g-label`, `.g-lede`, `.g-count`, `.g-num`, `.g-dim`, `.g-ink`, `.g-ac`, `.g-neg`, `.g-trunc`, `.g-nowrap`, `.g-sr`, `.g-mt-*`, `.g-mb-*`, `.g-fade`. |
+| 4 | `03-type.css` | `.g-h1`, `.g-h2`, `.g-h3`, `.g-hero-num`, `.g-label`, `.g-lede`, `.g-count`, `.g-num`, `.g-dim`, `.g-ink`, `.g-ac`, `.g-neg`, `.g-trunc`, `.g-nowrap`, `.g-sr`, `.g-mt-1`…`.g-mt-5`, `.g-mb-1`…`.g-mb-5`, `.g-fade`. |
 | 5 | `10-controls.css` | `.g-btn` + all modifiers, `.g-chip` + modifiers, `.g-chip-strip`, `.g-seg`, `.g-seg-btn`, `.g-toggle`, `.g-toggle-mark`, `.g-opt`, `.g-opt-mark`, `.g-check`, `.g-scheme-grid`, `.g-scheme-swatch`, `.g-scheme-dot`. |
 | 6 | `11-forms.css` | `.g-field`, `.g-field-hint`, `.g-field-err`, `.g-input`, `.g-input--err`, `.g-textarea`, `.g-select`, `.g-select-wrap`, `.g-search`, `.g-search-in`, `.g-form-foot`, the coarse-pointer date/time rule. |
 | 7 | `20-mechanics.css` | `.g-scrubwrap`, `.g-scrub`, `.g-fill`, `.g-fill--live`, `.g-mark` + modifiers, `.g-float` + `--on` + `i`, `.g-combwrap`, `.g-comb`, `.g-tapper`, `.g-taps`, `.g-pulse`, `.g-pulse--go`, `.g-band`, `.g-band--live`, `.g-strata`, `.g-jot`, `.g-jot-gut`, `.g-jot-in`, `.g-jot-text`, `.g-jot--done`. |
 | 8 | `30-charts.css` | `.g-core*`, `.g-bars`, `.g-bar*`, `.g-bars-axis`, `.g-goal-line`, `.g-daydots`, `.g-daydot*`, `.g-dist*`, `.g-progress`. |
 | 9 | `40-sheet.css` | `.g-sheet-layer`, `.g-sheet-scrim`, `.g-sheet`, `.g-sheet-grab`, `.g-sheet-head`, `.g-sheet-title`, `.g-sheet-actions`, `.g-sheet-body`, `.g-sheet-foot` + the ≥720px centred-modal form. |
-| 10 | `50-chrome.css` | `.g-dock*`, `.g-tab*`, `.g-status*`, `.g-clock-chip`, `.g-topbar`. |
+| 10 | `50-chrome.css` | `.g-dock*`, `.g-tab*`, `.g-status*`, `.g-clock-chip`, `.g-clock-chip-inner`, `.g-topbar`. |
 | 11 | `60-feedback.css` | `.g-empty`, `.g-skel`, `.g-skel--soft`, `.g-toaster`, `.g-toast*`, `.g-banner*`, `.g-badge*`, `.g-spin`. |
 | 12 | `70-identity.css` | `.g-avatar*`, `.g-ident*`, `.g-handle`, `.g-glyph`, `.g-banner-img`. |
 | 13 | `75-tables.css` | `.g-table`, `.g-th`, `.g-td`, `.g-td--num`, `.g-tr--press`, `.g-spec`, `.g-spec-k`, `.g-spec-v`, `.g-spec-link`. |
-| 14 | `80-hand.css` | `[data-hand='left']` mirroring for `.g-dock-main`, `.g-dock-util`, `.g-clock-chip`, `.g-form-foot`, `.g-jot-gut`. |
+| 14 | `80-hand.css` | `[data-hand='left']` mirroring for `.g-dock-main`, `.g-dock-util`, `.g-clock-chip-inner`, `.g-form-foot`, `.g-jot-gut`. |
 | 15 | `90-desktop.css` | `@media (min-width: 1000px)`: `.g-rail`, `.g-rail-link`, the shifted `.g-page`, hiding `.g-dock`. |
 
 ---
@@ -911,7 +915,9 @@ rows. Every control is a row: `Toggle` for booleans, `OptionList` for enums,
 ```
 
 - 1u util row (bell · theme · settings · status strip) above a 2u main row
-  (tabs + the ink-filled action cell). Total `--dock-h` = 84px + safe area.
+  (tabs + the ink-filled action cell). The dock's own box is `--dock-h-base` =
+  84px + safe area; the band pages reserve is `--dock-h`, which grows by 2u
+  while `.g-clock-chip` is showing (`<html data-clock="running">`).
 - **Sticky, not fixed** — the document is the scroll region and `--scroll-buffer`
   keeps iOS from reflowing it. Preserve both mechanics exactly.
 - `preferences.navOrder` and `utils/navConfig.js` (`displayOrder`/`toCanonical`)

@@ -78,13 +78,28 @@
   border-radius: 0;
 }
 
+/* THE TITLE OUTRANKS THE ACTIONS.
+   A sheet head used to be one rigid line with `.g-sheet-actions { flex: none }`,
+   so a tracker sheet's four controls (Full spec → · keep-awake · focus · close)
+   ate 231 of 390px and left the title 120 — "Body weight" rendered "Body w…".
+   The name of the thing is the most important text on the screen, so the head
+   now WRAPS: while everything fits it stays one 2u line, and the moment the
+   actions would squeeze the title below half the head the actions break onto
+   their own line. `wrap-reverse` puts that line FIRST visually, so the close X
+   stays at the top-right where a thumb expects it and the full title reads
+   underneath it. Line heights are 1u (title) + 2u (actions) = 3u, so the head
+   stays on the unit grid either way. */
 .g-sheet-head {
   flex: none;
   min-height: calc(var(--u) * 2);
   display: flex;
   align-items: center;
+  align-content: center;
+  flex-wrap: wrap-reverse;
   justify-content: space-between;
-  gap: var(--sp-3);
+  /* no row gap: the two lines stack flush, structure comes from the hairline */
+  column-gap: var(--sp-3);
+  row-gap: 0;
   padding: 0 var(--gut);
   border-bottom: 1px solid var(--hr);
 }
@@ -96,14 +111,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
+  /* Never shrink past half the head — below that the actions wrap away instead. */
+  flex: 1 1 auto;
+  min-width: 40%;
+  min-height: var(--u);
+  display: flex;
+  align-items: center;
   margin: 0;
 }
 .g-sheet-actions {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  flex: none;
+  flex: 0 0 auto;
+  /* stays hard right on its own line too */
+  margin-left: auto;
+  min-height: calc(var(--u) * 2);
 }
 
 .g-sheet-body {

@@ -118,6 +118,9 @@
   font-size: var(--fs-tiny);
   font-weight: 600;
   letter-spacing: 0.02em;
+  /* 44px in BOTH dimensions — a short label ("All") or an icon-only chip was
+     41.5x44 and 37x44, failing the touch minimum on its smaller axis. */
+  min-width: var(--tap);
   line-height: 1;
   padding: 8px 11px;
   min-height: var(--tap);
