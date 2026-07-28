@@ -18,9 +18,14 @@ import {
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Check, X, Link2, Unlink, AlertTriangle, GripVertical } from 'lucide-react'
-import ProgressRing from './ProgressRing.jsx'
+import { X, Link2, Unlink, AlertTriangle, GripVertical } from 'lucide-react'
 import LinkedTrackerPicker from './LinkedTrackerPicker.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Chip from './grain/Chip.jsx'
+import Section from './grain/Section.jsx'
+import Progress from './grain/Progress.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import {
   useTrackers,
   toggleMilestone,
@@ -35,11 +40,12 @@ import {
 import { deriveGoalStatus } from '../utils/goals.js'
 import { projectPace } from '../utils/pace.js'
 import { haptic } from '../utils/haptics.js'
+import { cx } from '../utils/grain.js'
 
-// Project milestones are edited in place, native-app style: the whole row is a
-// drag handle (long-press to pick up on touch, small-move on mouse), the title is
-// a borderless input you tap to rename, the checkbox toggles a manual milestone,
-// and linked milestones derive completion from their tracker's goal. Reorder
+// Project milestones in Grain: THE ROW IS THE CHECKBOX. A manual milestone is a
+// 2-unit row you tap to tick; its title cell is a bare input you tap to rename;
+// a linked milestone derives completion from its tracker's goal (never stored)
+// and reads as a disabled checkbox with the derived reading underneath. Reorder
 // persists through the store's reorderMilestones (rewrites `order`). A local
 // working copy of the id order keeps the drag smooth; we sync from the store
 // whenever it changes and no drag is in flight.
@@ -64,8 +70,9 @@ function linkedStatus(m, trackers, entriesByTracker) {
 
 // Borderless, tap-to-edit title. Commits on blur / Enter; local state so typing
 // doesn't write through until committed. pointerDown stops propagating so editing
-// (and text selection) never starts a row drag — the rest of the row drags.
-function MilestoneTitle({ tracker, m, done }) {
+// (and text selection) never starts a row drag or flips the checkbox — the rest
+// of the row does both.
+function MilestoneTitle({ tracker, m }) {
   const [title, setTitle] = useState(m.title)
   useEffect(() => setTitle(m.title), [m.title])
   const commit = () => {
@@ -75,11 +82,16 @@ function MilestoneTitle({ tracker, m, done }) {
   }
   return (
     <input
-      className={`ms-title-input${done ? ' done' : ''}`}
+      className="g-jot-in"
+      style={{ minHeight: 0, padding: 0, width: '100%' }}
       value={title}
       onChange={(e) => setTitle(e.target.value)}
       onBlur={commit}
-      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') e.currentTarget.blur()
+      }}
       onPointerDown={(e) => e.stopPropagation()}
       maxLength={200}
       aria-label="Milestone title"
@@ -89,9 +101,8 @@ function MilestoneTitle({ tracker, m, done }) {
 }
 
 // Presentational row shared by the sortable list and the drag overlay. Only the
-// GRIP is the drag activator (its own touch-action:none): touching the rest of
-// the row scrolls the sheet normally, so a touch-drag can't fight the scroll —
-// which used to scroll the sheet under the finger and drift the drag ghost.
+// GRIP is the drag activator: touching the rest of the row scrolls the sheet
+// normally, so a touch-drag can't fight the scroll.
 const MilestoneRow = forwardRef(function MilestoneRow(
   { tracker, m, derived, dragging, overlay, listeners, attributes, setActivatorNodeRef, style },
   ref,
@@ -99,66 +110,88 @@ const MilestoneRow = forwardRef(function MilestoneRow(
   const linked = !!m.trackerUri
   const done = linked ? derived.done : !!m.done
   const broken = linked && derived.broken
+  const toggle = () => {
+    if (linked) return
+    toggleMilestone(tracker, m.id)
+  }
   return (
     <div
       ref={ref}
-      className={`ms-item${done ? ' done' : ''}${linked ? ' linked' : ''}${broken ? ' broken' : ''}${dragging ? ' dragging' : ''}${overlay ? ' overlay' : ''}`}
-      style={style}
+      className={cx('g-u2', 'g-check', !linked && 'g-u--press', overlay && 'g-u--top')}
+      role="checkbox"
+      aria-checked={done}
+      aria-disabled={linked || undefined}
+      aria-label={m.title || 'Milestone'}
+      tabIndex={linked ? undefined : 0}
+      onClick={linked ? undefined : toggle}
+      onKeyDown={
+        linked
+          ? undefined
+          : (e) => {
+              if (e.target !== e.currentTarget) return
+              if (e.key !== 'Enter' && e.key !== ' ') return
+              e.preventDefault()
+              toggle()
+            }
+      }
+      style={{ ...style, opacity: dragging ? 0.4 : style?.opacity }}
     >
-      <button
-        type="button"
-        className="ms-grip"
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        aria-label="Drag to reorder"
-      >
-        <GripVertical size={16} />
-      </button>
-      {linked ? (
-        <span className={`ms-check derived${done ? ' done' : ''}`} aria-label={done ? 'Complete' : 'Incomplete'}>
-          {broken ? <AlertTriangle size={13} /> : done ? <Check size={15} strokeWidth={3} /> : <Link2 size={13} />}
+      <div className="g-row g-row--pe">
+        <button
+          type="button"
+          className="g-btn g-btn--quiet g-btn--icon"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          onClick={(e) => e.stopPropagation()}
+          aria-label="Drag to reorder"
+        >
+          <GripVertical size={16} />
+        </button>
+        {linked && (
+          <span className="g-row-icon" aria-hidden="true">
+            {broken ? <AlertTriangle size={14} /> : <Link2 size={14} />}
+          </span>
+        )}
+        <span className="g-k g-k--stack g-grow" style={{ minWidth: 0 }}>
+          <MilestoneTitle tracker={tracker} m={m} />
+          {linked && <span className="g-sub g-trunc">{derived.sub}</span>}
         </span>
-      ) : (
-        <button
-          className={`ms-check${done ? ' done' : ''}`}
-          onClick={() => toggleMilestone(tracker, m.id)}
-          onPointerDown={(e) => e.stopPropagation()}
-          aria-label="Toggle milestone"
-        >
-          <Check size={15} strokeWidth={3} />
-        </button>
-      )}
-      <div className="grow" style={{ minWidth: 0 }}>
-        <MilestoneTitle tracker={tracker} m={m} done={done} />
-        {linked && <div className="tiny muted ms-sub">{derived.sub}</div>}
+        {linked && (
+          <Btn
+            iconOnly
+            size="sm"
+            variant="quiet"
+            icon={<Unlink size={15} />}
+            ariaLabel="Unlink (convert to task)"
+            onClick={(e) => {
+              e.stopPropagation()
+              relinkMilestone(tracker, m.id, null)
+            }}
+          />
+        )}
+        <Btn
+          iconOnly
+          size="sm"
+          variant="quiet"
+          icon={<X size={15} />}
+          ariaLabel="Remove milestone"
+          onClick={(e) => {
+            e.stopPropagation()
+            removeMilestone(tracker, m.id)
+          }}
+        />
+        <span className="g-toggle-mark" aria-hidden="true" />
       </div>
-      {linked && (
-        <button
-          className="btn btn-icon btn-ghost"
-          onClick={() => relinkMilestone(tracker, m.id, null)}
-          onPointerDown={(e) => e.stopPropagation()}
-          aria-label="Unlink (convert to task)"
-          title="Unlink"
-        >
-          <Unlink size={15} />
-        </button>
-      )}
-      <button
-        className="btn btn-icon btn-ghost danger-text"
-        onClick={() => removeMilestone(tracker, m.id)}
-        onPointerDown={(e) => e.stopPropagation()}
-        aria-label="Remove milestone"
-      >
-        <X size={15} />
-      </button>
     </div>
   )
 })
 
 function SortableMilestone({ tracker, m, derived }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: m.id })
-  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : undefined }
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: m.id,
+  })
+  const style = { transform: CSS.Transform.toString(transform), transition }
   return (
     <MilestoneRow
       ref={setNodeRef}
@@ -179,7 +212,7 @@ export default function ProjectDetail({ tracker }) {
   const v = tracker.value || {}
   const ms = v.milestones || []
   // Linked-aware weighted completion. Indeterminate (linked-but-unloaded) rows
-  // keep the ring from painting a false 100%.
+  // keep the bar from painting a false 100%.
   const { percent, indeterminate } = projectPercent(tracker)
   const doneCount = projectMilestoneStatus(tracker).filter((r) => r.done).length
   const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: percent })
@@ -201,8 +234,8 @@ export default function ProjectDetail({ tracker }) {
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    // Grip is a dedicated handle now, so no long press-and-hold is needed to
-    // tell a drag from a scroll — a short delay just guards against a stray tap.
+    // Grip is a dedicated handle, so no long press-and-hold is needed to tell a
+    // drag from a scroll — a short delay just guards against a stray tap.
     useSensor(TouchSensor, { activationConstraint: { delay: 100, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
@@ -231,22 +264,19 @@ export default function ProjectDetail({ tracker }) {
   }
 
   return (
-    <div className="stack">
-      <div className="row" style={{ gap: 14 }}>
-        <ProgressRing value={indeterminate ? 0 : percent} size={64} stroke={6}>
-          <span className="pct tnum">{indeterminate ? '—' : `${Math.round(percent * 100)}%`}</span>
-        </ProgressRing>
-        <div className="grow">
-          <div className="strong">
-            {doneCount} of {ms.length} done
-          </div>
-          {pace.hasPace && !indeterminate && (
-            <span className={`pace-chip ${pace.onPace ? 'on' : 'off'}`} style={{ marginTop: 6 }}>
-              {pace.onPace ? 'on track' : 'behind'}
-            </span>
-          )}
-        </div>
-      </div>
+    <div className="g-stack">
+      <Group>
+        <Row units={1} label="Done" value={`${doneCount} of ${ms.length}`} />
+        <Progress
+          label="Complete"
+          value={indeterminate ? 0 : Math.round(percent * 100)}
+          max={100}
+          format={(val) => (indeterminate ? '—' : `${val}%`)}
+        />
+        {pace.hasPace && !indeterminate && (
+          <Row units={1} label="Pace" value={pace.onPace ? 'On track' : 'Behind'} tone={pace.onPace ? 'accent' : 'quiet'} />
+        )}
+      </Group>
 
       {ms.length > 0 ? (
         <DndContext
@@ -260,20 +290,17 @@ export default function ProjectDetail({ tracker }) {
           onDragCancel={() => setActiveId(null)}
         >
           <SortableContext items={items} strategy={verticalListSortingStrategy}>
-            <div className="ms-list">
+            <Group>
               {items.map((id) => {
                 const m = byId.get(id)
                 if (!m) return null
                 return <SortableMilestone key={id} tracker={tracker} m={m} derived={derivedFor(m)} />
               })}
-            </div>
+            </Group>
           </SortableContext>
           {/* Portal the overlay to <body>: dnd-kit positions it `fixed`, but the
               sheet panel carries a framer-motion transform, which would make
-              `fixed` resolve against the sheet's box instead of the viewport —
-              so the dragged row floated offset from the finger. Outside the
-              sheet subtree there's no transformed ancestor, so it tracks the
-              pointer correctly. */}
+              `fixed` resolve against the sheet's box instead of the viewport. */}
           {createPortal(
             <DragOverlay>
               {activeM ? <MilestoneRow tracker={tracker} m={activeM} derived={derivedFor(activeM)} overlay /> : null}
@@ -282,15 +309,15 @@ export default function ProjectDetail({ tracker }) {
           )}
         </DndContext>
       ) : (
-        <div className="muted small">No milestones yet. Add one below.</div>
+        <EmptyState label="No milestones yet">Add one below, or link a goal-carrying tracker.</EmptyState>
       )}
 
-      <div className="stack" style={{ gap: 8 }}>
-        <button type="button" className="chip chip-ghost" onClick={() => setLinking((o) => !o)} aria-expanded={linking}>
-          <Link2 size={13} /> {linking ? 'Cancel link' : 'Link a tracker as a milestone'}
-        </button>
+      <Section label="Link">
+        <Chip ghost onClick={() => setLinking((o) => !o)} aria-expanded={linking} icon={<Link2 size={13} />}>
+          {linking ? 'Cancel link' : 'Link a tracker as a milestone'}
+        </Chip>
         {linking && <LinkedTrackerPicker onPick={addLinked} excludeUris={exclude} />}
-      </div>
+      </Section>
     </div>
   )
 }

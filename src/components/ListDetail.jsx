@@ -1,19 +1,28 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Check, X, Trash2, Pencil, History } from 'lucide-react'
+import { Trash2, Pencil, History, Check, X } from 'lucide-react'
 import EntryImages from './EntryImages.jsx'
-import SwipeRow from './SwipeRow.jsx'
-import { Stat, GoalStatus } from './NumberDetail.jsx'
+import { GoalStatus, StatRows } from './NumberDetail.jsx'
+import Btn from './grain/Btn.jsx'
+import Badge from './grain/Badge.jsx'
+import Section from './grain/Section.jsx'
+import EmptyState from './grain/EmptyState.jsx'
+import MarginJot from './grain/MarginJot.jsx'
+import { TextField } from './grain/Field.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { editListEntry, deleteListEntry, restoreEntry } from '../state/trackerStore.js'
+import { addListEntry, editListEntry, deleteListEntry, restoreEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { habitStreak } from '../utils/metrics.js'
+import { inputMethodOf } from '../constants/kinds.js'
 import { dayLabel, timeLabel } from '../utils/format.js'
 
 // The List detail body (the substrate that absorbed logbook): a day-grouped
 // timeline of timestamped pages, newest first, each editable/deletable in place
 // (rkey-addressed — a day holds many pages). Choice-vocabulary lists render the
-// picked label as a chip.
+// picked label as a badge.
+//
+// Grain: the MARGIN JOT is the mechanic. A permanent 44px gutter holds the time
+// so you only write words; every committed page reads in the same margin.
 
 const INITIAL_PAGES = 25
 
@@ -25,59 +34,47 @@ function ListEditRow({ tracker, entry, onDone }) {
     if (res?.ok !== false) onDone()
   }
   return (
-    <div className="hist-edit stack">
-      <input className="input" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-      <textarea className="textarea" rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} autoFocus />
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn grow" onClick={onDone}>
+    <div className="g-stack g-mt-3 g-mb-3">
+      <TextField label="Title" value={title} onChange={setTitle} placeholder="Optional" maxLength={200} />
+      <TextField label="Entry" value={text} onChange={setText} multiline rows={4} maxLength={3000} autoFocus />
+      <div className="g-inline">
+        <Btn className="g-grow" onClick={onDone}>
           Cancel
-        </button>
-        <button className="btn btn-primary grow" onClick={save} disabled={!text.trim()}>
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={save} disabled={!text.trim()}>
           Save
-        </button>
+        </Btn>
       </div>
     </div>
   )
 }
 
-function ListPage({ tracker, entry, did, editing, onEdit, confirming, onDelete, onConfirmDelete, onCancelConfirm, onCancel }) {
+function ListPage({ entry, did, confirming, onEdit, onDelete, onConfirmDelete, onCancelConfirm }) {
   const v = entry.value || {}
-  if (editing) {
-    return (
-      <div className="lb-item editing">
-        <ListEditRow tracker={tracker} entry={entry} onDone={onCancel} />
-      </div>
-    )
-  }
   return (
-    <div className="lb-item">
-      <div className="lb-head">
-        <span className="lb-time tnum">{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
-        <span className="grow" />
+    <div className="g-jot">
+      <div className="g-jot-gut">
+        <span>{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
+      </div>
+      <div className="g-jot-text g-grow" style={{ minWidth: 0 }}>
+        {v.choice && <Badge>{v.choice}</Badge>}
+        {v.title && <div className="g-h3">{v.title}</div>}
+        {v.note && <div>{v.note}</div>}
+        <EntryImages did={did} images={v.images} />
+      </div>
+      <div className="g-inline" style={{ flex: 'none', paddingLeft: 'var(--sp-2)' }}>
         {confirming ? (
-          <div className="hist-actions">
-            <button className="btn btn-icon btn-ghost" onClick={onCancelConfirm} aria-label="Cancel delete">
-              <X size={15} />
-            </button>
-            <button className="btn btn-icon btn-danger" onClick={onConfirmDelete} aria-label="Confirm delete">
-              <Check size={15} strokeWidth={3} />
-            </button>
-          </div>
+          <>
+            <Btn iconOnly size="sm" variant="quiet" icon={<X size={15} />} ariaLabel="Cancel delete" onClick={onCancelConfirm} />
+            <Btn iconOnly size="sm" variant="danger" icon={<Check size={15} />} ariaLabel="Confirm delete" onClick={onConfirmDelete} />
+          </>
         ) : (
-          <div className="hist-actions">
-            <button className="btn btn-icon btn-ghost" onClick={onEdit} aria-label="Edit entry">
-              <Pencil size={14} />
-            </button>
-            <button className="btn btn-icon btn-ghost danger-text" onClick={onDelete} aria-label="Delete entry">
-              <Trash2 size={14} />
-            </button>
-          </div>
+          <>
+            <Btn iconOnly size="sm" variant="quiet" icon={<Pencil size={14} />} ariaLabel="Edit entry" onClick={onEdit} />
+            <Btn iconOnly size="sm" variant="quiet" icon={<Trash2 size={14} />} ariaLabel="Delete entry" onClick={onDelete} />
+          </>
         )}
       </div>
-      {v.choice && <span className="chip choice-chip" style={{ marginTop: 2 }}>{v.choice}</span>}
-      {v.title && <div className="lb-title">{v.title}</div>}
-      {v.note && <div className="lb-text">{v.note}</div>}
-      <EntryImages did={did} images={v.images} />
     </div>
   )
 }
@@ -94,6 +91,10 @@ export default function ListDetail({ tracker, entries }) {
   }, [tracker.uri])
 
   const status = deriveGoalStatus(tracker, entries)
+  const method = inputMethodOf(tracker)
+  const archived = !!tracker.value?.archivedAt
+  // Choice-vocabulary lists pick from a fixed list — words aren't the input.
+  const canJot = !archived && method !== 'choice'
 
   const { days, streak, total, groups } = useMemo(() => {
     const rows = [...entries].reverse() // stored oldest-first → timeline newest-first
@@ -117,76 +118,78 @@ export default function ListDetail({ tracker, entries }) {
     }
   }, [entries, showAll])
 
+  const removeEntry = async (e) => {
+    await deleteListEntry(tracker, e)
+    setConfirmRkey(null)
+    pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, e) })
+  }
+
   return (
-    <div className="stack">
+    <div className="g-stack">
       <GoalStatus status={status} />
-      <div className="detail-stats">
-        <Stat val={entries.length} label={entries.length === 1 ? 'entry' : 'entries'} />
-        <Stat val={days} label={days === 1 ? 'day' : 'days'} />
-        <Stat val={streak} label="day streak" />
-      </div>
+      <StatRows
+        items={[
+          { label: entries.length === 1 ? 'entry' : 'entries', val: entries.length },
+          { label: days === 1 ? 'day' : 'days', val: days },
+          { label: 'day streak', val: streak },
+        ]}
+      />
+
+      {canJot && (
+        <Section label="Jot">
+          <MarginJot
+            placeholder="jot…"
+            maxLength={3000}
+            ariaLabel="Write an entry"
+            onCommit={(text) => addListEntry(tracker, { text })}
+          />
+        </Section>
+      )}
+
       {entries.length === 0 ? (
-        <div className="muted small" style={{ padding: '18px 0', textAlign: 'center' }}>
-          Nothing logged yet. Add your first entry below — it all stays in your PDS.
-        </div>
+        <EmptyState label="Nothing logged yet">
+          Add your first entry — it all stays in your own PDS.
+        </EmptyState>
       ) : (
-        <div className="lb-timeline">
+        <Section label="Timeline">
           {groups.map((g) => (
-            <div key={g.date} className="lb-day">
-              <div className="lb-day-label">{dayLabel(g.date)}</div>
-              {g.items.map((e) => {
-                const page = (
+            <div key={g.date}>
+              <div className="g-u g-u--top">
+                <div className="g-row">
+                  <span className="g-label">{dayLabel(g.date)}</span>
+                  <span className="g-count">{g.items.length}</span>
+                </div>
+              </div>
+              {g.items.map((e) =>
+                editRkey === e.rkey ? (
+                  <ListEditRow key={e.rkey} tracker={tracker} entry={e} onDone={() => setEditRkey(null)} />
+                ) : (
                   <ListPage
-                    tracker={tracker}
+                    key={e.rkey}
                     entry={e}
                     did={session?.did}
-                    editing={editRkey === e.rkey}
+                    confirming={confirmRkey === e.rkey}
                     onEdit={() => {
                       setConfirmRkey(null)
                       setEditRkey(e.rkey)
                     }}
-                    confirming={confirmRkey === e.rkey}
                     onDelete={() => {
                       setEditRkey(null)
                       setConfirmRkey(e.rkey)
                     }}
-                    onConfirmDelete={async () => {
-                      await deleteListEntry(tracker, e)
-                      setConfirmRkey(null)
-                    }}
+                    onConfirmDelete={() => removeEntry(e)}
                     onCancelConfirm={() => setConfirmRkey(null)}
-                    onCancel={() => setEditRkey(null)}
                   />
-                )
-                // No swipe while editing that row (the editor owns the space).
-                if (editRkey === e.rkey) return <div key={e.rkey}>{page}</div>
-                return (
-                  <SwipeRow
-                    key={e.rkey}
-                    actions={[
-                      {
-                        icon: <Trash2 size={17} />,
-                        label: 'Delete',
-                        danger: true,
-                        onAction: async () => {
-                          await deleteListEntry(tracker, e)
-                          pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, e) })
-                        },
-                      },
-                    ]}
-                  >
-                    {page}
-                  </SwipeRow>
-                )
-              })}
+                ),
+              )}
             </div>
           ))}
           {!showAll && total > INITIAL_PAGES && (
-            <button className="btn btn-block" onClick={() => setShowAll(true)}>
-              <History size={16} /> Show all {total} entries
-            </button>
+            <Btn block className="g-mt-3" icon={<History size={16} />} onClick={() => setShowAll(true)}>
+              Show all {total} entries
+            </Btn>
           )}
-        </div>
+        </Section>
       )}
     </div>
   )

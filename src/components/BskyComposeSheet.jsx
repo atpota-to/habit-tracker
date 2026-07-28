@@ -1,6 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Send, Copy, Check, X, Link2 } from 'lucide-react'
+import { Send, Copy, Check, X } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Chip, { ChipStrip } from './grain/Chip.jsx'
+import { TextField } from './grain/Field.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { markTrackerShared } from '../state/trackerStore.js'
 import { sendComposedPost } from '../services/postService.js'
@@ -71,72 +76,77 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
   }
 
   const footer = (
-    <>
-      <button className="btn btn-ghost grow" onClick={onClose} disabled={posting}>
+    <div className="g-inline">
+      <Btn className="g-grow" variant="quiet" onClick={onClose} disabled={posting}>
         Cancel
-      </button>
-      <button className="btn btn-primary grow" onClick={post} disabled={posting || (!message.trim() && !mentions.length)}>
-        <Send size={16} /> {posting ? 'Posting…' : 'Post to Bluesky'}
-      </button>
-    </>
+      </Btn>
+      <Btn
+        className="g-grow"
+        variant="primary"
+        icon={<Send size={16} />}
+        onClick={post}
+        disabled={posting || (!message.trim() && !mentions.length)}
+      >
+        {posting ? 'Posting…' : 'Post to Bluesky'}
+      </Btn>
+    </div>
   )
 
   return (
     <Sheet open={open} onClose={onClose} title={TITLE[p.kind] || 'Share to Bluesky'} footer={footer}>
-      <div className="stack gap-16">
-        {p.firstRun && (
-          <p className="tiny muted" style={{ marginTop: -4 }}>
-            This tracker is set to auto-post for public accountability. Here’s the first post — after you send it, future
-            ones go out automatically. You can turn this off any time in the tracker’s Settings.
-          </p>
-        )}
+      {p.firstRun && (
+        <p className="g-lede g-mt-3">
+          This tracker is set to auto-post for public accountability. Here’s the first post — after you send it,
+          future ones go out automatically. You can turn this off any time in the tracker’s Settings.
+        </p>
+      )}
 
-        <div className="field">
-          <label>Post{session?.handle ? ` as @${session.handle}` : ''}</label>
-          <textarea
-            className="textarea"
-            style={{ minHeight: 96 }}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Say something…"
-          />
-          <div className="tiny muted" style={{ textAlign: 'right' }}>{Math.max(0, 300 - used)} left</div>
-        </div>
+      <Section label={session?.handle ? `Post as @${session.handle}` : 'Post'}>
+        <TextField
+          value={message}
+          onChange={setMessage}
+          multiline
+          rows={4}
+          placeholder="Say something…"
+          hint={`${Math.max(0, 300 - used)} characters left`}
+          aria-label={session?.handle ? `Post as @${session.handle}` : 'Post'}
+        />
+      </Section>
 
-        {mentions.length > 0 && (
-          <div className="field">
-            <label>Mentions</label>
-            <div className="row wrap" style={{ gap: 6 }}>
-              {mentions.map((m) => (
-                <span key={m.did} className="chip">
-                  @{m.handle}
-                  <button type="button" className="chip-x" aria-label={`Remove @${m.handle}`} onClick={() => removeMention(m.did)}>
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-            </div>
-            <p className="tiny muted">They’ll be @-mentioned so they’re notified, a friendly nudge to join.</p>
-          </div>
-        )}
+      {mentions.length > 0 && (
+        <Section label="Mentions">
+          <ChipStrip>
+            {mentions.map((m) => (
+              <Chip
+                key={m.did}
+                icon={<X size={12} />}
+                ariaLabel={`Remove @${m.handle}`}
+                onClick={() => removeMention(m.did)}
+              >
+                @{m.handle}
+              </Chip>
+            ))}
+          </ChipStrip>
+          <p className="g-lede">They’ll be @-mentioned so they’re notified, a friendly nudge to join.</p>
+        </Section>
+      )}
 
-        {external && (
-          <div className="bsky-card">
-            <Link2 size={14} className="muted" />
-            <div className="grow" style={{ minWidth: 0 }}>
-              <div className="small strong truncate">{external.title}</div>
-              {external.description && <div className="tiny muted bsky-card-desc">{external.description}</div>}
-              <div className="tiny muted truncate">{external.uri}</div>
-            </div>
-          </div>
-        )}
+      {external && (
+        <Section label="Link card">
+          <Group>
+            <Row units={2} label={external.title} sub={external.description || undefined} />
+            <Row label="url" value={<span className="g-trunc">{external.uri}</span>} tone="quiet" />
+          </Group>
+        </Section>
+      )}
 
-        {p.link && (
-          <button type="button" className="btn" onClick={copyLink}>
-            {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy invite link instead'}
-          </button>
-        )}
-      </div>
+      {p.link && (
+        <Section label="Or just the link">
+          <Btn block icon={copied ? <Check size={16} /> : <Copy size={16} />} onClick={copyLink}>
+            {copied ? 'Copied' : 'Copy invite link instead'}
+          </Btn>
+        </Section>
+      )}
     </Sheet>
   )
 }

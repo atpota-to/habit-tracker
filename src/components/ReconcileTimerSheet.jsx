@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { Check } from 'lucide-react'
 import Sheet from './Sheet.jsx'
-import TrackerGlyph from './TrackerGlyph.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Glyph from './grain/Glyph.jsx'
 import { useTimerConflicts, resolveTimerConflict, trackerByUri } from '../state/trackerStore.js'
-import { substrateStyle } from '../constants/kinds.js'
 import { formatDuration } from '../utils/duration.js'
 import { dayLabel, timeLabel } from '../utils/format.js'
 
@@ -33,41 +33,39 @@ export default function ReconcileTimerSheet({ open, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title="Which stop time?">
       {conflict && (
-        <div className="stack gap-16 reconcile" style={substrateStyle('time')}>
-          <div className="reconcile-head">
-            <div className="reconcile-glyph">
-              <TrackerGlyph icon={tracker?.value?.icon} substrate="time" size={18} />
-            </div>
-            <div>
-              <div className="reconcile-name">{tracker?.value?.name || 'A time tracker'}</div>
-              <div className="reconcile-sub tiny muted">
-                This session was stopped on two devices. Pick the stop time to keep — the other is deleted.
-              </div>
-            </div>
-          </div>
+        <>
+          <Group>
+            <Row
+              units={2}
+              label={tracker?.value?.name || 'A time tracker'}
+              sub={`${dayLabel(conflict.startedAt.slice(0, 10))} · started ${timeLabel(conflict.startedAt)}`}
+              icon={tracker?.value?.icon ? <Glyph icon={tracker.value.icon} /> : undefined}
+            />
+          </Group>
 
-          <div className="reconcile-when tiny muted tnum">
-            {dayLabel(conflict.startedAt.slice(0, 10))} · started {timeLabel(conflict.startedAt)}
-          </div>
+          <p className="g-lede g-mt-3">
+            This session was stopped on two devices. Pick the stop time to keep — the other is deleted.
+          </p>
 
-          <div className="reconcile-options">
-            {conflict.sessions.map((s) => (
-              <button key={s.rkey} type="button" className="reconcile-option" onClick={() => keep(s.rkey)}>
-                <span className="reconcile-option-main">
-                  <span className="reconcile-option-dur tnum">{formatDuration(s.seconds)}</span>
-                  <span className="reconcile-option-end tiny muted tnum">stopped {timeLabel(s.endedAt)}</span>
-                </span>
-                <span className="reconcile-option-keep">
-                  <Check size={15} strokeWidth={2.6} /> Keep
-                </span>
-              </button>
-            ))}
-          </div>
+          <Section label="Keep this one">
+            <Group>
+              {conflict.sessions.map((s) => (
+                <Row
+                  key={s.rkey}
+                  label={formatDuration(s.seconds)}
+                  sub={`stopped ${timeLabel(s.endedAt)}`}
+                  value="Keep"
+                  chevron
+                  onPress={() => keep(s.rkey)}
+                />
+              ))}
+            </Group>
+          </Section>
 
           {conflicts.length > 1 && (
-            <div className="tiny muted">{conflicts.length - 1} more to resolve after this.</div>
+            <p className="g-lede g-mt-3">{conflicts.length - 1} more to resolve after this.</p>
           )}
-        </div>
+        </>
       )}
     </Sheet>
   )

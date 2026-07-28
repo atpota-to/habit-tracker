@@ -1,17 +1,20 @@
 import { useState, useEffect } from 'react'
 import { Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Btn from './grain/Btn.jsx'
+import { TextField } from './grain/Field.jsx'
+import Select from './grain/Select.jsx'
+import Row, { Group } from './grain/Row.jsx'
 import { useTrackers, addTimeEntry, editTimeEntry, deleteTimeEntry, restoreEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { substrateStyle } from '../constants/kinds.js'
 import { hmsToSeconds, formatDuration } from '../utils/duration.js'
 import { todayLocalDate } from '../services/trackerService.js'
 
-// Manual add / edit for one time session: a date + start time, a mono
-// hours/minutes duration, an optional category and note. Save derives
-// startedAt from the LOCAL date+time and endedAt from the duration; the write
-// rides the offline-first outbox like every entry. With an `rkey` the sheet
-// edits that session in place (and can delete it, with undo).
+// Manual add / edit for one time session: a date + start time, an hours/minutes
+// duration, an optional category and note. Save derives startedAt from the
+// LOCAL date+time and endedAt from the duration; the write rides the
+// offline-first outbox like every entry. With an `rkey` the sheet edits that
+// session in place (and can delete it, with undo).
 
 const two = (n) => String(n).padStart(2, '0')
 
@@ -125,19 +128,24 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
   }
 
   const footer = (
-    <>
+    <div className="g-inline">
       {editing && (
-        <button className="btn btn-lg btn-ghost danger-text" onClick={remove} disabled={busy} aria-label="Delete session">
-          <Trash2 size={18} />
-        </button>
+        <Btn
+          variant="danger"
+          iconOnly
+          icon={<Trash2 size={18} />}
+          onClick={remove}
+          disabled={busy}
+          ariaLabel="Delete session"
+        />
       )}
-      <button className="btn btn-lg btn-ghost" onClick={onClose} disabled={busy}>
+      <Btn variant="quiet" onClick={onClose} disabled={busy}>
         Cancel
-      </button>
-      <button className="btn btn-primary btn-lg grow" onClick={submit} disabled={!canSave}>
+      </Btn>
+      <Btn variant="primary" className="g-grow" onClick={submit} disabled={!canSave}>
         {editing ? 'Save session' : 'Add session'}
-      </button>
-    </>
+      </Btn>
+    </div>
   )
 
   return (
@@ -148,76 +156,88 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
       footer={tracker ? footer : null}
     >
       {tracker && (
-        <div className="stack gap-16" style={substrateStyle('time')}>
-          <div className="time-entry-row">
-            <div className="field grow">
-              <label>Date</label>
-              <input className="input time-entry-input" type="date" value={date} onChange={(e) => { setDate(e.target.value); setTimeTouched(true) }} disabled={busy} />
-            </div>
-            <div className="field grow">
-              <label>Start</label>
-              <input className="input time-entry-input" type="time" value={start} onChange={(e) => { setStart(e.target.value); setTimeTouched(true) }} disabled={busy} />
-            </div>
-          </div>
-          <div className="field">
-            <label>Duration</label>
-            <div className="time-entry-dur">
-              <div className="time-entry-dur-field">
-                <input
-                  className="input time-entry-input"
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  placeholder="0"
-                  value={hours}
-                  onChange={(e) => { setHours(e.target.value); setTimeTouched(true) }}
-                  aria-label="Hours"
-                  disabled={busy}
-                />
-                <span className="time-entry-unit">h</span>
-              </div>
-              <div className="time-entry-dur-field">
-                <input
-                  className="input time-entry-input"
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  placeholder="0"
-                  value={minutes}
-                  onChange={(e) => { setMinutes(e.target.value); setTimeTouched(true) }}
-                  aria-label="Minutes"
-                  disabled={busy}
-                />
-                <span className="time-entry-unit">m</span>
-              </div>
-              <span className="time-entry-total tnum">{durationSeconds > 0 ? formatDuration(durationSeconds) : '—'}</span>
-            </div>
-          </div>
-          {options.length > 0 && (
-            <div className="field">
-              <label>Category</label>
-              <select className="input log-select" value={category} onChange={(e) => setCategory(e.target.value)} disabled={busy}>
-                <option value="">No category</option>
-                {options.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <div className="field">
-            <label>Note (optional)</label>
-            <textarea
-              className="textarea"
-              rows={2}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="What was this session?"
-              maxLength={3000}
+        <div className="g-stack">
+          <div className="g-cols">
+            <TextField
+              label="Date"
+              type="date"
+              value={date}
+              onChange={(v) => {
+                setDate(v)
+                setTimeTouched(true)
+              }}
+              disabled={busy}
+            />
+            <TextField
+              label="Start"
+              type="time"
+              value={start}
+              onChange={(v) => {
+                setStart(v)
+                setTimeTouched(true)
+              }}
               disabled={busy}
             />
           </div>
+
+          <div className="g-cols">
+            <TextField
+              label="Hours"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              placeholder="0"
+              value={hours}
+              onChange={(v) => {
+                setHours(v)
+                setTimeTouched(true)
+              }}
+              disabled={busy}
+            />
+            <TextField
+              label="Minutes"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              placeholder="0"
+              value={minutes}
+              onChange={(v) => {
+                setMinutes(v)
+                setTimeTouched(true)
+              }}
+              disabled={busy}
+            />
+          </div>
+
+          {/* derived — the one place a value reads in the accent */}
+          <Group>
+            <Row
+              label="Duration"
+              value={durationSeconds > 0 ? formatDuration(durationSeconds) : '—'}
+              tone={durationSeconds > 0 ? 'accent' : 'quiet'}
+            />
+          </Group>
+
+          {options.length > 0 && (
+            <Select
+              label="Category"
+              value={category}
+              onChange={setCategory}
+              disabled={busy}
+              options={[{ value: '', label: 'No category' }, ...options.map((c) => ({ value: c, label: c }))]}
+            />
+          )}
+
+          <TextField
+            label="Note"
+            placeholder="What was this session?"
+            multiline
+            rows={2}
+            value={note}
+            onChange={setNote}
+            maxLength={3000}
+            disabled={busy}
+          />
         </div>
       )}
     </Sheet>

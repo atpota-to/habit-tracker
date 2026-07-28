@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
 import {
-  Check,
   Plus,
   Trash2,
   Archive,
@@ -10,14 +9,12 @@ import {
   Zap,
   Pencil,
   Download,
-  MoreHorizontal,
   ArrowLeft,
   Trophy,
+  History,
 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
-import TrackerGlyph from './TrackerGlyph.jsx'
-import Ticker from './Ticker.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import GoalSettings from './GoalSettings.jsx'
 import NumberConfigSettings from './NumberConfigSettings.jsx'
@@ -35,13 +32,25 @@ import ChoiceBar from './ChoiceBar.jsx'
 import ClockBar from './ClockBar.jsx'
 import ShareSettings from './ShareSettings.jsx'
 import EngagementSettings from './EngagementSettings.jsx'
-import LineChart from './charts/LineChart.jsx'
-import CalendarHeatmap from './charts/CalendarHeatmap.jsx'
-import TickRuler from './instruments/TickRuler.jsx'
+import { GoalStatus, StatRows, dayStates, barsFor } from './NumberDetail.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Chip, { ChipStrip } from './grain/Chip.jsx'
+import Section from './grain/Section.jsx'
+import Glyph from './grain/Glyph.jsx'
+import Banner from './grain/Banner.jsx'
+import Bars from './grain/Bars.jsx'
+import DayDots from './grain/DayDots.jsx'
+import Strata from './grain/Strata.jsx'
+import ScrubRow from './grain/ScrubRow.jsx'
+import Comb from './grain/Comb.jsx'
+import Toggle from './grain/Toggle.jsx'
+import SpecList from './grain/SpecList.jsx'
+import EmptyState from './grain/EmptyState.jsx'
+import { TextField } from './grain/Field.jsx'
 import {
   SUBSTRATE_META,
   INPUT_METHOD_META,
-  substrateStyle,
   substrateOf,
   inputMethodOf,
   isConnectable,
@@ -60,12 +69,15 @@ import {
   disconnectTracker,
   backfillConnectedTracker,
   projectMilestoneStatus,
+  logNumber,
+  editDay,
+  clearDay,
 } from '../state/trackerStore.js'
 import { exportTrackerCsv, exportTrackerJson } from '../utils/exportData.js'
 import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
 import { hasConnection, cleanConnection } from '../utils/connection.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { series as analyticsSeries, calendarCells, withinRange, dailyItemCounts } from '../utils/analytics.js'
+import { localKey, withinRange, dailyItemCounts } from '../utils/analytics.js'
 import {
   habitStreak,
   habitPeriod,
@@ -76,30 +88,40 @@ import {
   valuesByDate,
   PERIOD_LABEL,
 } from '../utils/metrics.js'
-import { fromStored } from '../utils/scale.js'
-import { formatNum } from '../utils/format.js'
+import { fromStored, toStored } from '../utils/scale.js'
+import { formatNum, dayLabel } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
-import { openFolder, openDetail, openHistory, openLogComposer, openFormComposer, openScorecard } from '../state/uiStore.js'
+import {
+  openFolder,
+  openDetail,
+  openHistory,
+  openLogComposer,
+  openFormComposer,
+  openScorecard,
+} from '../state/uiStore.js'
 import { useScreen, exitFocus } from '../state/screenStore.js'
 import { useWakeLock } from '../hooks/useWakeLock.js'
 import SheetScreenControls from './SheetScreenControls.jsx'
 import { pushToast } from '../state/toastStore.js'
 
-// The tracker detail sheet is chart-first (Observatory phase 2): a 'data' view
-// (glance header → hero chart → stat quartet → calendar → the sticky log bar)
-// with every settings section behind the header's ⋯ toggle. The shared
-// per-substrate bodies (ListDetail / StructuredDetail / ProjectDetail) are also
-// consumed by RecordView, so they stay untouched; the Number data view is
-// composed locally here from the shared chart components + pure metric utils.
+// The tracker detail sheet in GRAIN. Two screens behind one sheet: the DATA view
+// (the live reading as a 2-unit row, the strata under it rewinding it to a past
+// day, the trend, the stat rows, the calendar) and the SETTINGS view, reached by
+// the "Full spec" link — because rule 5 says nothing about a tracker is gated:
+// the settings screen opens with the tracker's complete SpecList.
 
 const round2 = (n) => Math.round(n * 100) / 100
 
 const RANGE_DAYS = { week: 7, month: 30, year: 365 }
 const RANGE_OPTIONS = [
-  { value: 'week', label: 'Week' },
-  { value: 'month', label: 'Month' },
-  { value: 'year', label: 'Year' },
+  { value: 'week', label: 'Week', short: '7d' },
+  { value: 'month', label: 'Month', short: '30d' },
+  { value: 'year', label: 'Year', short: '1y' },
 ]
+
+// How many periods the strata scrub exposes. Older days keep their own screen
+// (HistorySheet), which the calendar section still links to.
+const STRATA_DAYS = 14
 
 // Footer for a Project: a quick "add a milestone" input (full builder lives in
 // GoalSettings → ProjectMilestoneSettings).
@@ -113,27 +135,24 @@ function ProjectFooter({ tracker }) {
     setMsInput('')
   }
   return (
-    <>
+    <div className="g-inline">
       <input
-        className="input grow"
+        className="g-input g-grow"
         placeholder="Add a milestone"
         value={msInput}
         onChange={(e) => setMsInput(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
+        maxLength={200}
+        aria-label="Add a milestone"
       />
-      <button className="btn btn-primary btn-lg" onClick={add} disabled={!msInput.trim()} aria-label="Add milestone">
-        <Plus size={18} />
-      </button>
-    </>
-  )
-}
-
-// One glass stat tile — a reading over a mono label (contract recipes).
-function QuartetTile({ val, label }) {
-  return (
-    <div className="dq-tile">
-      <div className="dq-val tnum">{val}</div>
-      <div className="dq-label">{label}</div>
+      <Btn
+        variant="primary"
+        iconOnly
+        icon={<Plus size={18} />}
+        ariaLabel="Add milestone"
+        onClick={add}
+        disabled={!msInput.trim()}
+      />
     </div>
   )
 }
@@ -175,24 +194,57 @@ function daysMeetingGoal(tracker, entries, goal) {
   return null
 }
 
-// The Number data view: range segmented → hero chart (goal gauge + reference
-// line) → 2×2 stat quartet → tappable month calendar. All derivations are pure
-// and defensive: empty entries render zeros / an empty-state, never NaN.
+// The last N local days as strata items, oldest → newest (today is the right-most
+// bar, which is what the primitive expects).
+function strataDays(byDate, n) {
+  const out = []
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date()
+    d.setDate(d.getDate() - i)
+    const key = localKey(d)
+    out.push({ key, label: dayLabel(key), filled: (byDate[key] || 0) > 0 })
+  }
+  return out
+}
+
+// The Number data view: THE ROW IS THE CONTROL. The live reading is one 2-unit
+// row (scrub / comb / toggle by input method); the strata under it rewind that
+// row to a past day, editable in place — which is what replaces the old
+// per-day round-trip for the recent window.
 function NumberData({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const method = inputMethodOf(tracker) || 'value'
   const [range, setRange] = useState('month')
-  useEffect(() => setRange('month'), [tracker.uri])
+  const [sel, setSel] = useState(STRATA_DAYS - 1)
+  useEffect(() => {
+    setRange('month')
+    setSel(STRATA_DAYS - 1)
+  }, [tracker.uri])
 
   const status = deriveGoalStatus(tracker, entries)
   const goal = v.goal
+  // Connected trackers are auto-tracked (the store refuses manual writes) and
+  // archived trackers are retired — the reading row goes read-only for both.
+  const readOnly = hasConnection(tracker) || !!v.archivedAt
 
-  const points = useMemo(
-    () => analyticsSeries(entries, { rangeDays: RANGE_DAYS[range] || 30, scale }),
-    [entries, range, scale],
-  )
-  const cells = useMemo(() => calendarCells(entries, { weeks: 5, scale }), [entries, scale])
+  const byDate = useMemo(() => valuesByDate(entries), [entries])
+  const strata = useMemo(() => strataDays(byDate, STRATA_DAYS), [byDate])
+  const day = strata[Math.min(sel, strata.length - 1)] || strata[strata.length - 1]
+  const dayValue = day ? byDate[day.key] ?? 0 : 0
+  const logged = day ? byDate[day.key] !== undefined : false
+
+  const commit = async (next) => {
+    if (!day || readOnly) return
+    // An existing datapoint is EDITED in place (keeps createdAt/backfill); a day
+    // with nothing on it is a fresh log through the deterministic per-day rkey.
+    if (logged) await editDay(tracker, day.key, next)
+    else await logNumber(tracker, next, { date: day.key })
+  }
+  const clear = async () => {
+    if (!day || readOnly) return
+    await clearDay(tracker, day.key)
+  }
 
   // Reach reference line only for per-reading targets — a cumulative (sum)
   // target lives on another axis and would flatten the daily series.
@@ -200,6 +252,27 @@ function NumberData({ tracker, entries }) {
     status.type === 'reach' && (goal?.aggregation || 'latest') !== 'sum' && Number.isFinite(status.target)
       ? status.target
       : null
+  const targetScaled = goalRef != null ? toStored(goalRef, scale) : null
+
+  // Scrub bounds: the tracker's own guardrails when set, else a range wide
+  // enough to hold the target and everything ever logged.
+  const cfg = v.entry || {}
+  const min = Number.isFinite(cfg.min) ? cfg.min : 0
+  const max = Number.isFinite(cfg.max)
+    ? cfg.max
+    : Math.max(
+        toStored(10, scale),
+        Math.ceil((allTimeMaxScaled(entries) || 0) * 1.25),
+        targetScaled != null ? Math.ceil(targetScaled * 1.25) : 0,
+      )
+  const step = Number.isFinite(cfg.step) && cfg.step > 0 ? cfg.step : Math.max(1, Math.round(toStored(1, scale) / 10))
+  const fmt = (x) => `${formatNum(round2(fromStored(x, scale)))}${v.unit ? ` ${v.unit}` : ''}`
+  const parse = (s) => {
+    const n = parseFloat(String(s).replace(/[^0-9.eE+-]/g, ''))
+    return Number.isFinite(n) ? toStored(n, scale) : null
+  }
+
+  const bars = useMemo(() => barsFor(entries, { rangeDays: RANGE_DAYS[range] || 30, scale }), [entries, range, scale])
 
   const period = habitPeriod(tracker)
   const streak = habitStreak(entries, period, habitTarget(tracker))
@@ -211,86 +284,163 @@ function NumberData({ tracker, entries }) {
     (entries || []).reduce((s, e) => s + (Number(e.value?.value) || 0), 0),
     scale,
   )
-  // Streak goals count met PERIODS (a weekly habit's number is weeks, not
-  // days) — label with the goal's own cadence unit.
+  // Streak goals count met PERIODS (a weekly habit's number is weeks, not days)
+  // — label with the goal's own cadence unit.
   const metUnit = goal?.type === 'streak' ? PERIOD_LABEL[period] || 'day' : 'day'
   const fourth =
     daysMet != null
-      ? { val: daysMet, label: daysMet === 1 ? `${metUnit} met` : `${metUnit}s met` }
+      ? { val: daysMet, label: daysMet === 1 ? `${metUnit} met` : `${metUnit}s met`, tone: 'accent' }
       : ['counter', 'toggle'].includes(method)
         ? { val: formatNum(round2(totalReal)), label: v.unit ? `${v.unit} total` : 'total' }
         : { val: entries.length, label: entries.length === 1 ? 'entry' : 'entries' }
 
-  const pct = status.progress != null ? Math.round(status.progress * 100) : 0
+  const ratingMax = Number.isFinite(v.rating?.max) ? v.rating.max : 5
+  const ratingMin = Number.isFinite(v.rating?.min) ? v.rating.min : 1
+  const ratingWords = ['', ...(v.rating?.labels || [])]
+
+  let liveRow = null
+  if (day) {
+    const label = day.label
+    const sub = logged ? fmt(dayValue) : 'Not logged'
+    if (method === 'toggle') {
+      liveRow = (
+        <Toggle
+          label={label}
+          sub={logged ? undefined : 'Not logged'}
+          checked={dayValue >= 1}
+          disabled={readOnly}
+          onLabel="Done"
+          offLabel="Not yet"
+          onChange={(next) => commit(next ? 1 : 0)}
+        />
+      )
+    } else if (method === 'rating') {
+      liveRow = (
+        <Comb
+          label={label}
+          teeth={ratingMax}
+          min={ratingMin}
+          value={logged ? dayValue : 0}
+          words={ratingWords}
+          disabled={readOnly}
+          onCommit={commit}
+          ariaLabel={`${tracker.value?.name || 'Rating'}, ${label}`}
+        />
+      )
+    } else {
+      liveRow = (
+        <ScrubRow
+          label={label}
+          sub={sub}
+          value={dayValue}
+          min={min}
+          max={max}
+          step={step}
+          target={targetScaled}
+          unit={v.unit}
+          format={fmt}
+          parse={parse}
+          fine={max - min > 400}
+          disabled={readOnly}
+          onCommit={commit}
+          ariaLabel={`${tracker.value?.name || 'Value'}, ${label}`}
+        />
+      )
+    }
+  }
 
   return (
     <>
-      <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} />
-      <div className="dhero">
-        {status.type !== 'none' && (
-          <div className="dhero-goal">
-            <div className="dhero-goal-row">
-              <span className="dhero-goal-k">
-                {status.indeterminate ? 'Goal · waiting for data' : status.met ? 'Goal · met' : 'Goal'}
-              </span>
-              {!status.indeterminate && status.label ? <span className="dhero-goal-v">{status.label}</span> : null}
-            </div>
-            <TickRuler
-              percent={status.indeterminate ? 0 : pct}
-              target={status.target != null || status.max != null ? 100 : null}
-            />
-          </div>
-        )}
-        {points.length > 0 ? (
-          <LineChart points={points} area goal={goalRef} height={180} />
+      {readOnly && (
+        <Banner>
+          {hasConnection(tracker)
+            ? 'Auto-tracked — manual logging is off while connected.'
+            : 'Archived — unarchive from the full spec to log again.'}
+        </Banner>
+      )}
+      <GoalStatus status={status} />
+
+      <Section label="Reading">
+        {liveRow}
+        <Strata
+          items={strata}
+          selectedIndex={sel}
+          onSelect={(i) => setSel(i)}
+          onSelectEnd={(i) => setSel(i)}
+          ariaLabel="Pick a day to edit"
+        />
+        <div className="g-inline g-mt-3">
+          <Btn size="sm" variant="quiet" onClick={() => setSel(strata.length - 1)} disabled={sel === strata.length - 1}>
+            Today
+          </Btn>
+          {logged && !readOnly && (
+            <Btn size="sm" variant="quiet" onClick={clear}>
+              Clear this day
+            </Btn>
+          )}
+        </div>
+      </Section>
+
+      <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} block ariaLabel="Chart range" />
+      <Section label="Trend">
+        {bars.length > 0 ? (
+          <Bars
+            data={bars}
+            goal={goalRef}
+            selectedKey={day?.key}
+            onSelect={(key) => {
+              const i = strata.findIndex((s) => s.key === key)
+              if (i >= 0) setSel(i)
+            }}
+            axis={[bars[0].label, bars[bars.length - 1].label]}
+            ariaLabel="Trend"
+          />
         ) : (
-          <div className="dempty">
-            <div className="dempty-k">{entries.length ? 'No logs in this range' : 'No data yet'}</div>
-            <div className="dempty-s">
-              {entries.length
-                ? 'Try a wider range above.'
-                : hasConnection(tracker)
-                  ? 'Connected. Data appears after the next sync.'
-                  : v.archivedAt
-                    ? 'Nothing was logged.'
-                    : 'Log your first entry from the bar below.'}
-            </div>
-          </div>
+          <EmptyState label={entries.length ? 'No logs in this range' : 'No data yet'}>
+            {entries.length
+              ? 'Try a wider range above.'
+              : hasConnection(tracker)
+                ? 'Connected. Data appears after the next sync.'
+                : v.archivedAt
+                  ? 'Nothing was logged.'
+                  : 'Drag the reading row above to log your first day.'}
+          </EmptyState>
         )}
-      </div>
-      <div className="dquartet">
-        <QuartetTile val={streak} label={`${PERIOD_LABEL[period] || 'day'} streak`} />
-        <QuartetTile val={best != null ? formatNum(round2(best)) : '—'} label="best" />
-        <QuartetTile val={mean30 != null ? formatNum(round2(mean30)) : '—'} label="30-d mean" />
-        <QuartetTile val={fourth.val} label={fourth.label} />
-      </div>
-      <div>
-        {/* One tap target for the whole calendar — per-day editing (incl. logging
-            a past day) lives in HistorySheet, same destination as before. */}
-        <button
-          type="button"
-          className="dcal-btn"
-          onClick={() => openHistory(tracker.uri)}
-          aria-label={`Log history, ${entries.length} ${entries.length === 1 ? 'log' : 'logs'}, tap to edit a day`}
-        >
-          <CalendarHeatmap cells={cells} height={120} />
-          <div className="dcal-hint" aria-hidden="true">
-            <span>Tap a day to edit</span>
-            <span className="tnum">
+      </Section>
+
+      <StatRows
+        items={[
+          { label: `${PERIOD_LABEL[period] || 'day'} streak`, val: streak },
+          { label: 'best', val: best != null ? formatNum(round2(best)) : '—' },
+          { label: '30-d mean', val: mean30 != null ? formatNum(round2(mean30)) : '—', tone: 'accent' },
+          fourth,
+        ]}
+      />
+
+      <Section
+        label="Last 28 days"
+        action={
+          <Btn size="sm" variant="quiet" icon={<History size={14} />} onClick={() => openHistory(tracker.uri)}>
+            History
+          </Btn>
+        }
+      >
+        <DayDots days={dayStates(entries, 28)} ariaLabel="Last 28 days" />
+        <div className="g-u g-u--top">
+          <div className="g-row">
+            <span className="g-k">Older days</span>
+            <span className="g-v g-v--q">
               {entries.length} {entries.length === 1 ? 'log' : 'logs'}
             </span>
           </div>
-        </button>
-      </div>
+        </div>
+      </Section>
     </>
   )
 }
 
-// The mono line under the name, split into two lists: `config` = the static
-// descriptors (SUBSTRATE · INPUT · CATEGORIES) which may safely ride the
-// overflow ticker, and `status` = the LIVE data (goal reading, streak, project
-// progress) which must stay static — it used to scroll past inside the marquee
-// (and got clipped entirely under prefers-reduced-motion).
+// The one dim sentence under the tracker's name: the static descriptors first,
+// then the LIVE reading (goal status, streak, project progress).
 function configLine(tracker, entries, substrate, method) {
   const config = []
   const status = []
@@ -314,14 +464,13 @@ function configLine(tracker, entries, substrate, method) {
   if (goalStatus.type !== 'none') {
     // A time goal's readings are summed seconds — speak them as durations, not
     // raw numbers (the limit-0 "days clean" label counts days, so it passes).
-    const timeLabel =
+    const timeLabelled =
       substrate === 'time' &&
       !goalStatus.indeterminate &&
       (goalStatus.type === 'reach' || (goalStatus.type === 'limit' && goalStatus.target > 0))
         ? `${formatDuration(goalStatus.current)} / ${formatDuration(goalStatus.target)}`
         : null
-    // A resolvable goal reads its live summary; an unresolved one names its type.
-    status.push(timeLabel || (!goalStatus.indeterminate && goalStatus.label ? goalStatus.label : goalStatus.type))
+    status.push(timeLabelled || (!goalStatus.indeterminate && goalStatus.label ? goalStatus.label : goalStatus.type))
   }
   if (goalStatus.type !== 'streak') {
     // Streak goals already carry the streak in their label — don't repeat it.
@@ -332,12 +481,68 @@ function configLine(tracker, entries, substrate, method) {
   return { config, status }
 }
 
+// SPEC TEXT — the tracker's whole configuration as readable lines (rule 5).
+function specItems(tracker, entries) {
+  const v = tracker.value || {}
+  const substrate = substrateOf(tracker)
+  const method = inputMethodOf(tracker)
+  const goal = v.goal
+  const items = [
+    { key: 'name', label: 'name', value: v.name || '—' },
+    { key: 'substrate', label: 'substrate', value: SUBSTRATE_META[substrate]?.label || substrate || '—' },
+  ]
+  if (method) items.push({ key: 'input', label: 'input', value: INPUT_METHOD_META[method]?.label || method })
+  if (v.unit) items.push({ key: 'unit', label: 'unit', value: v.unit })
+  if (substrate === 'number') items.push({ key: 'scale', label: 'scale', value: String(v.scale || 0) })
+  if (v.rating) items.push({ key: 'rating', label: 'rating', value: `${v.rating.min}–${v.rating.max}` })
+  if (v.entry && (v.entry.min != null || v.entry.max != null || v.entry.step != null)) {
+    items.push({
+      key: 'bounds',
+      label: 'bounds',
+      value: [v.entry.min != null ? `min ${v.entry.min}` : null, v.entry.max != null ? `max ${v.entry.max}` : null, v.entry.step != null ? `step ${v.entry.step}` : null]
+        .filter(Boolean)
+        .join(' · '),
+    })
+  }
+  items.push({
+    key: 'goal',
+    label: 'goal',
+    value: goal?.type
+      ? [goal.type, goal.aggregation, goal.targetValue != null ? `target ${goal.targetValue}` : null, goal.cadence?.frequency]
+          .filter(Boolean)
+          .join(' · ')
+      : 'none (open)',
+  })
+  if ((v.categories || []).length) items.push({ key: 'categories', label: 'categories', value: v.categories.join(', ') })
+  if ((v.vocabulary || []).length) items.push({ key: 'vocabulary', label: 'vocabulary', value: v.vocabulary.join(', ') })
+  if ((v.fields || []).length)
+    items.push({ key: 'fields', label: 'fields', value: v.fields.map((f) => f.label || f.key).join(', ') })
+  if ((v.rollups || []).length)
+    items.push({ key: 'rollups', label: 'rollups', value: v.rollups.map((r) => `${r.label || r.key} = ${r.expr}`).join(' · ') })
+  if ((v.milestones || []).length) items.push({ key: 'milestones', label: 'milestones', value: String(v.milestones.length) })
+  if (hasConnection(tracker))
+    items.push({
+      key: 'connection',
+      label: 'connection',
+      value: `${v.connection.collection} · ${v.connection.metric || 'count'}${v.connection.field ? ` · ${v.connection.field}` : ''}`,
+    })
+  items.push({ key: 'visibility', label: 'visibility', value: v.visibility === 'public' ? 'public' : 'unlisted' })
+  if (v.engagement) items.push({ key: 'engagement', label: 'engagement', value: v.engagement })
+  if (v.share?.enabled)
+    items.push({ key: 'share', label: 'auto-share', value: `${v.share.trigger || 'cadence'}${v.share.every ? ` · every ${v.share.every}` : ''}` })
+  items.push({ key: 'entries', label: 'entries', value: String(entries.length) })
+  if (v.createdAt) items.push({ key: 'created', label: 'created', value: v.createdAt.slice(0, 10) })
+  if (v.archivedAt) items.push({ key: 'archived', label: 'archived', value: v.archivedAt.slice(0, 10) })
+  items.push({ key: 'uri', label: 'at-uri', value: tracker.uri })
+  return items
+}
+
 export default function TrackerDetailSheet({ open, uri, onClose }) {
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const entries = tracker ? entriesByTracker[tracker.uri] || [] : []
   const [confirm, setConfirm] = useState(false)
-  const [view, setView] = useState('data') // 'data' | 'settings' — settings live behind the header ⋯
+  const [view, setView] = useState('data') // 'data' | 'settings' — behind the Full spec link
   // Keep the screen awake while this sheet is open and keep-awake (or focus) is on.
   const { keepAwake, focus } = useScreen()
   useWakeLock(open && (keepAwake || focus))
@@ -369,85 +574,90 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
         method === 'choice' ? (
           <ChoiceBar tracker={tracker} />
         ) : (
-          <button type="button" className="lb-compose-trigger grow" onClick={() => openLogComposer(tracker.uri)}>
-            <Pencil size={16} />
-            <span className="grow" style={{ textAlign: 'left' }}>
-              Write an entry…
-            </span>
-          </button>
+          <Btn variant="primary" block icon={<Pencil size={16} />} onClick={() => openLogComposer(tracker.uri)}>
+            Write an entry…
+          </Btn>
         )
     } else if (substrate === 'dataset') {
       footer = (
-        <button type="button" className="lb-compose-trigger grow" onClick={() => openFormComposer(tracker.uri)}>
-          <Plus size={16} />
-          <span className="grow" style={{ textAlign: 'left' }}>
-            Add a row…
-          </span>
-        </button>
+        <Btn variant="primary" block icon={<Plus size={16} />} onClick={() => openFormComposer(tracker.uri)}>
+          Add a row…
+        </Btn>
       )
     } else if (substrate === 'game') {
       // Resume the in-progress match (no endedAt/result) if one exists, else start.
       const live = entries.find((e) => !e.value?.endedAt && !e.value?.result)
       footer = (
-        <button type="button" className="lb-compose-trigger grow" onClick={() => openScorecard(tracker.uri, live?.rkey || null)}>
-          <Trophy size={16} />
-          <span className="grow" style={{ textAlign: 'left' }}>
-            {live ? 'Resume match…' : 'Start a match…'}
-          </span>
-        </button>
+        <Btn
+          variant="primary"
+          block
+          icon={<Trophy size={16} />}
+          onClick={() => openScorecard(tracker.uri, live?.rkey || null)}
+        >
+          {live ? 'Resume match…' : 'Start a match…'}
+        </Btn>
       )
     } else if (substrate === 'project') {
       footer = <ProjectFooter tracker={tracker} />
     }
   }
 
-  // Compressed one-row header: glyph orb + name + a mono config line, with the
-  // view toggle (⋯ into settings, back arrow out) beside the Sheet's close.
   const cfg = tracker ? configLine(tracker, entries, substrate, method) : { config: [], status: [] }
+  const note = [...cfg.config, ...cfg.status].join(' · ')
   const header = tracker ? (
-    <div className="detail-head" style={substrateStyle(substrate)}>
+    <span className="g-inline" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
       {view === 'settings' && (
-        <button className="btn btn-icon btn-ghost" onClick={() => setView('data')} aria-label="Back to tracker">
-          <ArrowLeft size={18} />
-        </button>
+        <Btn
+          iconOnly
+          size="sm"
+          variant="quiet"
+          icon={<ArrowLeft size={18} />}
+          ariaLabel="Back to tracker"
+          onClick={() => setView('data')}
+        />
       )}
-      <div className="tcard-icon">
-        <TrackerGlyph icon={tracker.value?.icon} substrate={substrate} size={20} />
-      </div>
-      <div className="grow detail-head-text">
-        <div className="detail-head-name">{tracker.value?.name || 'Tracker'}</div>
-        <div className="detail-head-kind">
-          {view === 'settings' ? (
-            <Ticker className="detail-head-cfg" text="Settings" />
-          ) : (
-            <>
-              <Ticker className="detail-head-cfg" text={cfg.config.join(' · ')} />
-              {cfg.status.length > 0 && <span className="detail-head-status">{cfg.status.join(' · ')}</span>}
-            </>
-          )}
-        </div>
-      </div>
-      {view === 'data' && (
-        <button className="btn btn-icon btn-ghost" onClick={() => setView('settings')} aria-label="Tracker settings">
-          <MoreHorizontal size={18} />
-        </button>
-      )}
-    </div>
+      {tracker.value?.icon ? <Glyph icon={tracker.value.icon} /> : null}
+      <span className="g-grow g-trunc" style={{ minWidth: 0 }}>
+        <span className="g-h3 g-trunc" style={{ display: 'block' }}>
+          {tracker.value?.name || 'Tracker'}
+        </span>
+        <span className="g-sub g-trunc" style={{ display: 'block' }}>
+          {view === 'settings' ? 'Full spec & settings' : note}
+        </span>
+      </span>
+    </span>
   ) : null
 
-  // Slim status notes that sit under the header — only rendered when present.
-  const hasNotes =
-    !!tracker &&
-    (!!tracker.value?.description || !!tracker.value?.source?.uri || hasConnection(tracker) || archivedTracker)
+  const headerActions = tracker ? (
+    <>
+      {view === 'data' && (
+        <Btn
+          size="sm"
+          variant="quiet"
+          className="g-spec-link"
+          onClick={() => setView('settings')}
+          ariaLabel="Full spec and settings"
+        >
+          Full spec →
+        </Btn>
+      )}
+      <SheetScreenControls />
+    </>
+  ) : null
 
-  // Project quartet: milestones carry no timestamps, so the fourth reading is
+  // Project readings: milestones carry no timestamps, so the fourth number is
   // what's left rather than "most recent".
-  let projectQuartet = null
+  let projectStats = null
   if (tracker && substrate === 'project') {
     const ms = tracker.value?.milestones || []
     const done = projectMilestoneStatus(tracker).filter((r) => r.done).length
     const linked = ms.filter((m) => m.trackerUri).length
-    projectQuartet = { done, total: ms.length, linked, left: Math.max(0, ms.length - done) }
+    projectStats = [
+      { label: 'done', val: done, tone: 'accent' },
+      { label: 'total', val: ms.length },
+      { label: 'linked', val: linked },
+      { label: 'to go', val: Math.max(0, ms.length - done) },
+    ]
   }
   const listDays = tracker && substrate === 'list' ? new Set(entries.map((e) => e.value?.date)).size : 0
 
@@ -457,50 +667,44 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       onClose={onClose}
       title={tracker?.value?.name || 'Tracker'}
       header={header}
-      headerActions={tracker ? <SheetScreenControls /> : null}
+      headerActions={headerActions}
       footer={view === 'data' ? footer : null}
+      scrollResetKey={view}
     >
       {tracker &&
         (view === 'settings' ? (
-          <div className="stack gap-16" style={substrateStyle(substrate)}>
-            <TrackerSettings tracker={tracker} onClose={onClose} confirm={confirm} setConfirm={setConfirm} />
-          </div>
+          <TrackerSettings
+            tracker={tracker}
+            entries={entries}
+            onClose={onClose}
+            confirm={confirm}
+            setConfirm={setConfirm}
+          />
         ) : (
-          <div className={`stack gap-16 ddata ddata-${substrate}`} style={substrateStyle(substrate)}>
-            {hasNotes && (
-              <div className="stack" style={{ gap: 4 }}>
-                {tracker.value?.description && <div className="small secondary">{tracker.value.description}</div>}
-                {tracker.value?.source?.uri && (
-                  <div className="tiny muted">
-                    Copied from {tracker.value.source.handle ? `@${tracker.value.source.handle}` : 'another user'}
-                  </div>
-                )}
-                {hasConnection(tracker) && (
-                  <div className="conn-tag">
-                    <Zap size={12} /> Auto-tracked from {tracker.value.connection.collection}
-                  </div>
-                )}
-                {archivedTracker && (
-                  <div className="tiny muted">
-                    <Archive size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
-                    Archived — unarchive from settings to log again.
-                  </div>
-                )}
-              </div>
+          <div className="g-stack">
+            {tracker.value?.description && <p className="g-lede">{tracker.value.description}</p>}
+            {tracker.value?.source?.uri && (
+              <p className="g-lede">
+                Copied from {tracker.value.source.handle ? `@${tracker.value.source.handle}` : 'another user'}
+              </p>
+            )}
+            {hasConnection(tracker) && substrate !== 'number' && (
+              <Banner>Auto-tracked from {tracker.value.connection.collection}</Banner>
+            )}
+            {archivedTracker && substrate !== 'number' && (
+              <Banner>Archived — unarchive from the full spec to log again.</Banner>
             )}
 
             {substrate === 'number' && <NumberData tracker={tracker} entries={entries} />}
-            {/* TimeDetail brings its own goal status + stat row — mounted bare,
-                like StructuredDetail. */}
             {substrate === 'time' && <TimeDetail tracker={tracker} entries={entries} />}
             {substrate === 'list' && (
               <>
-                {/* 2-up quartet; ListDetail's own stat row is hidden here (44-detail.css)
-                    so the timeline stays the primary body without a double stat band. */}
-                <div className="dquartet two">
-                  <QuartetTile val={entries.length} label={entries.length === 1 ? 'entry' : 'entries'} />
-                  <QuartetTile val={listDays} label={listDays === 1 ? 'active day' : 'active days'} />
-                </div>
+                <StatRows
+                  items={[
+                    { label: entries.length === 1 ? 'entry' : 'entries', val: entries.length },
+                    { label: listDays === 1 ? 'active day' : 'active days', val: listDays },
+                  ]}
+                />
                 <ListDetail tracker={tracker} entries={entries} />
               </>
             )}
@@ -508,12 +712,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
             {substrate === 'game' && <GameDetail tracker={tracker} entries={entries} />}
             {substrate === 'project' && (
               <>
-                <div className="dquartet">
-                  <QuartetTile val={projectQuartet.done} label="done" />
-                  <QuartetTile val={projectQuartet.total} label="total" />
-                  <QuartetTile val={projectQuartet.linked} label="linked" />
-                  <QuartetTile val={projectQuartet.left} label="to go" />
-                </div>
+                <StatRows items={projectStats} />
                 <ProjectDetail tracker={tracker} />
               </>
             )}
@@ -562,7 +761,12 @@ function ConnectionSettings({ tracker }) {
     try {
       const res = await backfillConnectedTracker(tracker)
       if (res?.ok) {
-        pushToast(res.changed ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.` : 'Already up to date.', 'success')
+        pushToast(
+          res.changed
+            ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.`
+            : 'Already up to date.',
+          'success',
+        )
       } else {
         pushToast('Backfill failed. Try again.', 'error')
       }
@@ -572,61 +776,74 @@ function ConnectionSettings({ tracker }) {
   }
 
   return (
-    <div className="field">
-      <label>Auto-tracking</label>
+    <Section label="Auto-tracking">
       {connected && !editing && (
-        <div className="stack" style={{ gap: 8 }}>
-          <div className="conn-tag">
-            <Zap size={12} /> {conn.collection}
-            <span className="muted"> · {conn.metric || 'count'}</span>
-          </div>
-          <div className="row wrap" style={{ gap: 8 }}>
-            <button className="btn" onClick={() => { setDraft({ ...conn }); setEditing(true) }}>
+        <>
+          <Group>
+            <Row units={1} label="Collection" value={conn.collection} />
+            <Row units={1} label="Metric" value={conn.metric || 'count'} tone="quiet" />
+          </Group>
+          <div className="g-inline g-mt-3">
+            <Btn
+              size="sm"
+              onClick={() => {
+                setDraft({ ...conn })
+                setEditing(true)
+              }}
+            >
               Edit
-            </button>
-            <button className="btn" onClick={backfill} disabled={backfilling}>
+            </Btn>
+            <Btn size="sm" onClick={backfill} disabled={backfilling}>
               {backfilling ? 'Backfilling…' : conn.backfilledAt ? 'Re-backfill' : 'Backfill history'}
-            </button>
-            <button className="btn danger-text" onClick={remove}>
+            </Btn>
+            <Btn size="sm" variant="danger" onClick={remove}>
               Disconnect
-            </button>
+            </Btn>
           </div>
-          <p className="tiny muted">
-            New days sync automatically when you open the app. <strong>Backfill history</strong> is a one-off import of your past{' '}
-            {conn.collection.split('.').pop()} records from before you connected; it runs in the background and is flagged so it can be kept out of feeds.
+          <p className="g-lede g-mt-3">
+            New days sync automatically when you open the app. <b>Backfill history</b> is a one-off import of your past{' '}
+            {conn.collection.split('.').pop()} records from before you connected; it runs in the background and is
+            flagged so it can be kept out of feeds.
             {conn.backfilledAt ? ' Last backfilled recently.' : ''}
           </p>
-        </div>
+        </>
       )}
       {!connected && !editing && (
-        <button className="chip chip-ghost" onClick={() => { setDraft({ metric: 'count', dateField: 'createdAt' }); setEditing(true) }}>
-          <Zap size={13} /> Connect a lexicon
-        </button>
+        <Chip
+          ghost
+          icon={<Zap size={13} />}
+          onClick={() => {
+            setDraft({ metric: 'count', dateField: 'createdAt' })
+            setEditing(true)
+          }}
+        >
+          Connect a lexicon
+        </Chip>
       )}
       {editing && (
-        <div className="stack" style={{ gap: 12 }}>
+        <div className="g-stack">
           <ConnectionForm value={draft} onChange={setDraft} scale={scale} />
-          <div className="row" style={{ gap: 8 }}>
-            <button className="btn btn-ghost grow" onClick={() => setEditing(false)} disabled={saving}>
+          <div className="g-inline">
+            <Btn className="g-grow" onClick={() => setEditing(false)} disabled={saving}>
               Cancel
-            </button>
-            <button className="btn btn-primary grow" onClick={save} disabled={saving || !draft?.collection}>
+            </Btn>
+            <Btn variant="primary" className="g-grow" onClick={save} disabled={saving || !draft?.collection}>
               {saving ? 'Connecting…' : 'Connect'}
-            </button>
+            </Btn>
           </div>
         </div>
       )}
-      <p className="tiny muted" style={{ marginTop: 6 }}>
-        Auto-tracked trackers pull their data from another record type in your PDS; manual logging is turned off while connected.
+      <p className="g-lede g-mt-3">
+        Auto-tracked trackers pull their data from another record type in your PDS; manual logging is turned off while
+        connected.
       </p>
-    </div>
+    </Section>
   )
 }
 
-// Editable icon + name + description — the create sheet sets them, this keeps them
-// editable afterwards (dirty → Save). The emoji tile sits inline with the name so
-// the icon and name share one compact row; tapping the tile opens the picker and
-// the change saves immediately (name/description commit via the dirty Save button).
+// Editable icon + name + description — the create sheet sets them, this keeps
+// them editable afterwards (dirty → Save). Tapping the emoji tile opens the
+// picker and the change saves immediately.
 function DetailsSettings({ tracker, substrate }) {
   const v = tracker.value || {}
   const [name, setName] = useState(v.name || '')
@@ -643,51 +860,58 @@ function DetailsSettings({ tracker, substrate }) {
     setDirty(false)
     pushToast('Details saved', 'success')
   }
-  const touch = (fn) => (val) => {
-    fn(val)
-    setDirty(true)
-  }
   return (
-    <>
-      <div className="field">
-        <label>Name</label>
-        <div className="icon-name-row">
+    <Section label="Details">
+      <div className="g-stack">
+        <div className="g-inline">
           <EmojiPicker
             value={v.icon || ''}
             onChange={(val) => updateTracker(tracker, { icon: val || undefined })}
             kind={substrate}
             variant="glyph"
           />
-          <input className="input grow" value={name} onChange={(e) => touch(setName)(e.target.value)} maxLength={100} aria-label="Name" />
+          <input
+            className="g-input g-grow"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              setDirty(true)
+            }}
+            maxLength={100}
+            aria-label="Name"
+            placeholder="Name"
+          />
         </div>
-      </div>
-      <div className="field">
-        <label>Description</label>
-        <textarea
-          className="textarea"
-          rows={2}
+        <TextField
+          label="Description"
           value={desc}
-          onChange={(e) => touch(setDesc)(e.target.value)}
-          placeholder="What is this tracking, and why?"
+          onChange={(next) => {
+            setDesc(next)
+            setDirty(true)
+          }}
+          multiline
+          rows={3}
           maxLength={1000}
+          placeholder="What is this tracking, and why?"
         />
         {dirty && (
-          <button className="btn btn-primary" onClick={save} disabled={!name.trim()} style={{ marginTop: 8 }}>
+          <Btn variant="primary" onClick={save} disabled={!name.trim()}>
             Save details
-          </button>
+          </Btn>
         )}
       </div>
-    </>
+    </Section>
   )
 }
 
-export function TrackerSettings({ tracker, onClose, confirm, setConfirm }) {
+export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm }) {
   const { folders, preferences, entriesByTracker } = useTrackers()
   const v = tracker.value || {}
   const archived = !!v.archivedAt
   const substrate = substrateOf(tracker)
   const connectable = isConnectable(tracker)
-  const entryCount = (entriesByTracker[tracker.uri] || []).length
+  const list = entriesByTracker[tracker.uri] || entries || []
+  const entryCount = list.length
   const qlMode = quickLogModeFor(normalizeQuickLog(preferences?.value?.quickLog), tracker.uri)
   const noPresets = substrate === 'number' && !(v.presets && v.presets.length)
   const doCopy = async () => {
@@ -697,36 +921,44 @@ export function TrackerSettings({ tracker, onClose, confirm, setConfirm }) {
     openDetail(t.uri)
   }
   const doExport = (format) => {
-    const list = entriesByTracker[tracker.uri] || []
     if (format === 'csv') exportTrackerCsv(tracker, list)
     else exportTrackerJson(tracker, list)
     pushToast('Export downloaded', 'success')
   }
   return (
-    <div className="stack rule-top" style={{ gap: 10, paddingTop: 14 }}>
-      <div className="sec-label">Settings</div>
+    <div className="g-stack">
+      {/* Rule 5: nothing about a tracker is gated — the spec opens the screen. */}
+      <Section label="Spec">
+        <SpecList items={specItems(tracker, list)} onCopy={() => pushToast('Spec copied', 'success')} />
+      </Section>
+
       <DetailsSettings tracker={tracker} substrate={substrate} />
       <GoalSettings tracker={tracker} />
+
       {substrate !== 'project' && (
-        <div className="field">
-          <label>Quick Log</label>
+        <Section label="Quick Log">
           <Segmented
             value={qlMode}
             onChange={(val) => setQuickLogMode(tracker.uri, val)}
+            block
+            ariaLabel="Quick Log mode"
             options={[
               { value: 'off', label: 'Off' },
               { value: 'full', label: 'Full' },
               { value: 'square', label: 'Square' },
             ]}
           />
-          <p className="tiny muted">
-            Whether this tracker appears in the Quick Log sheet. <strong>Full</strong> shows status and inputs; <strong>Square</strong> is a
+          <p className="g-lede g-mt-3">
+            Whether this tracker appears in the Quick Log sheet. <b>Full</b> shows status and inputs; <b>Square</b> is a
             one-tap button.
-            {qlMode === 'square' && noPresets ? ' Add a quick-log preset below so a square button can log an amount in one tap.' : ''}{' '}
+            {qlMode === 'square' && noPresets
+              ? ' Add a quick-log preset below so a square button can log an amount in one tap.'
+              : ''}{' '}
             Reorder and group buttons from the Quick Log sheet’s Customize menu.
           </p>
-        </div>
+        </Section>
       )}
+
       {substrate === 'number' && !hasConnection(tracker) && <NumberConfigSettings tracker={tracker} />}
       {substrate === 'time' && <TimeConfigSettings tracker={tracker} />}
       {substrate === 'list' && <ListConfigSettings tracker={tracker} />}
@@ -734,93 +966,93 @@ export function TrackerSettings({ tracker, onClose, confirm, setConfirm }) {
       {connectable && <ConnectionSettings tracker={tracker} />}
       <EngagementSettings tracker={tracker} />
       <ShareSettings tracker={tracker} />
-      <div className="field">
-        <label>Folders</label>
-        <div className="row wrap" style={{ gap: 8 }}>
+
+      <Section label="Folders">
+        <ChipStrip>
           {folders.map((f) => {
             const on = (f.value?.members || []).includes(tracker.uri)
             return (
-              <button
-                key={f.uri}
-                className={`chip${on ? ' chip-active' : ''}`}
-                onClick={() => toggleFolderMember(f, tracker.uri)}
-              >
-                <span className="chip-glyph">
-                  <TrackerGlyph icon={f.value?.icon} substrate="project" size={13} />
-                </span>
-                <span>{f.value?.name || 'Folder'}</span>
-                {on && <Check size={12} strokeWidth={3} />}
-              </button>
+              <Chip key={f.uri} selected={on} onClick={() => toggleFolderMember(f, tracker.uri)}>
+                {f.value?.name || 'Folder'}
+              </Chip>
             )
           })}
-          <button className="chip chip-ghost" onClick={() => openFolder(null)}>
-            <FolderPlus size={13} /> New
-          </button>
-        </div>
-      </div>
-      <div className="field">
-        <label>Visibility</label>
+          <Chip ghost icon={<FolderPlus size={13} />} onClick={() => openFolder(null)}>
+            New
+          </Chip>
+        </ChipStrip>
+      </Section>
+
+      <Section label="Visibility">
         <Segmented
           value={v.visibility === 'public' ? 'public' : 'unlisted'}
           onChange={(val) => setVisibility(tracker, val)}
+          block
+          ariaLabel="Visibility"
           options={[
             { value: 'unlisted', label: 'Unlisted' },
             { value: 'public', label: 'Public' },
           ]}
         />
-        <p className="tiny muted">
-          Public trackers can appear in social features. Every AT Protocol record is world-readable either way; “unlisted” is not privacy.
+        <p className="g-lede g-mt-3">
+          Public trackers can appear in social features. Every AT Protocol record is world-readable either way;
+          “unlisted” is not privacy.
         </p>
-      </div>
+      </Section>
+
       {entryCount > 0 && (
-        <div className="field">
-          <label>Export</label>
-          <div className="row wrap" style={{ gap: 8 }}>
-            <button className="chip chip-ghost" onClick={() => doExport('csv')}>
-              <Download size={13} /> CSV
-            </button>
-            <button className="chip chip-ghost" onClick={() => doExport('json')}>
-              <Download size={13} /> JSON
-            </button>
+        <Section label="Export">
+          <div className="g-inline">
+            <Btn size="sm" icon={<Download size={14} />} onClick={() => doExport('csv')}>
+              CSV
+            </Btn>
+            <Btn size="sm" icon={<Download size={14} />} onClick={() => doExport('json')}>
+              JSON
+            </Btn>
           </div>
-          <p className="tiny muted" style={{ marginTop: 4 }}>
-            Download this tracker’s {entryCount} logged {entryCount === 1 ? 'entry' : 'entries'}. Your data already lives in
-            your own PDS — this is just a local copy.
+          <p className="g-lede g-mt-3">
+            Download this tracker’s {entryCount} logged {entryCount === 1 ? 'entry' : 'entries'}. Your data already lives
+            in your own PDS — this is just a local copy.
           </p>
-        </div>
+        </Section>
       )}
-      <div className="row wrap" style={{ gap: 8 }}>
-        {/* Icon-only so the whole action row (Archive · Duplicate · Delete) fits
-            on one line — the fuller "Delete + N logs" confirm label used to push
-            the row to wrap. Label rides the title/aria-label. */}
-        <button
-          className="btn btn-icon"
-          onClick={() => toggleArchive(tracker)}
-          title={archived ? 'Unarchive' : 'Archive'}
-          aria-label={archived ? 'Unarchive' : 'Archive'}
-        >
-          {archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
-        </button>
-        <button className="btn" onClick={doCopy}>
-          <Copy size={16} /> Duplicate
-        </button>
+
+      <Section label="Manage">
+        <Group>
+          <Row
+            units={2}
+            label={archived ? 'Unarchive' : 'Archive'}
+            sub={archived ? 'Bring it back and log again' : 'Retire it without deleting anything'}
+            icon={archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+            onPress={() => toggleArchive(tracker)}
+          />
+          <Row
+            units={2}
+            label="Duplicate"
+            sub="A fresh tracker with the same configuration"
+            icon={<Copy size={16} />}
+            onPress={doCopy}
+          />
+        </Group>
         {!confirm ? (
-          <button className="btn danger-text" style={{ marginLeft: 'auto' }} onClick={() => setConfirm(true)}>
-            <Trash2 size={16} /> Delete
-          </button>
+          <Btn variant="quiet" block className="g-mt-3" icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>
+            Delete tracker
+          </Btn>
         ) : (
-          <button
-            className="btn btn-danger"
-            style={{ marginLeft: 'auto' }}
+          <Btn
+            variant="danger"
+            block
+            className="g-mt-3"
+            icon={<Trash2 size={16} />}
             onClick={async () => {
               await deleteTracker(tracker)
               onClose()
             }}
           >
             Delete{entryCount > 0 ? ` + ${entryCount} ${entryCount === 1 ? 'log' : 'logs'}` : ''}
-          </button>
+          </Btn>
         )}
-      </div>
+      </Section>
     </div>
   )
 }

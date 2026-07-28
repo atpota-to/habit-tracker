@@ -1,15 +1,22 @@
 import { useState, useEffect } from 'react'
 import Sheet from './Sheet.jsx'
+import Section from './grain/Section.jsx'
+import OptionList from './grain/OptionList.jsx'
+import { TextField } from './grain/Field.jsx'
+import Btn from './grain/Btn.jsx'
+import Banner from './grain/Banner.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { submitReport, REPORT_REASONS, REPORT_DETAILS_MAX, reportingEnabled } from '../services/reportService.js'
 import { pushToast } from '../state/toastStore.js'
 
 const SUBJECT_LABEL = { account: 'account', tracker: 'tracker', entry: 'activity', challenge: 'challenge' }
 
+const REASON_OPTIONS = REPORT_REASONS.map((r) => ({ value: r.value, label: r.label, sub: r.help }))
+
 // Report a subject (account / tracker / activity / challenge). Reports are
-// PRIVATE — they POST to the BFF backend, never a public PDS record. Reason
-// radiogroup + optional note, mirroring the anisota report modal minus the
-// Bluesky-labeler machinery (there's a single destination: the app's moderators).
+// PRIVATE — they POST to the BFF backend, never a public PDS record. A run of
+// reason rows plus an optional note; the send control lives in the footer, at
+// the thumb.
 export default function ReportSheet({ open, target, onClose }) {
   const { oauthClient } = useAuth()
   const [reason, setReason] = useState(null)
@@ -47,55 +54,38 @@ export default function ReportSheet({ open, target, onClose }) {
       title={`Report ${thing}`}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={busy}>
+          <Btn onClick={onClose} disabled={busy}>
             Cancel
-          </button>
-          <button className="btn btn-primary" onClick={submit} disabled={!canSubmit}>
+          </Btn>
+          <Btn variant="primary" block onClick={submit} disabled={!canSubmit} loading={busy}>
             {busy ? 'Sending…' : 'Send report'}
-          </button>
+          </Btn>
         </>
       }
     >
-      <div className="stack" style={{ gap: 14 }}>
-        <p className="tiny muted" style={{ margin: 0 }}>
-          Your report is private. It goes only to the app’s moderators, never to the person you’re reporting.
-        </p>
-        {!reportingEnabled && (
-          <p className="tiny muted" style={{ margin: 0 }}>
-            Reporting isn’t configured in this build yet.
-          </p>
-        )}
+      <p className="g-lede g-mt-3">
+        Your report is private. It goes only to the app’s moderators, never to the person you’re reporting.
+      </p>
 
-        <div className="stack" style={{ gap: 6 }} role="radiogroup" aria-label="Reason for report">
-          {REPORT_REASONS.map((r) => (
-            <button
-              key={r.value}
-              type="button"
-              role="radio"
-              aria-checked={reason === r.value}
-              className={`opt-card${reason === r.value ? ' selected' : ''}`}
-              onClick={() => setReason(r.value)}
-            >
-              <span className="strong">{r.label}</span>
-              <span className="tiny muted">{r.help}</span>
-            </button>
-          ))}
-        </div>
+      {!reportingEnabled && (
+        <Banner className="g-mt-3">Reporting isn’t configured in this build yet.</Banner>
+      )}
 
-        <div className="field">
-          <label>Add a note (optional)</label>
-          <textarea
-            className="input"
-            rows={3}
-            value={details}
-            onChange={(e) => setDetails(e.target.value.slice(0, REPORT_DETAILS_MAX))}
-            placeholder="Anything the moderators should know"
-          />
-          <div className="tiny muted" style={{ textAlign: 'right' }}>
-            {details.length}/{REPORT_DETAILS_MAX}
-          </div>
-        </div>
-      </div>
+      <Section label="Reason">
+        <OptionList value={reason} onChange={setReason} options={REASON_OPTIONS} ariaLabel="Reason for report" />
+      </Section>
+
+      <Section label="Note">
+        <TextField
+          value={details}
+          onChange={(v) => setDetails(v.slice(0, REPORT_DETAILS_MAX))}
+          multiline
+          rows={3}
+          maxLength={REPORT_DETAILS_MAX}
+          placeholder="Anything the moderators should know"
+          hint={`${details.length}/${REPORT_DETAILS_MAX}`}
+        />
+      </Section>
     </Sheet>
   )
 }

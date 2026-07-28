@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
-import { UserX } from 'lucide-react'
 import Sheet from './Sheet.jsx'
-import { Avatar } from './FeedActivityCard.jsx'
+import Row, { List } from './grain/Row.jsx'
+import { Ident } from './grain/Avatar.jsx'
+import Btn from './grain/Btn.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import { useTrackers, unblockUser } from '../state/trackerStore.js'
 import { openUserProfile } from '../state/uiStore.js'
 import { getProfiles } from '../services/bskyService.js'
@@ -28,49 +30,44 @@ export default function BlockedAccountsSheet({ open, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title="Blocked accounts">
       {dids.length === 0 ? (
-        <div className="empty">
-          <div className="empty-icon">
-            <UserX size={24} />
-          </div>
-          <h3>No blocked accounts</h3>
-          <p className="muted" style={{ marginTop: 6 }}>
-            Accounts you block are hidden from your feed, profiles, and notifications here — and they can’t see yours on
-            this app. Everything you log stays a public record on the network.
-          </p>
-        </div>
+        <EmptyState label="No blocked accounts">
+          Accounts you block are hidden from your feed, profiles and notifications here — and they can’t see yours on
+          this app. Everything you log stays a public record on the network.
+        </EmptyState>
       ) : (
-        <div className="people-list">
-          {dids.map((did) => {
-            const p = profiles.get(did) || { did, handle: '', displayName: '', avatar: '' }
-            return (
-              <div key={did} className="people-row">
-                <div
-                  className="row grow"
-                  style={{ gap: 10, minWidth: 0, cursor: 'pointer' }}
-                  onClick={() => openUserProfile(did, p)}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openUserProfile(did, p))}
-                  role="button"
-                  tabIndex={0}
-                >
-                  <Avatar src={p.avatar} name={p.displayName || p.handle || did} size={32} />
-                  <div className="grow" style={{ minWidth: 0 }}>
-                    <div className="people-name truncate">{p.displayName || p.handle || `${did.slice(0, 18)}…`}</div>
-                    {p.handle && <div className="people-handle truncate">@{p.handle}</div>}
-                  </div>
-                </div>
-                <button
-                  className="follow-btn following"
-                  onClick={() => {
-                    unblockUser(did)
-                    pushToast('Unblocked', 'success')
-                  }}
-                >
-                  Unblock
-                </button>
-              </div>
-            )
-          })}
-        </div>
+        <>
+          <List>
+            {dids.map((did) => {
+              const p = profiles.get(did) || { did, handle: '', displayName: '', avatar: '' }
+              const name = p.displayName || p.handle || `${did.slice(0, 18)}…`
+              return (
+                <Row key={did} units={2} rowClassName="g-row--pe">
+                  <Ident
+                    className="g-grow"
+                    src={p.avatar}
+                    name={name}
+                    handle={p.handle ? `@${p.handle}` : undefined}
+                    onPress={() => openUserProfile(did, p)}
+                    aria-label={`View ${name}`}
+                  />
+                  <Btn
+                    size="sm"
+                    onClick={() => {
+                      unblockUser(did)
+                      pushToast('Unblocked', 'success')
+                    }}
+                  >
+                    Unblock
+                  </Btn>
+                </Row>
+              )
+            })}
+          </List>
+          <p className="g-lede g-mt-4">
+            Blocking hides you from each other on this app’s surfaces. It is not encryption — every record either of you
+            writes stays public on the network.
+          </p>
+        </>
       )}
     </Sheet>
   )

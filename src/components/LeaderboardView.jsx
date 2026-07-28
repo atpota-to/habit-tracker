@@ -1,22 +1,26 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
-import { Trophy, RefreshCw, ArrowLeft } from 'lucide-react'
+import { RefreshCw, ArrowLeft } from 'lucide-react'
+import PageHead from './grain/PageHead.jsx'
+import Row, { List } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Avatar from './grain/Avatar.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { loadLeaderboard } from '../services/levelingService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { supabase } from '../services/supabase.js'
 import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
 import { formatCompact } from '../utils/format.js'
-import { Avatar } from './FeedActivityCard.jsx'
 import LevelBadge from './LevelBadge.jsx'
 import Crossfade from './Crossfade.jsx'
 import { LeaderboardSkeleton } from './Skeletons.jsx'
 
-const MEDAL = ['🥇', '🥈', '🥉']
-
 // Global leaderboard: top accounts by XP, read from the AppView. Degrades to a
 // "coming online" notice when Supabase isn't configured or the consumer isn't
 // deployed yet (the levels view is empty), like the Feed tab.
+//
+// GRAIN: a page head, then one 2-unit row per account — rank, square avatar,
+// name, level, XP. No medals-as-décor beyond the position itself, no cards.
 export default function LeaderboardView() {
   const { session } = useAuth()
   const myDid = session?.did
@@ -48,35 +52,21 @@ export default function LeaderboardView() {
   if (!configured) {
     bodyKey = 'dark'
     body = (
-      <div className="empty fade-in">
-        <div className="empty-icon">
-          <Trophy size={24} />
-        </div>
-        <h3 style={{ color: 'var(--color-text)' }}>Leaderboard is coming online</h3>
-        <p className="muted" style={{ marginTop: 6 }}>
-          The AppView ranks accounts from everyone’s public activity. It lights up once deployed; your own level already
-          shows on your profile.
-        </p>
-      </div>
+      <EmptyState label="Leaderboard is coming online">
+        The AppView ranks accounts from everyone’s public activity. It lights up once deployed; your own level already
+        shows on your profile.
+      </EmptyState>
     )
   } else if (loading && rows.length === 0) {
     bodyKey = 'load'
     body = <LeaderboardSkeleton />
   } else if (rows.length === 0) {
     bodyKey = 'empty'
-    body = (
-      <div className="empty fade-in">
-        <div className="empty-icon">
-          <Trophy size={24} />
-        </div>
-        <h3 style={{ color: 'var(--color-text)' }}>No ranked accounts yet</h3>
-        <p className="muted" style={{ marginTop: 6 }}>Log activity to earn XP and climb the board.</p>
-      </div>
-    )
+    body = <EmptyState label="No ranked accounts yet">Log activity to earn XP and climb the board.</EmptyState>
   } else {
     bodyKey = 'rows'
     body = (
-      <div className="leaderboard">
+      <List>
         {rows.map((r, i) => {
           const p = profiles.get(r.did) || {}
           const name = p.displayName || p.handle || r.handle || `${r.did.slice(0, 16)}…`
@@ -84,38 +74,52 @@ export default function LeaderboardView() {
           const flair = r.equippedBadge ? BADGES_BY_ID[r.equippedBadge]?.icon : undefined
           const mine = r.did === myDid
           return (
-            <div className={`lb-row${mine ? ' me' : ''}`} key={r.did}>
-              <div className="lb-rank tnum">{MEDAL[i] || i + 1}</div>
-              <Avatar src={p.avatar} name={name} size={36} />
-              <div className="grow" style={{ minWidth: 0 }}>
-                <div className="lb-name truncate">
-                  {name} {mine && <span className="tiny muted">· you</span>}
-                </div>
-                {p.handle && <div className="tiny muted truncate">@{p.handle}</div>}
-              </div>
-              <LevelBadge level={level} flair={flair} />
-              <div className="lb-xp tnum">{formatCompact(r.xp)}<span className="tiny muted"> XP</span></div>
-            </div>
+            <Row key={r.did} units={2} on={mine}>
+              <span className="g-inline g-grow" style={{ minWidth: 0 }}>
+                <span className="g-count" style={{ minWidth: '2.5ch', textAlign: 'right' }}>
+                  {i + 1}
+                </span>
+                <Avatar src={p.avatar} name={name} size={28} />
+                <span className="g-k g-k--stack g-grow g-trunc">
+                  <b>
+                    {name}
+                    {mine && <span className="g-dim"> · you</span>}
+                  </b>
+                  {p.handle && <span className="g-sub g-trunc">@{p.handle}</span>}
+                </span>
+              </span>
+              <span className="g-inline g-nowrap">
+                <LevelBadge level={level} flair={flair} />
+                <span className="g-v">{formatCompact(r.xp)} XP</span>
+              </span>
+            </Row>
           )
         })}
-      </div>
+      </List>
     )
   }
 
   return (
-    <div>
-      <div className="page-title">
-        <div className="row" style={{ gap: 8 }}>
-          <Link to="/profile" className="btn btn-icon btn-ghost" aria-label="Back to profile">
-            <ArrowLeft size={18} />
-          </Link>
-          <h1>Leaderboard</h1>
-        </div>
-        <button className="btn btn-icon btn-ghost" onClick={refresh} title="Refresh" aria-label="Refresh leaderboard">
-          <RefreshCw size={18} className={loading ? 'spin' : ''} />
-        </button>
-      </div>
-      <Crossfade id={bodyKey}>{body}</Crossfade>
-    </div>
+    <>
+      <PageHead
+        title="Leaderboard"
+        note="Ranked by XP the AppView derives from everyone’s public activity."
+        actions={
+          <>
+            <Btn iconOnly variant="quiet" to="/profile" ariaLabel="Back to profile" icon={<ArrowLeft size={18} />} />
+            <Btn
+              iconOnly
+              variant="quiet"
+              onClick={refresh}
+              ariaLabel="Refresh leaderboard"
+              icon={<RefreshCw size={18} className={loading ? 'g-spin' : undefined} />}
+            />
+          </>
+        }
+      />
+      <Crossfade id={bodyKey} className="g-mt-4">
+        {body}
+      </Crossfade>
+    </>
   )
 }

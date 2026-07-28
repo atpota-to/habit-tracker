@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
-import { ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react'
 import StructuredFieldBuilder, { serializeFields, numericFieldKeys } from './StructuredFieldBuilder.jsx'
 import RollupEditor, { serializeRollups } from './RollupEditor.jsx'
+import Section from './grain/Section.jsx'
+import Btn from './grain/Btn.jsx'
+import Banner from './grain/Banner.jsx'
 import { updateTracker, useTrackers, entriesFor } from '../state/trackerStore.js'
 import { generateRkey } from '../utils/tid.js'
 import { pushToast } from '../state/toastStore.js'
@@ -9,6 +11,8 @@ import { pushToast } from '../state/toastStore.js'
 // Post-create schema editor for a dataset. Adding fields/rollups is safe; removing
 // or retyping a field that already has logged values is destructive, so we warn
 // when entries exist. Field/rollup config reuses the create-flow builders.
+//
+// GRAIN: two flat sections — Columns and Computed — no disclosure, no "advanced".
 function fieldsToRows(fields) {
   return (fields || []).map((f) => ({
     id: generateRkey(),
@@ -27,7 +31,6 @@ function rollupsToRows(rollups) {
 }
 
 export default function StructuredSchemaSettings({ tracker }) {
-  const [open, setOpen] = useState(false)
   useTrackers()
   const v = tracker.value || {}
   const [rows, setRows] = useState(() => fieldsToRows(v.fields))
@@ -39,7 +42,6 @@ export default function StructuredSchemaSettings({ tracker }) {
     setRows(fieldsToRows(cur.fields))
     setRollups(rollupsToRows(cur.rollups))
     setDirty(false)
-    setOpen(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracker.uri])
 
@@ -52,55 +54,54 @@ export default function StructuredSchemaSettings({ tracker }) {
       pushToast('A dataset needs at least one field', 'error')
       return
     }
-    updateTracker(tracker, { fields, rollups: serializeRollups(rollups, fields.filter((f) => ['number', 'rating', 'duration', 'toggle'].includes(f.type)).map((f) => f.key)) })
+    updateTracker(tracker, {
+      fields,
+      rollups: serializeRollups(
+        rollups,
+        fields.filter((f) => ['number', 'rating', 'duration', 'toggle'].includes(f.type)).map((f) => f.key),
+      ),
+    })
     setDirty(false)
     pushToast('Saved', 'success')
   }
 
   return (
-    <div className="field">
-      <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        <span className="grow" style={{ textAlign: 'left' }}>
-          Fields &amp; rollups
-        </span>
-      </button>
-      {open && (
-        <div className="stack" style={{ gap: 14, marginTop: 8 }}>
+    <>
+      <Section label="Columns">
+        <div className="g-stack">
           {hasEntries && (
-            <p className="tiny danger-text row" style={{ gap: 6, alignItems: 'flex-start', margin: 0 }}>
-              <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>This tracker has logged rows. Adding fields is safe, but removing or retyping a field won’t rewrite existing entries.</span>
-            </p>
+            <Banner>
+              This tracker has logged rows. Adding a column is safe, but removing or retyping one won’t rewrite entries
+              you have already saved.
+            </Banner>
           )}
-          <div className="field">
-            <label>Fields</label>
-            <StructuredFieldBuilder
-              fields={rows}
-              onChange={(r) => {
-                setRows(r)
-                setDirty(true)
-              }}
-            />
-          </div>
-          <div className="field">
-            <label>Rollups</label>
-            <RollupEditor
-              rollups={rollups}
-              fieldKeys={fieldKeys}
-              onChange={(r) => {
-                setRollups(r)
-                setDirty(true)
-              }}
-            />
-          </div>
+          <StructuredFieldBuilder
+            fields={rows}
+            onChange={(r) => {
+              setRows(r)
+              setDirty(true)
+            }}
+          />
+        </div>
+      </Section>
+
+      <Section label="Computed">
+        <div className="g-stack">
+          <RollupEditor
+            rollups={rollups}
+            fieldKeys={fieldKeys}
+            onChange={(r) => {
+              setRollups(r)
+              setDirty(true)
+            }}
+          />
           {dirty && (
-            <button className="btn btn-primary" onClick={save} style={{ marginTop: 4 }}>
-              Save
-            </button>
+            <Btn variant="primary" onClick={save}>
+              Save schema
+            </Btn>
           )}
         </div>
-      )}
-    </div>
+      </Section>
+    </>
   )
 }

@@ -1,18 +1,22 @@
-import { motion, AnimatePresence } from 'motion/react'
-import { FOCUS } from '../utils/motion.js'
+import { AnimatePresence, motion } from 'motion/react'
+import { EASE_OUT } from './grain/constants.js'
 
-// Shared skeleton→content transition — a RACK FOCUS (docs/observatory.md —
-// Motion): mode="popLayout" pops the outgoing mist out of the layout so the
-// real content takes its place IMMEDIATELY, still blurred, and the two overlap
-// — the mist deepens and dissolves while the content resolves beneath it. The
-// switch happens while everything is out of focus; there is never a crisp
-// empty frame. `initial={false}` means a cache-warm mount (content shown
-// immediately) does NOT animate; only a later state swap does. RISE keeps its
-// historical name — every loading→loaded call site imports it.
-export const RISE = FOCUS
+// The skeleton→content transition, GRAIN edition: a plain opacity crossfade.
+// No blur, no rack focus, no y-slide — a value settles, it does not perform.
+// `RISE` keeps its historical name because every loading→loaded call site
+// spreads it onto a motion element; it is now opacity only.
+export const RISE = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } },
+  transition: { duration: 0.18, ease: EASE_OUT },
+}
 
 // Crossfade between keyed states. `id` changes (e.g. 'loading' → 'content')
 // drive the transition; children for a given id render inside the animated box.
+// `initial={false}` means a cache-warm mount (content shown immediately) does
+// NOT animate; only a later state swap does. popLayout keeps the outgoing
+// skeleton out of the flow so the real content takes its place immediately.
 export default function Crossfade({ id, className, style, children }) {
   return (
     <AnimatePresence mode="popLayout" initial={false}>

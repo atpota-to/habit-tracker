@@ -1,9 +1,15 @@
 import { addListEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import Chip, { ChipStrip } from './grain/Chip.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 
-// Choice footer control — a row of vocabulary chips. Tapping one appends a list
-// entry carrying that label in `choice` (TID rkey, value 1). The vocabulary is
-// edited in Settings (ListConfigSettings).
+// Choice entry control — the tracker's vocabulary, one option per chip. Tapping
+// one appends a list entry carrying that label in `choice` (TID rkey, value 1).
+// The vocabulary is edited in Settings (ListConfigSettings).
+//
+// The vocabulary is unbounded and this lives in a sticky footer, so it rides a
+// single horizontally-scrolling `.g-chip-strip` rather than a column of option
+// rows — every chip still clears the 44px floor.
 export default function ChoiceBar({ tracker }) {
   const vocab = tracker.value?.vocabulary || []
   const pick = async (label) => {
@@ -11,19 +17,15 @@ export default function ChoiceBar({ tracker }) {
     if (res?.ok) pushToast(`Logged ${label}`, 'success', 1500)
   }
   if (!vocab.length) {
-    return (
-      <div className="choice-bar grow">
-        <span className="muted small">Add choices in Settings to log from here.</span>
-      </div>
-    )
+    return <EmptyState label="No choices">Add choices in Settings to log from here.</EmptyState>
   }
   return (
-    <div className="choice-bar grow">
+    <ChipStrip aria-label="Log a choice">
       {vocab.map((c) => (
-        <button key={c} type="button" className="chip choice-chip" onClick={() => pick(c)}>
+        <Chip key={c} onClick={() => pick(c)}>
           {c}
-        </button>
+        </Chip>
       ))}
-    </div>
+    </ChipStrip>
   )
 }

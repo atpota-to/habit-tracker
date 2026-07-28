@@ -1,9 +1,14 @@
 import { useState, useEffect } from 'react'
-import { Check, Pencil, Trash2, ArrowLeft, X, CalendarPlus } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
-import SwipeRow from './SwipeRow.jsx'
-import { substrateStyle, substrateOf, inputMethodOf, usesTidRkey } from '../constants/kinds.js'
+import Btn from './grain/Btn.jsx'
+import Chip from './grain/Chip.jsx'
+import Banner from './grain/Banner.jsx'
+import Field, { TextField } from './grain/Field.jsx'
+import EmptyState from './grain/EmptyState.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import { inputMethodOf, usesTidRkey } from '../constants/kinds.js'
 import { useTrackers, editDay, clearDay, logNumber, restoreEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { openDetail } from '../state/uiStore.js'
@@ -14,22 +19,16 @@ import { todayLocalDate } from '../services/trackerService.js'
 
 const round3 = (n) => Math.round(n * 1000) / 1000
 
-// How the day's stored value reads, matching the timeline/detail badges. A
-// toggle Number renders Done/Missed; every other Number input renders the value.
-function ValueBadge({ input, value, scale, unit }) {
-  if (input === 'toggle') {
-    return value >= 1 ? <span className="feed-val success">Done</span> : <span className="feed-val miss">Missed</span>
-  }
-  return (
-    <span className="feed-val">
-      {formatNum(round3(fromStored(value || 0, scale)))}
-      {unit ? ` ${unit}` : ''}
-    </span>
-  )
+// How the day's stored value reads, matching the timeline/detail rows. A toggle
+// Number renders Done/Missed; every other Number input renders the value.
+function valueText(input, value, scale, unit) {
+  if (input === 'toggle') return value >= 1 ? 'Done' : 'Missed'
+  return `${formatNum(round3(fromStored(value || 0, scale)))}${unit ? ` ${unit}` : ''}`
 }
+const valueTone = (input, value) => (input === 'toggle' && !(value >= 1) ? 'quiet' : 'ink')
 
 // Which input a tracker's day-value needs: a number field for measurement /
-// counter / rating Numbers, or a Done/Missed toggle for a yes/no Number.
+// counter / rating Numbers, or a Done/Missed choice for a yes/no Number.
 function numericInputFor(tracker) {
   return inputMethodOf(tracker) !== 'toggle'
 }
@@ -42,27 +41,30 @@ function EntryValueFields({ tracker, num, setNum, done, setDone, note, setNote, 
   return (
     <>
       {numericInput ? (
-        <input
-          className="log-input tnum"
+        <TextField
+          label="Value"
           type="number"
           inputMode="decimal"
           placeholder="value"
           value={num}
-          onChange={(e) => setNum(e.target.value)}
+          onChange={setNum}
           onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
           autoFocus={autoFocus}
         />
       ) : (
-        <Segmented
-          value={done}
-          onChange={setDone}
-          options={[
-            { value: 'missed', label: 'Missed' },
-            { value: 'done', label: 'Done' },
-          ]}
-        />
+        <Field label="Value">
+          <Segmented
+            value={done}
+            onChange={setDone}
+            ariaLabel="Value"
+            options={[
+              { value: 'missed', label: 'Missed' },
+              { value: 'done', label: 'Done' },
+            ]}
+          />
+        </Field>
       )}
-      <input className="input" placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <TextField label="Note" placeholder="Optional" value={note} onChange={setNote} />
     </>
   )
 }
@@ -93,7 +95,7 @@ function EditRow({ tracker, entry, onDone }) {
   }
 
   return (
-    <div className="hist-edit stack">
+    <div className="g-stack g-mt-3 g-mb-4">
       <EntryValueFields
         tracker={tracker}
         num={num}
@@ -105,13 +107,13 @@ function EditRow({ tracker, entry, onDone }) {
         onSubmit={save}
         autoFocus
       />
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn grow" onClick={onDone}>
+      <div className="g-inline">
+        <Btn variant="quiet" className="g-grow" onClick={onDone}>
           Cancel
-        </button>
-        <button className="btn btn-primary grow" onClick={save}>
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={save}>
           Save
-        </button>
+        </Btn>
       </div>
     </div>
   )
@@ -157,92 +159,41 @@ function AddPastDay({ tracker, entries }) {
 
   if (!open) {
     return (
-      <button className="chip chip-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}>
-        <CalendarPlus size={13} /> Log a past day
-      </button>
-    )
-  }
-  return (
-    <div className="hist-item editing">
-      <div className="hist-edit stack">
-        <div className="field">
-          <label>Day</label>
-          <input className="input" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
-          {taken && <p className="tiny muted" style={{ margin: 0 }}>That day is already logged. Edit its row below.</p>}
-        </div>
-        <EntryValueFields
-          tracker={tracker}
-          num={num}
-          setNum={setNum}
-          done={done}
-          setDone={setDone}
-          note={note}
-          setNote={setNote}
-          onSubmit={save}
-        />
-        <div className="row" style={{ gap: 8 }}>
-          <button className="btn grow" onClick={() => setOpen(false)}>
-            Cancel
-          </button>
-          <button className="btn btn-primary grow" onClick={save} disabled={!canSave}>
-            Save
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// One history row: date + logged-at time, the value badge, and edit/delete
-// affordances. Editing and delete-confirmation are per-row local state so only
-// one row expands at a time.
-function HistoryItem({ tracker, entry, readOnly, editing, onEdit, confirming, onDelete, onConfirmDelete, onCancelConfirm, onCancel }) {
-  const v = tracker.value || {}
-  const scale = v.scale || 0
-  const date = entry.value?.date
-
-  if (editing) {
-    return (
-      <div className="hist-item editing">
-        <div className="row spread" style={{ marginBottom: 8 }}>
-          <span className="strong">{dayLabel(date)}</span>
-          <span className="tiny muted">Editing</span>
-        </div>
-        <EditRow tracker={tracker} entry={entry} onDone={onCancel} />
+      <div className="g-inline">
+        <Chip ghost icon={<CalendarPlus size={13} />} onClick={() => setOpen(true)}>
+          Log a past day
+        </Chip>
       </div>
     )
   }
-
   return (
-    <div className="hist-item">
-      <div className="grow" style={{ minWidth: 0 }}>
-        <div className="strong">{dayLabel(date)}</div>
-        <div className="tiny muted">
-          {date}
-          {entry.value?.createdAt ? ` · logged ${timeLabel(entry.value.createdAt)}` : ''}
-        </div>
-        {entry.value?.note && <div className="small secondary" style={{ marginTop: 2 }}>{entry.value.note}</div>}
+    <div className="g-stack">
+      <TextField
+        label="Day"
+        type="date"
+        max={today}
+        value={date}
+        onChange={setDate}
+        error={taken ? 'That day is already logged. Edit its row below.' : undefined}
+      />
+      <EntryValueFields
+        tracker={tracker}
+        num={num}
+        setNum={setNum}
+        done={done}
+        setDone={setDone}
+        note={note}
+        setNote={setNote}
+        onSubmit={save}
+      />
+      <div className="g-inline">
+        <Btn variant="quiet" className="g-grow" onClick={() => setOpen(false)}>
+          Cancel
+        </Btn>
+        <Btn variant="primary" className="g-grow" onClick={save} disabled={!canSave}>
+          Save
+        </Btn>
       </div>
-      <ValueBadge input={inputMethodOf(tracker)} value={entry.value?.value} scale={scale} unit={v.unit} />
-      {readOnly ? null : confirming ? (
-        <div className="hist-actions">
-          <button className="btn btn-icon btn-ghost" onClick={onCancelConfirm} aria-label="Cancel delete">
-            <X size={16} />
-          </button>
-          <button className="btn btn-icon btn-danger" onClick={onConfirmDelete} aria-label="Confirm delete">
-            <Check size={16} strokeWidth={3} />
-          </button>
-        </div>
-      ) : (
-        <div className="hist-actions">
-          <button className="btn btn-icon btn-ghost" onClick={onEdit} aria-label="Edit entry">
-            <Pencil size={15} />
-          </button>
-          <button className="btn btn-icon btn-ghost danger-text" onClick={onDelete} aria-label="Delete entry">
-            <Trash2 size={15} />
-          </button>
-        </div>
-      )}
     </div>
   )
 }
@@ -265,10 +216,19 @@ export default function HistorySheet({ open, uri, onClose }) {
     setConfirmDate(null)
   }, [uri, open])
 
-  const remove = async (date) => {
-    await clearDay(tracker, date)
+  const remove = async (date, entry) => {
     setConfirmDate(null)
+    await clearDay(tracker, date)
+    pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
   }
+
+  const backRow = tracker && (
+    <div className="g-inline">
+      <Btn variant="quiet" icon={<ArrowLeft size={16} />} onClick={() => openDetail(tracker.uri)}>
+        Back to tracker
+      </Btn>
+    </div>
+  )
 
   // Time/List/Dataset entries are timestamped records (sessions/pages/rows)
   // living on the tracker's own timeline (the detail sheet); this per-day
@@ -276,11 +236,9 @@ export default function HistorySheet({ open, uri, onClose }) {
   if (tracker && usesTidRkey(tracker)) {
     return (
       <Sheet open={open} onClose={onClose} title={`${tracker.value?.name || 'Tracker'} · History`}>
-        <div className="stack gap-16" style={substrateStyle(substrateOf(tracker))}>
-          <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => openDetail(tracker.uri)}>
-            <ArrowLeft size={16} /> Back to tracker
-          </button>
-          <p className="muted small" style={{ margin: 0 }}>
+        <div className="g-stack">
+          {backRow}
+          <p className="g-lede">
             These entries live on the tracker’s own timeline — open it to read, edit, or delete them.
           </p>
         </div>
@@ -288,71 +246,82 @@ export default function HistorySheet({ open, uri, onClose }) {
     )
   }
 
+  const input = tracker ? inputMethodOf(tracker) : null
+  const scale = tracker?.value?.scale || 0
+  const unit = tracker?.value?.unit
+
   return (
     <Sheet open={open} onClose={onClose} title={tracker ? `${tracker.value?.name || 'Tracker'} · History` : 'History'}>
       {tracker && (
-        <div className="stack gap-16" style={substrateStyle(substrateOf(tracker))}>
-          <button className="btn btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => openDetail(tracker.uri)}>
-            <ArrowLeft size={16} /> Back to tracker
-          </button>
+        <div className="g-stack">
+          {backRow}
           {readOnly && rows.length > 0 && (
-            <p className="tiny muted" style={{ margin: 0 }}>
-              Auto-tracked from {tracker.value.connection.collection} — this history is read-only.
-            </p>
+            <Banner>Auto-tracked from {tracker.value.connection.collection} — this history is read-only.</Banner>
           )}
           {!readOnly && <AddPastDay tracker={tracker} entries={entries} />}
           {rows.length === 0 ? (
-            <div className="muted small" style={{ padding: '24px 0', textAlign: 'center' }}>
-              No logs yet.
-            </div>
+            <EmptyState label="No logs yet">Days you log show up here, newest first.</EmptyState>
           ) : (
-            <div className="hist-list">
+            <Group>
               {rows.map((entry) => {
                 const date = entry.value?.date
-                const item = (
-                  <HistoryItem
-                    tracker={tracker}
-                    entry={entry}
-                    readOnly={readOnly}
-                    editing={editDate === date}
-                    onEdit={() => {
-                      setConfirmDate(null)
-                      setEditDate(date)
-                    }}
-                    confirming={confirmDate === date}
-                    onDelete={() => {
-                      setEditDate(null)
-                      setConfirmDate(date)
-                    }}
-                    onConfirmDelete={() => remove(date)}
-                    onCancelConfirm={() => setConfirmDate(null)}
-                    onCancel={() => setEditDate(null)}
+                const key = entry.rkey || date
+                const sub = `${date}${entry.value?.createdAt ? ` · logged ${timeLabel(entry.value.createdAt)}` : ''}${
+                  entry.value?.note ? ` · ${entry.value.note}` : ''
+                }`
+
+                // Expanded: edit the day in place, or delete it (two-tap).
+                if (!readOnly && editDate === date) {
+                  return (
+                    <div key={key}>
+                      <Row units={2} label={dayLabel(date)} sub={sub} value="Editing" tone="quiet" />
+                      <EditRow tracker={tracker} entry={entry} onDone={() => setEditDate(null)} />
+                      <div className="g-inline g-mb-4">
+                        {confirmDate === date ? (
+                          <>
+                            <Btn variant="quiet" className="g-grow" onClick={() => setConfirmDate(null)}>
+                              Keep
+                            </Btn>
+                            <Btn variant="danger" className="g-grow" onClick={() => remove(date, entry)}>
+                              Confirm delete
+                            </Btn>
+                          </>
+                        ) : (
+                          <Btn
+                            variant="danger"
+                            icon={<Trash2 size={15} />}
+                            onClick={() => setConfirmDate(date)}
+                            ariaLabel={`Delete ${dayLabel(date)}`}
+                          >
+                            Delete this day
+                          </Btn>
+                        )}
+                      </div>
+                    </div>
+                  )
+                }
+
+                return (
+                  <Row
+                    key={key}
+                    units={2}
+                    label={dayLabel(date)}
+                    sub={sub}
+                    value={valueText(input, entry.value?.value, scale, unit)}
+                    tone={valueTone(input, entry.value?.value)}
+                    onPress={
+                      readOnly
+                        ? undefined
+                        : () => {
+                            setConfirmDate(null)
+                            setEditDate(date)
+                          }
+                    }
+                    chevron={!readOnly}
                   />
                 )
-                // Auto-tracked history is view-only; the inline editor owns the row
-                // while a row is expanded for editing — no swipe in either case.
-                if (readOnly || editDate === date) return <div key={entry.rkey || date}>{item}</div>
-                return (
-                  <SwipeRow
-                    key={entry.rkey || date}
-                    actions={[
-                      {
-                        icon: <Trash2 size={17} />,
-                        label: 'Delete',
-                        danger: true,
-                        onAction: async () => {
-                          setConfirmDate(null)
-                          await clearDay(tracker, date)
-                          pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
-                        },
-                      },
-                    ]}
-                  >
-                    {item}
-                  </SwipeRow>
-                )
               })}
-            </div>
+            </Group>
           )}
         </div>
       )}

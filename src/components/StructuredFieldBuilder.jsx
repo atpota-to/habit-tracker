@@ -1,6 +1,12 @@
+import { useState } from 'react'
 import { Plus, X, ChevronUp, ChevronDown } from 'lucide-react'
 import RatingRangeEditor from './RatingRangeEditor.jsx'
 import VocabularyEditor from './VocabularyEditor.jsx'
+import Btn from './grain/Btn.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Field, { TextField } from './grain/Field.jsx'
+import OptionList from './grain/OptionList.jsx'
+import Toggle from './grain/Toggle.jsx'
 import { generateRkey } from '../utils/tid.js'
 
 // Builder for a dataset's ordered schema — an array of #field draft rows. Each
@@ -9,14 +15,19 @@ import { generateRkey } from '../utils/tid.js'
 // unit+scale; rating → range; choice → vocabulary; text/toggle → none). Controlled:
 // `fields` is the array; `onChange(next)`. `locked` (post-create, entries exist)
 // blocks type changes and scale/range edits that would re-read stored values (R16).
+//
+// GRAIN: a column is a run of rows on hairlines, not a card. The type row IS the
+// control — tapping it opens the type OptionList inline underneath, with each
+// type's consequence spelled out. Nothing is nested behind a disclosure.
 const FIELD_TYPES = [
-  { value: 'number', label: 'Number' },
-  { value: 'text', label: 'Text' },
-  { value: 'choice', label: 'Choice' },
-  { value: 'rating', label: 'Rating' },
-  { value: 'duration', label: 'Duration' },
-  { value: 'toggle', label: 'Yes / No' },
+  { value: 'number', label: 'Number', sub: 'A figure you can chart and add up' },
+  { value: 'text', label: 'Text', sub: 'Free words — never charted' },
+  { value: 'choice', label: 'Choice', sub: 'Pick one of a fixed set' },
+  { value: 'rating', label: 'Rating', sub: 'A number inside a range' },
+  { value: 'duration', label: 'Duration', sub: 'A length of time' },
+  { value: 'toggle', label: 'Yes / No', sub: 'Counts as 1 or 0' },
 ]
+const TYPE_LABEL = Object.fromEntries(FIELD_TYPES.map((t) => [t.value, t.label]))
 
 const slug = (s) =>
   (s || '')
@@ -32,6 +43,10 @@ function newField() {
 
 export default function StructuredFieldBuilder({ fields, onChange, locked = false }) {
   const rows = fields || []
+  // Which column has its type list open. One at a time — the list is a row's
+  // expansion, not a popup.
+  const [typeOpen, setTypeOpen] = useState(null)
+
   const update = (id, patch) => onChange(rows.map((f) => (f.id === id ? { ...f, ...patch } : f)))
   const remove = (id) => onChange(rows.filter((f) => f.id !== id))
   const add = () => onChange([...rows, newField()])
@@ -44,75 +59,112 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
   }
 
   return (
-    <div className="stack" style={{ gap: 10 }}>
+    <div className="g-stack">
       {rows.map((f, i) => {
         const effectiveKey = (f.key || '').trim() || slug(f.label)
+        const open = typeOpen === f.id
+        const numeric = f.type === 'number' || f.type === 'duration'
         return (
-          <div className="field-row" key={f.id}>
-            <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+          <div className="g-stack" key={f.id}>
+            <div className="g-inline">
               <input
-                className="input grow"
+                className="g-input g-grow"
                 value={f.label}
                 onChange={(e) => update(f.id, { label: e.target.value })}
-                placeholder="Field name (e.g. Weight)"
+                placeholder={`Column ${i + 1} (e.g. Weight)`}
                 maxLength={80}
+                aria-label={`Column ${i + 1} name`}
               />
-              <div className="field-move-col">
-                <button className="vocab-move" type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">
-                  <ChevronUp size={14} />
-                </button>
-                <button className="vocab-move" type="button" onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label="Move down">
-                  <ChevronDown size={14} />
-                </button>
-              </div>
-              <button className="btn btn-icon btn-ghost" type="button" onClick={() => remove(f.id)} aria-label="Remove field">
-                <X size={15} />
-              </button>
-            </div>
-            <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-              <select className="input log-select grow" value={f.type} disabled={locked} onChange={(e) => update(f.id, { type: e.target.value })}>
-                {FIELD_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-              <label className="row tiny muted" style={{ gap: 5, alignItems: 'center', whiteSpace: 'nowrap' }}>
-                <input type="checkbox" checked={!!f.required} onChange={(e) => update(f.id, { required: e.target.checked })} />
-                required
-              </label>
+              <Btn iconOnly variant="quiet" icon={<ChevronUp size={15} />} ariaLabel="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
+              <Btn
+                iconOnly
+                variant="quiet"
+                icon={<ChevronDown size={15} />}
+                ariaLabel="Move down"
+                disabled={i === rows.length - 1}
+                onClick={() => move(i, 1)}
+              />
+              <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel={`Remove ${f.label || `column ${i + 1}`}`} onClick={() => remove(f.id)} />
             </div>
 
-            {(f.type === 'number' || f.type === 'duration') && (
-              <div className="row gap-16">
-                <div className="field grow">
-                  <label>Unit (optional)</label>
-                  <input className="input" value={f.unit || ''} onChange={(e) => update(f.id, { unit: e.target.value })} placeholder={f.type === 'duration' ? 'min' : 'kg, reps…'} />
-                </div>
-                <div className="field grow">
-                  <label>Decimals</label>
-                  <input
-                    className="input tnum"
-                    type="number"
-                    min="0"
-                    max="6"
-                    value={String(Number.isFinite(f.scale) ? f.scale : 0)}
-                    disabled={locked}
-                    onChange={(e) => update(f.id, { scale: Math.max(0, Math.min(6, Math.floor(Number(e.target.value) || 0))) })}
-                  />
-                </div>
+            {/* Groups sit flush against each other (no `g-stack` gap here), so a
+                group's dropped last hairline and the next group's top hairline
+                read as one continuous line — and the type list expands directly
+                beneath the row that opened it. */}
+            <div>
+              <Group>
+                <Row
+                  units={2}
+                  label="Type"
+                  value={TYPE_LABEL[f.type] || f.type}
+                  sub={locked ? 'Locked — rows already use it' : undefined}
+                  onPress={locked ? undefined : () => setTypeOpen(open ? null : f.id)}
+                  disabled={locked}
+                  aria-expanded={open}
+                />
+              </Group>
+              {open && !locked && (
+                <OptionList
+                  ariaLabel={`Type for ${f.label || `column ${i + 1}`}`}
+                  value={f.type}
+                  onChange={(t) => {
+                    update(f.id, { type: t })
+                    setTypeOpen(null)
+                  }}
+                  options={FIELD_TYPES}
+                />
+              )}
+              <Group>
+                <Toggle
+                  label="Required"
+                  sub="A row can't be saved without it"
+                  checked={!!f.required}
+                  onChange={(on) => update(f.id, { required: on })}
+                  onLabel="Required"
+                  offLabel="Optional"
+                />
+                <Row units={1} label="Key" value={effectiveKey || '—'} tone="quiet" />
+              </Group>
+            </div>
+
+            {numeric && (
+              <div className="g-cols">
+                <TextField
+                  label="Unit"
+                  value={f.unit || ''}
+                  onChange={(val) => update(f.id, { unit: val })}
+                  placeholder={f.type === 'duration' ? 'min' : 'kg, reps…'}
+                  hint="Optional"
+                />
+                <TextField
+                  label="Decimals"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="6"
+                  value={String(Number.isFinite(f.scale) ? f.scale : 0)}
+                  disabled={locked}
+                  onChange={(val) => update(f.id, { scale: Math.max(0, Math.min(6, Math.floor(Number(val) || 0))) })}
+                  hint={locked ? 'Locked — rows already use it' : '0 = whole numbers'}
+                />
               </div>
             )}
-            {f.type === 'rating' && <RatingRangeEditor value={f.rating} onChange={(r) => update(f.id, { rating: r })} locked={locked} />}
-            {f.type === 'choice' && <VocabularyEditor value={f.vocabulary || []} onChange={(v) => update(f.id, { vocabulary: v })} />}
-
-            <span className="tiny muted mono">key: {effectiveKey || '—'}</span>
+            {f.type === 'rating' && (
+              <Field label="Range">
+                <RatingRangeEditor value={f.rating} onChange={(r) => update(f.id, { rating: r })} locked={locked} />
+              </Field>
+            )}
+            {f.type === 'choice' && (
+              <Field label="Choices">
+                <VocabularyEditor value={f.vocabulary || []} onChange={(v) => update(f.id, { vocabulary: v })} />
+              </Field>
+            )}
           </div>
         )
       })}
-      <button className="btn" type="button" onClick={add}>
-        <Plus size={16} /> Add field
-      </button>
+      <Btn icon={<Plus size={16} />} onClick={add}>
+        Add column
+      </Btn>
     </div>
   )
 }

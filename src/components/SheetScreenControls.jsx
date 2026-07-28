@@ -3,12 +3,16 @@ import { useScreen, toggleKeepAwake, toggleFocus } from '../state/screenStore.js
 import { isWakeLockSupported } from '../utils/device.js'
 import { pushToast } from '../state/toastStore.js'
 import { haptic } from '../utils/haptics.js'
+import Btn from './grain/Btn.jsx'
 
 // The two screen toggles that sit in a tracker sheet's header (before the close
 // X): keep-screen-awake (device-remembered) and focus / full-screen mode. Shared
 // across the detail sheet and the game scorecard sheet via Sheet's `headerActions`.
 // The actual wake lock is held by useWakeLock() in the host sheet, keyed on
 // `keepAwake || focus`; these buttons only flip the store.
+//
+// Both are bordered-rectangle icon buttons: quiet when off, plain (a real
+// hairline border) when on — state reads as the border, never a colour wash.
 export default function SheetScreenControls() {
   const { keepAwake, focus } = useScreen()
   const wakeSupported = isWakeLockSupported()
@@ -27,27 +31,25 @@ export default function SheetScreenControls() {
   return (
     <>
       {wakeSupported && (
-        <button
-          type="button"
-          className={`btn btn-icon btn-ghost${keepAwake ? ' is-on' : ''}`}
+        <Btn
+          iconOnly
+          variant={keepAwake ? 'default' : 'quiet'}
           onClick={onKeepAwake}
           aria-pressed={keepAwake}
-          aria-label={keepAwake ? 'Let the screen sleep' : 'Keep the screen awake'}
+          ariaLabel={keepAwake ? 'Let the screen sleep' : 'Keep the screen awake'}
           title={keepAwake ? 'Keep awake: on' : 'Keep screen awake'}
-        >
-          <Sun size={18} />
-        </button>
+          icon={<Sun size={18} />}
+        />
       )}
-      <button
-        type="button"
-        className={`btn btn-icon btn-ghost${focus ? ' is-on' : ''}`}
+      <Btn
+        iconOnly
+        variant={focus ? 'default' : 'quiet'}
         onClick={onFocus}
         aria-pressed={focus}
-        aria-label={focus ? 'Exit focus mode' : 'Enter focus mode'}
+        ariaLabel={focus ? 'Exit focus mode' : 'Enter focus mode'}
         title={focus ? 'Exit focus' : 'Focus mode'}
-      >
-        {focus ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-      </button>
+        icon={focus ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+      />
     </>
   )
 }

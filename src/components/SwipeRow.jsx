@@ -1,16 +1,21 @@
 import { useRef, useState } from 'react'
 import { motion, useMotionValue, animate } from 'motion/react'
 import { haptic } from '../utils/haptics.js'
+import { cx } from '../utils/grain.js'
+import Btn from './grain/Btn.jsx'
 
 const SNAP = { type: 'spring', stiffness: 550, damping: 45 }
 const ACTION_W = 76 // px per revealed action
 
-// Additive swipe-to-reveal-actions row. The row keeps all its normal controls;
-// a left-swipe slides the content aside to reveal trailing action buttons (e.g.
+// Additive swipe-to-reveal-actions row. The row keeps all its normal controls; a
+// left-swipe slides the content aside to reveal trailing action buttons (e.g.
 // Delete) as an extra, native path. Implemented as a translated flex "track"
 // (content 100% + actions off to the right, clipped) so the content needs no
 // background and nothing bleeds through. Axis-locked drag leaves vertical
 // scrolling untouched.
+//
+// GRAIN: the revealed actions are bordered rectangles — no coloured slab, no
+// radius. Destructive ones read in `--neg`, which is the only thing red means.
 export default function SwipeRow({ actions = [], className = '', children }) {
   const x = useMotionValue(0)
   const [open, setOpen] = useState(false)
@@ -34,10 +39,9 @@ export default function SwipeRow({ actions = [], className = '', children }) {
   }
 
   return (
-    <div className={`swipe-row${open ? ' open' : ''}${className ? ` ${className}` : ''}`}>
+    <div className={cx(className)} style={{ position: 'relative', overflow: 'hidden' }}>
       <motion.div
-        className="swipe-track"
-        style={{ x }}
+        style={{ x, display: 'flex', alignItems: 'stretch', width: '100%' }}
         drag="x"
         dragDirectionLock
         dragConstraints={{ left: -width, right: 0 }}
@@ -57,22 +61,23 @@ export default function SwipeRow({ actions = [], className = '', children }) {
           }
         }}
       >
-        <div className="swipe-front">{children}</div>
-        <div className="swipe-actions" aria-hidden={!open}>
+        <div style={{ width: '100%', flex: 'none', minWidth: 0 }}>{children}</div>
+        <div style={{ display: 'flex', flex: 'none' }} aria-hidden={!open}>
           {actions.map((a, i) => (
-            <button
+            <Btn
               key={i}
-              type="button"
-              className={`swipe-action${a.danger ? ' danger' : ''}`}
+              size="sm"
+              variant={a.danger ? 'danger' : 'default'}
+              icon={a.icon}
               tabIndex={open ? 0 : -1}
+              style={{ width: ACTION_W, flexDirection: 'column', gap: 'var(--sp-2)' }}
               onClick={() => {
                 close()
                 a.onAction()
               }}
             >
-              {a.icon}
-              <span>{a.label}</span>
-            </button>
+              {a.label}
+            </Btn>
           ))}
         </div>
       </motion.div>

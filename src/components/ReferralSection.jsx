@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import { Gift, Copy, Check, Share2, Palette, Heart, Crown, Users } from 'lucide-react'
+import { Copy, Check, Share2 } from 'lucide-react'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Progress from './grain/Progress.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { openBskyCompose } from '../state/uiStore.js'
@@ -15,9 +19,14 @@ import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { pushToast } from '../state/toastStore.js'
 import ReferralInvitePrompt from './ReferralInvitePrompt.jsx'
 
-// Settings card: invite friends and earn rewards. Sharing your personal invite
-// link attributes anyone who signs up through it to you; the AppView counts your
-// referrals and turns them into XP, badges, a rank, and free premium unlocks.
+// Settings section: invite friends and earn rewards. Sharing your personal
+// invite link attributes anyone who signs up through it to you; the AppView
+// counts your referrals and turns them into XP, badges, a rank, and free
+// premium unlocks.
+//
+// GRAIN: the link is a plain readable line with a copy button beside it, the
+// reward ladder is rows, and progress toward the next reward is a Progress bar
+// (a derived percentage — the one place the accent belongs).
 export default function ReferralSection() {
   const { session } = useAuth()
   const { referrals = 0 } = useLeveling()
@@ -58,13 +67,13 @@ export default function ReferralSection() {
 
   const rewards = [
     {
-      icon: <Palette size={16} />,
-      title: 'All premium color schemes',
+      key: 'schemes',
+      title: 'All premium colour schemes',
       desc: `Refer ${PREMIUM_SCHEMES_AT} people to unlock every premium scheme, free and with no leveling.`,
       at: PREMIUM_SCHEMES_AT,
     },
     {
-      icon: <Heart size={16} />,
+      key: 'supporter',
       title: 'Supporter perks, free',
       desc: `Refer ${SUPPORTER_AT} people to unlock supporter-tier perks without paying.`,
       at: SUPPORTER_AT,
@@ -72,71 +81,59 @@ export default function ReferralSection() {
   ]
 
   return (
-    <div className="card stack">
-      <div className="row" style={{ gap: 8 }}>
-        <Gift size={16} className="muted" />
-        <div className="sec-label">Invite friends</div>
-      </div>
-
+    <Section label="Invite friends">
       {/* If this user themselves arrived via an invite and hasn't decided yet,
           let them accept/decline right here (also shown in onboarding). */}
       <ReferralInvitePrompt />
 
-      <p className="tiny muted" style={{ marginTop: -4 }}>
-        Anyone who joins through your link counts as a referral. Each earns {REFERRAL_XP} XP and moves you toward badges,
-        a rank, and free premium features.
+      <p className="g-lede g-mb-4">
+        Anyone who joins through your link counts as a referral. Each earns {REFERRAL_XP} XP and moves you toward
+        badges, a rank, and free premium features.
       </p>
 
-      <div className="ref-link-row">
-        <div className="ref-link" title={link}>{link}</div>
-        <button className="btn btn-icon" onClick={copy} aria-label="Copy invite link">
-          {copied ? <Check size={16} /> : <Copy size={16} />}
-        </button>
+      <div className="g-spread">
+        <span className="g-lede g-trunc g-grow" title={link}>
+          {link}
+        </span>
+        <Btn
+          iconOnly
+          onClick={copy}
+          ariaLabel="Copy invite link"
+          icon={copied ? <Check size={16} /> : <Copy size={16} />}
+        />
       </div>
 
-      <button className="btn btn-primary" onClick={shareToBsky}>
-        <Share2 size={16} /> Share invite on Bluesky
-      </button>
-
-      <div className="ref-stat rule-top" style={{ paddingTop: 12 }}>
-        <Users size={18} className="muted" />
-        <span className="ref-count">{referrals}</span>
-        <span className="small muted">referral{referrals === 1 ? '' : 's'}</span>
-        {tier && <span className="chip chip-active" style={{ marginLeft: 'auto' }}><Crown size={12} /> {tier}</span>}
+      <div className="g-mt-4">
+        <Btn variant="primary" block icon={<Share2 size={16} />} onClick={shareToBsky}>
+          Share invite on Bluesky
+        </Btn>
       </div>
 
-      <div className="ref-ladder">
-        {rewards.map((r) => {
-          const unlocked = referrals >= r.at
-          return (
-            <div key={r.title} className={`ref-reward ${unlocked ? 'unlocked' : 'locked'}`}>
-              <span className="ref-reward-icon">{r.icon}</span>
-              <div className="ref-reward-body">
-                <div className="small strong">{r.title}</div>
-                <div className="tiny muted">{r.desc}</div>
-              </div>
-              <span className="chip">{unlocked ? 'Unlocked' : `${r.at}`}</span>
-            </div>
-          )
-        })}
-      </div>
+      <Group className="g-mt-5">
+        <Row
+          label="Referrals"
+          value={tier ? `${referrals} · ${tier}` : String(referrals)}
+          tone={referrals > 0 ? 'accent' : 'quiet'}
+        />
+        {rewards.map((r) => (
+          <Row
+            key={r.key}
+            units={2}
+            label={r.title}
+            sub={r.desc}
+            value={referrals >= r.at ? 'Unlocked' : `${r.at}`}
+            tone={referrals >= r.at ? 'accent' : 'quiet'}
+          />
+        ))}
+        {next && <Progress label={`Toward ${next.reward}`} value={Math.min(referrals, next.at)} max={next.at} />}
+      </Group>
 
-      {next ? (
-        <>
-          <div className="ref-meter" aria-hidden="true">
-            <span style={{ width: `${Math.min(100, Math.round((referrals / next.at) * 100))}%` }} />
-          </div>
-          <p className="tiny muted">
-            {next.at - referrals} more referral{next.at - referrals === 1 ? '' : 's'} to unlock {next.reward}.
-          </p>
-        </>
-      ) : (
-        <p className="tiny muted">You’ve unlocked every referral reward. Thanks for spreading the word! 🎉</p>
-      )}
-
-      <p className="tiny muted">
-        Your link works now. Referral counts appear once the firehose is indexed.
+      <p className="g-lede g-mt-3">
+        {next
+          ? `${next.at - referrals} more referral${next.at - referrals === 1 ? '' : 's'} to unlock ${next.reward}.`
+          : 'You’ve unlocked every referral reward. Thanks for spreading the word.'}{' '}
+        Your link works now; referral counts appear once the firehose is indexed.
       </p>
-    </div>
+    </Section>
   )
 }

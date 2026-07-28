@@ -199,6 +199,13 @@ button.g-u4 {
 .g-list > :last-child {
   border-bottom: 0;
 }
+/* `Group top={false}` — a run that opens flush against whatever sits above it
+   (a chart, another run) rather than drawing a second, doubled hairline. An
+   attribute hook, not a class, so the §C vocabulary stays closed. */
+.g-group[data-top='false'],
+.g-list[data-top='false'] {
+  border-top: 0;
+}
 
 /* ---- standalone rules ---- */
 

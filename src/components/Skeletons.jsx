@@ -1,99 +1,112 @@
-// Reusable skeleton bones. Each mirrors the real component's box model so the
-// swap to content doesn't shift layout — same avatar sizes, same row padding,
-// same gaps. The shimmer + colors live in CSS (`.skel`, 60-skeleton.css).
+// Reusable skeleton bones. GRAIN skeletons are hairline ROWS at the real unit
+// heights (1u read-only, 2u interactive) with a gentle opacity breathe — never a
+// shimmer sweep, never blurred mist. Each block mirrors the row rhythm of the
+// content it stands in for, so the swap to real data never shifts the layout.
 
+import Skeleton from './grain/Skeleton.jsx'
+import { List } from './grain/Row.jsx'
 import { SHOW_PROFILE_BANNER } from '../constants/features.js'
 
 export function SkLine({ w = '100%', h = 12, style }) {
-  return <div className="skel" style={{ width: w, height: h, ...style }} />
+  return <Skeleton w={w} h={h} style={style} />
 }
 
+// A square bone (the name is historical — circles are reserved for tap dots and
+// pulse rings; avatars are squares in Grain).
 export function SkCircle({ size = 38, style }) {
-  return <div className="skel" style={{ width: size, height: size, borderRadius: '50%', flex: 'none', ...style }} />
+  return <Skeleton w={size} h={size} style={{ flex: 'none', ...style }} />
 }
 
-// Profile identity header: a solid banner placeholder (same 3:1 box the real
-// banner reserves) + avatar + name/handle/counts lines.
+// Profile identity header: the banner box (same 3:1-ish block the real banner
+// reserves), a 4u identity row, then the stat strip.
 export function ProfileHeaderSkeleton() {
   return (
-    <div className="stack gap-16 sk-soft" aria-hidden="true">
-      {SHOW_PROFILE_BANNER && <div className="profile-banner" />}
-      <div className="profile-head">
-        <SkCircle size={64} />
-        <div className="profile-ident stack" style={{ gap: 8 }}>
-          <SkLine w="55%" h={16} />
-          <SkLine w="35%" h={11} />
-          <SkLine w="30%" h={11} style={{ marginTop: 2 }} />
+    <div className="g-skel--soft" aria-hidden="true">
+      {SHOW_PROFILE_BANNER && <SkLine w="100%" h={112} />}
+      <div className="g-u4 g-u--top">
+        <div className="g-row">
+          <span className="g-inline g-grow">
+            <SkCircle size={48} />
+            <span className="g-grow">
+              <SkLine w="55%" h={14} />
+              <div className="g-mt-2">
+                <SkLine w="35%" h={10} />
+              </div>
+            </span>
+          </span>
         </div>
       </div>
-      <div className="profile-counts">
-        <div className="profile-count">
-          <SkLine w="40%" h={16} />
-          <SkLine w="60%" h={9} style={{ marginTop: 4 }} />
-        </div>
-        <div className="profile-count">
-          <SkLine w="40%" h={16} />
-          <SkLine w="60%" h={9} style={{ marginTop: 4 }} />
+      <div className="g-u2">
+        <div className="g-row">
+          <SkLine w={54} h={12} />
+          <SkLine w={54} h={12} />
+          <SkLine w={54} h={12} />
+          <SkLine w={54} h={12} />
         </div>
       </div>
     </div>
   )
 }
 
-// Activity feed rows (mirrors FeedActivityCard's head + one text line).
+// Activity feed rows: one 2u row per item (avatar, telemetry line, value).
 export function FeedRowsSkeleton({ rows = 4 }) {
   return (
-    <div className="feed-list sk-soft" aria-hidden="true">
+    <List className="g-skel--soft" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
-        <div className="activity-card activity-skel" key={i}>
-          <div className="activity-head">
-            <SkCircle size={34} />
-            <div className="grow stack" style={{ gap: 6 }}>
-              <SkLine w="40%" h={10} />
-              <SkLine w="25%" h={9} />
-            </div>
+        <div className="g-u2" key={i}>
+          <div className="g-row">
+            <span className="g-inline g-grow">
+              <SkCircle size={28} />
+              <span className="g-grow">
+                <SkLine w={`${40 + ((i * 11) % 26)}%`} h={11} />
+                <div className="g-mt-2">
+                  <SkLine w="26%" h={9} />
+                </div>
+              </span>
+            </span>
+            <SkLine w={38} h={11} />
           </div>
-          <SkLine w="70%" h={10} style={{ marginTop: 12 }} />
         </div>
       ))}
-    </div>
+    </List>
   )
 }
 
-// Followers/Following rows (mirrors PersonRow).
+// Followers / Following rows.
 export function PeopleRowsSkeleton({ rows = 4 }) {
   return (
-    <div className="people-list sk-soft" aria-hidden="true">
+    <List className="g-skel--soft" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
-        <div className="people-row" key={i}>
-          <SkCircle size={32} />
-          <div className="grow stack" style={{ gap: 6 }}>
-            <SkLine w="45%" h={10} />
-            <SkLine w="30%" h={9} />
+        <div className="g-u2" key={i}>
+          <div className="g-row">
+            <span className="g-inline g-grow">
+              <SkCircle size={28} />
+              <SkLine w={`${34 + ((i * 9) % 22)}%`} h={11} />
+            </span>
+            <SkLine w={56} h={11} />
           </div>
         </div>
       ))}
-    </div>
+    </List>
   )
 }
 
-// Leaderboard rows (mirrors LeaderboardView's lb-row: rank + avatar + name + xp).
+// Leaderboard rows: rank, avatar, name, XP.
 export function LeaderboardSkeleton({ rows = 8 }) {
   return (
-    <div className="leaderboard sk-soft" aria-hidden="true">
+    <List className="g-skel--soft" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
-        <div className="lb-row" key={i}>
-          <div className="lb-rank">
-            <SkLine w={16} h={16} style={{ margin: '0 auto', borderRadius: 6 }} />
+        <div className="g-u2" key={i}>
+          <div className="g-row">
+            <span className="g-inline g-grow">
+              <SkLine w={16} h={11} />
+              <SkCircle size={28} />
+              <SkLine w={`${32 + ((i * 7) % 20)}%`} h={11} />
+            </span>
+            <SkLine w={44} h={11} />
           </div>
-          <SkCircle size={36} />
-          <div className="grow stack" style={{ gap: 6 }}>
-            <SkLine w="40%" h={11} />
-            <SkLine w="25%" h={9} />
-          </div>
-          <SkLine w={44} h={14} style={{ borderRadius: 999 }} />
         </div>
       ))}
-    </div>
+    </List>
   )
 }

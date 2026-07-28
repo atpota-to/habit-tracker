@@ -1,35 +1,30 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Radio, RefreshCw, ChevronDown } from 'lucide-react'
+import { RefreshCw, ChevronDown } from 'lucide-react'
+import PageHead from './grain/PageHead.jsx'
+import Segmented from './grain/Segmented.jsx'
+import Btn from './grain/Btn.jsx'
+import EmptyState from './grain/EmptyState.jsx'
+import { SkeletonRows } from './grain/Skeleton.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
 import { supabase } from '../services/supabase.js'
 import FeedActivityCard from './FeedActivityCard.jsx'
-import PageGreeting from './PageGreeting.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
 import Crossfade from './Crossfade.jsx'
-import { FeedRowsSkeleton } from './Skeletons.jsx'
 
-// Empty/notice block styled like the app's other empty states.
-function Notice({ title, body, children }) {
-  return (
-    <div className="empty fade-in">
-      <div className="empty-icon">
-        <Radio size={24} />
-      </div>
-      <h3>{title}</h3>
-      <p className="muted" style={{ marginTop: 6, marginBottom: children ? 14 : 0 }}>
-        {body}
-      </p>
-      {children}
-    </div>
-  )
-}
+const SCOPES = [
+  { value: 'global', label: 'Global' },
+  { value: 'following', label: 'Following' },
+]
 
 // The social Feed tab: a Global timeline of everyone's public activity and a
 // Following timeline scoped to accounts you follow. Reads the AppView; degrades
 // gracefully (empty states) when it isn't configured / the consumer isn't live.
+//
+// GRAIN: a page head with one dim sentence, the scope segmented control, then a
+// continuous run of hairline-separated activities. No cards, no glass.
 export default function FeedView() {
   const { session } = useAuth()
   const did = session?.did
@@ -109,92 +104,78 @@ export default function FeedView() {
   if (!configured) {
     bodyKey = 'dark'
     body = (
-      <Notice
-        title="Feed is coming online"
-        body="The shared AppView isn’t running in this build yet. Your logs, follows, likes, and replies still save to your PDS and appear here once it’s live."
-      />
+      <EmptyState label="Feed is coming online">
+        The shared AppView isn’t running in this build yet. Your logs, follows, likes, and replies still save to your
+        PDS and appear here once it’s live.
+      </EmptyState>
     )
   } else if (loading && items.length === 0) {
     bodyKey = 'load'
-    body = <FeedRowsSkeleton />
+    body = <SkeletonRows rows={6} units={2} />
   } else if (items.length === 0) {
     bodyKey = `empty-${tab}`
     body =
       tab === 'following' ? (
-        <div className="stack gap-16">
-          <Notice
-            title={followingCount === 0 ? 'Follow people to build your feed' : 'Nothing from your follows yet'}
-            body={
-              followingCount === 0
-                ? 'Find people below, or tap Follow on anyone in the Global feed. Their public activity shows up here.'
-                : 'The people you follow haven’t logged any public activity yet.'
-            }
-          />
+        <>
+          <EmptyState label={followingCount === 0 ? 'Follow people to build your feed' : 'Nothing from your follows yet'}>
+            {followingCount === 0
+              ? 'Find people below, or tap Follow on anyone in the Global feed. Their public activity shows up here.'
+              : 'The people you follow haven’t logged any public activity yet.'}
+          </EmptyState>
           <PeopleSearch />
-        </div>
+        </>
       ) : (
-        <Notice
-          title="No public activity yet"
-          body="When people log to public trackers, it shows up here. Make a tracker public to join in."
-        />
+        <EmptyState label="No public activity yet">
+          When people log to public trackers, it shows up here. Make a tracker public to join in.
+        </EmptyState>
       )
   } else {
     bodyKey = 'rows'
     body = (
-      <div className="feed-list">
+      <>
         {items.map((it) => (
           <FeedActivityCard key={it.id} item={it} />
         ))}
         {hasMore && (
-          <button className="btn btn-block" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? (
-              <>
-                <RefreshCw size={16} className="spin" /> Loading…
-              </>
-            ) : (
-              <>
-                <ChevronDown size={16} /> Show older activity
-              </>
-            )}
-          </button>
+          <div className="g-mt-4">
+            <Btn
+              block
+              onClick={loadMore}
+              disabled={loadingMore}
+              loading={loadingMore}
+              icon={loadingMore ? undefined : <ChevronDown size={16} />}
+            >
+              {loadingMore ? 'Loading…' : 'Show older activity'}
+            </Btn>
+          </div>
         )}
-      </div>
+      </>
     )
   }
 
   return (
     <PullToRefresh onRefresh={refresh}>
-      {/* Greeting sits directly on the sky (contract rule 1); the manual
-          refresh keeps a visible control alongside pull-to-refresh. */}
-      <div className="feed-greet-row">
-        <PageGreeting>
-          Your people <b>kept going.</b>
-        </PageGreeting>
-        <button className="btn btn-icon btn-ghost" onClick={refresh} title="Refresh" aria-label="Refresh feed">
-          <RefreshCw size={18} className={loading ? 'spin' : ''} />
-        </button>
+      <PageHead
+        title="Feed"
+        note="Public activity from your people, newest first."
+        actions={
+          <Btn
+            iconOnly
+            variant="quiet"
+            onClick={refresh}
+            ariaLabel="Refresh feed"
+            icon={<RefreshCw size={18} className={loading ? 'g-spin' : undefined} />}
+          />
+        }
+      />
+
+      <div className="g-mt-4">
+        <Segmented value={tab} onChange={setTab} options={SCOPES} ariaLabel="Feed scope" block />
       </div>
 
-      <div className="seg" role="tablist" aria-label="Feed scope">
-        <button
-          className={`seg-btn${tab === 'global' ? ' active' : ''}`}
-          onClick={() => setTab('global')}
-          role="tab"
-          aria-selected={tab === 'global'}
-        >
-          Global
-        </button>
-        <button
-          className={`seg-btn${tab === 'following' ? ' active' : ''}`}
-          onClick={() => setTab('following')}
-          role="tab"
-          aria-selected={tab === 'following'}
-        >
-          Following
-        </button>
-      </div>
-
-      <Crossfade id={bodyKey}>{body}</Crossfade>
+      <Crossfade id={bodyKey} className="g-mt-4">
+        {body}
+      </Crossfade>
     </PullToRefresh>
   )
 }

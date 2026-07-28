@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Link, useLocation } from 'react-router-dom'
 import { Plus, Bell, Sun, Moon, SunMoon, Settings, CloudOff, RefreshCw, Award } from 'lucide-react'
@@ -9,9 +9,13 @@ import { getThemeChoice, setThemeChoice } from '../utils/theme.js'
 import { getHand } from '../utils/hand.js'
 import { TABS, displayOrder, canonicalOrder } from '../utils/navConfig.js'
 import { classifyLocation } from '../utils/sheetRoutes.js'
-import RouterBridge from './RouterBridge.jsx'
 import { haptic } from '../utils/haptics.js'
-import { EASE_GLIDE, EASE_EXIT, PAN_DISTANCE, PAN_EXIT_DISTANCE, SKY_PARALLAX_STEP, SKY_PARALLAX_MAX } from '../utils/motion.js'
+import { cx } from '../utils/grain.js'
+import RouterBridge from './RouterBridge.jsx'
+import Dock, { Tab, DockAction } from './grain/Dock.jsx'
+import Btn from './grain/Btn.jsx'
+import Skeleton from './grain/Skeleton.jsx'
+import { EASE_OUT, DUR_SHEET } from './grain/constants.js'
 import { initTrackers, savePreferences, useTrackers } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
@@ -98,60 +102,28 @@ export default function Layout() {
   return <Shell />
 }
 
-// Directional page transition between tabs: the incoming view slides in from the
-// side it sits on relative to the outgoing one (using the live bottom-tab order),
-// so switching tabs reads like a native pager instead of an instant swap. Settings
-// / leaderboard aren't tabs — they sit "to the right" of all tabs.
+// Page-to-page motion, GRAIN edition: a plain opacity crossfade, one --dur-2
+// long. No pan, no parallax, no blur — a value settles, it does not perform.
 //
 // Renders <AppRoutes location=…> so the RETAINED exiting element keeps its own
-// (previous) location and renders the OLD page while the new one animates in —
-// the reason this lives above the route boundary (in a stable Shell) instead of
-// wrapping already-resolved children, which had no exit to animate. mode="wait"
+// (previous) location and renders the OLD page while the new one fades in — the
+// reason this lives above the route boundary (in a stable Shell). mode="wait"
 // keeps the two pages from overlapping in the document scroll flow.
-// Renders the routed page content against `baseLoc` — the location the page tree
-// should resolve to. In sheet-overlay mode that's the retained background page (so
-// the page underneath a sheet is preserved and doesn't slide/scroll); otherwise
-// it's the real location (a tab, or a record/profile standalone page).
+//
+// `baseLoc` is the location the page tree should resolve to: in sheet-overlay
+// mode the retained background page (so the page underneath a sheet is
+// preserved), otherwise the real location.
 function RoutedPages({ baseLoc }) {
-  const { preferences } = useTrackers()
   const reduce = useReducedMotion()
-  const hand = preferences?.value?.hand || getHand()
-  const order = displayOrder(preferences?.value?.navOrder, hand)
-  const key = Object.keys(TABS).find((k) => TABS[k].to === baseLoc.pathname)
-  const idx = key ? (order.indexOf(key) === -1 ? order.length : order.indexOf(key)) : order.length + 1
-  const prev = useRef(idx)
-  const skyPan = useRef(0)
-  const dir = idx >= prev.current ? 1 : -1
-  useEffect(() => {
-    // The sky drifts a step OPPOSITE the content travel on every switch — the
-    // parallax that sells "the camera swung, the sky is farther away". The
-    // offset accumulates (a real pan doesn't snap back) but clamps so the
-    // widened star/glow layers in 05-sky.css never expose an edge.
-    if (idx !== prev.current && !reduce) {
-      const d = idx >= prev.current ? 1 : -1
-      skyPan.current = Math.max(-SKY_PARALLAX_MAX, Math.min(SKY_PARALLAX_MAX, skyPan.current - SKY_PARALLAX_STEP * d))
-      document.documentElement.style.setProperty('--sky-pan', `${skyPan.current}px`)
-    }
-    prev.current = idx
-  }, [idx, reduce])
-
   if (reduce) return <AppRoutes location={baseLoc} />
-  // The camera pan (docs/observatory.md — Motion): the outgoing view slips away
-  // and softens; the incoming one glides in from the side it lives on and
-  // resolves into focus. Blur is brief and only during the swing.
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={baseLoc.pathname}
-        initial={{ opacity: 0, x: PAN_DISTANCE * dir, filter: 'blur(7px)' }}
-        animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-        exit={{
-          opacity: 0,
-          x: -PAN_EXIT_DISTANCE * dir,
-          filter: 'blur(5px)',
-          transition: { duration: 0.16, ease: EASE_EXIT },
-        }}
-        transition={{ duration: 0.38, ease: EASE_GLIDE }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.12, ease: EASE_OUT }}
       >
         <AppRoutes location={baseLoc} />
       </motion.div>
@@ -159,22 +131,24 @@ function RoutedPages({ baseLoc }) {
   )
 }
 
-// App shell: fixed header + tab-bar chrome with a single scrolling page between
-// them. Shared by the live app and the boot skeleton so the chrome is identical
-// the instant the app opens.
+// App shell: one scrolling paper page with the sticky dock beneath it. Shared by
+// the live app and the boot skeleton so the chrome is identical the instant the
+// app opens. STICKY, not fixed — the document is the scroll region and
+// `--scroll-buffer` keeps iOS from reflowing the dock.
 function Shell({ override }) {
   const location = useLocation()
   const isMobile = useIsMobile()
   // Which location the page tree resolves to: in sheet-overlay mode the retained
   // background page, otherwise the real location. Everything chrome-related (scroll
-  // reset, active tab, the Settings toggle, the FAB) keys off THIS, not the raw
-  // location — so opening a sheet doesn't drop the active tab or scroll the page.
+  // reset, active tab, the Settings toggle, the quick-log action) keys off THIS,
+  // not the raw location — so opening a sheet doesn't drop the active tab or
+  // scroll the page.
   const { mode } = classifyLocation(location, isMobile)
   const baseLoc = mode === 'overlay' ? location.state?.background || { pathname: '/' } : location
   const basePath = baseLoc.pathname
   const onSettings = basePath === '/settings'
 
-  // The document is the scroll region and the .page container persists across
+  // The document is the scroll region and the page container persists across
   // route changes, so a tab switch would otherwise inherit the previous page's
   // scroll offset. Reset to the top whenever the underlying page changes.
   useEffect(() => {
@@ -184,28 +158,21 @@ function Shell({ override }) {
   return (
     <>
       <RouterBridge />
-      <div className="app">
-        {/* No top chrome: the sky owns the top of the screen. Every control —
-            tabs, quick log, telemetry strip, bell/theme/settings — lives in
-            the bottom dock (thumb-first, all reachable one-handed). */}
-        <main className="page">{override || <RoutedPages baseLoc={baseLoc} />}</main>
+      <div className="g-app">
+        {/* No top chrome. Every control — tabs, quick log, telemetry, bell,
+            theme, settings — lives in the bottom dock (thumb-first). */}
+        <main className="g-page">{override || <RoutedPages baseLoc={baseLoc} />}</main>
 
-        <BottomNav activePath={basePath} />
+        <BottomDock activePath={basePath} onSettings={onSettings} />
       </div>
 
-      {/* Fixed overlays live OUTSIDE .app so the shell's overflow:hidden can
-          never clip them. The desktop side rail is fixed too (hidden < 1000px).
-          The floating FAB survives ONLY on desktop (no bottom dock there); on
-          mobile the quick-log square lives in the dock row. */}
-      <SideNav activePath={basePath} />
-      {!onSettings && (
-        <button className="fab" onClick={openQuickLog} aria-label="Quick log">
-          <Plus size={26} />
-        </button>
-      )}
+      {/* Fixed overlays live OUTSIDE .g-app so nothing can clip them. The
+          desktop side rail is fixed too (hidden < 1000px) and carries its own
+          quick-log button — there is no FAB in Grain. */}
+      <SideRail activePath={basePath} showQuickLog={!onSettings} />
 
-      {/* One-clock-per-account telltale: floats above the dock while a Time
-          session runs anywhere in the app. Renders nothing when idle. */}
+      {/* One-clock-per-account telltale: shows while a Time session runs
+          anywhere in the app. Renders nothing when idle. */}
       <RunningClockChip />
 
       <Sheets />
@@ -226,93 +193,70 @@ function tabActive(to, activePath) {
   return to === '/' ? activePath === '/' : activePath === to
 }
 
-// Bottom tab bar. Order is user-customizable (Settings) and adapts to
-// handedness: the saved order is a right-hand frame, mirrored for left hand.
-// Reads from the synced preferences (reactive), falling back to the local hand
-// cache before the record loads. Active state keys off `activePath` (the
-// underlying page) rather than the raw router location, so an open sheet keeps
-// its originating tab lit. Hidden on desktop (the side rail takes over).
-function BottomNav({ activePath }) {
+// Compact dock labels. Grain's dock speaks in words, not icons, and five tabs
+// have to fit a phone's width — so each tab shows its short code and carries the
+// full name on aria-label. ('Sky' in utils/navConfig.js belongs to the retired
+// sky metaphor; the home tab reads HOME here. navConfig is shared, so the
+// override lives at the render site rather than in the constants.)
+const DOCK_LABEL = { trackers: 'Home' }
+
+// The DOCK: a bordered strip on paper, one hairline on top. A 1u utility row
+// (bell · theme · settings · status) over a 2u main row (tab words + the
+// ink-filled action rectangle). Order is user-customizable (Settings) and
+// adapts to handedness — the saved order is a right-hand frame, mirrored for
+// left — and `[data-hand]` flips the action cell to the reachable side. Active
+// state keys off `activePath` (the underlying page) rather than the raw router
+// location, so an open sheet keeps its originating tab lit.
+function BottomDock({ activePath, onSettings }) {
   const { preferences } = useTrackers()
   const prefs = preferences?.value
   const hand = prefs?.hand || getHand()
   const order = displayOrder(prefs?.navOrder, hand)
-  // The DOCK (docs/observatory.md): ALL the app's chrome, at the thumb. Row 1
-  // is the floating glass tab dock plus the separated quick-log square (a gap
-  // apart, accent-filled — in line with the nav but unmistakably the action).
-  // Row 2 is the former top chrome: the bell/theme/settings cluster then the
-  // telemetry status strip, packed to the reachable-side margin, naked on the
-  // sky beneath the dock.
-  // The sticky <nav> wrapper still owns the iOS positioning mechanics
-  // (sticky + safe-area, see 10-shell.css).
-  const onSettings = activePath === '/settings'
+
   return (
-    <nav className="bottom-nav">
-      <div className="bottom-nav-inner">
-        <div className="dock-row-main">
-          <div className="dock">
-            {order.map((key) => {
-              const t = TABS[key]
-              if (!t) return null
-              const isActive = tabActive(t.to, activePath)
-              return (
-                <Link
-                  key={key}
-                  to={t.to}
-                  className={`tab${isActive ? ' active' : ''}`}
-                  aria-current={isActive ? 'page' : undefined}
-                  aria-label={t.label}
-                  onClick={() => haptic('select')}
-                >
-                  {isActive && (
-                    <motion.span
-                      className="tab-indicator"
-                      layoutId="tab-indicator"
-                      transition={{ type: 'spring', stiffness: 480, damping: 40 }}
-                    />
-                  )}
-                  <span className="tab-body">
-                    {t.Icon ? <t.Icon size={20} /> : t.short || t.label}
-                  </span>
-                </Link>
-              )
-            })}
-          </div>
-          <button
-            className="dock-add"
-            onClick={() => {
-              haptic('select')
-              openQuickLog()
-            }}
-            aria-label="Quick log"
-          >
-            <Plus size={22} />
-          </button>
-        </div>
-        <div className="dock-sub">
-          <div className="dock-sub-tools">
-            <NotifBell />
-            <ThemeToggle />
-            <Link
-              className={`btn btn-icon btn-ghost${onSettings ? ' active-icon' : ''}`}
-              to={onSettings ? '/' : '/settings'}
-              title="Settings"
-              aria-label="Settings"
-            >
-              <Settings size={17} />
-            </Link>
-          </div>
+    <Dock
+      util={
+        <>
+          <NotifBell />
+          <ThemeToggle />
+          <Btn
+            iconOnly
+            variant="quiet"
+            to={onSettings ? '/' : '/settings'}
+            ariaLabel="Settings"
+            title="Settings"
+            icon={<Settings size={17} />}
+          />
           <StatusStrip />
-        </div>
+        </>
+      }
+    >
+      <div className="g-dock-tabs">
+        {order.map((key) => {
+          const t = TABS[key]
+          if (!t) return null
+          const isActive = tabActive(t.to, activePath)
+          return (
+            <Tab
+              key={key}
+              to={t.to}
+              label={DOCK_LABEL[key] || t.short || t.label}
+              active={isActive}
+              aria-label={t.label}
+            />
+          )
+        })}
       </div>
-    </nav>
+      <DockAction onClick={openQuickLog} ariaLabel="Quick log" icon={<Plus size={20} />} />
+    </Dock>
   )
 }
 
-// Desktop-only left rail (fixed; hidden < 1000px via 11-desktop.css). Reuses the
-// tab set in canonical order, then Leaderboard + Settings. Same manual active
-// logic as the bottom bar so an open sheet keeps its tab lit.
-function SideNav({ activePath }) {
+// Desktop-only left rail (fixed; hidden < 1000px). Reuses the tab set in
+// canonical order, then Leaderboard + Settings, with the quick-log action as a
+// full-width primary button at the top (desktop has no dock, and Grain has no
+// FAB). Same manual active logic as the dock so an open sheet keeps its tab lit.
+function SideRail({ activePath, showQuickLog }) {
   const { preferences } = useTrackers()
   const order = canonicalOrder(preferences?.value?.navOrder)
   const links = [
@@ -321,58 +265,55 @@ function SideNav({ activePath }) {
     { key: 'settings', to: '/settings', label: 'Settings', Icon: Settings },
   ]
   return (
-    <nav className="side-nav" aria-label="Primary">
-      <div className="side-nav-brand">
-        <span className="wordmark">
-          <span className="wordmark-dot" /> tracker
-        </span>
-      </div>
-      <div className="side-nav-links">
-        {links.map((t) => {
-          const Icon = t.Icon
-          const isActive = tabActive(t.to, activePath)
-          return (
-            <Link
-              key={t.key || t.to}
-              to={t.to}
-              className={`side-tab${isActive ? ' active' : ''}`}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => haptic('select')}
-            >
-              <Icon size={20} />
-              <span>{t.label}</span>
-            </Link>
-          )
-        })}
-      </div>
+    <nav className="g-rail" aria-label="Primary">
+      {showQuickLog && (
+        <Btn variant="primary" block icon={<Plus size={18} />} onClick={openQuickLog}>
+          Quick log
+        </Btn>
+      )}
+      {links.map((t) => {
+        const Icon = t.Icon
+        const isActive = tabActive(t.to, activePath)
+        return (
+          <Link
+            key={t.key || t.to}
+            to={t.to}
+            className={cx('g-rail-link', isActive && 'g-rail-link--on')}
+            aria-current={isActive ? 'page' : undefined}
+            onClick={() => haptic('select')}
+          >
+            <Icon size={18} />
+            <span>{t.label}</span>
+          </Link>
+        )
+      })}
     </nav>
   )
 }
 
-// Page-area loading state — mirrors TrackersView's own loading view so the boot
-// skeleton matches the real home screen.
+// Page-area loading state — hairline rows at the real unit heights, breathing on
+// opacity. Mirrors the home screen's head + rows so the swap doesn't shift.
 function PageSkeleton() {
   return (
-    <>
-      {/* Greeting bones (kicker + score line) — plain skels, so the boot shell
-          needs no live store/sky reads before auth resolves. */}
-      <div className="page-greeting sk-soft" aria-hidden="true">
-        <div className="skel" style={{ height: 10, width: 150, marginBottom: 8 }} />
-        <div className="skel" style={{ height: 26, width: '70%' }} />
+    <div className="g-skel--soft" aria-hidden="true">
+      <div className="g-page-head">
+        <Skeleton w={168} h={22} />
+      </div>
+      <div className="g-mt-3 g-mb-4">
+        <Skeleton w="58%" h={11} />
       </div>
       <TrackersSkeleton />
-    </>
+    </div>
   )
 }
 
-// Sky toggle: cycles the theme CHOICE — live sky (auto, follows the local
-// clock) → always day → always night. The glyph reflects the choice (sun-moon
-// for the live sky) and cross-fades when tapped. Listens for the
-// 'tracker:themechoice' event so it stays in sync with the Settings segmented
-// control (both go through setThemeChoice, which dispatches it).
+// Theme toggle: cycles the theme CHOICE — auto (day/night paper by the local
+// clock) → always day → always night. Listens for 'tracker:themechoice' so it
+// stays in sync with the Settings control (both go through setThemeChoice,
+// which dispatches it).
 const THEME_CYCLE = ['system', 'light', 'dark']
 const THEME_META = {
-  system: { Icon: SunMoon, label: 'Live sky · follows your local time' },
+  system: { Icon: SunMoon, label: 'Auto · follows your local time' },
   light: { Icon: Sun, label: 'Always day' },
   dark: { Icon: Moon, label: 'Always night' },
 }
@@ -386,7 +327,7 @@ function ThemeToggle() {
   }, [])
 
   // Advance the cycle, then sync the choice to the PDS so it follows the user
-  // across devices (mirrors the Settings segmented control).
+  // across devices (mirrors the Settings control).
   const onToggleTheme = () => {
     const next = THEME_CYCLE[(THEME_CYCLE.indexOf(choice) + 1) % THEME_CYCLE.length]
     setThemeChoice(next)
@@ -394,40 +335,30 @@ function ThemeToggle() {
   }
 
   const { Icon, label } = THEME_META[choice] || THEME_META.system
-  return (
-    <button className="btn btn-icon btn-ghost" onClick={onToggleTheme} title={label} aria-label={label}>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.span
-          key={choice}
-          initial={{ opacity: 0, filter: 'blur(4px)' }}
-          animate={{ opacity: 1, filter: 'blur(0px)' }}
-          exit={{ opacity: 0, filter: 'blur(3px)' }}
-          transition={{ duration: 0.2, ease: EASE_GLIDE }}
-          style={{ display: 'inline-flex' }}
-        >
-          <Icon size={18} />
-        </motion.span>
-      </AnimatePresence>
-    </button>
-  )
+  return <Btn iconOnly variant="quiet" onClick={onToggleTheme} title={label} ariaLabel={label} icon={<Icon size={18} />} />
 }
 
 function NotifBell() {
   const { items, lastSeen } = useNotifications()
   const count = unreadCount(items, lastSeen)
   return (
-    <button className="btn btn-icon btn-ghost notif-bell" onClick={openNotifications} title="Notifications" aria-label="Notifications">
-      <Bell size={18} />
-      {count > 0 && <span className="notif-badge">{count > 9 ? '9+' : count}</span>}
-    </button>
+    <span className="g-inline">
+      <Btn
+        iconOnly
+        variant="quiet"
+        onClick={openNotifications}
+        title="Notifications"
+        ariaLabel={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
+        icon={<Bell size={18} />}
+      />
+      {count > 0 && <span className="g-count">{count > 9 ? '9+' : count}</span>}
+    </span>
   )
 }
 
-// The observatory STATUS STRIP — the header's left side is pure telemetry
-// sitting on the sky (it replaced the wordmark; the app's identity lives in
-// the greeting now). Always on, honest about state: a gold dot + SYNCED and
-// the live clock when all is well; warning-toned OFFLINE/SYNCING with the
-// queued-op count when it isn't.
+// The telemetry strip: honest about state. A small ink square + SYNCED and the
+// local clock when all is well; the negative tone with the queued-op count when
+// offline. Chrome, so it never touches the accent.
 function StatusStrip() {
   const { online, pending, syncing } = useSync()
   const [clock, setClock] = useState(() => new Date())
@@ -441,7 +372,10 @@ function StatusStrip() {
   const hhmm = clock.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
   return (
     <span
-      className={`status-strip${offline ? ' offline' : ''}`}
+      className={cx('g-status', offline && 'g-status--warn')}
+      // Packs to the far end of the util row (and stays packed under the
+      // row-reverse left-hand mirror, where the free space is already there).
+      style={{ marginInlineStart: 'auto' }}
       title={
         offline
           ? 'Offline. Your changes are saved and sync when you reconnect'
@@ -450,17 +384,17 @@ function StatusStrip() {
             : 'All changes synced to your PDS'
       }
     >
-      {offline ? <CloudOff size={12} /> : busy ? <RefreshCw size={12} className="spin" /> : <span className="status-dot" />}
-      <span className="status-strip-label">
+      {offline ? <CloudOff size={12} /> : busy ? <RefreshCw size={12} className="g-spin" /> : <span className="g-status-dot" />}
+      <span>
         {offline ? `offline${pending ? ` · ${pending}` : ''}` : busy ? `syncing${pending ? ` · ${pending}` : ''}` : `synced ${hhmm}`}
       </span>
     </span>
   )
 }
 
-// One shared dim backdrop behind whichever sheet is open. It persists across
+// One shared flat scrim behind whichever sheet is open. It persists across
 // sheet-to-sheet swaps (only fading out when the last sheet closes), so an
-// outgoing sheet's slide-out animates over it instead of being occluded by the
+// outgoing sheet's slide animates over it instead of being occluded by the
 // incoming sheet's own backdrop. It also owns the body-scroll lock + Escape.
 function SheetBackdrop({ show, onClose }) {
   useEffect(() => {
@@ -481,20 +415,15 @@ function SheetBackdrop({ show, onClose }) {
     <AnimatePresence>
       {show && (
         <motion.div
-          className="sheet-backdrop"
+          className="g-sheet-scrim"
           onClick={onClose}
-          // Entry is NOT animated here: Safari won't composite the scrim's
-          // backdrop-filter inside an opacity-animated ancestor until the
-          // animation ends, so the blur popped in after the sheet landed. The
-          // scrim fades ITSELF in via the sheet-scrim-in CSS keyframes.
-          initial={{ opacity: 1 }}
-          animate={{ opacity: 1 }}
-          // Exit matches the sheet's 0.3s slide so the dim holds until the
-          // panel lands — fading the scrim out faster made the close tail abrupt.
-          exit={{ opacity: 0, transition: { duration: 0.3, ease: 'easeIn' } }}
-        >
-          <div className="sheet-scrim" aria-hidden="true" />
-        </motion.div>
+          // The entry fade belongs to `.g-sheet-scrim` itself (a `g-fade`
+          // animation in 40-sheet.css), so nothing is animated in on mount here.
+          // The exit only has to hold the layer mounted for the length of the
+          // sheet's slide, so the dim is still there when the panel lands.
+          exit={{ opacity: 0 }}
+          transition={{ duration: DUR_SHEET, ease: EASE_OUT }}
+        />
       )}
     </AnimatePresence>
   )
@@ -561,7 +490,7 @@ function Sheets() {
 }
 
 // Minimal splash for first-time / logged-out visitors — the landing page follows
-// within a moment, so this just holds the background without flashing chrome.
+// within a moment, so this just holds the paper without flashing chrome.
 function BootSplash() {
-  return <div className="boot-splash" aria-hidden="true" />
+  return <div className="g-app" aria-hidden="true" />
 }

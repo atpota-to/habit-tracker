@@ -1,9 +1,13 @@
 import { useState, useEffect, useMemo } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Section from './grain/Section.jsx'
+import Btn from './grain/Btn.jsx'
+import Glyph from './grain/Glyph.jsx'
+import Field, { TextField } from './grain/Field.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import HandleTypeahead from './HandleTypeahead.jsx'
-import TrackerGlyph from './TrackerGlyph.jsx'
 import CreatePresetGrid from './CreatePresetGrid.jsx'
 import NumberInputConfig from './NumberInputConfig.jsx'
 import TimeInputConfig from './TimeInputConfig.jsx'
@@ -16,7 +20,7 @@ import { buildFields } from './CreateTrackerSheet.jsx'
 import { useTrackers, createChallenge, updateChallenge } from '../state/trackerStore.js'
 import { openBskyCompose } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
-import { isChallengeEligible, substrateOf, substrateStyle, SUBSTRATE_META } from '../constants/kinds.js'
+import { isChallengeEligible, substrateOf, SUBSTRATE_META } from '../constants/kinds.js'
 import { rankDescriptor } from '../utils/challenge.js'
 import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
@@ -242,24 +246,24 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
 
   const footer =
     mode === 'choose' ? (
-      <button className="btn btn-ghost grow" onClick={onClose}>
+      <Btn variant="quiet" size="lg" block onClick={onClose}>
         Cancel
-      </button>
+      </Btn>
     ) : (
-      <>
-        <button className="btn btn-ghost" onClick={back} disabled={submitting}>
-          <ChevronLeft size={16} /> {mode === 'edit' || step === 1 ? 'Cancel' : 'Back'}
-        </button>
+      <div className="g-inline">
+        <Btn size="lg" icon={<ChevronLeft size={16} />} onClick={back} disabled={submitting}>
+          {mode === 'edit' || step === 1 ? 'Cancel' : 'Back'}
+        </Btn>
         {isMeta ? (
-          <button className="btn btn-primary grow" onClick={submit} disabled={!canSubmit || submitting}>
+          <Btn variant="primary" size="lg" className="g-grow" onClick={submit} disabled={!canSubmit || submitting}>
             {submitting ? 'Saving…' : editing ? 'Save' : 'Create challenge'}
-          </button>
+          </Btn>
         ) : (
-          <button className="btn btn-primary grow" onClick={() => setStep((s) => Math.min(lastStep, s + 1))} disabled={!canAdvance}>
+          <Btn variant="primary" size="lg" className="g-grow" onClick={() => setStep((s) => Math.min(lastStep, s + 1))} disabled={!canAdvance}>
             Next
-          </button>
+          </Btn>
         )}
-      </>
+      </div>
     )
 
   const goalPicker = (
@@ -277,37 +281,34 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   )
 
   const metaFields = (
-    <div className="stack gap-16">
-      <div className="field">
-        <label>Name</label>
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. October running challenge" autoFocus={!isTouchDevice()} />
-      </div>
-      <div className="field">
-        <label>Icon</label>
+    <div className="g-stack g-mt-4">
+      <TextField
+        label="Name"
+        value={name}
+        onChange={setName}
+        placeholder="e.g. October running challenge"
+        autoFocus={!isTouchDevice()}
+      />
+      <Field label="Icon">
         <EmojiPicker value={icon} onChange={setIcon} kind={substrate || 'number'} />
+      </Field>
+      <TextField
+        label="Description"
+        value={description}
+        onChange={setDescription}
+        multiline
+        placeholder="What's the challenge? Any rules?"
+      />
+      <div className="g-cols">
+        <TextField label="Starts" type="date" value={startDate} onChange={setStartDate} />
+        <TextField label="Ends" type="date" value={endDate} onChange={setEndDate} />
       </div>
-      <div className="field">
-        <label>Description</label>
-        <textarea className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What's the challenge? Any rules?" />
-      </div>
-      <div className="row gap-16">
-        <div className="field grow">
-          <label>Starts</label>
-          <input className="input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-        </div>
-        <div className="field grow">
-          <label>Ends</label>
-          <input className="input" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-        </div>
-      </div>
-      <div className="field">
-        <label>Invite people (allowlist)</label>
+      <Field
+        label="Invite people (allowlist)"
+        hint="Only listed people are scored on the leaderboard; leave empty to let anyone join. The list is advisory: AT Protocol records are world-readable, so the AppView enforces it, not privacy."
+      >
         <HandleTypeahead selected={invited} onChange={setInvited} />
-        <p className="tiny muted">
-          Only listed people are scored on the leaderboard; leave empty to let anyone join. The list is advisory: AT
-          Protocol records are world-readable, so the AppView enforces it, not privacy.
-        </p>
-      </div>
+      </Field>
     </div>
   )
 
@@ -315,86 +316,96 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
 
   return (
     <Sheet open={open} onClose={onClose} title={title} footer={footer} scrollResetKey={step}>
-      <div className="stack gap-16" style={substrate ? substrateStyle(substrate) : undefined}>
-        {mode === 'choose' && (
-          <div className="stack gap-16">
-            <p className="muted" style={{ margin: 0 }}>How do you want to set it up?</p>
-            <button className="ch-entry" onClick={() => setMode(eligible.length ? 'tracker' : 'scratch')} disabled={!eligible.length} type="button">
-              <div className="ch-entry-title">From one of my trackers</div>
-              <div className="ch-entry-sub">{eligible.length ? 'Reuse a tracker’s setup and goal. Others can clone it in one tap.' : 'No eligible trackers yet. Build one from scratch.'}</div>
-            </button>
-            <button className="ch-entry" onClick={() => setMode('scratch')} type="button">
-              <div className="ch-entry-title">From scratch</div>
-              <div className="ch-entry-sub">Define the metric and goal for this challenge.</div>
-            </button>
-          </div>
-        )}
+      {mode === 'choose' && (
+        <Section label="Start from">
+          <p className="g-lede">How do you want to set it up?</p>
+          <Group>
+            <Row
+              onPress={() => setMode(eligible.length ? 'tracker' : 'scratch')}
+              disabled={!eligible.length}
+              label="From one of my trackers"
+              sub={
+                eligible.length
+                  ? 'Reuse a tracker’s setup and goal. Others can clone it in one tap.'
+                  : 'No eligible trackers yet. Build one from scratch.'
+              }
+              chevron
+            />
+            <Row
+              onPress={() => setMode('scratch')}
+              label="From scratch"
+              sub="Define the metric and goal for this challenge."
+              chevron
+            />
+          </Group>
+        </Section>
+      )}
 
-        {isPickTracker && (
-          <div className="field">
-            <label>Pick a tracker to base the challenge on</label>
-            <div className="folder-picklist">
-              {eligible.map((t) => (
-                <button key={t.uri} type="button" className="folder-pick" onClick={() => pickTracker(t)}>
-                  <span className="folder-pick-glyph">
-                    <TrackerGlyph icon={t.value?.icon} substrate={substrateOf(t)} size={16} />
-                  </span>
-                  <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
-                  <span className="tiny muted">{SUBSTRATE_META[substrateOf(t)]?.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+      {isPickTracker && (
+        <Section label="From a tracker">
+          <p className="g-lede">Pick the tracker the challenge is based on.</p>
+          <Group>
+            {eligible.map((t) => (
+              <Row
+                key={t.uri}
+                onPress={() => pickTracker(t)}
+                on={t.uri === sourceUri}
+                icon={<Glyph icon={t.value?.icon} size={20} />}
+                label={t.value?.name || 'Untitled'}
+                value={SUBSTRATE_META[substrateOf(t)]?.label}
+                tone="quiet"
+                chevron
+              />
+            ))}
+          </Group>
+        </Section>
+      )}
 
-        {isPreset && <CreatePresetGrid onPick={pickPreset} />}
+      {isPreset && <CreatePresetGrid onPick={pickPreset} />}
 
-        {isConfig && (
-          <div className="stack gap-16">
-            {substrate === 'number' && <NumberInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
-            {substrate === 'time' && <TimeInputConfig config={draft.config} patch={patchConfig} />}
-            {substrate === 'list' && <ListInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
-            {substrate === 'dataset' && (
-              <>
-                <div className="field">
-                  <label>Fields</label>
-                  <StructuredFieldBuilder fields={draft.config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
-                </div>
-                <div className="field">
-                  <label>Rollups (optional)</label>
-                  <RollupEditor rollups={draft.config.rollups || []} fieldKeys={numericFieldKeys(draft.config.fields || [])} onChange={(r) => patchConfig({ rollups: r })} />
-                </div>
-              </>
-            )}
-            {substrate === 'project' && (
-              <div className="field">
-                <label>Milestones</label>
-                <ProjectMilestoneBuilder milestones={draft.config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
-              </div>
-            )}
-          </div>
-        )}
+      {isConfig && (
+        <div className="g-stack g-mt-4">
+          {substrate === 'number' && <NumberInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
+          {substrate === 'time' && <TimeInputConfig config={draft.config} patch={patchConfig} />}
+          {substrate === 'list' && <ListInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
+          {substrate === 'dataset' && (
+            <>
+              <Field label="Fields">
+                <StructuredFieldBuilder fields={draft.config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
+              </Field>
+              <Field label="Rollups (optional)">
+                <RollupEditor rollups={draft.config.rollups || []} fieldKeys={numericFieldKeys(draft.config.fields || [])} onChange={(r) => patchConfig({ rollups: r })} />
+              </Field>
+            </>
+          )}
+          {substrate === 'project' && (
+            <Field label="Milestones">
+              <ProjectMilestoneBuilder milestones={draft.config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
+            </Field>
+          )}
+        </div>
+      )}
 
-        {(isGoal || (mode === 'edit' && hasGoalStep)) && (
-          <div className="stack gap-16">
-            <p className="muted" style={{ margin: 0 }}>
-              What’s the goal everyone competes on? <span className="tiny muted">(ranks the leaderboard)</span>
-            </p>
-            {goalPicker}
-          </div>
-        )}
+      {(isGoal || (mode === 'edit' && hasGoalStep)) && (
+        <Section label="Goal">
+          <p className="g-lede">
+            What’s the goal everyone competes on? It ranks the leaderboard — everyone who joins clones this exact
+            metric.
+          </p>
+          <div className="g-mt-4">{goalPicker}</div>
+        </Section>
+      )}
 
-        {isMeta && metaFields}
+      {isMeta && metaFields}
 
-        {isMeta && (
-          <div className="card stack" style={{ gap: 4 }}>
-            <div className="tiny strong secondary">This challenge</div>
-            <div className="small">
-              {SUBSTRATE_META[substrate]?.label || 'Tracker'} · {rankDescriptor({ substrate, goal, template: { unit: metric.unit } })}
-            </div>
-          </div>
-        )}
-      </div>
+      {isMeta && (
+        <Section label="This challenge">
+          <Group>
+            <Row label="Metric" value={SUBSTRATE_META[substrate]?.label || 'Tracker'} tone="quiet" />
+            <Row label="Ranks by" value={rankDescriptor({ substrate, goal, template: { unit: metric.unit } })} tone="accent" />
+          </Group>
+        </Section>
+      )}
     </Sheet>
   )
 }

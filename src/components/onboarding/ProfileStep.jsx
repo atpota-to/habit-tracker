@@ -1,9 +1,17 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import ProfileFormFields from '../profile/ProfileFormFields.jsx'
+import Segmented from '../grain/Segmented.jsx'
+import Section from '../grain/Section.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { getBskyProfileRecord, saveProfile } from '../../state/trackerStore.js'
 import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
 import { uploadBlobImage } from '../../utils/images.js'
+
+const MODES = [
+  { value: 'sync', label: 'Use Bluesky', short: 'Bluesky' },
+  { value: 'import', label: 'Import & edit', short: 'Import' },
+  { value: 'fresh', label: 'Start fresh', short: 'Fresh' },
+]
 
 // Onboarding profile step. Detects an existing Bluesky profile and offers three
 // paths: keep using Bluesky (sync — writes nothing, the app falls back to it),
@@ -57,7 +65,11 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
   }
 
   // In import mode (no fresh pick), preview the Bluesky avatar via getBlob.
-  const importAvatarUrl = useAvatarUrl(session?.did, mode === 'import' ? bsky?.avatar : null, mode === 'import' ? session?.avatar : null)
+  const importAvatarUrl = useAvatarUrl(
+    session?.did,
+    mode === 'import' ? bsky?.avatar : null,
+    mode === 'import' ? session?.avatar : null,
+  )
   const avatarUrl = avatarFile instanceof File ? preview : mode === 'import' ? importAvatarUrl : null
 
   useImperativeHandle(
@@ -90,48 +102,45 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
   )
 
   return (
-    <div className="ob-body">
-      <h1 className="ob-title">Make it yours</h1>
-      <p className="ob-sub">Add a photo and a short bio, or skip and do it later from your profile.</p>
+    <>
+      <h1 className="g-h1">Make it yours</h1>
+      <p className="g-lede g-mt-2">
+        Add a photo and a short bio, or skip and do it later from your profile.
+      </p>
 
       {checking ? (
-        <p className="muted small">Checking your Bluesky profile…</p>
+        <p className="g-lede g-mt-4">Checking your Bluesky profile…</p>
       ) : (
         <>
           {bsky && (
-            <div className="ob-profile-modes" role="tablist" aria-label="Profile source">
-              <button type="button" role="tab" aria-selected={mode === 'sync'} className={mode === 'sync' ? 'on' : ''} onClick={() => selectMode('sync')}>
-                Use Bluesky
-              </button>
-              <button type="button" role="tab" aria-selected={mode === 'import'} className={mode === 'import' ? 'on' : ''} onClick={() => selectMode('import')}>
-                Import &amp; edit
-              </button>
-              <button type="button" role="tab" aria-selected={mode === 'fresh'} className={mode === 'fresh' ? 'on' : ''} onClick={() => selectMode('fresh')}>
-                Start fresh
-              </button>
-            </div>
+            <Section label="Profile source">
+              <Segmented value={mode} onChange={selectMode} options={MODES} ariaLabel="Profile source" block />
+            </Section>
           )}
 
           {mode === 'sync' ? (
-            <p className="muted small">
-              We’ll use your Bluesky name, avatar, and bio. You can switch to a profile you fully own anytime from your profile page.
+            <p className="g-lede g-mt-4">
+              We’ll use your Bluesky name, avatar, and bio. You can switch to a profile you fully own anytime
+              from your profile page.
             </p>
           ) : (
-            <ProfileFormFields
-              showBanner={false}
-              name={session?.displayName}
-              handle={session?.handle}
-              avatarUrl={avatarUrl}
-              displayName={displayName}
-              onDisplayName={setDisplayName}
-              description={description}
-              onDescription={setDescription}
-              onPickAvatar={setAvatarFile}
-            />
+            <div className="g-mt-4">
+              <ProfileFormFields
+                showBanner={false}
+                name={session?.displayName}
+                handle={session?.handle}
+                avatarUrl={avatarUrl}
+                displayName={displayName}
+                onDisplayName={setDisplayName}
+                description={description}
+                onDescription={setDescription}
+                onPickAvatar={setAvatarFile}
+              />
+            </div>
           )}
         </>
       )}
-    </div>
+    </>
   )
 })
 

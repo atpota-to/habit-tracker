@@ -1,4 +1,7 @@
-import { Plus, X, AlertTriangle } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
+import Btn from './grain/Btn.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Chip, { ChipStrip } from './grain/Chip.jsx'
 import { generateRkey } from '../utils/tid.js'
 import { parseRollupExpr } from '../utils/analytics.js'
 
@@ -8,6 +11,10 @@ import { parseRollupExpr } from '../utils/analytics.js'
 // (parseRollupExpr) — we never reimplement expression parsing, and no eval/new
 // Function is used anywhere (CSP/PWA-safe). `rollups` is the array; `fieldKeys` are
 // the currently-defined numeric field keys usable in expressions.
+//
+// GRAIN: two bare inputs and two rows per rollup — the derived key and the
+// expression's verdict both read as row values, and the verdict is the one thing
+// here that earns the accent (it is derived).
 const slug = (s) =>
   (s || '')
     .trim()
@@ -34,54 +41,70 @@ export default function RollupEditor({ rollups, fieldKeys = [], onChange }) {
   const add = () => onChange([...rows, { id: generateRkey(), key: '', label: '', expr: '' }])
 
   return (
-    <div className="stack" style={{ gap: 10 }}>
-      {rows.map((r) => {
+    <div className="g-stack">
+      {rows.map((r, i) => {
         const effectiveKey = (r.key || '').trim() || slug(r.label)
         const valid = isValidExpr(r.expr, fieldKeys)
         return (
-          <div className="rollup-row" key={r.id}>
-            <div className="row" style={{ gap: 8 }}>
+          <div className="g-stack" key={r.id}>
+            <div className="g-inline">
               <input
-                className="input grow"
+                className="g-input g-grow"
                 value={r.label}
                 onChange={(e) => update(r.id, { label: e.target.value })}
-                placeholder="Rollup name (e.g. Volume)"
+                placeholder={`Rollup ${i + 1} (e.g. Volume)`}
                 maxLength={80}
+                aria-label={`Rollup ${i + 1} name`}
               />
-              <button className="btn btn-icon btn-ghost" type="button" onClick={() => remove(r.id)} aria-label="Remove rollup">
-                <X size={15} />
-              </button>
+              <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel={`Remove ${r.label || `rollup ${i + 1}`}`} onClick={() => remove(r.id)} />
             </div>
             <input
-              className="input mono"
+              className="g-input"
               value={r.expr}
               onChange={(e) => update(r.id, { expr: e.target.value })}
               placeholder="reps * weight"
+              aria-label={`Expression for ${r.label || `rollup ${i + 1}`}`}
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
             />
-            <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className="tiny muted mono">key: {effectiveKey || '—'}</span>
-              {r.expr && !valid && (
-                <span className="tiny danger-text row" style={{ gap: 4, alignItems: 'center' }}>
-                  <AlertTriangle size={12} /> unknown field or bad expression
-                </span>
-              )}
-            </div>
+            <Group>
+              <Row units={1} label="Key" value={effectiveKey || '—'} tone="quiet" />
+              <Row
+                units={1}
+                label="Reads as"
+                value={!r.expr ? 'Nothing yet' : valid ? 'A number, per row' : 'Unknown field or bad expression'}
+                tone={!r.expr ? 'quiet' : valid ? 'accent' : 'ink'}
+                className={r.expr && !valid ? 'g-neg' : undefined}
+              />
+            </Group>
           </div>
         )
       })}
+
       {fieldKeys.length > 0 && (
-        <p className="tiny muted mono" style={{ margin: 0 }}>
-          fields: {fieldKeys.join(', ')}
-        </p>
+        <ChipStrip>
+          {fieldKeys.map((k) => (
+            <Chip key={k} ghost onClick={() => {
+              const last = rows[rows.length - 1]
+              if (!last) {
+                onChange([...rows, { id: generateRkey(), key: '', label: '', expr: k }])
+                return
+              }
+              update(last.id, { expr: `${last.expr ? `${last.expr} ` : ''}${k}` })
+            }}>
+              {k}
+            </Chip>
+          ))}
+        </ChipStrip>
       )}
-      <button className="btn" type="button" onClick={add} disabled={fieldKeys.length === 0}>
-        <Plus size={16} /> Add rollup
-      </button>
-      <p className="tiny muted" style={{ margin: 0 }}>
-        Combine numeric fields with + − × ÷ and parentheses. A rollup is chartable and can carry a goal.
+
+      <Btn icon={<Plus size={16} />} onClick={add} disabled={fieldKeys.length === 0}>
+        Add rollup
+      </Btn>
+      <p className="g-lede">
+        Combine numeric columns with + − × ÷ and parentheses. A rollup is chartable and can carry a goal.
+        {fieldKeys.length === 0 ? ' Add a numeric column first.' : ''}
       </p>
     </div>
   )

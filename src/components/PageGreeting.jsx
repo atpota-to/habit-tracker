@@ -1,15 +1,18 @@
-import SkyKicker from './SkyKicker.jsx'
+import PageHead from './grain/PageHead.jsx'
 
-// The sky-header greeting block: the mono date/phase kicker plus one light
-// humanist sentence that answers a question ("4 of 6 kept. Water's short." /
-// "Your people kept going."). Sits DIRECTLY on the sky (contract rule 1) at
-// the top of a tab — it replaces the old page-title h1 on tabs that adopt it.
-// Emphasize part of the sentence with <b>.
-export default function PageGreeting({ children, className = '' }) {
-  return (
-    <header className={`page-greeting${className ? ` ${className}` : ''}`}>
-      <SkyKicker />
-      <h1 className="page-greeting-line">{children}</h1>
-    </header>
-  )
+// RETIRED SHAPE, GRAIN BODY. The sky-header greeting (mono kicker + one big
+// humanist sentence) is replaced by `PageHead`: a page title, an optional count
+// or actions, and ONE dim sentence underneath. Screens should import
+// `grain/PageHead.jsx` directly; this adapter keeps the old call sites
+// (`<PageGreeting>{sentence}</PageGreeting>`) compiling and rendering correctly
+// until they migrate.
+//
+// With only a sentence to work with, the sentence IS the title line. Pass
+// `title` (and optionally `note`/`count`/`actions`) to get the real Grain head,
+// in which case children fall through to the dim note.
+export default function PageGreeting({ title, note, count, actions, className, children }) {
+  if (title != null) {
+    return <PageHead title={title} note={note ?? children} count={count} actions={actions} className={className} />
+  }
+  return <PageHead title={children} note={note} count={count} actions={actions} className={className} />
 }

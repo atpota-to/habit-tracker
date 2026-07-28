@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { Plus, X, ChevronUp, ChevronDown } from 'lucide-react'
+import Btn from './grain/Btn.jsx'
+import Field from './grain/Field.jsx'
+import { Group } from './grain/Row.jsx'
 
 // Controlled editor for a Time tracker's categories (string[]) — the buckets a
 // session can be filed under when the clock starts. VocabularyEditor's twin
-// (same .vocab-* styles, add / remove / reorder) with category wording; also
-// reused post-create by TimeConfigSettings.
+// (add / remove / reorder) with category wording; also reused post-create by
+// TimeConfigSettings.
 // Lexicon caps for to.atpota.tracker.time `categories`: at most 64 buckets, each
 // ≤ 40 graphemes (clamped by code point — matches the maxGraphemes limit and,
 // well under, the 80-byte one). Enforced here so a nonconforming record is never
@@ -36,54 +39,59 @@ export function CategoryEditor({ value, onChange }) {
   }
 
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <>
       {items.length > 0 && (
-        <div className="vocab-list">
+        <Group>
           {items.map((it, i) => (
-            <div className="vocab-chip" key={`${it}-${i}`}>
-              <span className="grow">{it}</span>
-              <button className="vocab-move" type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">
-                <ChevronUp size={14} />
-              </button>
-              <button className="vocab-move" type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down">
-                <ChevronDown size={14} />
-              </button>
-              <button className="vocab-move" type="button" onClick={() => remove(i)} aria-label={`Remove ${it}`}>
-                <X size={14} />
-              </button>
+            <div className="g-u2" key={`${it}-${i}`}>
+              <div className="g-row g-row--pe">
+                <span className="g-k g-trunc">
+                  <b>{it}</b>
+                </span>
+                <span className="g-inline">
+                  <Btn iconOnly variant="quiet" icon={<ChevronUp size={15} />} ariaLabel="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
+                  <Btn
+                    iconOnly
+                    variant="quiet"
+                    icon={<ChevronDown size={15} />}
+                    ariaLabel="Move down"
+                    disabled={i === items.length - 1}
+                    onClick={() => move(i, 1)}
+                  />
+                  <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel={`Remove ${it}`} onClick={() => remove(i)} />
+                </span>
+              </div>
             </div>
           ))}
-        </div>
+        </Group>
       )}
-      <div className="row" style={{ gap: 8 }}>
+      <div className="g-inline g-mt-3">
         <input
-          className="input grow"
+          className="g-input g-grow"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
           placeholder={full ? 'Category limit reached' : 'Add a category (e.g. Deep work)'}
           maxLength={80}
           disabled={full}
+          aria-label="Add a category"
         />
-        <button className="btn" type="button" onClick={add} disabled={!text.trim() || full}>
-          <Plus size={16} />
-        </button>
+        <Btn iconOnly icon={<Plus size={16} />} ariaLabel="Add category" onClick={add} disabled={!text.trim() || full} />
       </div>
-    </div>
+    </>
   )
 }
 
-// Step-2 config fragment for a Time (stopwatch) tracker. Categories are the
-// only knob — optional buckets picked when the clock starts. Writes into the
-// draft `config` bag via `patch(partial)`, like ListInputConfig.
+// Config fragment for a Time (stopwatch) tracker. Categories are the only knob —
+// optional buckets picked when the clock starts. Writes into the draft `config`
+// bag via `patch(partial)`, like ListInputConfig.
 export default function TimeInputConfig({ config, patch }) {
   return (
-    <div className="field">
-      <label>Categories (optional)</label>
+    <Field
+      label="Categories"
+      hint="Buckets for your sessions — pick one when you start the clock (“Deep work”, “Reading”). Leave empty to just track time."
+    >
       <CategoryEditor value={config.categories || []} onChange={(v) => patch({ categories: v })} />
-      <p className="tiny muted" style={{ marginTop: 6 }}>
-        Buckets for your sessions — pick one when you start the clock (“Deep work”, “Reading”). Leave empty to just track time.
-      </p>
-    </div>
+    </Field>
   )
 }

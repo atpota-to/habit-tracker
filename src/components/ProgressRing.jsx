@@ -1,27 +1,13 @@
-// Circular progress indicator. `value` is 0..1. Optional centered children.
-export default function ProgressRing({ value = 0, size = 54, stroke = 5, color, children }) {
-  const v = Math.max(0, Math.min(1, value || 0))
-  const r = (size - stroke) / 2
-  const c = 2 * Math.PI * r
-  const offset = c * (1 - v)
-  // `color` overrides the fill via its OWN var — never --k, which is the kind
-  // tint and must not paint progress (docs/observatory.md). Default: accent.
-  const style = color ? { width: size, height: size, '--ring-color': color } : { width: size, height: size }
-  return (
-    <div className="ring-wrap" style={style}>
-      <svg width={size} height={size}>
-        <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} />
-        <circle
-          className="ring-fill"
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          strokeWidth={stroke}
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-        />
-      </svg>
-      {children != null && <div className="ring-center">{children}</div>}
-    </div>
-  )
+import Progress from './grain/Progress.jsx'
+
+// Progress toward a target. `value` is 0..1.
+//
+// GRAIN: circles are banned — a retired shape kept at this path for its call
+// sites, reimplemented over the `Progress` primitive: a 1u row whose fill IS the
+// bar and whose percentage reads in the accent (it is derived). What used to sit
+// inside the ring (`children`) becomes the row's label. `size`, `stroke` and
+// `color` are accepted for compatibility and ignored.
+export default function ProgressRing({ value = 0, size, stroke, color, children, label, className }) {
+  const pct = Math.max(0, Math.min(1, Number(value) || 0)) * 100
+  return <Progress value={pct} max={100} label={children ?? label} className={className} />
 }

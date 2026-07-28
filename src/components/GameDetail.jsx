@@ -1,10 +1,15 @@
 import { useMemo } from 'react'
 import { Trash2 } from 'lucide-react'
-import Sparkline from './Sparkline.jsx'
-import SwipeRow from './SwipeRow.jsx'
-import DistributionChart from './charts/DistributionChart.jsx'
-import { Stat, GoalStatus } from './NumberDetail.jsx'
+import { GoalStatus, StatRows } from './NumberDetail.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Badge from './grain/Badge.jsx'
+import Section from './grain/Section.jsx'
+import Distribution from './grain/Distribution.jsx'
+import { Spark } from './grain/Bars.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import { deleteGameSession, restoreEntry } from '../state/trackerStore.js'
+import { openScorecard } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import {
@@ -18,13 +23,12 @@ import {
 import { cricketState } from '../utils/cricket.js'
 import { habitStreak } from '../utils/metrics.js'
 import { formatNum, formatCompact, dayLabel, timeLabel } from '../utils/format.js'
-import { substrateStyle, SUBSTRATE_META } from '../constants/kinds.js'
 
 const RESULT_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drew' }
 
-// The Game (scorecard) detail body: goal status + a record stat band, a win/loss
-// distribution, a session-score trend, head-to-head by opponent, and a day-grouped
-// list of matches (each a mini scorecard). Modeled on StructuredDetail/TimeDetail.
+// The Game (scorecard) detail body in Grain: a record stat band, a win/loss
+// distribution, a score-per-match spark, head-to-head rows, and a day-grouped run
+// of MATCH ROWS — tap one to open its scorecard, or delete it with undo.
 export default function GameDetail({ tracker, entries }) {
   const v = tracker.value || {}
   const scoring = v.scoring || null
@@ -46,11 +50,12 @@ export default function GameDetail({ tracker, entries }) {
   const decisive = wins + losses
   const winPct = decisive ? Math.round((wins / decisive) * 100) : null
 
-  const scoreSeries = useMemo(() => sessionScoreSeries(finished, scoring, { scale: scoreScale }), [finished, scoring, scoreScale])
+  const scoreSeries = useMemo(
+    () => sessionScoreSeries(finished, scoring, { scale: scoreScale }),
+    [finished, scoring, scoreScale],
+  )
   const scorePts = scoreSeries.map((e) => e.value.value)
-  const best = scorePts.length
-    ? (scoring?.direction === 'low' ? Math.min(...scorePts) : Math.max(...scorePts))
-    : null
+  const best = scorePts.length ? (scoring?.direction === 'low' ? Math.min(...scorePts) : Math.max(...scorePts)) : null
 
   const wl = useMemo(() => winLossRecord(finished), [finished])
   const h2h = useMemo(() => headToHead(finished), [finished])
@@ -77,123 +82,147 @@ export default function GameDetail({ tracker, entries }) {
     pushToast('Match deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
   }
 
-  const gameColor = SUBSTRATE_META.game.color
+  const opponents = h2h.filter((r) => r.opponent)
 
   return (
-    <div className="stack" style={substrateStyle('game')}>
+    <div className="g-stack">
       <GoalStatus status={status} />
-      <div className="detail-stats">
-        <Stat val={finished.length} label={finished.length === 1 ? 'match' : 'matches'} />
-        {versus ? (
-          <Stat val={`${wins}–${losses}${draws ? `–${draws}` : ''}`} label="record" />
-        ) : (
-          <Stat val={best == null ? '—' : formatCompact(best)} label="best" />
-        )}
-        {versus && winPct != null ? (
-          <Stat val={`${winPct}%`} label="win rate" />
-        ) : (
-          <Stat val={streak} label="day streak" />
-        )}
-      </div>
+      <StatRows
+        items={[
+          { label: finished.length === 1 ? 'match' : 'matches', val: finished.length },
+          versus
+            ? { label: 'record', val: `${wins}–${losses}${draws ? `–${draws}` : ''}` }
+            : { label: 'best', val: best == null ? '—' : formatCompact(best), tone: 'accent' },
+          versus && winPct != null
+            ? { label: 'win rate', val: `${winPct}%`, tone: 'accent' }
+            : { label: 'day streak', val: streak },
+        ]}
+      />
 
       {versus && wl.length > 0 && (
-        <div className="ds-charts">
-          <div className="ds-chart">
-            <div className="small muted">Results</div>
-            <DistributionChart data={wl} color={gameColor} />
-          </div>
-        </div>
+        <Section label="Results">
+          <Distribution
+            items={wl.map((r) => ({ key: r.label, label: RESULT_LABEL[r.label] || r.label, value: r.count }))}
+          />
+        </Section>
       )}
 
       {scorePts.length >= 2 && (
-        <div className="ds-charts">
-          <div className="ds-chart">
-            <div className="row spread">
-              <span className="small muted">Score per match</span>
-              {best != null && <span className="small secondary tnum">best {formatNum(best)}</span>}
-            </div>
-            <Sparkline points={scorePts} height={48} />
-          </div>
-        </div>
+        <Section label="Score per match">
+          <Group>
+            <Row units={1} label="Best" value={best == null ? '—' : formatNum(best)} tone="accent" />
+          </Group>
+          <Spark data={scorePts.map((n, i) => ({ key: i, value: n }))} ariaLabel="Score per match" />
+        </Section>
       )}
 
-      {versus && h2h.filter((r) => r.opponent).length > 0 && (
-        <div className="stack" style={{ gap: 6 }}>
-          <div className="small muted">Head to head</div>
-          {h2h
-            .filter((r) => r.opponent)
-            .map((r) => (
-              <div className="row spread" key={r.opponent}>
-                <span className="truncate">{r.opponent}</span>
-                <span className="tnum secondary small">
-                  {r.wins}–{r.losses}{r.draws ? `–${r.draws}` : ''}
-                </span>
-              </div>
+      {versus && opponents.length > 0 && (
+        <Section label="Head to head">
+          <Group>
+            {opponents.map((r) => (
+              <Row
+                key={r.opponent}
+                units={1}
+                label={r.opponent}
+                value={`${r.wins}–${r.losses}${r.draws ? `–${r.draws}` : ''}`}
+              />
             ))}
-        </div>
+          </Group>
+        </Section>
       )}
 
-      {/* day-grouped match list */}
       {entries.length === 0 ? (
-        <div className="muted small" style={{ padding: '18px 0', textAlign: 'center' }}>
-          No matches yet. Start one from the bar below.
-        </div>
+        <EmptyState label="No matches yet">Start one below — every scorecard stays in your own PDS.</EmptyState>
       ) : (
-        <div className="lb-timeline">
+        <Section label="Matches">
           {groups.map((g) => (
-            <div key={g.date} className="lb-day">
-              <div className="lb-day-label">{dayLabel(g.date)}</div>
+            <div key={g.date}>
+              <div className="g-u g-u--top">
+                <div className="g-row">
+                  <span className="g-label">{dayLabel(g.date)}</span>
+                  <span className="g-count">{g.items.length}</span>
+                </div>
+              </div>
               {g.items.map((e) => (
-                <SwipeRow
+                <MatchRow
                   key={e.rkey}
-                  actions={[
-                    {
-                      icon: <Trash2 size={17} />,
-                      label: 'Delete',
-                      danger: true,
-                      onAction: () => remove(e),
-                    },
-                  ]}
-                >
-                  <MatchCard entry={e} scoring={scoring} scoreScale={scoreScale} versus={versus} cricket={cricket} />
-                </SwipeRow>
+                  tracker={tracker}
+                  entry={e}
+                  scoring={scoring}
+                  scoreScale={scoreScale}
+                  versus={versus}
+                  cricket={cricket}
+                  onRemove={() => remove(e)}
+                />
               ))}
             </div>
           ))}
-        </div>
+        </Section>
       )}
     </div>
   )
 }
 
-function MatchCard({ entry, scoring, scoreScale, versus, cricket }) {
+function MatchRow({ tracker, entry, scoring, scoreScale, versus, cricket, onRemove }) {
   const v = entry.value || {}
   const rounds = v.rounds || []
   const inProgress = !isFinishedMatch(entry)
   const cs = cricket ? cricketState(entry) : null
-  const myTotal = cricket ? cs.mine.points : scoring?.key ? gameSessionTotal(entry, scoring, { side: 'mine', scale: scoreScale }) : null
-  const oppTotal = cricket ? cs.opp.points : scoring?.key && versus ? gameSessionTotal(entry, scoring, { side: 'opp', scale: scoreScale }) : null
+  const myTotal = cricket
+    ? cs.mine.points
+    : scoring?.key
+      ? gameSessionTotal(entry, scoring, { side: 'mine', scale: scoreScale })
+      : null
+  const oppTotal = cricket
+    ? cs.opp.points
+    : scoring?.key && versus
+      ? gameSessionTotal(entry, scoring, { side: 'opp', scale: scoreScale })
+      : null
   const fmt = (n) => (n == null ? '—' : formatNum(n))
+  const score = cricket || scoring?.key ? `${fmt(myTotal)}${versus ? ` — ${fmt(oppTotal)}` : ''}` : null
+
+  const sub = [
+    v.opponent ? `vs ${v.opponent}` : versus ? 'No opponent' : 'Solo',
+    rounds.length > 0 ? `${rounds.length} round${rounds.length === 1 ? '' : 's'}` : null,
+    v.createdAt ? timeLabel(v.createdAt) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  const open = () => openScorecard(tracker.uri, entry.rkey)
 
   return (
-    <div className="lb-item">
-      <div className="lb-head">
-        <span className="lb-time tnum">{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
-        <span className="grow" />
-        {(cricket || scoring?.key) && (
-          <span className="tnum" style={{ marginRight: 8 }}>
-            {fmt(myTotal)}{versus ? ` — ${fmt(oppTotal)}` : ''}
-          </span>
-        )}
-        {v.result ? (
-          <span className={`chip chip-${v.result}`}>{RESULT_LABEL[v.result] || v.result}</span>
-        ) : inProgress ? (
-          <span className="tiny muted">in progress</span>
-        ) : null}
-      </div>
-      <div className="tiny muted truncate">
-        {v.opponent ? `vs ${v.opponent}` : versus ? 'No opponent' : 'Solo'}
-        {rounds.length > 0 ? ` · ${rounds.length} round${rounds.length === 1 ? '' : 's'}` : ''}
+    <div
+      className="g-u2 g-u--press"
+      role="button"
+      tabIndex={0}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        open()
+      }}
+      aria-label={`Open scorecard${v.opponent ? ` vs ${v.opponent}` : ''}`}
+    >
+      <div className="g-row g-row--pe">
+        <span className="g-k g-k--stack g-trunc">
+          <b>{v.result ? RESULT_LABEL[v.result] || v.result : inProgress ? 'In progress' : 'Match'}</b>
+          <span className="g-sub g-trunc">{sub}</span>
+        </span>
+        {score && <span className="g-v g-v--ac">{score}</span>}
+        {inProgress && <Badge>live</Badge>}
+        <Btn
+          iconOnly
+          size="sm"
+          variant="quiet"
+          icon={<Trash2 size={15} />}
+          ariaLabel="Delete match"
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove()
+          }}
+        />
       </div>
     </div>
   )

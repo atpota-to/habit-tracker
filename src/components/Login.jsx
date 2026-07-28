@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from 'react'
-import {
-  ArrowRight, Search, X,
-  Database, Globe, Wifi,
-} from 'lucide-react'
+import { ArrowRight, Search, X } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import PdsHostChooser from './PdsHostChooser.jsx'
 import AtmosphereExplainer from './onboarding/AtmosphereExplainer.jsx'
 import LandingPanel from './landing/LandingPanel.jsx'
 import LandingBento from './landing/LandingBento.jsx'
 import LandingTimeline from './landing/LandingTimeline.jsx'
+import Sheet from './grain/Sheet.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Banner from './grain/Banner.jsx'
+import Avatar from './grain/Avatar.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
 // Short factual facts under the hero sign-in.
@@ -20,25 +23,25 @@ const FACTS = [
 
 // Ownership strip on the AT Protocol.
 const OWN_POINTS = [
-  { icon: Database, title: 'Your data, your repo', body: 'Everything saves to an account you own on the AT Protocol, not a database we control.' },
-  { icon: Globe, title: 'It travels with you', body: 'Switch apps or hosting providers later and your whole history comes with you.' },
-  { icon: Wifi, title: 'Works offline', body: 'An installable app that logs instantly and syncs when you are back online.' },
+  {
+    title: 'Your data, your repo',
+    body: 'Everything saves to an account you own on the AT Protocol, not a database we control.',
+  },
+  {
+    title: 'It travels with you',
+    body: 'Switch apps or hosting providers later and your whole history comes with you.',
+  },
+  {
+    title: 'Works offline',
+    body: 'An installable app that logs instantly and syncs when you are back online.',
+  },
 ]
 
-function TypeaheadAvatar({ actor }) {
-  if (actor.avatar) return <img className="ta-avatar" src={actor.avatar} alt="" style={{ width: 26, height: 26 }} />
-  return (
-    <div className="ta-avatar center" style={{ width: 26, height: 26, display: 'flex' }}>
-      {(actor.handle || '?')[0]?.toUpperCase()}
-    </div>
-  )
-}
-
-// The logged-out landing page. The live SkyBackdrop (App.jsx) paints behind the
-// whole page; content scrolls over it with a subtle parallax. Above the fold is
-// a "mission deck": a left rail with the wordmark, headline and sign-in, and a
-// live instrument panel on the right. Below, a bento of the tracker types and a
-// timeline of a day using them.
+// The logged-out landing page. Grain's landing is typographic and flat on paper:
+// a wordmark, one honest sentence, the sign-in row, and a disclosure explaining
+// how your data works. No hero card, no bento of glass tiles, no sky behind it —
+// the sections below are the real primitives, wired to throwaway local state, so
+// a visitor touches the actual mechanics before signing in.
 export default function Login() {
   const { login, authError } = useAuth()
 
@@ -46,17 +49,13 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false)
   const [modal, setModal] = useState(null) // null | 'create' | 'info'
 
-  // Modal: close on Escape, lock the background scroll while open.
+  // Escape closes the disclosure. (The panel itself is a Grain Sheet, which owns
+  // the body-scroll lock and focus management.)
   useEffect(() => {
     if (!modal) return
     const onKey = (e) => e.key === 'Escape' && setModal(null)
     document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
-    }
+    return () => document.removeEventListener('keydown', onKey)
   }, [modal])
 
   // ---- Atmosphere handle typeahead (public AppView search, debounced) ----
@@ -123,181 +122,161 @@ export default function Login() {
 
   const showList = open && handle.trim().replace(/^@/, '').length >= 2
 
-  const signInCard = (
-    <div className="lp-card" ref={cardRef}>
-      {authError && (
-        <div className="banner-error" role="alert">{String(authError)}</div>
-      )}
-      <form onSubmit={onSubmit} className="lp-form">
-        <div className="field lp-ta" ref={fieldRef}>
-          <div className="lp-ta-wrap">
-            <Search size={15} className="muted lp-ta-icon" aria-hidden="true" />
-            <input
-              id="lp-handle"
-              className="lp-ta-input"
-              placeholder="you.bsky.social"
-              aria-label="Your Bluesky or AT Protocol handle"
-              value={handle}
-              onChange={(e) => { setHandle(e.target.value); setOpen(true) }}
-              onFocus={() => setOpen(true)}
-              onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-              enterKeyHint="go"
-              role="combobox"
-              aria-expanded={showList}
-              aria-autocomplete="list"
-            />
-          </div>
+  return (
+    <div className="g-app">
+      <main className="g-page">
+        {/* ---- the wordmark, the sentence, the sign-in row ---- */}
+        <p className="g-label">Tracker</p>
+        <h1 className="g-h1 g-mt-2">Track habits, time, and data you own.</h1>
+        <p className="g-lede g-mt-3">
+          Habits, time, lists, structured data and projects. Everything saves to your account on the AT
+          Protocol, the network that runs Bluesky.
+        </p>
 
-          {showList && (
-            <div className="lp-ta-results" role="listbox">
-              {loading && results.length === 0 && <div className="ta-empty tiny muted">Searching…</div>}
-              {!loading && results.length === 0 && (
-                <div className="ta-empty tiny muted">No matches. Sign in with your full handle.</div>
-              )}
-              {results.map((a) => (
-                <button key={a.did} type="button" className="ta-result" role="option" onClick={() => pick(a)}>
-                  <TypeaheadAvatar actor={a} />
-                  <span className="ta-result-main">
-                    <span className="ta-result-name truncate">{a.displayName || a.handle}</span>
-                    <span className="ta-result-handle truncate">@{a.handle}</span>
-                  </span>
-                </button>
-              ))}
+        <div ref={cardRef} className="g-mt-5">
+          {authError && (
+            <div className="g-mb-4">
+              <Banner tone="err">{String(authError)}</Banner>
             </div>
           )}
-        </div>
 
-        <div className="lp-actions">
-          <button className="btn btn-primary btn-lg" disabled={submitting || !handle.trim()}>
-            {submitting ? 'Redirecting…' : 'Sign in'}
-          </button>
-          <button type="button" className="btn btn-lg lp-join" onClick={() => setModal('create')}>
-            Join
-          </button>
-        </div>
-      </form>
+          <form onSubmit={onSubmit}>
+            <div ref={fieldRef}>
+              <div className="g-search">
+                <Search size={16} className="g-dim" aria-hidden="true" />
+                <input
+                  id="lp-handle"
+                  className="g-search-in"
+                  placeholder="you.bsky.social"
+                  aria-label="Your Bluesky or AT Protocol handle"
+                  value={handle}
+                  onChange={(e) => {
+                    setHandle(e.target.value)
+                    setOpen(true)
+                  }}
+                  onFocus={() => setOpen(true)}
+                  onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  role="combobox"
+                  aria-expanded={showList}
+                  aria-autocomplete="list"
+                />
+                {handle && (
+                  <Btn
+                    variant="quiet"
+                    iconOnly
+                    icon={<X size={16} />}
+                    ariaLabel="Clear handle"
+                    onClick={() => {
+                      setHandle('')
+                      setResults([])
+                    }}
+                  />
+                )}
+              </div>
 
-      <button type="button" className="lp-learn" onClick={() => setModal('info')}>
-        How the Atmosphere works
-      </button>
-    </div>
-  )
+              {showList && (
+                <div role="listbox" aria-label="Matching accounts">
+                  {loading && results.length === 0 && <Row label="Searching…" tone="quiet" />}
+                  {!loading && results.length === 0 && (
+                    <Row label="No matches. Sign in with your full handle." tone="quiet" />
+                  )}
+                  {results.map((a) => (
+                    <Row key={a.did} units={2} role="option" aria-selected={false} onPress={() => pick(a)}>
+                      <span className="g-ident">
+                        <Avatar src={a.avatar} name={a.displayName || a.handle} size={26} />
+                        <span className="g-k g-k--stack g-grow g-trunc">
+                          <b>{a.displayName || a.handle}</b>
+                          <span className="g-sub">@{a.handle}</span>
+                        </span>
+                      </span>
+                    </Row>
+                  ))}
+                </div>
+              )}
+            </div>
 
-  const modalEl = modal && (
-    <div className="lp-modal-overlay" onClick={() => setModal(null)}>
-      <div
-        className="lp-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="lp-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="lp-modal-head">
-          <h2 id="lp-modal-title" className="lp-modal-title">
-            {modal === 'create' ? 'Create an account' : 'How the Atmosphere works'}
-          </h2>
-          <button type="button" className="lp-modal-close" onClick={() => setModal(null)} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
-        <div className="lp-modal-body">
-          {modal === 'create' ? (
-            <PdsHostChooser onCreate={doLogin} onBack={() => setModal(null)} />
-          ) : (
-            <>
-              <p className="pds-fine">
-                You sign in with OAuth through your hosting provider, so we never see or
-                store your password.
-              </p>
-              <AtmosphereExplainer />
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  )
+            <div className="g-inline g-mt-4">
+              <Btn type="submit" variant="primary" size="lg" className="g-grow" disabled={submitting || !handle.trim()}>
+                {submitting ? 'Redirecting…' : 'Sign in'}
+              </Btn>
+              <Btn size="lg" className="g-grow" onClick={() => setModal('create')}>
+                Create an account
+              </Btn>
+            </div>
+          </form>
 
-  return (
-    <>
-    <div className="lp">
-      {/* ---- above the fold: the mission deck ---- */}
-      <main className="lp-deck fade-in">
-        <div className="lp-rail">
-          <div className="lp-brand">
-            <span className="lp-brand-dot" aria-hidden="true" />
-            <span className="lp-brand-word">Tracker</span>
+          <div className="g-mt-3">
+            <Btn variant="quiet" size="sm" onClick={() => setModal('info')}>
+              How your data works
+            </Btn>
           </div>
-          <h1 className="lp-title">Track habits, time, and data you own.</h1>
-          <p className="lp-sub">
-            Habits, time, lists, structured data, game scores, and projects.
-            Everything saves to your account on the AT Protocol, the network that
-            runs Bluesky.
-          </p>
-          {signInCard}
-          <ul className="lp-facts">
-            {FACTS.map((f) => <li key={f}>{f}</li>)}
-          </ul>
         </div>
 
-        <div className="lp-panel-wrap" data-parallax style={{ '--pspeed': -0.05 }}>
-          <LandingPanel />
-        </div>
+        <Section label="In short">
+          <Group>
+            {FACTS.map((f) => (
+              <Row key={f} label={f} />
+            ))}
+          </Group>
+        </Section>
+
+        {/* ---- today at a glance ---- */}
+        <LandingPanel />
+
+        {/* ---- the tracker types, as the real mechanics ---- */}
+        <LandingBento />
+
+        {/* ---- a day, logged ---- */}
+        <Section label="A day, logged">
+          <p className="g-lede g-mb-4">One place for every kind of entry, in the order you made them.</p>
+          <LandingTimeline />
+        </Section>
+
+        {/* ---- ownership ---- */}
+        <Section label="Built on the AT Protocol">
+          <h2 className="g-h2 g-mb-3">Your data belongs to you.</h2>
+          <Group>
+            {OWN_POINTS.map((p) => (
+              <Row key={p.title} units={2} label={p.title} sub={p.body} />
+            ))}
+          </Group>
+        </Section>
+
+        {/* ---- closing CTA ---- */}
+        <Section label="Get started">
+          <h2 className="g-h2">Start tracking.</h2>
+          <p className="g-lede g-mt-2">
+            Free and open source. Sign in with a Bluesky account or create a new one.
+          </p>
+          <div className="g-mt-4">
+            <Btn variant="primary" size="lg" onClick={scrollToSignIn}>
+              Get started <ArrowRight size={17} />
+            </Btn>
+          </div>
+          <p className="g-lede g-mt-3">On the AT Protocol. No ads, no lock-in.</p>
+        </Section>
       </main>
 
-      {/* ---- bento of tracker types ---- */}
-      <section className="lp-section" aria-label="What you can track">
-        <div className="lp-section-inner wide">
-          <p className="lp-eyebrow">What you can track</p>
-          <h2 className="lp-h2">Six tracker types, one place.</h2>
-          <p className="lp-lead">Every tile below is live. Tap a habit, run a timer, log a book, score a round.</p>
-          <LandingBento />
-        </div>
-      </section>
-
-      {/* ---- timeline of a day ---- */}
-      <section className="lp-section" aria-label="A day, logged">
-        <div className="lp-section-inner">
-          <p className="lp-eyebrow">A day, logged</p>
-          <h2 className="lp-h2">It all lands in one timeline.</h2>
-          <p className="lp-lead">One place for every kind of entry, in the order you made them.</p>
-          <LandingTimeline />
-        </div>
-      </section>
-
-      {/* ---- ownership strip ---- */}
-      <section className="lp-section" aria-label="Own your data">
-        <div className="lp-section-inner wide">
-          <p className="lp-eyebrow">Built on the AT Protocol</p>
-          <h2 className="lp-h2">Your data belongs to you.</h2>
-          <ul className="lp-own-grid">
-            {OWN_POINTS.map(({ icon: Icon, title, body }) => (
-              <li key={title} className="lp-own-card">
-                <span className="lp-own-icon"><Icon size={18} strokeWidth={2} /></span>
-                <span className="lp-own-title">{title}</span>
-                <span className="lp-own-body">{body}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {/* ---- closing CTA ---- */}
-      <section className="lp-cta" aria-label="Get started">
-        <div className="lp-cta-inner">
-          <h2 className="lp-cta-title">Start tracking.</h2>
-          <p className="lp-cta-sub">Free and open source. Sign in with a Bluesky account or create a new one.</p>
-          <button type="button" className="btn btn-primary btn-lg lp-cta-btn" onClick={scrollToSignIn}>
-            Get started <ArrowRight size={17} />
-          </button>
-          <p className="lp-cta-foot">On the AT Protocol. No ads, no lock-in.</p>
-        </div>
-      </section>
+      {/* The landing page sits outside Layout's Shell, so it owns its own scrim. */}
+      {modal && <div className="g-sheet-scrim" onClick={() => setModal(null)} aria-hidden="true" />}
+      <Sheet
+        open={modal === 'create'}
+        onClose={() => setModal(null)}
+        title="Create an account"
+      >
+        <PdsHostChooser onCreate={doLogin} onBack={() => setModal(null)} />
+      </Sheet>
+      <Sheet open={modal === 'info'} onClose={() => setModal(null)} title="How your data works">
+        <p className="g-lede">
+          You sign in with OAuth through your hosting provider, so we never see or store your password.
+        </p>
+        <AtmosphereExplainer />
+      </Sheet>
     </div>
-    {modalEl}
-    </>
   )
 }

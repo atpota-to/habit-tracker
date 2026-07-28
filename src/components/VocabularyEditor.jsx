@@ -1,9 +1,14 @@
 import { useState } from 'react'
 import { Plus, X, ChevronUp, ChevronDown } from 'lucide-react'
+import Btn from './grain/Btn.jsx'
+import { Group } from './grain/Row.jsx'
 
 // Controlled editor for a Choice vocabulary (string[]) — the fixed set of labels a
 // Choice list (or a choice-typed dataset field) picks from. Add / remove / reorder.
 // `value` is the string array; `onChange(nextArray)`.
+//
+// GRAIN: one 2u row per choice (the row IS the item), a hairline group, and a
+// bare add row underneath. No chips-in-a-box, no radius, no fill.
 export default function VocabularyEditor({ value, onChange }) {
   const items = value || []
   const [text, setText] = useState('')
@@ -27,38 +32,44 @@ export default function VocabularyEditor({ value, onChange }) {
   }
 
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <>
       {items.length > 0 && (
-        <div className="vocab-list">
+        <Group>
           {items.map((it, i) => (
-            <div className="vocab-chip" key={`${it}-${i}`}>
-              <span className="grow">{it}</span>
-              <button className="vocab-move" type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">
-                <ChevronUp size={14} />
-              </button>
-              <button className="vocab-move" type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down">
-                <ChevronDown size={14} />
-              </button>
-              <button className="vocab-move" type="button" onClick={() => remove(i)} aria-label={`Remove ${it}`}>
-                <X size={14} />
-              </button>
+            <div className="g-u2" key={`${it}-${i}`}>
+              <div className="g-row g-row--pe">
+                <span className="g-k g-trunc">
+                  <b>{it}</b>
+                </span>
+                <span className="g-inline">
+                  <Btn iconOnly variant="quiet" icon={<ChevronUp size={15} />} ariaLabel="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
+                  <Btn
+                    iconOnly
+                    variant="quiet"
+                    icon={<ChevronDown size={15} />}
+                    ariaLabel="Move down"
+                    disabled={i === items.length - 1}
+                    onClick={() => move(i, 1)}
+                  />
+                  <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel={`Remove ${it}`} onClick={() => remove(i)} />
+                </span>
+              </div>
             </div>
           ))}
-        </div>
+        </Group>
       )}
-      <div className="row" style={{ gap: 8 }}>
+      <div className="g-inline g-mt-3">
         <input
-          className="input grow"
+          className="g-input g-grow"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
           placeholder="Add a choice (e.g. Run)"
           maxLength={80}
+          aria-label="Add a choice"
         />
-        <button className="btn" type="button" onClick={add} disabled={!text.trim()}>
-          <Plus size={16} />
-        </button>
+        <Btn iconOnly icon={<Plus size={16} />} ariaLabel="Add choice" onClick={add} disabled={!text.trim()} />
       </div>
-    </div>
+    </>
   )
 }

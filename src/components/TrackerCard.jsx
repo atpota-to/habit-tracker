@@ -1,56 +1,108 @@
-import { motion } from 'motion/react'
-import TrackerGlyph from './TrackerGlyph.jsx'
-import InstrumentTile from './InstrumentTile.jsx'
-import { substrateOf, substrateStyle } from '../constants/kinds.js'
+import CoreSample from './grain/CoreSample.jsx'
+import { substrateOf } from '../constants/kinds.js'
 import { openDetail } from '../state/uiStore.js'
-import { relativeTime, pluralize } from '../utils/format.js'
+import { projectMilestoneStatus } from '../state/trackerStore.js'
+import { todayLocalDate } from '../services/trackerService.js'
+import { fromStored } from '../utils/scale.js'
+import { formatNum, formatCompact } from '../utils/format.js'
+import { formatDuration } from '../utils/duration.js'
+import { todayValueScaled } from '../utils/metrics.js'
 
-// The Trackers home LIST-substrate row — a full-width glass row (orb glyph,
-// name, one-line latest-entry peek, time on the right). The old multi-substrate
-// card gave way to the instrument-panel layout: number/dataset/project render
-// as InstrumentTile (this component delegates so existing call sites keep
-// working), the hero as HeroInstrument. Logging moved to the hero, Quick Log
-// and the detail sheet; the whole row is one tap target into detail.
+// GRAIN: a tracker on the home board is a CORE SAMPLE band, not a card. One
+// hairline row per tracker — name, today's reading, and the last 28 local days
+// as cells with TODAY AT THE RIGHT EDGE. No box, no glass, no left spine, no
+// glyph tile, no per-substrate colour. The whole band is one tap into detail.
 
-export default function TrackerCard({ tracker, entries = [] }) {
-  if (substrateOf(tracker) !== 'list') return <InstrumentTile tracker={tracker} entries={entries} />
-  return <ListRow tracker={tracker} entries={entries} />
+const DAY_MS = 86400000
+
+// One number per LOCAL day, whatever the substrate stores:
+//   number  — the day's datapoint (one entry/day, so the sum IS the value)
+//   time    — summed session seconds
+//   list / game — one per entry (each carries value 1)
+//   dataset — one per row (dataset entries OMIT `value`, so presence counts)
+function dailyTotals(entries) {
+  const map = new Map()
+  for (const e of entries || []) {
+    const d = e.value?.date
+    if (!d) continue
+    const raw = Number(e.value?.value)
+    map.set(d, (map.get(d) || 0) + (Number.isFinite(raw) ? raw : 1))
+  }
+  return map
 }
 
-function ListRow({ tracker, entries }) {
-  const v = tracker.value || {}
-  const archived = !!v.archivedAt
-  const last = entries.length ? entries[entries.length - 1] : null
-  const peek = last ? last.value?.title || last.value?.choice || last.value?.note || '' : ''
+// A daily reach target (scaled like the day's own value) when the goal really is
+// a per-day one — 'latest' aggregation. Cumulative sum/mean goals measure a
+// climb across days, so no single day can be judged against them.
+function dailyTargetOf(tracker) {
+  const goal = tracker?.value?.goal
+  if (!goal || goal.type !== 'reach') return null
+  if (goal.aggregation != null && goal.aggregation !== 'latest') return null
+  const t = Number(goal.targetValue)
+  return Number.isFinite(t) && t > 0 ? t : null
+}
 
+// The last `cells` local days, oldest → newest, as CoreSample states. A day with
+// no entry is 'none' (void, not a miss — the tracker may not have existed yet);
+// an explicitly logged 0 is a real 'missed'.
+export function coreDays(tracker, entries, cells = 28) {
+  const totals = dailyTotals(entries)
+  const target = dailyTargetOf(tracker)
+  const out = []
+  const now = new Date()
+  for (let i = cells - 1; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * DAY_MS)
+    const date = todayLocalDate(d)
+    const v = totals.get(date)
+    let state = 'none'
+    if (v != null) {
+      if (v <= 0) state = 'missed'
+      else state = target != null && v < target ? 'partial' : 'kept'
+    }
+    out.push({ date, state })
+  }
+  return out
+}
+
+// Today's reading in one short phrase — the value that sits at the right of a
+// board row. Shared with the home screen's KEPT stratum.
+export function todaySummary(tracker, entries) {
+  const substrate = substrateOf(tracker)
+  const v = tracker?.value || {}
+  const today = todayLocalDate()
+
+  if (substrate === 'project') {
+    const rows = projectMilestoneStatus(tracker)
+    return `${rows.filter((r) => r.done).length}/${rows.length}`
+  }
+  if (substrate === 'time') {
+    let secs = 0
+    for (const e of entries || []) if (e.value?.date === today) secs += Number(e.value?.value) || 0
+    return secs > 0 ? formatDuration(secs) : '—'
+  }
+  if (substrate === 'list' || substrate === 'dataset' || substrate === 'game') {
+    const n = (entries || []).filter((e) => e.value?.date === today).length
+    return n > 0 ? formatNum(n) : '—'
+  }
+  // number
+  const scaled = todayValueScaled(entries)
+  if (scaled == null) return '—'
+  const real = fromStored(scaled, v.scale || 0)
+  if (v.inputMethod === 'toggle') return real >= 1 ? 'Done' : 'Missed'
+  return `${formatCompact(real)}${v.unit ? ` ${v.unit}` : ''}`
+}
+
+export default function TrackerCard({ tracker, entries = [] }) {
+  if (!tracker?.uri) return null
+  const v = tracker.value || {}
+  const name = v.name || 'Untitled'
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, filter: 'blur(6px)' }}
-      animate={{ opacity: 1, filter: 'blur(0px)' }}
-      exit={{ opacity: 0, filter: 'blur(4px)' }}
-      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-      className={`trow${archived ? ' archived' : ''}`}
-      style={substrateStyle('list')}
-      onClick={() => openDetail(tracker.uri)}
-      role="button"
-      tabIndex={0}
-      aria-label={`${v.name || 'Untitled'} — open details`}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openDetail(tracker.uri))}
-    >
-      <div className="trow-orb">
-        <TrackerGlyph icon={v.icon} substrate="list" size={18} />
-      </div>
-      <div className="trow-main">
-        <div className="trow-name truncate">{v.name || 'Untitled'}</div>
-        <div className="trow-peek">{peek || (last ? '—' : 'No entries yet. Tap to add the first one.')}</div>
-      </div>
-      <div className="trow-meta">
-        <span className="trow-time tnum">{last ? relativeTime(last.value?.createdAt) : ''}</span>
-        <span className="trow-sub">
-          {entries.length > 0 && <span className="tnum">{pluralize(entries.length, 'entry', 'entries')}</span>}
-        </span>
-      </div>
-    </motion.div>
+    <CoreSample
+      label={name}
+      days={coreDays(tracker, entries)}
+      value={todaySummary(tracker, entries)}
+      onPress={() => openDetail(tracker.uri)}
+      ariaLabel={`${name}, ${todaySummary(tracker, entries)} today — open details`}
+    />
   )
 }

@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import NumberInputConfig from './NumberInputConfig.jsx'
 import { deserializePresets, serializePresets } from './PresetEditor.jsx'
 import { cleanRating } from './RatingRangeEditor.jsx'
+import Section from './grain/Section.jsx'
+import Btn from './grain/Btn.jsx'
+import Banner from './grain/Banner.jsx'
 import { updateTracker, useTrackers, entriesFor } from '../state/trackerStore.js'
 import { inputMethodOf } from '../constants/kinds.js'
 import { pushToast } from '../state/toastStore.js'
@@ -12,6 +14,10 @@ import { pushToast } from '../state/toastStore.js'
 // `scale`, rating min/max, and the input method itself are LOCKED once any entry
 // exists — changing them would silently re-read stored scaled integers. Toggle has
 // no config to edit.
+//
+// GRAIN: no accordion. Every option a Number tracker has is on screen the moment
+// Settings opens (rule 5); the only thing that comes and goes is the Save row,
+// and only because there is nothing to save until something changes.
 function configFromRecord(v) {
   return {
     unit: v.unit || '',
@@ -23,7 +29,6 @@ function configFromRecord(v) {
 }
 
 export default function NumberConfigSettings({ tracker }) {
-  const [open, setOpen] = useState(false)
   useTrackers() // subscribe so `locked` re-evaluates as entries load
   const v = tracker.value || {}
   const inputMethod = inputMethodOf(tracker)
@@ -33,7 +38,6 @@ export default function NumberConfigSettings({ tracker }) {
   useEffect(() => {
     setConfig(configFromRecord(tracker.value || {}))
     setDirty(false)
-    setOpen(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracker.uri])
 
@@ -64,23 +68,21 @@ export default function NumberConfigSettings({ tracker }) {
   }
 
   return (
-    <div className="field">
-      <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        <span className="grow" style={{ textAlign: 'left' }}>
-          Input &amp; presets
-        </span>
-      </button>
-      {open && (
-        <div className="stack" style={{ gap: 12, marginTop: 8 }}>
-          <NumberInputConfig inputMethod={inputMethod} config={config} patch={patch} locked={locked} />
-          {dirty && (
-            <button className="btn btn-primary" onClick={save} style={{ marginTop: 4 }}>
-              Save
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <Section label="Input">
+      <div className="g-stack">
+        {locked && (
+          <Banner>
+            Decimals and the rating range are locked — entries already use them, and changing one would re-read numbers
+            you have logged.
+          </Banner>
+        )}
+        <NumberInputConfig inputMethod={inputMethod} config={config} patch={patch} locked={locked} />
+        {dirty && (
+          <Btn variant="primary" onClick={save}>
+            Save input
+          </Btn>
+        )}
+      </div>
+    </Section>
   )
 }

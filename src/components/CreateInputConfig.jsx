@@ -1,21 +1,33 @@
 import { Zap, X } from 'lucide-react'
-import Segmented from './Segmented.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Field, { TextField } from './grain/Field.jsx'
+import Select from './grain/Select.jsx'
+import OptionList from './grain/OptionList.jsx'
+import Btn from './grain/Btn.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import ConnectionForm from './ConnectionForm.jsx'
 import NumberInputConfig from './NumberInputConfig.jsx'
 import TimeInputConfig from './TimeInputConfig.jsx'
 import ListInputConfig from './ListInputConfig.jsx'
-import StructuredFieldBuilder, { numericFieldKeys } from './StructuredFieldBuilder.jsx'
-import RollupEditor from './RollupEditor.jsx'
+import StructuredFieldBuilder, { numericFieldKeys, serializeFields } from './StructuredFieldBuilder.jsx'
+import RollupEditor, { serializeRollups } from './RollupEditor.jsx'
 import GameInputConfig from './GameInputConfig.jsx'
 import ProjectMilestoneBuilder from './ProjectMilestoneBuilder.jsx'
+import GoalPicker from './GoalPicker.jsx'
 import { useTrackers } from '../state/trackerStore.js'
-import { isConnectable, SUBSTRATE_META } from '../constants/kinds.js'
+import { isConnectable, isChallengeEligible, INPUT_METHOD_META, SUBSTRATE_META } from '../constants/kinds.js'
 
-// Step 2 of the create flow: the shared fields (name / description / icon / folder /
-// visibility), the per-input config fragment, and — for a Number tracker — the
-// optional auto-tracking connection. `draft` holds the whole create draft; `patch`
-// merges top-level fields; `patchConfig` merges into the per-substrate config bag.
+// STEP 3 — ANYTHING ELSE.
+//
+// Every remaining option, flat, on one screen: columns, rollups, goal, cadence,
+// folder, icon, visibility, engagement, auto-tracking. All optional, all
+// skippable, nothing nested and nothing behind an "Advanced" gate (grain rule 5
+// — density is a record, not a permission level). `draft` holds the whole create
+// draft; `patch` merges top-level fields; `patchConfig` merges into the
+// per-substrate config bag.
+const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
+
 const NAME_PLACEHOLDER = {
   toggle: 'e.g. Floss',
   counter: 'e.g. Cups of coffee',
@@ -29,117 +41,171 @@ const NAME_PLACEHOLDER = {
   scorecard: 'e.g. Darts',
 }
 
+const ENGAGEMENT_OPTIONS = [
+  { value: '', label: 'Use my default' },
+  { value: 'everyone', label: 'Everyone' },
+  { value: 'followers', label: 'People who follow me' },
+  { value: 'following', label: 'People I follow' },
+  { value: 'mutuals', label: 'Mutuals only' },
+  { value: 'nobody', label: 'Nobody' },
+]
+
 export default function CreateInputConfig({ draft, patch, patchConfig }) {
   const state = useTrackers()
   const { substrate, inputMethod, config } = draft
   const scale = Math.max(0, Math.min(6, Number(config.scale) || 0))
   const folders = state.folders || []
   const nameHint = NAME_PLACEHOLDER[inputMethod] || (substrate === 'project' ? 'e.g. Ship v1' : 'Name')
+  const substrateLabel = SUBSTRATE_META[substrate]?.label || 'Tracker'
+  const methodLabel = INPUT_METHOD_META[inputMethod]?.label
+
+  // Goal binding candidates for a dataset (fields + computed rollups).
+  const goalFields = serializeFields(config.fields || [])
+  const goalRollups =
+    serializeRollups(
+      config.rollups || [],
+      goalFields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key),
+    ) || []
 
   return (
-    <div className="stack gap-16">
-      <div className="field">
-        <label>Name</label>
-        <input className="input" value={draft.name} onChange={(e) => patch({ name: e.target.value })} placeholder={nameHint} autoFocus />
-      </div>
-
-      <div className="field">
-        <label>Description (optional)</label>
-        <textarea
-          className="textarea"
+    <>
+      <Section label="What it is">
+        <TextField label="Name" value={draft.name} onChange={(v) => patch({ name: v })} placeholder={nameHint} maxLength={100} />
+        <TextField
+          label="Description"
+          className="g-mt-4"
+          multiline
           rows={2}
           value={draft.description}
-          onChange={(e) => patch({ description: e.target.value })}
+          onChange={(v) => patch({ description: v })}
           placeholder={substrate === 'list' ? 'What is this a log of?' : 'What are you tracking, and why?'}
           maxLength={1000}
+          hint="Optional."
         />
-      </div>
+        <Field label="Icon" className="g-mt-4">
+          <EmojiPicker value={draft.icon} onChange={(v) => patch({ icon: v })} substrate={substrate} />
+        </Field>
+      </Section>
 
-      <div className="field">
-        <label>Icon</label>
-        <EmojiPicker value={draft.icon} onChange={(v) => patch({ icon: v })} kind={substrate} />
-      </div>
+      <Section label={methodLabel ? `${substrateLabel} · ${methodLabel}` : substrateLabel}>
+        {substrate === 'number' && <NumberInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
+        {substrate === 'time' && <TimeInputConfig config={config} patch={patchConfig} />}
+        {substrate === 'list' && <ListInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
+        {substrate === 'dataset' && (
+          <>
+            <Field label="Columns" hint="What each row records.">
+              <StructuredFieldBuilder fields={config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
+            </Field>
+            <Field label="Computed rollup" className="g-mt-4" hint="Optional — a value worked out from the columns (e.g. reps × weight).">
+              <RollupEditor
+                rollups={config.rollups || []}
+                fieldKeys={numericFieldKeys(config.fields || [])}
+                onChange={(r) => patchConfig({ rollups: r })}
+              />
+            </Field>
+          </>
+        )}
+        {substrate === 'game' && <GameInputConfig config={config} patch={patchConfig} />}
+        {substrate === 'project' && (
+          <>
+            <Field label="Milestones">
+              <ProjectMilestoneBuilder milestones={config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
+            </Field>
+            <TextField
+              label="Target date"
+              className="g-mt-4"
+              type="date"
+              value={config.targetDate || ''}
+              onChange={(v) => patchConfig({ targetDate: v })}
+              hint="Optional."
+            />
+          </>
+        )}
+      </Section>
 
-      {/* per-input config fragment */}
-      {substrate === 'number' && <NumberInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
-      {substrate === 'time' && <TimeInputConfig config={config} patch={patchConfig} />}
-      {substrate === 'list' && <ListInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
-      {substrate === 'dataset' && (
-        <>
-          <div className="field">
-            <label>Fields</label>
-            <StructuredFieldBuilder fields={config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
-          </div>
-          <div className="field">
-            <label>Rollups (optional)</label>
-            <RollupEditor rollups={config.rollups || []} fieldKeys={numericFieldKeys(config.fields || [])} onChange={(r) => patchConfig({ rollups: r })} />
-          </div>
-        </>
+      {substrate !== 'project' && (
+        <Section label="Goal">
+          <p className="g-lede g-mb-3">Optional. Leave it on None for an open tracker that just collects.</p>
+          <GoalPicker
+            substrate={substrate}
+            inputMethod={inputMethod}
+            scale={scale}
+            unit={config.unit || ''}
+            rating={config.rating || null}
+            fields={goalFields}
+            rollups={goalRollups}
+            goal={draft.goal}
+            onChange={(g) => patch({ goal: g })}
+          />
+        </Section>
       )}
-      {substrate === 'game' && <GameInputConfig config={config} patch={patchConfig} />}
-      {substrate === 'project' && (
-        <>
-          <div className="field">
-            <label>Milestones</label>
-            <ProjectMilestoneBuilder milestones={config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
-          </div>
-          <div className="field">
-            <label>Target date (optional)</label>
-            <input className="input" type="date" value={config.targetDate || ''} onChange={(e) => patchConfig({ targetDate: e.target.value })} style={{ maxWidth: 200 }} />
-          </div>
-        </>
-      )}
 
-      {/* auto-tracking — Number only */}
       {isConnectable(substrate) && (
-        <div className="field">
-          <label>Auto-track from a lexicon</label>
+        <Section label="Auto-track">
+          <p className="g-lede g-mb-3">Pull data from another record type in your own PDS instead of logging by hand.</p>
           {!draft.connection ? (
-            <button className="chip chip-ghost" type="button" onClick={() => patch({ connection: { metric: 'count', dateField: 'createdAt' } })}>
-              <Zap size={13} /> Connect a collection
-            </button>
+            <Btn icon={<Zap size={14} />} onClick={() => patch({ connection: { metric: 'count', dateField: 'createdAt' } })}>
+              Connect a collection
+            </Btn>
           ) : (
-            <div className="stack" style={{ gap: 12 }}>
+            <>
               <ConnectionForm value={draft.connection} onChange={(c) => patch({ connection: c })} scale={scale} />
-              <button className="chip chip-ghost" type="button" onClick={() => patch({ connection: null })}>
-                <X size={13} /> Remove connection (log manually)
-              </button>
-            </div>
+              <div className="g-mt-3">
+                <Btn variant="quiet" icon={<X size={14} />} onClick={() => patch({ connection: null })}>
+                  Remove connection (log manually)
+                </Btn>
+              </div>
+            </>
           )}
-          <p className="tiny muted" style={{ marginTop: 6 }}>
-            Pull data automatically from another record type in your PDS instead of logging by hand.
-          </p>
-        </div>
+        </Section>
       )}
 
-      {folders.length > 0 && (
-        <div className="field">
-          <label>Folder (optional)</label>
-          <select className="input log-select" value={draft.folderUri || ''} onChange={(e) => patch({ folderUri: e.target.value })}>
-            <option value="">No folder</option>
-            {folders.map((f) => (
-              <option key={f.uri} value={f.uri}>
-                {f.value?.name || 'Folder'}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      <div className="field">
-        <label>Visibility</label>
-        <Segmented
-          value={draft.visibility}
-          onChange={(v) => patch({ visibility: v })}
-          options={[
-            { value: 'unlisted', label: 'Unlisted' },
-            { value: 'public', label: 'Public' },
-          ]}
+      <Section label="Where it lives">
+        {folders.length > 0 && (
+          <Select
+            label="Folder"
+            value={draft.folderUri || ''}
+            onChange={(v) => patch({ folderUri: v })}
+            options={[{ value: '', label: 'No folder' }, ...folders.map((f) => ({ value: f.uri, label: f.value?.name || 'Folder' }))]}
+            hint="Optional."
+          />
+        )}
+        <Field
+          label="Visibility"
+          className={folders.length > 0 ? 'g-mt-4' : undefined}
+          hint={`Every AT Protocol record is world-readable. “Unlisted” keeps this ${substrateLabel.toLowerCase()} off the app’s social surfaces; it does not make it private.`}
+        >
+          <OptionList
+            value={draft.visibility}
+            onChange={(v) => patch({ visibility: v })}
+            ariaLabel="Visibility"
+            options={[
+              { value: 'unlisted', label: 'Unlisted', sub: 'Off the feed and public profiles' },
+              { value: 'public', label: 'Public', sub: 'Shows on the feed and your profile' },
+            ]}
+          />
+        </Field>
+        <Select
+          label="Who can like & comment"
+          className="g-mt-4"
+          value={draft.engagement || ''}
+          onChange={(v) => patch({ engagement: v })}
+          options={ENGAGEMENT_OPTIONS}
+          hint="Advisory, like visibility — it shapes the app's social surfaces, not the records."
         />
-        <p className="tiny muted" style={{ marginTop: 2 }}>
-          Every AT Protocol record is public. “Unlisted” keeps this {SUBSTRATE_META[substrate]?.label.toLowerCase() || 'tracker'} out of the app’s social features; it doesn’t make it private.
-        </p>
-      </div>
-    </div>
+      </Section>
+
+      <Section label="Also">
+        <Group>
+          <Row
+            units={2}
+            label="Challenges"
+            value={isChallengeEligible({ substrate }) ? 'Eligible' : 'Not eligible'}
+            sub={isChallengeEligible({ substrate }) ? 'Can be raced against other people' : 'This shape does not compete'}
+          />
+          <Row units={2} label="Auto-share to Bluesky" value="Off" sub="Turn it on any time in this tracker’s settings" />
+        </Group>
+      </Section>
+    </>
   )
 }

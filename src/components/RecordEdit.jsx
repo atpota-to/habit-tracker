@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import RecordPage from './RecordPage.jsx'
 import { TrackerSettings } from './TrackerDetailSheet.jsx'
+import Btn from './grain/Btn.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useResolvedDid } from '../hooks/useResolvedDid.js'
 import { useTrackers } from '../state/trackerStore.js'
@@ -25,22 +27,24 @@ export default function RecordEdit() {
   if (!isMe || !tracker) {
     return (
       <RecordPage title="Not editable">
-        <div className="empty">
-          <h3>This record can’t be edited here</h3>
-          <p className="muted" style={{ marginTop: 6 }}>
-            {uri ? (
-              <Link to={recordPathForUri(uri)}>Back to the record</Link>
+        <EmptyState
+          label="Not editable here"
+          action={
+            uri ? (
+              <Btn to={recordPathForUri(uri)}>Back to the record</Btn>
             ) : (
-              <Link to="/">Back home</Link>
-            )}
-          </p>
-        </div>
+              <Btn to="/">Back home</Btn>
+            )
+          }
+        >
+          This record isn’t one of your trackers, so there is nothing to edit on this page.
+        </EmptyState>
       </RecordPage>
     )
   }
 
   return (
-    <RecordPage title={`Edit ${tracker.value?.name || 'tracker'}`}>
+    <RecordPage title={`Edit ${tracker.value?.name || 'tracker'}`} kicker={nsid}>
       <TrackerSettings tracker={tracker} onClose={() => navigate('/')} confirm={confirm} setConfirm={setConfirm} />
     </RecordPage>
   )

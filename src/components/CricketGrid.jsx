@@ -1,20 +1,39 @@
 import { useState } from 'react'
 import { cricketState, markGlyph, CRICKET_KEYS, MARKS_TO_CLOSE } from '../utils/cricket.js'
+import Segmented from './Segmented.jsx'
+import Btn from './grain/Btn.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Section from './grain/Section.jsx'
+import { cx } from '../utils/grain.js'
 
-// The Cricket fast-entry scoreboard. Rows are the targets 20→15 + Bull; the You /
-// Opp columns show each side's committed marks (╱ ✕ ⊘). The ACTIVE thrower's
-// column is tappable — each tap adds a mark to the in-progress turn (shown as a
-// faint pending overlay); "Score turn" commits the turn as one round via
-// onCommitTurn(side, fieldValues) and flips the thrower. Points + closing are
-// derived live by the Cricket engine.
+// The Cricket fast-entry scoreboard, in Grain: the BOARD IS A RUN OF ROWS. One
+// 2-unit row per target (20→15, Bull), the two sides' committed marks read as
+// the row's own cells. The ACTIVE thrower's cell is the control — each tap adds
+// a mark to the in-progress turn (shown as a live accent "+n"); "Score turn"
+// commits the turn as one round via onCommitTurn(side, fieldValues) and flips
+// the thrower. Points + closing are derived live by the Cricket engine, so they
+// read in the accent.
 const LABEL = (key) => (key === 'bull' ? 'Bull' : key.replace(/^n/, ''))
+
+const THROWER_OPTIONS = [
+  { value: 'mine', label: 'You' },
+  { value: 'opp', label: 'Opp' },
+]
+
+// geometry only — the three cells of a board row (side · target · side)
+const BOARD_ROW = {
+  display: 'grid',
+  gridTemplateColumns: '1fr 5ch 1fr',
+  gap: 'var(--sp-3)',
+  alignItems: 'center',
+  width: '100%',
+}
 
 export default function CricketGrid({ session, busy, onCommitTurn }) {
   const [thrower, setThrower] = useState('mine')
   const [pending, setPending] = useState({}) // { key: marksThisTurn }
 
   const st = cricketState(session)
-  const side = thrower === 'mine' ? st.mine : st.opp
   const pendingCount = Object.values(pending).reduce((a, b) => a + b, 0)
 
   const bump = (key) => {
@@ -44,66 +63,72 @@ export default function CricketGrid({ session, busy, onCommitTurn }) {
     return (
       <button
         type="button"
-        className={`cricket-cell${active ? ' cricket-cell-active' : ''}${closed ? ' cricket-cell-closed' : ''}`}
+        className="g-btn g-btn--sm"
+        style={{ width: '100%' }}
         onClick={active ? () => bump(key) : undefined}
         disabled={!active || busy}
         aria-label={`${colSide === 'mine' ? 'You' : 'Opponent'} ${LABEL(key)}: ${committed} marks${pend ? ` (+${pend})` : ''}`}
       >
-        <span className="cricket-mark tnum">{markGlyph(committed) || '·'}</span>
-        {pend > 0 && <span className="cricket-pending tnum">+{pend}</span>}
+        {/* a closed number is DERIVED state; a pending mark is LIVE — both accent */}
+        <span className={cx('g-num', closed && 'g-ac')}>{markGlyph(committed) || '·'}</span>
+        {pend > 0 && <span className="g-num g-ac">+{pend}</span>}
       </button>
     )
   }
 
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      {/* points header */}
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <div>
-          <div className="tiny muted">You</div>
-          <div className="tnum" style={{ fontSize: 22, fontWeight: 600 }}>{st.mine.points}</div>
-        </div>
-        <div className="tiny muted">{st.mine.closedCount}/{CRICKET_KEYS.length} closed · {st.opp.closedCount}/{CRICKET_KEYS.length}</div>
-        <div style={{ textAlign: 'right' }}>
-          <div className="tiny muted">Opp</div>
-          <div className="tnum" style={{ fontSize: 22, fontWeight: 600 }}>{st.opp.points}</div>
-        </div>
-      </div>
+    <div className="g-stack">
+      <Group>
+        <Row units={1} label="You" value={st.mine.points} tone="accent" />
+        <Row units={1} label="Opp" value={st.opp.points} tone="accent" />
+        <Row
+          units={1}
+          label="Closed"
+          value={`${st.mine.closedCount}/${CRICKET_KEYS.length} · ${st.opp.closedCount}/${CRICKET_KEYS.length}`}
+          tone="quiet"
+        />
+      </Group>
 
-      {/* the board */}
-      <div className="cricket-board">
-        {CRICKET_KEYS.map((key) => (
-          <div className="cricket-row" key={key}>
-            {cell('mine', key)}
-            <div className="cricket-num tnum">{LABEL(key)}</div>
-            {cell('opp', key)}
-          </div>
-        ))}
-      </div>
+      <Section label="Board">
+        <Group>
+          {CRICKET_KEYS.map((key) => (
+            <div className="g-u2" key={key}>
+              <div className="g-row g-row--pe" style={BOARD_ROW}>
+                {cell('mine', key)}
+                <span className="g-k" style={{ textAlign: 'center' }}>
+                  <b>{LABEL(key)}</b>
+                </span>
+                {cell('opp', key)}
+              </div>
+            </div>
+          ))}
+        </Group>
+      </Section>
 
-      {/* thrower + commit */}
-      <div className="stack" style={{ gap: 8 }}>
-        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-          <span className="tiny muted">Throwing</span>
-          <div className="segmented grow">
-            <button type="button" className={thrower === 'mine' ? 'selected' : ''} onClick={() => setThrower('mine')} disabled={busy}>You</button>
-            <button type="button" className={thrower === 'opp' ? 'selected' : ''} onClick={() => setThrower('opp')} disabled={busy}>Opp</button>
-          </div>
-        </div>
-        <div className="row" style={{ gap: 8 }}>
+      <Section label="Throwing">
+        <Segmented
+          value={thrower}
+          onChange={setThrower}
+          options={THROWER_OPTIONS}
+          block
+          ariaLabel="Who is throwing"
+        />
+        <div className="g-inline g-mt-3">
           {pendingCount > 0 && (
-            <button type="button" className="btn btn-ghost" onClick={clearPending} disabled={busy}>
+            <Btn variant="quiet" onClick={clearPending} disabled={busy}>
               Clear
-            </button>
+            </Btn>
           )}
-          <button type="button" className="btn btn-primary grow" onClick={commit} disabled={busy || !pendingCount}>
-            Score turn ({thrower === 'mine' ? 'You' : 'Opp'}{pendingCount ? ` · ${pendingCount}` : ''})
-          </button>
+          <Btn variant="primary" className="g-grow" onClick={commit} disabled={busy || !pendingCount}>
+            Score turn ({thrower === 'mine' ? 'You' : 'Opp'}
+            {pendingCount ? ` · ${pendingCount}` : ''})
+          </Btn>
         </div>
-        <p className="tiny muted" style={{ margin: 0 }}>
-          Tap the {thrower === 'mine' ? 'left' : 'right'} column to add marks for this turn, then Score turn. Three marks close a number; extra hits score points until your opponent closes it too.
+        <p className="g-lede g-mt-3">
+          Tap the {thrower === 'mine' ? 'left' : 'right'} cell to add marks for this turn, then Score turn. Three marks
+          close a number; extra hits score points until your opponent closes it too.
         </p>
-      </div>
+      </Section>
     </div>
   )
 }

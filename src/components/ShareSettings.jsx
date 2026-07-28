@@ -1,6 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Share2, Send } from 'lucide-react'
-import Segmented from './Segmented.jsx'
+import { Send } from 'lucide-react'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Toggle from './grain/Toggle.jsx'
+import OptionList from './grain/OptionList.jsx'
+import ScrubRow from './grain/ScrubRow.jsx'
+import Btn from './grain/Btn.jsx'
+import Banner from './grain/Banner.jsx'
 import { useTrackers, saveShareConfig, previewTrackerShare, isAutoShareEnabled } from '../state/trackerStore.js'
 import { hasConnection } from '../utils/connection.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
@@ -8,6 +14,7 @@ import { pushToast } from '../state/toastStore.js'
 
 // Auto-share triggers offered per tracker shape. "cadence" (every N) is
 // universal; the event triggers depend on what the substrate + goal can measure.
+// Each option states its consequence — that sentence IS the option.
 const TRIGGERS = {
   streak: [
     { value: 'cadence', label: 'Every N logs' },
@@ -66,6 +73,10 @@ const TRIGGER_HELP = {
 // Per-tracker "auto cross-post to Bluesky" config, shown in the tracker detail
 // sheet's Settings. Opt-in per tracker; connected (auto-tracked) trackers can't
 // manual-log so sharing is disabled for them.
+//
+// GRAIN: rows all the way down. The switch is a row, the trigger is a row that
+// opens its option list underneath, and the cadence is a scrub along the row with
+// the typed fallback every scrub has.
 export default function ShareSettings({ tracker }) {
   const { trackers } = useTrackers()
   const cur = trackers.find((t) => t.uri === tracker.uri) || tracker
@@ -75,6 +86,7 @@ export default function ShareSettings({ tracker }) {
   const trigger = share.trigger && triggers.some((t) => t.value === share.trigger) ? share.trigger : 'cadence'
 
   const [every, setEvery] = useState(String(share.every || 1))
+  const [pickTrigger, setPickTrigger] = useState(false)
   useEffect(() => {
     setEvery(String(cur.value?.share?.every || 1))
   }, [cur.value?.share?.every])
@@ -90,97 +102,114 @@ export default function ShareSettings({ tracker }) {
     saveShareConfig(cur, { ...share, enabled: on, trigger, every: Math.max(1, Number(every) || 1) })
     if (on && globalOff) pushToast('Auto-sharing is paused app-wide. Turn it on in Settings.', 'info', 4000)
   }
-  const setTrigger = (t) => saveShareConfig(cur, { ...share, trigger: t })
-  const commitEvery = () => {
-    const n = Math.max(1, Math.min(365, Math.floor(Number(every) || 1)))
-    setEvery(String(n))
-    if (enabled) saveShareConfig(cur, { ...share, every: n })
+  const setTrigger = (t) => {
+    setPickTrigger(false)
+    saveShareConfig(cur, { ...share, trigger: t })
+  }
+  const commitEvery = (n) => {
+    const clamped = Math.max(1, Math.min(365, Math.floor(Number(n) || 1)))
+    setEvery(String(clamped))
+    if (enabled) saveShareConfig(cur, { ...share, every: clamped })
   }
   const setIncludeStreak = (v) => saveShareConfig(cur, { ...share, includeStreak: v })
 
-  return (
-    <div className="card stack">
-      <div className="row" style={{ gap: 8 }}>
-        <Share2 size={16} className="muted" />
-        <div className="sec-label">Share to Bluesky</div>
-      </div>
-
-      {connected ? (
-        <p className="tiny muted">
+  if (connected) {
+    return (
+      <Section label="Share to Bluesky">
+        <p className="g-lede">
           This tracker auto-tracks from a connected lexicon, so there’s nothing to hand-log. Bluesky accountability
           posts aren’t available here.
         </p>
-      ) : (
-        <>
-          <p className="tiny muted" style={{ marginTop: -4 }}>
-            Auto-post your progress to Bluesky, with a link back so friends can follow along and join. Your first post
-            shows a preview before anything publishes.
-          </p>
+      </Section>
+    )
+  }
 
-          <div className="field">
-            <Segmented
-              value={enabled ? 'on' : 'off'}
-              onChange={(v) => setEnabled(v === 'on')}
-              options={[
-                { value: 'off', label: 'Off' },
-                { value: 'on', label: 'Auto-post' },
-              ]}
+  const triggerLabel = triggers.find((t) => t.value === trigger)?.label || 'Every N logs'
+
+  return (
+    <Section label="Share to Bluesky">
+      <div className="g-stack">
+        <p className="g-lede">
+          Auto-post your progress to Bluesky, with a link back so friends can follow along and join. Your first post
+          shows a preview before anything publishes.
+        </p>
+
+        {/* Flush groups (no stack gap): the trigger list expands directly under
+            the row that opened it, and the seam stays one hairline. */}
+        <div>
+          <Group>
+            <Toggle
+              label="Auto-post"
+              sub="Publishes to your own Bluesky account"
+              checked={enabled}
+              onChange={setEnabled}
+              onLabel="On"
+              offLabel="Off"
             />
-          </div>
-
-          {enabled && (
-            <>
-              {triggers.length > 1 && (
-                <div className="field">
-                  <label>Post when</label>
-                  <Segmented value={trigger} onChange={setTrigger} options={triggers} />
-                  <p className="tiny muted">{TRIGGER_HELP[trigger]}</p>
-                </div>
-              )}
-
-              {trigger === 'cadence' && (
-                <div className="field">
-                  <label>Post every</label>
-                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                    <input
-                      className="input tnum"
-                      type="number"
-                      min="1"
-                      max="365"
-                      style={{ width: 90 }}
-                      value={every}
-                      onChange={(e) => setEvery(e.target.value)}
-                      onBlur={commitEvery}
-                    />
-                    <span className="small muted">{unitWord} (1 = every time)</span>
-                  </div>
-                </div>
-              )}
-
-              {trigger === 'cadence' && !isProject && (
-                <div className="field">
-                  <label>{isLog ? 'Include a text snippet' : 'Include streak / value'}</label>
-                  <Segmented
-                    value={share.includeStreak === false ? 'no' : 'yes'}
-                    onChange={(v) => setIncludeStreak(v === 'yes')}
-                    options={[
-                      { value: 'yes', label: 'Yes' },
-                      { value: 'no', label: 'Just the name' },
-                    ]}
-                  />
-                </div>
-              )}
-
-              <button className="btn" onClick={() => previewTrackerShare(cur)}>
-                <Send size={16} /> Preview a post
-              </button>
-              {globalOff && (
-                <p className="tiny muted">Auto-sharing is paused for the whole app (see Settings → Share to Bluesky).</p>
-              )}
-            </>
+            {enabled && triggers.length > 1 && (
+              <Row
+                units={2}
+                label="Post when"
+                sub={TRIGGER_HELP[trigger]}
+                value={triggerLabel}
+                onPress={() => setPickTrigger((o) => !o)}
+                aria-expanded={pickTrigger}
+              />
+            )}
+          </Group>
+          {enabled && triggers.length > 1 && pickTrigger && (
+            <OptionList
+              ariaLabel="Post when"
+              value={trigger}
+              onChange={setTrigger}
+              options={triggers.map((t) => ({ value: t.value, label: t.label, sub: TRIGGER_HELP[t.value] }))}
+            />
           )}
-        </>
-      )}
-    </div>
+        </div>
+
+        {enabled && trigger === 'cadence' && (
+          <ScrubRow
+            label="Post every"
+            sub={`${unitWord} — 1 posts every time`}
+            value={Math.max(1, Number(every) || 1)}
+            min={1}
+            max={365}
+            step={1}
+            fine
+            top
+            format={(n) => `${n} ${unitWord}`}
+            parse={(s) => {
+              const n = Math.floor(Number(String(s).replace(/[^0-9.-]/g, '')))
+              return Number.isFinite(n) ? n : null
+            }}
+            ariaLabel={`Post every N ${unitWord}`}
+            onChange={(n) => setEvery(String(n))}
+            onCommit={commitEvery}
+          />
+        )}
+
+        {enabled && trigger === 'cadence' && !isProject && (
+          <Group>
+            <Toggle
+              label={isLog ? 'Include a text snippet' : 'Include streak / value'}
+              sub="Off posts the tracker's name alone"
+              checked={share.includeStreak !== false}
+              onChange={setIncludeStreak}
+              onLabel="Included"
+              offLabel="Name only"
+            />
+          </Group>
+        )}
+
+        {enabled && (
+          <>
+            <Btn icon={<Send size={16} />} onClick={() => previewTrackerShare(cur)}>
+              Preview a post
+            </Btn>
+            {globalOff && <Banner>Auto-sharing is paused for the whole app (see Settings → Share to Bluesky).</Banner>}
+          </>
+        )}
+      </div>
+    </Section>
   )
 }

@@ -1,33 +1,27 @@
-// Category distribution for a List/choice tracker: one horizontal bar per
-// choice label, sized by count, with the count + percentage. Presentational —
-// `data` = [{ label, count, pct }] (pct is a 0..1 fraction) from
-// analytics.distributionByChoice. `--k` accents the fills. Optional `valueKey`
-// (default 'count') sizes bars by another field and `format` renders the
-// reading (e.g. valueKey 'seconds' + formatDuration for a Time tracker's
-// durationByCategory rows, whose null label = uncategorized).
-export default function DistributionChart({ data = [], color, valueKey = 'count', format }) {
-  const style = color ? { '--k': color } : undefined
-  if (!data.length) {
-    return <div className="widget-empty tiny muted">No choices logged yet.</div>
+import Distribution from '../grain/Distribution.jsx'
+
+// Category split for a List's choices or a Time tracker's categories. `data` =
+// [{ label, count, pct }] (or `seconds` via `valueKey`) from
+// analytics.distributionByChoice / analytics.durationByCategory; a null label is
+// the uncategorized bucket.
+//
+// GRAIN: the `Distribution` primitive — one 2u row per category: name, a 3px
+// proportion bar, the reading. The percentage rides the value (it is derived
+// from the same number, so it costs no extra column). `color` is accepted for
+// call-site compatibility and ignored.
+export default function DistributionChart({ data = [], color, valueKey = 'count', format, onSelect }) {
+  if (!data.length) return <p className="g-lede">No choices logged yet.</p>
+
+  const items = data.map((d, i) => ({
+    key: d.label ?? `uncategorized-${i}`,
+    label: d.label ?? 'Uncategorized',
+    value: Number(d[valueKey]) || 0,
+  }))
+  const total = items.reduce((a, b) => a + b.value, 0)
+  const read = (v) => {
+    const base = format ? format(v) : String(v)
+    return total > 0 ? `${base} · ${Math.round((v / total) * 100)}%` : base
   }
-  const top = data.reduce((m, d) => Math.max(m, Number(d[valueKey]) || 0), 0) || 1
-  return (
-    <div className="distn" style={style}>
-      {data.map((d, i) => (
-        // display:contents (in CSS) drops this wrapper so its cells join the one
-        // shared .distn grid — the value/percent columns then size to the widest
-        // row and every bar track starts and ends at the same x.
-        <div className="distn-row" key={d.label ?? `uncategorized-${i}`}>
-          <div className="distn-label truncate" title={d.label ?? 'Uncategorized'}>
-            {d.label ?? 'Uncategorized'}
-          </div>
-          <div className="distn-track">
-            <div className="distn-fill" style={{ width: `${((Number(d[valueKey]) || 0) / top) * 100}%` }} />
-          </div>
-          <div className="distn-count tnum">{format ? format(d[valueKey]) : d[valueKey]}</div>
-          <div className="distn-pct tnum">{Math.round(d.pct * 100)}%</div>
-        </div>
-      ))}
-    </div>
-  )
+
+  return <Distribution items={items} total={total} format={read} onSelect={onSelect} />
 }

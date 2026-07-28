@@ -1,18 +1,20 @@
 import { useState, useEffect, useRef } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import Sheet from './Sheet.jsx'
+import Btn from './grain/Btn.jsx'
+import { TextField } from './grain/Field.jsx'
+import Avatar from './grain/Avatar.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, addListEntry } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { substrateStyle } from '../constants/kinds.js'
 import { uploadEntryImages, MAX_ENTRY_IMAGES } from '../utils/images.js'
 import { isTouchDevice } from '../utils/device.js'
 
-// The dedicated logbook composer: a full sheet with room to write — an optional
-// title, a tall text area, and up to four attached images. Text-only entries
-// ride the offline outbox like everything else; images need a connection (the
-// record embeds the server's blob refs, so the upload can't be queued).
+// The dedicated list composer: room to write — an optional title, a tall text
+// area, and up to four attached images. Text-only entries ride the offline
+// outbox like everything else; images need a connection (the record embeds the
+// server's blob refs, so the upload can't be queued).
 export default function LogComposerSheet({ open, uri, onClose }) {
   const { oauthClient, isAuthenticated } = useAuth()
   const { trackers } = useTrackers()
@@ -92,70 +94,75 @@ export default function LogComposerSheet({ open, uri, onClose }) {
   }
 
   const footer = (
-    <>
-      <button className="btn btn-lg btn-ghost" onClick={() => openDetail(tracker.uri)} disabled={busy}>
+    <div className="g-inline">
+      <Btn variant="quiet" onClick={() => openDetail(tracker.uri)} disabled={busy}>
         Cancel
-      </button>
-      <button
-        type="button"
-        className="btn btn-lg btn-note"
+      </Btn>
+      <Btn
+        iconOnly
+        icon={<ImagePlus size={18} />}
         onClick={() => fileRef.current?.click()}
         disabled={!canAttach || !online || drafts.length >= MAX_ENTRY_IMAGES || busy}
-        aria-label="Attach images"
+        ariaLabel="Attach images"
         title={!online ? 'Images need a connection' : 'Attach images'}
-      >
-        <ImagePlus size={20} />
-      </button>
-      <button className="btn btn-primary btn-lg grow" onClick={submit} disabled={!text.trim() || busy}>
+      />
+      <Btn variant="primary" className="g-grow" onClick={submit} disabled={!text.trim() || busy}>
         {busy ? (drafts.length ? 'Uploading…' : 'Adding…') : 'Add entry'}
-      </button>
-    </>
+      </Btn>
+    </div>
   )
 
   return (
     <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'New entry'} footer={tracker ? footer : null}>
       {tracker && (
-        <div className="stack gap-16" style={substrateStyle('list')}>
-          <input
-            className="input"
-            placeholder="Title (optional)"
+        <div className="g-stack">
+          <TextField
+            label="Title"
+            placeholder="Optional"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={setTitle}
             maxLength={200}
             disabled={busy}
           />
-          <textarea
-            className="textarea lc-text"
+          <TextField
+            label="Entry"
+            multiline
+            rows={7}
             placeholder="What happened?"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={setText}
             maxLength={3000}
-            rows={7}
             autoFocus={!isTouchDevice()}
             disabled={busy}
           />
           <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={pick} />
           {drafts.length > 0 && (
-            <div className="lc-thumbs">
+            <div className="g-stack">
               {drafts.map((d) => (
-                <div key={d.id} className="lc-thumb">
-                  <img src={d.previewUrl} alt="" />
-                  <button className="lc-thumb-x" onClick={() => removeDraft(d.id)} aria-label="Remove image" disabled={busy}>
-                    <X size={13} strokeWidth={2.6} />
-                  </button>
+                <div className="g-inline" key={d.id}>
+                  <Avatar src={d.previewUrl} size={44} alt="" />
                   <input
-                    className="lc-alt"
+                    className="g-input g-grow"
                     placeholder="Alt text"
+                    aria-label="Alt text"
                     value={d.alt}
                     onChange={(e) => setDrafts((ds) => ds.map((x) => (x.id === d.id ? { ...x, alt: e.target.value } : x)))}
                     maxLength={1000}
+                    disabled={busy}
+                  />
+                  <Btn
+                    variant="quiet"
+                    iconOnly
+                    icon={<X size={16} />}
+                    ariaLabel="Remove image"
+                    onClick={() => removeDraft(d.id)}
                     disabled={busy}
                   />
                 </div>
               ))}
             </div>
           )}
-          <p className="tiny muted" style={{ margin: 0 }}>
+          <p className="g-lede">
             {canAttach
               ? `Up to ${MAX_ENTRY_IMAGES} images. Photos are resized before upload and stored in your PDS, world-readable, like the text.`
               : 'Sign in to attach images.'}

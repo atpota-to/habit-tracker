@@ -1,14 +1,19 @@
 import { useState } from 'react'
 import { Download, Check } from 'lucide-react'
-import TrackerGlyph from './TrackerGlyph.jsx'
+import Row from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
 import ModerationMenu from './ModerationMenu.jsx'
-import { SUBSTRATE_META, substrateStyle } from '../constants/kinds.js'
+import { SUBSTRATE_META } from '../constants/kinds.js'
 import { copyTracker } from '../state/trackerStore.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { pushToast } from '../state/toastStore.js'
 
-// A public tracker surfaced on the Discover tab. "Save" copies it into the
-// user's own repo with a backlink to the original (source_uri).
+// A public tracker surfaced on Discover (and on a public profile). "Save" copies
+// it into the user's own repo with a backlink to the original (source_uri).
+//
+// GRAIN: one 2u row — name + who/what underneath, Save and the ⋯ menu at the
+// right. No card, no border box, no substrate tint. `.g-row--pe` restores
+// pointer events because the row nests real controls.
 export default function DiscoverTrackerCard({ item }) {
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -31,18 +36,30 @@ export default function DiscoverTrackerCard({ item }) {
     }
   }
 
+  const meta = [
+    SUBSTRATE_META[substrate]?.label,
+    `@${handle}`,
+    item.save_count > 0 ? `saved ${item.save_count}×` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   return (
-    <div className="disc-card" style={substrateStyle(substrate)}>
-      <div className="disc-head">
-        <div className="tcard-icon">
-          <TrackerGlyph icon={record.icon || item.icon} substrate={substrate} size={20} />
-        </div>
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="disc-name truncate">{item.name || 'Untitled'}</div>
-          <div className="tiny muted truncate">
-            {SUBSTRATE_META[substrate]?.label} · @{handle}
-          </div>
-        </div>
+    <Row units={2} rowClassName="g-row--pe">
+      <span className="g-k g-k--stack g-trunc">
+        <b>{item.name || 'Untitled'}</b>
+        <span className="g-sub g-trunc">{item.description ? `${meta} · ${item.description}` : meta}</span>
+      </span>
+      <span className="g-inline g-nowrap">
+        <Btn
+          size="sm"
+          variant={saved ? 'quiet' : 'primary'}
+          onClick={save}
+          disabled={saving || saved}
+          icon={saved ? <Check size={14} /> : <Download size={14} />}
+        >
+          {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
+        </Btn>
         <ModerationMenu
           target={{
             type: 'tracker',
@@ -53,22 +70,7 @@ export default function DiscoverTrackerCard({ item }) {
             label: 'this tracker',
           }}
         />
-      </div>
-      {item.description && <p className="small secondary disc-desc">{item.description}</p>}
-      <div className="disc-foot">
-        <span className="tiny muted">{item.save_count > 0 ? `Saved ${item.save_count}×` : 'Not saved yet'}</span>
-        <button className="btn btn-primary" onClick={save} disabled={saving || saved}>
-          {saved ? (
-            <>
-              <Check size={15} /> Saved
-            </>
-          ) : (
-            <>
-              <Download size={15} /> {saving ? 'Saving…' : 'Save'}
-            </>
-          )}
-        </button>
-      </div>
-    </div>
+      </span>
+    </Row>
   )
 }

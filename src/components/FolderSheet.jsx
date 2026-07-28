@@ -1,13 +1,20 @@
 import { useState, useEffect } from 'react'
-import { Check, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
-import TrackerGlyph from './TrackerGlyph.jsx'
+import Btn from './grain/Btn.jsx'
+import Field, { TextField } from './grain/Field.jsx'
+import { Group } from './grain/Row.jsx'
+import Toggle from './grain/Toggle.jsx'
+import Section from './grain/Section.jsx'
 import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { useTrackers, createFolder, updateFolder, deleteFolder } from '../state/trackerStore.js'
 import { isTouchDevice } from '../utils/device.js'
 
+// Create / edit a folder — a name, a glyph, which trackers are in it, and how
+// discoverable it is. GRAIN: membership is a run of toggle ROWS (the row is the
+// switch), never a checklist of custom buttons.
 export default function FolderSheet({ open, uri, onClose }) {
   const { trackers, folders } = useTrackers()
   const editing = folders.find((f) => f.uri === uri) || null
@@ -29,7 +36,7 @@ export default function FolderSheet({ open, uri, onClose }) {
     setVisibility(v?.visibility === 'public' ? 'public' : 'unlisted')
     setMembers(v?.members || [])
     setConfirm(false)
-  }, [open, uri])
+  }, [open, uri]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (memberUri) =>
     setMembers((m) => (m.includes(memberUri) ? m.filter((x) => x !== memberUri) : [...m, memberUri]))
@@ -50,99 +57,85 @@ export default function FolderSheet({ open, uri, onClose }) {
   }
 
   const footer = (
-    <>
-      <button className="btn btn-ghost grow" onClick={onClose} disabled={submitting}>
+    <div className="g-inline">
+      <Btn className="g-grow" variant="quiet" onClick={onClose} disabled={submitting}>
         Cancel
-      </button>
-      <button className="btn btn-primary grow" onClick={submit} disabled={!name.trim() || submitting}>
+      </Btn>
+      <Btn className="g-grow" variant="primary" onClick={submit} disabled={!name.trim() || submitting}>
         {submitting ? 'Saving…' : editing ? 'Save' : 'Create folder'}
-      </button>
-    </>
+      </Btn>
+    </div>
   )
 
   return (
     <Sheet open={open} onClose={onClose} title={editing ? 'Edit folder' : 'New folder'} footer={footer}>
-      <div className="stack gap-16">
-        <div className="field">
-          <label>Name</label>
-          <input
-            className="input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Marathon training"
-            autoFocus={!isTouchDevice()}
-          />
-        </div>
+      <div className="g-stack g-mt-4">
+        <TextField
+          label="Name"
+          value={name}
+          onChange={setName}
+          placeholder="e.g. Marathon training"
+          maxLength={64}
+          autoFocus={!isTouchDevice()}
+        />
 
-        <div className="field">
-          <label>Icon</label>
+        <Field label="Icon">
           <EmojiPicker value={icon} onChange={setIcon} substrate="project" />
-        </div>
+        </Field>
 
-        <div className="field">
-          <label>Trackers in this folder</label>
-          {active.length === 0 ? (
-            <p className="tiny muted">Create some trackers first, then add them to folders.</p>
-          ) : (
-            <div className="folder-picklist">
-              {active.map((t) => {
-                const on = members.includes(t.uri)
-                return (
-                  <button
-                    key={t.uri}
-                    type="button"
-                    className={`folder-pick${on ? ' on' : ''}`}
-                    onClick={() => toggle(t.uri)}
-                  >
-                    <span className="folder-pick-glyph">
-                      <TrackerGlyph icon={t.value?.icon} substrate={substrateOf(t)} size={16} />
-                    </span>
-                    <span className="grow truncate">{t.value?.name || 'Untitled'}</span>
-                    <span className="tiny muted">{SUBSTRATE_META[substrateOf(t)]?.label}</span>
-                    <span className={`folder-pick-check${on ? ' on' : ''}`}>{on && <Check size={13} strokeWidth={3} />}</span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="field">
-          <label>Visibility</label>
+        <Field label="Visibility" hint="All AT Protocol records are public; “unlisted” just keeps the folder out of social features.">
           <Segmented
             value={visibility}
             onChange={setVisibility}
+            ariaLabel="Folder visibility"
             options={[
               { value: 'unlisted', label: 'Unlisted' },
               { value: 'public', label: 'Public' },
             ]}
           />
-          <p className="tiny muted">All AT Protocol records are public; “unlisted” just keeps the folder out of social features.</p>
-        </div>
-
-        {editing && (
-          <div className="row rule-top">
-            {!confirm ? (
-              <button className="btn danger-text" onClick={() => setConfirm(true)}>
-                <Trash2 size={16} /> Delete folder
-              </button>
-            ) : (
-              <button
-                className="btn btn-danger"
-                onClick={async () => {
-                  await deleteFolder(editing)
-                  onClose()
-                }}
-              >
-                Confirm delete
-              </button>
-            )}
-            <span className="tiny muted" style={{ marginLeft: 'auto' }}>
-              Deleting a folder keeps its trackers.
-            </span>
-          </div>
-        )}
+        </Field>
       </div>
+
+      <Section label="Trackers in this folder">
+        {active.length === 0 ? (
+          <p className="g-lede">Create some trackers first, then add them to folders.</p>
+        ) : (
+          <Group>
+            {active.map((t) => (
+              <Toggle
+                key={t.uri}
+                label={t.value?.name || 'Untitled'}
+                sub={SUBSTRATE_META[substrateOf(t)]?.label}
+                checked={members.includes(t.uri)}
+                onChange={() => toggle(t.uri)}
+                onLabel="In"
+                offLabel="Add"
+              />
+            ))}
+          </Group>
+        )}
+      </Section>
+
+      {editing && (
+        <Section label="Danger zone">
+          <p className="g-lede g-mb-3">Deleting a folder keeps its trackers.</p>
+          {!confirm ? (
+            <Btn variant="danger" icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>
+              Delete folder
+            </Btn>
+          ) : (
+            <Btn
+              variant="danger"
+              onClick={async () => {
+                await deleteFolder(editing)
+                onClose()
+              }}
+            >
+              Confirm delete
+            </Btn>
+          )}
+        </Section>
+      )}
     </Sheet>
   )
 }

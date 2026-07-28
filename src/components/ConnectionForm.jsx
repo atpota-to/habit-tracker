@@ -1,30 +1,46 @@
 import { useState } from 'react'
 import { Zap } from 'lucide-react'
-import Segmented from './Segmented.jsx'
 import LexiconPicker from './LexiconPicker.jsx'
 import ConnectionFilters from './ConnectionFilters.jsx'
+import Btn from './grain/Btn.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Field, { TextField } from './grain/Field.jsx'
+import OptionList from './grain/OptionList.jsx'
+import Label from './grain/Label.jsx'
+import Banner from './grain/Banner.jsx'
 import { previewConnection } from '../state/trackerStore.js'
 import { summarizeEntries } from '../utils/connection.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 
-const METRIC_HELP = {
-  count: 'One point per record (e.g. posts per day). Pair with a Sum target for a running total.',
-  distinct: 'Counts newly-seen values of the field below. With a Sum target this becomes a cumulative unique total (e.g. artists heard).',
-  sum: 'Adds up the numeric field below per day (e.g. minutes listened).',
-}
+// Each metric's consequence, in words — the sentence IS the option.
+const METRICS = [
+  { value: 'count', label: 'Records', sub: 'One point per record (e.g. posts per day). Pair with a Sum target for a running total.' },
+  {
+    value: 'distinct',
+    label: 'Unique',
+    sub: 'Counts newly-seen values of the field below. With a Sum target this becomes a cumulative unique total (e.g. artists heard).',
+  },
+  { value: 'sum', label: 'Sum field', sub: 'Adds up the numeric field below per day (e.g. minutes listened).' },
+]
+const METRIC_LABEL = Object.fromEntries(METRICS.map((m) => [m.value, m.label]))
 
 // Controlled editor for a tracker.connection object. `value` may be null.
 // Connections are Number-only (R7): the CALLER gates rendering on
 // `isConnectable(tracker)` — this form assumes it's only mounted for numbers.
+//
+// GRAIN: nothing behind an "Advanced" fold. The date field and the conditions —
+// the two things that used to be hidden — are rows like everything else.
 export default function ConnectionForm({ value, onChange, scale = 0 }) {
   const conn = value || {}
   const [preview, setPreview] = useState(null)
   const [previewing, setPreviewing] = useState(false)
   const [previewErr, setPreviewErr] = useState('')
+  const [pickMetric, setPickMetric] = useState(false)
 
   const patch = (p) => onChange({ ...conn, ...p })
-  const needsField = conn.metric === 'distinct' || conn.metric === 'sum'
+  const metric = conn.metric || 'count'
+  const needsField = metric === 'distinct' || metric === 'sum'
 
   const runPreview = async () => {
     if (!conn.collection) return
@@ -47,79 +63,84 @@ export default function ConnectionForm({ value, onChange, scale = 0 }) {
   }
 
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <div className="field">
-        <label>Collection (lexicon)</label>
-        <LexiconPicker value={conn.collection || ''} onChange={(c) => patch({ collection: c })} />
-        <p className="tiny muted">Pick a record type from your repo. Its records are read from your PDS and counted by day.</p>
-      </div>
+    <div className="g-stack">
+      <LexiconPicker value={conn.collection || ''} onChange={(c) => patch({ collection: c })} />
+      <p className="g-lede">
+        Pick a record type from your repo. Its records are read from your PDS and counted by day.
+      </p>
 
-      <div className="field">
-        <label>Count as</label>
-        <Segmented
-          value={conn.metric || 'count'}
-          onChange={(m) => patch({ metric: m })}
-          options={[
-            { value: 'count', label: 'Records' },
-            { value: 'distinct', label: 'Unique' },
-            { value: 'sum', label: 'Sum field' },
-          ]}
-        />
-        <p className="tiny muted">{METRIC_HELP[conn.metric || 'count']}</p>
+      {/* Flush groups: the metric list expands directly under its row. */}
+      <div>
+        <Group>
+          <Row
+            units={2}
+            label="Count as"
+            sub={METRICS.find((m) => m.value === metric)?.sub}
+            value={METRIC_LABEL[metric]}
+            onPress={() => setPickMetric((o) => !o)}
+            aria-expanded={pickMetric}
+          />
+        </Group>
+        {pickMetric && (
+          <OptionList
+            ariaLabel="Count as"
+            value={metric}
+            onChange={(m) => {
+              setPickMetric(false)
+              patch({ metric: m })
+            }}
+            options={METRICS}
+          />
+        )}
       </div>
 
       {needsField && (
-        <div className="field">
-          <label>{conn.metric === 'distinct' ? 'Unique field' : 'Number field'}</label>
-          <input
-            className="input"
-            value={conn.field || ''}
-            onChange={(e) => patch({ field: e.target.value.trim() })}
-            placeholder={conn.metric === 'distinct' ? 'artistName' : 'durationMs'}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-          <p className="tiny muted">Dot-path into each record (e.g. artistName, subject.uri).</p>
-        </div>
+        <TextField
+          label={metric === 'distinct' ? 'Unique field' : 'Number field'}
+          value={conn.field || ''}
+          onChange={(val) => patch({ field: val.trim() })}
+          placeholder={metric === 'distinct' ? 'artistName' : 'durationMs'}
+          hint="Dot-path into each record (e.g. artistName, subject.uri)."
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
       )}
 
-      <details className="conn-adv">
-        <summary className="small muted">Advanced</summary>
-        <div className="stack" style={{ gap: 12, marginTop: 10 }}>
-          <div className="field">
-            <label>Date field</label>
-            <input
-              className="input"
-              value={conn.dateField || ''}
-              onChange={(e) => patch({ dateField: e.target.value.trim() })}
-              placeholder="createdAt"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-            <p className="tiny muted">Which timestamp buckets records into days (default createdAt).</p>
-          </div>
-          <div className="field">
-            <label>Only count records where…</label>
-            <ConnectionFilters collection={conn.collection} filters={conn.filters || []} onChange={(filters) => patch({ filters })} />
-            <p className="tiny muted">Every condition must pass for a record to count (e.g. embed.$type <em>is</em> app.bsky.embed.external, or artistName <em>is not</em> …).</p>
-          </div>
-        </div>
-      </details>
+      <TextField
+        label="Date field"
+        value={conn.dateField || ''}
+        onChange={(val) => patch({ dateField: val.trim() })}
+        placeholder="createdAt"
+        hint="Which timestamp buckets records into days (default createdAt)."
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+      />
 
-      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-        <button className="btn" onClick={runPreview} disabled={!conn.collection || previewing} type="button">
-          <Zap size={15} /> {previewing ? 'Reading…' : 'Preview'}
-        </button>
+      <Field
+        label="Only count records where…"
+        hint="Every condition must pass for a record to count — e.g. embed.$type is app.bsky.embed.external."
+      >
+        <ConnectionFilters collection={conn.collection} filters={conn.filters || []} onChange={(filters) => patch({ filters })} />
+      </Field>
+
+      <div className="g-stack">
+        <Btn icon={<Zap size={15} />} onClick={runPreview} disabled={!conn.collection || previewing}>
+          {previewing ? 'Reading…' : 'Preview'}
+        </Btn>
         {preview && (
-          <span className="small secondary">
-            {formatNum(preview.records)} record{preview.records === 1 ? '' : 's'} · {preview.days} day{preview.days === 1 ? '' : 's'} · total{' '}
-            {formatNum(Math.round(preview.total * 100) / 100)}
-            {preview.capped ? ' (capped)' : ''}
-          </span>
+          <>
+            <Label>What we read</Label>
+            <Group>
+              <Row units={1} label="Records" value={formatNum(preview.records)} tone="accent" />
+              <Row units={1} label="Days" value={formatNum(preview.days)} tone="accent" />
+              <Row units={1} label="Total" value={formatNum(Math.round(preview.total * 100) / 100)} tone="accent" />
+              {preview.capped && <Row units={1} label="Sample" value="Capped — older records not read" tone="quiet" />}
+            </Group>
+          </>
         )}
-        {previewErr && <span className="small danger-text">{previewErr}</span>}
+        {previewErr && <Banner tone="err">{previewErr}</Banner>}
       </div>
     </div>
   )

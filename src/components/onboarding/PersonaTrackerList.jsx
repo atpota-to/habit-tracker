@@ -1,5 +1,10 @@
-import { Check, Plus, FolderPlus } from 'lucide-react'
-import { SUBSTRATE_META, substrateStyle } from '../../constants/kinds.js'
+import Section from '../grain/Section.jsx'
+import Row, { Group } from '../grain/Row.jsx'
+import Btn from '../grain/Btn.jsx'
+import Badge from '../grain/Badge.jsx'
+import Glyph from '../grain/Glyph.jsx'
+import Toggle from '../grain/Toggle.jsx'
+import { SUBSTRATE_META } from '../../constants/kinds.js'
 
 // The review step: recommended trackers grouped by the personas the user picked,
 // already de-duplicated (each tracker shows once, under the first persona that
@@ -10,76 +15,72 @@ import { SUBSTRATE_META, substrateStyle } from '../../constants/kinds.js'
 //  - enabled: Set<string> of preset ids currently checked
 //  - folders: Set<string> of persona ids to gather into a folder
 //  - onTogglePreset(id) / onSetGroupAll(personaId, presetIds, enable) / onToggleFolder(personaId)
-export default function PersonaTrackerList({ groups, enabled, folders, onTogglePreset, onSetGroupAll, onToggleFolder }) {
+//
+// Grain: one Section per persona — a caps head with the running count and a
+// single Add all / Clear action, a hairline run of checkbox rows, then the
+// folder switch as its own row. Substrate reads as a word in a bordered badge;
+// there is no per-substrate colour.
+export default function PersonaTrackerList({
+  groups,
+  enabled,
+  folders,
+  onTogglePreset,
+  onSetGroupAll,
+  onToggleFolder,
+}) {
   return (
-    <div className="otr">
+    <>
       {groups.map(({ persona, presets }) => {
         const ids = presets.map((p) => p.id)
         const onCount = ids.filter((id) => enabled.has(id)).length
         const allOn = onCount === ids.length
         const canFolder = presets.length >= 2
         return (
-          <section key={persona.id} className="otr-group">
-            <div className="otr-group-head">
-              <span className="otr-group-title">
-                <span className="otr-group-emoji" aria-hidden="true">{persona.emoji}</span>
-                {persona.label}
-                <span className="otr-group-count">{onCount}/{ids.length}</span>
-              </span>
-              <button
-                type="button"
-                className="otr-all"
-                onClick={() => onSetGroupAll(persona.id, ids, !allOn)}
-              >
+          <Section
+            key={persona.id}
+            label={`${persona.emoji} ${persona.label} · ${onCount}/${ids.length}`}
+            action={
+              <Btn size="sm" variant="quiet" onClick={() => onSetGroupAll(persona.id, ids, !allOn)}>
                 {allOn ? 'Clear' : 'Add all'}
-              </button>
-            </div>
-
-            <ul className="otr-rows">
+              </Btn>
+            }
+          >
+            <Group>
               {presets.map((p) => {
                 const on = enabled.has(p.id)
                 return (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      className={`otr-row${on ? ' otr-on' : ''}`}
-                      onClick={() => onTogglePreset(p.id)}
-                      aria-pressed={on}
-                    >
-                      <span className="otr-glyph" aria-hidden="true">{p.icon}</span>
-                      <span className="otr-body">
-                        <span className="otr-name">
-                          {p.name}
-                          <span className="otr-kind" style={substrateStyle(p.substrate)}>{SUBSTRATE_META[p.substrate].label}</span>
-                        </span>
-                        {p.blurb && <span className="otr-blurb">{p.blurb}</span>}
-                      </span>
-                      <span className="otr-check" aria-hidden="true">
-                        {on ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}
-                      </span>
-                    </button>
-                  </li>
+                  <Row
+                    key={p.id}
+                    units={2}
+                    className="g-check"
+                    role="checkbox"
+                    aria-checked={on}
+                    onPress={() => onTogglePreset(p.id)}
+                  >
+                    {p.icon ? <Glyph icon={p.icon} /> : null}
+                    <span className="g-k g-k--stack g-grow g-trunc">
+                      <b>{p.name}</b>
+                      {p.blurb && <span className="g-sub">{p.blurb}</span>}
+                    </span>
+                    <Badge>{SUBSTRATE_META[p.substrate]?.label}</Badge>
+                    <span className="g-toggle-mark" aria-hidden="true" />
+                  </Row>
                 )
               })}
-            </ul>
 
-            {canFolder && (
-              <button
-                type="button"
-                className={`otr-folder${folders.has(persona.id) ? ' otr-folder-on' : ''}`}
-                onClick={() => onToggleFolder(persona.id)}
-                aria-pressed={folders.has(persona.id)}
-                disabled={onCount < 2}
-                title={onCount < 2 ? 'Add at least two trackers to group them' : undefined}
-              >
-                <FolderPlus size={15} />
-                Group into a “{persona.label}” folder
-                <span className="otr-folder-state">{folders.has(persona.id) && onCount >= 2 ? 'On' : 'Off'}</span>
-              </button>
-            )}
-          </section>
+              {canFolder && (
+                <Toggle
+                  label={`Group into a “${persona.label}” folder`}
+                  sub={onCount < 2 ? 'Add at least two trackers to group them' : undefined}
+                  checked={folders.has(persona.id) && onCount >= 2}
+                  disabled={onCount < 2}
+                  onChange={() => onToggleFolder(persona.id)}
+                />
+              )}
+            </Group>
+          </Section>
         )
       })}
-    </div>
+    </>
   )
 }

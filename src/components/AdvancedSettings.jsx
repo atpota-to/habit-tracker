@@ -1,17 +1,25 @@
 import { useState, useEffect } from 'react'
-import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react'
-import Segmented from './Segmented.jsx'
+import { Plus, X } from 'lucide-react'
+import Section from './grain/Section.jsx'
+import Btn from './grain/Btn.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Field, { TextField } from './grain/Field.jsx'
+import OptionList from './grain/OptionList.jsx'
 import { updateTracker } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { generateRkey } from '../utils/tid.js'
 
+// The logging control, with what each one costs you stated on the row. The stored
+// lexicon values are unchanged — only the words are Grain's (there are no sliders
+// here any more; a value is scrubbed along its own row).
 const METHODS = [
-  { value: 'manual', label: 'Manual' },
-  { value: 'slider', label: 'Slider' },
-  { value: 'dropdown', label: 'List' },
-  { value: 'cycle', label: 'Cycle' },
+  { value: 'manual', label: 'Manual', sub: 'Type the number yourself.' },
+  { value: 'slider', label: 'Scrub', sub: 'Drag along the row between min and max.' },
+  { value: 'dropdown', label: 'List', sub: 'Pick one of the choices below.' },
+  { value: 'cycle', label: 'Cycle', sub: 'Each tap advances to the next choice.' },
 ]
+const METHOD_LABEL = Object.fromEntries(METHODS.map((m) => [m.value, m.label]))
 
 const numStr = (scaled, scale) => (scaled == null ? '' : String(fromStored(scaled, scale)))
 const has = (s) => String(s).trim() !== '' && Number.isFinite(Number(s))
@@ -31,21 +39,24 @@ function toOptions(rows, scale) {
   return out.length ? out : undefined
 }
 
-// Advanced, drill-down data-entry settings for numeric trackers: the logging
-// control (manual / slider / list / cycle) plus min/max guardrails that block
-// out-of-range entries (a per-day hard cap). Writes the tracker's `entry` config.
+// Data-entry settings for numeric trackers: the logging control plus min/max
+// guardrails that block out-of-range entries (a per-day hard cap). Writes the
+// tracker's `entry` config.
+//
+// GRAIN: nothing here is "advanced" any more — it is on the screen, flat, like
+// every other option (rule 5).
 export default function AdvancedSettings({ tracker }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const e = v.entry || {}
 
-  const [open, setOpen] = useState(false)
   const [method, setMethod] = useState(e.method || 'manual')
   const [min, setMin] = useState(numStr(e.min, scale))
   const [max, setMax] = useState(numStr(e.max, scale))
   const [step, setStep] = useState(numStr(e.step, scale))
   const [rows, setRows] = useState(() => toRows(e.options, scale))
   const [dirty, setDirty] = useState(false)
+  const [pickMethod, setPickMethod] = useState(false)
 
   useEffect(() => {
     const ee = tracker.value?.entry || {}
@@ -77,6 +88,7 @@ export default function AdvancedSettings({ tracker }) {
 
   const usesOptions = method === 'dropdown' || method === 'cycle'
   const rangeBad = method === 'slider' && has(min) && has(max) && Number(max) <= Number(min)
+  const noOptions = usesOptions && rows.filter((r) => has(r.value)).length === 0
 
   const save = () => {
     const entry = { method }
@@ -92,82 +104,107 @@ export default function AdvancedSettings({ tracker }) {
   }
 
   return (
-    <div className="field">
-      <button type="button" className="adv-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        <span className="grow" style={{ textAlign: 'left' }}>Advanced · input &amp; limits</span>
-        <span className="tiny muted">{METHODS.find((m) => m.value === method)?.label}</span>
-      </button>
-
-      {open && (
-        <div className="stack" style={{ gap: 12, marginTop: 6 }}>
-          <div className="field">
-            <label>Logging control</label>
-            <Segmented value={method} onChange={touch(setMethod)} options={METHODS} />
-            <p className="tiny muted">
-              How you enter values: a number field, a slider between min/max, a list of choices, or a cycle button that advances to the next choice on each tap.
-            </p>
-          </div>
-
-          <div className="row gap-16">
-            <div className="field grow">
-              <label>Min value{v.unit ? ` (${v.unit})` : ''}</label>
-              <input className="input tnum" type="number" inputMode="decimal" value={min} onChange={(ev) => touch(setMin)(ev.target.value)} placeholder="none" />
-            </div>
-            <div className="field grow">
-              <label>Max / daily cap{v.unit ? ` (${v.unit})` : ''}</label>
-              <input className="input tnum" type="number" inputMode="decimal" value={max} onChange={(ev) => touch(setMax)(ev.target.value)} placeholder="none" />
-            </div>
-          </div>
-          <p className="tiny muted" style={{ marginTop: -4 }}>
-            Guardrails: a day’s value outside this range is blocked. For sum trackers the day’s total is capped, so Max acts as a daily limit. Also sets the slider range.
-          </p>
-
-          {method === 'slider' && (
-            <div className="field">
-              <label>Slider step</label>
-              <input className="input tnum" type="number" inputMode="decimal" value={step} onChange={(ev) => touch(setStep)(ev.target.value)} placeholder="1" style={{ maxWidth: 140 }} />
-              {(!has(min) || !has(max)) && <p className="tiny danger-text">Set both Min and Max to use the slider.</p>}
-              {rangeBad && <p className="tiny danger-text">Max must be greater than Min.</p>}
-            </div>
-          )}
-
-          {usesOptions && (
-            <div className="field">
-              <label>Choices</label>
-              <div className="stack" style={{ gap: 8 }}>
-                {rows.map((r) => (
-                  <div className="row" key={r.id} style={{ gap: 8, alignItems: 'flex-start' }}>
-                    <input className="input grow" value={r.label} onChange={(ev) => updateRow(r.id, { label: ev.target.value })} placeholder="Label (optional)" maxLength={40} />
-                    <input
-                      className="input tnum"
-                      style={{ maxWidth: 96 }}
-                      type="number"
-                      inputMode="decimal"
-                      value={r.value}
-                      onChange={(ev) => updateRow(r.id, { value: ev.target.value })}
-                      placeholder={v.unit || 'value'}
-                    />
-                    <button className="btn btn-icon btn-ghost" onClick={() => removeRow(r.id)} aria-label="Remove choice">
-                      <X size={15} />
-                    </button>
-                  </div>
-                ))}
-                <button className="btn" type="button" onClick={addRow}>
-                  <Plus size={16} /> Add choice
-                </button>
-              </div>
-              {rows.filter((r) => has(r.value)).length === 0 && <p className="tiny danger-text">Add at least one choice to use this control.</p>}
-            </div>
-          )}
-
-          {dirty && (
-            <button className="btn btn-primary" onClick={save} disabled={rangeBad}>
-              Save advanced settings
-            </button>
+    <Section label="Input & limits">
+      <div className="g-stack">
+        {/* Flush groups: the control list expands directly under its row. */}
+        <div>
+          <Group>
+            <Row
+              units={2}
+              label="Logging control"
+              sub={METHODS.find((m) => m.value === method)?.sub}
+              value={METHOD_LABEL[method] || method}
+              onPress={() => setPickMethod((o) => !o)}
+              aria-expanded={pickMethod}
+            />
+          </Group>
+          {pickMethod && (
+            <OptionList
+              ariaLabel="Logging control"
+              value={method}
+              onChange={(m) => {
+                setPickMethod(false)
+                touch(setMethod)(m)
+              }}
+              options={METHODS}
+            />
           )}
         </div>
-      )}
-    </div>
+
+        <div className="g-cols">
+          <TextField
+            label={`Min value${v.unit ? ` (${v.unit})` : ''}`}
+            type="number"
+            inputMode="decimal"
+            value={min}
+            placeholder="none"
+            onChange={touch(setMin)}
+          />
+          <TextField
+            label={`Max / daily cap${v.unit ? ` (${v.unit})` : ''}`}
+            type="number"
+            inputMode="decimal"
+            value={max}
+            placeholder="none"
+            onChange={touch(setMax)}
+          />
+        </div>
+        <p className="g-lede">
+          Guardrails: a day’s value outside this range is blocked. For sum trackers the day’s total is capped, so Max
+          acts as a daily limit. It also sets the scrub range.
+        </p>
+
+        {method === 'slider' && (
+          <TextField
+            label="Step"
+            type="number"
+            inputMode="decimal"
+            value={step}
+            placeholder="1"
+            onChange={touch(setStep)}
+            error={rangeBad ? 'Max must be greater than Min.' : !has(min) || !has(max) ? 'Set both Min and Max to scrub.' : undefined}
+          />
+        )}
+
+        {usesOptions && (
+          <Field label="Choices" error={noOptions ? 'Add at least one choice to use this control.' : undefined}>
+            <div className="g-stack">
+              {rows.map((r, i) => (
+                <div className="g-inline" key={r.id}>
+                  <input
+                    className="g-input g-grow"
+                    value={r.label}
+                    onChange={(ev) => updateRow(r.id, { label: ev.target.value })}
+                    placeholder="Label (optional)"
+                    maxLength={40}
+                    aria-label={`Choice ${i + 1} label`}
+                  />
+                  <input
+                    className="g-input"
+                    style={{ maxWidth: 'calc(var(--u) * 4)' }}
+                    type="number"
+                    inputMode="decimal"
+                    value={r.value}
+                    onChange={(ev) => updateRow(r.id, { value: ev.target.value })}
+                    placeholder={v.unit || 'value'}
+                    aria-label={`Choice ${i + 1} value`}
+                  />
+                  <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel={`Remove choice ${i + 1}`} onClick={() => removeRow(r.id)} />
+                </div>
+              ))}
+              <Btn icon={<Plus size={16} />} onClick={addRow}>
+                Add choice
+              </Btn>
+            </div>
+          </Field>
+        )}
+
+        {dirty && (
+          <Btn variant="primary" onClick={save} disabled={rangeBad}>
+            Save input &amp; limits
+          </Btn>
+        )}
+      </div>
+    </Section>
   )
 }

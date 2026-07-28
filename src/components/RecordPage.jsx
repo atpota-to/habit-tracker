@@ -1,10 +1,13 @@
 import { ChevronLeft } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
+import Btn from './grain/Btn.jsx'
 
-// Shared chrome for the standalone record/profile pages: a back control, a title
-// row, and optional action buttons (e.g. Edit). Back pops in-app history when
-// there is any, else falls home — so a shared link opened cold still has a way
-// back into the app rather than leaving it.
+// Shared chrome for the standalone record / profile pages. In Grain this is the
+// in-page topbar: a back control on the left, the record's name (over its NSID
+// kicker) in the middle, actions on the right, one hairline underneath.
+//
+// Back pops in-app history when there is any, else falls home — so a shared link
+// opened cold still has a way back into the app rather than leaving it.
 export default function RecordPage({ title, kicker, actions, children }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -12,16 +15,25 @@ export default function RecordPage({ title, kicker, actions, children }) {
   const back = () => (canGoBack ? navigate(-1) : navigate('/'))
   return (
     <>
-      <div className="record-page-head">
-        <button className="btn btn-icon btn-ghost record-back" onClick={back} aria-label="Back">
-          <ChevronLeft size={20} />
-        </button>
-        <div className="grow" style={{ minWidth: 0 }}>
-          {kicker && <div className="tiny muted truncate">{kicker}</div>}
-          <h1 className="record-page-title truncate">{title}</h1>
-        </div>
-        {actions && <div className="row" style={{ gap: 6 }}>{actions}</div>}
-      </div>
+      {/* Full-bleed so the hairline reaches the page edges; the gutter is put
+          back as padding so the controls stay on the page's column. */}
+      <header className="g-topbar g-bleed" style={{ paddingInline: 'var(--gut)' }}>
+        <Btn variant="quiet" iconOnly icon={<ChevronLeft size={20} />} ariaLabel="Back" onClick={back} />
+        <span className="g-grow g-trunc" style={{ textAlign: 'center' }}>
+          {kicker && (
+            <span className="g-label g-trunc" style={{ display: 'block' }}>
+              {kicker}
+            </span>
+          )}
+          <span className="g-h3 g-trunc" style={{ display: 'block' }}>
+            {title}
+          </span>
+        </span>
+        {/* Mirrors the back button's box so the title stays optically centred. */}
+        <span className="g-inline" style={{ minWidth: 'var(--tap)' }}>
+          {actions}
+        </span>
+      </header>
       {children}
     </>
   )

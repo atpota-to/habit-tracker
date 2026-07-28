@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Hand, RefreshCw, LayoutList, Rocket, Download, Vibrate } from 'lucide-react'
+import { LogOut, RefreshCw, Download } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { openOnboarding } from '../state/onboardingStore.js'
 import { getThemeChoice, setThemeChoice, getScheme, setScheme, getUiStyle, setUiStyle } from '../utils/theme.js'
@@ -13,17 +13,60 @@ import { pushToast } from '../state/toastStore.js'
 import { useTrackers, savePreferences, setHaptics } from '../state/trackerStore.js'
 import { isHapticsSupported, haptic } from '../utils/haptics.js'
 import { exportAllJson } from '../utils/exportData.js'
-import Segmented from './Segmented.jsx'
+import { openAchievements } from '../state/uiStore.js'
+import { PREMIUM_SCHEMES_AT } from '../services/referralService.js'
 import NavOrderEditor from './NavOrderEditor.jsx'
 import AgentAccess from './AgentAccess.jsx'
 import SupporterSection from './SupporterSection.jsx'
 import ReferralSection from './ReferralSection.jsx'
 import SharingSection from './SharingSection.jsx'
 import ModerationSection from './ModerationSection.jsx'
-import { PREMIUM_SCHEMES_AT } from '../services/referralService.js'
+import PageHead from './grain/PageHead.jsx'
+import Section from './grain/Section.jsx'
+import Row, { Group } from './grain/Row.jsx'
+import Segmented from './grain/Segmented.jsx'
+import Toggle from './grain/Toggle.jsx'
+import OptionList from './grain/OptionList.jsx'
+import Btn from './grain/Btn.jsx'
+import { Ident } from './grain/Avatar.jsx'
 
 const { version, commit, buildTime } = getVersionInfo()
 
+// The accent seed per scheme (docs/grain.md §A.2). A scheme changes ONLY the
+// accent hue — paper, ink, dim and both hairlines are constant — so the picker
+// previews INK on constant paper, not an atmosphere. `constants/schemes.js`
+// carries these as `accent`; this map is the fallback so the picker is never
+// blank if a scheme entry predates that field.
+const ACCENT_SEED = {
+  sky: { h: 212, s: 41, lDay: 30, lNight: 67 },
+  indigo: { h: 245, s: 34, lDay: 34, lNight: 70 },
+  violet: { h: 278, s: 30, lDay: 36, lNight: 72 },
+  ocean: { h: 192, s: 38, lDay: 28, lNight: 64 },
+  emerald: { h: 152, s: 32, lDay: 26, lNight: 62 },
+  rose: { h: 342, s: 34, lDay: 34, lNight: 72 },
+  amber: { h: 28, s: 44, lDay: 32, lNight: 62 },
+  slate: { h: 215, s: 12, lDay: 32, lNight: 68 },
+  sunset: { h: 12, s: 46, lDay: 34, lNight: 68 },
+  nebula: { h: 300, s: 32, lDay: 34, lNight: 72 },
+  aurora: { h: 168, s: 36, lDay: 26, lNight: 62 },
+  gold: { h: 42, s: 48, lDay: 30, lNight: 60 },
+}
+
+const THEME_OPTIONS = [
+  { value: 'system', label: 'Auto', short: 'Auto' },
+  { value: 'light', label: 'Day', short: 'Day' },
+  { value: 'dark', label: 'Night', short: 'Night' },
+]
+
+const HAND_OPTIONS = [
+  { value: 'right', label: 'Right hand', short: 'Right' },
+  { value: 'left', label: 'Left hand', short: 'Left' },
+]
+
+const STYLE_OPTIONS = UI_STYLES.map((s) => ({ value: s.id, label: s.label, sub: s.description }))
+
+// Settings is the flat list Grain is best at: labelled runs of rows, the value
+// on the right, and nothing hidden behind an accordion or an "Advanced" gate.
 export default function SettingsView() {
   const { session, logout } = useAuth()
   const store = useTrackers()
@@ -44,8 +87,12 @@ export default function SettingsView() {
   const scheme = prefs?.scheme || getScheme()
   const uiStyle = prefs?.uiStyle || getUiStyle()
   const hapticsOn = prefs?.haptics !== false
-  const changeHaptics = (v) => {
-    const on = v === 'on'
+
+  // Which lightness the swatch previews: the paper you're actually on.
+  const night =
+    typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme-mode') === 'dark'
+
+  const changeHaptics = (on) => {
     setHaptics(on)
     if (on) haptic('medium') // a little confirmation buzz you can feel
   }
@@ -81,198 +128,162 @@ export default function SettingsView() {
   }
 
   return (
-    <div>
-      <div className="page-title">
-        <h1>Settings</h1>
-      </div>
+    <>
+      <PageHead title="Settings" note="Everything here syncs across your devices through your own repo." />
 
-      <div className="stack gap-16">
-        {/* Support the app — optional financial support (top of settings) */}
-        <SupporterSection />
+      {/* Support the app — optional financial support (top of settings) */}
+      <SupporterSection />
 
-        {/* Invite friends — referral program */}
-        <ReferralSection />
+      {/* Invite friends — referral program */}
+      <ReferralSection />
 
-        {/* Account */}
-        <div className="card stack">
-          <div className="sec-label">Account</div>
-          <div className="row" style={{ gap: 11 }}>
-            {session?.avatar ? (
-              <img className="avatar" style={{ width: 40, height: 40 }} src={session.avatar} alt="" />
-            ) : (
-              <div
-                className="avatar center"
-                style={{ width: 40, height: 40, display: 'flex', color: 'var(--color-text-secondary)', fontWeight: 700 }}
-              >
-                {(session?.handle || '?')[0]?.toUpperCase()}
-              </div>
-            )}
-            <div className="grow">
-              <div className="strong">{session?.displayName || session?.handle || 'Signed in'}</div>
-              {session?.handle && <div className="small muted">@{session.handle}</div>}
-            </div>
-          </div>
-          <button className="btn" onClick={logout}>
-            <LogOut size={16} /> Sign out
-          </button>
-        </div>
-
-        {/* Handedness */}
-        <div className="card stack">
-          <div className="row" style={{ gap: 8 }}>
-            <Hand size={16} className="muted" />
-            <div className="sec-label">Handedness</div>
-          </div>
-          <div className="field">
-            <Segmented
-              value={hand}
-              onChange={changeHand}
-              options={[
-                { value: 'right', label: 'Right hand' },
-                { value: 'left', label: 'Left hand' },
-              ]}
+      <Section label="Account">
+        <Group>
+          <Row units={2} rowClassName="g-row--pe">
+            <Ident
+              className="g-grow"
+              src={session?.avatar}
+              name={session?.displayName || session?.handle || 'Signed in'}
+              handle={session?.handle ? `@${session.handle}` : undefined}
+              size={32}
             />
-            <p className="tiny muted">
-              Log buttons, quick-add, and + sit under your {hand} thumb.
-            </p>
-          </div>
+            <Btn size="sm" icon={<LogOut size={14} />} onClick={logout}>
+              Sign out
+            </Btn>
+          </Row>
+          <Row label="Achievements" sub="Level, badges and XP" chevron onPress={openAchievements} />
+        </Group>
+      </Section>
+
+      <Section label="Appearance">
+        <div className="g-mt-3">
+          <Segmented value={theme} onChange={changeTheme} options={THEME_OPTIONS} ariaLabel="Paper" block />
         </div>
+        <p className="g-lede g-mt-3">
+          Auto follows your local clock — day paper from 08:00, night paper after 18:30. Day and Night pin one.
+        </p>
+
+        <div className="g-mt-4">
+          <span className="g-label">Accent</span>
+          <div className="g-scheme-grid g-mt-2" role="radiogroup" aria-label="Colour scheme">
+            {COLOR_SCHEMES.map((s) => {
+              const active = scheme === s.id
+              const unlocked = isSchemeUnlocked(s.id, level, referralPerks?.premiumSchemes)
+              const a = s.accent || ACCENT_SEED[s.id] || ACCENT_SEED.sky
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-disabled={unlocked ? undefined : 'true'}
+                  className={`g-scheme-swatch${active ? ' g-scheme-swatch--on' : ''}`}
+                  onClick={() =>
+                    unlocked
+                      ? changeScheme(s.id)
+                      : pushToast(
+                          `Reach Level ${s.unlockLevel} (or refer ${PREMIUM_SCHEMES_AT} friends) to unlock ${s.label}`,
+                        )
+                  }
+                  title={unlocked ? s.label : `Unlocks at Level ${s.unlockLevel}`}
+                >
+                  <span
+                    className="g-scheme-dot"
+                    aria-hidden="true"
+                    style={{
+                      '--sw-h': String(a.h),
+                      '--sw-s': `${a.s}%`,
+                      '--sw-l': `${night ? a.lNight : a.lDay}%`,
+                    }}
+                  />
+                  <span className="g-trunc">{unlocked ? s.label : `Lv ${s.unlockLevel}`}</span>
+                </button>
+              )
+            })}
+          </div>
+          <p className="g-lede g-mt-2">
+            One accent, on the same paper either way. It marks a derived value, a live value or a target — nothing else.
+            A few schemes unlock as you level up.
+          </p>
+        </div>
+
+        <div className="g-mt-4">
+          <span className="g-label">Style</span>
+          <div className="g-mt-2">
+            <OptionList value={uiStyle} onChange={changeStyle} options={STYLE_OPTIONS} ariaLabel="UI style" />
+          </div>
+          <p className="g-lede g-mt-2">A stored preference that rides your account. Syncs across your devices.</p>
+        </div>
+      </Section>
+
+      <Section label="Reach">
+        <div className="g-mt-3">
+          <Segmented value={hand} onChange={changeHand} options={HAND_OPTIONS} ariaLabel="Handedness" block />
+        </div>
+        <p className="g-lede g-mt-3">
+          The dock’s log button, the clock chip and the jot gutter sit under your {hand} thumb.
+        </p>
 
         {/* Haptics — only meaningful where the Vibration API exists (Android/Chrome;
             iOS Safari/PWA has no web vibration, so we hide the control there). */}
         {isHapticsSupported() && (
-          <div className="card stack">
-            <div className="row" style={{ gap: 8 }}>
-              <Vibrate size={16} className="muted" />
-              <div className="sec-label">Haptics</div>
-            </div>
-            <div className="field">
-              <Segmented
-                value={hapticsOn ? 'on' : 'off'}
-                onChange={changeHaptics}
-                options={[
-                  { value: 'on', label: 'On' },
-                  { value: 'off', label: 'Off' },
-                ]}
-              />
-              <p className="tiny muted">Vibrate on completions, drags, and goals.</p>
-            </div>
-          </div>
+          <Group className="g-mt-4">
+            <Toggle
+              label="Haptics"
+              sub="A buzz on every step, drag and goal"
+              checked={hapticsOn}
+              onChange={changeHaptics}
+            />
+          </Group>
         )}
+      </Section>
 
-        {/* Bottom-tab order */}
-        <div className="card stack">
-          <div className="row" style={{ gap: 8 }}>
-            <LayoutList size={16} className="muted" />
-            <div className="sec-label">Tab bar</div>
-          </div>
-          <div className="field">
-            <NavOrderEditor />
-            <p className="tiny muted">
-              Drag to reorder. The last tab sits under your {hand} thumb.
-            </p>
-          </div>
+      <Section label="Tab bar">
+        <div className="g-mt-2">
+          <NavOrderEditor />
         </div>
+        <p className="g-lede g-mt-3">Drag to reorder. The last tab sits under your {hand} thumb.</p>
+      </Section>
 
-        {/* Appearance */}
-        <div className="card stack">
-          <div className="sec-label">Appearance</div>
-          <div className="field">
-            <label>Sky</label>
-            <Segmented
-              value={theme}
-              onChange={changeTheme}
-              options={[
-                { value: 'system', label: 'Live' },
-                { value: 'light', label: 'Day' },
-                { value: 'dark', label: 'Night' },
-              ]}
-            />
-            <p className="tiny muted">
-              A living sky. Live follows your local clock; Day and Night pin one. Syncs across your devices.
-            </p>
-          </div>
-          <div className="field">
-            <label>Style</label>
-            <Segmented
-              value={uiStyle}
-              onChange={changeStyle}
-              options={UI_STYLES.map((s) => ({ value: s.id, label: s.label }))}
-            />
-            <p className="tiny muted">Changes corner shape and typeface, not colors. Anisota squares edges and uses a serif face. Syncs across your devices.</p>
-          </div>
-          <div className="field">
-            <label>Color scheme</label>
-            <div className="scheme-grid" role="radiogroup" aria-label="Color scheme">
-              {COLOR_SCHEMES.map((s) => {
-                const active = scheme === s.id
-                const unlocked = isSchemeUnlocked(s.id, level, referralPerks?.premiumSchemes)
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`scheme-swatch${active ? ' active' : ''}${unlocked ? '' : ' locked'}`}
-                    onClick={() => (unlocked ? changeScheme(s.id) : pushToast(`Reach Level ${s.unlockLevel} (or refer ${PREMIUM_SCHEMES_AT} friends) to unlock ${s.label}`))}
-                    title={unlocked ? s.label : `Unlocks at Level ${s.unlockLevel}`}
-                  >
-                    <span className="scheme-dot" style={{ background: s.swatch }} />
-                    <span className="scheme-label">{unlocked ? s.label : <span className="scheme-lock">Lv {s.unlockLevel}</span>}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <p className="tiny muted">Works with any sky and syncs across your devices. Some schemes unlock as you level up.</p>
-          </div>
+      {/* Auto-share to Bluesky — global master switch */}
+      <SharingSection />
+
+      {/* Safety & moderation — default engagement gate + blocked accounts */}
+      <ModerationSection />
+
+      {/* Agent access */}
+      <AgentAccess />
+
+      <Section label="Get started">
+        <Group>
+          <Row
+            label="Set up your trackers"
+            sub="Starter trackers, and how your data works"
+            chevron
+            onPress={openOnboarding}
+          />
+        </Group>
+      </Section>
+
+      <Section label="About">
+        <Group>
+          <Row label="Version" value={`v${version}${commit && commit !== 'dev' ? ` · ${commit}` : ''}`} tone="quiet" />
+          {buildTime && <Row label="Updated" value={relativeTime(buildTime.toISOString())} tone="quiet" />}
+        </Group>
+        <div className="g-inline g-mt-3">
+          <Btn onClick={onCheckUpdates} disabled={checking} icon={<RefreshCw size={16} className={checking ? 'g-spin' : ''} />}>
+            {checking ? 'Checking…' : 'Check for updates'}
+          </Btn>
+          <Btn onClick={downloadData} icon={<Download size={16} />}>
+            Download my data
+          </Btn>
         </div>
-
-        {/* Auto-share to Bluesky — global master switch */}
-        <SharingSection />
-
-        {/* Safety & moderation — default engagement gate + blocked accounts */}
-        <ModerationSection />
-
-        {/* Agent access */}
-        <AgentAccess />
-
-        {/* Get started / replay onboarding */}
-        <div className="card stack">
-          <div className="row" style={{ gap: 8 }}>
-            <Rocket size={16} className="muted" />
-            <div className="sec-label">Get started</div>
-          </div>
-          <p className="tiny muted">
-            Add starter trackers and revisit how your data works.
-          </p>
-          <button className="btn" onClick={openOnboarding}>
-            <Rocket size={16} /> Set up your trackers
-          </button>
-        </div>
-
-        {/* About */}
-        <div className="card stack">
-          <div className="sec-label">About</div>
-          <div className="small">
-            tracker · v{version}
-            {commit && commit !== 'dev' ? ` · ${commit}` : ''}
-          </div>
-          {buildTime && <div className="tiny muted">Updated {relativeTime(buildTime.toISOString())}</div>}
-          <div className="row wrap" style={{ gap: 8 }}>
-            <button className="btn" onClick={onCheckUpdates} disabled={checking}>
-              <RefreshCw size={16} className={checking ? 'spin' : ''} /> {checking ? 'Checking…' : 'Check for updates'}
-            </button>
-            <button className="btn" onClick={downloadData}>
-              <Download size={16} /> Download my data
-            </button>
-          </div>
-          <p className="tiny muted">
-            Your data lives in your own AT Protocol repo and is world-readable. Unlisted keeps a tracker out of social
-            features; it is not encryption. Works offline and syncs on reconnect. Download my data saves everything as
-            local JSON; your repo stays the source of truth.
-          </p>
-        </div>
-      </div>
-    </div>
+        <p className="g-lede g-mt-3">
+          Your data lives in your own AT Protocol repo and is world-readable. Unlisted keeps a tracker out of this app’s
+          social surfaces; it is not encryption. Everything works offline and syncs on reconnect. Download my data saves
+          it all as local JSON — your repo stays the source of truth.
+        </p>
+      </Section>
+    </>
   )
 }

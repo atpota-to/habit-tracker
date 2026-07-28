@@ -1,21 +1,20 @@
-// The Observatory's signature gauge: a tick-marked ruler with a glowing
-// accent bar and a target notch (docs/observatory.md). Shared by the home
-// hero instrument, challenge progress, and anywhere a "reading vs target"
-// wants the full-width treatment. Pure presentational — pass percentages.
-const TICKS = Array.from({ length: 21 }, (_, i) => i)
+import { clamp } from '../../utils/grain.js'
 
+// RETIRED SHAPE, GRAIN BODY. The Observatory's tick-marked, glowing ruler is
+// gone; a reading against a target is now a 1u progress row — an accent-wash
+// fill on paper with a 2px accent NOTCH at the target. (A derived value and a
+// target notch are exactly the two things the accent is for.)
+//
+// New code should use `grain/Progress.jsx` (which also prints the derived
+// percentage) or `grain/Bars.jsx`; this keeps `{ percent, target }` working for
+// call sites that only want the bar.
 export default function TickRuler({ percent = 0, target = null }) {
-  const width = Math.max(0, Math.min(100, percent))
-  const notch = target == null ? null : Math.max(0, Math.min(100, target))
+  const width = clamp(Number(percent) || 0, 0, 100)
+  const notch = target == null ? null : clamp(Number(target) || 0, 0, 100)
   return (
-    <div className="instr-ruler" aria-hidden="true">
-      <div className="instr-ticks">
-        {TICKS.map((i) => (
-          <i key={i} />
-        ))}
-      </div>
-      <div className="instr-ruler-bar" style={{ width: `${width}%` }} />
-      {notch != null && <div className="instr-ruler-target" style={{ left: `${notch}%` }} />}
+    <div className="g-u g-u--bare g-u--flush g-progress" aria-hidden="true">
+      <span className="g-fill" style={{ width: `${width}%` }} />
+      {notch != null && <span className="g-mark" style={{ left: `${notch}%` }} />}
     </div>
   )
 }

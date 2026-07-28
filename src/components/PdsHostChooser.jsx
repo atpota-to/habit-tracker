@@ -1,13 +1,17 @@
 import { useState } from 'react'
-import { ArrowLeft, ChevronRight, MapPin, Cloud, Users, Globe, Server, Boxes } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
+import Row, { Group } from './grain/Row.jsx'
+import Btn from './grain/Btn.jsx'
+import Badge from './grain/Badge.jsx'
 import { PDS_HOSTS } from '../config/pdsHosts.js'
-
-const HOST_ICONS = { Cloud, Users, Globe, Server, Boxes }
 
 // The "create a new account" step on the sign-in page. Picking a host hands its
 // base URL to onCreate() (Login's login()), which OAuth-redirects the visitor to
 // that host's authorize page — where the AT Protocol account-creation flow
 // actually lives. We don't collect a handle or password here; the host does.
+//
+// In Grain a host is a row: name and region on the left, "Recommended" or
+// "Redirecting…" on the right. No cards, no tinted icon tiles.
 export default function PdsHostChooser({ onCreate, onBack }) {
   const [redirecting, setRedirecting] = useState(null)
 
@@ -25,54 +29,42 @@ export default function PdsHostChooser({ onCreate, onBack }) {
   }
 
   return (
-    <div className="pds">
-      <button type="button" className="pds-back" onClick={onBack} disabled={!!redirecting}>
-        <ArrowLeft size={15} /> Back to sign in
-      </button>
+    <>
+      {onBack && (
+        <Btn variant="quiet" size="sm" icon={<ArrowLeft size={15} />} onClick={onBack} disabled={!!redirecting}>
+          Back to sign in
+        </Btn>
+      )}
 
-      <p className="pds-intro">
-        Your account lives on a <strong>host</strong> you pick. It holds your handle and your
-        data. Every host connects to the same Atmosphere, so you can move to another one
-        later and keep everything.
+      <p className="g-lede g-mt-3">
+        Your account lives on a <b>host</b> you pick. It holds your handle and your data. Every host connects to
+        the same Atmosphere, so you can move to another one later and keep everything.
       </p>
 
-      <ul className="pds-list" aria-label="Choose a hosting provider">
-        {PDS_HOSTS.map((h) => {
-          const Icon = HOST_ICONS[h.icon] || Server
-          const isRedir = redirecting === h.id
-          return (
-            <li key={h.id}>
-              <button
-                type="button"
-                className="pds-host"
-                onClick={() => select(h)}
+      <div className="g-mt-4" role="group" aria-label="Choose a hosting provider">
+        <Group>
+          {PDS_HOSTS.map((h) => {
+            const isRedir = redirecting === h.id
+            return (
+              <Row
+                key={h.id}
+                label={h.name}
+                sub={h.region}
+                value={isRedir ? 'Redirecting…' : h.recommended ? <Badge>Recommended</Badge> : undefined}
+                tone={isRedir ? 'quiet' : 'ink'}
+                chevron={!isRedir}
                 disabled={!!redirecting}
-              >
-                <span className="pds-host-icon" aria-hidden="true">
-                  <Icon size={19} strokeWidth={2} />
-                </span>
-                <span className="pds-host-main">
-                  <span className="pds-host-name">
-                    {h.name}
-                    {h.recommended && <span className="pds-host-badge">Recommended</span>}
-                  </span>
-                  <span className="pds-host-meta">
-                    <MapPin size={12} strokeWidth={2} /> {h.region}
-                  </span>
-                </span>
-                <span className="pds-host-go">
-                  {isRedir ? <span className="tiny muted">Redirecting…</span> : <ChevronRight size={18} />}
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+                onPress={() => select(h)}
+              />
+            )
+          })}
+        </Group>
+      </div>
 
-      <p className="pds-fine">
-        New here? <strong>Bluesky</strong> is the simplest place to start. You’ll choose a
-        handle and password on their page, then come back signed in.
+      <p className="g-lede g-mt-4">
+        New here? <b>Bluesky</b> is the simplest place to start. You’ll choose a handle and password on their
+        page, then come back signed in.
       </p>
-    </div>
+    </>
   )
 }

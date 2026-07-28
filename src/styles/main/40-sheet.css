@@ -130,4 +130,41 @@
     border: 1px solid var(--hr2);
     animation-name: g-fade;
   }
+  /* `Sheet size="lg"` — the wide desktop form for sheets that carry a whole
+     screen's worth of settings (tracker detail). Attribute hook, not a class. */
+  .g-sheet[data-size='lg'] {
+    max-width: 680px;
+  }
+}
+
+/* ---- focus mode ----
+   `html.focus-mode` is set imperatively by state/screenStore.js when the user
+   presses the focus toggle in a sheet header (SheetScreenControls). It turns
+   the open sheet into a distraction-free, full-screen logging surface: the
+   chrome steps aside and the panel fills the viewport. A state hook on the root
+   element, not a class in the §C vocabulary — and geometry only, so Grain's
+   paper/hairline/no-radius rules are untouched. */
+html.focus-mode .g-dock,
+html.focus-mode .g-clock-chip {
+  display: none;
+}
+html.focus-mode .g-sheet-layer {
+  align-items: stretch;
+  padding: 0;
+}
+html.focus-mode .g-sheet {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100dvh;
+  max-height: 100dvh;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+html.focus-mode .g-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
 }
