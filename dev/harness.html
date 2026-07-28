@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme-mode="dark" data-hand="right">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Grain harness</title>
+    <link rel="stylesheet" href="/theme.css" />
+    <link rel="stylesheet" href="/main.css" />
+    <script type="module">
+      // Seed BEFORE the app boots: the store reads its snapshot on init.
+      import { SNAPSHOT, CACHE_KEY } from '/dev/seed.mjs'
+      localStorage.setItem(CACHE_KEY, JSON.stringify(SNAPSHOT))
+      localStorage.setItem('tracker-session-hint', '1')
+      const p = new URLSearchParams(location.search)
+      const mode = p.get('mode')
+      if (mode) { document.documentElement.setAttribute('data-theme-mode', mode); localStorage.setItem('tracker-color-mode', mode) }
+      const hand = p.get('hand'); if (hand) document.documentElement.setAttribute('data-hand', hand)
+      if (p.get('fresh') === '1') localStorage.removeItem(CACHE_KEY)   // empty-state screens
+      Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true })
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { max, min } from 'd3-array'
 import Bars from '../grain/Bars.jsx'
 import { formatNum } from '../../utils/format.js'
-import { UNIT } from '../grain/constants.js'
+import { chartUnits, CHART_UNITS_DEFAULT } from './chartHeight.js'
 
 // A dated series of real values. `points` = [{ key, date, value }] oldest→newest
 // (from analytics.series). `goal` draws the target line.
@@ -11,12 +11,13 @@ import { UNIT } from '../grain/constants.js'
 // marks, one per day, with a dashed accent goal line and two dim date labels.
 // `area` is kept in the signature (the widget config model still stores the
 // line/area distinction) but a fill would be decoration, so both render the same
-// honest bars. `color`/`height` are accepted; height snaps to whole units.
+// honest bars. `color`/`height` are accepted; height snaps to a sanctioned chart
+// height (see ./chartHeight.js — 2u, 4u or 8u, default 4u).
 //
 // `baseline` rides through to `Bars`: `'auto'` lets an offset series (body
 // weight, a barbell log) sit on a labelled floor instead of flattening into a
 // solid block; pass `0` for anything that is a count.
-export default function LineChart({ points = [], area = false, goal = null, baseline = 'auto', color, height = 200, ariaLabel }) {
+export default function LineChart({ points = [], area = false, goal = null, baseline = 'auto', color, height, ariaLabel }) {
   // d3 still owns the maths: the value domain the marks are drawn against.
   const domain = useMemo(() => {
     const hi = max(points, (p) => Number(p.value) || 0) ?? 0
@@ -24,7 +25,8 @@ export default function LineChart({ points = [], area = false, goal = null, base
     return { hi: Math.max(hi, goal != null ? goal : -Infinity), lo }
   }, [points, goal])
 
-  const units = Math.max(2, Math.round((Number(height) || UNIT * 4) / UNIT))
+  // A chart block is 4u unless the caller asks for another sanctioned size.
+  const units = height == null ? CHART_UNITS_DEFAULT : chartUnits(height)
 
   if (!points.length) return <p className="g-lede">No data logged yet.</p>
 

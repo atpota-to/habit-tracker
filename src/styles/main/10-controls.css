@@ -5,12 +5,16 @@
 
 /* ---- button --------------------------------------------------------------- */
 
+/* 2u, not 44px. §B rule 6: nothing between 1u and 2u exists, and a 44px button
+   sitting between 56px rows never aligned with anything — a section head with an
+   action measured 45px, a footer paired a 44px icon button with a 56px input.
+   56px still clears the 44px touch floor with room to spare. */
 .g-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--sp-2);
-  min-height: var(--tap);
+  min-height: calc(var(--u) * 2);
   padding: 0 var(--sp-4);
   border: 1px solid var(--hr2);
   border-radius: 0;
@@ -71,9 +75,9 @@
 }
 
 /* --sm is a QUIETER button, not a smaller touch target: the type and the
-   horizontal padding shrink, the 44px minimum does not. Rule 1 is absolute. */
+   horizontal padding shrink, the 2u height does not. Rule 1 is absolute. */
 .g-btn--sm {
-  min-height: var(--tap);
+  min-height: calc(var(--u) * 2);
   font-size: var(--fs-tiny);
   padding-inline: var(--sp-3);
 }
@@ -81,6 +85,11 @@
   min-height: calc(var(--u) * 2);
   font-size: var(--fs-body);
 }
+/* An icon button is a MARK, not a row: it stays a 44px square wherever it sits
+   in a cluster (a sheet head, the dock's util row, a topbar) — three of them at
+   2u ate a 320px sheet head and wrapped the title onto a second line. Where it
+   shares a line with a 2u control it grows to match; that rule lives with the
+   action bar in 11-forms.css. */
 .g-btn--icon {
   width: var(--tap);
   height: var(--tap);
@@ -94,6 +103,16 @@
   min-height: var(--tap);
 }
 
+/* ---- disabled ----
+   A DISABLED PRIMARY IS NOT A DIMMED PRIMARY. `opacity: .4` over an ink fill
+   composites to a solid mid-grey rectangle (night: #E3E1D9 at .4 over #1C1D1B ≈
+   #6B6B67; day: #1D1F1E at .4 over #DEDCD6 ≈ #928F8C), which reads as the most
+   filled — therefore the most live — control on the screen: on the sign-in page
+   the dead "Sign in" out-shouted the enabled "Create an account".
+   Grain has hairlines and one ink and no grey ramp, so a disabled primary drops
+   its fill entirely and degrades to a ghosted outline: paper, a --hr hairline,
+   --dim text. Quiet / default / icon buttons keep the opacity fade — they carry
+   no fill to mislead with. */
 .g-btn[disabled],
 .g-btn[aria-disabled='true'] {
   opacity: 0.4;
@@ -103,8 +122,24 @@
 .g-btn[aria-disabled='true']:active {
   background-color: transparent;
 }
-.g-btn--primary[disabled]:active {
-  background: var(--tx);
+.g-btn--primary[disabled],
+.g-btn--primary[aria-disabled='true'] {
+  opacity: 1;
+  background: transparent;
+  color: var(--dim);
+  border-color: var(--hr);
+}
+.g-btn--primary[disabled]:active,
+.g-btn--primary[aria-disabled='true']:active {
+  background: transparent;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .g-btn--primary[disabled]:hover,
+  .g-btn--primary[aria-disabled='true']:hover {
+    background: transparent;
+    opacity: 1;
+  }
 }
 
 /* ---- chip ---------------------------------------------------------------- */
@@ -167,6 +202,14 @@
 .g-chip[disabled]:active {
   transform: none;
 }
+/* same rule as the primary button: a dead control must never be the filled one */
+.g-chip--on[disabled],
+.g-chip[aria-pressed='true'][disabled] {
+  opacity: 1;
+  background: transparent;
+  color: var(--dim);
+  border-color: var(--hr);
+}
 
 .g-chip-strip {
   display: flex;
@@ -178,8 +221,13 @@
 
 /* ---- segmented ----------------------------------------------------------- */
 
+/* 2u, so a segmented control lines up with the .g-input it shares a row with —
+   at 46px (44px cell + 2 borders) neither their tops nor their bottoms met, and
+   46px is off the grid rule 6 declares absolute. */
 .g-seg {
   display: flex;
+  align-items: stretch;
+  min-height: calc(var(--u) * 2);
   border: 1px solid var(--hr2);
   border-radius: 0;
 }
@@ -189,7 +237,7 @@
 .g-seg-btn {
   flex: 1;
   min-width: 0;
-  min-height: var(--tap);
+  min-height: calc(var(--u) * 2 - 2px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -229,6 +277,22 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* SINGLE SELECT IS NOT MULTI SELECT.
+   A radio row carries NO mark. The filled 14px square is the multi-select
+   signal (.g-toggle / .g-check): using the same square for a radio row left the
+   user unable to tell whether picking "Reach" would deselect "Streak". A radio
+   group ranks itself the way the nav does — the chosen row is INK, the rest are
+   dim — plus the 2px ink left edge .g-u--on already draws. The row is the
+   control; nothing is bolted onto it. `.g-opt-mark` stays in the vocabulary for
+   a genuinely multi-select row that wants the square inline. */
+.g-opt .g-k b {
+  color: var(--dim);
+}
+.g-opt[aria-checked='true'] .g-k b,
+.g-opt[aria-selected='true'] .g-k b {
+  color: var(--tx);
+}
+
 .g-toggle-mark,
 .g-opt-mark {
   width: 14px;
@@ -263,9 +327,16 @@
    constant across all twelve. The dot is a 14px SQUARE — circles are reserved
    for tap-dots and pulse rings. */
 
+/* THE GRID DROPS A COLUMN BEFORE IT CUTS A WORD.
+   A cell holds a glyph, a name and a one-line blurb, so 120px was never enough:
+   the onboarding persona grid rendered three columns at 390px and hard-cut every
+   title ("Gardene", "Cook / ho", "Music lov") with the blurbs reduced to
+   ellipsis stubs. `auto-fit` + a 168px floor gives two columns at 390/430px and
+   ONE — a plain list — at 320px, where two never honestly fit. `min(…, 100%)`
+   keeps the floor from overflowing a narrow sheet. */
 .g-scheme-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr));
   gap: var(--sp-2);
 }
 
@@ -274,7 +345,7 @@
   align-items: center;
   gap: var(--sp-3);
   min-height: calc(var(--u) * 2);
-  padding: 0 var(--sp-3);
+  padding: var(--sp-3);
   border: 1px solid var(--hr2);
   border-radius: 0;
   background: transparent;
@@ -291,6 +362,22 @@
 .g-scheme-swatch--on {
   border-color: var(--tx);
   color: var(--tx);
+}
+/* A NAME MAY TAKE TWO LINES; A BLURB MAY NOT.
+   In a grid cell the thing's name is the payload, so it wraps to at most two
+   lines instead of ellipsing at "Cook / ho". The cell grows off its 2u floor to
+   fit (padding-block above), which is why the row height is a min and not a
+   fixed height. The secondary line still truncates on one line. */
+.g-scheme-swatch .g-k--stack {
+  align-self: center;
+}
+.g-scheme-swatch .g-k--stack > b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  line-height: 1.2;
 }
 .g-scheme-swatch[disabled],
 .g-scheme-swatch[aria-disabled='true'] {

@@ -83,16 +83,20 @@ export default function NumberEntryBar({ tracker, entries }) {
     <Chip
       key="notetoggle"
       ghost
-      selected={noteOpen}
+      // A written-but-collapsed note used to be flagged with an ad-hoc "•"
+      // glued to the word. The chip's own pressed state is the mark Grain has.
+      selected={noteOpen || !!noteVal}
       onClick={() => setNoteOpen((o) => !o)}
       ariaLabel={noteOpen ? 'Hide note' : 'Add a note'}
     >
-      {noteVal ? 'Note •' : 'Note'}
+      Note
     </Chip>
   )
+  // "Clear" alone sat a tap away from the detail body's own "Clear this day",
+  // which acts on whichever day the strata is parked on. Name the day it clears.
   const clearChip = loggedToday ? (
     <Chip key="clear" ghost onClick={() => clearDay(tracker)}>
-      Clear
+      Clear today
     </Chip>
   ) : null
 

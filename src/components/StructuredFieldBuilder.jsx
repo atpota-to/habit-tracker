@@ -117,7 +117,7 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
               <Group>
                 <Toggle
                   label="Required"
-                  sub="A row can't be saved without it"
+                  sub="A row can’t be saved without it"
                   checked={!!f.required}
                   onChange={(on) => update(f.id, { required: on })}
                   onLabel="Required"

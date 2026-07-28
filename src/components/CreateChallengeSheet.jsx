@@ -92,7 +92,25 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       setStartDate(isoToDate(v.startDate) || plusDays(0))
       setEndDate(isoToDate(v.endDate) || plusDays(30))
       setGoal(v.goal || null)
-      setDraft({ substrate: v.substrate, inputMethod: v.template?.inputMethod || null, config: {} })
+      // Seed the draft from the STORED TEMPLATE, not an empty object. Edit mode
+      // reads its metric from `editing.value.template` and never renders the
+      // config editors, so `{}` was invisible today — but it left `draft` lying
+      // about the challenge, and anything that later reads `draft.config` here
+      // (a field builder, a rollup editor, a validity check) would silently see
+      // a dataset challenge with no columns.
+      const t = v.template || {}
+      setDraft({
+        substrate: v.substrate,
+        inputMethod: t.inputMethod || null,
+        config: {
+          scale: t.scale,
+          unit: t.unit,
+          rating: t.rating,
+          fields: t.fields || [],
+          rollups: t.rollups || [],
+          milestones: t.milestones || [],
+        },
+      })
       setInvited([])
       const dids = v.allowlist || []
       if (dids.length) Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || d }))).then(setInvited)
@@ -236,7 +254,14 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const lastStep = mode === 'scratch' ? scratchLast : mode === 'tracker' ? trackerLast : 1
   const datasetOk = substrate !== 'dataset' || serializeFields(draft.config.fields || []).length > 0
   const canAdvance = isPickTracker ? !!sourceUri : isConfig ? datasetOk : true
-  const canSubmit = !!name.trim() && !!substrate && (substrate !== 'dataset' || (metric.fields || []).length > 0)
+  // A dataset challenge needs columns before it can be CREATED — that is when the
+  // template is written. Editing never resubmits the template (updateChallenge
+  // merges, and substrate + template are locked once participants may have
+  // cloned), so applying the rule to an edit disabled Save over a value that was
+  // not being written: a challenge whose stored template had no columns could
+  // never have its name, dates or goal corrected, with no message saying why.
+  const needsColumns = !editing && substrate === 'dataset' && (metric.fields || []).length === 0
+  const canSubmit = !!name.trim() && !!substrate && !needsColumns
 
   const back = () => {
     if (mode === 'edit') return onClose()
@@ -245,11 +270,10 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   }
 
   const footer =
-    mode === 'choose' ? (
-      <Btn variant="quiet" size="lg" block onClick={onClose}>
-        Cancel
-      </Btn>
-    ) : (
+    mode === 'choose' ? // Nothing to go forward to yet — the two rows ARE the step, and the head's
+    // close X is already the way out. A footer holding only Cancel spends the
+    // thumb position reserved for the primary action on the escape hatch.
+    null : (
       <div className="g-inline">
         <Btn size="lg" icon={<ChevronLeft size={16} />} onClick={back} disabled={submitting}>
           {mode === 'edit' || step === 1 ? 'Cancel' : 'Back'}
@@ -317,26 +341,21 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title={title} footer={footer} scrollResetKey={step}>
       {mode === 'choose' && (
-        <Section label="Start from">
-          <p className="g-lede">How do you want to set it up?</p>
+        // One heading, not two: the question is the heading. A `.g-label`
+        // "START FROM" sitting on top of it was the same doubled-heading noise
+        // the create-tracker sheet had. The subs are short enough to fit the
+        // row instead of being cut mid-word.
+        <Section>
+          <p className="g-lede g-mb-3">How do you want to set it up?</p>
           <Group>
             <Row
               onPress={() => setMode(eligible.length ? 'tracker' : 'scratch')}
               disabled={!eligible.length}
               label="From one of my trackers"
-              sub={
-                eligible.length
-                  ? 'Reuse a tracker’s setup and goal. Others can clone it in one tap.'
-                  : 'No eligible trackers yet. Build one from scratch.'
-              }
+              sub={eligible.length ? 'Reuse a tracker’s setup and goal' : 'No eligible trackers yet'}
               chevron
             />
-            <Row
-              onPress={() => setMode('scratch')}
-              label="From scratch"
-              sub="Define the metric and goal for this challenge."
-              chevron
-            />
+            <Row onPress={() => setMode('scratch')} label="From scratch" sub="Define the metric and goal here" chevron />
           </Group>
         </Section>
       )}
@@ -361,7 +380,13 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         </Section>
       )}
 
-      {isPreset && <CreatePresetGrid onPick={pickPreset} />}
+      {isPreset && (
+        <CreatePresetGrid
+          onPick={pickPreset}
+          lede="How will people measure this? The six rows here are live — try one."
+          moreLabel="More ways to measure"
+        />
+      )}
 
       {isConfig && (
         <div className="g-stack g-mt-4">

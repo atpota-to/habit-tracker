@@ -288,19 +288,31 @@ function RunningBanner({ running }) {
   )
 }
 
-// The dim status line under a full block. It is also the way into the tracker's
-// detail, so it is a row a finger acts on — 2u, never 1u: 28px is under the
-// 44px touch minimum, and Row already promotes an actionable row for us
-// (§B rule 1). No `units` override here on purpose.
-function StatusLine({ tracker, text }) {
-  return (
-    <Row onPress={() => openDetail(tracker.uri)} title={text}>
-      <span className="g-k g-trunc">{text}</span>
-      <span className="g-chev" aria-hidden="true">
-        <ChevronRight size={14} />
-      </span>
-    </Row>
-  )
+// The status line the mechanic cannot say itself — a goal reading, a running
+// total, a milestone tally. Returns null whenever the mechanic row ALREADY
+// prints it, because a third row per tracker saying "No value today" under a
+// row that already says "Not yet" is repetition, not density: three open
+// trackers filled 464px of a 570px body and this sheet fits two.
+function extraStatus(tracker, entries, running) {
+  const substrate = substrateOf(tracker)
+  if (substrate === 'project') {
+    const rows = projectMilestoneStatus(tracker)
+    return `${rows.filter((m) => m.done).length}/${rows.length} milestones`
+  }
+  if (substrate === 'time') {
+    if (running?.trackerUri === tracker.uri) return null // the band is the readout
+    const secs = todayTimeSecs(entries)
+    return secs > 0 ? `${formatDuration(secs)} today` : null
+  }
+  if (substrate === 'list' || substrate === 'dataset') {
+    const today = entries.filter((e) => e.value?.date === todayLocalDate()).length
+    if (today === 0) return null
+    const word = substrate === 'dataset' ? (today === 1 ? 'row' : 'rows') : today === 1 ? 'entry' : 'entries'
+    return `${today} ${word} today`
+  }
+  // number — only a GOAL adds something the mechanic's own value doesn't.
+  const status = deriveGoalStatus(tracker, entries)
+  return status.type !== 'none' && status.label ? status.label : null
 }
 
 // A square item: one row, one tap, one saved value.
@@ -335,14 +347,22 @@ function FullBlock({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const name = v.name || 'Untitled'
-  const status = statusText(tracker, entries, running)
+  const sub = extraStatus(tracker, entries, running) || undefined
 
   // Connected trackers auto-track from another collection: they must never be
   // scrubbable (a manual write would be clobbered on the next sync), so they
   // hold their slot as a plain link row.
   if (hasConnection(tracker)) {
     return (
-      <Row units={2} onPress={() => openDetail(tracker.uri)} label={name} sub={status} value="Auto" tone="quiet" chevron />
+      <Row
+        units={2}
+        onPress={() => openDetail(tracker.uri)}
+        label={name}
+        sub={statusText(tracker, entries, running)}
+        value="Auto"
+        tone="quiet"
+        chevron
+      />
     )
   }
 
@@ -382,23 +402,26 @@ function FullBlock({ tracker, entries }) {
         category={mine ? running?.category || undefined : undefined}
         running={mine}
         startedAt={mine ? running?.startedAt : null}
-        idleLabel={running ? 'Hold to switch' : 'Hold to start'}
+        idleLabel={running && !mine ? 'Hold to switch' : sub ? `${sub} · hold to start` : 'Hold to start'}
         onStart={() => startClock(tracker, { category: categories[0] || null })}
         onStop={stopNow}
       />
     )
   } else if (substrate === 'project') {
     const next = nextMilestone(tracker)
+    // ONE verb for one action: home says "Mark done" on the identical row.
     mechanic = next ? (
-      <Row units={2} onPress={() => toggleMilestone(tracker, next.id)} label={name} sub={next.title} value="Complete" />
+      <Row units={2} onPress={() => toggleMilestone(tracker, next.id)} label={name} sub={next.title} value="Mark done" />
     ) : (
       <Row units={2} onPress={() => openDetail(tracker.uri)} label={name} value="All done" tone="accent" chevron />
     )
   } else if (substrate === 'dataset') {
-    mechanic = <Row units={2} onPress={() => openFormComposer(tracker.uri)} label={name} value="Add row" chevron />
+    mechanic = (
+      <Row units={2} onPress={() => openFormComposer(tracker.uri)} label={name} sub={sub} value="Add row" chevron />
+    )
   } else if (substrate === 'list') {
     if (input === 'choice') {
-      mechanic = <Row units={2} onPress={() => openLogComposer(tracker.uri)} label={name} value="Log" chevron />
+      mechanic = <Row units={2} onPress={() => openLogComposer(tracker.uri)} label={name} sub={sub} value="Log" chevron />
     } else {
       // List entries APPEND (a fresh TID rkey per write), so a held Enter would
       // duplicate — unlike the idempotent Number upserts. Hence the busy latch.
@@ -413,7 +436,7 @@ function FullBlock({ tracker, entries }) {
       }
       mechanic = (
         <>
-          <Row units={1} label={name} value={status} tone="quiet" />
+          <Row units={1} label={name} value={sub || 'Nothing yet today'} tone="quiet" />
           <MarginJot placeholder={`jot to ${name}…`} maxLength={3000} ariaLabel={`Write to ${name}`} onCommit={commit} />
         </>
       )
@@ -423,6 +446,7 @@ function FullBlock({ tracker, entries }) {
     mechanic = (
       <Toggle
         label={name}
+        sub={sub}
         checked={done}
         onLabel="Done"
         offLabel="Not yet"
@@ -463,6 +487,7 @@ function FullBlock({ tracker, entries }) {
     mechanic = (
       <ScrubRow
         label={name}
+        sub={sub}
         value={cur == null ? b.min : cur}
         min={b.min}
         max={b.max}
@@ -488,7 +513,6 @@ function FullBlock({ tracker, entries }) {
     <>
       {mechanic}
       {chips.length > 0 && <ChipStrip>{chips}</ChipStrip>}
-      <StatusLine tracker={tracker} text={running && !mine && substrate === 'time' ? `${status} · start switches the other clock` : status} />
     </>
   )
 }
@@ -505,7 +529,10 @@ function CounterRow({ tracker, label, taps, step, scale }) {
     prevRef.current = n
     if (d) stepCounter(tracker, toStored(d * step, scale))
   }
-  return <TapCounter label={label} count={taps} onTap={onTap} />
+  // `typed={false}`: the "Type total" fallback opened a whole extra band under
+  // every counter — a lone right-aligned button in an otherwise empty row. The
+  // typed path for a counter lives on its detail screen; here the row is it.
+  return <TapCounter label={label} count={taps} onTap={onTap} typed={false} />
 }
 
 // A kept item: a row that says when it was settled and opens the tracker. It is
@@ -613,18 +640,14 @@ export default function QuickLogSheet({ open, onClose }) {
     return <FullBlock key={t.uri} tracker={t} entries={entries} />
   }
 
-  // Every row already saved itself, so the one button is an honest Close.
-  const footer = (
-    <Btn variant="primary" block onClick={onClose}>
-      Close
-    </Btn>
-  )
-
+  // No footer. Every row in this sheet saves itself, so the sheet has no
+  // primary action — and an ink-filled "Close" at the thumb made DISMISSING the
+  // logging sheet its most prominent control, duplicating the ✕ in the head.
   return (
-    <Sheet open={open} onClose={onClose} title={isTonight() ? 'Tonight' : 'Today'} footer={active.length ? footer : null}>
+    <Sheet open={open} onClose={onClose} title={isTonight() ? 'Tonight' : 'Today'}>
       {active.length === 0 ? (
-        <EmptyState label="No trackers yet" action={<Btn variant="primary" onClick={openCreate}>New tracker</Btn>}>
-          Create a tracker, then log to it in one tap from here.
+        <EmptyState bare action={<Btn variant="primary" onClick={openCreate}>New tracker</Btn>}>
+          Nothing to log yet. Make a tracker and it shows up here for one-tap entry.
         </EmptyState>
       ) : (
         <>

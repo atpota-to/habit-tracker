@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
 import Row, { Group } from './grain/Row.jsx'
-import Btn from './grain/Btn.jsx'
 import Badge from './grain/Badge.jsx'
 import { PDS_HOSTS } from '../config/pdsHosts.js'
 
@@ -12,7 +10,9 @@ import { PDS_HOSTS } from '../config/pdsHosts.js'
 //
 // In Grain a host is a row: name and region on the left, "Recommended" or
 // "Redirecting…" on the right. No cards, no tinted icon tiles.
-export default function PdsHostChooser({ onCreate, onBack }) {
+// `onBack` is still accepted from Login for compatibility; the sheet head's
+// close X is the single way back to sign-in.
+export default function PdsHostChooser({ onCreate }) {
   const [redirecting, setRedirecting] = useState(null)
 
   const select = (h) => {
@@ -30,13 +30,9 @@ export default function PdsHostChooser({ onCreate, onBack }) {
 
   return (
     <>
-      {onBack && (
-        <Btn variant="quiet" size="sm" icon={<ArrowLeft size={15} />} onClick={onBack} disabled={!!redirecting}>
-          Back to sign in
-        </Btn>
-      )}
-
-      <p className="g-lede g-mt-3">
+      {/* The sheet head's close X already goes back to sign-in, so a second
+          "Back to sign in" row 50px below it was two ways out of one screen. */}
+      <p className="g-lede g-mt-5">
         Your account lives on a <b>host</b> you pick. It holds your handle and your data. Every host connects to
         the same Atmosphere, so you can move to another one later and keep everything.
       </p>
@@ -61,9 +57,10 @@ export default function PdsHostChooser({ onCreate, onBack }) {
         </Group>
       </div>
 
+      {/* "Recommended" is already on the Bluesky row — this says the part the
+          badge cannot: what happens after you tap it. */}
       <p className="g-lede g-mt-4">
-        New here? <b>Bluesky</b> is the simplest place to start. You’ll choose a handle and password on their
-        page, then come back signed in.
+        You’ll choose a handle and password on the host’s own page, then come back here signed in.
       </p>
     </>
   )

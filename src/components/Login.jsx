@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { ArrowRight, Search, X } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import PdsHostChooser from './PdsHostChooser.jsx'
 import AtmosphereExplainer from './onboarding/AtmosphereExplainer.jsx'
@@ -11,20 +11,26 @@ import Section from './grain/Section.jsx'
 import Row, { Group } from './grain/Row.jsx'
 import Btn from './grain/Btn.jsx'
 import Banner from './grain/Banner.jsx'
+import Field from './grain/Field.jsx'
 import Avatar from './grain/Avatar.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
-// Short factual facts under the hero sign-in.
+// Short factual facts under the hero sign-in. Kept short enough to sit on one
+// line at 320px (an iPhone SE): the old set ellipsised two of three lines there
+// and one of three at 390px, and "repo" is developer vocabulary in the third
+// sentence a stranger reads.
 const FACTS = [
-  'Six tracker types, from habits to game scores',
+  'Six tracker types, habits to games',
   'Works offline, installs as an app',
-  'Your data stays in your repo, portable to any app',
+  'Your data stays in your own account',
 ]
 
-// Ownership strip on the AT Protocol.
+// Ownership strip on the AT Protocol. These are sentences, not row values — as
+// `Row sub`s they were clipped at every width (448px of text in a 358px row at
+// 390, 288px at 320), so they read as prose blocks instead.
 const OWN_POINTS = [
   {
-    title: 'Your data, your repo',
+    title: 'Your data, your account',
     body: 'Everything saves to an account you own on the AT Protocol, not a database we control.',
   },
   {
@@ -142,13 +148,16 @@ export default function Login() {
 
           <form onSubmit={onSubmit}>
             <div ref={fieldRef}>
-              <div className="g-search">
-                <Search size={16} className="g-dim" aria-hidden="true" />
+              {/* This is the identity the whole sign-in hangs on, so it is a
+                  labelled field like every other input in the app. It used to be
+                  a `.g-search` box behind a magnifying glass — an icon that says
+                  "search this app" — and it was the only unlabelled input in the
+                  flow. */}
+              <Field label="Your handle" htmlFor="lp-handle" hint="A Bluesky handle, or any AT Protocol account.">
                 <input
                   id="lp-handle"
-                  className="g-search-in"
+                  className="g-input"
                   placeholder="you.bsky.social"
-                  aria-label="Your Bluesky or AT Protocol handle"
                   value={handle}
                   onChange={(e) => {
                     setHandle(e.target.value)
@@ -158,53 +167,55 @@ export default function Login() {
                   onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  autoComplete="off"
+                  autoComplete="username"
                   spellCheck={false}
                   enterKeyHint="go"
                   role="combobox"
                   aria-expanded={showList}
                   aria-autocomplete="list"
                 />
-                {handle && (
-                  <Btn
-                    variant="quiet"
-                    iconOnly
-                    icon={<X size={16} />}
-                    ariaLabel="Clear handle"
-                    onClick={() => {
-                      setHandle('')
-                      setResults([])
-                    }}
-                  />
-                )}
-              </div>
+              </Field>
 
+              {/* The searching / no-match states are sentences, not rows: as
+                  bare `Row`s they rendered in the bold ink of a row label and
+                  read as a heading sitting on the field. */}
               {showList && (
-                <div role="listbox" aria-label="Matching accounts">
-                  {loading && results.length === 0 && <Row label="Searching…" tone="quiet" />}
+                <div className="g-mt-2">
+                  {loading && results.length === 0 && <p className="g-lede">Searching…</p>}
                   {!loading && results.length === 0 && (
-                    <Row label="No matches. Sign in with your full handle." tone="quiet" />
+                    <p className="g-lede">No matches yet. You can sign in with your full handle.</p>
                   )}
-                  {results.map((a) => (
-                    <Row key={a.did} units={2} role="option" aria-selected={false} onPress={() => pick(a)}>
-                      <span className="g-ident">
-                        <Avatar src={a.avatar} name={a.displayName || a.handle} size={26} />
-                        <span className="g-k g-k--stack g-grow g-trunc">
-                          <b>{a.displayName || a.handle}</b>
-                          <span className="g-sub">@{a.handle}</span>
-                        </span>
-                      </span>
-                    </Row>
-                  ))}
+                  {results.length > 0 && (
+                    <Group role="listbox" aria-label="Matching accounts">
+                      {results.map((a) => (
+                        <Row key={a.did} units={2} role="option" aria-selected={false} onPress={() => pick(a)}>
+                          <span className="g-ident">
+                            <Avatar src={a.avatar} name={a.displayName || a.handle} size={26} />
+                            <span className="g-k g-k--stack g-grow g-trunc">
+                              <b>{a.displayName || a.handle}</b>
+                              <span className="g-sub">@{a.handle}</span>
+                            </span>
+                          </span>
+                        </Row>
+                      ))}
+                    </Group>
+                  )}
                 </div>
               )}
             </div>
 
-            <div className="g-inline g-mt-4">
-              <Btn type="submit" variant="primary" size="lg" className="g-grow" disabled={submitting || !handle.trim()}>
+            {/* Stacked, not split 50/50: at 390px each half was 176px and
+                "Create an account" wrapped to two lines inside a 56px box while
+                "Sign in" sat on one, and at 320px both dropped to 141px and it
+                still wrapped. Full width, one under the other, reads as a
+                hierarchy and neither wraps. */}
+            <div className="g-mt-4">
+              <Btn type="submit" variant="primary" size="lg" block disabled={submitting || !handle.trim()}>
                 {submitting ? 'Redirecting…' : 'Sign in'}
               </Btn>
-              <Btn size="lg" className="g-grow" onClick={() => setModal('create')}>
+            </div>
+            <div className="g-mt-2">
+              <Btn size="lg" block onClick={() => setModal('create')}>
                 Create an account
               </Btn>
             </div>
@@ -240,11 +251,13 @@ export default function Login() {
         {/* ---- ownership ---- */}
         <Section label="Built on the AT Protocol">
           <h2 className="g-h2 g-mb-3">Your data belongs to you.</h2>
-          <Group>
-            {OWN_POINTS.map((p) => (
-              <Row key={p.title} units={2} label={p.title} sub={p.body} />
-            ))}
-          </Group>
+          {OWN_POINTS.map((p) => (
+            <div key={p.title} className="g-mt-4">
+              <div className="g-hr g-mb-3" />
+              <span className="g-h3">{p.title}</span>
+              <p className="g-lede g-mt-1">{p.body}</p>
+            </div>
+          ))}
         </Section>
 
         {/* ---- closing CTA ---- */}

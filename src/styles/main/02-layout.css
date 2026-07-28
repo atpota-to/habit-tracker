@@ -46,10 +46,16 @@
     calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-5));
 }
 
-/* 4u title block. Replaces PageGreeting / SkyKicker: a title, then one dim
-   sentence — never a kicker over a gradient. */
+/* 2u title block. Replaces PageGreeting / SkyKicker: a title, then one dim
+   sentence — never a kicker over a gradient.
+   It was 4u and bottom-aligned, which bought 76px of blank paper above the word
+   on EVERY screen in the app before any content: on the empty home state that
+   band was the first thing a new user saw, and the first tracker row did not
+   appear until 39% of the way down the viewport. The head was being paid for
+   twice — 2u of title plus the .g-page-note line under it is already 4u of
+   head. */
 .g-page-head {
-  min-height: calc(var(--u) * 4);
+  min-height: calc(var(--u) * 2);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -57,6 +63,13 @@
   padding-bottom: var(--sp-3);
   border-bottom: 1px solid var(--hr);
 }
+/* An action in the head gives back the head's own padding and hairline, so the
+   block measures an exact 2u instead of 2u + 8px — a 56px button in a
+   bottom-padded 2u head grew it to 63px and out-shouted the page title. */
+.g-page-head .g-btn {
+  min-height: calc(var(--u) * 2 - var(--sp-3) - 1px);
+}
+
 .g-page-note {
   margin-top: var(--sp-3);
   font-size: var(--fs-lede);
@@ -73,6 +86,11 @@
 
 .g-sec { margin-top: var(--sp-5); }
 
+/* 1u bare, 2u when it carries an action — both on the grid. It used to measure
+   45px whenever a 44px button sat in it, so the section rhythm stuttered down
+   the page: "Open" 28, "All trackers · New" 45, "Kept today · Show" 45. Buttons
+   are 2u now (10-controls.css), so a head with an action lands on exactly 2u
+   and `min-height` only has to hold the bare case. */
 .g-sec-head {
   min-height: var(--u);
   display: flex;
@@ -81,6 +99,12 @@
   gap: var(--sp-3);
   border-bottom: 1px solid var(--hr);
 }
+/* …and the button gives back the head's own hairline, so the head measures an
+   exact 2u rather than 2u + 1px. */
+.g-sec-head .g-btn {
+  min-height: calc(var(--u) * 2 - 1px);
+}
+
 /* A group directly under a section head would otherwise draw a second hairline
    one pixel below the first. The head's rule opens the run. */
 .g-sec-head + .g-group,
@@ -98,15 +122,28 @@
   gap: var(--sp-4);
 }
 
+/* EVERY COLUMN COUNT IS A MAXIMUM, NOT A PROMISE.
+   A rigid `repeat(2, 1fr)` holds its columns down to 320px, where each cell is
+   137px and any cell carrying a label plus a value cuts one of them. `auto-fit`
+   with a real floor drops a column instead: the count below is what you get
+   when the width is there, and one fewer when it isn't. `min(…, 100%)` keeps
+   the floor from overflowing a narrow sheet body. */
 .g-cols,
 .g-cols-3,
 .g-cols-4 {
   display: grid;
   gap: var(--sp-4);
 }
-.g-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.g-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.g-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g-cols { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.g-cols-3 { grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); }
+.g-cols-4 { grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%), 1fr)); }
+/* a cell never widens past its track — without this a long unbroken value
+   (a handle, a URL) blows the column out and the whole grid overflows */
+.g-cols > *,
+.g-cols-3 > *,
+.g-cols-4 > * {
+  min-width: 0;
+}
 
 .g-spread {
   display: flex;

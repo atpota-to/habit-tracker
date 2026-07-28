@@ -9,6 +9,32 @@
   gap: var(--sp-2);
   min-width: 0;
 }
+
+/* TWO ROLES MUST NOT SHARE ONE VOICE.
+   `.g-label` is the SECTION header. A field's own label was rendering in the
+   identical caps/tracking/colour a few pixels below it, so the create sheet
+   opened with "STEP 1 OF 3" stacked over "WHAT ARE YOU TRACKING?" — two caps
+   lines 6px apart reading as noise — and on step 3 the section rule threaded
+   between "NUMBER · MEASUREMENT" and "UNIT" so it read as an underline of the
+   field label rather than a section boundary. Inside a `.g-field` the label
+   drops the caps and the tracking and becomes a quiet sentence-case line: same
+   ink, same weight, a different job. Section heads are untouched. */
+.g-field > .g-label {
+  font-size: var(--fs-k);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--dim);
+}
+
+/* A section rule needs air under it before the first field label, or the two
+   read as one block. Row runs (.g-group / .g-list) still open flush against the
+   head — their own hairline IS the join. */
+.g-sec-head + .g-field,
+.g-sec-head + .g-stack,
+.g-sec-head + .g-cols,
+.g-sec-head + .g-cols-3 {
+  margin-top: var(--sp-5);
+}
 .g-field-hint {
   font-size: var(--fs-micro);
   color: var(--dim);
@@ -192,4 +218,13 @@
 .g-form-foot > .g-btn--block,
 .g-sheet-foot > .g-btn--block {
   flex: 1;
+}
+/* An icon button in the action bar is on a line with a 2u control — the project
+   footer paired a 44px "+" with a 56px .g-input and the two aligned on neither
+   edge. In the bar (and only there) it squares up to 2u. */
+.g-form-foot .g-btn--icon,
+.g-sheet-foot .g-btn--icon {
+  width: calc(var(--u) * 2);
+  height: calc(var(--u) * 2);
+  min-height: calc(var(--u) * 2);
 }

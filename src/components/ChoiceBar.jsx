@@ -17,7 +17,9 @@ export default function ChoiceBar({ tracker }) {
     if (res?.ok) pushToast(`Logged ${label}`, 'success', 1500)
   }
   if (!vocab.length) {
-    return <EmptyState label="No choices">Add choices in Settings to log from here.</EmptyState>
+    // `bare` — this sits in the sticky action bar, where a caps "NO CHOICES"
+    // header over a sentence is a heading for a surface that has no room for one.
+    return <EmptyState bare>Add some choices in this tracker’s settings and you can log them from here.</EmptyState>
   }
   return (
     <ChipStrip aria-label="Log a choice">

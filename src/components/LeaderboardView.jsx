@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { RefreshCw, ArrowLeft } from 'lucide-react'
-import PageHead from './grain/PageHead.jsx'
+import { RefreshCw } from 'lucide-react'
+import RecordPage from './RecordPage.jsx'
 import Row, { List } from './grain/Row.jsx'
 import Btn from './grain/Btn.jsx'
 import Avatar from './grain/Avatar.jsx'
@@ -51,10 +51,13 @@ export default function LeaderboardView() {
   let bodyKey
   if (!configured) {
     bodyKey = 'dark'
+    // One statement, not two. The page note said "Ranked by XP the AppView
+    // derives from everyone's public activity", the label below repeated the
+    // word "Leaderboard" from the h1 100px above it, and the body said the note
+    // again in different words.
     body = (
-      <EmptyState label="Leaderboard is coming online">
-        The AppView ranks accounts from everyone’s public activity. It lights up once deployed; your own level already
-        shows on your profile.
+      <EmptyState label="Not switched on yet">
+        Ranking everyone isn’t switched on yet. Your own level is on your profile, and this fills in when it is.
       </EmptyState>
     )
   } else if (loading && rows.length === 0) {
@@ -99,27 +102,28 @@ export default function LeaderboardView() {
     )
   }
 
+  // BACK BELONGS ON THE LEFT. As a PageHead action it rendered as
+  // `[←][⟳]` at the top right — the first of two right-hand tools, pointing
+  // away from the title it precedes, while every other back control in the app
+  // (`.g-topbar`, the challenge Details view) leads. The leaderboard is a
+  // secondary route reached from Profile, so it takes the shared topbar screen
+  // shape and refresh keeps the right on its own.
   return (
-    <>
-      <PageHead
-        title="Leaderboard"
-        note="Ranked by XP the AppView derives from everyone’s public activity."
-        actions={
-          <>
-            <Btn iconOnly variant="quiet" to="/profile" ariaLabel="Back to profile" icon={<ArrowLeft size={18} />} />
-            <Btn
-              iconOnly
-              variant="quiet"
-              onClick={refresh}
-              ariaLabel="Refresh leaderboard"
-              icon={<RefreshCw size={18} className={loading ? 'g-spin' : undefined} />}
-            />
-          </>
-        }
-      />
+    <RecordPage
+      title="Leaderboard"
+      actions={
+        <Btn
+          iconOnly
+          variant="quiet"
+          onClick={refresh}
+          ariaLabel="Refresh leaderboard"
+          icon={<RefreshCw size={18} className={loading ? 'g-spin' : undefined} />}
+        />
+      }
+    >
       <Crossfade id={bodyKey} className="g-mt-4">
         {body}
       </Crossfade>
-    </>
+    </RecordPage>
   )
 }

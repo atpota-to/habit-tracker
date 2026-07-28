@@ -36,16 +36,24 @@
   padding-inline: var(--gut);
 }
 
-/* 1u: the bell / theme / settings cluster and the status strip */
+/* 2u: the bell / theme / settings cluster and the status strip.
+   IT WAS 1u AND ITS CHILDREN OVERHUNG THE DOCK.
+   The three tools are real buttons at the touch minimum, so inside a 28px row
+   they overflowed 8px past the dock's own top hairline and took the page's
+   taps with them: elementFromPoint 8px above the dock returned the
+   Notifications button, not the row underneath — the same failure the contract
+   records for the old floating clock chip. Rule 7 says pad the target, never
+   shrink it, so the row is 2u, the buttons sit inside it, and nothing crosses
+   the dock's border. --dock-h-base is 4u to match (theme.css). */
 .g-dock-util {
-  height: var(--u);
+  height: calc(var(--u) * 2);
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   border-bottom: 1px solid var(--hr);
 }
 
-/* 2u: tabs + the ink action cell. Total --dock-h = 3u. */
+/* 2u: tabs + the ink action cell. Total --dock-h = 4u. */
 .g-dock-main {
   height: calc(var(--u) * 2);
   display: flex;
@@ -80,6 +88,25 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: color var(--dur-2) linear;
+}
+/* Five tab words share 288px of content at 320px — 46px each, of which 38px is
+   text. The caps label's .16em tracking spent 5px of that on air between the
+   letters, which is why the dock ever needed abbreviations; at .04em a real
+   word ("STATS", "HOME") fits with room, and anything longer ellipses instead
+   of hard-cutting. The words themselves live in utils/navConfig.js. */
+.g-tab .g-label {
+  letter-spacing: 0.04em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* iPhone-SE width: five tabs get 46px each, so the word takes the last 4px of
+   side padding and a step of type rather than an ellipsis. A stump is not a
+   name. */
+@media (max-width: 359px) {
+  .g-tab { padding-inline: var(--sp-1); }
+  .g-tab .g-label { font-size: 0.58rem; }
 }
 /* NEVER accent — nav is chrome. */
 .g-tab--on { color: var(--tx); }

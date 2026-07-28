@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { max } from 'd3-array'
 import Bars from '../grain/Bars.jsx'
 import { formatNum } from '../../utils/format.js'
-import { UNIT } from '../grain/constants.js'
+import { chartUnits, CHART_UNITS_DEFAULT } from './chartHeight.js'
 
 // Per-period bars of real values. `bars` = [{ key, label, value }] oldest→newest
 // (from analytics.buckets — the only source of the maths).
@@ -13,7 +13,7 @@ import { UNIT } from '../grain/constants.js'
 export default function BarChart({
   bars = [],
   color,
-  height = 200,
+  height,
   goal = null,
   baseline = 'auto',
   format = formatNum,
@@ -21,9 +21,8 @@ export default function BarChart({
 }) {
   // d3 still owns the maths: the domain top the bars are drawn against.
   const top = useMemo(() => max(bars, (b) => Number(b.value) || 0) ?? 0, [bars])
-  // Charts are sized in units (§B rule 5) — snap a pixel height to whole units,
-  // floor 2u, so a caller's intent survives without breaking the grid.
-  const units = Math.max(2, Math.round((Number(height) || UNIT * 4) / UNIT))
+  // A chart block is 4u unless the caller asks for another sanctioned size.
+  const units = height == null ? CHART_UNITS_DEFAULT : chartUnits(height)
 
   if (!bars.length) return <p className="g-lede">No data logged yet.</p>
 

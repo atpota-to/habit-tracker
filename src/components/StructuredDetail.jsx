@@ -18,7 +18,7 @@ import { deriveGoalStatus } from '../utils/goals.js'
 import { fieldSeries, rollupSeries, parseRollupExpr, evalRollup, dailyItemCounts } from '../utils/analytics.js'
 import { habitStreak } from '../utils/metrics.js'
 import { toStored, fromStored } from '../utils/scale.js'
-import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
+import { formatNum, timeLabel } from '../utils/format.js'
 
 // The Dataset detail body in Grain: each entry is a ROW OF A TABLE — hairline
 // separated, numeric columns right-aligned, and every computed rollup printed in
@@ -27,6 +27,16 @@ import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
 
 const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration']
 const round2 = (n) => Math.round(n * 100) / 100
+
+// A table cell is a narrow column, so the day drops its weekday: "Sun, Jul 26"
+// wrapped to two lines in a 90px cell and made every row of the log 1.6× taller
+// than the data in it.
+function shortDay(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00`)
+  return Number.isNaN(d.getTime())
+    ? String(dateStr || '')
+    : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
 
 // One entry-row's value for a given field, as displayable text.
 function fieldDisplay(field, fv) {
@@ -189,21 +199,16 @@ export default function StructuredDetail({ tracker, entries }) {
     return Number.isFinite(n) ? n : null
   }
 
-  const groups = useMemo(() => {
-    const rows = [...entries].reverse()
-    const out = []
-    const byDate = {}
-    for (const e of rows) {
-      const d = e.value?.date
-      if (!d) continue
-      if (!byDate[d]) {
-        byDate[d] = { date: d, items: [] }
-        out.push(byDate[d])
-      }
-      byDate[d].items.push(e)
-    }
-    return out
-  }, [entries])
+  // Newest first, sorted rather than assumed — the stored order varies by
+  // substrate and a bare `.reverse()` made two of the six read backwards.
+  const ordered = useMemo(
+    () =>
+      [...entries].sort((a, b) => {
+        const d = String(b.value?.date || '').localeCompare(String(a.value?.date || ''))
+        return d !== 0 ? d : String(b.value?.createdAt || '').localeCompare(String(a.value?.createdAt || ''))
+      }),
+    [entries],
+  )
 
   const days = new Set(entries.map((e) => e.value?.date)).size
   // Dataset entries deliberately OMIT `value` (a phantom value:1 would corrupt
@@ -215,22 +220,40 @@ export default function StructuredDetail({ tracker, entries }) {
   const streak = habitStreak(dailyItemCounts(entries), 'daily', 1)
   const anyImages = entries.some((e) => (e.value?.images || []).length > 0)
 
+  // ONE table for the whole log, so the header is drawn once and every row
+  // shares a single horizontal scroller. Per-day tables repeated the six-column
+  // header twelve times (≈336px of nothing but labels) and each got its own
+  // scroller, so the same column landed at three different x positions in three
+  // consecutive groups. The day is a ROW-GROUP LABEL in the leading column:
+  // printed once per day, the row's time on that day's later rows.
+  //
+  // Rollups come BEFORE the raw fields. A dataset's derived column is the whole
+  // point of the tracker, and as the last column it was the first thing to fall
+  // off a 320px screen — "672" rendered as "6" with no ellipsis and no visible
+  // scroll affordance. Pinned near the day, it is always on screen and the raw
+  // inputs it is computed from are what scroll.
   const columns = [
-    { key: 'time', label: 'Time' },
+    { key: 'day', label: 'Day' },
+    ...rollupAsts.map((r) => ({ key: `@${r.def.key}`, label: r.def.label || r.def.key, numeric: true })),
     ...fields.map((f) => ({
       key: f.key,
       label: f.label || f.key,
       numeric: NUMERIC_FIELD_TYPES.includes(f.type),
     })),
-    ...rollupAsts.map((r) => ({ key: `@${r.def.key}`, label: r.def.label || r.def.key, numeric: true })),
     ...(anyImages ? [{ key: '_img', label: '' }] : []),
   ]
 
-  const toRows = (items) =>
-    items.map((e) => {
+  const rows = useMemo(() => {
+    let lastDate = null
+    return ordered.map((e) => {
       const byKey = {}
       for (const fv of e.value?.fields || []) byKey[fv.key] = fv
-      const cells = { time: e.value?.createdAt ? timeLabel(e.value.createdAt) : '' }
+      const date = e.value?.date
+      const firstOfDay = date !== lastDate
+      lastDate = date
+      const cells = {
+        day: firstOfDay ? shortDay(date) : e.value?.createdAt ? timeLabel(e.value.createdAt) : '',
+      }
       for (const f of fields) cells[f.key] = fieldDisplay(f, byKey[f.key])
       for (const r of rollupAsts) {
         const n = rowRollup(e, r.ast)
@@ -240,6 +263,8 @@ export default function StructuredDetail({ tracker, entries }) {
       if (anyImages) cells._img = <EntryImages did={session?.did} images={e.value?.images} size={44} />
       return { id: e.rkey, cells }
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ordered, fields, rollupAsts, anyImages, session?.did])
 
   const editing = editRkey ? entries.find((e) => e.rkey === editRkey) : null
 
@@ -305,48 +330,45 @@ export default function StructuredDetail({ tracker, entries }) {
         </Section>
       )}
 
+      {/* A strip is only worth its band when the numbers MOVE. Reps was twelve
+          identical full-height slabs (every value 8) — a chart that says
+          nothing, costing a 30px strip plus a label row. A constant field keeps
+          its reading and loses the strip. */}
       {entries.length > 0 && fields.some((f) => NUMERIC_FIELD_TYPES.includes(f.type)) && (
         <Section label="Fields">
-          {fields
-            .filter((f) => NUMERIC_FIELD_TYPES.includes(f.type))
-            .map((f) => {
-              const pts = fieldSeries(entries, f.key, f.scale || 0).map((e) => e.value.value)
-              if (pts.length < 2) return null
-              return (
-                <div key={f.key}>
-                  <div className="g-u">
-                    <div className="g-row">
-                      <span className="g-label">
-                        {f.label || f.key}
-                        {f.unit ? ` (${f.unit})` : ''}
-                      </span>
-                      <span className="g-count">{formatNum(round2(pts[pts.length - 1]))}</span>
-                    </div>
+          <Group>
+            {fields
+              .filter((f) => NUMERIC_FIELD_TYPES.includes(f.type))
+              .map((f) => {
+                const pts = fieldSeries(entries, f.key, f.scale || 0).map((e) => e.value.value)
+                if (!pts.length) return null
+                const varies = pts.length > 1 && pts.some((n) => n !== pts[0])
+                const label = `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}`
+                return (
+                  <div key={f.key}>
+                    <Row
+                      units={1}
+                      label={label}
+                      value={varies ? formatNum(round2(pts[pts.length - 1])) : `${formatNum(round2(pts[0]))} every row`}
+                    />
+                    {varies && (
+                      <Spark data={pts.map((n, i) => ({ key: i, value: n }))} ariaLabel={`${label} trend`} />
+                    )}
                   </div>
-                  <Spark data={pts.map((n, i) => ({ key: i, value: n }))} ariaLabel={`${f.label || f.key} trend`} />
-                </div>
-              )
-            })}
+                )
+              })}
+          </Group>
         </Section>
       )}
 
       {entries.length === 0 ? (
-        <EmptyState label="No rows yet">
-          Add one below — each row captures {fields.length || 'your'} field{fields.length === 1 ? '' : 's'}.
+        <EmptyState bare>
+          No rows yet. Add one below — each row captures {fields.length || 'your'} field
+          {fields.length === 1 ? '' : 's'}.
         </EmptyState>
       ) : (
         <Section label="Rows">
-          {groups.map((g) => (
-            <div key={g.date}>
-              <div className="g-u g-u--top">
-                <div className="g-row">
-                  <span className="g-label">{dayLabel(g.date)}</span>
-                  <span className="g-count">{g.items.length}</span>
-                </div>
-              </div>
-              <Table columns={columns} rows={toRows(g.items)} onRowPress={(r) => setEditRkey(r.id)} />
-            </div>
-          ))}
+          <Table columns={columns} rows={rows} onRowPress={(r) => setEditRkey(r.id)} />
         </Section>
       )}
     </div>

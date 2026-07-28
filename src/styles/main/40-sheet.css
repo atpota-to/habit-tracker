@@ -31,9 +31,18 @@
   pointer-events: none;
 }
 
+/* A SHEET HAS A FLOOR AS WELL AS A CEILING.
+   Sized by content alone, step 1 of the create wizard opened 363px tall — 57%
+   of the screen was dimmed page — and advancing to step 2 grew it to 743px, so
+   the footer jumped 380px up the screen mid-wizard. The same defect put the
+   Quick Log empty state's copy in the middle of nothing. A sheet now opens at
+   60dvh whatever it holds, grows with its content, and caps at 88dvh; the body
+   takes the slack (`flex: 1`) and the footer stays pinned at the bottom in both
+   cases, so it never moves between steps. */
 .g-sheet {
   pointer-events: auto;
   width: 100%;
+  min-height: 60dvh;
   max-height: 88dvh;
   background: var(--pa);
   border-top: 1px solid var(--hr2);
@@ -103,6 +112,15 @@
   padding: 0 var(--gut);
   border-bottom: 1px solid var(--hr);
 }
+/* `flex-basis: 0`, NOT `auto` — this is what stopped the head wrapping.
+   With an `auto` basis the title cell's intrinsic width included everything
+   inside it, so a header node carrying a metadata sub-line ("Number ·
+   Measurement · 46650 / 2000 ml · streak 30" = 233px) pushed the actions onto a
+   line of their own and dropped the tracker's NAME to the second line — exactly
+   backwards, and it cost 89px of head plus the 56px grab zone before any
+   content. From a 0 basis the title takes the space that is left, never
+   demands it, and still refuses to shrink past 40% of the head; `wrap-reverse`
+   stays as the safety valve for a genuinely over-full head. */
 .g-sheet-title {
   font-size: var(--fs-h2);
   font-weight: 700;
@@ -112,12 +130,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   /* Never shrink past half the head — below that the actions wrap away instead. */
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 40%;
   min-height: var(--u);
   display: flex;
   align-items: center;
   margin: 0;
+}
+/* a header node's own children never widen the cell either */
+.g-sheet-title > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .g-sheet-actions {
   display: flex;
@@ -137,6 +161,12 @@
   -webkit-overflow-scrolling: touch;
   padding: 0 var(--gut) var(--sp-5);
 }
+/* An empty state that opens a sheet sits UNDER THE HEAD, at a deliberate
+   offset — the head hairline is already the separation, so the page-level 1u
+   top pad would push the only sentence in the sheet halfway down it. */
+.g-sheet-body > .g-empty:first-child {
+  padding-top: var(--sp-4);
+}
 
 /* .g-sheet-foot shares .g-form-foot's recipe — declared together in
    11-forms.css so the two can never drift apart. */
@@ -149,6 +179,9 @@
   }
   .g-sheet {
     max-width: 520px;
+    /* a centred modal is not anchored to the thumb, so it needs less of a
+       floor than a bottom sheet — but still enough not to be a sliver */
+    min-height: 40dvh;
     max-height: 80dvh;
     border: 1px solid var(--hr2);
     animation-name: g-fade;

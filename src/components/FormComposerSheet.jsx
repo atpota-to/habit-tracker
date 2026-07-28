@@ -41,6 +41,26 @@ function draftToFields(fields, draft) {
 
 const fieldLabel = (f) => `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}${f.required ? ' *' : ''}`
 
+// A number / rating / duration column holds two or three characters. Given the
+// whole 358px row each, a four-field schema (exercise, sets, reps, weight) ran
+// 350px of form before the note — the primary control was two scrolls away at
+// 320px. Consecutive narrow fields share a `.g-cols-3` grid instead (a 136px
+// floor, so it stays two-up at 320 and never cuts a label); text, choice and
+// toggle keep the full width they need.
+const NARROW = new Set(['number', 'rating', 'duration'])
+
+function groupFields(fields) {
+  const out = []
+  for (const f of fields) {
+    const last = out[out.length - 1]
+    if (NARROW.has(f.type || 'number')) {
+      if (last?.narrow) last.items.push(f)
+      else out.push({ narrow: true, items: [f] })
+    } else out.push({ narrow: false, items: [f] })
+  }
+  return out
+}
+
 // The Structured (dataset) composer: one row per schema field + an optional
 // note and up to four images. Text-only rows ride the offline outbox; images
 // need a connection (the record embeds server blob refs).
@@ -153,48 +173,59 @@ export default function FormComposerSheet({ open, uri, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'New row'} footer={tracker ? footer : null}>
       {tracker && (
-        <div className="g-stack">
+        // g-mt-4: the sheet body has no top padding, so a form's first field
+        // label sat with its cap-height flush on the head's hairline.
+        <div className="g-stack g-mt-4">
           {fields.length === 0 && (
-            <p className="g-lede">This tracker has no fields yet. Add some in its schema settings.</p>
+            <p className="g-lede">
+              This tracker has no columns yet. Add them in the tracker’s settings and rows can go here.
+            </p>
           )}
-          {fields.map((f) =>
-            f.type === 'toggle' ? (
-              <Group key={f.key}>
+          {groupFields(fields).map((grp) =>
+            grp.narrow ? (
+              <div className="g-cols-3" key={grp.items[0].key}>
+                {grp.items.map((f) => (
+                  <TextField
+                    key={f.key}
+                    label={fieldLabel(f)}
+                    type="number"
+                    inputMode="decimal"
+                    value={draft[f.key] || ''}
+                    onChange={(v) => setField(f.key, v)}
+                    disabled={busy}
+                  />
+                ))}
+              </div>
+            ) : grp.items[0].type === 'toggle' ? (
+              <Group key={grp.items[0].key}>
                 <Toggle
-                  label={fieldLabel(f)}
-                  checked={!!draft[f.key]}
-                  onChange={(v) => setField(f.key, v)}
+                  label={fieldLabel(grp.items[0])}
+                  checked={!!draft[grp.items[0].key]}
+                  onChange={(v) => setField(grp.items[0].key, v)}
                   onLabel="Yes"
                   offLabel="No"
                   disabled={busy}
                 />
               </Group>
-            ) : f.type === 'choice' ? (
+            ) : grp.items[0].type === 'choice' ? (
               <Select
-                key={f.key}
-                label={fieldLabel(f)}
-                value={draft[f.key] || ''}
-                onChange={(v) => setField(f.key, v)}
+                key={grp.items[0].key}
+                label={fieldLabel(grp.items[0])}
+                value={draft[grp.items[0].key] || ''}
+                onChange={(v) => setField(grp.items[0].key, v)}
                 disabled={busy}
-                options={[{ value: '', label: '—' }, ...(f.vocabulary || []).map((c) => ({ value: c, label: c }))]}
-              />
-            ) : f.type === 'text' ? (
-              <TextField
-                key={f.key}
-                label={fieldLabel(f)}
-                value={draft[f.key] || ''}
-                onChange={(v) => setField(f.key, v)}
-                maxLength={2000}
-                disabled={busy}
+                options={[
+                  { value: '', label: '—' },
+                  ...(grp.items[0].vocabulary || []).map((c) => ({ value: c, label: c })),
+                ]}
               />
             ) : (
               <TextField
-                key={f.key}
-                label={fieldLabel(f)}
-                type="number"
-                inputMode="decimal"
-                value={draft[f.key] || ''}
-                onChange={(v) => setField(f.key, v)}
+                key={grp.items[0].key}
+                label={fieldLabel(grp.items[0])}
+                value={draft[grp.items[0].key] || ''}
+                onChange={(v) => setField(grp.items[0].key, v)}
+                maxLength={2000}
                 disabled={busy}
               />
             ),
@@ -239,11 +270,14 @@ export default function FormComposerSheet({ open, uri, onClose }) {
               ))}
             </div>
           )}
+          {/* One line, not the four-line paragraph that used to sit between the
+              last field and the footer. */}
           <p className="g-lede">
-            {canAttach
-              ? `Up to ${MAX_ENTRY_IMAGES} images. Photos are resized before upload and stored in your PDS, world-readable, like the row.`
-              : 'Sign in to attach images.'}
-            {!online && ' You’re offline: the row still saves and syncs later; images need a connection.'}
+            {!canAttach
+              ? 'Sign in to attach images.'
+              : !online
+                ? 'You’re offline. The row saves now and syncs later; images need a connection.'
+                : `Saved to your PDS, world-readable. Up to ${MAX_ENTRY_IMAGES} images, resized before upload.`}
           </p>
         </div>
       )}

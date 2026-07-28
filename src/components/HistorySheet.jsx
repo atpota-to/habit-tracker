@@ -224,12 +224,18 @@ export default function HistorySheet({ open, uri, onClose }) {
     pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
   }
 
-  const backRow = tracker && (
-    <div className="g-inline">
-      <Btn variant="quiet" icon={<ArrowLeft size={16} />} onClick={() => openDetail(tracker.uri)}>
-        Back to tracker
-      </Btn>
-    </div>
+  // Going back to the tracker is CHROME, not content. As a 56px quiet button at
+  // the top of the body it read as the sheet's first row and sat beside the head's
+  // own close X — two navigation controls, one of them dressed as content.
+  const backAction = tracker && (
+    <Btn
+      iconOnly
+      size="sm"
+      variant="quiet"
+      icon={<ArrowLeft size={18} />}
+      ariaLabel="Back to tracker"
+      onClick={() => openDetail(tracker.uri)}
+    />
   )
 
   // Time/List/Dataset entries are timestamped records (sessions/pages/rows)
@@ -237,12 +243,21 @@ export default function HistorySheet({ open, uri, onClose }) {
   // sheet doesn't apply to them.
   if (tracker && usesTidRkey(tracker)) {
     return (
-      <Sheet open={open} onClose={onClose} title={`${tracker.value?.name || 'Tracker'} · History`}>
-        <div className="g-stack">
-          {backRow}
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title={`${tracker.value?.name || 'Tracker'} · History`}
+        headerActions={backAction}
+      >
+        <div className="g-stack g-mt-4">
           <p className="g-lede">
             These entries live on the tracker’s own timeline — open it to read, edit, or delete them.
           </p>
+          <div className="g-inline">
+            <Btn icon={<ArrowLeft size={16} />} onClick={() => openDetail(tracker.uri)}>
+              Back to the timeline
+            </Btn>
+          </div>
         </div>
       </Sheet>
     )
@@ -253,16 +268,22 @@ export default function HistorySheet({ open, uri, onClose }) {
   const unit = tracker?.value?.unit
 
   return (
-    <Sheet open={open} onClose={onClose} title={tracker ? `${tracker.value?.name || 'Tracker'} · History` : 'History'}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={tracker ? `${tracker.value?.name || 'Tracker'} · History` : 'History'}
+      headerActions={backAction}
+    >
       {tracker && (
-        <div className="g-stack">
-          {backRow}
+        <div className="g-stack g-mt-4">
           {readOnly && rows.length > 0 && (
             <Banner>Auto-tracked from {tracker.value.connection.collection} — this history is read-only.</Banner>
           )}
           {!readOnly && <AddPastDay tracker={tracker} entries={entries} />}
           {rows.length === 0 ? (
-            <EmptyState label="No logs yet">Days you log show up here, newest first.</EmptyState>
+            // `bare`: the head already says History. A caps "NO LOGS YET" under
+            // it is the same sentence twice.
+            <EmptyState bare>Nothing logged yet. Days you log show up here, newest first.</EmptyState>
           ) : (
             <Group>
               {rows.map((entry, i) => {
@@ -272,9 +293,16 @@ export default function HistorySheet({ open, uri, onClose }) {
                 // group's `> :last-child` rule can't close the run — the last
                 // row drops its own hairline instead.
                 const last = i === rows.length - 1
-                const sub = `${date}${entry.value?.createdAt ? ` · logged ${timeLabel(entry.value.createdAt)}` : ''}${
-                  entry.value?.note ? ` · ${entry.value.note}` : ''
-                }`
+                // The sub-line used to open with the raw ISO date — "Today /
+                // 2026-07-28 · logged 9:00 AM" — restating in machine voice the
+                // day the label directly above it already names.
+                const sub =
+                  [
+                    entry.value?.createdAt ? `logged ${timeLabel(entry.value.createdAt)}` : null,
+                    entry.value?.note || null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined
 
                 // Expanded: edit the day in place, or delete it (two-tap).
                 if (!readOnly && editDate === date) {

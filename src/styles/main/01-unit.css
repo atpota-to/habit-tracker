@@ -145,6 +145,23 @@ button.g-u4 {
   align-items: flex-start;
   justify-content: center;
   gap: 2px;
+  min-width: 0;
+}
+/* TRUNCATION LIVES HERE, NOT AT THE CALL SITE.
+   `.g-k` carries overflow/text-overflow, but a stack is a flex COLUMN, so the
+   ellipsis never reaches the block-level <b> inside it — computed
+   `text-overflow` on that <b> is `clip`, and a name too long for the row was cut
+   mid-glyph with no ellipsis at all ("Marguerite Vanderme", "A Newcomer Wit"),
+   while the .g-sub handle underneath ellipsed cleanly because it carries its
+   own rule. The same <b>-in-a-stack shape is used by the leaderboard, the
+   challenge rows, the profile lists and every Row with a `sub`, so the fix
+   belongs to the recipe. */
+.g-k--stack > b {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .g-sub {
   font-size: var(--fs-micro);

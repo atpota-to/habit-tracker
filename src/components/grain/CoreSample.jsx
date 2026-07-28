@@ -39,12 +39,18 @@ export default function CoreSample({
 
   const body = (
     <>
+      {/* The NAME takes the free space and truncates last; the value is an
+          auto-width slot beside it. Sharing the cell evenly let a neighbouring
+          value decide whether the name survived — "Steps" rendered "Ste…" at
+          320px while a longer name with a one-character value fitted fine. */}
       <span
-        className="g-core-label g-trunc"
+        className="g-core-label"
         style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', minWidth: 0 }}
       >
-        <span className="g-trunc">{label}</span>
-        {value != null && <span className="g-v g-nowrap">{value}</span>}
+        <span className="g-trunc" style={{ flex: '0 1 auto', minWidth: 0 }}>
+          {label}
+        </span>
+        {value != null && <span className="g-v g-nowrap" style={{ flex: 'none' }}>{value}</span>}
       </span>
       <span className="g-core-cells" aria-hidden="true">
         {series.map((d, i) => (

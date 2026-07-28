@@ -133,15 +133,6 @@ export default function ProfileView() {
   const openPeople = () =>
     openUserProfile(session?.did, { handle, displayName: session?.displayName, avatar: session?.avatar }, 'people')
 
-  const stat = (value, label, onClick, ariaLabel) => (
-    <Btn onClick={onClick} ariaLabel={ariaLabel}>
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 'var(--sp-1)' }}>
-        <span className="g-num">{value.toLocaleString()}</span>
-        <span className="g-label">{label}</span>
-      </span>
-    </Btn>
-  )
-
   return (
     <>
       <PageHead
@@ -192,26 +183,42 @@ export default function ProfileView() {
         />
       )}
 
-      {/* 4-up stat strip — bordered cells, each tapping through to where it lives. */}
-      <div
-        className="g-cols-4 g-mt-4"
-        role="group"
-        aria-label="Profile stats"
-        // 4-up where there is room, 2×2 on a phone — the caps labels must not
-        // wrap inside a 75px cell.
-        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}
-      >
-        {stat(stats.trackers, 'Trackers', () => navigate('/'), 'Go to your trackers')}
-        {stat(followers, 'Followers', openPeople, 'See your followers')}
-        {stat(follows.length, 'Following', openPeople, 'See who you follow')}
-        {stat(referrals, 'Referrals', () => navigate('/settings'), 'Invite friends')}
-      </div>
+      {/* THE COUNTS ARE ROWS, NOT TILES. This was a `g-cols-4` grid of bordered
+          <button> panels — 172×44 cells in a 2×2 at 390px, collapsing to four
+          full-width 288×44 boxes at 320px: 230px of page for four numbers, in
+          card-panels Grain rule 2 bans and at a 44px height that is on no unit.
+          Four 2u rows say the same thing in 224px, on the grid, with the same
+          tap targets and no panel. */}
+      <Section label="Counts">
+        <Group>
+          <Row
+            onPress={() => navigate('/')}
+            label="Trackers"
+            sub={stats.public > 0 ? `${stats.public} public` : 'None public yet'}
+            value={stats.trackers.toLocaleString()}
+            chevron
+          />
+          <Row onPress={openPeople} label="Followers" value={followers.toLocaleString()} chevron />
+          <Row onPress={openPeople} label="Following" value={follows.length.toLocaleString()} chevron />
+          <Row onPress={() => navigate('/settings')} label="Referrals" value={referrals.toLocaleString()} chevron />
+        </Group>
+      </Section>
 
       <Section label="Progression">
         <Group>
-          <Progress label={`Toward Level ${level + 1}`} value={progress?.into ?? 0} max={progress?.span ?? 100} />
-          <Row label="Total XP" value={`${xp.toLocaleString()} XP`} tone="accent" />
-          <Row label={`Level ${level + 1} at`} value={`${(progress?.ceil ?? 0).toLocaleString()} XP`} tone="quiet" />
+          {/* One gap, one row. This used to be three: "Toward Level 8 … 3%",
+              "Total XP 2,120 XP" and "Level 8 at 2,800 XP" — the next level
+              named twice under different labels, two rows apart, to express a
+              single 680 XP gap.
+              Both halves must measure the SAME thing: the fraction printed in
+              the label is the fraction the bar draws. Printing cumulative XP
+              (2,120 / 2,800) beside a within-level bar (20 / 700) made the row
+              read 76% and draw 3%. */}
+          <Progress
+            label={`Toward level ${level + 1} · ${(progress?.into ?? 0).toLocaleString()} / ${(progress?.span ?? 0).toLocaleString()} XP`}
+            value={progress?.into ?? 0}
+            max={progress?.span ?? 100}
+          />
           {nextScheme && (
             <Row label="Next unlock" value={`${nextScheme.label} theme · Lv ${nextScheme.unlockLevel}`} tone="quiet" />
           )}
@@ -219,7 +226,14 @@ export default function ProfileView() {
             <Row
               onPress={openAchievements}
               label={pluralize(earnedBadges.length, 'badge', 'badges')}
-              value={earnedBadges.slice(0, 6).map((b) => b.icon).join(' ')}
+              // All of them, so the count and the glyphs agree: slicing to 6
+              // under a "7 badges" label left a reader hunting for the missing
+              // one. Past 8 an explicit "+N" says so rather than silently cutting.
+              value={
+                earnedBadges.length > 8
+                  ? `${earnedBadges.slice(0, 8).map((b) => b.icon).join(' ')} +${earnedBadges.length - 8}`
+                  : earnedBadges.map((b) => b.icon).join(' ')
+              }
               chevron
             />
           )}
@@ -229,26 +243,32 @@ export default function ProfileView() {
 
       <Section label="Your year">
         <Group>
+          {/* "Weeks active" needed 87px of an 85px label cell, so it rendered as
+              "W…" — and its "30/364" reading was days, not weeks, repeating the
+              "Active days" row below it. 52 cells eat 259px of a 390px row, so
+              the label has to be short: it names what ONE CELL is, and the
+              count it was mislabelling lives on its own row underneath. */}
           <CoreSample
-            label="Weeks active"
+            label="By week"
             days={year.weeks}
             cells={YEAR_WEEKS}
-            value={`${year.active}/${year.totalDays}`}
             ariaLabel={`${year.active} active days in the last ${year.totalDays}`}
           />
+          <Row label="Active days" value={`${year.active} of ${year.totalDays}`} />
           <Row label="Logged" value={stats.logged.toLocaleString()} />
-          <Row label="Active days" value={stats.days.toLocaleString()} />
           <Row label="Best streak" value={pluralize(stats.bestStreak, 'day', 'days')} />
         </Group>
       </Section>
 
-      <Section
-        label="Activity"
-        action={stats.public > 0 ? <span className="g-count">{stats.public} public</span> : null}
-      >
+      {/* The count beside a head describes the rows under it. "11 public" here
+          was `stats.public` — public TRACKERS — sitting on top of a timeline of
+          156 ENTRIES, where it read as a claim about the list. It belongs with
+          the other tracker counts, so it says what it counts or nothing. */}
+      <Section label="Activity">
         <FeedTimeline
           trackers={trackers}
           entriesByTracker={entriesByTracker}
+          pageSize={30}
           emptyHint="Log to a tracker and it shows up here as a timeline."
         />
       </Section>

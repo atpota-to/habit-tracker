@@ -18,7 +18,7 @@ import Banner from './grain/Banner.jsx'
 import { SkeletonRows } from './grain/Skeleton.jsx'
 import Segmented from './Segmented.jsx'
 
-import TrackerCard, { todaySummary } from './TrackerCard.jsx'
+import TrackerCard from './TrackerCard.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
 import DiscoverView from './DiscoverView.jsx'
 
@@ -366,12 +366,11 @@ export default function TrackersView() {
   const loading = (status === 'idle' || status === 'loading') && trackers.length === 0
   const errored = status === 'error' && trackers.length === 0
 
-  // The score counts only trackers the USER can keep today: projects have no
-  // daily shape, and connected/auto trackers log themselves — neither may
-  // deflate it.
+  // The week strip's population: trackers the USER can keep on a given day.
+  // Projects have no daily shape and connected/auto trackers log themselves —
+  // neither may deflate the record.
   const todayKey = todayLocalDate()
   const daily = active.filter((t) => substrateOf(t) !== 'project' && !hasConnection(t))
-  const keptCount = daily.filter((t) => keptOn(t, entriesByTracker[t.uri], todayKey)).length
 
   const strata = visible.map((t) => ({
     tracker: t,
@@ -380,6 +379,11 @@ export default function TrackersView() {
   }))
   const openList = strata.filter((s) => s.where === 'open')
   const keptList = strata.filter((s) => s.where === 'kept')
+  // The head count and the note below it are ONE claim, read off ONE
+  // population: the trackers that still have a state today (open + kept).
+  // Counting them over `daily` while the note counted `openList` put "7 of 9"
+  // directly above "3 still open." — 9 − 7 = 2, and the OPEN section listed 3.
+  const asked = openList.length + keptList.length
 
   // The one dim sentence: name whatever is short, else say the shape of the day.
   const short = openList.find((s) => {
@@ -392,7 +396,7 @@ export default function TrackersView() {
       ? 'Welcome back.'
       : trackers.length === 0
         ? 'Let’s get you set up.'
-        : daily.length === 0
+        : asked === 0
           ? 'Nothing on the clock today.'
           : openList.length === 0
             ? 'Everything kept today.'
@@ -401,7 +405,7 @@ export default function TrackersView() {
               : `${openList.length} still open.`
 
   const weekday = new Date().toLocaleDateString(undefined, { weekday: 'long' })
-  const count = daily.length > 0 ? `${keptCount} of ${daily.length}` : undefined
+  const count = asked > 0 ? `${keptList.length} of ${asked}` : undefined
 
   // The last 7 local days across every daily-shaped tracker: 'kept' when they
   // all landed, 'partial' when some did, 'missed' when none did.
@@ -462,7 +466,10 @@ export default function TrackersView() {
   if (tab === 'discover') {
     return (
       <>
-        <PageHead title={weekday} count={count} note={note} />
+        {/* The day's score belongs to YOUR trackers — printing "7 of 10 · 3
+            still open" over a list of other people's is a claim about the wrong
+            set. */}
+        <PageHead title={weekday} note="Public trackers other people made." />
         {toolbar}
         {isDiscoveryConfigured() && (
           <div className="g-mt-4">
@@ -569,17 +576,13 @@ export default function TrackersView() {
             <EmptyState
               label="No trackers yet"
               action={
-                <span className="g-inline">
-                  <Btn variant="primary" icon={<Rocket size={16} />} onClick={openOnboarding}>
-                    Get started
-                  </Btn>
-                  <Btn icon={<Plus size={16} />} onClick={openCreate}>
-                    New tracker
-                  </Btn>
-                </span>
+                <Btn variant="primary" icon={<Rocket size={16} />} onClick={openOnboarding}>
+                  Get started
+                </Btn>
               }
             >
-              Get a starter set for what you do, or build your own. Everything you track lives on your own PDS.
+              Pick a starter set for what you do, or build your own from scratch. Everything you track lives on your
+              own PDS.
             </EmptyState>
           ) : visible.length === 0 ? (
             archivedVisible.length > 0 ? (
@@ -605,7 +608,7 @@ export default function TrackersView() {
           ) : (
             <>
               {openList.length > 0 && (
-                <Section label="Open">
+                <Section label="Needs you">
                   <Group>
                     {openList.map((s) => (
                       <OpenRow key={s.tracker.uri} tracker={s.tracker} entries={s.entries} running={running} />
@@ -614,22 +617,13 @@ export default function TrackersView() {
                 </Section>
               )}
 
-              {keptList.length > 0 && (
-                <Section label="Kept">
-                  <Group>
-                    {keptList.map((s) => (
-                      <Row
-                        key={s.tracker.uri}
-                        units={1}
-                        label={s.tracker.value?.name || 'Untitled'}
-                        value={todaySummary(s.tracker, s.entries)}
-                        tone="quiet"
-                      />
-                    ))}
-                  </Group>
-                </Section>
-              )}
-
+              {/* ONE list of trackers, not two. A "Kept" run of name + today's
+                  reading said exactly what the board below it says on every
+                  row — the same eleven names and the same eleven values, 616px
+                  apart, and the settled ones were the copy rendered in the
+                  QUIET voice, so the day's successes read fainter than the
+                  placeholders. The board carries the reading now: today is its
+                  right-most cell. */}
               <Section
                 label="All trackers"
                 action={
@@ -650,9 +644,9 @@ export default function TrackersView() {
                   <Group>
                     <Row units={1}>
                       <DayDots days={week} ariaLabel="The last seven days" />
-                      <span className="g-v">
-                        {weekOn}/7
-                      </span>
+                      {/* Spelled out, because a bare "7/7" under a head reading
+                          "7 of 10" reads as the same number twice. */}
+                      <span className="g-v">{weekOn} of 7 days</span>
                     </Row>
                   </Group>
                 </Section>

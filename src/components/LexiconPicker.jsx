@@ -109,9 +109,20 @@ export default function LexiconPicker({ value, onChange }) {
           {custom && (
             <Row units={2} label={<NsidText nsid={custom} />} value="Use this id" tone="quiet" onPress={() => pick(custom)} />
           )}
-          {loading && !loaded && <Row units={1} label="Loading your collections…" tone="quiet" />}
+          {/* A status line is not a name: `label` renders as `.g-k b` — ink,
+              weight 600 — so "No collections found in your repo." read as a
+              heading. Children put it in the quiet `.g-k` voice instead. */}
+          {loading && !loaded && (
+            <Row units={1}>
+              <span className="g-k">Reading your collections…</span>
+            </Row>
+          )}
           {loaded && filtered.length === 0 && !custom && (
-            <Row units={1} label={collections.length ? 'No collection matches.' : 'No collections found in your repo.'} tone="quiet" />
+            <Row units={1}>
+              <span className="g-k">
+                {collections.length ? 'Nothing matches that.' : 'No collections in your repo yet.'}
+              </span>
+            </Row>
           )}
           {filtered.map((nsid) => (
             <Row

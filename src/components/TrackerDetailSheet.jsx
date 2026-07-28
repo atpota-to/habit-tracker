@@ -25,14 +25,14 @@ import ConnectionForm from './ConnectionForm.jsx'
 import ListDetail from './ListDetail.jsx'
 import StructuredDetail from './StructuredDetail.jsx'
 import TimeDetail from './TimeDetail.jsx'
-import GameDetail from './GameDetail.jsx'
+import GameDetail, { liveMatchRkey } from './GameDetail.jsx'
 import ProjectDetail from './ProjectDetail.jsx'
 import NumberEntryBar from './NumberEntryBar.jsx'
 import ChoiceBar from './ChoiceBar.jsx'
 import ClockBar from './ClockBar.jsx'
 import ShareSettings from './ShareSettings.jsx'
 import EngagementSettings from './EngagementSettings.jsx'
-import { GoalStatus, StatRows, dayStates, barsFor } from './NumberDetail.jsx'
+import { GoalStatus, StatRows, dayStates, barsFor, RANGE_LABEL, axisEnds } from './NumberDetail.jsx'
 import Row, { Group } from './grain/Row.jsx'
 import Btn from './grain/Btn.jsx'
 import Chip, { ChipStrip } from './grain/Chip.jsx'
@@ -41,10 +41,6 @@ import Glyph from './grain/Glyph.jsx'
 import Banner from './grain/Banner.jsx'
 import Bars from './grain/Bars.jsx'
 import DayDots from './grain/DayDots.jsx'
-import Strata from './grain/Strata.jsx'
-import ScrubRow from './grain/ScrubRow.jsx'
-import Comb from './grain/Comb.jsx'
-import Toggle from './grain/Toggle.jsx'
 import SpecList from './grain/SpecList.jsx'
 import EmptyState from './grain/EmptyState.jsx'
 import { TextField } from './grain/Field.jsx'
@@ -69,15 +65,12 @@ import {
   disconnectTracker,
   backfillConnectedTracker,
   projectMilestoneStatus,
-  logNumber,
-  editDay,
-  clearDay,
 } from '../state/trackerStore.js'
 import { exportTrackerCsv, exportTrackerJson } from '../utils/exportData.js'
 import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
 import { hasConnection, cleanConnection } from '../utils/connection.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { localKey, withinRange, dailyItemCounts } from '../utils/analytics.js'
+import { withinRange, dailyItemCounts } from '../utils/analytics.js'
 import {
   habitStreak,
   habitPeriod,
@@ -88,8 +81,8 @@ import {
   valuesByDate,
   PERIOD_LABEL,
 } from '../utils/metrics.js'
-import { fromStored, toStored } from '../utils/scale.js'
-import { formatNum, formatReading, dayLabel } from '../utils/format.js'
+import { fromStored } from '../utils/scale.js'
+import { formatNum, formatReading } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import {
   openFolder,
@@ -105,8 +98,8 @@ import SheetScreenControls from './SheetScreenControls.jsx'
 import { pushToast } from '../state/toastStore.js'
 
 // The tracker detail sheet in GRAIN. Two screens behind one sheet: the DATA view
-// (the live reading as a 2-unit row, the strata under it rewinding it to a past
-// day, the trend, the stat rows, the calendar) and the SETTINGS view, reached by
+// (the goal reading, the trend, the stat rows, the calendar — and ONE input, the
+// entry bar in the sticky footer at the thumb) and the SETTINGS view, reached by
 // the "Full spec" link — because rule 5 says nothing about a tracker is gated:
 // the settings screen opens with the tracker's complete SpecList.
 
@@ -118,10 +111,6 @@ const RANGE_OPTIONS = [
   { value: 'month', label: 'Month', short: '30d' },
   { value: 'year', label: 'Year', short: '1y' },
 ]
-
-// How many periods the strata scrub exposes. Older days keep their own screen
-// (HistorySheet), which the calendar section still links to.
-const STRATA_DAYS = 14
 
 // Footer for a Project: a quick "add a milestone" input (full builder lives in
 // GoalSettings → ProjectMilestoneSettings).
@@ -194,57 +183,27 @@ function daysMeetingGoal(tracker, entries, goal) {
   return null
 }
 
-// The last N local days as strata items, oldest → newest (today is the right-most
-// bar, which is what the primitive expects).
-function strataDays(byDate, n) {
-  const out = []
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date()
-    d.setDate(d.getDate() - i)
-    const key = localKey(d)
-    out.push({ key, label: dayLabel(key), filled: (byDate[key] || 0) > 0 })
-  }
-  return out
-}
-
-// The Number data view: THE ROW IS THE CONTROL. The live reading is one 2-unit
-// row (scrub / comb / toggle by input method); the strata under it rewind that
-// row to a past day, editable in place — which is what replaces the old
-// per-day round-trip for the recent window.
+// The Number data view. THE ROW IS THE CONTROL — and there is exactly ONE such
+// row per sheet: the entry bar in the sticky footer, at the thumb. This body
+// used to draw a second copy of it under a "READING" head, so Water read
+// "Today / 1,250 ml" here and "Water / running total / 1,260 ml" in the footer
+// 900px below — two controls, both labelled today, half a glass apart — and
+// Mood rendered the same ten-tooth comb twice. Past days are edited from
+// History, which the Last-28-days head links to.
 function NumberData({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const method = inputMethodOf(tracker) || 'value'
   const [range, setRange] = useState('month')
-  const [sel, setSel] = useState(STRATA_DAYS - 1)
   useEffect(() => {
     setRange('month')
-    setSel(STRATA_DAYS - 1)
   }, [tracker.uri])
 
   const status = deriveGoalStatus(tracker, entries)
   const goal = v.goal
   // Connected trackers are auto-tracked (the store refuses manual writes) and
-  // archived trackers are retired — the reading row goes read-only for both.
+  // archived trackers are retired — both say so instead of offering an input.
   const readOnly = hasConnection(tracker) || !!v.archivedAt
-
-  const byDate = useMemo(() => valuesByDate(entries), [entries])
-  const strata = useMemo(() => strataDays(byDate, STRATA_DAYS), [byDate])
-  const day = strata[Math.min(sel, strata.length - 1)] || strata[strata.length - 1]
-  const dayValue = day ? byDate[day.key] ?? 0 : 0
-  const logged = day ? byDate[day.key] !== undefined : false
-
-  const commit = async (next) => {
-    if (!day || readOnly) return
-    // An existing datapoint is EDITED in place (keeps createdAt/backfill); a day
-    // with nothing on it is a fresh log through the deterministic per-day rkey.
-    if (logged) await editDay(tracker, day.key, next)
-    else await logNumber(tracker, next, { date: day.key })
-  }
-  const clear = async () => {
-    if (!day || readOnly) return
-    await clearDay(tracker, day.key)
-  }
 
   // Reach reference line only for per-reading targets — a cumulative (sum)
   // target lives on another axis and would flatten the daily series.
@@ -252,27 +211,6 @@ function NumberData({ tracker, entries }) {
     status.type === 'reach' && (goal?.aggregation || 'latest') !== 'sum' && Number.isFinite(status.target)
       ? status.target
       : null
-  const targetScaled = goalRef != null ? toStored(goalRef, scale) : null
-
-  // Scrub bounds: the tracker's own guardrails when set, else a range wide
-  // enough to hold the target and everything ever logged.
-  const cfg = v.entry || {}
-  const min = Number.isFinite(cfg.min) ? cfg.min : 0
-  const max = Number.isFinite(cfg.max)
-    ? cfg.max
-    : Math.max(
-        toStored(10, scale),
-        Math.ceil((allTimeMaxScaled(entries) || 0) * 1.25),
-        targetScaled != null ? Math.ceil(targetScaled * 1.25) : 0,
-      )
-  const step = Number.isFinite(cfg.step) && cfg.step > 0 ? cfg.step : Math.max(1, Math.round(toStored(1, scale) / 10))
-  // The reading, its target notch and the goal denominator all speak through
-  // this one formatter — full precision + unit, never compacted.
-  const fmt = (x) => formatReading(round2(fromStored(x, scale)), v.unit)
-  const parse = (s) => {
-    const n = parseFloat(String(s).replace(/[^0-9.eE+-]/g, ''))
-    return Number.isFinite(n) ? toStored(n, scale) : null
-  }
 
   const bars = useMemo(() => barsFor(entries, { rangeDays: RANGE_DAYS[range] || 30, scale }), [entries, range, scale])
 
@@ -296,61 +234,6 @@ function NumberData({ tracker, entries }) {
         ? { val: formatReading(round2(totalReal), v.unit), label: 'total' }
         : { val: entries.length, label: entries.length === 1 ? 'entry' : 'entries' }
 
-  const ratingMax = Number.isFinite(v.rating?.max) ? v.rating.max : 5
-  const ratingMin = Number.isFinite(v.rating?.min) ? v.rating.min : 1
-  const ratingWords = ['', ...(v.rating?.labels || [])]
-
-  let liveRow = null
-  if (day) {
-    const label = day.label
-    const sub = logged ? fmt(dayValue) : 'Not logged'
-    if (method === 'toggle') {
-      liveRow = (
-        <Toggle
-          label={label}
-          sub={logged ? undefined : 'Not logged'}
-          checked={dayValue >= 1}
-          disabled={readOnly}
-          onLabel="Done"
-          offLabel="Not yet"
-          onChange={(next) => commit(next ? 1 : 0)}
-        />
-      )
-    } else if (method === 'rating') {
-      liveRow = (
-        <Comb
-          label={label}
-          teeth={ratingMax}
-          min={ratingMin}
-          value={logged ? dayValue : 0}
-          words={ratingWords}
-          disabled={readOnly}
-          onCommit={commit}
-          ariaLabel={`${tracker.value?.name || 'Rating'}, ${label}`}
-        />
-      )
-    } else {
-      liveRow = (
-        <ScrubRow
-          label={label}
-          sub={sub}
-          value={dayValue}
-          min={min}
-          max={max}
-          step={step}
-          target={targetScaled}
-          unit={v.unit}
-          format={fmt}
-          parse={parse}
-          fine={max - min > 400}
-          disabled={readOnly}
-          onCommit={commit}
-          ariaLabel={`${tracker.value?.name || 'Value'}, ${label}`}
-        />
-      )
-    }
-  }
-
   return (
     <>
       {readOnly && (
@@ -362,50 +245,25 @@ function NumberData({ tracker, entries }) {
       )}
       <GoalStatus status={status} fmt={(x) => formatNum(round2(x))} />
 
-      <Section label="Reading">
-        {liveRow}
-        <Strata
-          items={strata}
-          selectedIndex={sel}
-          onSelect={(i) => setSel(i)}
-          onSelectEnd={(i) => setSel(i)}
-          ariaLabel="Pick a day to edit"
-        />
-        <div className="g-inline g-mt-3">
-          <Btn size="sm" variant="quiet" onClick={() => setSel(strata.length - 1)} disabled={sel === strata.length - 1}>
-            Today
-          </Btn>
-          {logged && !readOnly && (
-            <Btn size="sm" variant="quiet" onClick={clear}>
-              Clear this day
-            </Btn>
-          )}
-        </div>
-      </Section>
-
       <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} block ariaLabel="Chart range" />
-      <Section label="Trend">
+      <Section label={RANGE_LABEL[range]}>
         {bars.length > 0 ? (
           <Bars
             data={bars}
             goal={goalRef}
-            selectedKey={day?.key}
-            onSelect={(key) => {
-              const i = strata.findIndex((s) => s.key === key)
-              if (i >= 0) setSel(i)
-            }}
-            axis={[bars[0].label, bars[bars.length - 1].label]}
-            ariaLabel="Trend"
+            axis={axisEnds(bars)}
+            format={(x) => formatReading(round2(x), v.unit)}
+            ariaLabel={RANGE_LABEL[range]}
           />
         ) : (
-          <EmptyState label={entries.length ? 'No logs in this range' : 'No data yet'}>
+          <EmptyState bare>
             {entries.length
-              ? 'Try a wider range above.'
+              ? 'Nothing logged in this range. Try a wider one above.'
               : hasConnection(tracker)
                 ? 'Connected. Data appears after the next sync.'
                 : v.archivedAt
                   ? 'Nothing was logged.'
-                  : 'Drag the reading row above to log your first day.'}
+                  : 'Nothing logged yet — use the bar at the bottom.'}
           </EmptyState>
         )}
       </Section>
@@ -419,60 +277,79 @@ function NumberData({ tracker, entries }) {
         ]}
       />
 
-      <Section
-        label="Last 28 days"
-        action={
-          <Btn size="sm" variant="quiet" icon={<History size={14} />} onClick={() => openHistory(tracker.uri)}>
-            History
-          </Btn>
-        }
-      >
+      <Section label="Last 28 days">
         <DayDots days={dayStates(entries, 28)} ariaLabel="Last 28 days" />
-        <div className="g-u g-u--top">
-          <div className="g-row">
-            <span className="g-k">Older days</span>
-            <span className="g-v g-v--q">
-              {entries.length} {entries.length === 1 ? 'log' : 'logs'}
-            </span>
-          </div>
-        </div>
+        {/* The way to a past day, now that the body draws no second input: a
+            real 2u target, not a 1u read-only row beside a head action doing
+            the same job. */}
+        <Group top>
+          <Row
+            icon={<History size={16} />}
+            label="All days"
+            sub={readOnly ? 'Read every day logged' : 'Read, edit, or log a day you missed'}
+            value={`${entries.length} ${entries.length === 1 ? 'log' : 'logs'}`}
+            tone="quiet"
+            chevron
+            onPress={() => openHistory(tracker.uri)}
+          />
+        </Group>
       </Section>
     </>
   )
 }
 
-// The one dim sentence under the tracker's name: the static descriptors first,
-// then the LIVE reading (goal status, streak, project progress).
+// A goal reading in EXACTLY the voice GoalStatus prints it in, so the head and
+// the row 35px below it can never disagree ("46650 / 2000 ml" over
+// "46,650 / 2,000 ml" was the same fact formatted two ways).
+function goalHeadline(goalStatus, substrate) {
+  if (goalStatus.indeterminate) return null
+  if (
+    substrate === 'time' &&
+    (goalStatus.type === 'reach' || (goalStatus.type === 'limit' && goalStatus.target > 0))
+  ) {
+    return `${formatDuration(goalStatus.current)} / ${formatDuration(goalStatus.target)}`
+  }
+  const cur = Number(goalStatus.current)
+  const tgt = Number(goalStatus.target)
+  if (
+    (goalStatus.type === 'reach' || goalStatus.type === 'limit') &&
+    Number.isFinite(cur) &&
+    Number.isFinite(tgt) &&
+    tgt > 0
+  ) {
+    return `${formatNum(round2(cur))} / ${formatNum(round2(tgt))}${goalStatus.unit ? ` ${goalStatus.unit}` : ''}`
+  }
+  return goalStatus.label || null
+}
+
+// The one dim sentence under the tracker's name. THREE CLAUSES, hard cap: at
+// .64rem in a head that also holds a glyph and three buttons, Practice's five
+// ("Time · Timer · 3 categories · 6h 25m / 1h · streak 14") had nowhere to go
+// but the ellipsis. What survives is what the tracker IS, how it is DOING, and
+// the streak.
+const HEAD_CLAUSES = 3
+
 function configLine(tracker, entries, substrate, method) {
   const config = []
   const status = []
   const meta = SUBSTRATE_META[substrate]
   if (meta) config.push(meta.label)
   const mm = method ? INPUT_METHOD_META[method] : null
-  if (mm) config.push(mm.label)
+  // Dataset's substrate and its one input method are both called "Multi-field";
+  // printing both rendered "Multi-field · Multi-field" with a separator between
+  // a word and itself.
+  if (mm && mm.label !== meta?.label) config.push(mm.label)
   if (substrate === 'project') {
     const ms = tracker.value?.milestones || []
     if (ms.length) {
       const done = projectMilestoneStatus(tracker).filter((r) => r.done).length
-      status.push(`${done}/${ms.length} done`)
+      status.push(`${done} of ${ms.length} done`)
     }
     return { config, status }
   }
-  if (substrate === 'time') {
-    const cats = tracker.value?.categories || []
-    if (cats.length) config.push(`${cats.length} ${cats.length === 1 ? 'category' : 'categories'}`)
-  }
   const goalStatus = deriveGoalStatus(tracker, entries)
   if (goalStatus.type !== 'none') {
-    // A time goal's readings are summed seconds — speak them as durations, not
-    // raw numbers (the limit-0 "days clean" label counts days, so it passes).
-    const timeLabelled =
-      substrate === 'time' &&
-      !goalStatus.indeterminate &&
-      (goalStatus.type === 'reach' || (goalStatus.type === 'limit' && goalStatus.target > 0))
-        ? `${formatDuration(goalStatus.current)} / ${formatDuration(goalStatus.target)}`
-        : null
-    status.push(timeLabelled || (!goalStatus.indeterminate && goalStatus.label ? goalStatus.label : goalStatus.type))
+    status.push(goalHeadline(goalStatus, substrate) || goalStatus.type)
   }
   if (goalStatus.type !== 'streak') {
     // Streak goals already carry the streak in their label — don't repeat it.
@@ -480,7 +357,9 @@ function configLine(tracker, entries, substrate, method) {
     const streak = habitStreak(series, habitPeriod(tracker), habitTarget(tracker))
     if (streak > 0) status.push(`streak ${streak}`)
   }
-  return { config, status }
+  // Status is the live reading, so it outranks configuration when space runs out.
+  const keptConfig = config.slice(0, Math.max(1, HEAD_CLAUSES - status.length))
+  return { config: keptConfig, status: status.slice(0, HEAD_CLAUSES - keptConfig.length) }
 }
 
 // SPEC TEXT — the tracker's whole configuration as readable lines (rule 5).
@@ -587,16 +466,13 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
         </Btn>
       )
     } else if (substrate === 'game') {
-      // Resume the in-progress match (no endedAt/result) if one exists, else start.
-      const live = entries.find((e) => !e.value?.endedAt && !e.value?.result)
+      // Resume the match the list badges "live" — one shared resolver, so the
+      // button at the thumb and the badge in the list can never mean different
+      // scorecards.
+      const liveRkey = liveMatchRkey(entries)
       footer = (
-        <Btn
-          variant="primary"
-          block
-          icon={<Trophy size={16} />}
-          onClick={() => openScorecard(tracker.uri, live?.rkey || null)}
-        >
-          {live ? 'Resume match…' : 'Start a match…'}
+        <Btn variant="primary" block icon={<Trophy size={16} />} onClick={() => openScorecard(tracker.uri, liveRkey)}>
+          {liveRkey ? 'Resume match…' : 'Start a match…'}
         </Btn>
       )
     } else if (substrate === 'project') {
@@ -651,21 +527,6 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       </Group>
     ) : null
 
-  // Project readings: milestones carry no timestamps, so the fourth number is
-  // what's left rather than "most recent".
-  let projectStats = null
-  if (tracker && substrate === 'project') {
-    const ms = tracker.value?.milestones || []
-    const done = projectMilestoneStatus(tracker).filter((r) => r.done).length
-    const linked = ms.filter((m) => m.trackerUri).length
-    projectStats = [
-      { label: 'done', val: done, tone: 'accent' },
-      { label: 'total', val: ms.length },
-      { label: 'linked', val: linked },
-      { label: 'to go', val: Math.max(0, ms.length - done) },
-    ]
-  }
-  const listDays = tracker && substrate === 'list' ? new Set(entries.map((e) => e.value?.date)).size : 0
 
   return (
     <Sheet
@@ -703,25 +564,17 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
 
             {substrate === 'number' && <NumberData tracker={tracker} entries={entries} />}
             {substrate === 'time' && <TimeDetail tracker={tracker} entries={entries} />}
-            {substrate === 'list' && (
-              <>
-                <StatRows
-                  items={[
-                    { label: entries.length === 1 ? 'entry' : 'entries', val: entries.length },
-                    { label: listDays === 1 ? 'active day' : 'active days', val: listDays },
-                  ]}
-                />
-                <ListDetail tracker={tracker} entries={entries} />
-              </>
-            )}
+            {/* ListDetail owns its whole stat block. Split across two Groups it
+                rendered "entries 6 / active days 6" and then, after a 1u gap,
+                "day streak 6" — one run of numbers broken in half by a seam. */}
+            {substrate === 'list' && <ListDetail tracker={tracker} entries={entries} />}
             {substrate === 'dataset' && <StructuredDetail tracker={tracker} entries={entries} />}
             {substrate === 'game' && <GameDetail tracker={tracker} entries={entries} />}
-            {substrate === 'project' && (
-              <>
-                <StatRows items={projectStats} />
-                <ProjectDetail tracker={tracker} />
-              </>
-            )}
+            {/* "done 2 / total 4 / linked 0 / to go 2" said the same fact four
+                more times under a head already reading "Project · 2 of 4 done",
+                and "linked 0" exposed internal vocabulary with nothing in it.
+                ProjectDetail's own Complete row is the derived reading. */}
+            {substrate === 'project' && <ProjectDetail tracker={tracker} />}
             {specRow}
           </div>
         ))}

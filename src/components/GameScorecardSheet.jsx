@@ -6,6 +6,7 @@ import { TextField } from './grain/Field.jsx'
 import Select from './grain/Select.jsx'
 import Toggle from './grain/Toggle.jsx'
 import Section from './grain/Section.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import Row, { Group } from './grain/Row.jsx'
 import {
   useTrackers,
@@ -296,12 +297,14 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
     <Sheet
       open={open}
       onClose={onClose}
-      title={started ? v.name || 'Match' : `New ${v.name || 'match'}`}
+      title={v.name || 'Match'}
       headerActions={tracker ? <SheetScreenControls /> : null}
       footer={footer}
     >
       {tracker && (
-        <div className="g-stack">
+        // g-mt-4: the sheet body has no top padding, so the "YOU" caps label of
+        // the scoreboard sat flush on the head's hairline.
+        <div className="g-stack g-mt-4">
           {!started && (
             <>
               {versus && (
@@ -315,7 +318,11 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
                   hint="Optional"
                 />
               )}
-              <p className="g-lede">Start the match, then log each round as you go. You can end it anytime.</p>
+              <p className="g-lede">
+                {roundFields.length === 0
+                  ? 'This scorecard has no round fields yet — add them in the tracker’s settings before you play.'
+                  : 'Start the match, then log each round as you go. You can end it anytime.'}
+              </p>
             </>
           )}
 
@@ -335,19 +342,27 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
 
           {started && !cricket && (
             <>
-              {/* running score — derived, so it reads in the accent */}
-              <div className="g-cols">
-                <div>
-                  <div className="g-label">You</div>
-                  <div className="g-hero-num g-ac">{fmt(myTotal)}</div>
-                </div>
-                {versus && (
-                  <div style={{ textAlign: 'right' }}>
-                    <div className="g-label">{session.value?.opponent || 'Opponent'}</div>
-                    <div className="g-hero-num g-ac">{fmt(oppTotal)}</div>
+              {/* Running score — derived, so it reads in the accent. Drawn only
+                  when the tracker actually scores something: with no scoring
+                  field `fmt(null)` put a bare em-dash at 2rem in each column,
+                  which read as two stray accent rules. `.g-cols-3` (136px floor)
+                  keeps the two sides paired at 320px, where `.g-cols` stacked
+                  them and left the opponent's total right-aligned under
+                  nothing. */}
+              {scoring?.key && (
+                <div className="g-cols-3">
+                  <div>
+                    <div className="g-label">You</div>
+                    <div className="g-hero-num g-ac">{fmt(myTotal)}</div>
                   </div>
-                )}
-              </div>
+                  {versus && (
+                    <div style={{ textAlign: 'right' }}>
+                      <div className="g-label">{session.value?.opponent || 'Opponent'}</div>
+                      <div className="g-hero-num g-ac">{fmt(oppTotal)}</div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {rounds.length > 0 && (
                 <Section label="Rounds">
@@ -388,25 +403,35 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
 
               {!finished && (
                 <Section label="Add a round">
-                  <div className="g-stack">
-                    {versus ? (
-                      <div className="g-cols">
-                        <div>
-                          <div className="g-label">You</div>
-                          <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
+                  {/* A game with no round fields configured used to render two
+                      bare "YOU"/"OPPONENT" caps labels over nothing and an Add
+                      round button that could only ever toast an error. */}
+                  {roundFields.length === 0 ? (
+                    <EmptyState bare>
+                      This scorecard has no round fields yet. Add them in the tracker’s settings and rounds can go
+                      here.
+                    </EmptyState>
+                  ) : (
+                    <div className="g-stack">
+                      {versus ? (
+                        <div className="g-cols">
+                          <div>
+                            <div className="g-label">You</div>
+                            <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
+                          </div>
+                          <div>
+                            <div className="g-label">{session.value?.opponent || 'Opponent'}</div>
+                            <RoundFieldInputs fields={roundFields} draft={oppDraft} setField={setOpp} busy={busy} />
+                          </div>
                         </div>
-                        <div>
-                          <div className="g-label">{session.value?.opponent || 'Opponent'}</div>
-                          <RoundFieldInputs fields={roundFields} draft={oppDraft} setField={setOpp} busy={busy} />
-                        </div>
-                      </div>
-                    ) : (
-                      <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
-                    )}
-                    <Btn block icon={<Plus size={16} />} onClick={addRound} disabled={busy}>
-                      Add round
-                    </Btn>
-                  </div>
+                      ) : (
+                        <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
+                      )}
+                      <Btn block icon={<Plus size={16} />} onClick={addRound} disabled={busy}>
+                        Add round
+                      </Btn>
+                    </div>
+                  )}
                 </Section>
               )}
 

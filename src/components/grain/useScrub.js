@@ -73,7 +73,10 @@ export function useScrub({
 
   // Transient gesture state. Never triggers a render.
   const g = useRef({
-    cur: snapToStep(value, step, min, max),
+    // The step grid constrains what a DRAG produces; it must never rewrite a
+    // value the caller already holds. Anchoring on the raw value is what keeps
+    // the control agreeing with the record it edits.
+    cur: value,
     active: false,
     moved: false,
     rect: null,
@@ -89,8 +92,8 @@ export function useScrub({
   // gesture starts from the truth. A drag in flight always wins.
   useEffect(() => {
     if (g.current.active) return
-    g.current.cur = snapToStep(value, step, min, max)
-  }, [value, step, min, max])
+    g.current.cur = value
+  }, [value])
 
   // The native move/up/cancel listeners are attached on pointerdown and torn
   // down on release, so a mounted-but-idle row costs nothing. `detach` is kept
@@ -286,7 +289,7 @@ export function useScrub({
   return {
     ref,
     dragging,
-    live: dragging ? g.current.cur : snapToStep(value, step, min, max),
+    live: dragging ? g.current.cur : value,
     floatLeft: g.current.floatLeft,
     factor: g.current.factor,
     bind: { ref, onPointerDown, onKeyDown },

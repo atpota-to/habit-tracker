@@ -1,6 +1,5 @@
 import { Zap, X } from 'lucide-react'
 import Section from './grain/Section.jsx'
-import Row, { Group } from './grain/Row.jsx'
 import Field, { TextField } from './grain/Field.jsx'
 import Select from './grain/Select.jsx'
 import OptionList from './grain/OptionList.jsx'
@@ -16,7 +15,7 @@ import GameInputConfig from './GameInputConfig.jsx'
 import ProjectMilestoneBuilder from './ProjectMilestoneBuilder.jsx'
 import GoalPicker from './GoalPicker.jsx'
 import { useTrackers } from '../state/trackerStore.js'
-import { isConnectable, isChallengeEligible, INPUT_METHOD_META, SUBSTRATE_META } from '../constants/kinds.js'
+import { isConnectable, INPUT_METHOD_META, SUBSTRATE_META } from '../constants/kinds.js'
 
 // STEP 3 — ANYTHING ELSE.
 //
@@ -78,7 +77,7 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
           rows={2}
           value={draft.description}
           onChange={(v) => patch({ description: v })}
-          placeholder={substrate === 'list' ? 'What is this a log of?' : 'What are you tracking, and why?'}
+          placeholder={substrate === 'list' ? 'What is this a log of?' : 'Why you’re tracking it, or the rule you follow'}
           maxLength={1000}
           hint="Optional."
         />
@@ -87,7 +86,9 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
         </Field>
       </Section>
 
-      <Section label={methodLabel ? `${substrateLabel} · ${methodLabel}` : substrateLabel}>
+      {/* dataset's only input method is 'form', whose label IS the substrate's,
+          so the pair would read "Multi-field · Multi-field". */}
+      <Section label={methodLabel && methodLabel !== substrateLabel ? `${substrateLabel} · ${methodLabel}` : substrateLabel}>
         {substrate === 'number' && <NumberInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
         {substrate === 'time' && <TimeInputConfig config={config} patch={patchConfig} />}
         {substrate === 'list' && <ListInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
@@ -140,7 +141,9 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
         </Section>
       )}
 
-      {isConnectable(substrate) && (
+      {/* the predicate reads a tracker-shaped object, not a bare string — passing
+          the string silently returned false and hid Auto-track from create. */}
+      {isConnectable({ substrate }) && (
         <Section label="Auto-track">
           <p className="g-lede g-mb-3">Pull data from another record type in your own PDS instead of logging by hand.</p>
           {!draft.connection ? (
@@ -191,20 +194,8 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
           value={draft.engagement || ''}
           onChange={(v) => patch({ engagement: v })}
           options={ENGAGEMENT_OPTIONS}
-          hint="Advisory, like visibility — it shapes the app's social surfaces, not the records."
+          hint="Advisory, like visibility — it shapes the app’s social surfaces, not the records."
         />
-      </Section>
-
-      <Section label="Also">
-        <Group>
-          <Row
-            units={2}
-            label="Challenges"
-            value={isChallengeEligible({ substrate }) ? 'Eligible' : 'Not eligible'}
-            sub={isChallengeEligible({ substrate }) ? 'Can be raced against other people' : 'This shape does not compete'}
-          />
-          <Row units={2} label="Auto-share to Bluesky" value="Off" sub="Turn it on any time in this tracker’s settings" />
-        </Group>
       </Section>
     </>
   )

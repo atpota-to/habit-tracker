@@ -44,7 +44,10 @@ export default function RecordEdit() {
   }
 
   return (
-    <RecordPage title={`Edit ${tracker.value?.name || 'tracker'}`} kicker={nsid}>
+    // The kicker was the raw NSID — 204px of "to.atpota.tracker.number" cut to
+    // 186px at 320px, and developer vocabulary over a settings screen. The
+    // record's collection is on its read view, one tap away.
+    <RecordPage title={tracker.value?.name || 'tracker'} kicker="Editing" icon={tracker.value?.icon}>
       <TrackerSettings tracker={tracker} onClose={() => navigate('/')} confirm={confirm} setConfirm={setConfirm} />
     </RecordPage>
   )

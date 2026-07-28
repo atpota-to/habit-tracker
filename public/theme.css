@@ -68,11 +68,18 @@
   --sp-6: 56px; /* major break (2u) */
 
   --gut: 16px; /* page side gutter */
-  --jot-gut: 44px; /* the permanent margin-jot timestamp column */
+  /* The permanent margin-jot timestamp column. 2u: at 44px a 12-hour stamp
+     ("2:05 PM" needs ~40px against 35px of usable gutter) wrapped onto two
+     lines and dragged every jot row off the unit grid. */
+  --jot-gut: calc(var(--u) * 2);
   --tap: 44px; /* minimum touch target */
   --page-max: 680px; /* page content max-width */
-  /* The dock's own box: util row (1u) + main row (2u) = 84px. */
-  --dock-h-base: calc(var(--u) * 3);
+  /* The dock's own box: util row (2u) + main row (2u) = 112px. The util row
+     used to be 1u, but its children are real controls at the 44px touch floor —
+     they overhung the dock's own top hairline by 8px and swallowed taps meant
+     for the page row underneath. Rule 7 says pad the target, never shrink it,
+     so the row is 2u and nothing crosses the dock's border. */
+  --dock-h-base: calc(var(--u) * 4);
   /* The BAND the dock occupies at the bottom of the viewport — what every page
      reserves as bottom padding and what the toaster floats above. Normally the
      dock alone; while a clock runs the telltale strip joins the band (2u more),

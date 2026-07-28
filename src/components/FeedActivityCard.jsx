@@ -101,15 +101,16 @@ function weekDaysFor(item, entriesByTracker) {
   return dates.map((date) => ({ date, state: kept.has(date) ? 'kept' : 'missed' }))
 }
 
-// One activity in the global / following feed. GRAIN: not a card — three
-// hairline-bounded lines that end in the separator every other item shares.
-//   1. the actor (avatar · name · level · supporter · Follow)
-//   2. the payload: a 2u row carrying "Kept · Water … 1.25 L", or, for a list /
+// One activity in the global / following feed. GRAIN: not a card — hairline-
+// bounded lines that end in the separator every other item shares.
+//   1. the actor (avatar · name · level · supporter · Follow) — SUPPRESSED when
+//      the item above it is by the same person (`showActor={false}`)
+//   2. the payload: a 2u row carrying "Water … 1.25 L", or, for a list /
 //      dataset entry, the words themselves at body size on their own line
 //   3. a quiet meta line: like · reply · when
 // Liked-state is read from the local store (reactive + optimistic); the shown
 // count adjusts the AppView count by the local delta.
-export default function FeedActivityCard({ item, hideFollow = false }) {
+export default function FeedActivityCard({ item, hideFollow = false, showActor = true }) {
   const { session } = useAuth()
   const { likes, entriesByTracker } = useTrackers()
 
@@ -144,7 +145,11 @@ export default function FeedActivityCard({ item, hideFollow = false }) {
         ? { text: formatDuration(item.value) }
         : null
   const missed = !!reading?.missed
-  const verb = missed ? 'Missed' : item.substrate === 'time' ? 'Tracked' : 'Kept'
+  // THE READING IS THE VERB. The label used to be prefixed "Kept · " / "Missed ·
+  // " / "Tracked · ", which printed the same word twice in one row for every
+  // toggle ("Kept · Morning pages" on the left, "Kept" on the right) and added
+  // nothing to a duration or a measurement. The left is what was tracked, the
+  // right is what happened to it.
   const detail = [item.choice, item.note].filter(Boolean).join(' · ')
   const week = reading ? weekDaysFor(item, entriesByTracker) : null
 
@@ -161,27 +166,32 @@ export default function FeedActivityCard({ item, hideFollow = false }) {
 
   return (
     <article className="g-fade">
-      {/* 1 — the actor */}
-      <div className="g-u2 g-u--bare">
-        <div className="g-row g-row--pe">
-          <Ident
-            className="g-grow"
-            src={item.actorAvatar}
-            name={item.actorName || handle}
-            handle={item.actorName && item.actorHandle ? handle : null}
-            size={28}
-            onPress={openProfile}
-            aria-label={`View ${item.actorName || handle}'s profile`}
-            badge={
-              <span className="g-inline g-nowrap">
-                {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
-                <SupporterBadge show={!!item.actorSupporter} />
-              </span>
-            }
-          />
-          {!isMine && !hideFollow && <FollowButton did={item.actorDid} />}
+      {/* 1 — the actor. Suppressed for a run by one person: three consecutive
+          logs by the same account redrew their avatar, name, level, supporter
+          mark and Follow button three times, 56px each, for no new information.
+          An item costs 168px with the actor row and 112px without it. */}
+      {showActor && (
+        <div className="g-u2 g-u--bare">
+          <div className="g-row g-row--pe">
+            <Ident
+              className="g-grow"
+              src={item.actorAvatar}
+              name={item.actorName || handle}
+              handle={item.actorName && item.actorHandle ? handle : null}
+              size={28}
+              onPress={openProfile}
+              aria-label={`View ${item.actorName || handle}'s profile`}
+              badge={
+                <span className="g-inline g-nowrap">
+                  {authorLevel != null && <LevelBadge level={authorLevel} flair={authorFlair} />}
+                  <SupporterBadge show={!!item.actorSupporter} />
+                </span>
+              }
+            />
+            {!isMine && !hideFollow && <FollowButton did={item.actorDid} />}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 2 — the payload */}
       {reading ? (
@@ -190,9 +200,7 @@ export default function FeedActivityCard({ item, hideFollow = false }) {
             <TrackerGlyph icon={item.icon} substrate={item.substrate} size={15} />
           </span>
           <span className="g-k g-k--stack g-grow g-trunc">
-            <b className="g-trunc">
-              {verb} · {item.name}
-            </b>
+            <b className="g-trunc">{item.name}</b>
             {detail && <span className="g-sub g-trunc">{detail}</span>}
           </span>
           {week && <DayDots days={week} ariaLabel="Last seven days" />}

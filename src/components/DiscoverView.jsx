@@ -47,9 +47,9 @@ export default function DiscoverView({ sort = 'popular' }) {
 
   if (!configured) {
     return (
-      <EmptyState label="Discovery is coming online">
-        Once the community AppView is live you’ll browse public trackers here and save any of them to your own list in
-        one tap.
+      <EmptyState label="Coming online">
+        Public trackers will show up here once the shared index is live. You’ll be able to save any of them to your own
+        list in one tap.
       </EmptyState>
     )
   }
@@ -84,8 +84,8 @@ export default function DiscoverView({ sort = 'popular' }) {
       ) : status === 'error' ? (
         <Banner tone="err">Couldn’t reach the AppView. Try again shortly.</Banner>
       ) : items.length === 0 ? (
-        <EmptyState label="Nothing here yet">
-          {search ? 'No trackers match your search.' : 'No public trackers to show yet.'}
+        <EmptyState bare>
+          {search ? `Nothing matches “${search.trim()}”.` : 'No public trackers to show yet.'}
         </EmptyState>
       ) : (
         <List>

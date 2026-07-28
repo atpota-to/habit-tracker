@@ -50,10 +50,9 @@ export default function LinkedTrackerPicker({ onPick, excludeUris = [] }) {
           </button>
         )}
       </div>
+      {/* `bare` — this always sits under a "Link" head that already names it. */}
       {options.length === 0 ? (
-        <EmptyState label="Nothing to link">
-          No goal-carrying trackers to link. Add a goal to a tracker first, then link it here.
-        </EmptyState>
+        <EmptyState bare>Nothing to link yet. Give a tracker a goal first, then it can stand in for a milestone.</EmptyState>
       ) : (
         <Group>
           {options.map((t) => (

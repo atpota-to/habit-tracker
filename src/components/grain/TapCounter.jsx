@@ -119,11 +119,17 @@ export default function TapCounter({
           </span>
         </div>
       </div>
-      {(showGaps || typed) && (
-        <div className="g-u g-u--bare">
+      {/* The strip row exists only when it has something to say. `showGaps` with
+          no taps yet reserved a full 1u of blank between this tracker and the
+          next one on the home screen and in Quick Log — 28px of nothing waiting
+          for dots that do not exist. */}
+      {((showGaps && taps.length > 0) || typed) && (
+        // 2u when it carries the typed fallback (a 2u button cannot live in a
+        // 1u row), 1u when it is only the dot strip.
+        <div className={cx(typed ? 'g-u2' : 'g-u', 'g-u--bare')}>
           <div className="g-row g-row--pe">
             <span className="g-grow">
-              {showGaps && (
+              {showGaps && taps.length > 0 && (
                 <span className="g-taps">
                   {taps.map((t, i) => (
                     <i

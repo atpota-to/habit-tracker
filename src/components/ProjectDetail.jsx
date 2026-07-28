@@ -53,7 +53,7 @@ import { cx } from '../utils/grain.js'
 // Derive a linked milestone's completion from its tracker's goal (never stored).
 function linkedStatus(m, trackers, entriesByTracker) {
   const linked = trackers.find((t) => t.uri === m.trackerUri)
-  const entries = linked ? entriesByTracker[m.trackerUri] ?? null : null
+  const entries = linked ? (entriesByTracker[m.trackerUri] ?? null) : null
   const status = deriveGoalStatus(linked, entries)
   const indeterminate = !linked ? false : !!status.indeterminate
   const done = status.met === true
@@ -104,7 +104,7 @@ function MilestoneTitle({ tracker, m }) {
 // GRIP is the drag activator: touching the rest of the row scrolls the sheet
 // normally, so a touch-drag can't fight the scroll.
 const MilestoneRow = forwardRef(function MilestoneRow(
-  { tracker, m, derived, dragging, overlay, listeners, attributes, setActivatorNodeRef, style },
+  { tracker, m, derived, dragging, overlay, editing, listeners, attributes, setActivatorNodeRef, style },
   ref,
 ) {
   const linked = !!m.trackerUri
@@ -170,24 +170,30 @@ const MilestoneRow = forwardRef(function MilestoneRow(
             }}
           />
         )}
-        <Btn
-          iconOnly
-          size="sm"
-          variant="quiet"
-          icon={<X size={15} />}
-          ariaLabel="Remove milestone"
-          onClick={(e) => {
-            e.stopPropagation()
-            removeMilestone(tracker, m.id)
-          }}
-        />
+        {/* Remove is only on screen in edit mode, and it is `--neg` when it is.
+            A permanent ✕ sat 43px from the mark that COMPLETES the milestone —
+            two adjacent 44px targets, one of them destructive and unconfirmed,
+            wearing the same glyph as the sheet's own close button. */}
+        {editing && (
+          <Btn
+            iconOnly
+            size="sm"
+            variant="danger"
+            icon={<X size={15} />}
+            ariaLabel={`Remove milestone: ${m.title || 'untitled'}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              removeMilestone(tracker, m.id)
+            }}
+          />
+        )}
         <span className="g-toggle-mark" aria-hidden="true" />
       </div>
     </div>
   )
 })
 
-function SortableMilestone({ tracker, m, derived }) {
+function SortableMilestone({ tracker, m, derived, editing }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: m.id,
   })
@@ -199,6 +205,7 @@ function SortableMilestone({ tracker, m, derived }) {
       tracker={tracker}
       m={m}
       derived={derived}
+      editing={editing}
       dragging={isDragging}
       listeners={listeners}
       attributes={attributes}
@@ -215,10 +222,18 @@ export default function ProjectDetail({ tracker }) {
   // keep the bar from painting a false 100%.
   const { percent, indeterminate } = projectPercent(tracker)
   const doneCount = projectMilestoneStatus(tracker).filter((r) => r.done).length
-  const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: percent })
+  const pace = projectPace({
+    startDate: v.startDate,
+    targetDate: v.targetDate,
+    actualPct: percent,
+  })
 
   const [linking, setLinking] = useState(false)
-  useEffect(() => setLinking(false), [tracker.uri])
+  const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    setLinking(false)
+    setEditing(false)
+  }, [tracker.uri])
 
   // Local working copy of the id order so a drag reorders smoothly; persist on drop.
   const orderIds = ms.map((m) => m.id)
@@ -236,8 +251,12 @@ export default function ProjectDetail({ tracker }) {
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     // Grip is a dedicated handle, so no long press-and-hold is needed to tell a
     // drag from a scroll — a short delay just guards against a stray tap.
-    useSensor(TouchSensor, { activationConstraint: { delay: 100, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 100, tolerance: 8 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
   )
 
   const byId = new Map(ms.map((m) => [m.id, m]))
@@ -259,15 +278,20 @@ export default function ProjectDetail({ tracker }) {
   }
 
   const addLinked = (picked) => {
-    addLinkedMilestone(tracker, { trackerUri: picked.uri, title: picked.value?.name || 'Linked goal' })
+    addLinkedMilestone(tracker, {
+      trackerUri: picked.uri,
+      title: picked.value?.name || 'Linked goal',
+    })
     setLinking(false)
   }
 
   return (
     <div className="g-stack">
-      {/* done / total / linked / to go are already printed once, by the detail
-          sheet's stat block directly above this body. What belongs here is only
-          what is DERIVED from them: the completion percentage and the pace. */}
+      {/* ONE progress row. "2 of 4 done" was said five times in the top 240px of
+          this sheet — the head subtitle, then done/total/to go as three stat
+          rows, then this percentage, plus a "linked 0" exposing internal
+          vocabulary with nothing in it. The head keeps the count; this row is
+          the derived percentage, which is why it reads in the accent. */}
       <Group>
         <Progress
           label="Complete"
@@ -277,42 +301,60 @@ export default function ProjectDetail({ tracker }) {
           aria-label={`Complete — ${doneCount} of ${ms.length} milestones`}
         />
         {pace.hasPace && !indeterminate && (
-          <Row units={1} label="Pace" value={pace.onPace ? 'On track' : 'Behind'} tone={pace.onPace ? 'accent' : 'quiet'} />
+          <Row
+            units={1}
+            label="Pace"
+            value={pace.onPace ? 'On track' : 'Behind'}
+            tone={pace.onPace ? 'accent' : 'quiet'}
+          />
         )}
       </Group>
 
       {ms.length > 0 ? (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragStart={(e) => {
-            haptic('medium')
-            setActiveId(e.active.id)
-          }}
-          onDragEnd={onDragEnd}
-          onDragCancel={() => setActiveId(null)}
+        <Section
+          label="Milestones"
+          action={
+            <Btn size="sm" variant="quiet" aria-pressed={editing} onClick={() => setEditing((o) => !o)}>
+              {editing ? 'Done' : 'Edit list'}
+            </Btn>
+          }
         >
-          <SortableContext items={items} strategy={verticalListSortingStrategy}>
-            <Group>
-              {items.map((id) => {
-                const m = byId.get(id)
-                if (!m) return null
-                return <SortableMilestone key={id} tracker={tracker} m={m} derived={derivedFor(m)} />
-              })}
-            </Group>
-          </SortableContext>
-          {/* Portal the overlay to <body>: dnd-kit positions it `fixed`, but the
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={(e) => {
+              haptic('medium')
+              setActiveId(e.active.id)
+            }}
+            onDragEnd={onDragEnd}
+            onDragCancel={() => setActiveId(null)}
+          >
+            <SortableContext items={items} strategy={verticalListSortingStrategy}>
+              <Group>
+                {items.map((id) => {
+                  const m = byId.get(id)
+                  if (!m) return null
+                  return (
+                    <SortableMilestone key={id} tracker={tracker} m={m} derived={derivedFor(m)} editing={editing} />
+                  )
+                })}
+              </Group>
+            </SortableContext>
+            {/* Portal the overlay to <body>: dnd-kit positions it `fixed`, but the
               sheet panel carries a framer-motion transform, which would make
               `fixed` resolve against the sheet's box instead of the viewport. */}
-          {createPortal(
-            <DragOverlay>
-              {activeM ? <MilestoneRow tracker={tracker} m={activeM} derived={derivedFor(activeM)} overlay /> : null}
-            </DragOverlay>,
-            document.body,
-          )}
-        </DndContext>
+            {createPortal(
+              <DragOverlay>
+                {activeM ? (
+                  <MilestoneRow tracker={tracker} m={activeM} derived={derivedFor(activeM)} editing={editing} overlay />
+                ) : null}
+              </DragOverlay>,
+              document.body,
+            )}
+          </DndContext>
+        </Section>
       ) : (
-        <EmptyState label="No milestones yet">Add one below, or link a goal-carrying tracker.</EmptyState>
+        <EmptyState bare>No milestones yet. Add one below, or link a goal-carrying tracker.</EmptyState>
       )}
 
       <Section label="Link">

@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { LogOut, RefreshCw, Download } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import { openOnboarding } from '../state/onboardingStore.js'
-import { getThemeChoice, setThemeChoice, getScheme, setScheme, getUiStyle, setUiStyle } from '../utils/theme.js'
+import { getThemeChoice, setThemeChoice, getScheme, setScheme } from '../utils/theme.js'
 import { getHand, setHand } from '../utils/hand.js'
 import { COLOR_SCHEMES, isSchemeUnlocked } from '../constants/schemes.js'
-import { UI_STYLES } from '../constants/uiStyles.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { getVersionInfo, checkForUpdates } from '../utils/versionService.js'
 import { relativeTime } from '../utils/format.js'
@@ -26,7 +25,6 @@ import Section from './grain/Section.jsx'
 import Row, { Group } from './grain/Row.jsx'
 import Segmented from './grain/Segmented.jsx'
 import Toggle from './grain/Toggle.jsx'
-import OptionList from './grain/OptionList.jsx'
 import Btn from './grain/Btn.jsx'
 import { Ident } from './grain/Avatar.jsx'
 
@@ -63,7 +61,11 @@ const HAND_OPTIONS = [
   { value: 'left', label: 'Left hand', short: 'Left' },
 ]
 
-const STYLE_OPTIONS = UI_STYLES.map((s) => ({ value: s.id, label: s.label, sub: s.description }))
+// `preferences.uiStyle` is still written and still rides the account (the lexicon
+// enum is preserved), but it has NO picker: docs/grain.md §A.7 makes `data-ui-style`
+// inert — no CSS keys off it — so the old two-row radio group changed nothing while
+// advertising glass, a living sky, round dials and serif type, four things Grain
+// bans. Grain is the only style; a control that does nothing is worse than none.
 
 // Settings is the flat list Grain is best at: labelled runs of rows, the value
 // on the right, and nothing hidden behind an accordion or an "Advanced" gate.
@@ -85,7 +87,6 @@ export default function SettingsView() {
   const theme = prefs?.theme || getThemeChoice()
   const hand = prefs?.hand || getHand()
   const scheme = prefs?.scheme || getScheme()
-  const uiStyle = prefs?.uiStyle || getUiStyle()
   const hapticsOn = prefs?.haptics !== false
 
   // Which lightness the swatch previews: the paper you're actually on.
@@ -110,10 +111,6 @@ export default function SettingsView() {
   const changeScheme = (v) => {
     setScheme(v)
     savePreferences({ scheme: v })
-  }
-  const changeStyle = (v) => {
-    setUiStyle(v)
-    savePreferences({ uiStyle: v })
   }
 
   async function onCheckUpdates() {
@@ -196,7 +193,14 @@ export default function SettingsView() {
                       '--sw-l': `${night ? a.lNight : a.lDay}%`,
                     }}
                   />
-                  <span className="g-trunc">{unlocked ? s.label : `Lv ${s.unlockLevel}`}</span>
+                  {/* A picker cell always says what it is picking. The gate goes in
+                      the sub line — replacing the NAME with "Lv 10" left two cells
+                      unreadable, and the app knew the name all along (the toast said
+                      it). Dim + the disabled treatment carry the locked signal. */}
+                  <span className="g-k g-k--stack">
+                    <b>{s.label}</b>
+                    {!unlocked && <span className="g-sub">Level {s.unlockLevel}</span>}
+                  </span>
                 </button>
               )
             })}
@@ -205,14 +209,6 @@ export default function SettingsView() {
             One accent, on the same paper either way. It marks a derived value, a live value or a target — nothing else.
             A few schemes unlock as you level up.
           </p>
-        </div>
-
-        <div className="g-mt-4">
-          <span className="g-label">Style</span>
-          <div className="g-mt-2">
-            <OptionList value={uiStyle} onChange={changeStyle} options={STYLE_OPTIONS} ariaLabel="UI style" />
-          </div>
-          <p className="g-lede g-mt-2">A stored preference that rides your account. Syncs across your devices.</p>
         </div>
       </Section>
 
@@ -270,11 +266,19 @@ export default function SettingsView() {
           <Row label="Version" value={`v${version}${commit && commit !== 'dev' ? ` · ${commit}` : ''}`} tone="quiet" />
           {buildTime && <Row label="Updated" value={relativeTime(buildTime.toISOString())} tone="quiet" />}
         </Group>
-        <div className="g-inline g-mt-3">
-          <Btn onClick={onCheckUpdates} disabled={checking} icon={<RefreshCw size={16} className={checking ? 'g-spin' : ''} />}>
+        {/* Two buttons of almost-equal width stacked ragged (195px over 199px)
+            read as a mistake. They already stack, so they stack at ONE width —
+            side by side they wrapped "Check for / updates" onto two lines. */}
+        <div className="g-stack g-mt-3">
+          <Btn
+            block
+            onClick={onCheckUpdates}
+            disabled={checking}
+            icon={<RefreshCw size={16} className={checking ? 'g-spin' : ''} />}
+          >
             {checking ? 'Checking…' : 'Check for updates'}
           </Btn>
-          <Btn onClick={downloadData} icon={<Download size={16} />}>
+          <Btn block onClick={downloadData} icon={<Download size={16} />}>
             Download my data
           </Btn>
         </div>

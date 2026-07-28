@@ -47,8 +47,11 @@ function ChallengeRow({ uri, value: initial, joined }) {
   const v = value
   const lifecycle = v ? challengeLifecycle(v) : 'active'
   const window = v && (v.startDate || v.endDate) ? `${fmtDate(v.startDate)}–${fmtDate(v.endDate)}` : null
+  // `rankDescriptor` already names the unit ("Most ml"); appending
+  // `template.unit` as its own clause printed it twice — "Active · Most ml · ml
+  // · Jul 1–Aug 1".
   const sub = v
-    ? [LIFECYCLE_LABEL[lifecycle], rankDescriptor(v), v.template?.unit || null, window].filter(Boolean).join(' · ')
+    ? [LIFECYCLE_LABEL[lifecycle], rankDescriptor(v), window].filter(Boolean).join(' · ')
     : loading
       ? 'Loading…'
       : 'Tap to view'
@@ -56,7 +59,10 @@ function ChallengeRow({ uri, value: initial, joined }) {
   return (
     <Row
       onPress={() => openChallengeDetail(uri)}
-      icon={isEmojiGlyph(v?.icon) ? <Glyph icon={v.icon} size={20} /> : <Trophy size={16} />}
+      // Both leading marks go through the same 20px Glyph box, so the two rows
+      // of a run share one left edge instead of one framed emoji beside a loose
+      // lucide trophy.
+      icon={<Glyph icon={isEmojiGlyph(v?.icon) ? v.icon : <Trophy size={13} />} size={20} />}
       label={v?.name || (loading ? 'Loading…' : 'Challenge')}
       sub={sub}
       value={joined ? <Badge>Joined</Badge> : v?.allowlist?.length ? `${v.allowlist.length} invited` : null}
@@ -77,33 +83,38 @@ export default function ChallengesView() {
   // Derived from the local records only — a joined challenge's window is fetched
   // per-row, so counting it here would flicker.
   const active = challenges.filter((c) => challengeLifecycle(c.value) === 'active').length
-  const note = empty
-    ? 'Nothing running yet.'
-    : `${active} of yours active. You're in ${joinedUris.size}.`
 
+  // ONE MESSAGE, ONE ACTION. The empty screen used to carry the page note
+  // ("Nothing running yet."), the empty label ("NO CHALLENGES YET") and its body
+  // — one fact three times — plus a "+ New" in the head AND a "+ New challenge"
+  // primary below it. Empty: no note, no label, one ink-filled action, and no
+  // head button competing with it. Populated: the note and the head action are
+  // the useful ones.
   return (
     <>
       <PageHead
         title="Challenges"
-        note={note}
+        note={empty ? undefined : `${active} of yours active. You're in ${joinedUris.size}.`}
         count={total || null}
         actions={
-          <Btn size="sm" icon={<Plus size={15} />} onClick={() => openChallengeCreate(null)}>
-            New
-          </Btn>
+          empty ? null : (
+            <Btn size="sm" icon={<Plus size={15} />} onClick={() => openChallengeCreate(null)}>
+              New
+            </Btn>
+          )
         }
       />
 
       {empty ? (
         <EmptyState
-          label="No challenges yet"
+          bare
           action={
             <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openChallengeCreate(null)}>
               New challenge
             </Btn>
           }
         >
-          Start a shared challenge and invite people to compete or track together.
+          A challenge is a shared goal — invite people and everyone tracks the same thing side by side.
         </EmptyState>
       ) : (
         <div className="g-fade">

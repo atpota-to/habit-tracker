@@ -3,7 +3,6 @@ import { Plus } from 'lucide-react'
 import Section from '../grain/Section.jsx'
 import Row, { Group } from '../grain/Row.jsx'
 import Btn from '../grain/Btn.jsx'
-import Badge from '../grain/Badge.jsx'
 import Toggle from '../grain/Toggle.jsx'
 import Table from '../grain/Table.jsx'
 import Bars from '../grain/Bars.jsx'
@@ -49,7 +48,7 @@ function NumberSection() {
   const days = WEEK.map((date, i) => ({ date, state: kept[i] ? 'kept' : 'missed' }))
 
   return (
-    <Section label="Number — scrub, toggle, count" action={<Badge>Number</Badge>}>
+    <Section label="Number — scrub, toggle, count">
       <Group>
         <ScrubRow
           label="Water"
@@ -86,7 +85,7 @@ function NumberSection() {
 function TimeSection() {
   const [startedAt, setStartedAt] = useState(null)
   return (
-    <Section label="Time — one clock, every device" action={<Badge>Time</Badge>}>
+    <Section label="Time — one clock, every device">
       <Group>
         <RunningBand
           label="Deep work"
@@ -111,7 +110,7 @@ function ListSection() {
     { t: '18:40', text: 'Covered the beds, frost tonight' },
   ])
   return (
-    <Section label="List — a running log" action={<Badge>List</Badge>}>
+    <Section label="List — a running log">
       <div>
         {logs.map((e, i) => (
           <div className="g-jot" key={i}>
@@ -181,7 +180,7 @@ function ProjectSection() {
   const [done, setDone] = useState([true, true, false, false])
   const count = done.filter(Boolean).length
   return (
-    <Section label="Project — milestones" action={<Badge>Project</Badge>}>
+    <Section label="Project — milestones">
       <Group>
         {STEPS.map((s, i) => (
           <Toggle
@@ -195,6 +194,9 @@ function ProjectSection() {
         ))}
         <Progress label="Finish the novel" value={count} max={STEPS.length} />
       </Group>
+      <p className="g-lede g-mt-3">
+        A one-off with steps rather than a daily habit. Tick a milestone and the progress line moves.
+      </p>
     </Section>
   )
 }

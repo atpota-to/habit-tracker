@@ -27,6 +27,25 @@ const round3 = (n) => Math.round(n * 1000) / 1000
 
 // ---- small shared presentational bits (reused across the detail bodies) ----
 
+// A section head says what a person would say. "TREND" is instrument-speak left
+// over from the retired Observatory; the chart under it is the last N days.
+export const RANGE_LABEL = { week: 'Last 7 days', month: 'Last 30 days', year: 'Last year' }
+
+// Both ends of a chart axis in ONE vocabulary. `dayLabel` turns relative near
+// today, so a strip read "Mon, Jun 29" on the left and "Yesterday" on the right
+// — two ways of naming a date inside one line, which reads as a sentence rather
+// than an axis. Absolute at both ends, always.
+export function axisEnds(bars) {
+  if (!bars.length) return []
+  const fmt = (key) => {
+    const d = new Date(`${key}T00:00:00`)
+    return Number.isNaN(d.getTime()) ? String(key) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  }
+  const a = fmt(bars[0].key)
+  const b = fmt(bars[bars.length - 1].key)
+  return a === b ? [a] : [a, b]
+}
+
 // A single reading. In Grain a stat is a ONE-UNIT ROW, not a tile: the label on
 // the left, the number on the right, a hairline between.
 export function Stat({ val, label }) {
@@ -95,7 +114,10 @@ export function GoalStatus({ status, fmt }) {
     tgt > 0
       ? `${fmt(cur)} / ${fmt(tgt)}${status.unit ? ` ${status.unit}` : ''}`
       : null
-  const pct = status.progress != null ? Math.round(status.progress * 100) : null
+  // A percentage needs something to be a percentage OF. Without a positive
+  // target the engine still returns progress 0, which printed "Goal met" over
+  // "Progress 0%" — two rows contradicting each other about the same goal.
+  const pct = status.progress != null && Number.isFinite(tgt) && tgt > 0 ? Math.round(status.progress * 100) : null
   return (
     <Group>
       <Row

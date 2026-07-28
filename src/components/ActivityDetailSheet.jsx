@@ -135,12 +135,19 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
 
   const comments = [...eng.comments, ...mine]
   const actorName = item?.actorName || (item?.actorHandle ? `@${item.actorHandle}` : 'someone')
+  // A text entry prints its words below at body size, so the row must not
+  // repeat them as its label.
+  const entryDetail = item && !isTextPayload(item) ? [item.choice, item.note].filter(Boolean).join(' · ') : ''
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title="Activity"
+      // The tracker names the thread; "Activity" was a noun that said nothing
+      // while the thing it described sat two rows lower. The `.g-trunc` span is
+      // needed because `.g-sheet-title` is `display: flex`, which stops
+      // `text-overflow` reaching a bare string (see UserProfileSheet).
+      title={<span className="g-trunc">{item?.name || 'Activity'}</span>}
       scrollResetKey={uri}
       footer={
         allowed ? (
@@ -193,9 +200,14 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
               <span className="g-row-icon">
                 <TrackerGlyph icon={item.icon} substrate={item.substrate} size={16} />
               </span>
+              {/* The sheet title carries the tracker name now, so the row says
+                  what happened and when instead of repeating it. The reading on
+                  the right is the datapoint, so the left is the category / note
+                  if there is one and the clock otherwise — never the filler
+                  word "Logged" over a bare timestamp. */}
               <span className="g-k g-k--stack g-grow g-trunc">
-                <b className="g-trunc">{item.name}</b>
-                <span className="g-sub g-trunc">{relativeTime(item.createdAt)}</span>
+                <b className="g-trunc">{entryDetail || relativeTime(item.createdAt)}</b>
+                {entryDetail && <span className="g-sub g-trunc">{relativeTime(item.createdAt)}</span>}
               </span>
               <ActivityValue item={item} />
             </div>
@@ -245,17 +257,20 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
         />
       )}
 
-      <Section label={`Replies${comments.length ? ` · ${comments.length}` : ''}`}>
-        {comments.length === 0 ? (
-          <EmptyState label="No replies yet">Be the first to say something.</EmptyState>
-        ) : (
-          comments.map((c, i) => (
+      {/* When there is nothing to head, the empty line IS the heading. A
+          "REPLIES" head over ~90px of nothing over "NO REPLIES YET" over "Be the
+          first to say something." was 183px of block to say one thing twice. */}
+      {comments.length === 0 ? (
+        <EmptyState bare>No replies yet. Be the first to say something.</EmptyState>
+      ) : (
+        <Section label={`Replies · ${comments.length}`}>
+          {comments.map((c, i) => (
             <JotLine key={c.uri || `mine-${i}`} time={relativeTime(c.createdAt)}>
               <span className="g-k">{c.handle ? `@${c.handle}` : (c.did || 'someone').slice(0, 16)}</span> {c.text}
             </JotLine>
-          ))
-        )}
-      </Section>
+          ))}
+        </Section>
+      )}
 
       {allowed ? (
         <div className="g-jot g-mt-4">
