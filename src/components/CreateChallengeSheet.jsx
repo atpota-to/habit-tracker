@@ -92,7 +92,25 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       setStartDate(isoToDate(v.startDate) || plusDays(0))
       setEndDate(isoToDate(v.endDate) || plusDays(30))
       setGoal(v.goal || null)
-      setDraft({ substrate: v.substrate, inputMethod: v.template?.inputMethod || null, config: {} })
+      // Seed the draft from the STORED TEMPLATE, not an empty object. Edit mode
+      // reads its metric from `editing.value.template` and never renders the
+      // config editors, so `{}` was invisible today — but it left `draft` lying
+      // about the challenge, and anything that later reads `draft.config` here
+      // (a field builder, a rollup editor, a validity check) would silently see
+      // a dataset challenge with no columns.
+      const t = v.template || {}
+      setDraft({
+        substrate: v.substrate,
+        inputMethod: t.inputMethod || null,
+        config: {
+          scale: t.scale,
+          unit: t.unit,
+          rating: t.rating,
+          fields: t.fields || [],
+          rollups: t.rollups || [],
+          milestones: t.milestones || [],
+        },
+      })
       setInvited([])
       const dids = v.allowlist || []
       if (dids.length) Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || d }))).then(setInvited)
@@ -236,7 +254,14 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const lastStep = mode === 'scratch' ? scratchLast : mode === 'tracker' ? trackerLast : 1
   const datasetOk = substrate !== 'dataset' || serializeFields(draft.config.fields || []).length > 0
   const canAdvance = isPickTracker ? !!sourceUri : isConfig ? datasetOk : true
-  const canSubmit = !!name.trim() && !!substrate && (substrate !== 'dataset' || (metric.fields || []).length > 0)
+  // A dataset challenge needs columns before it can be CREATED — that is when the
+  // template is written. Editing never resubmits the template (updateChallenge
+  // merges, and substrate + template are locked once participants may have
+  // cloned), so applying the rule to an edit disabled Save over a value that was
+  // not being written: a challenge whose stored template had no columns could
+  // never have its name, dates or goal corrected, with no message saying why.
+  const needsColumns = !editing && substrate === 'dataset' && (metric.fields || []).length === 0
+  const canSubmit = !!name.trim() && !!substrate && !needsColumns
 
   const back = () => {
     if (mode === 'edit') return onClose()
