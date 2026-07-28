@@ -1,7 +1,10 @@
-/* Base: reset, typography, shared primitives, utilities, animations.
-   Observatory foundation (docs/observatory.md): glass panels over the live sky,
-   the mono instrument voice for labels/readings, the accent as the only signal.
-   Tokens live in public/theme.css. */
+/* GRAIN — 00 · base
+   Reset, document normalisation, the one type family, the keyframes.
+   Contract: docs/grain.md §E.1. Tokens live in public/theme.css and load first.
+
+   Grain has no cards, no panels, no glass, no blur, no shadow and no radius.
+   Structure is a 1px --hr hairline and the 28px unit. Nothing in this file may
+   introduce a gradient, a backdrop-filter or a non-zero border-radius. */
 
 *,
 *::before,
@@ -12,344 +15,199 @@
 html {
   -webkit-text-size-adjust: 100%;
   /* Kill the native grey/blue tap-flash mobile browsers paint over any tappable
-     element (links, buttons, and the many role="button" rows that open a view).
-     Individual controls used to opt out one at a time; setting it here once makes
-     it app-wide, matching the installed-PWA native feel (hidden scrollbars, no
-     overscroll). Real press feedback comes from each control's own :active. */
+     element (links, buttons, and the many role="button" rows that ARE the
+     control in Grain). Set once here so it is app-wide; real press feedback is
+     each control's own :active wash (--pr). */
   -webkit-tap-highlight-color: transparent;
-  /* The document is the app's scroll region — the sticky header + tab bar live
-     inside it. Kill the overscroll rubber-band on the scroll container so pulling
-     past the top/bottom limit doesn't drag the sticky chrome along with the
-     bounce: content scrolls, the navs stay put. This MUST sit on <html> (the
-     viewport scroller) — per spec overscroll-behavior on <body> is NOT propagated
-     to the viewport, which is why setting it there alone still let the navs move. */
+  /* The DOCUMENT is the app's scroll region — the sticky dock lives inside it.
+     Kill the overscroll rubber-band on the scroll container so pulling past the
+     top/bottom limit doesn't drag the sticky chrome along with the bounce. This
+     MUST sit on <html> (the viewport scroller): per spec overscroll-behavior on
+     <body> is NOT propagated to the viewport. */
   overscroll-behavior: none;
-  /* Permanent tiny overflow so the document is ALWAYS scrollable — set here (and
-     mirrored on .app) so it holds from the very first static paint, before React
-     mounts, not just once .app exists. iOS uses a ~12px shorter layout viewport
-     while a page isn't scrollable and the full-height one once it is; keeping the
-     page always scrollable pins that bottom edge so the sticky tab bar never
-     shifts — including the split second between first paint and app mount. See
-     .app in 10-shell.css for the full rationale. */
+
+  /* LOAD-BEARING iOS PWA MECHANIC — do not remove.
+     Permanent tiny overflow so the document is ALWAYS scrollable. iOS uses a
+     ~12px SHORTER layout viewport while a page is not scrollable, and the
+     full-height one once it is — which moves the bottom edge that sticky chrome
+     anchors to. A page that "fits" therefore parks the dock ~12px high (gap
+     beneath) and it snaps flush the instant content overflows (the
+     skeleton→content swap). Forcing a permanent tiny overflow keeps the
+     scrollable-regime viewport at all times, so the dock never moves. Declared
+     here so it holds from the very first static paint, before React mounts;
+     mirrored on #root and .g-app. (Blink resolves 100dvh to the full viewport
+     and has no such split, which is why this never reproduces headless.) */
   --scroll-buffer: 24px;
+
+  background: var(--pa);
 }
 
 body {
   margin: 0;
+  background: var(--pa);
+  color: var(--tx);
+  /* ONE TYPE FAMILY. Three weights (400/600/700). There is no monospace voice —
+     the retired "instrument" mono rule is gone. Structure comes from alignment. */
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  line-height: 1.5;
   overscroll-behavior: none;
 }
 
 #root {
   /* Reserve the always-scrollable height immediately — even while #root is still
      empty (pre-React) — so the viewport regime is settled before any chrome
-     paints and the tab bar can't shift on first load. Mirrors .app. */
+     paints and the dock can't shift on first load. Mirrors .g-app. */
   min-height: calc(100dvh + var(--scroll-buffer));
 }
 
 /* Native-app feel: hide scrollbars everywhere. Scrolling still works via touch,
-   wheel, and trackpad — this is an installed PWA, so the bars just read as
-   browser chrome. */
+   wheel and trackpad — this is an installed PWA, so the bars read as browser
+   chrome. */
 * {
-  scrollbar-width: none; /* Firefox */
+  scrollbar-width: none;
 }
 *::-webkit-scrollbar {
   width: 0;
   height: 0;
-  display: none; /* WebKit: Safari, Chrome, iOS */
+  display: none;
 }
 
-h1, h2, h3, h4 {
+/* ---- element normalisation ------------------------------------------------ */
+
+h1,
+h2,
+h3,
+h4 {
   margin: 0;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
-h1 { font-size: 1.6rem; }
-h2 { font-size: 1.25rem; }
-h3 { font-size: 1.02rem; }
+h1 { font-size: var(--fs-h1); }
+h2 { font-size: var(--fs-h2); }
+h3 { font-size: var(--fs-h3); }
+h4 { font-size: var(--fs-body); }
 
-p { margin: 0; }
+p,
+figure,
+blockquote {
+  margin: 0;
+}
+
+ul,
+ol,
+dl,
+dd,
+dt {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
 
 a {
-  color: var(--color-accent);
+  color: inherit;
   text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button {
+  margin: 0;
+  padding: 0;
   font: inherit;
   color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+button[disabled] {
+  cursor: default;
 }
 
 input,
 select,
 textarea {
+  margin: 0;
   font: inherit;
+  color: inherit;
+  border-radius: 0;
 }
 
+img,
+svg,
+video,
+canvas {
+  border-radius: 0;
+}
+img {
+  max-width: 100%;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The single place chrome may use the accent: focus is a LIVE state.
+   (docs/grain.md §D.3) */
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--ac);
   outline-offset: 2px;
 }
 
-/* Readings: numbers speak in the instrument voice, tabular so columns align. */
-.tnum {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1;
+/* ---- motion ---------------------------------------------------------------
+   Grain's motion is mechanical, not cinematic: a value settles, a band
+   advances, a tooth rises. Animatable properties are exhaustively opacity,
+   translate transforms, width, height, background-color, color, border-color.
+   No blur, no scale past 1, no bounce, no springs, no parallax. */
+
+@keyframes g-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-/* ----- layout helpers ----- */
-.row { display: flex; align-items: center; gap: 8px; }
-.col { display: flex; flex-direction: column; }
-.stack { display: flex; flex-direction: column; gap: 12px; }
-.spread { justify-content: space-between; }
-.center { align-items: center; justify-content: center; }
-.wrap { flex-wrap: wrap; }
-.grow { flex: 1; min-width: 0; }
-.gap-4 { gap: 4px; }
-.gap-6 { gap: 6px; }
-.gap-16 { gap: 16px; }
-
-/* ----- text ----- */
-.muted { color: var(--color-text-muted); }
-.secondary { color: var(--color-text-secondary); }
-.small { font-size: 0.82rem; }
-.tiny { font-size: 0.72rem; }
-.strong { font-weight: 650; }
-.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* section heading label — the mono telemetry voice (matches .sky-kicker recipe) */
-.sec-label {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
+/* Skeleton breathing — OPACITY ONLY. No shimmer gradient. */
+@keyframes g-breathe {
+  0%,
+  100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
-/* ----- card: the glass-panel recipe (one hairline, one fill, --radius corners;
-   no box-shadow, no backdrop-filter — depth comes from the sky behind) ----- */
-.card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  padding: 16px;
+@keyframes g-spin {
+  to { transform: rotate(360deg); }
 }
 
-/* ----- buttons — pills in the sans (human) voice. Default = filled glass;
-   primary = the solid accent signal; ghost = bare glass outline. ----- */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 9px 16px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface-2);
-  color: var(--color-text);
-  font-weight: 550;
-  /* line-height:1 collapses the text line-box to the glyph height so a leading
-     icon and its label share one optical center (otherwise the tall 1.5 line-box
-     floats the text above the icon). */
-  line-height: 1;
-  cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.12s var(--ease-out), background 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
-}
-.btn:hover { background: var(--color-surface-3); }
-.btn:active { transform: scale(0.97); }
-.btn:disabled { opacity: 0.45; cursor: default; transform: none; }
-
-/* Primary: solid accent pill with the one sanctioned glow (--glow-accent). */
-.btn-primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 650;
-  box-shadow: var(--glow-accent);
-}
-.btn-primary:hover { background: var(--color-accent-strong); border-color: var(--color-accent-strong); }
-
-/* Ghost: transparent glass held by a strong hairline (contract recipe). */
-.btn-ghost { background: transparent; border-color: var(--color-border-strong); }
-.btn-ghost:hover { background: var(--color-surface-2); }
-
-.btn-icon {
-  min-height: 0;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: var(--radius-pill);
-}
-/* Icon-only ghosts stay QUIET (bare glyphs — the header would otherwise line
-   up four outlined circles). The ghost hairline is for text buttons. */
-.btn-icon.btn-ghost { border-color: transparent; }
-.btn-icon.btn-ghost:hover { background: var(--color-surface-2); }
-
-.btn-icon.active-icon { color: var(--color-accent); }
-.btn-block { width: 100%; }
-.btn-lg { min-height: 48px; padding: 12px 20px; font-size: 1.02rem; }
-
-/* Destructive confirm state — shared by every two-tap delete flow. */
-.btn-danger {
-  color: var(--color-negative);
-  border-color: var(--color-negative);
-}
-.btn-danger:hover { background: var(--color-negative-soft); }
-
-/* Section divider: a top rule + breathing room (replaces ad-hoc inline styles). */
-.rule-top {
-  border-top: 1px solid var(--color-border);
-  padding-top: 12px;
-}
-
-/* ----- inputs ----- */
-.input,
-.select,
-.textarea {
-  width: 100%;
-  /* Never exceed the field: native date/number controls (iOS Safari especially)
-     report a wide intrinsic size that otherwise forces horizontal scroll inside
-     a sheet. box-sizing:border-box is set globally. */
-  min-width: 0;
-  max-width: 100%;
-  min-height: 42px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-input-border);
-  background: var(--color-input-bg);
-  color: var(--color-text);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
-}
-/* iOS sizes date/time inputs to a fixed intrinsic width that ignores width:100%
-   and overflows the sheet. Drop the native appearance on touch devices so they
-   shrink to the field; desktop keeps its calendar-picker affordance. */
-@media (pointer: coarse) {
-  input[type='date'].input,
-  input[type='time'].input {
-    -webkit-appearance: none;
-    appearance: none;
+/* The tap-tempo ping ring. One of the two sanctioned circles. */
+@keyframes g-ping {
+  from {
+    opacity: 0.8;
+    transform: translate(-50%, -50%) scale(0.4);
   }
-}
-.input::placeholder, .textarea::placeholder { color: var(--color-text-muted); }
-.input:focus, .select:focus, .textarea:focus {
-  outline: none;
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-soft);
-}
-.textarea { resize: vertical; min-height: 80px; }
-.field { display: flex; flex-direction: column; gap: 6px; }
-/* Field labels take the mono-label voice — instrument text over the glass. */
-.field > label {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-
-/* ----- color-scheme picker (Settings › Appearance) ----- */
-.scheme-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px;
-}
-.scheme-swatch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  color: var(--color-text-secondary);
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), background 0.15s var(--ease-out);
-}
-.scheme-swatch:hover { border-color: var(--color-border-strong); }
-.scheme-swatch.active {
-  border-color: var(--color-accent);
-  color: var(--color-text);
-  background: var(--color-accent-soft);
-}
-.scheme-dot {
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-pill);
-  flex: 0 0 auto;
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
-}
-.scheme-label { line-height: 1; }
-
-/* ----- chips / pills — telemetry tags: mono-label voice on nested glass ----- */
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  /* Symmetric padding + line-height:1 keeps the label and any leading icon on a
-     single optical center — the old top-heavy 4/2 padding tilted icon chips like
-     "Customize". */
-  padding: 6px 11px;
-  line-height: 1;
-  border-radius: var(--radius-pill);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  background: var(--color-surface-2);
-  color: var(--color-text-muted);
-  border: 1px solid var(--color-border);
-}
-.chip-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-button.chip { cursor: pointer; transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease; }
-button.chip:active { transform: scale(0.96); }
-/* active pill is always the accent — kind tint never appears on chips */
-.chip.chip-active {
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
-  border-color: transparent;
-}
-/* game match-result chips (win / loss / draw) */
-.chip.chip-win {
-  color: var(--color-success);
-  border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
-}
-.chip.chip-loss {
-  color: var(--color-error);
-  border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
-}
-.chip.chip-draw {
-  color: var(--color-text-muted);
-}
-
-/* ----- animations (docs/observatory.md — Motion) -----
-   The camera moves, elements don't perform: entrances RESOLVE INTO FOCUS
-   (blur → sharp), nothing slides up, scales past 1 or bounces. */
-.fade-in { animation: fade-in 0.45s var(--ease-out) both; }
-@keyframes fade-in {
-  from { opacity: 0; filter: blur(7px); }
-  to { opacity: 1; filter: none; }
-}
-/* kept name, new move: a small element materializing — sharpen and settle */
-.pop { animation: pop 0.3s var(--ease-out) both; }
-@keyframes pop {
-  from { transform: scale(0.9); opacity: 0; filter: blur(4px); }
-  to { transform: scale(1); opacity: 1; filter: none; }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(4.2);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

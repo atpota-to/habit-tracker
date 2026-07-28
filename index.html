@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en" data-theme-mode="dark" data-hand="right">
+<html lang="en" data-theme-mode="light" data-hand="right">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <meta name="description" content="Track habits, goals, and data on the AT Protocol. Works offline." />
-    <meta name="theme-color" content="#030514" />
+    <!-- Grain day paper; the pre-paint script below swaps it for night. -->
+    <meta name="theme-color" content="#DEDCD6" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -19,9 +20,15 @@
 
     <!--
       Pre-paint theme script: set the color mode before first paint to avoid a
-      flash. Reads the saved preference; otherwise AUTO — day/night by the
-      local clock (light 08:00–18:30, mirroring src/utils/sky.js). The full
-      sky system (utils/theme.js + SkyBackdrop) takes over once JS loads.
+      flash. Reads the saved preference; otherwise AUTO — day/night PAPER by
+      the local clock (light 08:00–18:30, mirroring utils/daynight.js#modeAt).
+      utils/theme.js takes over once JS loads and must keep this contract:
+      with no pin it sets the attribute WITHOUT writing localStorage, or auto
+      silently becomes a permanent pin.
+
+      The colours here are the Grain paper tokens (--pa in public/theme.css):
+      day #DEDCD6, night #1C1D1B. Paper is flat — the theme-color meta is never
+      tinted beyond it.
     -->
     <script>
       (function () {
@@ -33,10 +40,11 @@
             var m = d.getHours() * 60 + d.getMinutes();
             mode = m >= 480 && m < 1110 ? 'light' : 'dark';
           }
+          var paper = mode === 'light' ? '#DEDCD6' : '#1C1D1B';
           document.documentElement.setAttribute('data-theme-mode', mode);
-          document.documentElement.style.background = mode === 'light' ? '#e5edf5' : '#0d0c18';
+          document.documentElement.style.background = paper;
           var tc = document.querySelector('meta[name="theme-color"]');
-          if (tc) tc.setAttribute('content', mode === 'light' ? '#6f9cd4' : '#030514');
+          if (tc) tc.setAttribute('content', paper);
           var hand = localStorage.getItem('tracker-hand');
           document.documentElement.setAttribute('data-hand', hand === 'left' ? 'left' : 'right');
         } catch (e) {}

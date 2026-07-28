@@ -1,0 +1,83 @@
+/* GRAIN — 90 · desktop
+   At ≥1000px the bottom dock is replaced by a left rail. The breakpoint is kept
+   in sync with hooks/useIsMobile.js. The rail is paper with one right hairline
+   — no glass, so it is NOT a containing block and a portal is never required.
+   Contract: docs/grain.md §C.5, §E.15, §F.5. */
+
+.g-rail { display: none; }
+
+.g-rail-link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  height: calc(var(--u) * 2);
+  padding: 0 var(--sp-3);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--dim);
+  font-family: inherit;
+  font-size: var(--fs-v);
+  font-weight: 600;
+  line-height: 1;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-2) linear, background-color var(--dur-2) linear;
+}
+@media (hover: hover) {
+  .g-rail-link:hover { background-color: var(--pr); }
+}
+/* ink + a 2px inset ink edge — the same "current row" mark as .g-u--on.
+   Never the accent: the rail is chrome. */
+.g-rail-link--on {
+  color: var(--tx);
+  box-shadow: inset 2px 0 0 var(--tx);
+}
+
+@media (min-width: 1000px) {
+  .g-rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: calc(var(--u) * 8);
+    z-index: 25;
+    padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--sp-4) var(--sp-4);
+    background: var(--pa);
+    border-right: 1px solid var(--hr);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* make room for the fixed rail and widen the centred content */
+  .g-app { padding-left: calc(var(--u) * 8); }
+
+  /* no dock on desktop; the rail carries the quick-log action as a
+     .g-btn--primary .g-btn--block at its top */
+  .g-dock { display: none; }
+
+  .g-page {
+    max-width: 900px;
+    padding-bottom: var(--sp-6);
+  }
+
+  .g-toaster {
+    left: calc(var(--u) * 8);
+    bottom: var(--sp-5);
+  }
+
+  .g-clock-chip {
+    top: var(--sp-4);
+    right: var(--sp-5);
+  }
+  [data-hand='left'] .g-clock-chip {
+    left: auto;
+    right: var(--sp-5);
+  }
+}

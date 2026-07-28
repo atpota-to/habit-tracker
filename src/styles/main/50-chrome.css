@@ -1,0 +1,185 @@
+/* GRAIN — 50 · chrome
+   The bottom dock, the in-page topbar, the running-clock telltale.
+
+   OPAQUE PAPER, ONE HAIRLINE. No blur, no glass, no cloud bank, no pill, no
+   FAB circle. NEVER the accent — nav is chrome, so an active tab is ink and a
+   2px ink mark. The one accent here is .g-clock-chip, which carries a LIVE
+   value. Contract: docs/grain.md §C.5, §E.10, §F.5. */
+
+/* ---- the dock ------------------------------------------------------------
+   STICKY, NOT FIXED — load-bearing. Positioned from the scroll flow rather than
+   the layout viewport, so an iOS standalone PWA lands it at the bottom on
+   launch instead of leaving a gap that only closes once you scroll. It stays
+   flush across the skeleton→content swap only because --scroll-buffer forces a
+   permanent tiny overflow (see 00-base.css / .g-app) — otherwise iOS shortens
+   the layout viewport while the page fits and the bar floats ~12px high until
+   content makes the page scroll. Do not convert this to position:fixed. */
+.g-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  flex: 0 0 auto;
+  background: var(--pa);
+  border-top: 1px solid var(--hr);
+  /* pad under the iPhone home indicator */
+  padding-bottom: env(safe-area-inset-bottom);
+  /* compositor hint: keeps the sticky bar from repainting per scroll frame on
+     iOS, which used to show as a 1px shimmer along its top hairline */
+  transform: translateZ(0);
+}
+
+/* shares the PAGE's grid — same max-width, same gutter — so the dock's cells
+   line up with content above */
+.g-dock-inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding-inline: var(--gut);
+}
+
+/* 1u: the bell / theme / settings cluster and the status strip */
+.g-dock-util {
+  height: var(--u);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  border-bottom: 1px solid var(--hr);
+}
+
+/* 2u: tabs + the ink action cell. Total --dock-h = 3u. */
+.g-dock-main {
+  height: calc(var(--u) * 2);
+  display: flex;
+  align-items: stretch;
+}
+
+.g-dock-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.g-tab {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: calc(var(--u) * 2);
+  padding: 0 var(--sp-2);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--dim);
+  font-family: inherit;
+  font-size: var(--fs-tiny);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-2) linear;
+}
+/* NEVER accent — nav is chrome. */
+.g-tab--on { color: var(--tx); }
+/* the active marker: a 2px ink rule, not a sliding pill */
+.g-tab-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--tx);
+}
+
+/* the quick-log action cell — a bordered rectangle, never a pill, never a
+   circle. There is no FAB. */
+.g-dock-act {
+  flex: none;
+  width: calc(var(--u) * 2);
+  border: 0;
+  border-left: 1px solid var(--hr);
+  border-radius: 0;
+  background: var(--tx);
+  color: var(--pa);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--dur-2) linear;
+}
+.g-dock-act:active { opacity: 0.82; }
+
+/* ---- telemetry strip ---- */
+
+.g-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a 6px SQUARE — circles are reserved for tap-dots and pulse rings */
+.g-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--tx);
+}
+.g-status--warn { color: var(--neg); }
+.g-status--warn .g-status-dot { background: var(--neg); }
+
+/* ---- the running-clock telltale ----
+   The one intentional piece of chrome that floats over the page. A running
+   clock is a LIVE value, so the accent is correct here. Its side follows
+   [data-hand] (80-hand.css). */
+.g-clock-chip {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + var(--sp-3));
+  right: max(var(--gut), calc(50% - var(--page-max) / 2 + var(--gut)));
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--tap);
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--acw);
+  border-radius: 0;
+  background: var(--pa);
+  color: var(--ac);
+  font-family: inherit;
+  font-size: var(--fs-tiny);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- in-page topbar for detail screens ----
+   `top` carries the status-bar inset: in a browser env() resolves to 0 and this
+   is exactly the specified `top: 0`; in an installed standalone PWA it parks
+   the bar below the notch instead of underneath it. */
+.g-topbar {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 19;
+  height: calc(var(--u) * 2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  background: var(--pa);
+  border-bottom: 1px solid var(--hr);
+}

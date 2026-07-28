@@ -1,0 +1,117 @@
+/* GRAIN — 60 · feedback
+   Empty states, skeletons, toasts, banners, badges. Nothing here is
+   illustrated, tinted or elevated: an empty state is a label and a sentence, a
+   skeleton is an ink-hairline bone that breathes, a toast is paper in a box.
+   Contract: docs/grain.md §C.9, §E.11. */
+
+/* ---- empty state ----
+   NO icon tile, NO illustration, NO centred graphic. Left-aligned, because the
+   rest of the page is. */
+.g-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-6) 0;
+  text-align: left;
+}
+
+/* ---- skeletons ----
+   OPACITY ONLY. A shimmer gradient is banned. */
+.g-skel {
+  background: var(--hr);
+  border-radius: 0;
+  animation: g-breathe 1.4s ease-in-out infinite;
+}
+.g-skel--soft { opacity: 0.7; }
+
+/* ---- toasts ---- */
+
+.g-toaster {
+  position: fixed;
+  z-index: 60;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-3));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-items: center;
+  padding-inline: var(--gut);
+  pointer-events: none;
+}
+.g-toast {
+  pointer-events: auto;
+  background: var(--pa);
+  border: 1px solid var(--hr2);
+  border-radius: 0;
+  color: var(--tx);
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-v);
+  line-height: 1.4;
+  max-width: calc(var(--page-max) - var(--gut) * 2);
+  animation: g-fade var(--dur-3) var(--ease-out) both;
+}
+.g-toast--err {
+  border-color: var(--neg);
+  color: var(--neg);
+}
+/* carries a derived value — a level-up, a goal met. The value inside is
+   .g-v--ac; the box only tints its hairline. */
+.g-toast--ac { border-color: var(--acw); }
+
+/* ---- inline banner ---- */
+
+.g-banner {
+  border: 1px solid var(--hr2);
+  border-radius: 0;
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-k);
+  color: var(--dim);
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.g-banner b {
+  color: var(--tx);
+  font-weight: 600;
+}
+.g-banner--err {
+  border-color: var(--neg);
+  color: var(--neg);
+}
+.g-banner--err b { color: var(--neg); }
+
+/* ---- badge ----
+   A caps label in a bordered rectangle. Levels, supporter, substrate. */
+
+.g-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1;
+  border: 1px solid var(--hr2);
+  border-radius: 0;
+  padding: 3px 6px;
+  color: var(--dim);
+  white-space: nowrap;
+  flex: none;
+}
+/* a DERIVED badge — a level, an XP total */
+.g-badge--ac {
+  color: var(--ac);
+  border-color: var(--acw);
+}
+.g-badge--neg {
+  color: var(--neg);
+  border-color: var(--neg);
+}
+
+/* ---- spinner ---- */
+.g-spin { animation: g-spin 1s linear infinite; }

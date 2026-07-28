@@ -1,596 +1,398 @@
 /*
- * Design tokens — THE OBSERVATORY (see docs/observatory.md).
- * ALL app colors reference these --color-* / --kind-* variables; never
- * hardcode a hue in component CSS.
+ * Design tokens — GRAIN (see docs/grain.md §A; that document is binding).
  *
- * The app's background is a LIVE SKY: a time-of-day gradient painted by the
- * .sky-backdrop element (05-sky.css) from the --sky-* tokens, which
- * src/utils/sky.js + SkyBackdrop.jsx update every minute (sunrise, day,
- * golden hour, sunset, dusk, night). Content sits on translucent GLASS
- * surfaces over that sky; one warm signal color (starlight gold on the
- * default scheme) carries every action and progress mark.
+ * Grain replaces the Observatory. There is no sky, no glass, no blur, no
+ * shadow, no gradient, no radius and no monospace voice. The whole system is
+ * ONE REPEATING UNIT (--u: 28px), hairlines carrying every separation, one
+ * type family, and one accent used only for a derived value, a live value or
+ * a target notch.
  *
- * Three independent axes drive the palette:
- *   1. Color scheme  → [data-color-scheme='…'] sets hue "seeds":
- *        --scheme-h  (base hue: tints glass fallbacks + kind colors)
- *        --scheme-s  (base saturation)
- *        --scheme-ch (complementary hue used for kinds)
- *        --scheme-on (text drawn on a solid accent fill)
- *      plus OPTIONAL accent seeds (used by the default Starlight scheme to
- *      give gold signals over the indigo sky):
- *        --accent-h / --accent-s          (accent hue/sat; default: scheme hue)
- *        --accent-l-dark / --accent-l-light  (accent lightness per mode)
- *        --on-accent-dark / --on-accent-light
- *   2. Light / dark  → [data-theme-mode='light'|'dark'] — in the Observatory
- *      this means DAY / NIGHT. In the default "auto" theme choice the mode is
- *      driven by the local clock (light 08:00–18:30), not the OS.
- *   3. UI style      → [data-ui-style] — geometry/typography overlay
- *      ('anisota' = square corners + serif), orthogonal to the above.
+ * Three axes drive the palette:
+ *   1. Light / dark   → [data-theme-mode='light'|'dark'] on <html>: DAY paper
+ *      vs NIGHT paper. The theme choice 'system' means AUTO = by the local
+ *      clock (light 08:00–18:30), not the OS. Set by src/utils/theme.js and
+ *      pre-painted by the inline script in index.html — keep that contract.
+ *   2. Color scheme   → [data-color-scheme='…'] changes the ACCENT HUE AND
+ *      NOTHING ELSE. Paper, ink, dim and both hairlines are constant across
+ *      all twelve schemes. Every id is a preferences-lexicon enum value and
+ *      some are leveling/referral rewards: NEVER delete one.
+ *   3. UI style       → [data-ui-style] is retained for the preferences enum
+ *      but NO CSS keys off it any more. Grain is the only style.
  *
- * Semantics (positive / negative / warning) stay fixed per mode so red always
- * reads as red regardless of scheme.
+ * New Grain code uses the Grain primitives (--pa --tx --dim --hr --hr2 --ac
+ * --acs --acw --u). The --color-* / --radius-* / --shadow-* names at the
+ * bottom are COMPATIBILITY ALIASES for straggler call sites only.
  */
 
 :root {
-  /* shape · type · motion — independent of scheme and mode.
-     The Observatory is SQUARE-EDGED: glass panels, chips, buttons, sheets and
-     the dock are hard rectangles (the whole radius scale is 0). Circles are
-     reserved for POINTS and DIALS — day-dots, orbs, avatars, rings, the FAB —
-     which set border-radius: 50% directly and deliberately stay round. */
-  --radius-sm: 0px;
-  --radius: 0px;
-  --radius-lg: 0px;
-  --radius-pill: 0px;
-  --radius-tile: 0px;
+  /* ---- THE UNIT ------------------------------------------------------
+     Every vertical measure in the app is 1u (28px, read-only row), 2u
+     (56px, any interactive row — 28px is under the 44px touch minimum) or
+     4u (112px, a hero readout or chart block). Nothing in between. */
+  --u: 28px;
 
-  /* Two voices (docs/observatory.md rule 4): --font-mono is the INSTRUMENT
-     voice — every label, value, date, unit, count. --font-sans is the HUMAN
-     voice — names, notes, titles, buttons, body text. */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'IBM Plex Mono', Menlo, Consolas, monospace;
+  /* ---- accent seeds (default scheme = sky) ---------------------------
+     [data-color-scheme='…'] overrides these four and nothing else; the
+     day/night blocks below derive --ac / --acs / --acw from them. These
+     defaults are the first-paint fallback before initScheme() hydrates —
+     keep them in sync with the [data-color-scheme='sky'] block. */
+  --ac-h: 212;
+  --ac-s: 41%;
+  --ac-l-day: 30%;
+  --ac-l-night: 67%;
 
+  /* ---- type ----------------------------------------------------------
+     ONE family, three weights (400/600/700), tabular numerals globally.
+     There is no second face and no monospace: structure comes from
+     alignment, not from a type switch. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  --fs-micro: 0.64rem; /* jot-gutter timestamps, dense meta */
+  --fs-label: 0.61rem; /* the caps label: .16em tracking, 600, --dim */
+  --fs-tiny: 0.72rem; /* chips, table headers */
+  --fs-k: 0.82rem; /* row key / left side */
+  --fs-lede: 0.84rem; /* one-sentence explanatory text */
+  --fs-v: 0.88rem; /* row value / right side (600) */
+  --fs-body: 0.94rem; /* paragraph body, inputs */
+  --fs-h3: 0.98rem; /* sub-heading (600, -.01em) */
+  --fs-h2: 1.12rem; /* section heading (700, -.025em) */
+  --fs-h1: 1.5rem; /* page title (700, -.035em) */
+  --fs-hero: 2rem; /* the one big number on a detail screen */
+
+  /* ---- space + size --------------------------------------------------- */
+  --sp-1: 2px; /* hairline-adjacent nudge */
+  --sp-2: 4px; /* icon/label gap */
+  --sp-3: 7px; /* inline gap (u/4) */
+  --sp-4: 14px; /* block gap (u/2) */
+  --sp-5: 28px; /* section gap (1u) */
+  --sp-6: 56px; /* major break (2u) */
+
+  --gut: 16px; /* page side gutter */
+  --jot-gut: 44px; /* the permanent margin-jot timestamp column */
+  --tap: 44px; /* minimum touch target */
+  --page-max: 680px; /* page content max-width */
+  --dock-h: calc(var(--u) * 3); /* 84px — util row (1u) + main row (2u) */
+  /* Permanent overflow so iOS never reflows the sticky dock. LOAD-BEARING —
+     this is a PWA workaround, not a style choice. */
+  --scroll-buffer: 24px;
+  /* There is no top chrome in Grain; the safe area is the whole "header".
+     .g-app may restate this — same value. */
+  --header-h: env(safe-area-inset-top);
+
+  /* ---- motion ---------------------------------------------------------
+     Animatable properties are exhaustively: opacity, transform: translate*,
+     width, height, background-color, color, border-color. No filter, no
+     blur, no scale past 1, no bounce, no springs. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --tap: 44px;
-
-  /* default color scheme = SKY (cerulean glass + a gold accent by night, SUN
-     AMBER by day — a warm accent contrasts against the blue daytime sky and
-     glows on the night sky, so it pops at every sky interval). These are the
-     first-paint fallbacks before [data-color-scheme='sky'] hydrates; keep them
-     in sync with that block. */
-  --scheme-h: 208;
-  --scheme-s: 72%;
-  --scheme-ch: 34;
-  --scheme-on: #ffffff;
-  --accent-h: 45;
-  --accent-s: 92%;
-  --accent-l-dark: 76%;
-  --accent-h-light: 32;
-  --accent-s-light: 94%;
-  --accent-l-light: 39%;
-  --on-accent-dark: #1b1305;
-  --on-accent-light: #ffffff;
-
-  /* Ambient celestial luminance (0–1), set live by SkyBackdrop from the sun's
-     altitude by day / moonlight by night. A subtle hook so the sky's light
-     touches the UI — currently it lifts the accent glow (see --glow-accent).
-     This default holds until the engine hydrates. */
-  --sky-lum: 0.5;
-}
-
-/* ---- color schemes = OBSERVATORY ATMOSPHERES ----
-   Redesigned from scratch for the Observatory (the pre-sky hue-swap themes
-   ported badly). Each scheme is a full kit designed against the living sky:
-     - accent PAIR: a luminous night tone + a deep day tone (never the same
-       lightness — day accents pick a WARMER/DEEPER hue, not a darkened tint)
-     - glass tint (--scheme-h/s) + kind complement (--scheme-ch)
-     - a sky condition: --sky-filter tints the backdrop itself (05-sky.css),
-       so a theme changes the WORLD, not just the buttons.
-   IDs are STABLE (preferences lexicon enum + synced records); only the
-   design behind each id changed. Labels live in constants/schemes.js. */
-
-/* STARLIGHT (id: indigo, default) — the reference sky: indigo glass, gold
-   by night, sun amber by day. */
-[data-color-scheme='indigo'] {
-  --scheme-h: 245;
-  --scheme-s: 90%;
-  --scheme-ch: 30;
-  --scheme-on: #ffffff;
-  --accent-h: 42;
-  --accent-s: 82%;
-  --accent-l-dark: 78%;
-  --accent-h-light: 27;
-  --accent-s-light: 90%;
-  --accent-l-light: 37%;
-  --on-accent-dark: #1c1408;
-  --on-accent-light: #ffffff;
-  --sky-filter: none;
-}
-
-/* SKY (id: sky, DEFAULT) — the reference daylight scheme, tuned for optimal
-   contrast at EVERY sky interval. Clean cerulean glass; the accent is the SUN
-   itself — luminous gold by night, deep sun-amber by day. A warm accent is
-   deliberate: it is complementary to the blue daytime sky (max contrast when
-   light-mode is active) and glows against the dark night sky, so the one
-   signal color pops at dawn, noon, golden hour and midnight alike. */
-[data-color-scheme='sky'] {
-  --scheme-h: 208;
-  --scheme-s: 72%;
-  --scheme-ch: 34;
-  --scheme-on: #ffffff;
-  --accent-h: 45;
-  --accent-s: 92%;
-  --accent-l-dark: 76%;
-  --accent-h-light: 32;
-  --accent-s-light: 94%;
-  --accent-l-light: 39%;
-  --on-accent-dark: #1b1305;
-  --on-accent-light: #ffffff;
-  --sky-filter: none;
-}
-
-/* TWILIGHT (id: violet) — moonlit lilac by night, plum by day; the sky leans
-   violet. */
-[data-color-scheme='violet'] {
-  --scheme-h: 268;
-  --scheme-s: 55%;
-  --scheme-ch: 45;
-  --scheme-on: #ffffff;
-  --accent-h: 278;
-  --accent-s: 70%;
-  --accent-l-dark: 82%;
-  --accent-h-light: 285;
-  --accent-s-light: 60%;
-  --accent-l-light: 38%;
-  --on-accent-dark: #1a1026;
-  --on-accent-light: #ffffff;
-  --sky-filter: hue-rotate(10deg) saturate(1.06);
-}
-
-/* MOONTIDE (id: ocean) — moon-silver cyan by night, deep teal by day; a
-   cooler sea sky. */
-[data-color-scheme='ocean'] {
-  --scheme-h: 210;
-  --scheme-s: 45%;
-  --scheme-ch: 180;
-  --scheme-on: #ffffff;
-  --accent-h: 190;
-  --accent-s: 55%;
-  --accent-l-dark: 80%;
-  --accent-h-light: 200;
-  --accent-s-light: 65%;
-  --accent-l-light: 33%;
-  --on-accent-dark: #06181d;
-  --on-accent-light: #ffffff;
-  --sky-filter: hue-rotate(-12deg) saturate(0.95);
-}
-
-/* VERDANT (id: emerald) — firefly green by night, moss by day. */
-[data-color-scheme='emerald'] {
-  --scheme-h: 170;
-  --scheme-s: 30%;
-  --scheme-ch: 90;
-  --scheme-on: #ffffff;
-  --accent-h: 95;
-  --accent-s: 55%;
-  --accent-l-dark: 76%;
-  --accent-h-light: 130;
-  --accent-s-light: 55%;
-  --accent-l-light: 30%;
-  --on-accent-dark: #0c1608;
-  --on-accent-light: #ffffff;
-  --sky-filter: hue-rotate(-8deg) saturate(0.96);
-}
-
-/* AFTERGLOW (id: rose) — rose-gold by night, terracotta by day; a warmed
-   sky. (Day accent sits at terracotta, not crimson, so it never reads as
-   the error semantic.) */
-[data-color-scheme='rose'] {
-  --scheme-h: 335;
-  --scheme-s: 40%;
-  --scheme-ch: 20;
-  --scheme-on: #ffffff;
-  --accent-h: 345;
-  --accent-s: 70%;
-  --accent-l-dark: 82%;
-  --accent-h-light: 12;
-  --accent-s-light: 70%;
-  --accent-l-light: 38%;
-  --on-accent-dark: #24090d;
-  --on-accent-light: #ffffff;
-  --sky-filter: hue-rotate(6deg) saturate(1.1);
-}
-
-/* EMBER (id: amber) — candlelight by night, burnt sienna by day. */
-[data-color-scheme='amber'] {
-  --scheme-h: 20;
-  --scheme-s: 20%;
-  --scheme-ch: 210;
-  --scheme-on: #ffffff;
-  --accent-h: 32;
-  --accent-s: 95%;
-  --accent-l-dark: 72%;
-  --accent-h-light: 18;
-  --accent-s-light: 85%;
-  --accent-l-light: 38%;
-  --on-accent-dark: #1f1204;
-  --on-accent-light: #ffffff;
-  --sky-filter: hue-rotate(4deg) saturate(1.08);
-}
-
-/* MIST (id: slate) — a fogged-in observatory: silver by night, graphite by
-   day, the sky itself desaturated to overcast. */
-[data-color-scheme='slate'] {
-  --scheme-h: 222;
-  --scheme-s: 12%;
-  --scheme-ch: 222;
-  --scheme-on: #ffffff;
-  --accent-h: 215;
-  --accent-s: 15%;
-  --accent-l-dark: 84%;
-  --accent-h-light: 220;
-  --accent-s-light: 18%;
-  --accent-l-light: 32%;
-  --on-accent-dark: #10141c;
-  --on-accent-light: #ffffff;
-  --sky-filter: saturate(0.35);
-}
-
-/* ---- unlockable atmospheres (earned by leveling up) ---- */
-
-/* HORIZON (id: sunset, Lv 3) — coral by night, vermilion by day; the warm
-   band of the sky turned up. */
-[data-color-scheme='sunset'] {
-  --scheme-h: 350;
-  --scheme-s: 35%;
-  --scheme-ch: 45;
-  --scheme-on: #ffffff;
-  --accent-h: 14;
-  --accent-s: 90%;
-  --accent-l-dark: 76%;
-  --accent-h-light: 10;
-  --accent-s-light: 80%;
-  --accent-l-light: 40%;
-  --on-accent-dark: #230b04;
-  --on-accent-light: #ffffff;
-  --sky-filter: hue-rotate(6deg) saturate(1.18);
-}
-
-/* NEBULA (id: nebula, Lv 6) — orchid by night, deep magenta by day; the sky
-   rotated toward violet-pink interstellar dust. */
-[data-color-scheme='nebula'] {
-  --scheme-h: 285;
-  --scheme-s: 55%;
-  --scheme-ch: 190;
-  --scheme-on: #ffffff;
-  --accent-h: 300;
-  --accent-s: 80%;
-  --accent-l-dark: 80%;
-  --accent-h-light: 300;
-  --accent-s-light: 70%;
-  --accent-l-light: 36%;
-  --on-accent-dark: #1f0a1f;
-  --on-accent-light: #ffffff;
-  --sky-filter: hue-rotate(24deg) saturate(1.25);
-}
-
-/* AURORA (id: aurora, Lv 10) — ice green by night, spruce by day; the sky
-   rotated toward the green curtain. */
-[data-color-scheme='aurora'] {
-  --scheme-h: 200;
-  --scheme-s: 50%;
-  --scheme-ch: 280;
-  --scheme-on: #ffffff;
-  --accent-h: 160;
-  --accent-s: 70%;
-  --accent-l-dark: 76%;
-  --accent-h-light: 165;
-  --accent-s-light: 75%;
-  --accent-l-light: 28%;
-  --on-accent-dark: #06180f;
-  --on-accent-light: #ffffff;
-  --sky-filter: hue-rotate(-26deg) saturate(1.12);
-}
-
-/* SOLSTICE (id: gold, Lv 16) — maximal starlight: brilliant gold by night,
-   brass by day, the whole sky a touch more luminous. */
-[data-color-scheme='gold'] {
-  --scheme-h: 245;
-  --scheme-s: 60%;
-  --scheme-ch: 250;
-  --scheme-on: #ffffff;
-  --accent-h: 46;
-  --accent-s: 95%;
-  --accent-l-dark: 76%;
-  --accent-h-light: 33;
-  --accent-s-light: 95%;
-  --accent-l-light: 38%;
-  --on-accent-dark: #1c1408;
-  --on-accent-light: #ffffff;
-  --sky-filter: saturate(1.15) brightness(1.02);
+  --dur-1: 60ms; /* mechanic feedback (tooth rise, strata select) */
+  --dur-2: 120ms; /* value / opacity changes */
+  --dur-3: 180ms; /* the longest transition permitted, except sheets */
+  --dur-sheet: 300ms; /* sheet slide only */
 }
 
 /* ---------------------------------------------------------------------------
- * UI style — an AESTHETIC axis (shape + type) orthogonal to the color scheme
- * and light/dark mode. Set via [data-ui-style] on <html> (see utils/theme.js).
- * 'default' (no attribute) is the Observatory look. 'anisota' borrows the
- * sibling app's aesthetic: square edges everywhere and a serif face. It only
- * reshapes GEOMETRY and TYPOGRAPHY — every color still comes from the active
- * scheme/mode tokens, so all schemes work in either style.
+ * COLOR SCHEMES — accent hue only.
+ *
+ * A scheme sets four seeds: hue, saturation, and a lightness for day and for
+ * night. It does NOT touch paper, ink, dim or the hairlines: Grain schemes
+ * change the SIGNAL, never the world. (--sky-filter is gone with the sky.)
+ *
+ * The ids are a lexicon enum written to the synced preferences record and the
+ * four unlockable ones are progression rewards (see constants/schemes.js +
+ * utils/leveling.js). An id may never be deleted or renamed.
  * ------------------------------------------------------------------------- */
-:root[data-ui-style='anisota'] {
-  /* The Observatory default is already square-edged; Anisota adds the serif
-     face and (below) squares even the circular points/dials — no exceptions. */
-  /* serif primary face; --font-mono (data/numbers) is deliberately untouched */
-  --font-sans: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, 'Times New Roman', serif;
+
+/* SKY (default) — the reference ink blue. These seeds reproduce the spec
+   hexes #2E4A6B (day) / #86A9CE (night). */
+[data-color-scheme='sky'] {
+  --ac-h: 212;
+  --ac-s: 41%;
+  --ac-l-day: 30%;
+  --ac-l-night: 67%;
 }
 
-/* Most surfaces round via the --radius-* tokens above, but a handful of rules
-   hardcode a radius (pills at 999px, circular avatars at 50%, one-off px). This
-   scoped catch-all enforces "square edges, no exceptions" for the Anisota style
-   without touching the default look. */
-:root[data-ui-style='anisota'] *,
-:root[data-ui-style='anisota'] *::before,
-:root[data-ui-style='anisota'] *::after {
-  border-radius: 0 !important;
+/* STARLIGHT (id: indigo) */
+[data-color-scheme='indigo'] {
+  --ac-h: 245;
+  --ac-s: 34%;
+  --ac-l-day: 34%;
+  --ac-l-night: 70%;
 }
 
-/* ---- dark mode = NIGHT (also the no-attribute default) ---- */
+/* TWILIGHT (id: violet) */
+[data-color-scheme='violet'] {
+  --ac-h: 278;
+  --ac-s: 30%;
+  --ac-l-day: 36%;
+  --ac-l-night: 72%;
+}
+
+/* MOONTIDE (id: ocean) */
+[data-color-scheme='ocean'] {
+  --ac-h: 192;
+  --ac-s: 38%;
+  --ac-l-day: 28%;
+  --ac-l-night: 64%;
+}
+
+/* VERDANT (id: emerald) */
+[data-color-scheme='emerald'] {
+  --ac-h: 152;
+  --ac-s: 32%;
+  --ac-l-day: 26%;
+  --ac-l-night: 62%;
+}
+
+/* AFTERGLOW (id: rose) */
+[data-color-scheme='rose'] {
+  --ac-h: 342;
+  --ac-s: 34%;
+  --ac-l-day: 34%;
+  --ac-l-night: 72%;
+}
+
+/* EMBER (id: amber) */
+[data-color-scheme='amber'] {
+  --ac-h: 28;
+  --ac-s: 44%;
+  --ac-l-day: 32%;
+  --ac-l-night: 62%;
+}
+
+/* MIST (id: slate) */
+[data-color-scheme='slate'] {
+  --ac-h: 215;
+  --ac-s: 12%;
+  --ac-l-day: 32%;
+  --ac-l-night: 68%;
+}
+
+/* ---- unlockable schemes (leveling / referral rewards) ---- */
+
+/* HORIZON (id: sunset, Lv 3) */
+[data-color-scheme='sunset'] {
+  --ac-h: 12;
+  --ac-s: 46%;
+  --ac-l-day: 34%;
+  --ac-l-night: 68%;
+}
+
+/* NEBULA (id: nebula, Lv 6) */
+[data-color-scheme='nebula'] {
+  --ac-h: 300;
+  --ac-s: 32%;
+  --ac-l-day: 34%;
+  --ac-l-night: 72%;
+}
+
+/* AURORA (id: aurora, Lv 10) */
+[data-color-scheme='aurora'] {
+  --ac-h: 168;
+  --ac-s: 36%;
+  --ac-l-day: 26%;
+  --ac-l-night: 62%;
+}
+
+/* SOLSTICE (id: gold, Lv 16) */
+[data-color-scheme='gold'] {
+  --ac-h: 42;
+  --ac-s: 48%;
+  --ac-l-day: 30%;
+  --ac-l-night: 60%;
+}
+
+/* ---------------------------------------------------------------------------
+ * DAY — the paper. Also the bare :root fallback, so a first paint before
+ * initTheme() runs is correct rather than flashing.
+ * ------------------------------------------------------------------------- */
 :root,
-:root[data-theme-mode='dark'] {
-  /* live sky fallbacks — JS refines these every minute (deep night here so
-     first paint before hydration is correct at the most common hours) */
-  --sky-0: #030514;
-  --sky-1: #070b26;
-  --sky-2: #10143a;
-  --sky-3: #0a0d28;
-  --sky-horizon: #8a5344;
-  --sky-horizon-a: 0;
-  --sky-stars: 1;
-  --sky-sun: 0;
-  /* sun/moon halo tint (05-sky.css inner gradient stop) — a static fallback
-     like the stops above; the halo's visibility rides --sky-sun */
-  --sky-sun-color: rgba(255, 244, 214, 0.85);
-
-  /* deep fallback: splash, chrome color-mix base, canvas behind the sky
-     element. NOT the page background — the sky is. Tinted by the live
-     --sky-0 zenith so chrome breathes with the hour. */
-  --color-bg: color-mix(in srgb, var(--sky-0) 62%, hsl(var(--scheme-h) 32% 7%));
-
-  /* the CLOUD BANK the bottom dock stands in (10-shell.css): the near-ground
-     sky lifted a step toward a pale scheme-tinted haze — a moonlit cloud, so
-     it reads as weather IN the sky, not a bar over it. Opaque on purpose
-     (it conceals content scrolling beneath the dock); tracks the live
-     --sky-3, so dawn/dusk tint it automatically. */
-  --sky-cloud: color-mix(in srgb, var(--sky-3) 84%, hsl(var(--scheme-h) 26% 78%));
-  --sky-cloud-soft: color-mix(in srgb, var(--sky-cloud) 55%, transparent);
-
-  /* GLASS surfaces — darkening night-glass so text stays legible even over
-     the bright horizon band of a sunrise/sunset sky. Panels do NOT blur
-     (docs/observatory.md blur budget); sheets/chrome do. */
-  --color-surface: color-mix(in srgb, hsl(var(--scheme-h) 45% 9%) 48%, transparent);
-  --color-surface-2: color-mix(in srgb, hsl(var(--scheme-h) 42% 12%) 60%, transparent);
-  --color-surface-3: color-mix(in srgb, hsl(var(--scheme-h) 40% 16%) 70%, transparent);
-  --color-bg-elevated: color-mix(in srgb, color-mix(in srgb, var(--sky-1) 38%, hsl(var(--scheme-h) 42% 9%)) 93%, transparent);
-  --color-border: rgba(255, 255, 255, 0.13);
-  --color-border-strong: rgba(255, 255, 255, 0.26);
-
-  /* text */
-  --color-text: #eef0ff;
-  --color-text-secondary: hsl(var(--scheme-h) 30% 82%);
-  --color-text-muted: hsl(var(--scheme-h) 20% 62%);
-
-  /* accent — the one signal (starlight gold on the default scheme) */
-  --color-accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l-dark));
-  --color-accent-strong: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l-dark) - 12%));
-  --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
-  --color-on-accent: var(--on-accent-dark);
-  /* the accent glow breathes with the night's light: dimmer under a new moon,
-     stronger under a high full moon (--sky-lum) — the sky touching the UI */
-  --glow-accent: 0 0 calc(12px + 8px * var(--sky-lum, 0.35))
-    color-mix(in srgb, var(--color-accent) calc(30% + 14% * var(--sky-lum, 0.35)), transparent);
-
-  /* neutral data line for charts (series beyond the first use --kind-*) */
-  --color-data: #9fb8ff;
-  --color-data-soft: rgba(159, 184, 255, 0.16);
-
-  /* semantics — fixed per mode so meaning is stable across schemes */
-  --color-positive: #34d399;
-  --color-positive-soft: rgba(52, 211, 153, 0.15);
-  --color-negative: #fb7185;
-  --color-negative-soft: rgba(251, 113, 133, 0.15);
-  --color-warning: #fbbf24;
-  --color-warning-soft: rgba(251, 191, 36, 0.16);
-  /* text drawn on a solid positive/negative fill */
-  --color-on-positive: #04140d;
-  --color-on-negative: #1a0509;
-  /* aliases kept for existing code */
-  --color-success: var(--color-positive);
-  --color-error: var(--color-negative);
-
-  /* per-tracker-substrate tints — MONOCHROMATIC. The substrates no longer each
-     carry their own hue (that read as too many colors over the sky); they all
-     share one low-saturation ink neutral of the scheme hue, and the single gold
-     --color-accent stays the only signal. Substrates are told apart by their
-     icon + label, not by color. (Kept as per-kind tokens so a future scheme can
-     reintroduce differentiation without touching call-sites.) */
-  --kind-neutral: hsl(var(--scheme-h) 15% 74%);
-  --kind-neutral-soft: color-mix(in srgb, var(--kind-neutral) 15%, transparent);
-  --kind-number: var(--kind-neutral);
-  --kind-number-soft: var(--kind-neutral-soft);
-  --kind-time: var(--kind-neutral);
-  --kind-time-soft: var(--kind-neutral-soft);
-  --kind-list: var(--kind-neutral);
-  --kind-list-soft: var(--kind-neutral-soft);
-  --kind-dataset: var(--kind-neutral);
-  --kind-dataset-soft: var(--kind-neutral-soft);
-  --kind-project: var(--kind-neutral);
-  --kind-project-soft: var(--kind-neutral-soft);
-  --kind-game: var(--kind-neutral);
-  --kind-game-soft: var(--kind-neutral-soft);
-  /* legacy kind tokens */
-  --kind-habit: var(--kind-neutral);
-  --kind-habit-soft: var(--kind-neutral-soft);
-  --kind-target: var(--kind-neutral);
-  --kind-target-soft: var(--kind-neutral-soft);
-  --kind-average: var(--kind-neutral);
-  --kind-average-soft: var(--kind-neutral-soft);
-  --kind-logbook: var(--kind-neutral);
-  --kind-logbook-soft: var(--kind-neutral-soft);
-
-  /* forms — glass inputs */
-  --color-input-bg: color-mix(in srgb, hsl(var(--scheme-h) 40% 6%) 55%, transparent);
-  --color-input-border: rgba(255, 255, 255, 0.18);
-
-  /* misc */
-  --color-ring-track: rgba(255, 255, 255, 0.1);
-  --color-skeleton: rgba(255, 255, 255, 0.07);
-  --color-skeleton-highlight: rgba(255, 255, 255, 0.13);
-  --color-overlay: rgba(4, 6, 20, 0.62);
-
-  /* shadows — quiet; only sheets/popovers/FAB should reference these */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow: 0 10px 30px rgba(2, 4, 18, 0.35);
-  --shadow-lg: 0 18px 50px rgba(2, 4, 18, 0.5);
-
-  color-scheme: dark;
-}
-
-/* ---- light mode = DAY ---- */
 :root[data-theme-mode='light'] {
-  /* live sky fallbacks — a settled morning (JS refines) */
-  --sky-0: #6f9cd4;
-  --sky-1: #9fc0e4;
-  --sky-2: #cfe1f1;
-  --sky-3: #e9f1f8;
-  --sky-horizon: #fff2cf;
-  --sky-horizon-a: 0.15;
-  --sky-stars: 0;
-  --sky-sun: 0.35;
-  /* sun halo tint — see the dark block's note */
-  --sky-sun-color: rgba(255, 244, 214, 0.85);
+  --pa: #dedcd6; /* paper — the only background colour in the app */
+  --tx: #1d1f1e; /* ink — text, filled marks, primary button fill */
+  --dim: #6f716c; /* secondary ink — labels, keys, timestamps, inactive nav */
+  --hr: #c5c3bc; /* hairline — every separator and ordinary border */
+  --hr2: #adaaa1; /* strong hairline — button/chip/input borders, comb teeth */
 
-  /* the canvas + sheet tints BREATHE with the live sky (the --sky-* tokens
-     update every minute), so chrome and sheets stay in sync with the hour
-     instead of sitting as detached flat white */
-  --color-bg: color-mix(in srgb, var(--sky-1) 42%, #f2f7fc);
+  /* the one accent: derived values, live values and target notches ONLY */
+  --ac: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day));
+  --acs: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day) / 0.13); /* scrub/band fill */
+  --acw: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day) / 0.3); /* live hairline */
 
-  /* daylight cloud bank (see the dark block's note): near-white, tinted by
-     the live lower sky so golden hour warms it. Opaque for concealment. */
-  --sky-cloud: color-mix(in srgb, var(--sky-2) 26%, #ffffff);
-  --sky-cloud-soft: color-mix(in srgb, var(--sky-cloud) 55%, transparent);
+  --pr: color-mix(in srgb, var(--tx) 6%, transparent); /* press / hover wash */
 
-  /* frosted daylight glass — fills stay white-alpha (the sky shows through);
-     EDGES are ink hairlines: white borders vanish on the near-white sheet
-     surface, so definition comes from ink, not white-on-white */
-  --color-surface: rgba(255, 255, 255, 0.55);
-  --color-surface-2: rgba(255, 255, 255, 0.7);
-  --color-surface-3: rgba(255, 255, 255, 0.82);
-  --color-bg-elevated: color-mix(in srgb, color-mix(in srgb, var(--sky-1) 16%, #ffffff) 95%, transparent);
-  --color-border: rgba(23, 35, 63, 0.14);
-  --color-border-strong: rgba(23, 35, 63, 0.3);
+  --neg: #a6372a; /* semantic red — destructive + error ONLY */
+  --neg-w: rgba(166, 55, 42, 0.12);
 
-  --color-text: #17233f;
-  --color-text-secondary: #3c4c70;
-  --color-text-muted: #64739a;
-
-  --color-accent: hsl(var(--accent-h-light, var(--accent-h)) var(--accent-s-light, var(--accent-s)) var(--accent-l-light));
-  --color-accent-strong: hsl(var(--accent-h-light, var(--accent-h)) var(--accent-s-light, var(--accent-s)) calc(var(--accent-l-light) - 4%));
-  --color-accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
-  --color-on-accent: var(--on-accent-light);
-  /* daylight: the glow lifts with the sun's altitude (--sky-lum) */
-  --glow-accent: 0 0 calc(11px + 7px * var(--sky-lum, 0.6))
-    color-mix(in srgb, var(--color-accent) calc(24% + 12% * var(--sky-lum, 0.6)), transparent);
-
-  --color-data: #2f5fbf;
-  --color-data-soft: rgba(47, 95, 191, 0.13);
-
-  --color-positive: #10b981;
-  --color-positive-soft: rgba(16, 185, 129, 0.12);
-  --color-negative: #ef4444;
-  --color-negative-soft: rgba(239, 68, 68, 0.12);
-  --color-warning: #d97706;
-  --color-warning-soft: rgba(217, 119, 6, 0.13);
-  --color-on-positive: #ffffff;
-  --color-on-negative: #ffffff;
-  --color-success: var(--color-positive);
-  --color-error: var(--color-negative);
-
-  /* per-tracker-substrate tints (light) — MONOCHROMATIC, see dark block. One ink
-     neutral for every substrate; gold --color-accent is the only signal. */
-  --kind-neutral: hsl(var(--scheme-h) 14% 38%);
-  --kind-neutral-soft: color-mix(in srgb, var(--kind-neutral) 12%, transparent);
-  --kind-number: var(--kind-neutral);
-  --kind-number-soft: var(--kind-neutral-soft);
-  --kind-time: var(--kind-neutral);
-  --kind-time-soft: var(--kind-neutral-soft);
-  --kind-list: var(--kind-neutral);
-  --kind-list-soft: var(--kind-neutral-soft);
-  --kind-dataset: var(--kind-neutral);
-  --kind-dataset-soft: var(--kind-neutral-soft);
-  --kind-project: var(--kind-neutral);
-  --kind-project-soft: var(--kind-neutral-soft);
-  --kind-game: var(--kind-neutral);
-  --kind-game-soft: var(--kind-neutral-soft);
-  /* legacy kind tokens */
-  --kind-habit: var(--kind-neutral);
-  --kind-habit-soft: var(--kind-neutral-soft);
-  --kind-target: var(--kind-neutral);
-  --kind-target-soft: var(--kind-neutral-soft);
-  --kind-average: var(--kind-neutral);
-  --kind-average-soft: var(--kind-neutral-soft);
-  --kind-logbook: var(--kind-neutral);
-  --kind-logbook-soft: var(--kind-neutral-soft);
-
-  --color-input-bg: rgba(255, 255, 255, 0.72);
-  --color-input-border: rgba(23, 35, 63, 0.2);
-
-  --color-ring-track: rgba(23, 35, 63, 0.1);
-  --color-skeleton: rgba(255, 255, 255, 0.5);
-  --color-skeleton-highlight: rgba(255, 255, 255, 0.85);
-  --color-overlay: rgba(20, 28, 60, 0.4);
-
-  --shadow-sm: 0 1px 2px rgba(20, 28, 60, 0.06);
-  --shadow: 0 8px 24px rgba(20, 28, 60, 0.1);
-  --shadow-lg: 0 18px 50px rgba(20, 28, 60, 0.18);
+  --scrim: rgba(29, 31, 30, 0.42); /* sheet backdrop — flat, never blurred */
 
   color-scheme: light;
 }
 
-/* The "this is you / this still needs you" hairline — ONE recipe, everywhere
-   (home hero, Quick Log open rows, the challenge YOU panel and your
-   leaderboard row). Derives lazily from the active mode's accent + border. */
-:root {
-  --color-border-accent: color-mix(in srgb, var(--color-accent) 38%, var(--color-border));
+/* ---------------------------------------------------------------------------
+ * NIGHT — the same paper, inverted. Nothing else changes: same unit, same
+ * hairline structure, same accent hue at a lighter step.
+ * ------------------------------------------------------------------------- */
+:root[data-theme-mode='dark'] {
+  --pa: #1c1d1b;
+  --tx: #e3e1d9;
+  --dim: #8b8c85;
+  --hr: #33342f;
+  --hr2: #4a4b44;
 
-  /* DOCK INK — the at-rest color of the bottom dock's chrome (inactive tab
-     icons, the bell/theme/settings cluster, the sync telemetry strip). These
-     sit on the near-ground cloud bank, which at dawn/sunrise/golden hour/sunset
-     turns bright peach/cream while the UI is still in dark mode — so the light
-     whisper-muted ink washes out against it (docs/observatory.md). Instead of
-     darkening the sky, we darken the INK: blend the muted color toward a deep
-     scheme-tinted ink in proportion to --sky-horizon-a, which is high only
-     during those glowing transitions and ~0 at deep night and midday. So the
-     chrome reads dark-on-bright when the horizon glows and stays the light
-     whisper on the dark night sky — the living sky itself is untouched.
-     Resolves per mode via --color-text-muted; in light mode horizon-a≈0 so it
-     is just the (already dark) daytime muted ink. */
-  --dock-ink: color-mix(in srgb, var(--color-text-muted),
-    hsl(var(--scheme-h) 24% 22%) calc(var(--sky-horizon-a, 0) * 120%));
+  --ac: hsl(var(--ac-h) var(--ac-s) var(--ac-l-night));
+  --acs: hsl(var(--ac-h) var(--ac-s) var(--ac-l-night) / 0.16);
+  --acw: hsl(var(--ac-h) var(--ac-s) var(--ac-l-night) / 0.34);
+
+  --pr: color-mix(in srgb, var(--tx) 8%, transparent);
+
+  --neg: #e0806f;
+  --neg-w: rgba(224, 128, 111, 0.16);
+
+  --scrim: rgba(0, 0, 0, 0.58);
+
+  color-scheme: dark;
 }
 
-/* The html canvas holds the opaque fallback; body is transparent so the
-   .sky-backdrop element (position:fixed; z-index:-1 — 05-sky.css) paints
-   between them. No flash, and the sky shows through everything. */
+/* ---------------------------------------------------------------------------
+ * APP-WIDE COMPATIBILITY ALIASES (docs/grain.md §A.6).
+ *
+ * Non-visual code across the app still reads these names; remapping them means
+ * that code keeps working and renders correctly Grain. They are declared once
+ * here — because every Grain primitive is redefined on the SAME element
+ * (<html>) per mode, each alias resolves to the active mode's value
+ * automatically, with no per-mode duplication.
+ *
+ * NEW GRAIN CODE MUST NOT REFERENCE THESE. Use --pa / --tx / --dim / --hr /
+ * --hr2 / --ac / --acs / --acw directly.
+ * ------------------------------------------------------------------------- */
+:root {
+  /* surfaces — there are no panels and no elevation, only paper */
+  --color-bg: var(--pa);
+  --color-bg-elevated: var(--pa);
+  --color-surface: transparent;
+  --color-surface-2: var(--pr);
+  --color-surface-3: var(--pr);
+
+  /* structure */
+  --color-border: var(--hr);
+  --color-border-strong: var(--hr2);
+  --color-border-accent: var(--acw);
+
+  /* ink — Grain has two inks, not three, so secondary and muted are both --dim */
+  --color-text: var(--tx);
+  --color-text-secondary: var(--dim);
+  --color-text-muted: var(--dim);
+
+  /* the one accent */
+  --color-accent: var(--ac);
+  --color-accent-strong: var(--ac);
+  --color-accent-soft: var(--acs);
+  --color-on-accent: var(--pa);
+
+  /* charts are ink */
+  --color-data: var(--tx);
+  --color-data-soft: var(--hr);
+
+  /* semantics — there is NO success green: a met goal is a DERIVED value, so
+     it reads in --ac. Red survives for destructive/error only. Warnings are
+     quiet (dim), never amber. */
+  --color-positive: var(--tx);
+  --color-positive-soft: transparent;
+  --color-on-positive: var(--pa);
+  --color-negative: var(--neg);
+  --color-negative-soft: var(--neg-w);
+  --color-on-negative: var(--pa);
+  --color-warning: var(--dim);
+  --color-warning-soft: transparent;
+  --color-success: var(--tx);
+  --color-error: var(--neg);
+
+  /* forms */
+  --color-input-bg: transparent;
+  --color-input-border: var(--hr2);
+
+  /* misc */
+  --color-ring-track: var(--hr);
+  --color-skeleton: var(--hr);
+  --color-skeleton-highlight: var(--hr2);
+  --color-overlay: var(--scrim);
+
+  /* geometry — radius is 0 EVERYWHERE. Buttons are bordered rectangles, never
+     pills; the only circles in Grain are tap-dots and pulse rings, which set
+     border-radius: 50% directly. */
+  --radius-sm: 0px;
+  --radius: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-pill: 0px;
+  --radius-tile: 0px;
+
+  /* depth — there is none. Structure is hairlines. */
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-lg: none;
+  --glow-accent: none;
+
+  /* DEPRECATED. The instrument voice is retired: one family only. Never
+     reference --font-mono in new code. */
+  --font-mono: var(--font-sans);
+
+  /* DEPRECATED. Per-substrate colour is retired — substrates are told apart by
+     name and shape, not hue. These exist only so straggler call sites (and
+     SUBSTRATE_META[x].color, which returns var(--kind-*)) still compile. */
+  --kind-neutral: var(--dim);
+  --kind-neutral-soft: transparent;
+  --kind-number: var(--dim);
+  --kind-number-soft: transparent;
+  --kind-time: var(--dim);
+  --kind-time-soft: transparent;
+  --kind-list: var(--dim);
+  --kind-list-soft: transparent;
+  --kind-dataset: var(--dim);
+  --kind-dataset-soft: transparent;
+  --kind-project: var(--dim);
+  --kind-project-soft: transparent;
+  --kind-game: var(--dim);
+  --kind-game-soft: transparent;
+  --kind-habit: var(--dim);
+  --kind-habit-soft: transparent;
+  --kind-target: var(--dim);
+  --kind-target-soft: transparent;
+  --kind-average: var(--dim);
+  --kind-average-soft: transparent;
+  --kind-logbook: var(--dim);
+  --kind-logbook-soft: transparent;
+}
+
+/* ---------------------------------------------------------------------------
+ * DELETED WITH NO ALIAS (docs/grain.md §A.6). Any surviving reference is a
+ * build error to fix at the call site, not to paper over here:
+ *
+ *   every --sky-*   (--sky-0..3, --sky-horizon, --sky-horizon-a, --sky-stars,
+ *                    --sky-sun, --sky-sun-color, --sky-sun-x/-alt/-up/-core,
+ *                    --sky-moon-*, --sky-lum, --sky-cloud, --sky-cloud-soft,
+ *                    --sky-filter, --sky-pan)
+ *   --dock-ink      (the cloud-bank ink compensation — no cloud bank exists)
+ *   --scheme-h, --scheme-s, --scheme-ch, --scheme-on
+ *   --accent-h, --accent-s, --accent-l-dark, --accent-h-light,
+ *   --accent-s-light, --accent-l-light, --on-accent-dark, --on-accent-light
+ *   --k, --k-soft   (the per-substrate colour custom prop)
+ *
+ * Also deleted: the [data-ui-style='anisota'] serif + square-everything
+ * overrides. data-ui-style is retained on <html> for the preferences enum
+ * (constants/uiStyles.js ids unchanged), but NO CSS keys off it — Grain is
+ * the only style.
+ * ------------------------------------------------------------------------- */
+
+/* Bootstrap only. src/styles/main/00-base.css owns the full element
+   normalisation; this keeps first paint correct if main.css is late. */
 html {
-  background: var(--color-bg);
+  background: var(--pa);
+  color: var(--tx);
+  font-family: var(--font-sans);
 }
 html,
 body {
   margin: 0;
   padding: 0;
-  color: var(--color-text);
-  font-family: var(--font-sans);
-}
-body {
-  background: transparent;
 }

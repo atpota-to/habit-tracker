@@ -1,0 +1,958 @@
+# GRAIN — the design contract
+
+**Status: binding.** Every agent converting this app builds against this document
+literally. If something you need is not in here, it does not exist yet — ask for the
+contract to be amended rather than inventing a class, a token or a component.
+
+Grain replaces **the Observatory** (`docs/observatory.md` — now historical, do not
+follow it). The working reference for the six input mechanics is
+`docs/grain-rig.html`: real, tested pointer-event code. Its **behaviour** is
+normative. Its **class names are not** — this document renames every class with a
+`g-` prefix (see §0.3) so Grain can land alongside the old stylesheet without
+collision.
+
+---
+
+## 0. The five rules, restated as engineering constraints
+
+1. **THE UNIT.** `--u: 28px`. Every vertical measure is `1u`, `2u` or `4u`.
+   Read-only rows are `1u`. **Interactive rows are `2u` (56px)** because 28px is
+   under the 44px touch minimum. This is non-negotiable and was found by building
+   the rig.
+2. **HAIRLINES CARRY ALL STRUCTURE.** A 1px `--hr` line is the only separator.
+   No cards, no panels, no glass, no `backdrop-filter`, no `box-shadow`, no
+   gradients, no blur. `border-radius: 0` everywhere. Circles exist only as
+   tap-dots (`.g-taps i`) and pulse rings (`.g-pulse`).
+3. **ONE ACCENT.** `--ac` appears **only** on: a derived value (a rollup, a
+   percentage, a goal status), a live value (a running clock, the value under
+   your finger), or a target notch. Never on chrome. Never on an inactive nav
+   item. Never on an active nav item (nav is chrome). Never on an ordinary row's
+   border. `--neg` (semantic red) is for destructive and error only. **There is
+   no success green** — a met goal is a *derived* value, so it reads in `--ac`.
+4. **ONE TYPE FAMILY.** One system sans, weights `400 / 600 / 700`,
+   `font-variant-numeric: tabular-nums` globally. **No monospace.** The old
+   mono-for-all-data instrument voice is retired. Small labels are the same sans,
+   uppercase, `.61rem`, `letter-spacing: .16em`, `--dim`.
+5. **DENSITY IS A RECORD, NOT A PERMISSION LEVEL.** Nothing is gated, hidden
+   behind a usage threshold, or "unlocked" by activity. Every configuration option
+   is reachable from the first second. Every tracker/detail/settings screen must
+   expose a **Full spec** link (`.g-spec-link`) to its complete `SpecList`.
+
+### 0.1 The row is the control
+
+No widget is ever added to a row. There are **no steppers, no sliders, no star
+ratings, no picker wheels, no switches**. The row you read is the row you touch.
+A toggle is a row that flips. A rating is a comb the width of the row. A number is
+a scrub along the row itself.
+
+### 0.2 Ownership model (15 agents, parallel)
+
+- **Stylesheet partials (§E) have exactly one owner each.** Feature agents write
+  JSX only.
+- **The class vocabulary (§C) is closed.** You may only use classes listed there.
+- If a screen needs geometry the vocabulary cannot express, use an inline `style`
+  containing **geometry properties only**: `display`, `grid-template-*`, `gap`,
+  `order`, `flex`, `width`, `min-width`, `max-width`, `height`, `margin`,
+  `padding`, `text-align`, `position`, `inset`, `left/right/top/bottom`,
+  `transform`. Values must come from the spacing/unit tokens (`var(--sp-3)`,
+  `calc(var(--u) * 2)`).
+- **Forbidden in inline styles and in any new CSS outside the owned partials:**
+  `color`, `background`, `background-color`, `border*`, `border-radius`,
+  `box-shadow`, `filter`, `backdrop-filter`, `font-family`, `font-size`,
+  `font-weight`, `letter-spacing`, `opacity` used as a visual style.
+- Amending the vocabulary = edit this document **and** the owning partial, in one
+  change, by the partial's owner.
+
+### 0.3 Rig class → Grain class
+
+`docs/grain-rig.html` is the mechanics reference; use these names in the app.
+
+| rig | Grain | rig | Grain |
+| --- | --- | --- | --- |
+| `.u` | `.g-u` | `.strata` | `.g-strata` |
+| `.u2` | `.g-u2` | `.strata i.on/.sel` | `.g-strata i.on/.sel` |
+| `.u.t` / `.u.n` | `.g-u--top` / `.g-u--bare` | `.jot` | `.g-jot` |
+| `.row` | `.g-row` | `.jot .gut` | `.g-jot-gut` |
+| `.k` / `.v` | `.g-k` / `.g-v` | `.jot input` | `.g-jot-in` |
+| `.v.ac` / `.v.q` | `.g-v--ac` / `.g-v--q` | `.jot.done` | `.g-jot--done` |
+| `.hd` | `.g-label` | `.chip` | `.g-chip` |
+| `.drag` | `.g-scrub` | `.chip[aria-pressed=true]` | `.g-chip--on` |
+| `.drag.tapper` | `.g-tapper` | `.chip.warn` | `.g-chip--ghost` |
+| `.fill` / `.fill.live` | `.g-fill` / `.g-fill--live` | `.logline` | `.g-u` (1-unit row) |
+| `.mark` / `.mark.end` / `.mark.ghost` | `.g-mark` / `.g-mark--end` / `.g-mark--ghost` | `.empty` | `.g-empty` |
+| `.float` / `.float.on` | `.g-float` / `.g-float--on` | `.out` | `.g-lede` |
+| `.scrubwrap` | `.g-scrubwrap` | `.ask` | `.g-lede` |
+| `.comb` / `.combwrap` | `.g-comb` / `.g-combwrap` | `.mh h2` | `.g-h2` |
+| `.taps` / `.pulse` | `.g-taps` / `.g-pulse` | `.for` | `.g-label` |
+
+---
+
+## A. Tokens
+
+All tokens live in **`public/theme.css`** (rewritten from scratch — every
+`--sky-*`, `--glow-*`, `--shadow-*`, `--kind-*` original definition is deleted).
+`public/theme.css` loads before `public/main.css`.
+
+### A.1 Grain primitives
+
+Defined on `:root` (day fallback, so first paint before `initTheme` is correct)
+and overridden by `:root[data-theme-mode='dark']`.
+
+| token | day | night | purpose |
+| --- | --- | --- | --- |
+| `--u` | `28px` | `28px` | THE UNIT. Every vertical measure is a multiple. |
+| `--pa` | `#DEDCD6` | `#1C1D1B` | Paper. The only background colour in the app. |
+| `--tx` | `#1D1F1E` | `#E3E1D9` | Ink. Primary text, filled marks, primary button fill. |
+| `--dim` | `#6F716C` | `#8B8C85` | Secondary ink. Labels, keys, timestamps, inactive nav. |
+| `--hr` | `#C5C3BC` | `#33342F` | Hairline. Every separator and ordinary border. |
+| `--hr2` | `#ADAAA1` | `#4A4B44` | Strong hairline. Button/chip/input borders, comb teeth at rest. |
+| `--ac` | `#2E4A6B` | `#86A9CE` | The accent. Derived / live values and target notches ONLY. |
+| `--acs` | `rgba(46,74,107,.13)` | `rgba(134,169,206,.16)` | Accent wash — scrub/band fills. |
+| `--acw` | `rgba(46,74,107,.30)` | `rgba(134,169,206,.34)` | Accent weak — accent-tinted hairlines on live rows. |
+| `--pr` | `color-mix(in srgb, var(--tx) 6%, transparent)` | `color-mix(in srgb, var(--tx) 8%, transparent)` | Press / hover wash on interactive rows and buttons. |
+| `--neg` | `#A6372A` | `#E0806F` | Semantic red. Destructive + error ONLY. |
+| `--neg-w` | `rgba(166,55,42,.12)` | `rgba(224,128,111,.16)` | Destructive wash. |
+| `--scrim` | `rgba(29,31,30,.42)` | `rgba(0,0,0,.58)` | Sheet backdrop. Flat colour — never blurred. |
+
+Day is `:root` and `:root[data-theme-mode='light']`; night is
+`:root[data-theme-mode='dark']`. `color-scheme: light` / `dark` accompanies each.
+
+### A.2 Scheme accent seeds — PRESERVED lexicon values
+
+`preferences.scheme` is a lexicon enum; **no id may ever be deleted**. In Grain a
+scheme changes **only the accent hue**. Paper, ink, dim and both hairlines are
+constant across all twelve schemes.
+
+Each `[data-color-scheme='<id>']` block sets four seeds and nothing else:
+
+```css
+[data-color-scheme='sky'] { --ac-h: 212; --ac-s: 41%; --ac-l-day: 30%; --ac-l-night: 67%; }
+```
+
+The mode blocks derive the accent triplet:
+
+```css
+--ac:  hsl(var(--ac-h) var(--ac-s) var(--ac-l-day));
+--acs: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day) / .13);
+--acw: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day) / .30);
+/* dark block uses --ac-l-night and .16 / .34 */
+```
+
+| id | label | `--ac-h` | `--ac-s` | `--ac-l-day` | `--ac-l-night` | unlock |
+| --- | --- | --- | --- | --- | --- | --- |
+| `sky` | Sky (**default**) | 212 | 41% | 30% | 67% | free |
+| `indigo` | Starlight | 245 | 34% | 34% | 70% | free |
+| `violet` | Twilight | 278 | 30% | 36% | 72% | free |
+| `ocean` | Moontide | 192 | 38% | 28% | 64% | free |
+| `emerald` | Verdant | 152 | 32% | 26% | 62% | free |
+| `rose` | Afterglow | 342 | 34% | 34% | 72% | free |
+| `amber` | Ember | 28 | 44% | 32% | 62% | free |
+| `slate` | Mist | 215 | 12% | 32% | 68% | free |
+| `sunset` | Horizon | 12 | 46% | 34% | 68% | Lv 3 |
+| `nebula` | Nebula | 300 | 32% | 34% | 72% | Lv 6 |
+| `aurora` | Aurora | 168 | 36% | 26% | 62% | Lv 10 |
+| `gold` | Solstice | 42 | 48% | 30% | 60% | Lv 16 |
+
+`sky`'s seeds reproduce the exact spec hexes `#2E4A6B` / `#86A9CE`. `--sky-filter`
+is **deleted** — schemes no longer change "the world", only the signal.
+
+`src/constants/schemes.js` gains `accent: { h, s, lDay, lNight }` per scheme and
+keeps `id`, `label`, `unlockLevel`, `DEFAULT_SCHEME = 'sky'`,
+`isSchemeUnlocked()` **unchanged**. The picker renders its swatch from `accent`
+via inline style on `.g-scheme-dot` (a **14px square**); the legacy `swatch` hex
+field stays for compatibility and is not read.
+
+### A.3 Type
+
+| token | value | purpose |
+| --- | --- | --- |
+| `--font-sans` | `ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif` | The only family. |
+| `--fs-micro` | `.64rem` | Jot-gutter timestamps, dense meta. |
+| `--fs-label` | `.61rem` | The caps label (`.16em` tracking, 600, `--dim`). |
+| `--fs-tiny` | `.72rem` | Chips, table headers. |
+| `--fs-k` | `.82rem` | Row key / left side. |
+| `--fs-lede` | `.84rem` | One-sentence explanatory text. |
+| `--fs-v` | `.88rem` | Row value / right side (600). |
+| `--fs-body` | `.94rem` | Paragraph body, inputs. |
+| `--fs-h3` | `.98rem` | Sub-heading (600, `-.01em`). |
+| `--fs-h2` | `1.12rem` | Section heading (700, `-.025em`). |
+| `--fs-h1` | `1.5rem` | Page title (700, `-.035em`). |
+| `--fs-hero` | `2rem` | The one big number on a detail screen (700, `-.04em`). |
+
+`body { font-size: 15px; line-height: 1.55; font-variant-numeric: tabular-nums; }`.
+Rows override to `line-height: 1` (flex-centred). Only weights 400, 600, 700 exist.
+
+### A.4 Space, size, motion
+
+| token | value | purpose |
+| --- | --- | --- |
+| `--sp-1` | `2px` | Hairline-adjacent nudges. |
+| `--sp-2` | `4px` | Icon/label gap. |
+| `--sp-3` | `7px` | Inline gap (`u/4`). |
+| `--sp-4` | `14px` | Block gap (`u/2`). |
+| `--sp-5` | `28px` | Section gap (`1u`). |
+| `--sp-6` | `56px` | Major break (`2u`). |
+| `--gut` | `16px` | Page side gutter. Matches the existing `.page` grid. |
+| `--jot-gut` | `44px` | The permanent margin-jot timestamp column. |
+| `--tap` | `44px` | Minimum touch target. |
+| `--page-max` | `680px` | Page content max-width. |
+| `--dock-h` | `calc(var(--u) * 3)` | 84px — util row (1u) + main row (2u). |
+| `--scroll-buffer` | `24px` | Permanent overflow so iOS never reflows the sticky dock. **Keep — load-bearing.** |
+| `--header-h` | `env(safe-area-inset-top)` | There is no top chrome. Set on `.g-app`. |
+| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | The only easing. |
+| `--dur-1` | `60ms` | Mechanic feedback (tooth rise, strata select). |
+| `--dur-2` | `120ms` | Value/opacity changes. |
+| `--dur-3` | `180ms` | The longest transition permitted, except sheets. |
+| `--dur-sheet` | `300ms` | Sheet slide only. |
+
+**Animatable properties (exhaustive):** `opacity`, `transform: translate*`,
+`width`, `height`, `background-color`, `color`, `border-color`. Nothing else.
+No `filter`, no `blur`, no `scale` past 1, no bounce, no springs.
+`@media (prefers-reduced-motion: reduce)` clamps all durations to `0.001ms` and
+disables `.g-pulse--go`.
+
+### A.5 Z-index scale
+
+| layer | z | |
+| --- | --- | --- |
+| page content | `0` | |
+| `.g-row` above a `.g-fill` | `1` | |
+| `.g-float` | `4` | the value bubble |
+| `.g-dock` | `20` | |
+| `.g-clock-chip` | `30` | |
+| `.g-sheet-scrim` | `40` | |
+| `.g-sheet-layer` | `41` | |
+| `.g-toaster` | `60` | |
+
+### A.6 App-wide compatibility aliases
+
+**Keep these names.** Non-visual code across the app reads them; remapping means
+that code keeps working. Declared once on `:root` after the Grain primitives, in
+both modes. **New Grain code must use the Grain primitives, never these aliases.**
+
+| alias | remapped to | note |
+| --- | --- | --- |
+| `--color-bg` | `var(--pa)` | |
+| `--color-bg-elevated` | `var(--pa)` | there is no elevation |
+| `--color-surface` | `transparent` | there are no panels |
+| `--color-surface-2` | `var(--pr)` | press wash |
+| `--color-surface-3` | `var(--pr)` | press wash |
+| `--color-border` | `var(--hr)` | |
+| `--color-border-strong` | `var(--hr2)` | |
+| `--color-border-accent` | `var(--acw)` | |
+| `--color-text` | `var(--tx)` | |
+| `--color-text-secondary` | `var(--dim)` | Grain has two inks, not three |
+| `--color-text-muted` | `var(--dim)` | |
+| `--color-accent` | `var(--ac)` | |
+| `--color-accent-strong` | `var(--ac)` | |
+| `--color-accent-soft` | `var(--acs)` | |
+| `--color-on-accent` | `var(--pa)` | |
+| `--color-data` | `var(--tx)` | charts are ink |
+| `--color-data-soft` | `var(--hr)` | |
+| `--color-positive` | `var(--tx)` | no green; a met goal is `--ac` (derived) |
+| `--color-positive-soft` | `transparent` | |
+| `--color-on-positive` | `var(--pa)` | |
+| `--color-negative` | `var(--neg)` | |
+| `--color-negative-soft` | `var(--neg-w)` | |
+| `--color-on-negative` | `var(--pa)` | |
+| `--color-warning` | `var(--dim)` | warnings are quiet, not amber |
+| `--color-warning-soft` | `transparent` | |
+| `--color-success` | `var(--tx)` | |
+| `--color-error` | `var(--neg)` | |
+| `--color-input-bg` | `transparent` | |
+| `--color-input-border` | `var(--hr2)` | |
+| `--color-ring-track` | `var(--hr)` | |
+| `--color-skeleton` | `var(--hr)` | |
+| `--color-skeleton-highlight` | `var(--hr2)` | |
+| `--color-overlay` | `var(--scrim)` | |
+| `--radius-sm` `--radius` `--radius-lg` `--radius-pill` `--radius-tile` | `0px` | all five |
+| `--shadow-sm` `--shadow` `--shadow-lg` | `none` | |
+| `--glow-accent` | `none` | |
+| `--font-mono` | `var(--font-sans)` | **deprecated alias.** Never reference in new code. |
+| `--kind-*` (`-number/-time/-list/-dataset/-project/-game/-habit/-target/-average/-logbook`, `-neutral`, and every `*-soft`) | `var(--dim)` / `transparent` | per-substrate colour is retired; aliases exist only so straggler call sites compile |
+
+**Deleted with no alias — any reference is a build error to fix:** every
+`--sky-*` (`--sky-0..3`, `--sky-horizon`, `--sky-horizon-a`, `--sky-stars`,
+`--sky-sun`, `--sky-sun-color`, `--sky-lum`, `--sky-cloud`, `--sky-cloud-soft`,
+`--sky-filter`, `--sky-pan`), `--dock-ink`, `--scheme-h`, `--scheme-s`,
+`--scheme-ch`, `--scheme-on`, `--accent-h*`, `--accent-s*`, `--accent-l-*`,
+`--on-accent-*`, `--k`.
+
+### A.7 Root attributes
+
+| attribute | on | values | Grain behaviour |
+| --- | --- | --- | --- |
+| `data-theme-mode` | `<html>` | `light` \| `dark` | Day / night paper. Set by `utils/theme.js`. |
+| `data-color-scheme` | `<html>` | the 12 ids in A.2 | Accent hue only. |
+| `data-hand` | `<html>` | `left` \| `right` | Mirrors the dock's action cell + util cluster. |
+| `data-ui-style` | `<html>` | `default` \| `anisota` | **Retained for the preferences enum; no CSS keys off it.** Grain is the only style. `constants/uiStyles.js` keeps its ids unchanged. |
+
+**Theme choice `auto` (`'system'`)** now means *day/night paper by the local
+clock*, not a sky. `utils/theme.js#initTheme` must keep its existing contract:
+when no pin is stored it sets `data-theme-mode` **without writing localStorage**,
+or auto silently becomes a pin. The clock source moves off `utils/sky.js` (deleted)
+to a new pure helper `utils/daynight.js#modeAt(date) -> 'light'|'dark'`
+(light `08:00–18:30` local, identical thresholds to the retired sky).
+
+---
+
+## B. The unit system
+
+```
+1u  =  28px   read-only row, section head, table row, chart axis strip
+2u  =  56px   INTERACTIVE row (scrub, comb, tap, band, jot, toggle, nav tab, button row)
+4u  = 112px   a hero readout, a chart block, a core-sample band with label
+```
+
+**Rules**
+
+1. Any row a finger can act on is `2u`. No exceptions. `1u` rows may be *links*
+   (whole-row navigation) only when they sit in a scrolling list where the target
+   is unambiguous and the row also carries a `.g-chev`; prefer `2u`.
+2. Section vertical rhythm: blocks are separated by `--sp-5` (`1u`) or by a
+   hairline, never both.
+3. Horizontal padding inside a row is `--gut` when the row is full-bleed, `0`
+   when the row sits inside an already-guttered container. `.g-u--flush` removes it.
+4. A row's bottom hairline is its separator. The **last** row in a `.g-group`
+   drops it (`.g-group > :last-child { border-bottom: 0 }`). Use `.g-u--top` to
+   open a group.
+5. Charts are sized in units: `--chart-h` defaults to `calc(var(--u) * 4)`;
+   sparkline strips are `1u`; the core sample is `1u` of cells.
+6. Nothing between `1u` and `2u` exists. Do not write `height: 40px`.
+7. **The 44px floor is absolute and applies to every control, not just rows.**
+   Buttons, chips, segmented cells, the clock chip and every drag surface
+   (`.g-combwrap`, `.g-strata`) are ≥ `var(--tap)` in their smaller dimension.
+   A control may *look* small — thin teeth, a 3px sediment bar, a 14px mark —
+   but the box a finger lands on never is. Where the ink and the target
+   disagree, pad the target; never shrink it.
+
+---
+
+## C. The CSS class vocabulary
+
+This is the API. **Agents may use only these classes.** `MARKUP` states what the
+class expects; deviating breaks the mechanic.
+
+### C.1 Layout
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-app` | Root shell. `flex column`, `min-height: calc(100dvh + var(--scroll-buffer))`, `background: var(--pa)`, sets `--header-h`. | `<div class="g-app">` wrapping `<main class="g-page">` + `<nav class="g-dock">`. |
+| `.g-page` | Page container: `max-width: var(--page-max)`, centred, `padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--gut) calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-5))`, `flex: 1 0 auto`. | `<main class="g-page">` |
+| `.g-page-head` | Page title block: 4u tall, `g-h1` + optional right slot, bottom hairline. | `<header class="g-page-head"><h1 class="g-h1">…</h1><span class="g-count">…</span></header>` |
+| `.g-page-note` | One dim sentence directly under the title. Replaces `PageGreeting`/`SkyKicker`. | `<p class="g-page-note">4 of 6 kept. Water's short.</p>` |
+| `.g-sec` | A section: `margin-top: var(--sp-5)`. | `<section class="g-sec">` |
+| `.g-sec-head` | 1u row: a `.g-label` left, optional action right. Bottom hairline. | `<div class="g-sec-head"><span class="g-label">…</span><button class="g-btn g-btn--quiet g-btn--sm">…</button></div>` |
+| `.g-group` | A hairline-bounded run of rows. `border-top: 1px solid var(--hr)`; last child loses its bottom hairline. | `<div class="g-group">` + `.g-u` / `.g-u2` children. |
+| `.g-stack` | Vertical flow, `gap: var(--sp-4)`. For blocks, **not** for rows (rows carry their own hairlines and must not be gapped). | `<div class="g-stack">` |
+| `.g-cols` | 2-column grid, `gap: var(--sp-4)`. | `<div class="g-cols">` |
+| `.g-cols-3` / `.g-cols-4` | 3- / 4-column grid, same gap. | |
+| `.g-spread` | `display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3)`. | |
+| `.g-inline` | `display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap`. | |
+| `.g-grow` | `flex:1; min-width:0`. | |
+| `.g-bleed` | `margin-inline: calc(var(--gut) * -1)` — pushes a hairline or strip to the page edge. | |
+| `.g-scroll-x` | Horizontal scroller: `overflow-x:auto; touch-action:pan-x; scrollbar-width:none`. | Wrap chip strips and wide tables. |
+| `.g-hr` | A standalone 1px `--hr` rule, full width. | `<div class="g-hr" />` |
+| `.g-hr--strong` | Same at `--hr2`. | |
+
+### C.2 Rows — the core
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-u` | 1-unit row (28px). `display:flex; align-items:center; position:relative; border-bottom:1px solid var(--hr)`. | `<div class="g-u"><div class="g-row">…</div></div>` |
+| `.g-u2` | 2-unit row (56px). Same, `height: calc(var(--u)*2)`. **Every interactive row.** | as above |
+| `.g-u4` | 4-unit row (112px). Hero readouts and chart blocks. | |
+| `.g-u--top` | Adds `border-top: 1px solid var(--hr)`. | modifier on `.g-u*` |
+| `.g-u--bare` | Removes the bottom hairline. | modifier |
+| `.g-u--flush` | Removes horizontal padding. | modifier |
+| `.g-u--press` | Row responds to touch: `cursor:pointer`, `:active { background: var(--pr) }`, `-webkit-tap-highlight-color: transparent`, `user-select:none`. | on any row that is a button/link |
+| `.g-u--on` | Selected/current row: left 2px `--tx` edge (`box-shadow: inset 2px 0 0 var(--tx)` — the ONE permitted `box-shadow`, an inset hairline, not a drop shadow). | modifier |
+| `.g-row` | The inner content flex: `display:flex; align-items:center; justify-content:space-between; gap:var(--sp-4); width:100%; position:relative; z-index:1; pointer-events:none`. **`pointer-events:none` is load-bearing** — gestures must reach the row element, not its text. | direct child of `.g-u*` |
+| `.g-row--pe` | Restores `pointer-events:auto` for rows containing a real nested control (a link inside a row). | modifier on `.g-row` |
+| `.g-k` | Left/key side: `font-size:var(--fs-k); color:var(--dim); min-width:0`. `.g-k b` is ink at weight 600 — the thing's name. | `<span class="g-k"><b>Water</b> · today</span>` |
+| `.g-v` | Right/value side: `font-size:var(--fs-v); font-weight:600; white-space:nowrap`. | `<span class="g-v">1.25 L</span>` |
+| `.g-v--ac` | Value is derived or live → `color: var(--ac)`. | modifier |
+| `.g-v--q` | Value is absent/placeholder → `color:var(--dim); font-weight:400`. | modifier |
+| `.g-sub` | A second dim line stacked under `.g-k` inside a 2u row. `font-size:var(--fs-micro); color:var(--dim)`. | `<span class="g-k"><b>Name</b><span class="g-sub">3 day streak</span></span>` with the `.g-k` set to `flex-direction:column; align-items:flex-start` via `.g-k--stack`. |
+| `.g-k--stack` | Makes `.g-k` a 2-line column. | modifier |
+| `.g-row-icon` | Leading 20px glyph slot, `color:var(--dim); flex:none`. | first child of `.g-row` |
+| `.g-chev` | Trailing chevron slot, `color:var(--dim); flex:none`. | last child of `.g-row` |
+| `.g-count` | A tabular number in the caps-label voice. | `<span class="g-count">12</span>` |
+
+### C.3 Mechanics (the six)
+
+**SCRUB**
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-scrubwrap` | `padding-top: 30px` — reserves room for the floating value bubble. Wrap **every** scrub row. | `<div class="g-scrubwrap"><div class="g-u2 g-scrub">…</div></div>` |
+| `.g-scrub` | The gesture surface: `touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:ew-resize`. `pan-y` is load-bearing — the page must still scroll vertically from on top of the row. | modifier on `.g-u2` |
+| `.g-fill` | The value fill: `position:absolute; left:0; top:0; bottom:0; background:var(--acs); pointer-events:none`. Width set inline as a %. | first child of the row |
+| `.g-fill--live` | Finger is down: adds `border-right: 2px solid var(--ac)`. | modifier |
+| `.g-mark` | A target notch: `position:absolute; top:0; bottom:0; width:2px; background:var(--ac); pointer-events:none`. `left` set inline. | sibling of `.g-fill` |
+| `.g-mark--end` | Pins the notch to the right edge (`left:auto; right:0`). | |
+| `.g-mark--ghost` | A reference line, not a target: `width:1px; background:var(--hr2)`. | |
+| `.g-float` | The value bubble above the finger: `position:absolute; bottom:calc(100% + 6px); transform:translateX(-50%); background:var(--tx); color:var(--pa); font-size:.74rem; font-weight:600; padding:4px 8px; white-space:nowrap; z-index:4; pointer-events:none; opacity:0; transition:opacity var(--dur-2) linear`. `left` set inline, clamped to `[46, width-46]`. | sibling |
+| `.g-float--on` | `opacity:1`. | |
+| `.g-float i` | The fine-mode multiplier suffix: `font-style:normal; opacity:.6; margin-left:6px; font-weight:400`. | `<i>×¼</i>` |
+
+**COMB**
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-combwrap` | The gesture surface: `touch-action:pan-y; user-select:none; cursor:ew-resize; padding:6px 0 2px`. Carries `role="slider"` + `tabindex`. | `<div class="g-combwrap" role="slider" …><div class="g-comb">…</div></div>` |
+| `.g-comb` | `display:flex; align-items:flex-end; height:30px; width:100%; gap:1px; pointer-events:none`. | |
+| `.g-comb i` | A tooth: `flex:1; height:8px; background:var(--hr2); display:block; transition:height var(--dur-1) linear, background var(--dur-1) linear`. | one `<i>` per step |
+| `.g-comb i.up` | Below the selected value: `height:18px; background:var(--ac)`. | |
+| `.g-comb i.on` | The selected tooth: `height:30px; background:var(--ac)`. | |
+
+**TAP TEMPO**
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-tapper` | Tap surface: `cursor:pointer; touch-action:manipulation; user-select:none`. | modifier on `.g-u2` |
+| `.g-taps` | The gap-encoding dot strip: `display:flex; align-items:center; height:22px; overflow:hidden`. | its own `.g-u .g-u--bare` below the tap row |
+| `.g-taps i` | `width:7px; height:7px; border-radius:50%; background:var(--ac); flex:none`. **One of the two sanctioned circles.** `margin-left` set inline = `clamp(gapMs/45, 4, 46)px`. | |
+| `.g-pulse` | The ping ring: `position:absolute; left:50%; top:50%; width:10px; height:10px; border:1px solid var(--ac); border-radius:50%; transform:translate(-50%,-50%); opacity:0; pointer-events:none`. **The other sanctioned circle.** | first child of the tap row |
+| `.g-pulse--go` | Runs the `g-ping` keyframe (`.45s ease-out`, `scale(.4)→scale(4.2)`, `opacity .8→0`). Disabled under reduced motion. | |
+
+**RUNNING BAND**
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-band` | A clock row: `.g-u2 .g-tapper` with a `.g-fill` that grows in real time against the nominal session length. Adds `touch-action:manipulation`. | `<div class="g-u2 g-band" role="button" tabindex="0"><span class="g-fill"></span><div class="g-row">…</div></div>` |
+| `.g-band--live` | Running: the row's `.g-fill` also carries `.g-fill--live`, and `.g-v` carries `.g-v--ac`. | modifier |
+
+**MARGIN JOT**
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-jot` | `display:flex; align-items:stretch; border-bottom:1px solid var(--hr)`. | `<div class="g-jot">` |
+| `.g-jot-gut` | The permanent timestamp column: `width:var(--jot-gut); flex:none; border-right:1px solid var(--hr); display:flex; align-items:center; justify-content:flex-end; padding-right:9px`. Text is `--fs-micro`, `--dim`. | `<div class="g-jot-gut"><span>14:02</span></div>` |
+| `.g-jot-in` | The bare input: `flex:1; min-width:0; border:0; background:transparent; color:var(--tx); font:inherit; font-size:var(--fs-v); padding:12px 0 12px 11px; outline:none; min-height:var(--tap)`. Placeholder is `--dim`. | `<input class="g-jot-in" enterkeyhint="done">` |
+| `.g-jot-text` | A committed line's text cell: `padding:10px 0 10px 11px; font-size:var(--fs-v)`. | |
+| `.g-jot--done` | A committed line: `opacity:.5`. | modifier on `.g-jot` |
+
+**STRATA SCRUB**
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-strata` | `display:flex; gap:3px; padding:9px 0; touch-action:pan-y; user-select:none; cursor:ew-resize`. Carries `role="slider"` + `tabindex`. **Horizontal drag only** — a vertical drag would fight page scroll. | `<div class="g-strata" role="slider" …>` + one `<i>` per period |
+| `.g-strata i` | `height:3px; flex:1; background:var(--hr); display:block; transition:height var(--dur-1) linear, background var(--dur-1) linear`. | |
+| `.g-strata i.on` | Kept/filled: `background:var(--ac)`. | |
+| `.g-strata i.sel` | The selected period: `background:var(--tx); height:7px; margin-top:-2px`. | |
+
+### C.4 Charts
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-core` | CORE SAMPLE band: a grid row, `grid-template-columns: minmax(0,1fr) auto`, name left, cells right. **Read-only → `.g-u` (1u). Pressable → `.g-u2 .g-u--press` (2u)** — §B rule 1 admits no exception, and this is the most-tapped row in the app. `CoreSample` picks the pair for you from `to`/`onPress`. | `<a class="g-core g-u2 g-u--press">` |
+| `.g-core-label` | Name cell: `--fs-k`, ink, truncating. | |
+| `.g-core-cells` | The strip: `display:grid; grid-auto-flow:column; gap:1px; height:calc(var(--u) / 2)`. Today is the **right-most** cell. | 28 `<i>` children by default |
+| `.g-core-cell` | A day cell: `background:var(--hr)` (missed). | |
+| `.g-core-cell--on` | Kept: `background:var(--tx)`. | |
+| `.g-core-cell--part` | Partial: `background:var(--hr2)`. | |
+| `.g-core-cell--void` | No data / before the tracker existed: `background:transparent`. | |
+| `.g-core-cell--today` | Today's cell: adds `box-shadow: inset 0 0 0 1px var(--ac)` (inset hairline, the target-notch use of the accent). | |
+| `.g-bars` | Flat bar chart: `display:flex; align-items:flex-end; gap:1px; height:var(--chart-h, calc(var(--u)*4))`. **No axes, no grid, no ticks.** | `<div class="g-bars">` + `<i class="g-bar">` |
+| `.g-bar` | One bar: `flex:1; background:var(--hr2); min-height:1px`. `height` set inline as a %. | |
+| `.g-bar--on` | Ink bar (a real value): `background:var(--tx)`. | |
+| `.g-bar--ac` | Accent bar — **only** the live/selected bar or a derived series. | |
+| `.g-bars--mini` | `height:var(--u)` — the inline sparkline form. | modifier on `.g-bars` |
+| `.g-bars-axis` | A 1u strip of dim `--fs-micro` labels under the bars, `justify-content:space-between`. | |
+| `.g-goal-line` | A target across a chart: `position:absolute; left:0; right:0; height:0; border-top:1px dashed var(--ac)`. `top` set inline. Chart container needs `position:relative`. | |
+| `.g-daydots` | The compact day strip (the `DayDots` primitive). `display:flex; gap:2px`. **Cells are squares** — circles are reserved. | |
+| `.g-daydot` | `width:6px; height:6px; background:var(--hr)`. | |
+| `.g-daydot--on` | `background:var(--tx)`. | |
+| `.g-daydot--today` | `box-shadow: inset 0 0 0 1px var(--ac)`. | |
+| `.g-dist` | Distribution list: one 2u row per category. | `<div class="g-dist">` + `.g-dist-row` |
+| `.g-dist-row` | `.g-u2` with a label, an inline bar, and a value. | |
+| `.g-dist-bar` | The proportion bar: `height:3px; background:var(--hr2)`; width inline %. | |
+| `.g-progress` | A 1u progress row: `position:relative; background:transparent; border-bottom:1px solid var(--hr)` with an inner `.g-fill`. Used for derived percentages only. | |
+
+### C.5 Chrome
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-dock` | The bottom dock: `position:sticky; bottom:0; z-index:20; background:var(--pa); border-top:1px solid var(--hr); padding-bottom:env(safe-area-inset-bottom)`. **Opaque paper, no blur.** | `<nav class="g-dock">` |
+| `.g-dock-inner` | `max-width:var(--page-max); margin:0 auto; padding-inline:var(--gut)`. | |
+| `.g-dock-util` | 1u row: the bell / theme / settings cluster and the status strip. Bottom hairline. | `<div class="g-dock-util">` |
+| `.g-dock-main` | 2u row: `display:flex; align-items:stretch`. | `<div class="g-dock-main">` |
+| `.g-dock-tabs` | `display:flex; flex:1; min-width:0`. | |
+| `.g-tab` | One tab: `flex:1; display:flex; align-items:center; justify-content:center; height:calc(var(--u)*2); color:var(--dim); background:none; border:0; position:relative`. | `<a class="g-tab">` or `<button>` |
+| `.g-tab--on` | Active tab: `color:var(--tx)`. **Never accent — nav is chrome.** | |
+| `.g-tab-mark` | The active marker: `position:absolute; top:0; left:0; right:0; height:2px; background:var(--tx)`. | inside `.g-tab--on` |
+| `.g-dock-act` | The quick-log action cell: `width:calc(var(--u)*2); border-left:1px solid var(--hr); background:var(--tx); color:var(--pa); display:flex; align-items:center; justify-content:center`. A bordered rectangle — never a pill, never a circle. | `<button class="g-dock-act">` |
+| `.g-status` | Telemetry strip: `--fs-label` caps, `--dim`, tabular. | `<span class="g-status">` |
+| `.g-status-dot` | A **6px square** ink mark. Circles are reserved. | |
+| `.g-status--warn` | Offline/degraded: `color:var(--neg)`. | |
+| `.g-clock-chip` | The running-clock telltale: `position:fixed; top:calc(env(safe-area-inset-top) + var(--sp-3)); z-index:30; border:1px solid var(--acw); background:var(--pa); color:var(--ac); height:var(--tap); padding-inline:var(--sp-3); font-size:var(--fs-tiny); font-weight:600`. Its side follows `[data-hand]`. A live value → accent is correct here. | `<button class="g-clock-chip">` |
+| `.g-topbar` | An in-page 2u bar for detail screens: back left, title centre, `⋯` right, bottom hairline, `position:sticky; top:0; background:var(--pa); z-index:19`. | `<header class="g-topbar">` |
+| `.g-rail` | Desktop-only left rail (≥1000px): fixed, `width:calc(var(--u)*8)`, right hairline. | `<nav class="g-rail">` |
+| `.g-rail-link` | A 2u rail row: icon + label, `--dim`; `.g-rail-link--on` → ink + a 2px left ink edge. | |
+
+### C.6 Controls
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-btn` | Bordered rectangle: `display:inline-flex; align-items:center; justify-content:center; gap:var(--sp-2); min-height:var(--tap); padding:0 var(--sp-4); border:1px solid var(--hr2); background:transparent; color:var(--tx); font-weight:600; font-size:var(--fs-v); line-height:1; border-radius:0; cursor:pointer`. `:active { background: var(--pr) }`. **Never a pill.** | `<button class="g-btn">` |
+| `.g-btn--primary` | Ink fill: `background:var(--tx); color:var(--pa); border-color:var(--tx)`. | |
+| `.g-btn--quiet` | `border-color:transparent; color:var(--dim)`. | |
+| `.g-btn--danger` | `color:var(--neg); border-color:var(--neg)`; `:active { background: var(--neg-w) }`. | |
+| `.g-btn--block` | `width:100%`. | |
+| `.g-btn--sm` | `min-height:var(--tap); font-size:var(--fs-tiny); padding-inline:var(--sp-3)`. **`--sm` is a quieter button, not a smaller target** — the type and the side padding shrink, the 44px minimum does not. | |
+| `.g-btn--lg` | `min-height:calc(var(--u)*2); font-size:var(--fs-body)`. | |
+| `.g-btn--icon` | `width:var(--tap); height:var(--tap); padding:0`. | |
+| `.g-btn[disabled]` | `opacity:.4; cursor:default`. | |
+| `.g-chip` | Small bordered rectangle: `font-size:var(--fs-tiny); font-weight:600; letter-spacing:.02em; padding:8px 11px; min-height:var(--tap); background:transparent; color:var(--dim); border:1px solid var(--hr2); border-radius:0`. `:active { transform: translateY(1px) }`. | `<button class="g-chip" aria-pressed="false">` |
+| `.g-chip--on` | Selected: `background:var(--tx); color:var(--pa); border-color:var(--tx)`. Also set `aria-pressed="true"`. | |
+| `.g-chip--ghost` | Advisory / add-new: `border-style:dashed`. | |
+| `.g-chip-strip` | A `.g-scroll-x` row of chips, `gap:var(--sp-3); padding-block:var(--sp-3)`. | |
+| `.g-seg` | Segmented control: `display:flex; border:1px solid var(--hr2)`; children divided by `border-left:1px solid var(--hr2)`. Radius 0. | `<div class="g-seg" role="tablist">` |
+| `.g-seg-btn` | One cell: `flex:1; min-height:var(--tap); background:transparent; color:var(--dim); font-size:var(--fs-tiny); font-weight:600; border:0`. | `<button class="g-seg-btn" role="tab">` |
+| `.g-seg-btn--on` | `background:var(--tx); color:var(--pa)`. | |
+| `.g-toggle` | **A row, not a switch.** A `.g-u2 .g-u--press` carrying `role="switch"` + `aria-checked`. State reads as text in `.g-v` plus `.g-toggle-mark`. | `<div class="g-u2 g-u--press g-toggle" role="switch" aria-checked="true" tabindex="0">` |
+| `.g-toggle-mark` | A 14px square: `border:1px solid var(--hr2)`; when on, `background:var(--tx); border-color:var(--tx)`. | last child of `.g-row` |
+| `.g-opt` | One option row in a radio group: `.g-u2 .g-u--press` with `role="radio"`. | |
+| `.g-opt-mark` | A 14px square mark, filled `--tx` when selected. | |
+| `.g-check` | A checkbox row — same shape as `.g-toggle`, `role="checkbox"`. | |
+| `.g-scheme-grid` | `display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:var(--sp-2)`. | Settings › Appearance |
+| `.g-scheme-swatch` | A 2u bordered-rectangle option row: square dot + label. `.g-scheme-swatch--on` → `border-color:var(--tx)`. | |
+| `.g-scheme-dot` | A **14px square**, `background: hsl(var(--sw-h) var(--sw-s) var(--sw-l))` from inline props. | |
+
+### C.7 Forms
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-field` | `display:flex; flex-direction:column; gap:var(--sp-2)`. | `<div class="g-field"><label class="g-label">…</label>…</div>` |
+| `.g-field-hint` | `--fs-micro`, `--dim`, under the control. | |
+| `.g-field-err` | `--fs-micro`, `--neg`. | |
+| `.g-input` | `width:100%; min-width:0; max-width:100%; min-height:calc(var(--u)*2); padding:0 var(--sp-4); border:1px solid var(--hr2); background:transparent; color:var(--tx); font:inherit; font-size:var(--fs-body); border-radius:0`. Focus → `border-color:var(--ac)` only (**no glow ring**). | `<input class="g-input">` |
+| `.g-input--err` | `border-color:var(--neg)`. | |
+| `.g-textarea` | As `.g-input`, `min-height:calc(var(--u)*4); padding:var(--sp-3) var(--sp-4); resize:vertical; line-height:1.55`. | |
+| `.g-select` | As `.g-input`, `appearance:none`, chevron drawn by `.g-select-wrap::after`. | `<div class="g-select-wrap"><select class="g-select">…</select></div>` |
+| `.g-select-wrap` | `position:relative`; `::after` is a dim chevron glyph, `pointer-events:none`. | |
+| `.g-search` | A 2u row: leading icon + a bare input + optional clear button, bottom hairline. | `<div class="g-search"><svg/><input class="g-search-in"/><button class="g-btn g-btn--icon g-btn--quiet"/></div>` |
+| `.g-search-in` | Bare input inside `.g-search`: no border, transparent, `flex:1`. | |
+| `.g-form-foot` | Sticky bottom action bar inside a page or sheet: top hairline, `background:var(--pa)`, `padding:var(--sp-3) var(--gut) calc(var(--sp-3) + env(safe-area-inset-bottom))`. **Primary save controls live here (thumb-first).** | |
+
+On `@media (pointer: coarse)`, `input[type=date].g-input` and
+`input[type=time].g-input` set `-webkit-appearance:none; appearance:none` (iOS
+otherwise forces an intrinsic width that overflows a sheet). Keep this rule.
+
+### C.8 Sheets
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-sheet-layer` | `position:fixed; inset:0; z-index:41; display:flex; align-items:flex-end; pointer-events:none`. | |
+| `.g-sheet-scrim` | `position:fixed; inset:0; z-index:40; background:var(--scrim)`. **Flat colour, never blurred.** | |
+| `.g-sheet` | The panel: `pointer-events:auto; width:100%; max-height:88dvh; background:var(--pa); border-top:1px solid var(--hr2); border-radius:0; display:flex; flex-direction:column`. ≥720px: centred, `max-width:520px`, `border:1px solid var(--hr2)`, `max-height:80dvh`. | `<div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby=…>` |
+| `.g-sheet-grab` | A 2u drag zone containing a `28px × 2px` `--hr2` bar. Square ends. | |
+| `.g-sheet-head` | 2u row: title + `.g-sheet-actions`, bottom hairline. | |
+| `.g-sheet-title` | `.g-h2`, truncating; carries the `id` referenced by `aria-labelledby`. | |
+| `.g-sheet-actions` | `display:flex; gap:var(--sp-2)`. | |
+| `.g-sheet-body` | `flex:1; overflow-y:auto; overscroll-behavior:contain; padding:0 var(--gut) var(--sp-5)`. | |
+| `.g-sheet-foot` | Sticky footer = `.g-form-foot`'s recipe inside a sheet. | |
+
+### C.9 Feedback
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-empty` | Empty state: `padding:var(--sp-6) 0; text-align:left`. A `.g-label`, a `.g-lede`, an optional `.g-btn`. **No icon tile, no illustration, no centred graphic.** | `<div class="g-empty">` |
+| `.g-skel` | Skeleton bone: `background:var(--hr)`, radius 0, `animation: g-breathe 1.4s ease-in-out infinite` (opacity `.55 ↔ 1` — **opacity only, no shimmer gradient**). `width`/`height` inline. | `<div class="g-skel" style="height:12px;width:60%">` |
+| `.g-skel--soft` | Container: `opacity:.7`, `aria-hidden="true"`. | |
+| `.g-toaster` | `position:fixed; z-index:60; left:0; right:0; bottom:calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-3)); display:flex; flex-direction:column; gap:var(--sp-2); align-items:center; pointer-events:none`, `aria-live="polite"`. | |
+| `.g-toast` | `pointer-events:auto; background:var(--pa); border:1px solid var(--hr2); color:var(--tx); padding:var(--sp-3) var(--sp-4); font-size:var(--fs-v); max-width:calc(var(--page-max) - var(--gut)*2)`. | |
+| `.g-toast--err` | `border-color:var(--neg); color:var(--neg)`. | |
+| `.g-toast--ac` | Carries a derived value (a level-up, a goal met): `border-color:var(--acw)`; the value inside uses `.g-v--ac`. | |
+| `.g-banner` | Inline notice: `border:1px solid var(--hr2); padding:var(--sp-3) var(--sp-4); font-size:var(--fs-k); color:var(--dim)`. | |
+| `.g-banner--err` | `border-color:var(--neg); color:var(--neg)`. | |
+| `.g-badge` | A caps label in a bordered rectangle: `--fs-label`, `border:1px solid var(--hr2)`, `padding:3px 6px`, `color:var(--dim)`. Levels, supporter, substrate. | |
+| `.g-badge--ac` | A derived badge (level, XP): `color:var(--ac); border-color:var(--acw)`. | |
+| `.g-spin` | `animation: g-spin 1s linear infinite`. | |
+
+### C.10 Lists, tables, spec text
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-list` | A hairline-separated run of `.g-u`/`.g-u2` rows. Identical to `.g-group`; use `.g-list` when the content is data, `.g-group` when it is settings. | |
+| `.g-table` | `width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums`. Wrap in `.g-scroll-x`. | `<table class="g-table">` |
+| `.g-th` | Header cell: 1u, `.g-label` voice, `text-align:left`, bottom `--hr2` hairline. | |
+| `.g-td` | Body cell: 1u, `--fs-k`, bottom `--hr` hairline. | |
+| `.g-td--num` | `text-align:right; font-weight:600`. Numeric columns are always right-aligned. | |
+| `.g-tr--press` | A pressable table row (`:active { background: var(--pr) }`). | |
+| `.g-spec` | SPEC TEXT block: the tracker's whole configuration as readable lines. `display:grid; grid-template-columns:minmax(9ch, 14ch) 1fr; user-select:text`. Each pair is a 1u row with a bottom hairline. | `<dl class="g-spec"><dt class="g-spec-k">substrate</dt><dd class="g-spec-v">number</dd>…</dl>` |
+| `.g-spec-k` | `--fs-k`, `--dim`. | |
+| `.g-spec-v` | `--fs-v`, ink, `overflow-wrap:anywhere`. | |
+| `.g-spec-link` | The **Full spec** affordance (rule 5). A `.g-btn--quiet .g-btn--sm` with an underline. Required on every tracker/detail/settings screen. | `<button class="g-btn g-btn--quiet g-btn--sm g-spec-link">Full spec</button>` |
+
+### C.11 Identity
+
+| class | renders | markup |
+| --- | --- | --- |
+| `.g-avatar` | A **square** image: `border-radius:0; object-fit:cover; border:1px solid var(--hr); background:var(--pr); flex:none`. Size via `--av` (default 32px) set inline. | `<img class="g-avatar" style="--av:40px">` |
+| `.g-avatar--fb` | Fallback: initials centred, `--fs-tiny`, `--dim`. | |
+| `.g-ident` | `display:flex; align-items:center; gap:var(--sp-3); min-width:0`. | |
+| `.g-ident-name` | `--fs-v`, ink, truncating. | |
+| `.g-handle` | `--fs-k`, `--dim`, truncating. | |
+| `.g-glyph` | A tracker's emoji in a square hairline box: `width:calc(var(--u)); height:calc(var(--u)); border:1px solid var(--hr); display:grid; place-items:center; font-size:.9rem`. | `<span class="g-glyph">🌱</span>` |
+| `.g-banner-img` | Profile banner: `width:100%; aspect-ratio:3/1; object-fit:cover; border-bottom:1px solid var(--hr)`. Radius 0. | |
+
+### C.12 Type + utility
+
+| class | renders |
+| --- | --- |
+| `.g-h1` | `font-size:var(--fs-h1); font-weight:700; letter-spacing:-.035em; line-height:1.15` |
+| `.g-h2` | `font-size:var(--fs-h2); font-weight:700; letter-spacing:-.025em` |
+| `.g-h3` | `font-size:var(--fs-h3); font-weight:600; letter-spacing:-.01em` |
+| `.g-hero-num` | `font-size:var(--fs-hero); font-weight:700; letter-spacing:-.04em; line-height:1` — the one big readout on a detail screen |
+| `.g-label` | `font-size:var(--fs-label); font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--dim)` |
+| `.g-lede` | `font-size:var(--fs-lede); color:var(--dim); line-height:1.5`; `.g-lede b` is ink 600 |
+| `.g-dim` | `color:var(--dim)` |
+| `.g-ink` | `color:var(--tx)` |
+| `.g-ac` | `color:var(--ac)` — permitted only per rule 3 |
+| `.g-neg` | `color:var(--neg)` — destructive/error only |
+| `.g-num` | `font-weight:600; white-space:nowrap` (tabular is global) |
+| `.g-trunc` | `overflow:hidden; text-overflow:ellipsis; white-space:nowrap` |
+| `.g-nowrap` | `white-space:nowrap` |
+| `.g-sr` | Visually-hidden text for screen readers |
+| `.g-mt-1..5` / `.g-mb-1..5` | `margin-top` / `margin-bottom` = `--sp-1..5` |
+| `.g-fade` | `animation: g-fade var(--dur-3) var(--ease-out) both` (opacity only — no blur, no y-slide) |
+
+---
+
+## D. The React primitive library
+
+Everything lives in **`src/components/grain/`**. Each file default-exports the
+component named in the table; shared helpers are named exports.
+
+Conventions for every primitive:
+
+- No component sets colour, border or font outside its assigned classes.
+- `className` is always appended, never replaced.
+- `...rest` spreads onto the root element so `aria-*`, `data-*`, `id` pass through.
+- Every gesture component fires `haptic()` from `src/utils/haptics.js` at the
+  points listed in §D.2 and no-ops silently where unsupported.
+- Every gesture component supports keyboard and a **typed fallback** (§D.3).
+
+### D.1 The primitives
+
+| file | component | props | purpose |
+| --- | --- | --- | --- |
+| `src/components/grain/Row.jsx` | `Row` | `{ units = 1, top = false, bare = false, flush = false, press = false, on = false, to, href, onPress, label, sub, value, tone = 'ink' \| 'accent' \| 'quiet', icon, chevron = false, disabled = false, as = 'div', className, children, ...rest }` | The unit row. `units` ∈ `1 \| 2 \| 4`. Any of `to`/`href`/`onPress` implies `press` and forces `units: 2` unless explicitly `1`. `children` replaces the default `label`/`value` layout. Renders `.g-u{,2,4}` + `.g-row`. |
+| `src/components/grain/Row.jsx` | `Group` *(named)* | `{ top = true, className, children }` | `.g-group` wrapper; strips the last child's hairline. |
+| `src/components/grain/Section.jsx` | `Section` | `{ label, action, className, children }` | `.g-sec` + `.g-sec-head` (a `.g-label` and an optional right-hand node). |
+| `src/components/grain/PageHead.jsx` | `PageHead` | `{ title, note, count, actions, className }` | `.g-page-head` + `.g-page-note`. Replaces `PageGreeting`/`SkyKicker`. |
+| `src/components/grain/ScrubRow.jsx` | `ScrubRow` | `{ label, sub, value, min, max, step = 1, onChange, onCommit, format = String, parse, unit, target = null, ghosts = [], fine = false, disabled = false, typed = true, ariaLabel, className, ...rest }` | SCRUB. `value`/`min`/`max`/`step` are **scaled integers** (`utils/scale.js`). `onChange(next)` fires per step crossing while dragging; `onCommit(next)` fires once on release/blur/Enter. `format(v) -> string` for the bubble and `.g-v`. `parse(str) -> number \| null` for typed mode (defaults to the inverse of `format` via `Number`). `target` draws a `.g-mark`; `ghosts: [{ value, label }]` draw `.g-mark--ghost`. `fine` enables the away-drag multipliers. |
+| `src/components/grain/Comb.jsx` | `Comb` | `{ label, teeth = 10, value = 0, onChange, onCommit, words = [], min = 1, disabled = false, typed = true, ariaLabel, className }` | COMB. `value` `0` = unset (renders `.g-v--q`). `words[i]` is the optional word shown beside the number for value `i`. |
+| `src/components/grain/TapCounter.jsx` | `TapCounter` | `{ label, count = 0, onTap, onSettle, settleMs = 2000, showGaps = true, disabled = false, ariaLabel, className }` | TAP TEMPO. `onTap(count)` per tap; `onSettle({ count, gapsMs, avgMs, firstMs, lastMs, slowed })` `settleMs` after the last tap. Renders the tap row plus a `.g-taps` strip whose dot spacing encodes the gaps. |
+| `src/components/grain/RunningBand.jsx` | `RunningBand` | `{ label, running = false, startedAt = null, nominalMs = 2700000, onStart, onStop, holdMs = 330, format, category, disabled = false, ariaLabel, className }` | RUNNING BAND. Press-and-hold `holdMs` to start; a single tap while running stops. `startedAt` is an ISO string or epoch ms — **the source of truth is the caller** (the `…tracker.timer` PDS singleton), so a cross-device stop reads the right elapsed. Ticks on `requestAnimationFrame`; the `.g-fill` grows against `nominalMs`. |
+| `src/components/grain/MarginJot.jsx` | `MarginJot` | `{ placeholder = 'jot…', gutter = 'time', onCommit, maxLength, autoFocus = false, disabled = false, ariaLabel, className }` | MARGIN JOT. `gutter` is `'time'` (live `HH:MM`, refreshed every 20s) or a node. `onCommit(text)` on Enter with non-empty trimmed text, then clears. |
+| `src/components/grain/Strata.jsx` | `Strata` | `{ items, selectedIndex, onSelect, onSelectEnd, ariaLabel, className }` | STRATA SCRUB. `items: [{ key, label, filled }]`. Horizontal drag selects; `onSelect(index, item)` fires live, `onSelectEnd(index, item)` on release. Pair with a `ScrubRow` above it to edit the selected day in place. |
+| `src/components/grain/CoreSample.jsx` | `CoreSample` | `{ label, days, cells = 28, value, onPress, to, className }` | CORE SAMPLE. `days: [{ date, state: 'kept' \| 'partial' \| 'missed' \| 'none' }]` oldest→newest; the array is right-aligned into `cells` so **today is the right-most cell**. |
+| `src/components/grain/Bars.jsx` | `Bars` | `{ data, max, height, tone = 'ink' \| 'accent', goal = null, selectedKey = null, onSelect, axis = [], className }` | Flat bar chart. `data: [{ key, label, value }]`. `max` defaults to the data max. `goal` draws a `.g-goal-line`. No axes decoration beyond the optional `axis` label strip. |
+| `src/components/grain/Bars.jsx` | `Spark` *(named)* | `{ data, max, className }` | `.g-bars .g-bars--mini` — the 1u inline form. |
+| `src/components/grain/DayDots.jsx` | `DayDots` | `{ days, size = 6, className }` | The compact day strip. `days: [{ date, state }]`. **Renders squares** — the name is historical. |
+| `src/components/grain/Distribution.jsx` | `Distribution` | `{ items, total, format, onSelect, className }` | `.g-dist`. `items: [{ key, label, value }]`. |
+| `src/components/grain/Progress.jsx` | `Progress` | `{ value, max, label, format, className }` | A 1u derived-percentage row (accent fill). |
+| `src/components/grain/SpecList.jsx` | `SpecList` | `{ items, copyable = true, onCopy, className }` | SPEC TEXT. `items: [{ key, label, value }]`. Renders `.g-spec`; when `copyable`, a `.g-btn--quiet .g-btn--sm` copies the whole block as `key: value` lines (pasteable / diffable). |
+| `src/components/grain/Btn.jsx` | `Btn` | `{ variant = 'default' \| 'primary' \| 'quiet' \| 'danger', size = 'md' \| 'sm' \| 'lg', block = false, icon, iconOnly = false, loading = false, disabled = false, type = 'button', to, href, onClick, ariaLabel, className, children }` | The bordered-rectangle button. `to` renders a react-router `Link`, `href` an `<a>`. |
+| `src/components/grain/Chip.jsx` | `Chip` | `{ selected = false, ghost = false, icon, disabled = false, onClick, ariaLabel, className, children }` | `.g-chip`; sets `aria-pressed` from `selected`. |
+| `src/components/grain/Chip.jsx` | `ChipStrip` *(named)* | `{ className, children }` | `.g-scroll-x .g-chip-strip`. |
+| `src/components/grain/Segmented.jsx` | `Segmented` | `{ value, onChange, options, block = false, ariaLabel, className }` | `options: [{ value, label, short }]`. `role="tablist"`, arrow-key roving focus. Replaces the old `src/components/Segmented.jsx` (deleted) — **same prop shape**, so call sites need only change the import. |
+| `src/components/grain/Sheet.jsx` | `Sheet` | `{ open, onClose, title, header, headerActions, footer, scrollResetKey, size = 'md' \| 'lg', children }` | **Prop-compatible with the current `src/components/Sheet.jsx`** so 25+ call sites in `Layout.jsx` are unchanged. Keeps: the shared scrim, the ref-counted body-scroll lock (lock `body` only, never `documentElement`), drag-to-dismiss by the grab zone (`>120px` or `>700px/s`), focus-in on open / restore on close, `aria-labelledby`, `scrollResetKey` → body `scrollTop = 0`. Loses: all glass, blur, radius, shadow. |
+| `src/components/grain/Field.jsx` | `Field` | `{ label, hint, error, htmlFor, className, children }` | `.g-field` + `.g-label` + hint/error. |
+| `src/components/grain/Field.jsx` | `TextField` | `{ label, value, onChange, placeholder, type = 'text', inputMode, multiline = false, rows = 4, hint, error, maxLength, autoFocus, disabled, name, id, className, ...rest }` | `Field` + `.g-input` / `.g-textarea`. `onChange(nextString)` — **the value, not the event**. |
+| `src/components/grain/Select.jsx` | `Select` | `{ label, value, onChange, options, hint, error, disabled, id, className }` | `options: [{ value, label, disabled }]`. `onChange(nextValue)`. |
+| `src/components/grain/Toggle.jsx` | `Toggle` | `{ label, sub, checked, onChange, onLabel = 'On', offLabel = 'Off', disabled, id, className }` | **The row IS the switch.** `.g-u2` with `role="switch"`, `aria-checked`, Enter/Space, a `.g-toggle-mark` square. `onChange(nextBool)`. |
+| `src/components/grain/OptionList.jsx` | `OptionList` | `{ value, onChange, options, name, ariaLabel, className }` | Radio group: one `.g-opt` row per option (`role="radiogroup"` / `role="radio"`), arrow-key roving. `options: [{ value, label, sub, disabled }]`. |
+| `src/components/grain/Label.jsx` | `Label` | `{ as = 'span', className, children }` | `.g-label`. |
+| `src/components/grain/EmptyState.jsx` | `EmptyState` | `{ label, children, action, className }` | `.g-empty`. No icon prop — illustrations are banned. |
+| `src/components/grain/Skeleton.jsx` | `Skeleton` | `{ w = '100%', h = 12, className, style }` | One `.g-skel` bone. |
+| `src/components/grain/Skeleton.jsx` | `SkeletonRows` *(named)* | `{ rows = 5, units = 2, className }` | `rows` bones sized to `units` — mirrors a `.g-group` so the swap to content never shifts layout. |
+| `src/components/grain/Avatar.jsx` | `Avatar` | `{ src, alt, size = 32, name, className }` | Square avatar; falls back to initials from `name`. |
+| `src/components/grain/Avatar.jsx` | `Ident` *(named)* | `{ src, name, handle, size = 32, badge, onPress, className }` | `.g-ident` — avatar + name + handle + optional badge node. |
+| `src/components/grain/Badge.jsx` | `Badge` | `{ tone = 'dim' \| 'accent' \| 'neg', className, children }` | `.g-badge`. |
+| `src/components/grain/Banner.jsx` | `Banner` | `{ tone = 'dim' \| 'err', action, className, children }` | `.g-banner`. |
+| `src/components/grain/Table.jsx` | `Table` | `{ columns, rows, onRowPress, empty, className }` | `columns: [{ key, label, numeric = false, width }]`; `rows: [{ id, cells: { [key]: node } }]`. Wraps itself in `.g-scroll-x`. |
+| `src/components/grain/Glyph.jsx` | `Glyph` | `{ icon, size = 28, className }` | `.g-glyph` — a tracker's emoji in a square hairline box. Replaces `TrackerGlyph`/`SubstrateIcon` tinting; **no per-substrate colour**. |
+| `src/components/grain/Dock.jsx` | `Dock` | `{ util, children, className }` | `.g-dock` + `.g-dock-inner`; `util` renders into `.g-dock-util`, `children` into `.g-dock-main`. |
+| `src/components/grain/Dock.jsx` | `Tab` *(named)* | `{ to, label, icon, active, onClick }` | `.g-tab` + `.g-tab-mark` when active. Ink, never accent. |
+| `src/components/grain/Dock.jsx` | `DockAction` *(named)* | `{ onClick, ariaLabel, icon }` | `.g-dock-act` — the ink-filled quick-log rectangle. Mirrors with `[data-hand]`. |
+| `src/components/grain/useScrub.js` | `useScrub` *(hook)* | `({ min, max, step, value, onChange, onCommit, fine, disabled })` → `{ ref, dragging, live, floatLeft, factor, bind }` | The shared pointer-capture engine. **Every horizontal-drag mechanic must use it** — do not reimplement pointer handling. |
+| `src/components/grain/constants.js` | — | see §D.2 | The mechanic constants. Import; never inline a magic number. |
+
+**Also shipped (additive — the table above is the guaranteed floor, not the ceiling):**
+
+| file | export | purpose |
+| --- | --- | --- |
+| `src/components/grain/index.js` | barrel | Re-exports every primitive so a screen can pull several in one line. Importing the specific file is equally correct. |
+| `Row.jsx` | `List` *(named)* | `.g-list` wrapper — `Group`'s twin for data rows (§C.10). |
+| `MarginJot.jsx` | `JotLine` *(named)* | `{ time, children }` — a committed `.g-jot .g-jot--done` line, the read-only counterpart to the input. |
+| `Comb.jsx` | `clampComb` *(named)* | `(v, teeth, min)` — clamps a comb value into range. |
+| `src/utils/grain.js` | `cx`, `clamp`, `snapToStep`, `ratio`, `pct`, `pctStr`, `hhmm`, `formatClockMs`, `toMs`, `dayKey`, `isToday`, `rightAlign`, `tapStats`, `initials`, `specToText`, `prefersReducedMotion` | Pure, DOM-free helpers the primitives share (called inside `pointermove` / rAF ticks). No React, no store, no trackers — presentation only. |
+
+Primitives additionally accept these props beyond the table, all optional and
+backwards-compatible: `ariaLabel` on `CoreSample`/`Bars`/`Spark`/`Strata`/`DayDots`;
+`top`/`bare`/`flush` row modifiers on `ScrubRow`, and `top` on `Comb`/`TapCounter`/
+`RunningBand`; `ScrubRow.wrap` (set `false` to supply your own `.g-scrubwrap`);
+`Row.rowClassName` (classes for the inner `.g-row`); `TapCounter.typed`;
+`RunningBand.idleLabel`; `Bars.format`; `Strata.disabled`. `Row.units` has **no
+default** — omitted means "infer": `2` when the row is interactive, `1` otherwise.
+`Btn`, `Chip`, `Select`, `Row` and `TextField` forward refs.
+
+### D.2 `src/components/grain/constants.js` — normative values
+
+```js
+export const UNIT = 28
+export const TAP_MIN = 44
+
+// SCRUB
+export const INTENT_PX = 4        // horizontal movement before a drag is a drag —
+                                  // below this a tap must NEVER set a value
+export const FINE_1_PX = 44       // vertical distance away from the row → ×1/4
+export const FINE_2_PX = 110      // → ×1/12
+export const FINE_1 = 0.25
+export const FINE_2 = 1 / 12
+export const FLOAT_EDGE_PX = 46   // clamp for the bubble's left, both edges
+
+// COMB
+export const COMB_TEETH = 10
+
+// TAP TEMPO
+export const TAP_SETTLE_MS = 2000
+export const TAP_GAP_DIVISOR = 45 // dot marginLeft = clamp(gapMs / 45, 4, 46)
+export const TAP_GAP_MIN = 4
+export const TAP_GAP_MAX = 46
+export const TAP_SLOWED_RATIO = 1.6 // last gap > first * this ⇒ "you slowed down"
+
+// RUNNING BAND
+export const HOLD_MS = 330
+export const NOMINAL_MS = 45 * 60 * 1000
+
+// STRATA
+export const STRATA_DEFAULT_PERIODS = 7
+
+// SHEET
+export const DISMISS_OFFSET = 120
+export const DISMISS_VELOCITY = 700
+
+// HAPTICS — the intent name passed to utils/haptics.js#haptic()
+export const HAPTIC = {
+  dragStart: 'light',   //  10ms — the drag was recognised (past INTENT_PX)
+  step: 'select',       //   4ms — every step crossing
+  commit: 'medium',     //  14ms — release / value written
+  tap: 'light',         //   9ms — a tap-tempo rep
+  clockStart: 'heavy',  //  20ms — the hold succeeded
+  clockStop: 'medium',
+  jot: 'medium',        //  a line committed
+  pick: 'select',       //  strata day change, chip pick, tab switch
+}
+```
+
+`utils/haptics.js` is unchanged and stays the only vibration call site.
+
+### D.3 Gesture accessibility — required on every mechanic
+
+Accessibility is a requirement, not a nicety. Each mechanic implements **all** of:
+
+| mechanic | role | aria | keys | typed fallback |
+| --- | --- | --- | --- | --- |
+| ScrubRow | `slider` | `aria-valuemin/max/now`, `aria-valuetext` (the formatted value), `aria-label` | `←/→` ±1 step · `Shift+←/→` ±10 · `Home/End` min/max · `Enter` type mode | `Enter`, or a click on `.g-v`, swaps the row into an inline `.g-input` (`inputMode="decimal"`, `parse()`); `Enter` commits, `Escape` cancels |
+| Comb | `slider` | `aria-valuemin/max/now`, `aria-valuetext` (`"7 — steady"`) | `←/→` ±1 · `Home/End` · `1–9`/`0` set directly | number keys |
+| TapCounter | `button` | `aria-label`, `aria-live="polite"` on the count | `Enter`/`Space` = one tap | `Enter` on the count opens an inline `.g-input` for the total |
+| RunningBand | `button` | `aria-pressed` = running, `aria-label` toggles Start/Stop | `Enter`/`Space` toggles (**no hold required on keyboard**) | manual session entry via `TimeEntrySheet` |
+| MarginJot | native `input` | `aria-label`, `enterkeyhint="done"` | `Enter` commits | it *is* the typed path |
+| Strata | `slider` | `aria-valuemin/max/now`, `aria-valuetext` (the day label) | `←/→` ±1 period · `Home/End` | a `Select` of dates in the detail sheet |
+
+Additional invariants:
+
+- `:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px }` — the one
+  place chrome may use the accent, because it is a live state.
+- All drag surfaces: `touch-action: pan-y` (horizontal mechanics) or
+  `manipulation` (tap/hold), `user-select: none`, `-webkit-user-select: none`,
+  `-webkit-tap-highlight-color: transparent`.
+- `setPointerCapture(ev.pointerId)` on `pointerdown`; handle `pointerup`
+  **and** `pointercancel` identically.
+- `ev.preventDefault()` inside `pointermove` only **after** the intent threshold
+  is passed, so a vertical scroll gesture is never swallowed.
+- Under `prefers-reduced-motion: reduce`: no tooth/strata transitions, no
+  `.g-pulse--go`, sheets appear without the slide.
+
+---
+
+## E. Stylesheet partials
+
+`scripts/build-main-css.js` concatenates `src/styles/main/*.css` in **filename
+order** into `public/main.css`. Do not edit `public/main.css`.
+
+**Delete every existing partial.** All 39 files (`00-base.css`, `05-sky.css`,
+`05-sky-elements.css`, `06-instruments.css`, `10-shell.css`, `11-desktop.css`,
+`20-cards.css`, `22-folders.css`, `23-discover.css`, `24-supporter.css`,
+`30-feed.css`, `32-profile.css`, `33-progress.css`, `34-challenges.css`,
+`35-quicklog.css`, `36-notifications.css`, `37-feed-social.css`,
+`38-moderation.css`, `39-share.css`, `40-sheet-forms.css`, `41-list.css`,
+`42-entry-bars.css`, `43-structured.css`, `44-detail.css`, `45-emoji.css`,
+`46-time.css`, `47-focus.css`, `48-cricket.css`, `50-viz.css`,
+`52-analytics.css`, `53-distribution.css`, `60-skeleton.css`, `70-toast.css`,
+`72-swipe.css`, `73-celebrate.css`, `74-ptr.css`, `80-hand.css`,
+`82-nav-order.css`, `90-landing.css`, `92-onboarding.css`) are replaced by the
+fourteen below. There are **no feature partials** — features compose the
+vocabulary.
+
+| # | file | owns |
+| --- | --- | --- |
+| 1 | `00-base.css` | Reset, `html`/`body`/`#root`, box-sizing, scrollbar hiding, `overscroll-behavior`, `--scroll-buffer`, the sans stack + `tabular-nums`, `:focus-visible`, base `h1–h4`/`p`/`a`/`button`/`input` normalisation, `@media (prefers-reduced-motion)`, the `g-fade` / `g-breathe` / `g-spin` / `g-ping` keyframes. |
+| 2 | `01-unit.css` | `.g-u`, `.g-u2`, `.g-u4`, `.g-u--top/--bare/--flush/--press/--on`, `.g-row`, `.g-row--pe`, `.g-k`, `.g-k--stack`, `.g-v`, `.g-v--ac`, `.g-v--q`, `.g-sub`, `.g-row-icon`, `.g-chev`, `.g-group`, `.g-list`, `.g-hr`, `.g-hr--strong`. |
+| 3 | `02-layout.css` | `.g-app`, `.g-page`, `.g-page-head`, `.g-page-note`, `.g-sec`, `.g-sec-head`, `.g-stack`, `.g-cols`, `.g-cols-3`, `.g-cols-4`, `.g-spread`, `.g-inline`, `.g-grow`, `.g-bleed`, `.g-scroll-x`. |
+| 4 | `03-type.css` | `.g-h1`, `.g-h2`, `.g-h3`, `.g-hero-num`, `.g-label`, `.g-lede`, `.g-count`, `.g-num`, `.g-dim`, `.g-ink`, `.g-ac`, `.g-neg`, `.g-trunc`, `.g-nowrap`, `.g-sr`, `.g-mt-*`, `.g-mb-*`, `.g-fade`. |
+| 5 | `10-controls.css` | `.g-btn` + all modifiers, `.g-chip` + modifiers, `.g-chip-strip`, `.g-seg`, `.g-seg-btn`, `.g-toggle`, `.g-toggle-mark`, `.g-opt`, `.g-opt-mark`, `.g-check`, `.g-scheme-grid`, `.g-scheme-swatch`, `.g-scheme-dot`. |
+| 6 | `11-forms.css` | `.g-field`, `.g-field-hint`, `.g-field-err`, `.g-input`, `.g-input--err`, `.g-textarea`, `.g-select`, `.g-select-wrap`, `.g-search`, `.g-search-in`, `.g-form-foot`, the coarse-pointer date/time rule. |
+| 7 | `20-mechanics.css` | `.g-scrubwrap`, `.g-scrub`, `.g-fill`, `.g-fill--live`, `.g-mark` + modifiers, `.g-float` + `--on` + `i`, `.g-combwrap`, `.g-comb`, `.g-tapper`, `.g-taps`, `.g-pulse`, `.g-pulse--go`, `.g-band`, `.g-band--live`, `.g-strata`, `.g-jot`, `.g-jot-gut`, `.g-jot-in`, `.g-jot-text`, `.g-jot--done`. |
+| 8 | `30-charts.css` | `.g-core*`, `.g-bars`, `.g-bar*`, `.g-bars-axis`, `.g-goal-line`, `.g-daydots`, `.g-daydot*`, `.g-dist*`, `.g-progress`. |
+| 9 | `40-sheet.css` | `.g-sheet-layer`, `.g-sheet-scrim`, `.g-sheet`, `.g-sheet-grab`, `.g-sheet-head`, `.g-sheet-title`, `.g-sheet-actions`, `.g-sheet-body`, `.g-sheet-foot` + the ≥720px centred-modal form. |
+| 10 | `50-chrome.css` | `.g-dock*`, `.g-tab*`, `.g-status*`, `.g-clock-chip`, `.g-topbar`. |
+| 11 | `60-feedback.css` | `.g-empty`, `.g-skel`, `.g-skel--soft`, `.g-toaster`, `.g-toast*`, `.g-banner*`, `.g-badge*`, `.g-spin`. |
+| 12 | `70-identity.css` | `.g-avatar*`, `.g-ident*`, `.g-handle`, `.g-glyph`, `.g-banner-img`. |
+| 13 | `75-tables.css` | `.g-table`, `.g-th`, `.g-td`, `.g-td--num`, `.g-tr--press`, `.g-spec`, `.g-spec-k`, `.g-spec-v`, `.g-spec-link`. |
+| 14 | `80-hand.css` | `[data-hand='left']` mirroring for `.g-dock-main`, `.g-dock-util`, `.g-clock-chip`, `.g-form-foot`, `.g-jot-gut`. |
+| 15 | `90-desktop.css` | `@media (min-width: 1000px)`: `.g-rail`, `.g-rail-link`, the shifted `.g-page`, hiding `.g-dock`. |
+
+---
+
+## F. Screen patterns
+
+### F.1 A page
+
+```jsx
+<main className="g-page">
+  <PageHead title="Trackers" note="4 of 6 kept. Water's short." count={6} />
+
+  <ChipStrip>{/* folder chips */}</ChipStrip>
+
+  <Section label="Needs you">
+    <Group>
+      <ScrubRow label="Water" min={0} max={2000} step={50} target={2000} … />
+    </Group>
+  </Section>
+
+  <Section label="Everything" action={<Btn size="sm" variant="quiet">Full spec</Btn>}>
+    <Group>
+      {trackers.map((t) => <CoreSample key={t.uri} label={…} days={…} to={…} />)}
+    </Group>
+  </Section>
+</main>
+```
+
+Rules: title block → one dim sentence → chip strip (optional) → sections of
+hairline-bounded row groups. **No hero card, no tile grid, no glass panel.** The
+old `HeroInstrument`/`InstrumentTile` two-column board becomes a single column of
+`CoreSample` bands — one per tracker, today at the right edge — which is denser
+and reads as a core.
+
+### F.2 A sheet
+
+```jsx
+<Sheet open={open} onClose={onClose} title="Log water"
+       footer={<Btn variant="primary" block onClick={save}>Save</Btn>}>
+  <Section label="Today">
+    <div className="g-scrubwrap"><ScrubRow … /></div>
+  </Section>
+  <Strata items={week} selectedIndex={sel} onSelect={setSel} />
+  <Section label="Detail"><SpecList items={spec} /></Section>
+</Sheet>
+```
+
+Grab zone → head (title + actions) → scrolling body → sticky `.g-sheet-foot`
+holding the single primary action. Every save control is in the footer, at the
+thumb.
+
+### F.3 A detail view
+
+```
+.g-topbar          2u   ← back · name · ⋯
+.g-hero-num        4u   ← today's value, and .g-v--ac if derived/live
+Group              — the log row (ScrubRow / Comb / RunningBand / MarginJot / form trigger)
+Strata             — the last 7/28 periods; drag to rewind the row above
+Section "Trend"    — Bars, height 4u, with a .g-goal-line if a goal exists
+Section "History"  — 1u rows, day-grouped, newest first
+Section "Spec"     — SpecList + every setting inline (nothing behind a threshold)
+```
+
+Settings are **not** hidden behind a `⋯` menu the way the Observatory hid them —
+rule 5. The `⋯` opens destructive/rare actions only (archive, delete, export,
+report). Everything configurable is a row in the Spec section.
+
+### F.4 A settings screen
+
+One `.g-page`. Each group is a `Section` with a `.g-label` head and a `Group` of
+rows. Every control is a row: `Toggle` for booleans, `OptionList` for enums,
+`Row` + `chevron` to open a sub-sheet, `TextField` inside a `Field` for free text.
+`Segmented` only where the options are ≤3 and mutually exclusive at a glance
+(theme, hand). No accordions, no "Advanced" gate.
+
+### F.5 The bottom dock
+
+```jsx
+<Dock util={<><NotifBell /><ThemeToggle /><SettingsLink /><span className="g-status">…</span></>}>
+  <div className="g-dock-tabs">
+    {order.map((k) => <Tab key={k} to={TABS[k].to} icon={…} label={…} active={…} />)}
+  </div>
+  <DockAction onClick={openQuickLog} ariaLabel="Quick log" />
+</Dock>
+```
+
+- 1u util row (bell · theme · settings · status strip) above a 2u main row
+  (tabs + the ink-filled action cell). Total `--dock-h` = 84px + safe area.
+- **Sticky, not fixed** — the document is the scroll region and `--scroll-buffer`
+  keeps iOS from reflowing it. Preserve both mechanics exactly.
+- `preferences.navOrder` and `utils/navConfig.js` (`displayOrder`/`toCanonical`)
+  are unchanged: the order is stored right-handed and mirrored for left.
+  `[data-hand='left']` also flips `.g-dock-main` and `.g-dock-util` to
+  `row-reverse` so the action cell and the tool cluster land under the thumb.
+- Active tab = ink text + a 2px ink `.g-tab-mark`. **No accent on nav, ever.**
+- No FAB. Desktop uses a `.g-btn--primary .g-btn--block` at the top of `.g-rail`.
+
+---
+
+## G. Banned
+
+None of the following may appear anywhere in `src/`, `public/theme.css` or the
+partials. A grep for each must return nothing outside this document.
+
+| banned | includes |
+| --- | --- |
+| **Glass / translucency** | `backdrop-filter`, `-webkit-backdrop-filter`, translucent "surface" fills, `color-mix(… transparent)` used as a panel background. Panels do not exist. |
+| **Blur** | `filter: blur()`, blur in transitions, blur-in entrances, the `RISE`/`PANEL`/`fade-in`/`pop` blur keyframes. |
+| **Shadow** | `box-shadow` as a drop shadow, `--shadow-sm/--shadow/--shadow-lg`, `text-shadow`. The only permitted `box-shadow` is an **inset hairline** (`inset 0 0 0 1px`, `inset 2px 0 0`) used by `.g-u--on`, `.g-core-cell--today`, `.g-daydot--today`. |
+| **Radius** | any non-zero `border-radius` except `50%` on `.g-taps i` and `.g-pulse`. No pills, no rounded cards, no rounded avatars, no rounded chips. |
+| **Monospace** | `--font-mono` references, `ui-monospace`, `.tnum`, `.sec-label`, the "instrument voice". One family only. |
+| **Gradients** | `linear-gradient`, `radial-gradient`, `conic-gradient` — including skeleton shimmer and the dock's cloud bank. |
+| **Gold / glow** | `--glow-accent`, `--accent-*` seeds, any warm signal colour, `--dock-ink`. |
+| **Per-substrate colour** | `--kind-*` in new code, the `--k` custom prop, `SUBSTRATE_META[x].color`, tinted icons. Substrates are told apart by name and shape. |
+| **The sky** | `SkyBackdrop.jsx`, `SkyElements.jsx`, `SkyKicker.jsx`, `utils/sky.js`, `utils/skyElements.js`, every `--sky-*` token, `?skyt=`/`?wx=`/`?flyby=` dev overrides, `--sky-pan` parallax, `<meta theme-color>` tinting beyond a flat `--pa`. |
+| **Retired components** | `HeroInstrument`, `InstrumentTile`, `PageGreeting`, `OrbitAvatar`, `instruments/TickRuler`, `instruments/WeekSegments`, `instruments/MiniSpark`, `ProgressRing`, `Sparkline`, `Heatmap`. |
+| **Retired widgets** | steppers (`+`/`−` buttons on a row), range `<input type="range">`, star ratings, picker wheels, switch toggles, circular progress rings, FAB circles. |
+| **Motion** | springs, bounce, `scale()` past 1, y-slide entrances, layout-animated pills (`layoutId` tab indicators), parallax. |
+| **Gating** | any "unlock at level N" applied to *configuration*. Premium **colour schemes** stay gated (a lexicon-backed reward) — nothing else. |
+
+### Deleted files
+
+`src/components/SkyBackdrop.jsx`, `SkyElements.jsx`, `SkyKicker.jsx`,
+`PageGreeting.jsx`, `HeroInstrument.jsx`, `InstrumentTile.jsx`, `OrbitAvatar.jsx`,
+`ProgressRing.jsx`, `Sparkline.jsx`, `Heatmap.jsx`, `Segmented.jsx` (moved to
+`grain/`), `Sheet.jsx` (moved to `grain/`), `Skeletons.jsx` (moved to `grain/`),
+`src/components/instruments/*`, `src/utils/sky.js`, `src/utils/skyElements.js`.
+
+### Preserved — do not break
+
+- `preferences.scheme` (all 12 ids), `preferences.hand`, `preferences.navOrder`,
+  `preferences.theme` (`light`/`dark`/`system`), `preferences.autoShareEnabled`,
+  `preferences.defaultEngagement`, `preferences.onboardedAt`.
+- `isSchemeUnlocked()` and the leveling/referral premium-scheme rewards.
+- `utils/navConfig.js` mirroring, `utils/haptics.js`, `utils/scale.js`,
+  `utils/goals.js`, `utils/metrics.js`, `utils/analytics.js`, `utils/leveling.js`
+  — Grain is presentation only; **no derivation logic changes**.
+- The document-scroll shell: sticky chrome, `--scroll-buffer`, the body-only
+  scroll lock. These are iOS-PWA workarounds, not style.
+- `data-ui-style` on `<html>` and `constants/uiStyles.js` ids.
