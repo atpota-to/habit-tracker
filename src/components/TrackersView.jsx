@@ -46,6 +46,7 @@ import { hasConnection } from '../utils/connection.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatReading } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
+import { isTouchDevice } from '../utils/device.js'
 import { todayLocalDate } from '../services/trackerService.js'
 import { isDiscoveryConfigured } from '../services/discoveryService.js'
 
@@ -548,7 +549,7 @@ export default function TrackersView() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 aria-label="Search trackers"
-                autoFocus
+                autoFocus={!isTouchDevice()}
               />
               {query && (
                 <Btn

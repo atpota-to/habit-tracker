@@ -2,6 +2,8 @@ import { useEffect, useId, useRef } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { X } from 'lucide-react'
 import { cx, prefersReducedMotion } from '../../utils/grain.js'
+import { isTouchDevice } from '../../utils/device.js'
+import { isTextEntry } from '../../utils/mobileAutofocus.js'
 import { DISMISS_OFFSET, DISMISS_VELOCITY, DUR_SHEET, EASE_OUT } from './constants.js'
 
 // Body-scroll lock shared across all open sheets. Without it, touch-scrolling a
@@ -68,11 +70,24 @@ export default function Sheet({
   if (open) latched.current = { title, header, children, footer, headerActions }
   const shown = open ? { title, header, children, footer, headerActions } : latched.current
 
+  // Remember where focus was BEFORE the panel took it, so closing can hand it
+  // back. This is read during render, not in the open-effect: by the time an
+  // effect runs the panel is mounted and a field inside it may already hold
+  // focus, and restoring to THAT on close re-focuses an input still on screen
+  // mid-exit-animation (the latched content keeps it mounted) — on a phone that
+  // pops the keyboard just as the sheet leaves, so the page jumps up and only
+  // settles once the panel finally unmounts. On the opening render `panelRef` is
+  // still null, so what we record is the opener. Anything inside the panel is
+  // ignored, which makes this safe to re-run on every render while open.
+  if (open && typeof document !== 'undefined') {
+    const active = document.activeElement
+    if (active && active !== document.body && !panelRef.current?.contains(active)) restoreRef.current = active
+  }
+
   // Dialog focus management: move focus into the panel on open so keyboard and
   // screen-reader users are not left in the page behind it; restore it on close.
   useEffect(() => {
     if (open) {
-      restoreRef.current = document.activeElement
       // After the mount tick, so an autoFocus input inside the sheet wins.
       const t = setTimeout(() => {
         const panel = panelRef.current
@@ -81,8 +96,13 @@ export default function Sheet({
       return () => clearTimeout(t)
     }
     const prev = restoreRef.current
-    if (prev && typeof prev.focus === 'function' && document.contains(prev)) prev.focus()
     restoreRef.current = null
+    if (!prev || typeof prev.focus !== 'function' || !document.contains(prev)) return undefined
+    // Restoring focus is a keyboard-navigation courtesy. On touch it would open
+    // the on-screen keyboard for a field the user never tapped, so text entry is
+    // left alone there — buttons and the like still get their focus back.
+    if (isTouchDevice() && isTextEntry(prev)) return undefined
+    prev.focus()
     return undefined
   }, [open])
 

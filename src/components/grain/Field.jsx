@@ -1,5 +1,6 @@
 import { forwardRef, useId } from 'react'
 import { cx } from '../../utils/grain.js'
+import { isTouchDevice } from '../../utils/device.js'
 
 /**
  * Field — a labelled control: caps label, the control, then a hint or an error.
@@ -31,6 +32,8 @@ export default function Field({ label, hint, error, htmlFor, className, children
  * TextField — Field + a bare-bordered input (or textarea when `multiline`).
  * `onChange` receives THE VALUE, not the event.
  *
+ * `autoFocus` is honoured on desktop only — see the note on `shared` below.
+ *
  *   <TextField label="Name" value={name} onChange={setName} maxLength={64} />
  *   <TextField label="Note" value={note} onChange={setNote} multiline rows={5} />
  */
@@ -61,13 +64,19 @@ export const TextField = forwardRef(function TextField(
   const handle = (e) => {
     if (onChange) onChange(e.target.value)
   }
+  // Auto-focus is a DESKTOP convenience. On a touch device, focusing a field the
+  // moment it mounts pops the on-screen keyboard nobody asked for and shoves the
+  // layout around; worse, on iOS a focus that lands outside a real user gesture
+  // can sit invisibly on the field until the next tap presents the keyboard —
+  // so the page lurches when you tap Close and settles only once the sheet is
+  // gone. Gate it here, in the primitive, so no call site has to remember.
   const shared = {
     id: fieldId,
     name,
     value,
     placeholder,
     maxLength,
-    autoFocus,
+    autoFocus: autoFocus && !isTouchDevice(),
     disabled,
     onChange: handle,
     'aria-invalid': error ? true : undefined,

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { inputMethodOf } from '../constants/kinds.js'
 import { toStored, fromStored, formatStored } from '../utils/scale.js'
+import { isTouchDevice } from '../utils/device.js'
 import { formatReading } from '../utils/format.js'
 import { logNumber, applyPreset, clearDay, tapToggle } from '../state/trackerStore.js'
 import {
@@ -74,7 +75,7 @@ export default function NumberEntryBar({ tracker, entries }) {
         onKeyDown={(e) => e.key === 'Escape' && setNoteOpen(false)}
         maxLength={1000}
         aria-label="Note"
-        autoFocus
+        autoFocus={!isTouchDevice()}
       />
     </div>
   ) : null

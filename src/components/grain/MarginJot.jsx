@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { haptic } from '../../utils/haptics.js'
 import { cx, hhmm } from '../../utils/grain.js'
+import { isTouchDevice } from '../../utils/device.js'
 import { HAPTIC } from './constants.js'
 
 /**
@@ -9,6 +10,8 @@ import { HAPTIC } from './constants.js'
  * and the field clears. It IS the typed path, so there is no separate fallback.
  *
  * `gutter` is `'time'` (a live HH:MM, refreshed every 20s) or any node.
+ * `autoFocus` is desktop-only: grabbing focus on mount pops the on-screen
+ * keyboard for a field nobody tapped (see `utils/mobileAutofocus.js`).
  *
  *   <MarginJot placeholder="jot…" onCommit={(text) => addListEntry(text)} />
  *   <JotLine time="14:02">Repotted the fig</JotLine>
@@ -56,7 +59,7 @@ export default function MarginJot({
         maxLength={maxLength}
         disabled={disabled}
         autoComplete="off"
-        autoFocus={autoFocus}
+        autoFocus={autoFocus && !isTouchDevice()}
         enterKeyHint="done"
         aria-label={ariaLabel || placeholder}
         onChange={(e) => setText(e.target.value)}

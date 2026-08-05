@@ -15,6 +15,7 @@ import { cleanRating } from './RatingRangeEditor.jsx'
 import { createTracker, refreshConnection, toggleFolderMember, useTrackers } from '../state/trackerStore.js'
 import { isConnectable, INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, SUBSTRATE_META, SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { cleanConnection } from '../utils/connection.js'
+import { isTouchDevice } from '../utils/device.js'
 
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
@@ -483,7 +484,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
             placeholder={'name: Water\nsubstrate: number\ninput: Measurement\nunit: ml\ngoal: reach · sum · target 2000 · daily'}
             aria-label="Tracker spec"
             aria-invalid={specErr ? true : undefined}
-            autoFocus
+            autoFocus={!isTouchDevice()}
           />
           {specErr && (
             <span className="g-field-err" ref={specErrRef} role="alert">
