@@ -67,11 +67,19 @@
   outline: none;
 }
 
-/* Generous, thumb-friendly drag target for dismiss. touch-action:none lets the
-   pointer drag the sheet instead of scrolling it. The bar has SQUARE ends. */
+/* Drag target for dismiss. touch-action:none lets the pointer drag the sheet
+   instead of scrolling it. The bar has SQUARE ends.
+
+   1u, NOT 2u. A 2u zone centred the bar 28px below the sheet's top edge and
+   left another 27px of blank paper under it before the head even began — and
+   the head spends ~16px of its own centring the title in its 2u row, so 44px
+   of nothing separated the handle from the NAME of the sheet. The grab is
+   chrome for one gesture, not a row: rule 1's 2u floor governs rows you tap,
+   and this is a full-width band you drag, with two other ways out of a sheet
+   (the close X and the scrim) if a thumb misses it. */
 .g-sheet-grab {
   flex: none;
-  height: calc(var(--u) * 2);
+  height: var(--u);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -153,13 +161,18 @@
   min-height: calc(var(--u) * 2);
 }
 
+/* The trailing pad is u/2, not 1u. The footer is a flex SIBLING, not an overlay
+   — it never covers the last row — so this is pure trailing air, and it stacks
+   with the footer's own --sp-3 above its buttons: at 1u the last thing in a
+   short sheet sat 35px clear of a control it belongs with. A run's last row
+   draws no bottom hairline, so nothing doubles up against the footer rule. */
 .g-sheet-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 var(--gut) var(--sp-5);
+  padding: 0 var(--gut) var(--sp-4);
 }
 /* An empty state that opens a sheet sits UNDER THE HEAD, at a deliberate
    offset — the head hairline is already the separation, so the page-level 1u

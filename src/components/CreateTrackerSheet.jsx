@@ -455,7 +455,10 @@ export default function CreateTrackerSheet({ open, onClose }) {
             </Section>
           )}
 
-          <div className="g-mt-5">
+          {/* The link's own 44px box already holds ~15px of air on each side of
+              the underline; a 1u block margin on top of that put it 47px adrift
+              of the field it belongs under. */}
+          <div className="g-mt-3">
             <Btn variant="quiet" size="sm" className="g-spec-link" onClick={() => setPasting(true)}>
               or paste a spec
             </Btn>

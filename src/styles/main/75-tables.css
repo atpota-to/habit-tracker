@@ -102,3 +102,15 @@
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
 }
+/* A LINK IS NOT A ROW.
+   It borrows `.g-btn`'s markup for the touch target, but it carries no border
+   and no fill, so a 2u box shows up as ~19px of blank paper above the underline
+   and 19px below — on step 1 of create that stacked with the 1u block margin
+   into 47px of nothing on each side of "or paste a spec". It keeps the 44px
+   touch floor (`--tap`, the same exception `.g-btn--icon` takes for a mark, and
+   the underline itself is the only thing the eye measures), and drops the inline
+   padding so the underline starts on the gutter, flush with the text above it. */
+.g-btn.g-spec-link {
+  min-height: var(--tap);
+  padding-inline: 0;
+}
