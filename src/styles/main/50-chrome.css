@@ -50,7 +50,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  border-bottom: 1px solid var(--hr);
+  /* the hairline under this row is drawn by .g-dock-main::before — see there */
 }
 
 /* 2u: tabs + the ink action cell. Total --dock-h = 4u. */
@@ -58,6 +58,48 @@
   height: calc(var(--u) * 2);
   display: flex;
   align-items: stretch;
+}
+
+/* ---- the nav band --------------------------------------------------------
+   THE SURFACE BLEEDS, THE CELLS KEEP THE GRID.
+   The tab row was the same paper as the page above it, so five --dim words
+   floated at the bottom of the screen with nothing saying they were a bar. It
+   now sits on --pr — the ink wash Grain already sanctions for press and hover,
+   6% by day and 8% by night. A shade off paper, not a panel: no radius, no
+   edge but the hairline it carries, and the tabs on it are still ink and dim.
+
+   Why a pseudo-element rather than a background and a border on the rows
+   themselves: .g-dock-inner is capped at --page-max and inset by --gut so the
+   dock's cells line up with the page content above, which left the divider
+   above the tabs 32px short of the screen on a phone (and 320px short in a
+   tablet window) while the dock's own border-top ran edge to edge — the
+   mismatch you can see between the two lines. .g-dock is sticky, therefore
+   positioned, therefore the containing block for an absolute child of the
+   rows, which are not: left / right / bottom resolve against the DOCK's
+   padding box, so the band and its hairline span the viewport exactly like
+   that border-top, at every width. `bottom: 0` runs it down through the
+   safe-area padding too — paper under a banded row is a gap on an iPhone.
+   .g-clock-chip already works this way (full-bleed strip, grid-aligned inner).
+
+   z-index:-1 puts it behind the tabs and above the dock's own paper: .g-dock
+   carries a transform, so its stacking context contains the negative layer,
+   and both the tab cells (positioned, for the active mark) and the in-flow
+   action cell paint above it. */
+.g-dock-main::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  background: var(--pr);
+  border-top: 1px solid var(--hr);
+}
+/* the util row's height: the band opens where that row closes. Scoped to the
+   sibling so a dock with no util row still bands from its own top edge. */
+.g-dock-util + .g-dock-main::before {
+  top: calc(var(--u) * 2);
 }
 
 .g-dock-tabs {

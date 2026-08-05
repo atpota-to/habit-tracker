@@ -101,7 +101,7 @@ and overridden by `:root[data-theme-mode='dark']`.
 | token | day | night | purpose |
 | --- | --- | --- | --- |
 | `--u` | `28px` | `28px` | THE UNIT. Every vertical measure is a multiple. |
-| `--pa` | `#DEDCD6` | `#1C1D1B` | Paper. The only background colour in the app. |
+| `--pa` | `#DEDCD6` | `#1C1D1B` | Paper. The only background colour in the app — the dock's nav band is the single exception, and it is a `--pr` wash over this, not a second surface colour. |
 | `--tx` | `#1D1F1E` | `#E3E1D9` | Ink. Primary text, filled marks, primary button fill. |
 | `--dim` | `#5D5F5B` | `#8B8C85` | Secondary ink. Labels, keys, timestamps, inactive nav. **Both values clear WCAG AA 4.5:1 on their paper** (day 4.71:1, night 4.99:1) — this token carries every `.g-label` and every `.g-sub`, which are normal-size text. The original day `#6F716C` measured 3.6:1 and failed; never lighten it back. Against `--tx` (12.1:1 on paper) the day dim is 2.57:1, so the two inks stay clearly ranked. |
 | `--hr` | `#C5C3BC` | `#33342F` | Hairline. Every separator and ordinary border. |
@@ -109,7 +109,7 @@ and overridden by `:root[data-theme-mode='dark']`.
 | `--ac` | `#2E4A6B` | `#86A9CE` | The accent. Derived / live values and target notches ONLY. |
 | `--acs` | `rgba(46,74,107,.13)` | `rgba(134,169,206,.16)` | Accent wash — scrub/band fills. |
 | `--acw` | `rgba(46,74,107,.30)` | `rgba(134,169,206,.34)` | Accent weak — accent-tinted hairlines on live rows. |
-| `--pr` | `color-mix(in srgb, var(--tx) 6%, transparent)` | `color-mix(in srgb, var(--tx) 8%, transparent)` | Press / hover wash on interactive rows and buttons. |
+| `--pr` | `color-mix(in srgb, var(--tx) 6%, transparent)` | `color-mix(in srgb, var(--tx) 8%, transparent)` | Press / hover wash on interactive rows and buttons — **and the one resting surface that is not paper: the dock's nav band** (`.g-dock-main::before`), so the tab row reads as a bar rather than as more page. That is the whole licence: a wash is not a panel, and nothing in the page body may take one at rest. |
 | `--neg` | `#A6372A` | `#E0806F` | Semantic red. Destructive + error ONLY. |
 | `--neg-w` | `rgba(166,55,42,.12)` | `rgba(224,128,111,.16)` | Destructive wash. |
 | `--scrim` | `rgba(29,31,30,.42)` | `rgba(0,0,0,.58)` | Sheet backdrop. Flat colour — never blurred. |
@@ -488,8 +488,8 @@ class expects; deviating breaks the mechanic.
 | --- | --- | --- |
 | `.g-dock` | The bottom dock: `position:sticky; bottom:0; z-index:20; background:var(--pa); border-top:1px solid var(--hr); padding-bottom:env(safe-area-inset-bottom)`. **Opaque paper, no blur.** | `<nav class="g-dock">` |
 | `.g-dock-inner` | `max-width:var(--page-max); margin:0 auto; padding-inline:var(--gut)`. | |
-| `.g-dock-util` | **2u** row: the bell / theme / settings cluster and the status strip. Bottom hairline. At 1u its 44px children overhung the dock's top hairline and swallowed the page's taps. | `<div class="g-dock-util">` |
-| `.g-dock-main` | 2u row: `display:flex; align-items:stretch`. | `<div class="g-dock-main">` |
+| `.g-dock-util` | **2u** row: the bell / theme / settings cluster and the status strip. Paper, no border of its own — the hairline under it belongs to the nav band below. At 1u its 44px children overhung the dock's top hairline and swallowed the page's taps. | `<div class="g-dock-util">` |
+| `.g-dock-main` | 2u row: `display:flex; align-items:stretch`. **The tab row sits on a band**, drawn by `.g-dock-main::before`: `background:var(--pr)` (the press/hover wash at rest — a shade off paper, not a panel: no radius, no edge but the hairline it carries) plus the `--hr` rule that divides it from the util row. **The surface bleeds, the cells keep the grid:** the band is `position:absolute; left:0; right:0; bottom:0; top:calc(var(--u)*2); z-index:-1`, and since `.g-dock` is sticky — therefore positioned — those resolve against the DOCK's padding box, so band and hairline span the viewport exactly like `.g-dock`'s own `border-top` while the tabs stay on the `--page-max` grid. `.g-dock-inner`'s cap and gutter had left that hairline 32px short of the screen on a phone against a full-bleed border-top one row above it. `bottom:0` runs the band through the safe-area padding (paper under a banded row is a gap on an iPhone); `top` falls back to `0` when there is no util row. Same full-bleed-surface / grid-inner split as `.g-clock-chip`. | `<div class="g-dock-main">` |
 | `.g-dock-tabs` | `display:flex; flex:1; min-width:0`. | |
 | `.g-tab` | One tab: `flex:1; display:flex; align-items:center; justify-content:center; height:calc(var(--u)*2); color:var(--dim); background:none; border:0; position:relative`. Its `.g-label` runs at `.04em` tracking (and, under 360px, `.58rem` with 2px side padding) and ellipses rather than clipping — **the dock never abbreviates a tab name.** The words live in `utils/navConfig.js`. | `<a class="g-tab">` or `<button>` |
 | `.g-tab--on` | Active tab: `color:var(--tx)`. **Never accent — nav is chrome.** | |
