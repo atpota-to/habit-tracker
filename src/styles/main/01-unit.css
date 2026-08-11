@@ -92,6 +92,18 @@ button.g-u4 {
    hairline — it is a 2px ink edge, not a drop shadow. */
 .g-u--on { box-shadow: inset 2px 0 0 var(--tx); }
 
+/* THE MARK NEEDS A LANE.
+   That edge is drawn INSIDE the row, and a row carries no padding of its own
+   (the container owns the gutter) — so on a radio run the ink landed hard
+   against the first letter of the chosen option: the create flow's goal step
+   read "▌None" with the N touching the bar. Reserving the lane on the SELECTED
+   row alone would shunt its text 7px right of its neighbours every time the
+   selection moved, so the whole run reserves it and nothing shifts when you
+   pick. It goes on the CONTENT flex, not on the row, so a `.g-bleed` radio row
+   keeps its own gutter padding intact — and it keys off `role="radio"`, so an
+   ordinary settings run stays flush with the label above it. */
+[role='radio'] > .g-row { padding-left: var(--sp-3); }
+
 /* ---- the inner content flex ---- */
 
 .g-row {

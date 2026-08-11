@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { X } from 'lucide-react'
 import { cx, prefersReducedMotion } from '../../utils/grain.js'
@@ -60,6 +60,7 @@ export default function Sheet({
   const bodyRef = useRef(null)
   const restoreRef = useRef(null)
   const titleId = useId()
+  const [latchedH, setLatchedH] = useState(null)
 
   // Latch the last OPEN render's content so the close animation has something to
   // show: closing nulls the store state that drives the body in the very same
@@ -98,6 +99,44 @@ export default function Sheet({
     if (open && bodyRef.current) bodyRef.current.scrollTop = 0
   }, [open, scrollResetKey])
 
+  // A SHEET IS SIZED ONCE PER SCREEN, NEVER BY WHAT YOU TYPE INTO IT.
+  // The CSS floor/ceiling (60dvh…88dvh) still left the height content-driven in
+  // between, and a sheet is anchored to the BOTTOM of the viewport — so anything
+  // that appeared mid-edit grew the panel upwards and dragged everything already
+  // on screen with it. Typing four letters into the create wizard's name field
+  // popped the "Sounds like" suggestions in, added ~170px, and shoved the field
+  // being typed into (and the sheet's own head) up behind the status bar.
+  //
+  // So the height is LATCHED: on open, let CSS compute the natural clamped
+  // height, measure it, then hold that px value for as long as this screen is
+  // up. Content that arrives afterwards scrolls in the body instead of moving
+  // the panel. `scrollResetKey` is the call sites' existing "this sheet changed
+  // screens" signal (wizard step, detail view, thread uri), so it — and only it
+  // — re-measures: stepping the wizard is a deliberate screen change and may
+  // legitimately want a taller panel; typing is not.
+  //
+  // Latched in px, deliberately: the CSS `min-height`/`max-height` are still in
+  // dvh, so a stale value after a rotation is floored and capped rather than
+  // wrong, and `html.focus-mode`'s `min-height:100dvh` still wins outright.
+  useLayoutEffect(() => {
+    if (!open) return
+    const panel = panelRef.current
+    if (!panel) return
+    // Measure unconstrained by the PREVIOUS screen's latch, then write the new
+    // one straight back to the node before yielding — reopening a sheet on
+    // identical content measures the identical height, `setLatchedH` bails out
+    // of the re-render, and React would never restore the value we just cleared.
+    panel.style.height = ''
+    const h = panel.offsetHeight
+    if (h > 0) {
+      panel.style.height = `${h}px`
+      setLatchedH(h)
+    }
+  }, [open, scrollResetKey])
+  // Deliberately NOT cleared on close: the panel stays mounted through its exit
+  // animation showing the latched content, and dropping the height there would
+  // collapse it to its natural size halfway down the screen.
+
   const reduce = prefersReducedMotion()
   const slide = reduce
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.001 } }
@@ -117,6 +156,7 @@ export default function Sheet({
           <motion.div
             className="g-sheet"
             data-size={size !== 'md' ? size : undefined}
+            style={latchedH ? { height: latchedH } : undefined}
             role="dialog"
             aria-modal="true"
             aria-labelledby={labelled ? titleId : undefined}

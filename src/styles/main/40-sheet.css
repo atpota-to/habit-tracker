@@ -35,10 +35,28 @@
    Sized by content alone, step 1 of the create wizard opened 363px tall — 57%
    of the screen was dimmed page — and advancing to step 2 grew it to 743px, so
    the footer jumped 380px up the screen mid-wizard. The same defect put the
-   Quick Log empty state's copy in the middle of nothing. A sheet now opens at
-   60dvh whatever it holds, grows with its content, and caps at 88dvh; the body
-   takes the slack (`flex: 1`) and the footer stays pinned at the bottom in both
-   cases, so it never moves between steps. */
+   Quick Log empty state's copy in the middle of nothing. A sheet opens at 60dvh
+   whatever it holds and caps at 88dvh; the body takes the slack (`flex: 1`) and
+   the footer stays pinned at the bottom in both cases.
+
+   BETWEEN THOSE TWO THE HEIGHT IS LATCHED, NOT CONTENT-DRIVEN — see the
+   `useLayoutEffect` in grain/Sheet.jsx, which measures the natural clamped
+   height once per screen and writes it back as an inline px `height`. A panel
+   anchored to the bottom of the viewport grows UPWARDS, so anything appearing
+   mid-edit dragged the whole sheet up behind the status bar: four letters typed
+   into the create wizard's name field popped the "Sounds like" suggestions in
+   and shoved the very field being typed into off the top of the screen. These
+   two bounds stay the safety net — a latched px height is floored, capped, and
+   overridden outright by focus mode's `min-height: 100dvh`.
+
+   THE FLOOR IS ONE DECLARATION, AND IT HAS TO BE THE ONLY ONE. A second
+   `min-height: 0` further down this same block quietly beat the 60dvh above it,
+   so the floor documented here never actually applied and every sheet was
+   content-sized after all — which is also why step 1 could sit at 326px with
+   its own suggestions below the fold. The flex shrink-to-fit that line was
+   reaching for belongs to `.g-sheet-body`, which carries its own `min-height: 0`
+   and is the part that must scroll; the panel is bottom-aligned in its layer, so
+   it is never stretched and never needed one. */
 .g-sheet {
   pointer-events: auto;
   width: 100%;
@@ -49,7 +67,6 @@
   border-radius: 0;
   display: flex;
   flex-direction: column;
-  min-height: 0;
   will-change: transform;
   animation: g-sheet-in var(--dur-sheet) var(--ease-out) both;
 }
