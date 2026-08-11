@@ -69,7 +69,7 @@ export default function FolderSheet({ open, uri, onClose }) {
 
   return (
     <Sheet open={open} onClose={onClose} title={editing ? 'Edit folder' : 'New folder'} footer={footer}>
-      <div className="g-stack g-mt-4">
+      <div className="g-stack">
         <TextField
           label="Name"
           value={name}

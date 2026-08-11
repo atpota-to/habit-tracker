@@ -66,7 +66,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
 
   return (
     <Sheet open={open} onClose={onClose} title={editing ? 'Edit report' : 'New report'} footer={footer}>
-      <div className="g-stack g-mt-4">
+      <div className="g-stack">
         <TextField
           label="Title"
           value={title}

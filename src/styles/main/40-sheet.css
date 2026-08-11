@@ -254,11 +254,39 @@
 .g-sheet-body:last-child {
   padding-bottom: calc(var(--sp-5) + env(safe-area-inset-bottom));
 }
-/* An empty state that opens a sheet sits UNDER THE HEAD, at a deliberate
-   offset — the head hairline is already the separation, so the page-level 1u
-   top pad would push the only sentence in the sheet halfway down it. */
-.g-sheet-body > .g-empty:first-child {
-  padding-top: var(--sp-4);
+/* A BLOCK OPENING THE BODY SITS OFF THE HEAD HAIRLINE — A RUN DOESN'T.
+   The body carries no top pad because the head's hairline is already the
+   separation, and for a RUN of rows that is exactly right: the run's own top
+   hairline lands on the head's and the two read as one join. LogDetailSheet
+   opens on a bare `Group` for that reason, and records what an offset did to
+   it — two parallel hairlines 14px apart.
+
+   A BLOCK has no such line, so it just sits on the rule above it: a connected
+   tracker's "Auto-tracked" banner (and, without one, the range Segmented under
+   it) butted straight into the head and read as cropped.
+
+   So the offset keys on WHAT OPENS THE BODY, not on the body — u/2 for a
+   block, nothing for a run. u/2 is not a new number: it is what `.g-page`
+   carries over the status bar, what the empty state used to hand-roll here,
+   and what five sheets (Dashboard/Folder/History/Widget/QuickLogEditor, six
+   openings) each hand-rolled as a `g-mt-4` on their first child before this
+   rule existed — those are now deleted, or they would double to 1u.
+
+   THE THREE LEVELS ARE THE PRICE OF LETTING A RUN OPT OUT AT DEPTH. The near
+   universal opener is a `.g-stack` wrapper — often two, since a detail view
+   nests its substrate's stack inside the sheet's — and it is the first thing
+   that ISN'T a stack which actually meets the head. So a stack passes the
+   offset down instead of taking it, and a `.g-group`/`.g-list` refuses it at
+   any level (a goal-less List/Dataset/Game detail opens on its stat run, three
+   deep, and stays flush). `.g-sec` refuses it too: a Section already carries
+   its own 1u, and doubling that was never the complaint. */
+.g-sheet-body > :first-child:not(.g-stack):not(.g-group):not(.g-list):not(.g-sec),
+.g-sheet-body > .g-stack:first-child > :first-child:not(.g-stack):not(.g-group):not(.g-list):not(.g-sec),
+.g-sheet-body
+  > .g-stack:first-child
+  > .g-stack:first-child
+  > :first-child:not(.g-group):not(.g-list):not(.g-sec) {
+  margin-top: var(--sp-4);
 }
 
 /* .g-sheet-foot shares .g-form-foot's recipe — declared together in
