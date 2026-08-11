@@ -168,18 +168,14 @@
   color: var(--dim);
   opacity: 1;
 }
-/* A SEARCH ROW YOU TYPE INTO SCROLLS AWAY FROM YOU.
-   Inside a sheet body the search sat in the flow, so two flicks through a
-   thousand emoji put the field — and its clear button — off the top of the
-   panel. Sticky keeps it against the head; the paper background is what stops
-   the grid showing through as it passes underneath, and the row's own bottom
-   hairline separates the two. z-index over the cells, under the sheet's own
-   sticky footer (z-index 2). */
-.g-search--stick {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--pa);
+/* A SEARCH THAT IS THE SURFACE'S PRIMARY INPUT BELONGS IN THE ACTION BAR,
+   at the thumb, like every other primary control (§B rule 7). In the bar the
+   row gives up its own bottom hairline — the bar's border-top is already the
+   separation, and a second rule 56px below it drew a stray line above the
+   safe area. The emoji picker's search rides here. */
+.g-form-foot .g-search,
+.g-sheet-foot .g-search {
+  border-bottom: 0;
 }
 
 /* ---- the thumb-first action bar ----

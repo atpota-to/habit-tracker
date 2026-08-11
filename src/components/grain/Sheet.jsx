@@ -27,6 +27,59 @@ function unlockBodyScroll() {
   if (_lockCount === 0) document.body.style.overflow = ''
 }
 
+// --- the keyboard inset ------------------------------------------------------
+// `--kb` is how much of the viewport the on-screen keyboard is covering, and it
+// is the missing half of a thumb-first bottom bar. A sheet is a fixed overlay
+// pinned to the LAYOUT viewport, and iOS does not shrink that viewport when the
+// keyboard opens — so a footer at the bottom of the sheet is a footer behind
+// the keyboard, and the field you just tapped is the thing you can no longer
+// see. Safari's own scroll-into-view can't fix it either: fixed elements move
+// with the layout viewport, which is what "the input shifted off screen or into
+// weird places" is.
+//
+// visualViewport reports the part still visible, so the difference is the
+// keyboard. 40-sheet.css lifts the sheet by --kb and takes the same amount off
+// its height, so the panel occupies the space above the keyboard, head and all.
+//
+// Set only while a sheet is open (ref-counted like the scroll lock): a page's
+// sticky dock should stay where it is when a page input is focused.
+const KB_FLOOR = 120 // below this it is browser chrome moving, not a keyboard
+let _kbCount = 0
+let _kbStop = null
+
+function measureKeyboard() {
+  const vv = window.visualViewport
+  if (!vv) return
+  const covered = window.innerHeight - vv.height - vv.offsetTop
+  const inset = covered > KB_FLOOR ? Math.round(covered) : 0
+  document.documentElement.style.setProperty('--kb', `${inset}px`)
+}
+
+function watchKeyboard() {
+  if (typeof window === 'undefined' || !window.visualViewport) return
+  if (_kbCount === 0) {
+    const vv = window.visualViewport
+    vv.addEventListener('resize', measureKeyboard)
+    vv.addEventListener('scroll', measureKeyboard)
+    measureKeyboard()
+    _kbStop = () => {
+      vv.removeEventListener('resize', measureKeyboard)
+      vv.removeEventListener('scroll', measureKeyboard)
+      document.documentElement.style.removeProperty('--kb')
+    }
+  }
+  _kbCount++
+}
+
+function unwatchKeyboard() {
+  if (typeof window === 'undefined' || !window.visualViewport) return
+  _kbCount = Math.max(0, _kbCount - 1)
+  if (_kbCount === 0 && _kbStop) {
+    _kbStop()
+    _kbStop = null
+  }
+}
+
 /**
  * Sheet — the panel. Bottom sheet on a phone, centred modal from 720px up (CSS
  * decides). Paper, one hairline, radius 0: no glass, no blur, no shadow.
@@ -91,7 +144,11 @@ export default function Sheet({
   useEffect(() => {
     if (!open) return undefined
     lockBodyScroll()
-    return unlockBodyScroll
+    watchKeyboard()
+    return () => {
+      unlockBodyScroll()
+      unwatchKeyboard()
+    }
   }, [open])
 
   // Always show the top of the body on open, and whenever a wizard steps

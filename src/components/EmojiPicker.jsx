@@ -118,20 +118,26 @@ export default function EmojiPicker({ value, onChange, substrate, kind, variant 
               </Btn>
             ) : undefined
           }
+          // THE SEARCH IS THE FOOTER. It is the one thing you operate in this
+          // sheet, and the sheet is 88dvh tall — at the top of one, on a big
+          // phone, it is a stretch. The app's own rule: primary data entry
+          // lives in the sticky bottom bar, at the thumb. It also lands right
+          // above the keyboard it opens (see --kb in grain/Sheet.jsx).
+          footer={
+            <div className="g-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                className="g-search-in"
+                placeholder="Search emoji…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                autoFocus={!isTouchDevice()}
+                aria-label="Search emoji"
+              />
+              {query && <Btn iconOnly variant="quiet" icon={<X size={16} />} ariaLabel="Clear search" onClick={() => setQuery('')} />}
+            </div>
+          }
         >
-          <div className="g-search g-search--stick g-bleed">
-            <Search size={15} aria-hidden="true" />
-            <input
-              className="g-search-in"
-              placeholder="Search emoji…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoFocus={!isTouchDevice()}
-              aria-label="Search emoji"
-            />
-            {query && <Btn iconOnly variant="quiet" icon={<X size={16} />} ariaLabel="Clear search" onClick={() => setQuery('')} />}
-          </div>
-
           {searching && found.total === 0 && (
             <p className="g-lede g-mt-4">No emoji matches “{query.trim()}”.</p>
           )}

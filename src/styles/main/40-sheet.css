@@ -41,6 +41,13 @@
   align-items: flex-end;
   justify-content: center;
   pointer-events: none;
+  /* THE KEYBOARD IS PART OF THE VIEWPORT. --kb is what the on-screen keyboard
+     covers, measured from visualViewport while a sheet is open (grain/Sheet.jsx)
+     and 0 everywhere else. The layer is pinned to the LAYOUT viewport, which
+     iOS does not shrink for the keyboard, so without this a sheet's footer —
+     the save control, the emoji picker's search — sits underneath it. Padding
+     an `align-items: flex-end` layer lifts the panel by exactly that much. */
+  padding-bottom: var(--kb, 0px);
 }
 
 /* A SHEET HAS A FLOOR AS WELL AS A CEILING.
@@ -55,7 +62,9 @@
   pointer-events: auto;
   width: 100%;
   min-height: 60dvh;
-  max-height: 88dvh;
+  /* …and the panel gives back the height it was lifted by, or an 88dvh sheet
+     pushed up by a 336px keyboard loses its head off the top of the screen. */
+  max-height: min(88dvh, calc(100dvh - var(--kb, 0px)));
   background: var(--pa);
   border-top: 1px solid var(--hr2);
   border-radius: 0;
@@ -82,7 +91,7 @@
    Opt in per sheet — a sheet whose content is settled should still be sized by
    it. Focus mode's 100dvh min/max still wins, as it must. */
 .g-sheet[data-fixed='true'] {
-  height: 88dvh;
+  height: min(88dvh, calc(100dvh - var(--kb, 0px)));
 }
 
 /* The only sheet motion: it advances up. No blur-in, no scale, no bounce. */
@@ -221,13 +230,15 @@
   .g-sheet-layer {
     align-items: center;
     padding: var(--sp-5);
+    /* the centred form keeps its own inset and adds the keyboard's */
+    padding-bottom: calc(var(--sp-5) + var(--kb, 0px));
   }
   .g-sheet {
     max-width: 520px;
     /* a centred modal is not anchored to the thumb, so it needs less of a
        floor than a bottom sheet — but still enough not to be a sliver */
     min-height: 40dvh;
-    max-height: 80dvh;
+    max-height: min(80dvh, calc(100dvh - var(--kb, 0px) - var(--sp-6)));
     border: 1px solid var(--hr2);
     animation-name: g-fade;
   }
@@ -238,7 +249,7 @@
   }
   /* a centred modal caps at 80dvh, so its fixed height is 80dvh too */
   .g-sheet[data-fixed='true'] {
-    height: 80dvh;
+    height: min(80dvh, calc(100dvh - var(--kb, 0px) - var(--sp-6)));
   }
 }
 
