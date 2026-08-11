@@ -101,8 +101,15 @@ button.g-u4 {
    selection moved, so the whole run reserves it and nothing shifts when you
    pick. It goes on the CONTENT flex, not on the row, so a `.g-bleed` radio row
    keeps its own gutter padding intact — and it keys off `role="radio"`, so an
-   ordinary settings run stays flush with the label above it. */
-[role='radio'] > .g-row { padding-left: var(--sp-3); }
+   ordinary settings run stays flush with the label above it.
+
+   The lane is `--sp-4`, not `--sp-3`. At 7px the text cleared the 2px mark by
+   5px, which is narrower than the gap between the two lines of the row's own
+   stacked label — so the mark still read as attached to the word rather than
+   as the run's margin, and "▌Unlisted" was only marginally better than before.
+   u/2 puts 12px between them, the same block gap the rest of the system uses,
+   and the run then reads as one indented column with the mark in its margin. */
+[role='radio'] > .g-row { padding-left: var(--sp-4); }
 
 /* ---- the inner content flex ---- */
 
