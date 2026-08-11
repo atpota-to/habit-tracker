@@ -119,7 +119,17 @@
   height: calc(var(--u) * 2);
   padding: 0 var(--sp-2);
   background: none;
+  /* A TAB IS A CELL, AND HAIRLINES ARE WHAT SAY SO (rule 2).
+     The band alone made the tab row a bar but left the five words inside it
+     one undivided strip — nothing drew where one target ended and the next
+     began, on the control the whole app is steered by. The run now closes on
+     a rule and divides on one, exactly like a .g-group of rows turned on its
+     side; box-sizing is border-box, so the cell stays 2u. The run's outer
+     edges stay open: the last cell meets .g-dock-act's own hairline, and the
+     first would otherwise draw a stray edge 16px in from a screen the band
+     bleeds all the way across. */
   border: 0;
+  border-bottom: 1px solid var(--hr);
   border-radius: 0;
   color: var(--dim);
   font-family: inherit;
@@ -129,8 +139,9 @@
   text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: color var(--dur-2) linear;
+  transition: color var(--dur-2) linear, background-color var(--dur-2) linear;
 }
+.g-tab + .g-tab { border-left: 1px solid var(--hr); }
 /* Five tab words share 288px of content at 320px — 46px each, of which 38px is
    text. The caps label's .16em tracking spent 5px of that on air between the
    letters, which is why the dock ever needed abbreviations; at .04em a real
@@ -150,8 +161,17 @@
   .g-tab { padding-inline: var(--sp-1); }
   .g-tab .g-label { font-size: 0.58rem; }
 }
-/* NEVER accent — nav is chrome. */
-.g-tab--on { color: var(--tx); }
+/* NEVER accent — nav is chrome. The current tab is ink, and it is the one cell
+   that LIFTS OUT OF THE BAND back to paper: the tab you are on matches the page
+   it shows, so the two read as one surface and the wash marks the four you
+   could go to. Ink text plus a 2px ink mark plus paper is three signals for the
+   one thing a nav bar has to answer — a single 2px rule against a strip of
+   identical cells was too easy to miss, especially sitting next to the
+   ink-filled action cell. Still no accent, still no pill, still no colour. */
+.g-tab--on {
+  color: var(--tx);
+  background: var(--pa);
+}
 /* the active marker: a 2px ink rule, not a sliding pill */
 .g-tab-mark {
   position: absolute;
