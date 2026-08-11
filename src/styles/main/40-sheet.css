@@ -7,14 +7,26 @@
    dim area so a drag on the scrim can't scroll the page behind the sheet —
    paired with the body-only scroll lock in Sheet.jsx this blocks scroll-through
    WITHOUT making <html> non-scrollable, so the sticky dock never shifts into
-   the safe area. */
+   the safe area.
+
+   `backwards`, NEVER `both` — THIS IS LOAD-BEARING. Motion owns the scrim's
+   EXIT (Layout.jsx#SheetBackdrop animates opacity → 0 over --dur-sheet); this
+   rule owns only the entry. A `forwards`/`both` fill keeps the animation
+   applying its `to { opacity: 1 }` for as long as the element lives, and the
+   animation cascade origin OUTRANKS inline style — so the instant Motion's
+   exit animation finished and released the property, the finished CSS
+   animation snapped the scrim back to FULL dim for exactly one frame before
+   React unmounted it. That was a black flash over the whole page on every
+   sheet close (measured: opacity 0 → 1 → unmounted on consecutive frames).
+   `backwards` fills only the before-phase, so once the 120ms fade is done the
+   rule stops contributing and Motion's opacity is what paints. */
 .g-sheet-scrim {
   position: fixed;
   inset: 0;
   z-index: 40;
   background: var(--scrim);
   touch-action: none;
-  animation: g-fade var(--dur-2) linear both;
+  animation: g-fade var(--dur-2) linear backwards;
 }
 
 /* Click-through layer positioning the panel above the scrim. Empty space lets
@@ -51,7 +63,15 @@
   flex-direction: column;
   min-height: 0;
   will-change: transform;
-  animation: g-sheet-in var(--dur-sheet) var(--ease-out) both;
+  /* `backwards`, not `both` — same cascade trap as .g-sheet-scrim above. This
+     rule animates `transform`, and Motion's exit animates the same property
+     (`y: '100%'`). Under a `both` fill the finished entry animation went on
+     applying `to { transform: translateY(0) }` from the animation origin,
+     which outranks the inline transform Motion writes — so the panel sat dead
+     still for the whole 300ms exit and then blinked out of existence instead
+     of sliding away. Filling only the before-phase hands the transform back
+     after the entry, and the sheet advances back down the way it came up. */
+  animation: g-sheet-in var(--dur-sheet) var(--ease-out) backwards;
 }
 /* The only sheet motion: it advances up. No blur-in, no scale, no bounce. */
 @keyframes g-sheet-in {
