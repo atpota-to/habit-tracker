@@ -76,7 +76,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
         />
 
         <Field label="Icon">
-          <EmojiPicker value={icon} onChange={setIcon} />
+          <EmojiPicker value={icon} onChange={setIcon} suggestFrom={title} />
         </Field>
 
         <Field

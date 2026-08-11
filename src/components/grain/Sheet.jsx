@@ -37,7 +37,8 @@ function unlockBodyScroll() {
  *
  * Prop-compatible with the sheet it replaces, so its call sites are unchanged:
  * `{ open, onClose, title, header, headerActions, children, footer,
- *    scrollResetKey, size }`.
+ *    scrollResetKey, size }`, plus `fixedHeight` for a body that changes size
+ * while you use it.
  *
  *   <Sheet open={open} onClose={close} title="Log water"
  *          footer={<Btn variant="primary" block onClick={save}>Save</Btn>}>
@@ -54,6 +55,7 @@ export default function Sheet({
   scrollResetKey,
   headerActions,
   size = 'md',
+  fixedHeight = false,
 }) {
   const dragControls = useDragControls()
   const panelRef = useRef(null)
@@ -117,6 +119,11 @@ export default function Sheet({
           <motion.div
             className="g-sheet"
             data-size={size !== 'md' ? size : undefined}
+            // `fixedHeight` pins the panel instead of letting its content size
+            // it — for a sheet whose body changes size while you use it (the
+            // emoji picker's search), where resizing walks the controls around
+            // under the thumb. See .g-sheet[data-fixed] in 40-sheet.css.
+            data-fixed={fixedHeight ? 'true' : undefined}
             role="dialog"
             aria-modal="true"
             aria-labelledby={labelled ? titleId : undefined}

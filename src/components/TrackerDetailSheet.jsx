@@ -729,6 +729,7 @@ function DetailsSettings({ tracker, substrate }) {
             onChange={(val) => updateTracker(tracker, { icon: val || undefined })}
             kind={substrate}
             variant="glyph"
+            suggestFrom={`${name} ${desc}`}
           />
           <input
             className="g-input g-grow"

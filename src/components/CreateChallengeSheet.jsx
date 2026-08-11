@@ -314,7 +314,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         autoFocus={!isTouchDevice()}
       />
       <Field label="Icon">
-        <EmojiPicker value={icon} onChange={setIcon} kind={substrate || 'number'} />
+        <EmojiPicker value={icon} onChange={setIcon} kind={substrate || 'number'} suggestFrom={`${name} ${description}`} />
       </Field>
       <TextField
         label="Description"

@@ -73,6 +73,18 @@
      after the entry, and the sheet advances back down the way it came up. */
   animation: g-sheet-in var(--dur-sheet) var(--ease-out) backwards;
 }
+/* `Sheet fixedHeight` — A HEIGHT, NOT A RANGE.
+   For a sheet whose body changes size as you use it, the min/max range is the
+   defect: the emoji picker stood at the 88dvh ceiling with a category showing
+   and collapsed to ~200px when a search matched two emoji, so the panel
+   resized under the thumb on every keystroke and walked its own search field
+   off the screen. Pinning the height means only the grid inside it changes.
+   Opt in per sheet — a sheet whose content is settled should still be sized by
+   it. Focus mode's 100dvh min/max still wins, as it must. */
+.g-sheet[data-fixed='true'] {
+  height: 88dvh;
+}
+
 /* The only sheet motion: it advances up. No blur-in, no scale, no bounce. */
 @keyframes g-sheet-in {
   from { transform: translateY(100%); }
@@ -223,6 +235,10 @@
      screen's worth of settings (tracker detail). Attribute hook, not a class. */
   .g-sheet[data-size='lg'] {
     max-width: 680px;
+  }
+  /* a centred modal caps at 80dvh, so its fixed height is 80dvh too */
+  .g-sheet[data-fixed='true'] {
+    height: 80dvh;
   }
 }
 

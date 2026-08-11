@@ -80,7 +80,7 @@ export default function FolderSheet({ open, uri, onClose }) {
         />
 
         <Field label="Icon">
-          <EmojiPicker value={icon} onChange={setIcon} substrate="project" />
+          <EmojiPicker value={icon} onChange={setIcon} substrate="project" suggestFrom={name} />
         </Field>
 
         <Field label="Visibility" hint="All AT Protocol records are public; “unlisted” just keeps the folder out of social features.">

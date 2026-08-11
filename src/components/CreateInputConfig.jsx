@@ -82,7 +82,13 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
           hint="Optional."
         />
         <Field label="Icon" className="g-mt-4">
-          <EmojiPicker value={draft.icon} onChange={(v) => patch({ icon: v })} substrate={substrate} />
+          {/* the tracker's own words seed the Suggested row */}
+          <EmojiPicker
+            value={draft.icon}
+            onChange={(v) => patch({ icon: v })}
+            substrate={substrate}
+            suggestFrom={`${draft.name || ''} ${draft.description || ''}`}
+          />
         </Field>
       </Section>
 
