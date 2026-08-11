@@ -358,6 +358,29 @@ export async function backfillConnectedTracker(tracker) {
   return res
 }
 
+// Backfill + say what happened. Shared by the create flow's "import past
+// history", the connection editor's same toggle, and the Backfill now button,
+// so all three report one result in one wording.
+export async function backfillWithFeedback(tracker) {
+  const res = await backfillConnectedTracker(tracker)
+  if (!res?.ok) {
+    // Unlike a log, an import can't ride the outbox — it has to READ the source
+    // collection first, so offline it simply hasn't happened yet.
+    pushToast(
+      isOnline() ? 'Backfill failed. Try again.' : 'Can’t import history offline. Try again when you’re back.',
+      'error',
+    )
+    return res
+  }
+  pushToast(
+    res.changed
+      ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.`
+      : 'Already up to date.',
+    'success',
+  )
+  return res
+}
+
 // One-off preview for the connection editor (no store mutation).
 export function previewConnection(connection, scale = 0) {
   if (!agent || !did || !connection?.collection) return Promise.resolve(null)

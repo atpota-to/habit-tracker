@@ -248,14 +248,22 @@ only ever touches entries it owns (`value.auto`), so manual logs are safe. Two
 modes: **forward** (`since = connectedAt`, deletes allowed in the recent window)
 runs automatically after every `load()` via `syncAllConnections` — this fills gaps
 from days you didn't open the app; **history** (whole collection, additive only —
-a paging cap must not prune old days) is the opt-in **Backfill history** button in
-a tracker's Settings, which tags pre-`connectedAt` days `backfill:true` and stamps
-`backfilledAt`. A new connected tracker therefore starts at connect time and does
-**not** import the past until you ask. Manual `logNumber`/`clearDay` are refused
-while connected and the entry bar is hidden; disconnect keeps the already-logged
-data. Connect from the create sheet or Settings (`ConnectionForm`, with a live
-Preview); `connectTracker` / `disconnectTracker` / `refreshConnection` /
-`backfillConnectedTracker` drive it.
+a paging cap must not prune old days) is **opt-in**, tagging pre-`connectedAt`
+days `backfill:true` and stamping `backfilledAt`. A new connected tracker
+therefore starts at connect time and does **not** import the past until you ask.
+Asking is offered in three places, all off by default: an **Import past history**
+toggle inside `ConnectionForm` (so it's answerable *while* you configure the
+connection — the create sheet holds the intent in `draft.connectionBackfill` and
+fires the import once the record lands; the settings editor fires it on Save,
+after the new config is written, so a re-import uses the config you just
+changed), and the **Backfill now** button on the connected summary in Settings.
+`backfillWithFeedback` is the shared run-and-toast wrapper for all three. Manual
+`logNumber`/`clearDay` are refused while connected and the entry bar is hidden;
+disconnect keeps the already-logged data. Connect from the create sheet or
+Settings (`ConnectionForm`, with a live Preview — which reads the *whole*
+collection, so it also reports how many days predate the window and would only
+arrive via an import); `connectTracker` / `disconnectTracker` /
+`refreshConnection` / `backfillConnectedTracker` drive it.
 
 The consumer indexes `auto`/`backfill` into `trackerapp_entry_records` (`sql/015`)
 and the global/following feed queries + local `buildFeed` exclude `backfill=true`,
