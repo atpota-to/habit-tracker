@@ -240,6 +240,20 @@
   -webkit-overflow-scrolling: touch;
   padding: 0 var(--gut) var(--sp-4);
 }
+/* WITH NO FOOTER, THE BODY OWES THE SAFE AREA — the footer was paying it.
+   `.g-sheet-foot` ends in `calc(var(--sp-3) + env(safe-area-inset-bottom))`, so
+   a sheet with an action bar clears the home indicator; a FOOTLESS one (a
+   connected tracker has no entry bar, nor does the settings view, nor
+   Notifications/History) ended at the body's u/2 and put its last row's 2u
+   touch target down in the indicator: the tracker sheet's "Full spec" row —
+   the last thing in the sheet, and by rule 5 always there — sat 14px off the
+   bottom edge of the screen and read as cropped. Pay the inset the footer
+   would have, and take the full 1u of trailing air while at it: the u/2 above
+   is deliberately short because it STACKS with the footer's own --sp-3, and
+   with no footer there is nothing to stack with. */
+.g-sheet-body:last-child {
+  padding-bottom: calc(var(--sp-5) + env(safe-area-inset-bottom));
+}
 /* An empty state that opens a sheet sits UNDER THE HEAD, at a deliberate
    offset — the head hairline is already the separation, so the page-level 1u
    top pad would push the only sentence in the sheet halfway down it. */
