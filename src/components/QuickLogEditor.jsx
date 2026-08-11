@@ -172,7 +172,12 @@ function SortableFolder({ folder, folders, byUri, onFolder, rowHandlers }) {
       <div className="g-u2 g-u--top">
         <div className="g-row g-row--pe">
           <Grip setActivatorNodeRef={setActivatorNodeRef} attributes={attributes} listeners={listeners} />
-          <EmojiPicker value={folder.icon || ''} onChange={(val) => onFolder(folder.id, { icon: val || undefined })} kind="project" />
+          <EmojiPicker
+            value={folder.icon || ''}
+            onChange={(val) => onFolder(folder.id, { icon: val || undefined })}
+            kind="project"
+            suggestFrom={folder.name}
+          />
           <input
             className="g-input g-grow"
             value={folder.name}

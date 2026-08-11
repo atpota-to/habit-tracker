@@ -27,6 +27,59 @@ function unlockBodyScroll() {
   if (_lockCount === 0) document.body.style.overflow = ''
 }
 
+// --- the keyboard inset ------------------------------------------------------
+// `--kb` is how much of the viewport the on-screen keyboard is covering, and it
+// is the missing half of a thumb-first bottom bar. A sheet is a fixed overlay
+// pinned to the LAYOUT viewport, and iOS does not shrink that viewport when the
+// keyboard opens — so a footer at the bottom of the sheet is a footer behind
+// the keyboard, and the field you just tapped is the thing you can no longer
+// see. Safari's own scroll-into-view can't fix it either: fixed elements move
+// with the layout viewport, which is what "the input shifted off screen or into
+// weird places" is.
+//
+// visualViewport reports the part still visible, so the difference is the
+// keyboard. 40-sheet.css lifts the sheet by --kb and takes the same amount off
+// its height, so the panel occupies the space above the keyboard, head and all.
+//
+// Set only while a sheet is open (ref-counted like the scroll lock): a page's
+// sticky dock should stay where it is when a page input is focused.
+const KB_FLOOR = 120 // below this it is browser chrome moving, not a keyboard
+let _kbCount = 0
+let _kbStop = null
+
+function measureKeyboard() {
+  const vv = window.visualViewport
+  if (!vv) return
+  const covered = window.innerHeight - vv.height - vv.offsetTop
+  const inset = covered > KB_FLOOR ? Math.round(covered) : 0
+  document.documentElement.style.setProperty('--kb', `${inset}px`)
+}
+
+function watchKeyboard() {
+  if (typeof window === 'undefined' || !window.visualViewport) return
+  if (_kbCount === 0) {
+    const vv = window.visualViewport
+    vv.addEventListener('resize', measureKeyboard)
+    vv.addEventListener('scroll', measureKeyboard)
+    measureKeyboard()
+    _kbStop = () => {
+      vv.removeEventListener('resize', measureKeyboard)
+      vv.removeEventListener('scroll', measureKeyboard)
+      document.documentElement.style.removeProperty('--kb')
+    }
+  }
+  _kbCount++
+}
+
+function unwatchKeyboard() {
+  if (typeof window === 'undefined' || !window.visualViewport) return
+  _kbCount = Math.max(0, _kbCount - 1)
+  if (_kbCount === 0 && _kbStop) {
+    _kbStop()
+    _kbStop = null
+  }
+}
+
 /**
  * Sheet — the panel. Bottom sheet on a phone, centred modal from 720px up (CSS
  * decides). Paper, one hairline, radius 0: no glass, no blur, no shadow.
@@ -37,7 +90,8 @@ function unlockBodyScroll() {
  *
  * Prop-compatible with the sheet it replaces, so its call sites are unchanged:
  * `{ open, onClose, title, header, headerActions, children, footer,
- *    scrollResetKey, size }`.
+ *    scrollResetKey, size }`, plus `fixedHeight` for a body that changes size
+ * while you use it.
  *
  *   <Sheet open={open} onClose={close} title="Log water"
  *          footer={<Btn variant="primary" block onClick={save}>Save</Btn>}>
@@ -54,6 +108,7 @@ export default function Sheet({
   scrollResetKey,
   headerActions,
   size = 'md',
+  fixedHeight = false,
 }) {
   const dragControls = useDragControls()
   const panelRef = useRef(null)
@@ -90,7 +145,11 @@ export default function Sheet({
   useEffect(() => {
     if (!open) return undefined
     lockBodyScroll()
-    return unlockBodyScroll
+    watchKeyboard()
+    return () => {
+      unlockBodyScroll()
+      unwatchKeyboard()
+    }
   }, [open])
 
   // Always show the top of the body on open, and whenever a wizard steps
@@ -118,8 +177,15 @@ export default function Sheet({
   // Latched in px, deliberately: the CSS `min-height`/`max-height` are still in
   // dvh, so a stale value after a rotation is floored and capped rather than
   // wrong, and `html.focus-mode`'s `min-height:100dvh` still wins outright.
+  //
+  // `fixedHeight` sheets are exempt: `.g-sheet[data-fixed]` already pins them to
+  // a flat 88dvh, which is the stronger promise of the two, and an inline px
+  // height would out-specify that rule and freeze a stale value across a
+  // rotation for no gain. They are also the one case the latch alone cannot
+  // hold — the emoji picker re-keys `scrollResetKey` on its own search box, so
+  // a re-measure lands mid-typing, which is exactly what `data-fixed` prevents.
   useLayoutEffect(() => {
-    if (!open) return
+    if (!open || fixedHeight) return
     const panel = panelRef.current
     if (!panel) return
     // Measure unconstrained by the PREVIOUS screen's latch, then write the new
@@ -132,7 +198,7 @@ export default function Sheet({
       panel.style.height = `${h}px`
       setLatchedH(h)
     }
-  }, [open, scrollResetKey])
+  }, [open, scrollResetKey, fixedHeight])
   // Deliberately NOT cleared on close: the panel stays mounted through its exit
   // animation showing the latched content, and dropping the height there would
   // collapse it to its natural size halfway down the screen.
@@ -156,6 +222,12 @@ export default function Sheet({
           <motion.div
             className="g-sheet"
             data-size={size !== 'md' ? size : undefined}
+            // `fixedHeight` pins the panel instead of letting its content size
+            // it — for a sheet whose body changes size while you use it (the
+            // emoji picker's search), where resizing walks the controls around
+            // under the thumb. See .g-sheet[data-fixed] in 40-sheet.css. It
+            // takes precedence over the latch below, which stands down for it.
+            data-fixed={fixedHeight ? 'true' : undefined}
             style={latchedH ? { height: latchedH } : undefined}
             role="dialog"
             aria-modal="true"

@@ -73,6 +73,30 @@
   line-height: 1;
 }
 
+/* the emoji picker's grid: as many --tap cells as fit, each one a .g-btn that
+   has given up its label padding. The chosen cell takes .g-btn--primary's ink
+   fill — the same "this one is picked" the rest of the app uses. */
+.g-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr));
+  gap: var(--sp-1);
+}
+/* the Suggested row is ONE row at every width — pair it with .g-scroll-x.
+   In the wrapping grid a suggestion set lands as seven cells and a lonely
+   eighth, and the number of orphans changes with the screen; a strip is a
+   strip. Same shape as the category chips directly under it. */
+.g-emoji-grid--strip {
+  grid-auto-flow: column;
+  grid-auto-columns: var(--tap);
+  grid-template-columns: none;
+}
+.g-btn.g-emoji-cell {
+  min-height: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  font-size: 1.1rem;
+}
+
 .g-banner-img {
   display: block;
   width: 100%;

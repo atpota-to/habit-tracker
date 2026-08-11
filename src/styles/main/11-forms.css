@@ -168,6 +168,15 @@
   color: var(--dim);
   opacity: 1;
 }
+/* A SEARCH THAT IS THE SURFACE'S PRIMARY INPUT BELONGS IN THE ACTION BAR,
+   at the thumb, like every other primary control (§B rule 7). In the bar the
+   row gives up its own bottom hairline — the bar's border-top is already the
+   separation, and a second rule 56px below it drew a stray line above the
+   safe area. The emoji picker's search rides here. */
+.g-form-foot .g-search,
+.g-sheet-foot .g-search {
+  border-bottom: 0;
+}
 
 /* ---- the thumb-first action bar ----
    PRIMARY SAVE CONTROLS LIVE HERE. Sticky to the bottom of its page or sheet,
