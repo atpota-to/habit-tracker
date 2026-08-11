@@ -158,9 +158,22 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
             </Btn>
           ) : (
             <>
-              <ConnectionForm value={draft.connection} onChange={(c) => patch({ connection: c })} scale={scale} />
+              {/* The import is an INTENT here — the tracker doesn't exist yet,
+                  so CreateTrackerSheet.submit runs it right after the record
+                  lands (see connectionBackfill). */}
+              <ConnectionForm
+                value={draft.connection}
+                onChange={(c) => patch({ connection: c })}
+                scale={scale}
+                backfill={!!draft.connectionBackfill}
+                onBackfillChange={(b) => patch({ connectionBackfill: b })}
+              />
               <div className="g-mt-3">
-                <Btn variant="quiet" icon={<X size={14} />} onClick={() => patch({ connection: null })}>
+                <Btn
+                  variant="quiet"
+                  icon={<X size={14} />}
+                  onClick={() => patch({ connection: null, connectionBackfill: false })}
+                >
                   Remove connection (log manually)
                 </Btn>
               </div>

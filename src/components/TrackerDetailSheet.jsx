@@ -63,7 +63,7 @@ import {
   setQuickLogMode,
   connectTracker,
   disconnectTracker,
-  backfillConnectedTracker,
+  backfillWithFeedback,
   projectMilestoneStatus,
 } from '../state/trackerStore.js'
 import { exportTrackerCsv, exportTrackerJson } from '../utils/exportData.js'
@@ -589,11 +589,13 @@ function ConnectionSettings({ tracker }) {
   const conn = tracker.value?.connection
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(null)
+  const [importPast, setImportPast] = useState(false)
   const [saving, setSaving] = useState(false)
   const [backfilling, setBackfilling] = useState(false)
   useEffect(() => {
     setEditing(false)
     setDraft(null)
+    setImportPast(false)
   }, [tracker.uri])
 
   const save = async () => {
@@ -602,13 +604,25 @@ function ConnectionSettings({ tracker }) {
       pushToast('Pick a collection to connect.')
       return
     }
+    const alsoImport = importPast
     setSaving(true)
     try {
       await connectTracker(tracker, c)
       setEditing(false)
-      pushToast('Connected. Auto-tracking on.', 'success')
+      setImportPast(false)
+      pushToast(alsoImport ? 'Connected. Importing history…' : 'Connected. Auto-tracking on.', 'success')
     } finally {
       setSaving(false)
+    }
+    // Save first, import second: the backfill reads the connection we just
+    // wrote, so a changed collection/metric imports under the new config.
+    if (alsoImport) {
+      setBackfilling(true)
+      try {
+        await backfillWithFeedback(tracker)
+      } finally {
+        setBackfilling(false)
+      }
     }
   }
   const remove = async () => {
@@ -619,17 +633,7 @@ function ConnectionSettings({ tracker }) {
   const backfill = async () => {
     setBackfilling(true)
     try {
-      const res = await backfillConnectedTracker(tracker)
-      if (res?.ok) {
-        pushToast(
-          res.changed
-            ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.`
-            : 'Already up to date.',
-          'success',
-        )
-      } else {
-        pushToast('Backfill failed. Try again.', 'error')
-      }
+      await backfillWithFeedback(tracker)
     } finally {
       setBackfilling(false)
     }
@@ -654,17 +658,17 @@ function ConnectionSettings({ tracker }) {
               Edit
             </Btn>
             <Btn size="sm" onClick={backfill} disabled={backfilling}>
-              {backfilling ? 'Backfilling…' : conn.backfilledAt ? 'Re-backfill' : 'Backfill history'}
+              {backfilling ? 'Importing…' : conn.backfilledAt ? 'Import history again' : 'Backfill now'}
             </Btn>
             <Btn size="sm" variant="danger" onClick={remove}>
               Disconnect
             </Btn>
           </div>
           <p className="g-lede g-mt-3">
-            New days sync automatically when you open the app. <b>Backfill history</b> is a one-off import of your past{' '}
+            New days sync automatically when you open the app. <b>Backfill now</b> is a one-off import of your past{' '}
             {conn.collection.split('.').pop()} records from before you connected; it runs in the background and is
             flagged so it can be kept out of feeds.
-            {conn.backfilledAt ? ' Last backfilled recently.' : ''}
+            {conn.backfilledAt ? ' Imported once already — running it again picks up anything missed.' : ''}
           </p>
         </>
       )}
@@ -682,13 +686,28 @@ function ConnectionSettings({ tracker }) {
       )}
       {editing && (
         <div className="g-stack">
-          <ConnectionForm value={draft} onChange={setDraft} scale={scale} />
+          <ConnectionForm
+            value={draft}
+            onChange={setDraft}
+            scale={scale}
+            backfill={importPast}
+            onBackfillChange={setImportPast}
+          />
           <div className="g-inline">
-            <Btn className="g-grow" onClick={() => setEditing(false)} disabled={saving}>
+            <Btn
+              className="g-grow"
+              onClick={() => {
+                setEditing(false)
+                setImportPast(false)
+              }}
+              disabled={saving}
+            >
               Cancel
             </Btn>
+            {/* The label carries the whole action: with the toggle on, Connect
+                also runs the import, and saying so is cheaper than a surprise. */}
             <Btn variant="primary" className="g-grow" onClick={save} disabled={saving || !draft?.collection}>
-              {saving ? 'Connecting…' : 'Connect'}
+              {saving ? 'Connecting…' : importPast ? 'Connect & import' : 'Connect'}
             </Btn>
           </div>
         </div>

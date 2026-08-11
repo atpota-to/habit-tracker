@@ -12,7 +12,8 @@ import { serializeFields } from './StructuredFieldBuilder.jsx'
 import { serializeRollups } from './RollupEditor.jsx'
 import { serializeMilestones } from './ProjectMilestoneBuilder.jsx'
 import { cleanRating } from './RatingRangeEditor.jsx'
-import { createTracker, refreshConnection, toggleFolderMember, useTrackers } from '../state/trackerStore.js'
+import { createTracker, refreshConnection, backfillWithFeedback, toggleFolderMember, useTrackers } from '../state/trackerStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { isConnectable, INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, SUBSTRATE_META, SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { cleanConnection } from '../utils/connection.js'
 
@@ -31,6 +32,10 @@ const EMPTY_DRAFT = {
   folderUri: '',
   config: {},
   connection: null,
+  // UI-only intent: import the source collection's pre-connection history the
+  // moment the tracker is created. Never part of the record (cleanConnection
+  // whitelists the stored connection fields).
+  connectionBackfill: false,
   goal: null,
 }
 
@@ -291,6 +296,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
     presetId: p.id,
     config: { ...(p.defaults || {}) },
     connection: null,
+    connectionBackfill: false,
     goal: null,
   })
   // Re-touching the shape you already chose must not wipe the config you tuned.
@@ -303,6 +309,9 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const canSubmit = nameOk && !!substrate && datasetOk && gameOk
 
   const suggestions = useMemo(() => suggestFor(draft.name), [draft.name])
+  // A connection with no collection picked is dropped by buildFields, so the
+  // import intent only counts once there's something to import from.
+  const willImport = !!draft.connectionBackfill && !!draft.connection?.collection
 
   const goStep3 = () => setDraft((d) => withDefaultGoal(d))
   const toStep = (n) => {
@@ -345,7 +354,17 @@ export default function CreateTrackerSheet({ open, onClose }) {
         const folder = (state.folders || []).find((f) => f.uri === draft.folderUri)
         if (folder) toggleFolderMember(folder, t.uri)
       }
-      if (t?.value?.connection?.collection) refreshConnection(t)
+      if (t?.value?.connection?.collection) {
+        // A history import derives EVERY day, so it supersedes the forward
+        // refresh rather than racing it through syncConnectedTracker's
+        // in-flight de-dupe. Both run past onClose(); the toasts are global.
+        if (willImport) {
+          pushToast('Importing history…')
+          backfillWithFeedback(t)
+        } else {
+          refreshConnection(t)
+        }
+      }
       onClose()
     } catch {
       /* toast shown by store */
@@ -410,7 +429,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
           Back
         </Btn>
         <Btn variant="primary" className="g-grow" onClick={submit} disabled={!canSubmit || submitting} loading={submitting}>
-          {submitting ? 'Creating…' : blocker || 'Create'}
+          {submitting ? 'Creating…' : blocker || (willImport ? 'Create & import' : 'Create')}
         </Btn>
       </div>
     )
