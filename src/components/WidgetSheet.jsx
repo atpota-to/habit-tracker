@@ -161,7 +161,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
 
   return (
     <Sheet open={open} onClose={onClose} title={editing ? 'Edit widget' : 'Add widget'} footer={footer}>
-      <div className="g-stack g-mt-4">
+      <div className="g-stack">
         <Select label="Chart type" value={type} onChange={setType} options={types} />
 
         <TextField

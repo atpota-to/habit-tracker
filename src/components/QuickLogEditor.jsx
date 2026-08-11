@@ -322,7 +322,7 @@ export default function QuickLogEditor({ open, onClose }) {
 
   return (
     <Sheet open={open} onClose={onClose} title="Customize Quick Log" footer={footer}>
-      <p className="g-lede g-mt-4">
+      <p className="g-lede">
         Drag the handle to reorder. A <b>one-tap</b> row saves in a single press; otherwise the row carries the
         tracker&apos;s own control. Group rows into folders to keep the sheet short.
       </p>

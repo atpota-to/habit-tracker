@@ -249,7 +249,7 @@ export default function HistorySheet({ open, uri, onClose }) {
         title={`${tracker.value?.name || 'Tracker'} · History`}
         headerActions={backAction}
       >
-        <div className="g-stack g-mt-4">
+        <div className="g-stack">
           <p className="g-lede">
             These entries live on the tracker’s own timeline — open it to read, edit, or delete them.
           </p>
@@ -275,7 +275,7 @@ export default function HistorySheet({ open, uri, onClose }) {
       headerActions={backAction}
     >
       {tracker && (
-        <div className="g-stack g-mt-4">
+        <div className="g-stack">
           {readOnly && rows.length > 0 && (
             <Banner>Auto-tracked from {tracker.value.connection.collection} — this history is read-only.</Banner>
           )}
