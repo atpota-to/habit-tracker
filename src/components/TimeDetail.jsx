@@ -3,7 +3,7 @@ import { Trash2, History } from 'lucide-react'
 import Segmented from './Segmented.jsx'
 import SwipeRow from './SwipeRow.jsx'
 import DayTimeline from './charts/DayTimeline.jsx'
-import { GoalStatus, StatRows, RANGE_LABEL, axisEnds } from './NumberDetail.jsx'
+import { GoalStatus, StatRows, hasReading, RANGE_LABEL, axisEnds } from './NumberDetail.jsx'
 import Btn from './grain/Btn.jsx'
 import Section from './grain/Section.jsx'
 import Banner from './grain/Banner.jsx'
@@ -115,10 +115,13 @@ export default function TimeDetail({ tracker, entries }) {
 
   const bars = useMemo(
     () =>
-      series(daily, { rangeDays: RANGE_DAYS[range] || 30 }).map((p) => ({
+      // fill: a day with no session is a real zero, and it keeps its slot so
+      // the strip draws the whole window it names.
+      series(daily, { rangeDays: RANGE_DAYS[range] || 30, fill: true }).map((p) => ({
         key: p.key,
         label: dayLabel(p.key),
         value: p.value,
+        empty: p.empty,
       })),
     [daily, range],
   )
@@ -196,7 +199,7 @@ export default function TimeDetail({ tracker, entries }) {
 
       <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} block ariaLabel="Chart range" />
       <Section label={`${RANGE_LABEL[range]} · ${formatDuration(rangeTotal)}`}>
-        {bars.length > 0 ? (
+        {hasReading(bars) ? (
           <Bars data={bars} axis={axisEnds(bars)} format={formatDuration} ariaLabel={RANGE_LABEL[range]} />
         ) : (
           <EmptyState bare>

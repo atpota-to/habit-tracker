@@ -46,12 +46,68 @@ export function withinRange(entries, rangeDays) {
 }
 
 // Time-series points (oldest→newest) of real values for each logged day.
-// [{ key, date, value }]
-export function series(entries, { rangeDays = 0, scale = 0 } = {}) {
-  return withinRange(entries, rangeDays)
+// [{ key, date, value }]. `fill` densifies the window — see fillDays.
+export function series(entries, { rangeDays = 0, scale = 0, fill = false, empty = 0 } = {}) {
+  const pts = withinRange(entries, rangeDays)
     .filter((e) => e.value?.date != null)
     .map((e) => ({ key: e.value.date, date: parseDay(e.value.date), value: fromStored(Number(e.value.value) || 0, scale) }))
     .sort((a, b) => a.key.localeCompare(b.key))
+  return fill ? fillDays(pts, { rangeDays, empty }) : pts
+}
+
+/* ==========================================================================
+   DENSE WINDOWS — a chart that claims a window has to DRAW that window.
+
+   Two logged days inside "last 30 days" are two marks and twenty-eight
+   empties, not two bars each half the strip wide: the days a series misses
+   are as much of its shape as the days it has.
+
+   `empty` is what an unlogged day is worth, and it is not the same question
+   for every tracker. A COUNT (glasses drunk, sessions, rows written) is a
+   real zero on a day nothing happened. A MEASURE (body weight, a mood
+   rating) is a GAP — you didn't step on the scale, and calling that 0 kg
+   would drag the chart's floor to zero and flatten every real reading into
+   one identical full-height block. Pass 0 for the first, null for the
+   second.
+
+   Synthesized points carry `empty: true`, so a caller can still tell "nothing
+   logged in this range" from a logged zero — an empty range must say so
+   rather than draw a flat chart of nothing.
+   ========================================================================== */
+
+const MAX_DENSE_DAYS = 1830 // ~5y of slots; an unbounded window still has to render
+
+// Points (from `series`) → one point per day across the window. `rangeDays`
+// mirrors withinRange: N days ending today, or 0 = the span the data covers.
+export function fillDays(points, { rangeDays = 0, empty = 0 } = {}) {
+  const pts = [...(points || [])].filter((p) => p?.key != null).sort((a, b) => a.key.localeCompare(b.key))
+  const todayKey = localKey(new Date())
+  const firstKey = pts.length ? pts[0].key : todayKey
+  const lastKey = pts.length ? pts[pts.length - 1].key : todayKey
+
+  // A bounded window runs to today even when the last log is a week old (that
+  // trailing emptiness IS the reading), and never clips a datum past it.
+  const end = parseDay(rangeDays > 0 && todayKey > lastKey ? todayKey : lastKey)
+  let start = parseDay(firstKey)
+  if (rangeDays > 0) {
+    const cutoff = startOfDay(new Date())
+    cutoff.setDate(cutoff.getDate() - (Number(rangeDays) - 1))
+    if (cutoff < start) start = cutoff
+  }
+  // DST makes a day 23 or 25 hours long, so round the span rather than floor it.
+  if (Math.round((end - start) / 864e5) + 1 > MAX_DENSE_DAYS) {
+    start = new Date(end)
+    start.setDate(start.getDate() - (MAX_DENSE_DAYS - 1))
+  }
+
+  const known = new Map()
+  for (const p of pts) known.set(p.key, p)
+  const out = []
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const key = localKey(d)
+    out.push(known.get(key) || { key, date: new Date(d), value: empty, empty: true })
+  }
+  return out
 }
 
 // ---- period bucketing (bar charts) ----
@@ -98,8 +154,10 @@ function reduce(vals, aggregation) {
   }
 }
 
-// Per-period bars: [{ key, date, value, label }], oldest→newest.
-export function buckets(entries, { period = 'week', aggregation = 'sum', rangeDays = 0, scale = 0 } = {}) {
+// Per-period bars: [{ key, date, value, label }], oldest→newest. `fill` densifies
+// the window (a month with nothing logged is still a bar's worth of space) —
+// see fillDays for what `empty` means.
+export function buckets(entries, { period = 'week', aggregation = 'sum', rangeDays = 0, scale = 0, fill = false, empty = 0 } = {}) {
   const groups = new Map()
   for (const e of withinRange(entries, rangeDays)) {
     const date = e.value?.date
@@ -113,9 +171,48 @@ export function buckets(entries, { period = 'week', aggregation = 'sum', rangeDa
     }
     g.values.push(fromStored(Number(e.value.value) || 0, scale))
   }
-  return [...groups.entries()]
+  const out = [...groups.entries()]
     .map(([key, g]) => ({ key, date: g.date, value: reduce(g.values, aggregation), label: bucketLabel(g.date, period) }))
     .sort((a, b) => a.key.localeCompare(b.key))
+  return fill ? fillBuckets(out, { period, rangeDays, empty }) : out
+}
+
+const MAX_DENSE_BUCKETS = 520 // ~10y of weeks
+
+// One period back or forward from a bucket start.
+function stepBucket(d, period, dir) {
+  const x = new Date(d)
+  if (period === 'week') x.setDate(x.getDate() + 7 * dir)
+  else if (period === 'month') x.setMonth(x.getMonth() + dir)
+  else if (period === 'year') x.setFullYear(x.getFullYear() + dir)
+  else x.setDate(x.getDate() + dir)
+  return x
+}
+
+// The bucketed twin of fillDays: one bar per period across the window, empty
+// periods included.
+export function fillBuckets(list, { period = 'week', rangeDays = 0, empty = 0 } = {}) {
+  const bars = [...(list || [])].filter((b) => b?.key != null).sort((a, b) => a.key.localeCompare(b.key))
+  const today = startOfDay(new Date())
+  const last = bars.length ? bars[bars.length - 1].date : today
+  const end = bucketStart(rangeDays > 0 && today > last ? today : last, period)
+  let start = bucketStart(bars.length ? bars[0].date : end, period)
+  if (rangeDays > 0) {
+    const cutoff = startOfDay(new Date())
+    cutoff.setDate(cutoff.getDate() - (Number(rangeDays) - 1))
+    const cutoffStart = bucketStart(cutoff, period)
+    if (cutoffStart < start) start = cutoffStart
+  }
+
+  const known = new Map()
+  for (const b of bars) known.set(b.key, b)
+  // Walked backwards, so an over-long window keeps its NEWEST end.
+  const out = []
+  for (let d = end; d >= start && out.length < MAX_DENSE_BUCKETS; d = stepBucket(d, period, -1)) {
+    const key = localKey(d)
+    out.push(known.get(key) || { key, date: new Date(d), value: empty, label: bucketLabel(d, period), empty: true })
+  }
+  return out.reverse()
 }
 
 // ---- calendar heatmap grid ----

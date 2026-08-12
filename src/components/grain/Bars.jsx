@@ -64,6 +64,16 @@ export function barDomain(values = [], { max, goal = null, baseline = 'auto' } =
 
 const defaultFormat = (v) => String(round6(Number(v) || 0))
 
+// A datum's reading, or null when the slot carries none — an unlogged MEASURE
+// (see analytics.fillDays: a day you didn't weigh yourself is not 0 kg). A null
+// keeps its place in the strip and draws no mark, and it stays out of the value
+// domain entirely, so a chart's floor is never dragged down by absence.
+function toValue(v) {
+  if (v == null || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
 // Measure the strip so the interaction can be chosen from real pixels rather
 // than guessed from a count.
 function useStripWidth() {
@@ -89,7 +99,8 @@ function useStripWidth() {
  *
  * `data: [{ key, label, value }]`. `max` defaults to the data's own maximum;
  * `baseline` defaults to `'auto'` (see barDomain) — pass `0` for a count.
- * `axis` is an optional strip of dim labels under the bars.
+ * `axis` is an optional strip of dim labels under the bars. A `null` value is a
+ * GAP — the slot is drawn empty and the datum is left out of the scale.
  *
  * PICKING. A bar is only a tap target when it is at least 44px wide (§B rule 7).
  * Past that the whole strip becomes ONE control — a playhead you scrub, the row
@@ -114,10 +125,10 @@ export default function Bars({
   className,
   ...rest
 }) {
-  const values = data.map((d) => Number(d?.value) || 0)
+  const values = data.map((d) => toValue(d?.value))
   const { base, top } = barDomain(values, { max, goal, baseline })
   const span = top - base || 1
-  const pct = (v) => clamp(((v - base) / span) * 100, 0, 100)
+  const pct = (v) => (v == null ? 0 : clamp(((v - base) / span) * 100, 0, 100))
 
   const [wrapRef, width] = useStripWidth()
   const wants = typeof onSelect === 'function' && data.length > 0
@@ -143,7 +154,7 @@ export default function Bars({
     (i) => {
       const d = data[i]
       if (!d) return ''
-      return `${d.label ?? d.key ?? i}: ${format(values[i])}`
+      return `${d.label ?? d.key ?? i}: ${values[i] == null ? '—' : format(values[i])}`
     },
     [data, values, format]
   )
@@ -280,7 +291,7 @@ function FloorNote({ base, format, axis }) {
 
 /** Spark — the 1u inline form of the same chart. Read-only by design. */
 export function Spark({ data = [], max, baseline = 'auto', format = defaultFormat, className, ariaLabel, ...rest }) {
-  const values = data.map((d) => Number(d?.value) || 0)
+  const values = data.map((d) => toValue(d?.value))
   const { base, top } = barDomain(values, { max, baseline })
   const span = top - base || 1
   const [wrapRef, width] = useStripWidth()
@@ -298,7 +309,7 @@ export function Spark({ data = [], max, baseline = 'auto', format = defaultForma
           <i
             key={d?.key ?? i}
             className={cx('g-bar', values[i] > 0 && 'g-bar--on')}
-            style={{ height: `${clamp(((values[i] - base) / span) * 100, 0, 100)}%` }}
+            style={{ height: `${values[i] == null ? 0 : clamp(((values[i] - base) / span) * 100, 0, 100)}%` }}
           />
         ))}
       </div>

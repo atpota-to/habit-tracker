@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { inputMethodOf } from '../constants/kinds.js'
+import { inputMethodOf, substrateOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, formatReading, dayLabel } from '../utils/format.js'
@@ -140,21 +140,45 @@ export function dayStates(entries, n = 28) {
   }))
 }
 
-// Daily series → Bars data. Real (unscaled) values, oldest → newest.
-export function barsFor(entries, { rangeDays = 30, scale = 0 } = {}) {
-  return analyticsSeries(entries, { rangeDays, scale }).map((p) => ({
+// What an unlogged day is worth to a chart of this tracker. A COUNT (a toggle,
+// a counter, list rows, time sessions) is a real zero on a day nothing
+// happened; a MEASURE (a weight, a mood rating, a dataset field) is a GAP — you
+// didn't step on the scale, and calling that 0 kg would drag the chart's floor
+// to zero and flatten every real reading into one identical block. See
+// analytics.fillDays.
+export function emptyDayValue(tracker) {
+  const substrate = substrateOf(tracker)
+  if (substrate === 'list' || substrate === 'time') return 0 // rows written, seconds tracked
+  // Number splits by input method: a toggle and a counter COUNT, a measurement
+  // and a rating MEASURE. An absent method reads as 'value' everywhere else, so
+  // only the two counting methods opt into zeros.
+  if (substrate === 'number') return ['toggle', 'counter'].includes(inputMethodOf(tracker)) ? 0 : null
+  return null // dataset fields, game scores — measures
+}
+
+// Daily series → Bars data. Real (unscaled) values, oldest → newest, ONE POINT
+// PER DAY of the window: two logged days in a 30-day range draw two marks and
+// twenty-eight empties, not two bars half a strip wide (analytics.fillDays).
+export function barsFor(entries, { rangeDays = 30, scale = 0, empty = 0 } = {}) {
+  return analyticsSeries(entries, { rangeDays, scale, fill: true, empty }).map((p) => ({
     key: p.key,
     label: dayLabel(p.key),
     value: p.value,
+    empty: p.empty,
   }))
 }
 
-function TrendSection({ entries, scale, label = 'Trend', rangeDays = 30 }) {
-  const bars = useMemo(() => barsFor(entries, { rangeDays, scale }), [entries, rangeDays, scale])
-  if (bars.length === 0) return null
+// A filled window always has bars, so length no longer answers "is there
+// anything here" — an empty range still owes the reader an empty state.
+export const hasReading = (bars) => bars.some((b) => !b.empty)
+
+function TrendSection({ tracker, entries, scale, label = 'Trend', rangeDays = 30 }) {
+  const empty = emptyDayValue(tracker)
+  const bars = useMemo(() => barsFor(entries, { rangeDays, scale, empty }), [entries, rangeDays, scale, empty])
+  if (!hasReading(bars)) return null
   return (
     <Section label={label}>
-      <Bars data={bars} axis={[bars[0].label, bars[bars.length - 1].label]} ariaLabel={`${label} chart`} />
+      <Bars data={bars} axis={axisEnds(bars)} ariaLabel={`${label} chart`} />
     </Section>
   )
 }
@@ -205,7 +229,7 @@ function CounterBody({ tracker, entries }) {
           { label: days === 1 ? 'day' : 'days', val: days },
         ]}
       />
-      <TrendSection entries={entries} scale={scale} />
+      <TrendSection tracker={tracker} entries={entries} scale={scale} />
       <Section label="Last 28 days">
         <DayDots days={dayStates(entries, 28)} ariaLabel="Last 28 days" />
       </Section>
@@ -233,7 +257,7 @@ function ValueBody({ tracker, entries }) {
           </span>
         </div>
       </div>
-      <TrendSection entries={entries} scale={scale} />
+      <TrendSection tracker={tracker} entries={entries} scale={scale} />
       <RecentList entries={recent} scale={scale} unit={v.unit} />
     </>
   )
@@ -255,7 +279,7 @@ function RatingBody({ tracker, entries }) {
           { label: entries.length === 1 ? 'log' : 'logs', val: entries.length },
         ]}
       />
-      <TrendSection entries={entries} scale={scale} />
+      <TrendSection tracker={tracker} entries={entries} scale={scale} />
       <RecentList entries={recent} scale={scale} unit={v.unit} />
     </>
   )

@@ -32,7 +32,7 @@ import ChoiceBar from './ChoiceBar.jsx'
 import ClockBar from './ClockBar.jsx'
 import ShareSettings from './ShareSettings.jsx'
 import EngagementSettings from './EngagementSettings.jsx'
-import { GoalStatus, StatRows, dayStates, barsFor, RANGE_LABEL, axisEnds } from './NumberDetail.jsx'
+import { GoalStatus, StatRows, dayStates, barsFor, hasReading, emptyDayValue, RANGE_LABEL, axisEnds } from './NumberDetail.jsx'
 import Row, { Group } from './grain/Row.jsx'
 import Btn from './grain/Btn.jsx'
 import Chip, { ChipStrip } from './grain/Chip.jsx'
@@ -212,7 +212,13 @@ function NumberData({ tracker, entries }) {
       ? status.target
       : null
 
-  const bars = useMemo(() => barsFor(entries, { rangeDays: RANGE_DAYS[range] || 30, scale }), [entries, range, scale])
+  // An unlogged day is a zero for a counter and a gap for a measure — either
+  // way it keeps its slot, so the chart draws the window it names.
+  const emptyDay = emptyDayValue(tracker)
+  const bars = useMemo(
+    () => barsFor(entries, { rangeDays: RANGE_DAYS[range] || 30, scale, empty: emptyDay }),
+    [entries, range, scale, emptyDay],
+  )
 
   const period = habitPeriod(tracker)
   const streak = habitStreak(entries, period, habitTarget(tracker))
@@ -247,7 +253,7 @@ function NumberData({ tracker, entries }) {
 
       <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} block ariaLabel="Chart range" />
       <Section label={RANGE_LABEL[range]}>
-        {bars.length > 0 ? (
+        {hasReading(bars) ? (
           <Bars
             data={bars}
             goal={goalRef}
