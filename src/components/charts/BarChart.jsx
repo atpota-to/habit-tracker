@@ -19,8 +19,9 @@ export default function BarChart({
   format = formatNum,
   ariaLabel,
 }) {
-  // d3 still owns the maths: the domain top the bars are drawn against.
-  const top = useMemo(() => max(bars, (b) => Number(b.value) || 0) ?? 0, [bars])
+  // d3 still owns the maths: the domain top the bars are drawn against. A null
+  // is an empty period (analytics.fillBuckets), not a zero — d3 skips it.
+  const top = useMemo(() => max(bars, (b) => (b?.value == null ? undefined : Number(b.value))) ?? 0, [bars])
   // A chart block is 4u unless the caller asks for another sanctioned size.
   const units = height == null ? CHART_UNITS_DEFAULT : chartUnits(height)
 

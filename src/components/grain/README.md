@@ -177,7 +177,11 @@ per move.** `zones` maps x onto N equal zones (comb teeth, strata bars);
   right-aligned into `cells` (default 28) so **today is the right-most cell**.
   `state` is `kept | partial | missed | none`.
 - `Bars` — `data: [{ key, label, value }]`, no axes decoration. `goal` draws the
-  dashed accent line; `selectedKey` accents one bar.
+  dashed accent line; `selectedKey` accents one bar. A **`null` value is a gap**:
+  the slot is drawn empty and the datum stays out of the scale, which is how an
+  unlogged day of a MEASURE reads (`analytics.fillDays` — a day you didn't weigh
+  yourself is not 0 kg). Feed it a **dense** series: the chart draws the window
+  it names, empties included, not just the days that carry a mark.
 - `DayDots` — squares, not circles. `days: [{ date, state, today? }]`.
 - `Distribution` — one 2u row per category: label, proportion bar, value.
 - `Progress` — a 1u row whose fill is the bar; the % it prints is derived, which

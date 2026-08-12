@@ -34,6 +34,7 @@ import BarChart from './charts/BarChart.jsx'
 import CalendarHeatmap from './charts/CalendarHeatmap.jsx'
 import StatCard from './charts/StatCard.jsx'
 import DistributionChart from './charts/DistributionChart.jsx'
+import { emptyDayValue, hasReading } from './NumberDetail.jsx'
 
 // The subtitle is the only thing telling the reader what they are looking at,
 // so it names the MARK THAT IS DRAWN, not the stored `type` id. Grain retired
@@ -173,6 +174,10 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
   // from zero IS the reading. Measures (weight, seconds) let Bars decide.
   const isCount = substrate === 'list' || (substrate === 'dataset' && (cfg.basis || 'count') === 'count')
   const baseline = isCount ? 0 : 'auto'
+  // The same split decides what an UNLOGGED day is worth, so a chart draws the
+  // window it names instead of collapsing to its handful of logged days: a
+  // count's empty day is a real zero, a measure's is a gap (analytics.fillDays).
+  const emptyDay = isCount || isTime ? 0 : emptyDayValue(tracker)
 
   const heading = widget.value?.title || tracker?.value?.name || TYPE_LABEL[type] || 'Widget'
   const markLabel = type === 'bar' ? `${PERIOD_LABEL[cfg.period || 'week'] || 'Weekly'} bars` : TYPE_LABEL[type]
@@ -206,13 +211,18 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
       return <CalendarHeatmap cells={cells} ariaLabel={`${heading} — days logged`} />
     }
     if (type === 'bar') {
+      // A period with nothing logged counts and sums to zero; it has no mean,
+      // no best and no last reading at all — those are gaps.
+      const agg = cfg.aggregation || 'sum'
       const bars = buckets(entries, {
         period: cfg.period || 'week',
-        aggregation: cfg.aggregation || 'sum',
+        aggregation: agg,
         rangeDays: cfg.rangeDays || 0,
         scale,
+        fill: true,
+        empty: agg === 'count' ? 0 : agg === 'sum' ? emptyDay : null,
       })
-      if (!bars.length) return <p className="g-lede">No data logged yet.</p>
+      if (!hasReading(bars)) return <p className="g-lede">No data logged yet.</p>
       return (
         <BarChart
           bars={bars}
@@ -223,8 +233,8 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
       )
     }
     // line / area
-    const pts = series(entries, { rangeDays: cfg.rangeDays || 0, scale })
-    if (!pts.length) return <p className="g-lede">No data logged yet.</p>
+    const pts = series(entries, { rangeDays: cfg.rangeDays || 0, scale, fill: true, empty: emptyDay })
+    if (!hasReading(pts)) return <p className="g-lede">No data logged yet.</p>
     return (
       <LineChart
         points={pts}
@@ -248,6 +258,7 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
     heading,
     streakEntries,
     baseline,
+    emptyDay,
   ])
 
   // Share this widget's headline stat to Bluesky (with an OG card image).

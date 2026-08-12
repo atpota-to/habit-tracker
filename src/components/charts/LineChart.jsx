@@ -20,8 +20,12 @@ import { chartUnits, CHART_UNITS_DEFAULT } from './chartHeight.js'
 export default function LineChart({ points = [], area = false, goal = null, baseline = 'auto', color, height, ariaLabel }) {
   // d3 still owns the maths: the value domain the marks are drawn against.
   const domain = useMemo(() => {
-    const hi = max(points, (p) => Number(p.value) || 0) ?? 0
-    const lo = min(points, (p) => Number(p.value) || 0) ?? 0
+    // A null point is an unlogged day (analytics.fillDays) — it holds its place
+    // in the strip but must not be read as a zero here, or one gap drags the
+    // whole domain to the floor.
+    const vals = points.map((p) => Number(p?.value)).filter(Number.isFinite)
+    const hi = max(vals) ?? 0
+    const lo = min(vals) ?? 0
     return { hi: Math.max(hi, goal != null ? goal : -Infinity), lo }
   }, [points, goal])
 
