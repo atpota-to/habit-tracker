@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Maskable variant of icon.svg: same paper + strip, with the strip scaled
+       into the maskable safe zone (the central 80% circle) so a round or
+       squircle launcher mask never clips a cell. Paper bleeds to every edge. -->
+  <rect width="512" height="512" fill="#DEDCD6"/>
+  <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+    <rect x="78"  y="160" width="44" height="192" fill="#1D1F1E"/>
+    <rect x="133" y="163" width="38" height="186" fill="none" stroke="#ADAAA1" stroke-width="6"/>
+    <rect x="182" y="160" width="44" height="192" fill="#1D1F1E"/>
+    <rect x="234" y="160" width="44" height="192" fill="#1D1F1E"/>
+    <rect x="286" y="160" width="44" height="192" fill="#ADAAA1"/>
+    <rect x="338" y="160" width="44" height="192" fill="#1D1F1E"/>
+    <rect x="395" y="165" width="34" height="182" fill="none" stroke="#2E4A6B" stroke-width="10"/>
+  </g>
+</svg>

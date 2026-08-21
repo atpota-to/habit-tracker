@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- GRAIN app icon — the CORE SAMPLE band in miniature (docs/grain.md).
+       Day paper, square corners, no gradient, no shadow: seven day cells —
+       ink = kept, hairline ghost = an empty slot, hairline fill = partial,
+       and TODAY at the right edge wearing the accent ring. This is the home
+       board's most-seen mark, which is what an icon should be.
+       Colours are the day tokens from public/theme.css:
+       paper #DEDCD6 · ink #1D1F1E · strong hairline #ADAAA1 · accent #2E4A6B.
+       Source of truth for every raster icon — see render-icons.mjs. -->
+  <rect width="512" height="512" fill="#DEDCD6"/>
+  <g id="strip">
+    <!-- 7 cells: w 44, gap 8, strip 356×192 centred (x 78, y 160) -->
+    <rect x="78"  y="160" width="44" height="192" fill="#1D1F1E"/>
+    <rect x="133" y="163" width="38" height="186" fill="none" stroke="#ADAAA1" stroke-width="6"/>
+    <rect x="182" y="160" width="44" height="192" fill="#1D1F1E"/>
+    <rect x="234" y="160" width="44" height="192" fill="#1D1F1E"/>
+    <rect x="286" y="160" width="44" height="192" fill="#ADAAA1"/>
+    <rect x="338" y="160" width="44" height="192" fill="#1D1F1E"/>
+    <rect x="395" y="165" width="34" height="182" fill="none" stroke="#2E4A6B" stroke-width="10"/>
+  </g>
+</svg>

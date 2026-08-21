@@ -40,8 +40,12 @@ export default defineConfig({
         name: 'tracker: habits, goals, and data',
         short_name: 'tracker',
         description: 'Track habits, goals, and data on the AT Protocol. Works offline.',
-        theme_color: '#030514',
-        background_color: '#0a0d28',
+        // Grain day paper (--pa in public/theme.css) — the :root default
+        // before initTheme runs; index.html's pre-paint script and
+        // utils/theme.js repaint the live theme-color meta per mode. These
+        // were the retired sky's navy.
+        theme_color: '#DEDCD6',
+        background_color: '#DEDCD6',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
