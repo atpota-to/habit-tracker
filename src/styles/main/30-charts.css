@@ -73,14 +73,23 @@
   grid-auto-columns: minmax(0, 1fr);
   height: var(--u);
 }
-/* An empty slot still holds the row: in the band, a void day draws a 1px
-   baseline segment (inset hairline — the one permitted box-shadow) so a
-   young tracker's strip spans the full width from day one. Bare transparency
-   left a two-day-old band as two floating cells at the right edge — exactly
-   the subdued line the band form exists to replace. Real cells paint over
-   it; the inline form keeps true voids. */
+/* An empty slot still holds the row: in the band, a void day is a GHOST — an
+   unfilled hairline box (inset hairline, the one permitted box-shadow) — so
+   the strip is always a full-width track of 28 slots that logged days
+   visibly FILL. Bare transparency left a two-day-old band as two floating
+   cells at the right edge; the first cut drew a 1px baseline segment
+   instead, which read as a stray dashed border under the strip rather than
+   as empty slots. The inline form keeps true (blank) voids. */
 .g-core--band .g-core-cell--void {
-  box-shadow: inset 0 -1px 0 var(--hr);
+  box-shadow: inset 0 0 0 1px var(--hr);
+}
+/* Today outranks the ghost. Today's most common state IS void (nothing
+   logged yet), and both marks are the same inset-hairline mechanism, so
+   without this re-assertion the ghost's two-class specificity beat
+   .g-core-cell--today and today's accent ring vanished exactly on the days
+   it matters most. */
+.g-core--band .g-core-cell--today {
+  box-shadow: inset 0 0 0 1px var(--ac);
 }
 
 /* ============================================================
