@@ -356,8 +356,10 @@ class expects; deviating breaks the mechanic.
 | --- | --- | --- |
 | `.g-app` | Root shell. `flex column`, `min-height: calc(100dvh + var(--scroll-buffer))`, `background: var(--pa)`, sets `--header-h`. | `<div class="g-app">` wrapping `<main class="g-page">` + `<nav class="g-dock">`. |
 | `.g-page` | Page container: `max-width: var(--page-max)`, centred, `padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--gut) calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-5))`, `flex: 1 0 auto`. | `<main class="g-page">` |
-| `.g-page-head` | Page title block: **2u** tall, `g-h1` + optional right slot, bottom hairline. It was 4u and bottom-aligned, which bought 76px of blank paper above the title on every screen — 2u of head plus the `.g-page-note` line under it is already 4u, so the head was being paid for twice. A `.g-btn` inside it takes `2u − --sp-3 − 1px` so the block still measures 2u. | `<header class="g-page-head"><h1 class="g-h1">…</h1><span class="g-count">…</span></header>` |
-| `.g-page-note` | One dim sentence directly under the title. Replaces `PageGreeting`/`SkyKicker`. | `<p class="g-page-note">4 of 6 kept. Water's short.</p>` |
+| `.g-page-head` | Page title block: **2u** min, bottom hairline, centred. ONE block: `.g-page-head-main` (the title with its `.g-page-note` stacked directly beneath) left, `.g-page-actions` right. It was 4u and bottom-aligned, which bought 76px of blank paper above the title on every screen — and the note then sat as a separate paragraph *below* the hairline, spending another ~1u of chrome while the head's right half stood empty. Name + state now read in one glance and the tools sit beside them. A `.g-btn` inside it takes `2u − --sp-3 − 1px` so the block still measures 2u (`.g-btn--icon` keeps its 44px square). | `<header class="g-page-head"><div class="g-page-head-main"><h1 class="g-h1">…</h1><p class="g-page-note">…</p></div><div class="g-page-actions">…</div></header>` |
+| `.g-page-head-main` | The title + note column: `flex column; gap: var(--sp-1); min-width: 0; flex: 1 1 auto`. | |
+| `.g-page-actions` | The head's tool cluster: `flex; align-items:center; gap: 0; flex: none`. **Flush, not gapped** — a 16px glyph centred in a 44px target already carries 14px of air each side, so any gap between icon buttons read as strewn. A `.g-count` in the cluster keeps `margin-inline-end: var(--sp-3)`; a text `.g-btn` keeps `margin-inline-start: var(--sp-3)`. | |
+| `.g-page-note` | One dim sentence directly under the title, inside `.g-page-head-main` (margin 0 there — the column gap is the spacing; a standalone use keeps `margin-top: var(--sp-3)`). Replaces `PageGreeting`/`SkyKicker`. | `<p class="g-page-note">4 of 6 kept. Water's short.</p>` |
 | `.g-sec` | A section: `margin-top: var(--sp-5)`. | `<section class="g-sec">` |
 | `.g-sec-head` | 1u row: a `.g-label` left, optional action right. Bottom hairline. | `<div class="g-sec-head"><span class="g-label">…</span><button class="g-btn g-btn--quiet g-btn--sm">…</button></div>` |
 | `.g-group` | A hairline-bounded run of rows. `border-top: 1px solid var(--hr)`; last child loses its bottom hairline. `data-top="false"` (emitted by `Group top={false}`) drops the top hairline — an attribute, not a class, so the vocabulary stays closed. | `<div class="g-group">` + `.g-u` / `.g-u2` children. |
@@ -669,7 +671,7 @@ Conventions for every primitive:
 | `src/components/grain/Row.jsx` | `Row` | `{ units = 1, top = false, bare = false, flush = false, press = false, on = false, to, href, onPress, label, sub, value, tone = 'ink' \| 'accent' \| 'quiet', icon, chevron = false, disabled = false, as = 'div', className, children, ...rest }` | The unit row. `units` ∈ `1 \| 2 \| 4`. Any of `to`/`href`/`onPress` implies `press` and forces `units: 2` unless explicitly `1`. `children` replaces the default `label`/`value` layout. Renders `.g-u{,2,4}` + `.g-row`. |
 | `src/components/grain/Row.jsx` | `Group` *(named)* | `{ top = true, className, children }` | `.g-group` wrapper; strips the last child's hairline. |
 | `src/components/grain/Section.jsx` | `Section` | `{ label, action, className, children }` | `.g-sec` + `.g-sec-head` (a `.g-label` and an optional right-hand node). |
-| `src/components/grain/PageHead.jsx` | `PageHead` | `{ title, note, count, actions, className }` | `.g-page-head` + `.g-page-note`. Replaces `PageGreeting`/`SkyKicker`. |
+| `src/components/grain/PageHead.jsx` | `PageHead` | `{ title, note, count, actions, className }` | ONE `.g-page-head` block: the title with the `note` stacked directly beneath it (`.g-page-head-main`), `count`/`actions` in the `.g-page-actions` cluster right. Replaces `PageGreeting`/`SkyKicker`. |
 | `src/components/grain/ScrubRow.jsx` | `ScrubRow` | `{ label, sub, value, min, max, step = 1, onChange, onCommit, format = String, parse, unit, target = null, ghosts = [], fine = false, disabled = false, typed = true, ariaLabel, className, ...rest }` | SCRUB. `value`/`min`/`max`/`step` are **scaled integers** (`utils/scale.js`). `onChange(next)` fires per step crossing while dragging; `onCommit(next)` fires once on release/blur/Enter. `format(v) -> string` for the bubble and `.g-v`. `parse(str) -> number \| null` for typed mode (defaults to the inverse of `format` via `Number`). `target` draws a `.g-mark`; `ghosts: [{ value, label }]` draw `.g-mark--ghost`. `fine` enables the away-drag multipliers. |
 | `src/components/grain/Comb.jsx` | `Comb` | `{ label, teeth = 10, value = 0, onChange, onCommit, words = [], min = 1, disabled = false, typed = true, ariaLabel, className }` | COMB. `value` `0` = unset (renders `.g-v--q`). `words[i]` is the optional word shown beside the number for value `i`. |
 | `src/components/grain/TapCounter.jsx` | `TapCounter` | `{ label, count = 0, onTap, onSettle, settleMs = 2000, showGaps = true, disabled = false, ariaLabel, className }` | TAP TEMPO. `onTap(count)` per tap; `onSettle({ count, gapsMs, avgMs, firstMs, lastMs, slowed })` `settleMs` after the last tap. Renders the tap row plus a `.g-taps` strip whose dot spacing encodes the gaps — **the strip's row is rendered only once there are taps** (an empty one reserved 1u of blank between two trackers), and it is 2u when it carries the typed fallback. |
@@ -859,9 +861,9 @@ vocabulary.
 
 ```jsx
 <main className="g-page">
-  <PageHead title="Trackers" note="4 of 6 kept. Water's short." count={6} />
+  <PageHead title="Friday" note="4 of 6 kept. Water's short." actions={/* search · filter · folders */} />
 
-  <ChipStrip>{/* folder chips */}</ChipStrip>
+  {foldersOpen && <ChipStrip>{/* folder chips */}</ChipStrip>}
 
   <Section label="Needs you">
     <Group>
@@ -877,7 +879,9 @@ vocabulary.
 </main>
 ```
 
-Rules: title block → one dim sentence → chip strip (optional) → sections of
+Rules: title block (the dim sentence stacked under the title, tools beside) →
+chip strips (optional, toggled from the head's tools; a strip with an active
+selection stays pinned open) → sections of
 hairline-bounded row groups. **No hero card, no tile grid, no glass panel.** The
 old `HeroInstrument`/`InstrumentTile` two-column board becomes a single column of
 `CoreSample` bands — one per tracker, today at the right edge — which reads as a

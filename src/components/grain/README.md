@@ -30,8 +30,9 @@ import { Row, Group, Section, ScrubRow, Btn } from '../grain/index.js'
 ## Layout
 
 ```jsx
-<PageHead title="Trackers" note="4 of 6 kept. Water's short." count={6}
+<PageHead title="Friday" note="4 of 6 kept. Water's short."
           actions={<Btn size="sm" variant="quiet" to="/settings">Settings</Btn>} />
+{/* ONE block: the note stacks directly under the title; count/actions sit right */}
 
 <Section label="Needs you" action={<Btn size="sm" variant="quiet">Full spec</Btn>}>
   <Group>

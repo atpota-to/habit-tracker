@@ -46,22 +46,34 @@
     calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-5));
 }
 
-/* 2u title block. Replaces PageGreeting / SkyKicker: a title, then one dim
-   sentence — never a kicker over a gradient.
+/* 2u title block. Replaces PageGreeting / SkyKicker: the title with its ONE
+   dim sentence directly beneath it — never a kicker over a gradient.
    It was 4u and bottom-aligned, which bought 76px of blank paper above the word
    on EVERY screen in the app before any content: on the empty home state that
    band was the first thing a new user saw, and the first tracker row did not
    appear until 39% of the way down the viewport. The head was being paid for
    twice — 2u of title plus the .g-page-note line under it is already 4u of
-   head. */
+   head. THE NOTE NOW LIVES INSIDE THE HEAD (.g-page-head-main stacks it under
+   the title), so name + state read in one glance on the left, the tools sit
+   beside them on the right, and one hairline closes the whole block — the
+   old separate note paragraph spent another ~1u of chrome under the rule on
+   every screen while the head's right half sat empty. */
 .g-page-head {
   min-height: calc(var(--u) * 2);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--sp-4);
   padding-bottom: var(--sp-3);
   border-bottom: 1px solid var(--hr);
+}
+/* the title + note column; min-width 0 so the title's ellipsis works */
+.g-page-head-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  flex: 1 1 auto;
 }
 /* An action in the head gives back the head's own padding and hairline, so the
    block measures an exact 2u instead of 2u + 8px — a 56px button in a
@@ -69,12 +81,42 @@
 .g-page-head .g-btn {
   min-height: calc(var(--u) * 2 - var(--sp-3) - 1px);
 }
+/* …except a MARK, which stays its 44px square: the head rule above stretched
+   icon buttons to 44×48 and, worse, the cluster's own gap made three of them
+   read as strewn — a 16px glyph centred in a 44px target already carries 14px
+   of air each side, so the cluster packs FLUSH (gap 0) and the glyphs sit as
+   close as the touch floor permits. A count sharing the cluster keeps a
+   breath of its own. */
+.g-page-head .g-btn--icon {
+  min-height: var(--tap);
+}
+.g-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: none;
+}
+.g-page-actions .g-count {
+  margin-inline-end: var(--sp-3);
+}
+/* a text button beside a flush cluster keeps its own breath too */
+.g-page-actions .g-btn:not(.g-btn--icon) {
+  margin-inline-start: var(--sp-3);
+}
+.g-page-actions .g-btn:not(.g-btn--icon):first-child {
+  margin-inline-start: 0;
+}
 
 .g-page-note {
+  /* inside the head the column gap is the spacing; standalone callers keep
+     the old breath */
   margin-top: var(--sp-3);
   font-size: var(--fs-lede);
   color: var(--dim);
   line-height: 1.5;
+}
+.g-page-head-main .g-page-note {
+  margin-top: 0;
 }
 .g-page-note b {
   color: var(--tx);

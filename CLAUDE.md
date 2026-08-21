@@ -667,9 +667,13 @@ above to a past day and edit it in place. Everything on screen is composed from
 `src/components/grain/*` (see its `README.md`); the primitives are presentational
 only — nothing there imports from `src/state` or `src/services`.
 
-**GRAIN (layout grammar)**: a page is `PageHead` (title, optional count/actions,
-and ONE dim sentence — "4 of 6 kept. Water's short.", the only greeting there is)
-→ an optional chip strip → `Section`s of hairline-bounded `Group`/`List` row runs.
+**GRAIN (layout grammar)**: a page is `PageHead` — ONE block: the title with its
+ONE dim sentence stacked directly beneath ("4 of 6 kept. Water's short.", the
+only greeting there is) and an optional count/actions cluster beside them
+(`.g-page-actions`, flush-packed icon buttons)
+→ optional chip strips (on home they toggle from the head's search/filter/folders
+tools; a strip with an active selection stays pinned open)
+→ `Section`s of hairline-bounded `Group`/`List` row runs.
 No hero card, no tile grid, no two-column board. The home surface is a single
 column of **CORE SAMPLE** bands (`CoreSample band`, the stacked `4u`
 `.g-core--band` form) — one per tracker: the name line at full voice, today's

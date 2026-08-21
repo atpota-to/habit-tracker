@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Search, SlidersHorizontal, X, FolderPlus, Pencil, Plus, Rocket, ChevronDown, ChevronRight } from 'lucide-react'
+import { Search, SlidersHorizontal, X, Folder, FolderPlus, Pencil, Plus, Rocket, ChevronDown, ChevronRight } from 'lucide-react'
 
 import PageHead from './grain/PageHead.jsx'
 import Section from './grain/Section.jsx'
@@ -337,6 +337,7 @@ export default function TrackersView() {
   const [showArchived, setShowArchived] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
+  const [foldersOpen, setFoldersOpen] = useState(false)
 
   const active = trackers.filter((t) => !t.value?.archivedAt)
   const archived = trackers.filter((t) => !!t.value?.archivedAt)
@@ -374,18 +375,22 @@ export default function TrackersView() {
   }))
   const openList = strata.filter((s) => s.where === 'open')
   const keptList = strata.filter((s) => s.where === 'kept')
-  // The head count and the note below it are ONE claim, read off ONE
-  // population: the trackers that still have a state today (open + kept).
-  // Counting them over `daily` while the note counted `openList` put "7 of 9"
-  // directly above "3 still open." — 9 − 7 = 2, and the OPEN section listed 3.
+  // The note's score reads off ONE population: the trackers that still have a
+  // state today (open + kept). Scoring `daily` while the detail counted
+  // `openList` once put "7 of 9" beside "3 still open." — 9 − 7 = 2, and the
+  // OPEN section listed 3.
   const asked = openList.length + keptList.length
 
-  // The one dim sentence: name whatever is short, else say the shape of the day.
+  // The one dim sentence, under the title: the day's score, plus whatever is
+  // short if something is. It used to be a count chip in the head AND this
+  // sentence under it — "0 of 2" twenty pixels above "2 still open.", two
+  // spellings of the same number.
   const short = openList.find((s) => {
     if (!['number', 'time'].includes(substrateOf(s.tracker))) return false
     const st = deriveGoalStatus(s.tracker, s.entries)
     return (st.type === 'reach' || st.type === 'streak') && !st.indeterminate && st.met === false
   })
+  const score = `${keptList.length} of ${asked} kept.`
   const note =
     loading || errored
       ? 'Welcome back.'
@@ -396,11 +401,10 @@ export default function TrackersView() {
           : openList.length === 0
             ? 'Everything kept today.'
             : short
-              ? `${short.tracker.value?.name || 'One'}’s short.`
-              : `${openList.length} still open.`
+              ? `${score} ${short.tracker.value?.name || 'One'}’s short.`
+              : score
 
   const weekday = new Date().toLocaleDateString(undefined, { weekday: 'long' })
-  const count = asked > 0 ? `${keptList.length} of ${asked}` : undefined
 
   // The last 7 local days across every daily-shaped tracker: 'kept' when they
   // all landed, 'partial' when some did, 'missed' when none did.
@@ -422,9 +426,11 @@ export default function TrackersView() {
   }
 
   // The screen is the BOARD — nothing between the head and the trackers. The
-  // old Mine/Discover segmented control spent a full 2u row on a mode switch;
-  // browsing other people's trackers is a social act, so Discover lives on the
-  // Feed tab now and the two tools left ride in the head's action slot.
+  // old Mine/Discover segmented control spent a full 2u row on a mode switch
+  // (Discover lives on the Feed tab now), and the always-open folder chip
+  // strip spent another. All three tools — search, substrate filter, folders —
+  // ride the head's action cluster and TOGGLE their row open; a row with an
+  // active selection stays pinned open so the filter is never invisible.
   const headActions =
     trackers.length > 0 ? (
       <>
@@ -444,6 +450,14 @@ export default function TrackersView() {
           aria-pressed={filterOpen || filterActive}
           onClick={() => setFilterOpen((o) => !o)}
         />
+        <Btn
+          iconOnly
+          variant="quiet"
+          icon={<Folder size={16} />}
+          ariaLabel="Folders"
+          aria-pressed={foldersOpen || !!folderUri}
+          onClick={() => setFoldersOpen((o) => !o)}
+        />
       </>
     ) : undefined
 
@@ -454,7 +468,7 @@ export default function TrackersView() {
 
   return (
     <PullToRefresh onRefresh={refresh}>
-      <PageHead title={weekday} count={count} note={note} actions={headActions} />
+      <PageHead title={weekday} note={note} actions={headActions} />
 
       {loading ? (
         <div className="g-mt-5">
@@ -475,26 +489,6 @@ export default function TrackersView() {
         </div>
       ) : (
         <>
-          {trackers.length > 0 && (
-            <ChipStrip>
-              <Chip selected={!folderUri} onClick={() => setFolderUri(null)}>
-                All
-              </Chip>
-              {folders.map((f) => (
-                <Chip key={f.uri} selected={folderUri === f.uri} onClick={() => setFolderUri(f.uri)}>
-                  {f.value?.icon ? `${f.value.icon} ` : ''}
-                  {f.value?.name || 'Folder'}
-                </Chip>
-              ))}
-              <Chip ghost icon={<FolderPlus size={13} />} ariaLabel="New folder" onClick={() => openFolder(null)} />
-              {selectedFolder && (
-                <Chip ghost icon={<Pencil size={12} />} onClick={() => openFolder(selectedFolder.uri)}>
-                  Edit
-                </Chip>
-              )}
-            </ChipStrip>
-          )}
-
           {trackers.length > 0 && searchOpen && (
             <div className="g-search">
               <Search size={16} aria-hidden="true" />
@@ -526,6 +520,29 @@ export default function TrackersView() {
                   {f === 'all' ? 'All' : SUBSTRATE_META[f].label}
                 </Chip>
               ))}
+            </ChipStrip>
+          )}
+
+          {/* The folder strip opens from the head's Folders tool (and stays
+              pinned while a folder is selected) — always-on, it spent a 44px
+              chip row on every visit to say "All". */}
+          {trackers.length > 0 && (foldersOpen || folderUri) && (
+            <ChipStrip>
+              <Chip selected={!folderUri} onClick={() => setFolderUri(null)}>
+                All
+              </Chip>
+              {folders.map((f) => (
+                <Chip key={f.uri} selected={folderUri === f.uri} onClick={() => setFolderUri(f.uri)}>
+                  {f.value?.icon ? `${f.value.icon} ` : ''}
+                  {f.value?.name || 'Folder'}
+                </Chip>
+              ))}
+              <Chip ghost icon={<FolderPlus size={13} />} ariaLabel="New folder" onClick={() => openFolder(null)} />
+              {selectedFolder && (
+                <Chip ghost icon={<Pencil size={12} />} onClick={() => openFolder(selectedFolder.uri)}>
+                  Edit
+                </Chip>
+              )}
             </ChipStrip>
           )}
 
