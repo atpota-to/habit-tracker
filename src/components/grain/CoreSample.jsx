@@ -18,13 +18,21 @@ const STATE_CLASS = {
  * `cells`; a shorter history is padded on the left with voids, a longer one is
  * trimmed from the left.
  *
+ * Two forms. The default is the 2u inline row (name left, strip right) for
+ * sites where the core is one reading among others (Insights, profiles).
+ * `band` is the 4u "core-sample band with label" of §B — the HOME BOARD's
+ * form: the name line at full voice over a full-width 1u strip, so a tracker
+ * reads as an item rather than a line.
+ *
  *   <CoreSample label="Water" days={days} value="6/7" to={`/t/${rkey}`} />
+ *   <CoreSample band label="Water" days={days} value="1.2 L" onPress={…} />
  */
 export default function CoreSample({
   label,
   days = [],
   cells = 28,
   value,
+  band = false,
   onPress,
   to,
   ariaLabel,
@@ -35,17 +43,27 @@ export default function CoreSample({
   const interactive = to != null || typeof onPress === 'function'
   // §B rule 1: any row a finger can act on is 2u. A read-only core band stays
   // 1u; the moment it becomes a link it grows past the 44px touch minimum.
-  const cls = cx('g-core', interactive ? 'g-u2 g-u--press' : 'g-u', className)
+  // The stacked board band is 4u in every state — its strip alone is 1u.
+  const unit = band ? 'g-u4' : interactive ? 'g-u2' : 'g-u'
+  const cls = cx('g-core', band && 'g-core--band', unit, interactive && 'g-u--press', className)
 
   const body = (
     <>
       {/* The NAME takes the free space and truncates last; the value is an
           auto-width slot beside it. Sharing the cell evenly let a neighbouring
           value decide whether the name survived — "Steps" rendered "Ste…" at
-          320px while a longer name with a one-character value fitted fine. */}
+          320px while a longer name with a one-character value fitted fine.
+          In the band the line owns the full width and the value sits hard
+          right, over the strip's right edge — today's cell. */}
       <span
         className="g-core-label"
-        style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', minWidth: 0 }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'var(--sp-3)',
+          minWidth: 0,
+          ...(band ? { width: '100%', justifyContent: 'space-between' } : null),
+        }}
       >
         <span className="g-trunc" style={{ flex: '0 1 auto', minWidth: 0 }}>
           {label}

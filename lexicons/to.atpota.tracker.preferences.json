@@ -20,7 +20,7 @@
             "type": "string",
             "enum": ["system", "light", "dark"],
             "default": "system",
-            "description": "Color mode. 'system' follows the OS preference; 'light'/'dark' pin it."
+            "description": "Paper mode. 'light'/'dark' pin day or night paper. 'system' is a legacy value (the retired auto mode, preserved for records in the wild): clients treat it as unpinned — the local clock decides until a real choice is written."
           },
           "scheme": {
             "type": "string",

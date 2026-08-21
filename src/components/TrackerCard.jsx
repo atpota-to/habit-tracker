@@ -8,9 +8,10 @@ import { formatNum, formatReading } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { todayValueScaled } from '../utils/metrics.js'
 
-// GRAIN: a tracker on the home board is a CORE SAMPLE band, not a card. One
-// hairline row per tracker — name, today's reading, and the last 28 local days
-// as cells with TODAY AT THE RIGHT EDGE. No box, no glass, no left spine, no
+// GRAIN: a tracker on the home board is a CORE SAMPLE band, not a card — the
+// stacked 4u `band` form: the name line at full voice, today's reading hard
+// right, and the last 28 local days as a full-width strip of cells with TODAY
+// AT THE RIGHT EDGE (under the reading). No box, no glass, no left spine, no
 // glyph tile, no per-substrate colour. The whole band is one tap into detail.
 
 const DAY_MS = 86400000
@@ -100,6 +101,7 @@ export default function TrackerCard({ tracker, entries = [] }) {
   const name = v.name || 'Untitled'
   return (
     <CoreSample
+      band
       label={name}
       days={coreDays(tracker, entries)}
       value={todaySummary(tracker, entries)}

@@ -48,6 +48,41 @@
 /* today — an inset hairline in the accent, the target-notch use of the signal */
 .g-core-cell--today { box-shadow: inset 0 0 0 1px var(--ac); }
 
+/* THE BOARD BAND — §B's 4u "core-sample band with label", the home board's
+   form. The 2u inline row read as one line among many: an --fs-k name beside
+   a 139px strip of 4px flecks, too subdued for the most-visited rows in the
+   app. Stacked, a tracker is an ITEM — the name line at .g-h3 weight over a
+   full-width 1u strip whose cells share the row (minmax(0,1fr) beats the
+   fixed --core-cell width, so 28 days span whatever width the screen has and
+   today lands under the value, hard right). Still one hairline per band, no
+   box, no panel; the 2u form stays for inline sites (Insights, profiles). */
+.g-core--band {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+.g-core--band .g-core-label {
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.g-core--band .g-core-cells {
+  width: 100%;
+  grid-auto-columns: minmax(0, 1fr);
+  height: var(--u);
+}
+/* An empty slot still holds the row: in the band, a void day draws a 1px
+   baseline segment (inset hairline — the one permitted box-shadow) so a
+   young tracker's strip spans the full width from day one. Bare transparency
+   left a two-day-old band as two floating cells at the right edge — exactly
+   the subdued line the band form exists to replace. Real cells paint over
+   it; the inline form keeps true voids. */
+.g-core--band .g-core-cell--void {
+  box-shadow: inset 0 -1px 0 var(--hr);
+}
+
 /* ============================================================
    BARS — flat vertical bars. --chart-h defaults to 4u.
    ============================================================ */

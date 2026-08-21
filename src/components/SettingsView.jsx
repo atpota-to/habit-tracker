@@ -50,8 +50,9 @@ const ACCENT_SEED = {
   gold: { h: 42, s: 48, lDay: 30, lNight: 60 },
 }
 
+// Two papers, no auto — 'system' survives only as a legacy stored value
+// (treated as unpinned; the clock decides until a real choice pins one).
 const THEME_OPTIONS = [
-  { value: 'system', label: 'Auto', short: 'Auto' },
   { value: 'light', label: 'Day', short: 'Day' },
   { value: 'dark', label: 'Night', short: 'Night' },
 ]
@@ -83,8 +84,10 @@ export default function SettingsView() {
 
   // The synced record is the source of truth once loaded; fall back to the
   // local pre-paint cache before it arrives (or when no record exists yet).
+  // A legacy 'system' in the record means unpinned — resolve it so the two-cell
+  // picker always shows the paper you're actually on.
   const prefs = preferences?.value
-  const theme = prefs?.theme || getThemeChoice()
+  const theme = prefs?.theme === 'light' || prefs?.theme === 'dark' ? prefs.theme : getThemeChoice()
   const hand = prefs?.hand || getHand()
   const scheme = prefs?.scheme || getScheme()
   const hapticsOn = prefs?.haptics !== false
@@ -156,9 +159,6 @@ export default function SettingsView() {
         <div className="g-mt-3">
           <Segmented value={theme} onChange={changeTheme} options={THEME_OPTIONS} ariaLabel="Paper" block />
         </div>
-        <p className="g-lede g-mt-3">
-          Auto follows your local clock — day paper from 08:00, night paper after 18:30. Day and Night pin one.
-        </p>
 
         <div className="g-mt-4">
           <span className="g-label">Accent</span>

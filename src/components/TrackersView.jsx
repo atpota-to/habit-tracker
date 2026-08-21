@@ -16,11 +16,9 @@ import Btn from './grain/Btn.jsx'
 import EmptyState from './grain/EmptyState.jsx'
 import Banner from './grain/Banner.jsx'
 import { SkeletonRows } from './grain/Skeleton.jsx'
-import Segmented from './Segmented.jsx'
 
 import TrackerCard from './TrackerCard.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
-import DiscoverView from './DiscoverView.jsx'
 
 import {
   useTrackers,
@@ -47,7 +45,6 @@ import { fromStored, toStored } from '../utils/scale.js'
 import { formatReading } from '../utils/format.js'
 import { formatDuration } from '../utils/duration.js'
 import { todayLocalDate } from '../services/trackerService.js'
-import { isDiscoveryConfigured } from '../services/discoveryService.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HOME — the TODAY screen (docs/grain.md §F.1).
@@ -336,10 +333,8 @@ export default function TrackersView() {
   const { running } = useClock()
   const [filter, setFilter] = useState('all')
   const [folderUri, setFolderUri] = useState(null)
-  const [tab, setTab] = useState('mine')
   const [query, setQuery] = useState('')
   const [showArchived, setShowArchived] = useState(false)
-  const [discoverSort, setDiscoverSort] = useState('popular')
   const [searchOpen, setSearchOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
 
@@ -426,68 +421,31 @@ export default function TrackersView() {
     setQuery('')
   }
 
-  const toolbar = (
-    <div className="g-inline g-mt-4">
-      <div className="g-grow">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          block
-          ariaLabel="Your trackers or public ones"
-          options={[
-            { value: 'mine', label: 'Mine' },
-            { value: 'discover', label: 'Discover' },
-          ]}
-        />
-      </div>
-      {tab === 'mine' && trackers.length > 0 && (
-        <>
-          <Btn
-            iconOnly
-            variant="quiet"
-            icon={<Search size={18} />}
-            ariaLabel="Search trackers"
-            aria-pressed={searchOpen}
-            onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-          />
-          <Btn
-            iconOnly
-            variant="quiet"
-            icon={<SlidersHorizontal size={18} />}
-            ariaLabel="Filter trackers"
-            aria-pressed={filterOpen || filterActive}
-            onClick={() => setFilterOpen((o) => !o)}
-          />
-        </>
-      )}
-    </div>
-  )
-
-  if (tab === 'discover') {
-    return (
+  // The screen is the BOARD — nothing between the head and the trackers. The
+  // old Mine/Discover segmented control spent a full 2u row on a mode switch;
+  // browsing other people's trackers is a social act, so Discover lives on the
+  // Feed tab now and the two tools left ride in the head's action slot.
+  const headActions =
+    trackers.length > 0 ? (
       <>
-        {/* The day's score belongs to YOUR trackers — printing "7 of 10 · 3
-            still open" over a list of other people's is a claim about the wrong
-            set. */}
-        <PageHead title={weekday} note="Public trackers other people made." />
-        {toolbar}
-        {isDiscoveryConfigured() && (
-          <div className="g-mt-4">
-            <Segmented
-              value={discoverSort}
-              onChange={setDiscoverSort}
-              ariaLabel="Sort public trackers"
-              options={[
-                { value: 'popular', label: 'Popular' },
-                { value: 'recent', label: 'Recent' },
-              ]}
-            />
-          </div>
-        )}
-        <DiscoverView sort={discoverSort} />
+        <Btn
+          iconOnly
+          variant="quiet"
+          icon={<Search size={16} />}
+          ariaLabel="Search trackers"
+          aria-pressed={searchOpen}
+          onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+        />
+        <Btn
+          iconOnly
+          variant="quiet"
+          icon={<SlidersHorizontal size={16} />}
+          ariaLabel="Filter trackers"
+          aria-pressed={filterOpen || filterActive}
+          onClick={() => setFilterOpen((o) => !o)}
+        />
       </>
-    )
-  }
+    ) : undefined
 
   // Archived trackers stay reachable (the detail sheet is the only place with
   // Unarchive), collapsed so they don't crowd the board. Auto-expanded when a
@@ -496,12 +454,11 @@ export default function TrackersView() {
 
   return (
     <PullToRefresh onRefresh={refresh}>
-      <PageHead title={weekday} count={count} note={note} />
-      {toolbar}
+      <PageHead title={weekday} count={count} note={note} actions={headActions} />
 
       {loading ? (
         <div className="g-mt-5">
-          <SkeletonRows rows={6} units={2} />
+          <SkeletonRows rows={4} units={4} />
         </div>
       ) : errored ? (
         <div className="g-mt-5">

@@ -36,24 +36,28 @@
   padding-inline: var(--gut);
 }
 
-/* 2u: the bell / theme / settings cluster and the status strip.
-   IT WAS 1u AND ITS CHILDREN OVERHUNG THE DOCK.
-   The three tools are real buttons at the touch minimum, so inside a 28px row
-   they overflowed 8px past the dock's own top hairline and took the page's
-   taps with them: elementFromPoint 8px above the dock returned the
-   Notifications button, not the row underneath — the same failure the contract
-   records for the old floating clock chip. Rule 7 says pad the target, never
-   shrink it, so the row is 2u, the buttons sit inside it, and nothing crosses
-   the dock's border. --dock-h-base is 4u to match (theme.css). */
+/* The tool SHELF: the bell / theme / settings cluster and the status strip,
+   at exactly --tap (44px) — the height of its own children.
+   IT WAS 1u AND ITS CHILDREN OVERHUNG THE DOCK: the three tools are real
+   buttons at the touch minimum, so inside a 28px row they overflowed 8px past
+   the dock's own top hairline and took the page's taps with them
+   (elementFromPoint 8px above the dock returned the Notifications button, not
+   the row underneath). Rule 7 says pad the target, never shrink it — but the
+   2u row that fixed it padded 12px of dead paper into chrome the page pays
+   for on every screen. The shelf is the floor instead: its children are 44px
+   MARKS (.g-btn--icon — the §B.6 sanctioned exception, named for exactly this
+   cluster), the shelf hugs them, and nothing crosses the dock's border. Not
+   on the 1u/2u grid, deliberately: this is the marks' 44px exception, not a
+   row. --dock-h-base matches (theme.css). */
 .g-dock-util {
-  height: calc(var(--u) * 2);
+  height: var(--tap);
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   /* the hairline under this row is drawn by .g-dock-main::before — see there */
 }
 
-/* 2u: tabs + the ink action cell. Total --dock-h = 4u. */
+/* 2u: tabs + the ink action cell. Total --dock-h-base = 2u + --tap. */
 .g-dock-main {
   height: calc(var(--u) * 2);
   display: flex;
@@ -96,10 +100,10 @@
   background: var(--pr);
   border-top: 1px solid var(--hr);
 }
-/* the util row's height: the band opens where that row closes. Scoped to the
-   sibling so a dock with no util row still bands from its own top edge. */
+/* the util shelf's height: the band opens where the shelf closes. Scoped to
+   the sibling so a dock with no util row still bands from its own top edge. */
 .g-dock-util + .g-dock-main::before {
-  top: calc(var(--u) * 2);
+  top: var(--tap);
 }
 
 .g-dock-tabs {

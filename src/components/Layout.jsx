@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Link, useLocation } from 'react-router-dom'
-import { Plus, Bell, Sun, Moon, SunMoon, Settings, CloudOff, RefreshCw, Award } from 'lucide-react'
+import { Plus, Bell, Sun, Moon, Settings, CloudOff, RefreshCw, Award } from 'lucide-react'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
-import { getThemeChoice, setThemeChoice } from '../utils/theme.js'
+import { getMode, setThemeChoice } from '../utils/theme.js'
 import { getHand } from '../utils/hand.js'
 import { TABS, displayOrder, canonicalOrder } from '../utils/navConfig.js'
 import { classifyLocation } from '../utils/sheetRoutes.js'
@@ -200,8 +200,8 @@ function tabActive(to, activePath) {
 // override lives at the render site rather than in the constants.)
 const DOCK_LABEL = { trackers: 'Home' }
 
-// The DOCK: a bordered strip on paper, one hairline on top. A 1u utility row
-// (bell · theme · settings · status) over a 2u main row (tab words + the
+// The DOCK: a bordered strip on paper, one hairline on top. A --tap-high tool
+// shelf (bell · theme · settings · status) over a 2u main row (tab words + the
 // ink-filled action rectangle). Order is user-customizable (Settings) and
 // adapts to handedness — the saved order is a right-hand frame, mirrored for
 // left — and `[data-hand]` flips the action cell to the reachable side. Active
@@ -225,7 +225,7 @@ function BottomDock({ activePath, onSettings }) {
             to={onSettings ? '/' : '/settings'}
             ariaLabel="Settings"
             title="Settings"
-            icon={<Settings size={17} />}
+            icon={<Settings size={15} />}
           />
           <StatusStrip />
         </>
@@ -307,35 +307,31 @@ function PageSkeleton() {
   )
 }
 
-// Theme toggle: cycles the theme CHOICE — auto (day/night paper by the local
-// clock) → always day → always night. Listens for 'tracker:themechoice' so it
-// stays in sync with the Settings control (both go through setThemeChoice,
-// which dispatches it).
-const THEME_CYCLE = ['system', 'light', 'dark']
-const THEME_META = {
-  system: { Icon: SunMoon, label: 'Auto · follows your local time' },
-  light: { Icon: Sun, label: 'Always day' },
-  dark: { Icon: Moon, label: 'Always night' },
-}
+// Theme toggle: two papers, one tap — day ↔ night. The icon shows the paper
+// you're ON; tapping pins the other one and syncs it to the PDS (mirrors the
+// Settings control). There is no auto/system state any more — a legacy
+// unpinned account shows the clock-derived paper here and gets pinned on the
+// first tap. Listens for 'tracker:themechoice' (dispatched by setThemeChoice
+// and the unpinned clock tick) so it stays in sync with Settings.
 function ThemeToggle() {
-  const [choice, setChoiceState] = useState(getThemeChoice)
+  const [mode, setModeState] = useState(getMode)
 
   useEffect(() => {
-    const onChange = () => setChoiceState(getThemeChoice())
+    const onChange = () => setModeState(getMode())
     window.addEventListener('tracker:themechoice', onChange)
     return () => window.removeEventListener('tracker:themechoice', onChange)
   }, [])
 
-  // Advance the cycle, then sync the choice to the PDS so it follows the user
-  // across devices (mirrors the Settings control).
+  const night = mode === 'dark'
   const onToggleTheme = () => {
-    const next = THEME_CYCLE[(THEME_CYCLE.indexOf(choice) + 1) % THEME_CYCLE.length]
+    const next = night ? 'light' : 'dark'
     setThemeChoice(next)
     savePreferences({ theme: next })
   }
 
-  const { Icon, label } = THEME_META[choice] || THEME_META.system
-  return <Btn iconOnly variant="quiet" onClick={onToggleTheme} title={label} ariaLabel={label} icon={<Icon size={18} />} />
+  const Icon = night ? Moon : Sun
+  const label = night ? 'Night paper · switch to day' : 'Day paper · switch to night'
+  return <Btn iconOnly variant="quiet" onClick={onToggleTheme} title={label} ariaLabel={label} icon={<Icon size={15} />} />
 }
 
 function NotifBell() {
@@ -349,7 +345,7 @@ function NotifBell() {
         onClick={openNotifications}
         title="Notifications"
         ariaLabel={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
-        icon={<Bell size={18} />}
+        icon={<Bell size={15} />}
       />
       {count > 0 && <span className="g-count">{count > 9 ? '9+' : count}</span>}
     </span>

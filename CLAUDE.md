@@ -160,7 +160,7 @@ offer 'unlisted'. Surface this honestly in user-facing copy.
 Done: lexicons + scaffold + BFF auth + Supabase schema + Jetstream consumer
 (authored) + a polished, optimistic, offline-first PWA UI. Tabs: **Trackers ·
 Feed · Insights · Challenges · Profile** (the bell / theme / settings cluster
-lives in the dock's 1u util row — there is no top chrome). The dock's **action
+lives in the dock's util shelf — there is no top chrome). The dock's **action
 cell opens Quick Log** (fast per-tracker entry); creating a tracker is a secondary
 action. Trackers can carry an **emoji glyph** (stored in `icon`, chosen with a
 dependency-free `EmojiPicker`, rendered in a square hairline box by
@@ -201,8 +201,11 @@ side via `[data-hand]` CSS. Right-hand default order: Insights · Challenges · 
 Trackers (home tab under the right thumb).
 
 **Social graph + Feed** (`sql/014`): a **Feed** tab (`FeedView`) shows a **Global**
-timeline of everyone's public entries and a **Following** timeline scoped to
-accounts you follow, read from the AppView (`services/feedService.js`). **Follows**
+timeline of everyone's public entries, a **Following** timeline scoped to
+accounts you follow, read from the AppView (`services/feedService.js`), and a
+**Discover** scope (`DiscoverView` — public trackers other people made,
+saveable in one tap; it moved here from the home screen, which no longer has a
+Mine/Discover switch). **Follows**
 (`…follow`, subject = a DID) and **likes** (`…like`, subject = a durable AT-URI +
 denormalized `subjectDid`/`subjectCollection`) are new custom lexicons written to
 your own repo with a deterministic rkey (one per target → toggles cleanly);
@@ -633,9 +636,12 @@ tracker/detail/settings screen exposes a **Full spec** link. Colour is four inks
 (`--pa` paper, `--tx` ink, `--dim`, `--hr`/`--hr2`) plus the one accent; a
 `preferences.scheme` now changes **only the accent hue** (all 12 lexicon ids
 preserved, default `sky`), and **per-substrate colour is retired** — substrates
-are told apart by name and shape. Theme `'system'` means day/night paper by the
-local clock (`initTheme` still must NOT persist the clock-derived mode or auto
-becomes a pin). `data-ui-style` is retained for the preferences enum but no CSS
+are told apart by name and shape. The theme choice is **two-state** (Day/Night —
+one tap on the dock toggle, two cells in Settings); `'system'` survives only as
+a legacy stored value meaning *unpinned* — the local clock decides
+(`utils/theme.js#refreshAutoTheme`) until a real choice pins one, and
+`initTheme` still must NOT persist the clock-derived mode. `data-ui-style` is
+retained for the preferences enum but no CSS
 keys off it — Grain is the only style.
 
 **GRAIN — the row is the control**: no widget is ever added to a row. There are
@@ -665,9 +671,14 @@ only — nothing there imports from `src/state` or `src/services`.
 and ONE dim sentence — "4 of 6 kept. Water's short.", the only greeting there is)
 → an optional chip strip → `Section`s of hairline-bounded `Group`/`List` row runs.
 No hero card, no tile grid, no two-column board. The home surface is a single
-column of **CORE SAMPLE** bands (`CoreSample`) — one per tracker, a name left and
-a strip of day cells right with **today as the right-most cell** — which reads as
-a core and is denser than the old tiles. A detail view is `.g-topbar` → a `4u`
+column of **CORE SAMPLE** bands (`CoreSample band`, the stacked `4u`
+`.g-core--band` form) — one per tracker: the name line at full voice, today's
+reading hard right, and a full-width `1u` strip of day cells with **today as
+the right-most cell** — so each tracker reads as an item; the `2u` inline form
+(name left, strip right) remains for secondary sites (Insights, profiles). The
+home screen is the board alone — **Discover lives on the Feed tab** (a third
+scope beside Global/Following), and search/filter ride the page head's action
+slot. A detail view is `.g-topbar` → a `4u`
 hero number → the log row (whichever mechanic the input method calls for) →
 `Strata` to rewind it → a `Bars` trend with a dashed accent goal line → history
 rows → the **Spec** section. **SPEC TEXT** (`grain/spec.js` + `SpecList`) is the
@@ -678,9 +689,10 @@ them back (never throws; unknown keys land in `errors`), so a spec pasted into
 create rebuilds the same tracker. Settings are **not** hidden behind a `⋯` menu —
 every configurable thing is a row in the Spec section; `⋯` holds only
 destructive/rare actions (archive, delete, export, report). Chrome is the bottom
-**dock** (`Dock`): a `1u` util row (bell · theme · settings · status strip) over a
+**dock** (`Dock`): a `--tap`-high util shelf (bell · theme · settings · status
+strip — 44px marks, the shelf hugs them) over a
 `2u` main row (tabs + the ink-filled `DockAction` quick-log rectangle), sticky not
-fixed, opaque paper, no blur — total `--dock-h` = 84px + safe area. There is no
+fixed, opaque paper, no blur — total `--dock-h` = 100px + safe area. There is no
 top chrome; the running-clock chip is the one fixed top element. `navOrder` +
 `utils/navConfig.js` mirroring and `[data-hand]` are unchanged. Desktop (≥1000px)
 swaps the dock for a left `.g-rail`. Sheets: grab zone → head → scrolling body →

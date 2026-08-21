@@ -4,10 +4,10 @@ import { cx } from '../../utils/grain.js'
 import { HAPTIC } from './constants.js'
 
 /**
- * Dock — the bottom chrome: a 1u utility row (bell · theme · settings · status)
- * over a 2u main row (tabs + the ink action cell). Sticky, not fixed — the
- * document is the scroll region and `--scroll-buffer` keeps iOS from reflowing
- * it. Opaque paper, no blur.
+ * Dock — the bottom chrome: a --tap-high utility shelf (bell · theme ·
+ * settings · status) over a 2u main row (tabs + the ink action cell). Sticky,
+ * not fixed — the document is the scroll region and `--scroll-buffer` keeps
+ * iOS from reflowing it. Opaque paper, no blur.
  *
  *   <Dock util={<><NotifBell /><ThemeToggle /><span className="g-status">…</span></>}>
  *     <div className="g-dock-tabs">{tabs}</div>

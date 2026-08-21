@@ -1,9 +1,12 @@
 // Minimal theme controller. Two independent axes drive the palette:
 //   • color mode   → data-theme-mode='light'|'dark'. In Grain these mean DAY /
-//     NIGHT PAPER: the default choice 'system' is AUTO, so the mode follows the
-//     user's local CLOCK (light 08:00–18:30 — the thresholds still live in
-//     utils/sky.js), not the OS. 'light'/'dark' pin a fixed paper.
-//     ('system' is kept as the stored value for preferences-lexicon compat.)
+//     NIGHT PAPER. The CHOICE is two-state — Day or Night — and the toggle is
+//     one tap between them. There is no 'system'/auto option any more: an
+//     account that never chose (no pin stored) simply gets the clock's paper
+//     (light 08:00–18:30 — the thresholds still live in utils/sky.js) until
+//     the first explicit choice pins one. 'system' survives ONLY as a legacy
+//     stored value (old devices' synced preferences records, the preserved
+//     lexicon enum): it means "no pin" and resolves through the clock.
 //   • color scheme → data-color-scheme='sky'|… (the accent hue identity; in
 //     Grain a scheme moves ONLY the accent — paper and ink are constant.)
 // Both are set on <html>, persisted to localStorage (fast pre-paint cache), and
@@ -12,7 +15,8 @@
 //
 // A mode change also repaints the inline <html> background and the theme-color
 // meta that index.html's pre-paint script seeds — see applyMode below; App.jsx
-// re-applies the 'system' choice on a minute tick so auto follows the clock.
+// calls refreshAutoTheme on a minute tick so an UNPINNED account's paper still
+// follows the clock while the app stays open.
 
 import { DEFAULT_SCHEME, SCHEME_IDS } from '../constants/schemes.js'
 import { DEFAULT_UI_STYLE, UI_STYLE_IDS } from '../constants/uiStyles.js'
@@ -74,25 +78,50 @@ export function toggleMode() {
   setMode(getMode() === 'light' ? 'dark' : 'light')
 }
 
-// 3-way choice for Settings: 'system' = auto (the live local-time sky).
+// The two-state choice for Settings and the dock toggle. Always returns
+// 'light' or 'dark': the stored pin when there is one, else the clock's paper
+// (the un-chosen default) — so a picker always has a selected cell and the
+// first tap simply pins what's already showing (or the other one).
 export function getThemeChoice() {
   try {
     const s = localStorage.getItem(MODE_KEY)
-    return s === 'light' || s === 'dark' ? s : 'system'
-  } catch {
-    return 'system'
-  }
+    if (VALID.includes(s)) return s
+  } catch {}
+  return clockMode()
 }
 export function setThemeChoice(choice) {
   if (choice === 'system') {
+    // LEGACY value only — an old device's synced record. Never offered and
+    // never written anew: clear the pin and let the clock decide, exactly
+    // like the un-chosen default.
     try {
       localStorage.removeItem(MODE_KEY)
     } catch {}
     applyMode(clockMode())
   } else {
+    if (!VALID.includes(choice)) return
     setMode(choice)
   }
-  // SkyBackdrop listens and swaps the gradient (live ↔ pinned) immediately.
+  // The dock's toggle listens and re-reads the mode immediately.
+  try {
+    window.dispatchEvent(new Event('tracker:themechoice'))
+  } catch {}
+}
+
+// Keep an UNPINNED account's paper on the clock while the app stays open —
+// App.jsx ticks this every minute and on visibility-restore (a PWA resumed
+// from the background may have missed hours). A pinned mode is never touched,
+// and the un-pinned re-derive is applied WITHOUT persisting (writing a pin
+// here would silently freeze the clock default on whatever it last said).
+export function refreshAutoTheme() {
+  let saved = null
+  try {
+    saved = localStorage.getItem(MODE_KEY)
+  } catch {}
+  if (VALID.includes(saved)) return
+  const next = clockMode()
+  if (getMode() === next) return
+  applyMode(next)
   try {
     window.dispatchEvent(new Event('tracker:themechoice'))
   } catch {}
@@ -154,14 +183,13 @@ export function initUiStyle() {
   document.documentElement.setAttribute('data-ui-style', UI_STYLE_IDS.includes(saved) ? saved : DEFAULT_UI_STYLE)
 }
 
-// Day or night, by the user's local clock (the auto mode's authority).
+// Day or night, by the user's local clock (the unpinned default's authority).
 function clockMode() {
   return skyAt(new Date()).mode
 }
 
-// Apply the saved/clock mode on boot. SkyBackdrop takes over from here and
-// keeps the auto mode current as the sun moves (a minute-tick, not an OS
-// media-query listener — the sky follows the clock now).
+// Apply the saved/clock mode on boot. App.jsx's minute tick (refreshAutoTheme)
+// takes over from here and keeps an unpinned account's paper current.
 export function initTheme() {
   initScheme()
   initUiStyle()
@@ -173,8 +201,8 @@ export function initTheme() {
     setMode(saved)
   } else {
     // No pin: apply the mode WITHOUT persisting — writing through setMode here
-    // would stamp MODE_KEY and silently turn auto into a permanent pin on first
-    // boot (getThemeChoice would never say 'system' again).
+    // would stamp MODE_KEY on first boot and silently freeze the clock default
+    // on whatever paper it happened to say that day.
     applyMode(clockMode())
   }
 }

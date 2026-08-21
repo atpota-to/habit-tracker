@@ -8,8 +8,10 @@ import { SkeletonRows } from './grain/Skeleton.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
+import { isDiscoveryConfigured } from '../services/discoveryService.js'
 import { supabase } from '../services/supabase.js'
 import FeedActivityCard from './FeedActivityCard.jsx'
+import DiscoverView from './DiscoverView.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
 import Crossfade from './Crossfade.jsx'
@@ -17,11 +19,16 @@ import Crossfade from './Crossfade.jsx'
 const SCOPES = [
   { value: 'global', label: 'Global' },
   { value: 'following', label: 'Following' },
+  { value: 'discover', label: 'Discover' },
 ]
 
-// The social Feed tab: a Global timeline of everyone's public activity and a
-// Following timeline scoped to accounts you follow. Reads the AppView; degrades
-// gracefully (empty states) when it isn't configured / the consumer isn't live.
+// The social Feed tab: a Global timeline of everyone's public activity, a
+// Following timeline scoped to accounts you follow, and Discover — public
+// trackers other people made, saveable in one tap. Discover lived on the home
+// screen once, behind a Mine/Discover switch; browsing other people's trackers
+// is a social act, so it belongs here and the home screen stays the board.
+// Reads the AppView; degrades gracefully (empty states) when it isn't
+// configured / the consumer isn't live.
 //
 // GRAIN: a page head with one dim sentence, the scope segmented control, then a
 // continuous run of hairline-separated activities. No cards, no glass.
@@ -41,6 +48,9 @@ export default function FeedView() {
   const [hasMore, setHasMore] = useState(false)
   const [followingCount, setFollowingCount] = useState(0)
   const moreBusy = useRef(false)
+  // Discover manages its own fetch/skeleton; the key remounts it on refresh.
+  const [discoverSort, setDiscoverSort] = useState('popular')
+  const [discoverKey, setDiscoverKey] = useState(0)
 
   const fetchPage = useCallback(
     async (before) => {
@@ -62,6 +72,13 @@ export default function FeedView() {
   )
 
   const refresh = useCallback(async () => {
+    if (tab === 'discover') {
+      // Not a timeline: remount DiscoverView so it refetches with its own
+      // skeleton, and make sure the head's spinner isn't left running.
+      setLoading(false)
+      setDiscoverKey((k) => k + 1)
+      return
+    }
     setLoading(true)
     try {
       const { page, followingCount: n } = await fetchPage(null)
@@ -71,7 +88,7 @@ export default function FeedView() {
     } finally {
       setLoading(false)
     }
-  }, [fetchPage])
+  }, [tab, fetchPage])
 
   // Older pages: cursor = the last item's indexed_at; appended results dedupe
   // by id in case an item straddles the cursor boundary.
@@ -94,14 +111,37 @@ export default function FeedView() {
   }
 
   useEffect(() => {
+    // Discover fetches itself on mount — running refresh here would remount it
+    // and fetch twice on every switch to the tab.
+    if (tab === 'discover') return
     refresh()
-  }, [refresh])
+  }, [tab, refresh])
 
   const configured = !!supabase
 
   let body
   let bodyKey
-  if (!configured) {
+  if (tab === 'discover') {
+    bodyKey = 'discover'
+    // DiscoverView carries its own search, substrate chips, skeleton and
+    // coming-online state; only the Popular/Recent sort lives out here.
+    body = (
+      <>
+        {isDiscoveryConfigured() && (
+          <Segmented
+            value={discoverSort}
+            onChange={setDiscoverSort}
+            ariaLabel="Sort public trackers"
+            options={[
+              { value: 'popular', label: 'Popular' },
+              { value: 'recent', label: 'Recent' },
+            ]}
+          />
+        )}
+        <DiscoverView key={discoverKey} sort={discoverSort} />
+      </>
+    )
+  } else if (!configured) {
     bodyKey = 'dark'
     // Plain words. This said "The shared AppView isn't running in this build
     // yet… still save to your PDS" — four internal terms in the one screen a
@@ -165,7 +205,13 @@ export default function FeedView() {
         // No promise the screen can't keep: while the feed is dark the body
         // says so, and "Public activity from your people, newest first." over
         // "Not switched on yet" was the page arguing with itself.
-        note={configured ? 'Public activity from your people, newest first.' : undefined}
+        note={
+          tab === 'discover'
+            ? 'Public trackers other people made.'
+            : configured
+              ? 'Public activity from your people, newest first.'
+              : undefined
+        }
         actions={
           <Btn
             iconOnly

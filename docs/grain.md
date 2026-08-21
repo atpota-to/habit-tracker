@@ -196,7 +196,7 @@ Rows override to `line-height: 1` (flex-centred). Only weights 400, 600, 700 exi
 | `--jot-gut` | `calc(var(--u) * 2)` | The permanent margin-jot timestamp column. **2u, not 44px** — a 12-hour stamp ("2:05 PM" ≈ 40px at `--fs-micro`) had 35px of usable gutter and wrapped to two lines on every row of a timeline, dragging the jot rows to 45/47/65/108px. |
 | `--tap` | `44px` | Minimum touch target. Still the floor for a control that is a *mark* (`.g-btn--icon`, `.g-chip`); anything that sits in the row rhythm is `2u`. |
 | `--page-max` | `680px` | Page content max-width. |
-| `--dock-h-base` | `calc(var(--u) * 4)` | 112px — the dock's own box: util row (**2u**) + main row (2u). The util row was 1u, but its three children are real buttons at the 44px floor: they overhung the dock's own top hairline by 8px and `elementFromPoint` above the dock returned the bell, not the page row — the same tap-swallowing failure recorded for the old floating clock chip. Rule 7 pads the target, so the row is 2u and nothing crosses the dock's border. |
+| `--dock-h-base` | `calc(var(--u) * 2 + var(--tap))` | 100px — the dock's own box: the util tool **shelf** (`--tap`, 44px) + main row (2u). The util row was 1u, but its three children are real buttons at the 44px floor: they overhung the dock's own top hairline by 8px and `elementFromPoint` above the dock returned the bell, not the page row — the same tap-swallowing failure recorded for the old floating clock chip. It was then 2u (rule 7 pads the target), which fixed the overhang but padded 12px of dead paper into permanent chrome. The shelf now sits at the floor itself: its children are the 44px *marks* §B.6 already excepts (`.g-btn--icon`, named for exactly this cluster), the shelf hugs them, and nothing crosses the dock's border. |
 | `--dock-h` | `var(--dock-h-base)` | The whole bottom BAND every page reserves (`.g-page` bottom padding) and the toaster floats above. `:root[data-clock='running']` grows it by `2u` so the running-clock strip is reserved in the layout instead of floating over the page. |
 | `--scroll-buffer` | `24px` | Permanent overflow so iOS never reflows the sticky dock. **Keep — load-bearing.** |
 | `--header-h` | `env(safe-area-inset-top)` | There is no top chrome. Set on `.g-app`. |
@@ -289,12 +289,17 @@ both modes. **New Grain code must use the Grain primitives, never these aliases.
 | `data-ui-style` | `<html>` | `default` \| `anisota` | **Retained for the preferences enum; no CSS keys off it.** Grain is the only style. `constants/uiStyles.js` keeps its ids unchanged. |
 | `data-clock` | `<html>` | `running` (or absent) | Set by `RunningClockChip` while a Time session runs. Grows `--dock-h` by `2u` so the clock strip has reserved space in the dock band. Presentation only — the clock's source of truth is the `…tracker.timer` PDS singleton. |
 
-**Theme choice `auto` (`'system'`)** now means *day/night paper by the local
-clock*, not a sky. `utils/theme.js#initTheme` must keep its existing contract:
-when no pin is stored it sets `data-theme-mode` **without writing localStorage**,
-or auto silently becomes a pin. The clock source moves off `utils/sky.js` (deleted)
-to a new pure helper `utils/daynight.js#modeAt(date) -> 'light'|'dark'`
-(light `08:00–18:30` local, identical thresholds to the retired sky).
+**The theme choice is two-state** — Day or Night, one tap between them; the
+`auto` option is retired from every surface (the dock toggle and the Settings
+segmented control both offer exactly two cells). `'system'` survives only as a
+**legacy stored value** (the preserved `preferences` lexicon enum; old devices'
+synced records): it means *no pin*, and an unpinned account gets the clock's
+paper (light `08:00–18:30` local) until its first explicit choice pins one.
+`utils/theme.js#initTheme` must keep its existing contract: when no pin is
+stored it sets `data-theme-mode` **without writing localStorage** (a persisted
+clock-derived mode would silently freeze the unpinned default), and
+`refreshAutoTheme` keeps an unpinned account's paper on the clock while the
+app stays open — a pinned mode is never touched.
 
 ---
 
@@ -459,6 +464,7 @@ class expects; deviating breaks the mechanic.
 | class | renders | markup |
 | --- | --- | --- |
 | `.g-core` | CORE SAMPLE band: a grid row, `grid-template-columns: minmax(0,1fr) auto`, name left, cells right. **Read-only → `.g-u` (1u). Pressable → `.g-u2 .g-u--press` (2u)** — §B rule 1 admits no exception, and this is the most-tapped row in the app. `CoreSample` picks the pair for you from `to`/`onPress`. | `<a class="g-core g-u2 g-u--press">` |
+| `.g-core--band` | The **board form** — §B's 4u "core-sample band with label", stacked: the name line (`--fs-h3`, 600, value hard right) over a **full-width 1u strip** whose cells share the row (`grid-auto-columns: minmax(0,1fr)` overrides `--core-cell`, so 28 days span whatever width the screen has and today lands under the value). The 2u inline row read as one line among many — too subdued for the most-visited rows in the app; stacked, a tracker is an *item*. **A void slot still holds the row**: `--void` cells draw a 1px baseline segment (inset hairline) so a young tracker's strip spans the full width from day one instead of floating two cells at the right edge; the inline form keeps true voids. Rides `.g-u4`; still one hairline per band, no box. The inline form stays for secondary sites (Insights, profiles). | `<button class="g-core g-core--band g-u4 g-u--press">` (from `CoreSample band`) |
 | `.g-core-label` | Name cell: `--fs-k`, ink, truncating. | |
 | `.g-core-cells` | The strip: `display:grid; grid-auto-flow:column; grid-auto-columns:var(--core-cell, 4px); gap:1px; height:calc(var(--u) / 2)`. Today is the **right-most** cell. Set `--core-cell` inline (a geometry prop) to widen the cells. Below 360px the cells drop to 3px: a fixed 139px strip was 43% of the content width and the tracker's NAME truncated instead. | 28 `<i>` children by default |
 | `.g-core-cell` | A day cell: `background:var(--hr)` (missed). | |
@@ -488,7 +494,7 @@ class expects; deviating breaks the mechanic.
 | --- | --- | --- |
 | `.g-dock` | The bottom dock: `position:sticky; bottom:0; z-index:20; background:var(--pa); border-top:1px solid var(--hr); padding-bottom:env(safe-area-inset-bottom)`. **Opaque paper, no blur.** | `<nav class="g-dock">` |
 | `.g-dock-inner` | `max-width:var(--page-max); margin:0 auto; padding-inline:var(--gut)`. | |
-| `.g-dock-util` | **2u** row: the bell / theme / settings cluster and the status strip. Paper, no border of its own — the hairline under it belongs to the nav band below. At 1u its 44px children overhung the dock's top hairline and swallowed the page's taps. | `<div class="g-dock-util">` |
+| `.g-dock-util` | The tool **shelf**, exactly `--tap` (44px) high: the bell / theme / settings cluster and the status strip. Paper, no border of its own — the hairline under it belongs to the nav band below. At 1u its 44px children overhung the dock's top hairline and swallowed the page's taps; at 2u it padded 12px of dead paper into permanent chrome. Its children are §B.6's sanctioned 44px *marks* (`.g-btn--icon`), so the shelf hugs them — deliberately off the 1u/2u grid, the marks' exception rather than a row. | `<div class="g-dock-util">` |
 | `.g-dock-main` | 2u row: `display:flex; align-items:stretch`. **The tab row sits on a band**, drawn by `.g-dock-main::before`: `background:var(--pr)` (the press/hover wash at rest — a shade off paper, not a panel: no radius, no edge but the hairline it carries) plus the `--hr` rule that divides it from the util row. **The surface bleeds, the cells keep the grid:** the band is `position:absolute; left:0; right:0; bottom:0; top:calc(var(--u)*2); z-index:-1`, and since `.g-dock` is sticky — therefore positioned — those resolve against the DOCK's padding box, so band and hairline span the viewport exactly like `.g-dock`'s own `border-top` while the tabs stay on the `--page-max` grid. `.g-dock-inner`'s cap and gutter had left that hairline 32px short of the screen on a phone against a full-bleed border-top one row above it. `bottom:0` runs the band through the safe-area padding (paper under a banded row is a gap on an iPhone); `top` falls back to `0` when there is no util row. Same full-bleed-surface / grid-inner split as `.g-clock-chip`. | `<div class="g-dock-main">` |
 | `.g-dock-tabs` | `display:flex; flex:1; min-width:0`. | |
 | `.g-tab` | One tab: `flex:1; display:flex; align-items:center; justify-content:center; height:calc(var(--u)*2); color:var(--dim); background:none; border:0; position:relative`. **A tab is a cell, and hairlines are what say so (rule 2):** `border-bottom:1px solid var(--hr)` closes the run and `.g-tab + .g-tab { border-left: 1px solid var(--hr) }` divides it — a .g-group of rows turned on its side, `border-box` so the cell stays 2u. The run's outer edges stay open: the last cell meets `.g-dock-act`'s own hairline, and the first would otherwise draw a stray edge 16px in from a screen the band bleeds across. The band alone left the five words one undivided strip with nothing marking where one target ended. Its `.g-label` runs at `.04em` tracking (and, under 360px, `.58rem` with 2px side padding) and ellipses rather than clipping — **the dock never abbreviates a tab name.** The words live in `utils/navConfig.js`. | `<a class="g-tab">` or `<button>` |
@@ -670,7 +676,7 @@ Conventions for every primitive:
 | `src/components/grain/RunningBand.jsx` | `RunningBand` | `{ label, running = false, startedAt = null, nominalMs = 2700000, onStart, onStop, holdMs = 330, format, category, disabled = false, ariaLabel, className }` | RUNNING BAND. Press-and-hold `holdMs` to start; a single tap while running stops. `startedAt` is an ISO string or epoch ms — **the source of truth is the caller** (the `…tracker.timer` PDS singleton), so a cross-device stop reads the right elapsed. Ticks on `requestAnimationFrame`; the `.g-fill` grows against `nominalMs`. |
 | `src/components/grain/MarginJot.jsx` | `MarginJot` | `{ placeholder = 'jot…', gutter = 'time', onCommit, maxLength, autoFocus = false, disabled = false, ariaLabel, className }` | MARGIN JOT. `gutter` is `'time'` (live `HH:MM`, refreshed every 20s) or a node. `onCommit(text)` on Enter with non-empty trimmed text, then clears. |
 | `src/components/grain/Strata.jsx` | `Strata` | `{ items, selectedIndex, onSelect, onSelectEnd, ariaLabel, className }` | STRATA SCRUB. `items: [{ key, label, filled }]`. Horizontal drag selects; `onSelect(index, item)` fires live, `onSelectEnd(index, item)` on release. Pair with a `ScrubRow` above it to edit the selected day in place. |
-| `src/components/grain/CoreSample.jsx` | `CoreSample` | `{ label, days, cells = 28, value, onPress, to, className }` | CORE SAMPLE. `days: [{ date, state: 'kept' \| 'partial' \| 'missed' \| 'none' }]` oldest→newest; the array is right-aligned into `cells` so **today is the right-most cell**. |
+| `src/components/grain/CoreSample.jsx` | `CoreSample` | `{ label, days, cells = 28, value, band = false, onPress, to, className }` | CORE SAMPLE. `days: [{ date, state: 'kept' \| 'partial' \| 'missed' \| 'none' }]` oldest→newest; the array is right-aligned into `cells` so **today is the right-most cell**. `band` renders the stacked 4u board form (`.g-core--band`) instead of the 2u inline row. |
 | `src/components/grain/Bars.jsx` | `Bars` | `{ data, max, height, tone = 'ink' \| 'accent', goal = null, selectedKey = null, onSelect, axis = [], className }` | Flat bar chart. `data: [{ key, label, value }]` — dense (one datum per day/period of the window, empties included), `value: null` = a gap that draws no mark and is left out of the scale. `max` defaults to the data max. `goal` draws a `.g-goal-line`. No axes decoration beyond the optional `axis` label strip. |
 | `src/components/grain/Bars.jsx` | `Spark` *(named)* | `{ data, max, className }` | `.g-bars .g-bars--mini` — the 1u inline form. |
 | `src/components/grain/DayDots.jsx` | `DayDots` | `{ days, size = 6, className }` | The compact day strip. `days: [{ date, state }]`. **Renders squares** — the name is historical. |
@@ -865,7 +871,7 @@ vocabulary.
 
   <Section label="Everything" action={<Btn size="sm" variant="quiet">Full spec</Btn>}>
     <Group>
-      {trackers.map((t) => <CoreSample key={t.uri} label={…} days={…} to={…} />)}
+      {trackers.map((t) => <CoreSample key={t.uri} band label={…} days={…} to={…} />)}
     </Group>
   </Section>
 </main>
@@ -874,8 +880,10 @@ vocabulary.
 Rules: title block → one dim sentence → chip strip (optional) → sections of
 hairline-bounded row groups. **No hero card, no tile grid, no glass panel.** The
 old `HeroInstrument`/`InstrumentTile` two-column board becomes a single column of
-`CoreSample` bands — one per tracker, today at the right edge — which is denser
-and reads as a core.
+`CoreSample` bands — one per tracker, today at the right edge — which reads as a
+core. On the home board they take the stacked 4u `band` form (`.g-core--band`,
+§C.4) so each tracker reads as an item; the 2u inline form is for secondary
+sites (Insights, profiles).
 
 ### F.2 A sheet
 
@@ -929,10 +937,11 @@ rows. Every control is a row: `Toggle` for booleans, `OptionList` for enums,
 </Dock>
 ```
 
-- 2u util row (bell · theme · settings · status strip) above a 2u main row
-  (tabs + the ink-filled action cell). The dock's own box is `--dock-h-base` =
-  112px + safe area; the band pages reserve is `--dock-h`, which grows by 2u
-  while `.g-clock-chip` is showing (`<html data-clock="running">`).
+- A `--tap`-high util shelf (bell · theme · settings · status strip) above a 2u
+  main row (tabs + the ink-filled action cell). The dock's own box is
+  `--dock-h-base` = 2u + `--tap` = 100px + safe area; the band pages reserve is
+  `--dock-h`, which grows by 2u while `.g-clock-chip` is showing
+  (`<html data-clock="running">`).
 - **Sticky, not fixed** — the document is the scroll region and `--scroll-buffer`
   keeps iOS from reflowing it. Preserve both mechanics exactly.
 - `preferences.navOrder` and `utils/navConfig.js` (`displayOrder`/`toCanonical`)

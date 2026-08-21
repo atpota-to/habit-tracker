@@ -74,12 +74,13 @@
   --jot-gut: calc(var(--u) * 2);
   --tap: 44px; /* minimum touch target */
   --page-max: 680px; /* page content max-width */
-  /* The dock's own box: util row (2u) + main row (2u) = 112px. The util row
-     used to be 1u, but its children are real controls at the 44px touch floor —
-     they overhung the dock's own top hairline by 8px and swallowed taps meant
-     for the page row underneath. Rule 7 says pad the target, never shrink it,
-     so the row is 2u and nothing crosses the dock's border. */
-  --dock-h-base: calc(var(--u) * 4);
+  /* The dock's own box: the util tool SHELF (--tap — its children are 44px
+     marks, and the shelf hugs them; see .g-dock-util in 50-chrome.css) + the
+     main row (2u) = 100px. The shelf was 1u once and its 44px tools overhung
+     the dock's top hairline and swallowed the page's taps; then 2u, which
+     padded 12px of dead paper into permanent chrome. --tap is the floor that
+     keeps the tools inside without the padding. */
+  --dock-h-base: calc(var(--u) * 2 + var(--tap));
   /* The BAND the dock occupies at the bottom of the viewport — what every page
      reserves as bottom padding and what the toaster floats above. Normally the
      dock alone; while a clock runs the telltale strip joins the band (2u more),

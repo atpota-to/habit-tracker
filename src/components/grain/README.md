@@ -166,6 +166,7 @@ per move.** `zones` maps x onto N equal zones (comb teeth, strata bars);
 
 ```jsx
 <CoreSample label="Water" days={days} value="6/7" to={`/t/${rkey}`} />
+<CoreSample band label="Water" days={days} value="1.2 L" onPress={open} />
 <Bars data={series} goal={2000} selectedKey={sel} onSelect={setSel} axis={['Mon', 'Sun']} />
 <Spark data={series} />
 <DayDots days={last14} />
@@ -175,7 +176,9 @@ per move.** `zones` maps x onto N equal zones (comb teeth, strata bars);
 
 - `CoreSample` — the dashboard band: `days: [{ date, state }]` oldest → newest,
   right-aligned into `cells` (default 28) so **today is the right-most cell**.
-  `state` is `kept | partial | missed | none`.
+  `state` is `kept | partial | missed | none`. `band` renders the stacked 4u
+  board form (name line at full voice over a full-width 1u strip — the home
+  board's item shape); the default is the 2u inline row for secondary sites.
 - `Bars` — `data: [{ key, label, value }]`, no axes decoration. `goal` draws the
   dashed accent line; `selectedKey` accents one bar. A **`null` value is a gap**:
   the slot is drawn empty and the datum stays out of the scale, which is how an
