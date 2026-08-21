@@ -175,11 +175,14 @@ per move.** `zones` maps x onto N equal zones (comb teeth, strata bars);
 <Progress label="Toward 2 L" value={1250} max={2000} />
 ```
 
-- `CoreSample` — the dashboard band: `days: [{ date, state }]` oldest → newest,
-  right-aligned into `cells` (default 28) so **today is the right-most cell**.
-  `state` is `kept | partial | missed | none`. `band` renders the stacked 4u
-  board form (name line at full voice over a full-width 1u strip — the home
-  board's item shape); the default is the 2u inline row for secondary sites.
+- `CoreSample` — the dashboard band: `days: [{ date, state, ring? }]` oldest →
+  newest, right-aligned into `cells` (default 28) so **today is the right-most
+  cell**. `state` is `kept | partial | missed | none`; `ring: true` puts the
+  accent ring on a non-date unit (current milestone, running week). `band`
+  renders the stacked 4u board form (name line at full voice over a full-width
+  1u strip — the home board's item shape); `segments` widens the strip gap for
+  coarse units; `valueTone="quiet"` sets the value dim + truncating (a list's
+  latest line). The default is the 2u inline row for secondary sites.
 - `Bars` — `data: [{ key, label, value }]`, no axes decoration. `goal` draws the
   dashed accent line; `selectedKey` accents one bar. A **`null` value is a gap**:
   the slot is drawn empty and the datum stays out of the scale, which is how an

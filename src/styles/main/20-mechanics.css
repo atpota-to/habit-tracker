@@ -104,38 +104,50 @@
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
   cursor: ew-resize;
-  /* THE COMB BELONGS TO THE ROW ABOVE IT, SO IT SITS FLUSH UNDER IT.
-     With 8px above and 6px below, the teeth sat 8px below their own label row
-     and 6px above the NEXT tracker's row — reading either as a divider between
-     two trackers or as the wrong tracker's control. All the air goes below:
-     30px of comb + 14px = the 44px touch minimum, unchanged. The teeth stay
-     30px tall; the surface a finger lands on does not shrink with them. */
+  /* THE COMB HUGS ITS LABEL AND THE UNIT CLOSES ON A RULE.
+     Even with all the padding below, the teeth still floated ~40px under
+     their own label (the 2u label row centres its text, then a 30px comb box
+     bottom-aligns 8px teeth) with equal air down to the next row — Gestalt
+     failed and the comb read as a stray divider. The negative margin tucks
+     the teeth up into the label row's lower air, the shorter resting box and
+     teeth stop it reading as a slab, and the unit's own bottom hairline says
+     where Mood ends and the next tracker begins. The gesture surface keeps
+     the 44px floor via min-height — the box a finger lands on never shrank. */
+  margin-top: -16px;
   padding: 0 0 var(--sp-4);
   min-height: var(--tap);
+  border-bottom: 1px solid var(--hr);
+}
+/* In an action bar the bar's own border is the separation (same rule as
+   .g-sheet-foot .g-search) and there is no label row above to tuck under. */
+.g-form-foot .g-combwrap,
+.g-sheet-foot .g-combwrap {
+  margin-top: 0;
+  border-bottom: 0;
 }
 .g-comb {
   display: flex;
   align-items: flex-end;
-  height: 30px;
+  height: 20px;
   width: 100%;
   gap: 1px;
   pointer-events: none;
 }
 .g-comb i {
   flex: 1;
-  height: 8px;
+  height: 5px;
   background: var(--hr2);
   display: block;
   transition: height var(--dur-1) linear, background-color var(--dur-1) linear;
 }
 /* below the selected value */
 .g-comb i.up {
-  height: 18px;
+  height: 12px;
   background: var(--ac);
 }
 /* the selected tooth */
 .g-comb i.on {
-  height: 30px;
+  height: 20px;
   background: var(--ac);
 }
 

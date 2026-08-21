@@ -23,6 +23,11 @@ const defaultParse = (s) => {
  *   turn it on whenever one step is worth less than ~3px of row.
  * - `typed` keeps the fallback: tap the value (or press Enter) and the row
  *   becomes an input.
+ * - `placeholder` is the row's VERB for an unset value ("Drag to log"): while
+ *   the caller passes one and nothing has been dragged/typed, the value cell
+ *   reads it in the quiet voice instead of printing a number that was never
+ *   taken (a bare "0 ml" claims a reading; elsewhere an explicit 0 is a
+ *   recorded miss). The first touch replaces it with the live number.
  *
  * Renders its own `.g-scrubwrap` (the 30px of room the float bubble needs).
  * Pass `wrap={false}` if the caller already provides one.
@@ -48,6 +53,7 @@ export default function ScrubRow({
   fine = false,
   disabled = false,
   typed = true,
+  placeholder = null,
   ariaLabel,
   className,
   wrap = true,
@@ -89,17 +95,26 @@ export default function ScrubRow({
     }
   }, [format])
 
+  // Read inside paint via a ref so the rAF path never closes over a stale prop.
+  const placeholderRef = useRef(placeholder)
+  useEffect(() => {
+    placeholderRef.current = placeholder
+  }, [placeholder])
+
   // Paint straight to the DOM — called on every pointermove, so it must never
   // touch React state.
   const paint = useCallback((v, meta = {}) => {
     const live = !!meta.dragging
+    // The verb holds the value cell only while the value is genuinely unset:
+    // the first live drag (or a commit) replaces it with the number.
+    const ph = !live && !dirtyRef.current ? placeholderRef.current : null
     if (fillRef.current) {
       fillRef.current.style.width = pctStr(v, min, max)
       fillRef.current.classList.toggle('g-fill--live', live)
     }
     if (valRef.current) {
-      valRef.current.textContent = fmt(v)
-      valRef.current.className = cx('g-v', (live || dirtyRef.current) && 'g-v--ac')
+      valRef.current.textContent = ph != null ? ph : fmt(v)
+      valRef.current.className = cx('g-v', ph != null && 'g-v--q', (live || dirtyRef.current) && 'g-v--ac')
     }
     if (floatRef.current) {
       floatRef.current.classList.toggle('g-float--on', live)
@@ -267,8 +282,9 @@ export default function ScrubRow({
             {unit != null && <span className="g-k g-nowrap">{unit}</span>}
           </span>
         ) : (
-          <span className="g-v" ref={valRef}>
-            {fmt(shown)}
+          // First-paint content mirrors what the layout effect will repaint.
+          <span className={cx('g-v', placeholder != null && !dirtyRef.current && 'g-v--q')} ref={valRef}>
+            {placeholder != null && !dirtyRef.current ? placeholder : fmt(shown)}
           </span>
         )}
       </div>

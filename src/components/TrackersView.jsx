@@ -130,13 +130,21 @@ function niceStep(span) {
 
 // SCRUB — a number you drag along the row. Values are scaled integers
 // throughout; `format`/`parse` are the only places they become words.
+//
+// An UNLOGGED day never prints "0" (elsewhere an explicit 0 is a recorded
+// miss): the value cell speaks the row's verb in the quiet voice, the sub
+// names the target instead of yesterday's stale status numbers, and the most
+// recent reading becomes a GHOST NOTCH on the track — a reference to drag
+// toward, not a claim about today.
 function ValueRow({ tracker, entries }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const unit = v.unit || ''
   const goal = v.goal
   const status = deriveGoalStatus(tracker, entries)
-  const todayS = todayValueScaled(entries) || 0
+  const todayRaw = todayValueScaled(entries)
+  const logged = todayRaw != null
+  const todayS = todayRaw || 0
 
   // Only a per-day target is a notch on a per-day row: a cumulative sum/mean
   // reach goal measures a climb across days, so it can't mark this row.
@@ -146,6 +154,23 @@ function ValueRow({ tracker, entries }) {
       ? Number(goal.targetValue)
       : null
 
+  // The latest reading from an EARLIER day — the ghost notch when today is
+  // still empty.
+  let prevS = null
+  if (!logged) {
+    const today = todayLocalDate()
+    let bestDate = ''
+    for (const e of entries || []) {
+      const val = e.value
+      if (!val?.date || val.date >= today) continue
+      if (val.date > bestDate && Number.isFinite(Number(val.value))) {
+        bestDate = val.date
+        prevS = Number(val.value)
+      }
+    }
+    if (!(prevS > 0)) prevS = null
+  }
+
   const max = Math.max(
     perDayTarget ? Math.round(perDayTarget * 1.2) : 0,
     Math.round(allTimeMaxScaled(entries) * 1.2),
@@ -153,17 +178,25 @@ function ValueRow({ tracker, entries }) {
     toStored(10, scale),
   )
 
+  // A per-day-target row that hasn't been logged states its ask; every other
+  // shape keeps the derived status line (a streak label is never stale).
+  const sub = !logged && perDayTarget
+    ? `Target ${formatReading(fromStored(perDayTarget, scale), unit)}`
+    : status.label || undefined
+
   return (
     <ScrubRow
       label={v.name || 'Untitled'}
-      sub={status.label || undefined}
+      sub={sub}
       value={todayS}
       min={0}
       max={max}
       step={niceStep(max)}
       target={perDayTarget}
+      ghosts={!logged && prevS != null && prevS !== perDayTarget ? [{ value: prevS, label: 'last' }] : []}
       unit={unit || undefined}
       fine
+      placeholder={logged ? null : 'Drag to log'}
       format={(n) => formatReading(fromStored(n, scale), unit)}
       parse={(s) => {
         const n = Number(String(s).replace(/[^0-9.eE+-]/g, ''))
@@ -196,6 +229,7 @@ function RatingRow({ tracker, entries }) {
       min={Math.max(1, rawMin)}
       value={value}
       words={words}
+      placeholder="Rate"
       onCommit={(n) => logNumber(tracker, toStored(n, scale))}
       ariaLabel={`${v.name || 'Untitled'}, rating`}
     />
@@ -219,6 +253,7 @@ function CounterRow({ tracker, entries }) {
       label={v.name || 'Untitled'}
       count={todayReal}
       typed={false}
+      placeholder="Tap to count"
       onSettle={({ count }) => {
         const delta = count - settled.current
         settled.current = count

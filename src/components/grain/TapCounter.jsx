@@ -25,6 +25,7 @@ export default function TapCounter({
   showGaps = true,
   disabled = false,
   typed = true,
+  placeholder = null,
   ariaLabel,
   className,
   top = false,
@@ -114,8 +115,10 @@ export default function TapCounter({
           <span className="g-k g-trunc">
             <b>{label}</b>
           </span>
+          {/* An unset counter speaks its verb in the quiet voice — a bare "0"
+              elsewhere means an explicitly recorded miss, not "nothing yet". */}
           <span className={cx('g-v', n === 0 && 'g-v--q', n > 0 && 'g-v--ac')} aria-live="polite">
-            {n}
+            {n === 0 && placeholder != null ? placeholder : n}
           </span>
         </div>
       </div>

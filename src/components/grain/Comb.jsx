@@ -8,8 +8,9 @@ import { haptic } from '../../utils/haptics.js'
  * Comb — the rating mechanic. A row of teeth the full width of the row: run a
  * thumb across and they rise under it. No stars, no 1–5 buttons, no widget.
  *
- * `value` is `0` when nothing has been set yet — the row reads "Not yet" in the
- * quiet voice rather than pretending to be a 1.
+ * `value` is `0` when nothing has been set yet — the row reads `placeholder`
+ * ("Not yet"; pass the row's verb, e.g. "Rate") in the quiet voice rather than
+ * pretending to be a 1.
  * `words[i]` is the optional word shown beside value `i` ("7 — steady"), which
  * is also what screen readers hear via `aria-valuetext`.
  *
@@ -25,6 +26,7 @@ export default function Comb({
   min = 1,
   disabled = false,
   typed = true,
+  placeholder = 'Not yet',
   ariaLabel,
   className,
   top = false,
@@ -38,7 +40,7 @@ export default function Comb({
   }, [value])
 
   const wordFor = (v) => (v > 0 ? words[v] || '' : '')
-  const textFor = (v) => (v > 0 ? (wordFor(v) ? `${v} — ${wordFor(v)}` : String(v)) : 'Not yet')
+  const textFor = (v) => (v > 0 ? (wordFor(v) ? `${v} — ${wordFor(v)}` : String(v)) : placeholder)
 
   const handleChange = useCallback((next) => {
     setVal(next)

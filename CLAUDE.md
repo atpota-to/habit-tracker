@@ -676,10 +676,21 @@ tools; a strip with an active selection stays pinned open)
 → `Section`s of hairline-bounded `Group`/`List` row runs.
 No hero card, no tile grid, no two-column board. The home surface is a single
 column of **CORE SAMPLE** bands (`CoreSample band`, the stacked `4u`
-`.g-core--band` form) — one per tracker: the name line at full voice, today's
-reading hard right, and a full-width `1u` strip of day cells with **today as
-the right-most cell** — so each tracker reads as an item; the `2u` inline form
-(name left, strip right) remains for secondary sites (Insights, profiles). The
+`.g-core--band` form) — one per tracker: the name line at full voice, a reading
+hard right, and a full-width `1u` strip of cells with **today as the right-most
+cell** — so each tracker reads as an item; the `2u` inline form (name left,
+strip right) remains for secondary sites (Insights, profiles). **The strip
+matches the tracker's shape**: daily trackers get 28 day cells (empty days are
+ghost slots; a day under its per-day benchmark — a reach `latest` *or* `mean`
+target — reads `partial`, which gives time bands intensity), projects get one
+segment per milestone and weekly-cadence streak trackers one per week (both
+`.g-core-cells--seg`, the current unit wearing the accent ring), because a
+daily grid on a non-daily thing reads as neglect. The band's value slot is
+**silent unless it has a reading** (no em-dash; lists peek their latest line in
+the quiet voice), and unlogged OPEN rows speak their **verb** in the quiet
+voice ("Drag to log" / "Tap to count" / "Rate" — never a false 0, which
+elsewhere means a recorded miss) with the target as the scrub's sub and the
+last reading as a ghost notch. The
 home screen is the board alone — **Discover lives on the Feed tab** (a third
 scope beside Global/Following), and search/filter ride the page head's action
 slot. A detail view is `.g-topbar` → a `4u`

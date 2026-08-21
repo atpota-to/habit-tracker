@@ -91,6 +91,12 @@
 .g-core--band .g-core-cell--today {
   box-shadow: inset 0 0 0 1px var(--ac);
 }
+/* SEGMENTS — a strip whose units are coarse (one cell per milestone, one per
+   week) opens the gap so a handful of fat cells read as parts, not as one
+   bar with hairline cracks. The ring still marks "the one you are on". */
+.g-core-cells--seg {
+  gap: 4px;
+}
 
 /* ============================================================
    BARS — flat vertical bars. --chart-h defaults to 4u.
