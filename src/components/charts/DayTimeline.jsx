@@ -343,10 +343,11 @@ export default function DayTimeline({ sessions = [], date = null, live = null, a
 
   return (
     <div>
-      {/* Zoom + Now. A segmented range and a bordered action — the Grain forms;
-          the old circular icon buttons are gone. */}
+      {/* Zoom + Now. The zoom is chart chrome, so it rides bare — quiet words,
+          the active one in ink — beside the bordered Now action. */}
       <div className="g-inline g-mb-2">
         <Segmented
+          bare
           className="g-grow"
           value={visibleHours}
           onChange={zoomTo}

@@ -207,7 +207,7 @@ export default function TimeDetail({ tracker, entries }) {
           floating segmented between two blocks hugged neither. */}
       <Section
         label={`${RANGE_LABEL[range]} · ${formatDuration(rangeTotal)}`}
-        action={<Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} ariaLabel="Chart range" />}
+        action={<Segmented bare value={range} onChange={setRange} options={RANGE_OPTIONS} ariaLabel="Chart range" />}
       >
         {hasReading(bars) ? (
           <Bars data={bars} axis={axisEnds(bars)} format={formatDuration} ariaLabel={RANGE_LABEL[range]} />

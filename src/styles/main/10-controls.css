@@ -268,6 +268,36 @@
 .g-seg > * + * { border-left: 1px solid var(--hr2); }
 .g-seg--block { width: 100%; }
 
+/* ---- bare segmented — words, not a box ----
+   A range picker riding CHROME (a section head, a chart's own header) is a
+   mark-scale tool, not a form control: the bordered 2u box read at input rank
+   and grew its section head to 57px. Bare, the options are quiet words on the
+   44px floor and the selected one ranks itself in INK — the nav's own
+   single-select grammar (rule 3: never accent, no fill). The bordered form
+   stays for forms, where the seg lines up with the .g-input beside it. */
+.g-seg--bare {
+  border: 0;
+  min-height: var(--tap);
+  align-items: center;
+  gap: var(--sp-2);
+}
+.g-seg--bare > * + * { border-left: 0; }
+.g-seg--bare .g-seg-btn {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  padding: 0 var(--sp-2);
+  border: 0;
+  background: none;
+  color: var(--dim);
+}
+/* Both selected forms — the class AND the aria-selected attribute the later
+   base rule keys on — or the bordered fill wins the specificity tie. */
+.g-seg--bare .g-seg-btn--on,
+.g-seg--bare .g-seg-btn[aria-selected='true'] {
+  background: none;
+  color: var(--tx);
+}
+
 .g-seg-btn {
   flex: 1;
   min-width: 0;

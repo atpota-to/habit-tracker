@@ -12,9 +12,14 @@ import { HAPTIC } from './constants.js'
  * the words would overflow; the full `label` still rides `aria-label`/`title`.
  * Roving focus: arrow keys move and select, Home/End jump.
  *
+ * `bare` drops the box: quiet words on the 44px floor, the selected one in ink
+ * (`.g-seg--bare`) — for a range picker riding chrome (a section head, a
+ * chart's header), where the bordered form read at input rank and inflated
+ * its row. Forms keep the bordered default.
+ *
  *   <Segmented value={range} onChange={setRange} options={RANGES} />
  */
-export default function Segmented({ value, onChange, options = [], block = false, ariaLabel, className, ...rest }) {
+export default function Segmented({ value, onChange, options = [], block = false, bare = false, ariaLabel, className, ...rest }) {
   const ref = useRef(null)
 
   const pick = (next) => {
@@ -41,7 +46,7 @@ export default function Segmented({ value, onChange, options = [], block = false
   return (
     <div
       ref={ref}
-      className={cx('g-seg', className)}
+      className={cx('g-seg', bare && 'g-seg--bare', className)}
       role="tablist"
       aria-label={ariaLabel}
       style={block ? { width: '100%' } : undefined}
