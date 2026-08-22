@@ -245,6 +245,10 @@
   --acw: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day) / 0.3); /* live hairline */
 
   --pr: color-mix(in srgb, var(--tx) 6%, transparent); /* press / hover wash */
+  /* the wash composited over paper — OPAQUE, for resting chrome bands (the
+     dock's nav band, the sticky action bars): sticky surfaces must be opaque
+     or scrolling content ghosts through the translucent wash */
+  --band: color-mix(in srgb, var(--tx) 6%, var(--pa));
 
   --neg: #a6372a; /* semantic red — destructive + error ONLY */
   --neg-w: rgba(166, 55, 42, 0.12);
@@ -270,6 +274,7 @@
   --acw: hsl(var(--ac-h) var(--ac-s) var(--ac-l-night) / 0.34);
 
   --pr: color-mix(in srgb, var(--tx) 8%, transparent);
+  --band: color-mix(in srgb, var(--tx) 8%, var(--pa));
 
   --neg: #e0806f;
   --neg-w: rgba(224, 128, 111, 0.16);

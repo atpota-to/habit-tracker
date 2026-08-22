@@ -197,7 +197,12 @@
   column-gap: var(--sp-3);
   row-gap: 0;
   border-top: 1px solid var(--hr);
-  background: var(--pa);
+  /* The action bar sits on the BAND — the same shade-off-paper the dock's nav
+     band rests on — so the sticky layer reads as a bar with depth against the
+     sheet/page body instead of more of the same paper. --band is the opaque
+     composite of the --pr wash over paper: page content scrolls beneath a
+     sticky bar, and a translucent wash would ghost it through. */
+  background: var(--band);
   padding: var(--sp-3) var(--gut) calc(var(--sp-3) + env(safe-area-inset-bottom));
 }
 

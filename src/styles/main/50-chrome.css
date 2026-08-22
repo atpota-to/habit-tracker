@@ -97,7 +97,9 @@
   top: 0;
   bottom: 0;
   z-index: -1;
-  background: var(--pr);
+  /* --band = the --pr wash composited over paper, shared with the sticky
+     action bars (11-forms.css) so every resting chrome band is one shade. */
+  background: var(--band);
   border-top: 1px solid var(--hr);
 }
 /* the util shelf's height: the band opens where the shelf closes. Scoped to
