@@ -98,9 +98,12 @@
   bottom: 0;
   z-index: -1;
   /* --band = the --pr wash composited over paper, shared with the sticky
-     action bars (11-forms.css) so every resting chrome band is one shade. */
+     action bars (11-forms.css) so every resting chrome band is one shade.
+     The opening edge is the STRONG hairline for the same reason the foot's
+     is: --hr sits within a few RGB points of the band and the seam muddies —
+     a rule separating surfaces outranks a rule separating rows. */
   background: var(--band);
-  border-top: 1px solid var(--hr);
+  border-top: 1px solid var(--hr2);
 }
 /* the util shelf's height: the band opens where the shelf closes. Scoped to
    the sibling so a dock with no util row still bands from its own top edge. */

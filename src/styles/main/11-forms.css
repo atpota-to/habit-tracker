@@ -196,7 +196,11 @@
   flex-wrap: wrap;
   column-gap: var(--sp-3);
   row-gap: 0;
-  border-top: 1px solid var(--hr);
+  /* A rule that separates SURFACES is strong: against the band, the regular
+     --hr hairline lands within a few RGB points of the band itself (night:
+     band #2c2d2a vs --hr #33342f) and the seam goes muddy. Row hairlines stay
+     --hr; the bar's opening edge takes --hr2, like the dock band's. */
+  border-top: 1px solid var(--hr2);
   /* The action bar sits on the BAND — the same shade-off-paper the dock's nav
      band rests on — so the sticky layer reads as a bar with depth against the
      sheet/page body instead of more of the same paper. --band is the opaque
