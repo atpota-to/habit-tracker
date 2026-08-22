@@ -343,11 +343,11 @@ export default function DayTimeline({ sessions = [], date = null, live = null, a
 
   return (
     <div>
-      {/* Zoom + Now. The zoom is chart chrome, so it rides bare — quiet words,
-          the active one in ink — beside the bordered Now action. */}
+      {/* Zoom + Now. The zoom is chart chrome, so it rides compact — the same
+          bordered control at the 44px floor — beside the Now action. */}
       <div className="g-inline g-mb-2">
         <Segmented
-          bare
+          compact
           className="g-grow"
           value={visibleHours}
           onChange={zoomTo}

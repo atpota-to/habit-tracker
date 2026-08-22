@@ -268,34 +268,19 @@
 .g-seg > * + * { border-left: 1px solid var(--hr2); }
 .g-seg--block { width: 100%; }
 
-/* ---- bare segmented — words, not a box ----
-   A range picker riding CHROME (a section head, a chart's own header) is a
-   mark-scale tool, not a form control: the bordered 2u box read at input rank
-   and grew its section head to 57px. Bare, the options are quiet words on the
-   44px floor and the selected one ranks itself in INK — the nav's own
-   single-select grammar (rule 3: never accent, no fill). The bordered form
-   stays for forms, where the seg lines up with the .g-input beside it. */
-.g-seg--bare {
-  border: 0;
+/* ---- compact segmented — the same box, on the touch floor ----
+   A range picker riding CHROME (a section head, a chart's own header) keeps
+   the control's whole grammar — border, dividers, ink-filled selection — but
+   not the 2u form height: that rank belongs to controls that share a row
+   with a .g-input, and it grew a section head to 57px. Compact sits exactly
+   on the 44px floor (42px cells + the box's 2 borders), the same height as a
+   .g-chip — a mark-scale control that is still unmistakably a control. */
+.g-seg--compact {
   min-height: var(--tap);
-  align-items: center;
-  gap: var(--sp-2);
 }
-.g-seg--bare > * + * { border-left: 0; }
-.g-seg--bare .g-seg-btn {
-  flex: 0 0 auto;
-  min-height: var(--tap);
-  padding: 0 var(--sp-2);
-  border: 0;
-  background: none;
-  color: var(--dim);
-}
-/* Both selected forms — the class AND the aria-selected attribute the later
-   base rule keys on — or the bordered fill wins the specificity tie. */
-.g-seg--bare .g-seg-btn--on,
-.g-seg--bare .g-seg-btn[aria-selected='true'] {
-  background: none;
-  color: var(--tx);
+.g-seg--compact .g-seg-btn {
+  min-height: calc(var(--tap) - 2px);
+  padding: 0 var(--sp-3);
 }
 
 .g-seg-btn {

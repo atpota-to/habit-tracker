@@ -254,7 +254,7 @@ function NumberData({ tracker, entries }) {
           floating segmented between two blocks hugged neither. */}
       <Section
         label={RANGE_LABEL[range]}
-        action={<Segmented bare value={range} onChange={setRange} options={RANGE_OPTIONS} ariaLabel="Chart range" />}
+        action={<Segmented compact value={range} onChange={setRange} options={RANGE_OPTIONS} ariaLabel="Chart range" />}
       >
         {hasReading(bars) ? (
           <Bars
