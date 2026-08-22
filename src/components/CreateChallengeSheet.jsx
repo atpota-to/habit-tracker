@@ -253,7 +253,9 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const isPickTracker = mode === 'tracker' && step === 1
   const lastStep = mode === 'scratch' ? scratchLast : mode === 'tracker' ? trackerLast : 1
   const datasetOk = substrate !== 'dataset' || serializeFields(draft.config.fields || []).length > 0
-  const canAdvance = isPickTracker ? !!sourceUri : isConfig ? datasetOk : true
+  // The preset step gates like the tracker step: with nothing picked, Next led
+  // to a blank config step and a Create button disabled forever with no reason.
+  const canAdvance = isPickTracker ? !!sourceUri : isPreset ? !!draft.substrate : isConfig ? datasetOk : true
   // A dataset challenge needs columns before it can be CREATED — that is when the
   // template is written. Editing never resubmits the template (updateChallenge
   // merges, and substrate + template are locked once participants may have
@@ -275,8 +277,11 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
     // thumb position reserved for the primary action on the escape hatch.
     null : (
       <div className="g-inline">
+        {/* The label states what the press does: on step 1 `back()` returns to
+            'choose' (the head's X and the scrim are the exits); only edit mode
+            truly closes. */}
         <Btn size="lg" icon={<ChevronLeft size={16} />} onClick={back} disabled={submitting}>
-          {mode === 'edit' || step === 1 ? 'Cancel' : 'Back'}
+          {mode === 'edit' ? 'Cancel' : 'Back'}
         </Btn>
         {isMeta ? (
           <Btn variant="primary" size="lg" className="g-grow" onClick={submit} disabled={!canSubmit || submitting}>
@@ -305,7 +310,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   )
 
   const metaFields = (
-    <div className="g-stack g-mt-4">
+    <div className="g-stack">
       <TextField
         label="Name"
         value={name}
@@ -328,8 +333,8 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         <TextField label="Ends" type="date" value={endDate} onChange={setEndDate} />
       </div>
       <Field
-        label="Invite people (allowlist)"
-        hint="Only listed people are scored on the leaderboard; leave empty to let anyone join. The list is advisory: AT Protocol records are world-readable, so the AppView enforces it, not privacy."
+        label="Invite people"
+        hint="Only invited people are ranked; leave it empty to let anyone join. Invites are advisory, not private — like everything on the AT Protocol, the list is publicly readable."
       >
         <HandleTypeahead selected={invited} onChange={setInvited} />
       </Field>
@@ -362,7 +367,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
 
       {isPickTracker && (
         <Section label="From a tracker">
-          <p className="g-lede">Pick the tracker the challenge is based on.</p>
+          <p className="g-lede g-mt-3">Pick the tracker the challenge is based on.</p>
           <Group>
             {eligible.map((t) => (
               <Row
@@ -388,32 +393,38 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         />
       )}
 
+      {/* Every step opens the same way — a labelled Section — so the content's
+          top edge doesn't jump between screens as you step through. */}
       {isConfig && (
-        <div className="g-stack g-mt-4">
-          {substrate === 'number' && <NumberInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
-          {substrate === 'time' && <TimeInputConfig config={draft.config} patch={patchConfig} />}
-          {substrate === 'list' && <ListInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
-          {substrate === 'dataset' && (
-            <>
-              <Field label="Fields">
-                <StructuredFieldBuilder fields={draft.config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
+        <Section label="The metric">
+          <div className="g-stack">
+            {substrate === 'number' && <NumberInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
+            {substrate === 'time' && <TimeInputConfig config={draft.config} patch={patchConfig} />}
+            {substrate === 'list' && <ListInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
+            {substrate === 'dataset' && (
+              <>
+                <Field label="Fields">
+                  <StructuredFieldBuilder fields={draft.config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
+                </Field>
+                <Field label="Rollups (optional)">
+                  <RollupEditor rollups={draft.config.rollups || []} fieldKeys={numericFieldKeys(draft.config.fields || [])} onChange={(r) => patchConfig({ rollups: r })} />
+                </Field>
+              </>
+            )}
+            {substrate === 'project' && (
+              <Field label="Milestones">
+                <ProjectMilestoneBuilder milestones={draft.config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
               </Field>
-              <Field label="Rollups (optional)">
-                <RollupEditor rollups={draft.config.rollups || []} fieldKeys={numericFieldKeys(draft.config.fields || [])} onChange={(r) => patchConfig({ rollups: r })} />
-              </Field>
-            </>
-          )}
-          {substrate === 'project' && (
-            <Field label="Milestones">
-              <ProjectMilestoneBuilder milestones={draft.config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
-            </Field>
-          )}
-        </div>
+            )}
+          </div>
+        </Section>
       )}
 
       {(isGoal || (mode === 'edit' && hasGoalStep)) && (
         <Section label="Goal">
-          <p className="g-lede">
+          {/* g-mt-3: a lede after a sec-head gets no margin of its own (only
+              field/stack/cols do), so text sat flush on the head's hairline. */}
+          <p className="g-lede g-mt-3">
             What’s the goal everyone competes on? It ranks the leaderboard — everyone who joins clones this exact
             metric.
           </p>
@@ -421,7 +432,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         </Section>
       )}
 
-      {isMeta && metaFields}
+      {isMeta && <Section label="Details">{metaFields}</Section>}
 
       {isMeta && (
         <Section label="This challenge">

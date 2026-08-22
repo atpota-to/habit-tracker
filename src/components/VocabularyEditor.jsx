@@ -41,7 +41,9 @@ export default function VocabularyEditor({ value, onChange }) {
                 <span className="g-k g-trunc">
                   <b>{it}</b>
                 </span>
-                <span className="g-inline">
+                {/* Flush-packed — a 15px glyph in a 44px target already carries
+                    its own air; gapped marks read as strewn (§C.1). */}
+                <span className="g-inline" style={{ gap: 0 }}>
                   <Btn iconOnly variant="quiet" icon={<ChevronUp size={15} />} ariaLabel="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
                   <Btn
                     iconOnly
@@ -68,7 +70,16 @@ export default function VocabularyEditor({ value, onChange }) {
           maxLength={80}
           aria-label="Add a choice"
         />
-        <Btn iconOnly icon={<Plus size={16} />} ariaLabel="Add choice" onClick={add} disabled={!text.trim()} />
+        {/* Squared up to 2u — the §B.6 rule only fires inside a form/sheet
+            foot, and a 44px mark beside a 56px input mismatches by 12px. */}
+        <Btn
+          iconOnly
+          icon={<Plus size={16} />}
+          ariaLabel="Add choice"
+          onClick={add}
+          disabled={!text.trim()}
+          style={{ width: 'calc(var(--u) * 2)', height: 'calc(var(--u) * 2)' }}
+        />
       </div>
     </>
   )

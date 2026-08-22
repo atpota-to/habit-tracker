@@ -27,9 +27,10 @@ export default function SharingSection() {
           offLabel="Paused"
         />
       </Group>
+      {/* One sentence: the toggle's own labels carry the pause/resume fact and
+          its sub counts the auto-posting trackers. */}
       <p className="g-lede g-mt-3">
-        A tracker can auto-post your progress to Bluesky — turn that on in the tracker’s own settings. This switch pauses
-        or resumes every one of them. A tracker’s first post always shows a preview before it publishes.
+        Each tracker opts in from its own settings; the first post always shows a preview.
       </p>
     </Section>
   )

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Plus, Pencil, Share2 } from 'lucide-react'
-import { useTrackers, widgetsForDashboard, deleteWidget } from '../state/trackerStore.js'
+import { useTrackers, widgetsForDashboard } from '../state/trackerStore.js'
 import { openDashboardEdit, openWidgetEdit, openBskyCompose, openDetail } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { pluralize } from '../utils/format.js'
@@ -60,10 +60,14 @@ function buildCores(trackers, entriesByTracker) {
 
 export default function InsightsView() {
   const { trackers, entriesByTracker, dashboards } = useTrackers()
+  const { session } = useAuth()
   const [selectedUri, setSelectedUri] = useState(null)
   // Fall back to the first report so the tab always lands on content, and so
   // deleting the selected dashboard can't strand the view on nothing.
   const selected = dashboards.find((d) => d.uri === selectedUri) || dashboards[0] || null
+  // Read here (under useTrackers) so widget adds/edits/deletes reflect in the
+  // head tools and the body alike.
+  const selectedWidgets = selected ? widgetsForDashboard(selected.uri) : []
 
   const cores = useMemo(() => buildCores(trackers, entriesByTracker), [trackers, entriesByTracker])
 
@@ -80,112 +84,17 @@ export default function InsightsView() {
   }, [cores])
 
   const filled = cores.reduce((n, c) => n + c.kept, 0)
+  // "days" appears at both ends on purpose: dropping the trailing unit made
+  // "131 days … in the last 28" read as broken arithmetic.
   const note = cores.length
-    ? `${pluralize(filled, 'day')} filled across ${pluralize(cores.length, 'tracker')} in the last ${CORE_DAYS}.`
+    ? `${pluralize(filled, 'day')} filled across ${pluralize(cores.length, 'tracker')} in the last ${CORE_DAYS} days.`
     : 'Nothing to read yet — log something and the core builds itself.'
 
-  return (
-    <div>
-      {/* No `count`: the note under the title already says "across 9 trackers",
-          and the bare 9 in the head repeated it 30px away with no label at all. */}
-      <PageHead title="Insights" note={note} />
-
-      {cores.length > 0 && (
-        <Section label={`Core sample · ${CORE_DAYS} days`}>
-          <Group>
-            {cores.map((c) => (
-              <CoreSample
-                key={c.uri}
-                label={c.name}
-                days={c.days}
-                cells={CORE_DAYS}
-                value={`${c.kept}/${CORE_DAYS}`}
-                onPress={() => openDetail(c.uri)}
-                ariaLabel={`${c.name}, ${c.kept} of the last ${CORE_DAYS} days logged`}
-              />
-            ))}
-          </Group>
-        </Section>
-      )}
-
-      {seam && (
-        <Section label="Thinnest seam">
-          <Group>
-            <Row
-              units={2}
-              label={seam.name}
-              sub={`${seam.kept} of the last ${seam.live} days logged`}
-              value={`${seam.kept}/${seam.live}`}
-              tone="quiet"
-              chevron
-              onPress={() => openDetail(seam.uri)}
-            />
-          </Group>
-        </Section>
-      )}
-
-      <Section
-        label="Reports"
-        action={
-          dashboards.length > 0 ? (
-            <Btn size="sm" variant="quiet" icon={<Plus size={14} />} onClick={() => openDashboardEdit()}>
-              New
-            </Btn>
-          ) : null
-        }
-      >
-        {dashboards.length === 0 ? (
-          // `bare`: the section head above already says REPORTS, and the head
-          // drops its own "+ New" while this state is showing, so there is
-          // exactly one call to action on the screen.
-          <EmptyState
-            bare
-            action={
-              <Btn icon={<Plus size={16} />} onClick={() => openDashboardEdit()}>
-                New report
-              </Btn>
-            }
-          >
-            A report collects charts of your trackers — heatmaps, trends, headline numbers — into one page you can come
-            back to.
-          </EmptyState>
-        ) : (
-          <>
-            <ChipStrip role="tablist" aria-label="Reports">
-              {dashboards.map((d) => {
-                const active = selected?.uri === d.uri
-                return (
-                  <Chip
-                    key={d.uri}
-                    role="tab"
-                    aria-selected={active}
-                    selected={active}
-                    icon={d.value?.icon ? <TrackerGlyph icon={d.value.icon} size={13} /> : null}
-                    onClick={() => setSelectedUri(d.uri)}
-                  >
-                    {d.value?.title || 'Untitled'}
-                  </Chip>
-                )
-              })}
-            </ChipStrip>
-
-            {selected && <DashboardBody key={selected.uri} dashboard={selected} />}
-          </>
-        )}
-      </Section>
-    </div>
-  )
-}
-
-function DashboardBody({ dashboard }) {
-  // Re-read widgets reactively so adds/edits/deletes reflect immediately.
-  useTrackers()
-  const { session } = useAuth()
-  const widgets = widgetsForDashboard(dashboard.uri)
-
+  // Share the selected report's headline to Bluesky (with an OG card image).
   const shareReport = () => {
-    const title = dashboard.value?.title || 'My report'
-    const sub = pluralize(widgets.length, 'chart')
+    if (!selected) return
+    const title = selected.value?.title || 'My report'
+    const sub = pluralize(selectedWidgets.length, 'chart')
     const og = { kind: 'log', title, subtitle: sub, handle: session?.handle }
     const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: '/insights' })
     openBskyCompose({
@@ -197,50 +106,176 @@ function DashboardBody({ dashboard }) {
     })
   }
 
-  return (
-    <div>
-      <Row units={2} top bare rowClassName="g-row--pe">
-        <span className="g-k g-trunc">{pluralize(widgets.length, 'widget')}</span>
-        <span className="g-inline">
-          {widgets.length > 0 && (
-            <Btn
-              variant="quiet"
-              size="sm"
-              iconOnly
-              icon={<Share2 size={16} />}
-              onClick={shareReport}
-              title="Share report to Bluesky"
-              ariaLabel="Share report to Bluesky"
-            />
-          )}
-          <Btn
-            variant="quiet"
-            size="sm"
-            iconOnly
-            icon={<Pencil size={16} />}
-            onClick={() => openDashboardEdit(dashboard.uri)}
-            title="Edit report"
-            ariaLabel="Edit report"
-          />
-        </span>
-      </Row>
-
-      {/* Widget 0 is the report's headline (its number prints in full); the rest
-          follow in one column. Charts want width, so there is no tile grid. */}
-      <div className="g-stack">
-        {widgets.map((w, i) => (
-          <DashboardWidget
-            key={w.uri}
-            widget={w}
-            hero={i === 0}
-            editing
-            onEdit={() => openWidgetEdit(dashboard.uri, w.uri)}
-            onDelete={() => deleteWidget(w)}
+  const coreSection = cores.length > 0 && (
+    <Section label={`Core sample · ${CORE_DAYS} days`}>
+      <Group>
+        {cores.map((c) => (
+          <CoreSample
+            key={c.uri}
+            label={c.name}
+            days={c.days}
+            cells={CORE_DAYS}
+            // The denominator is the days the tracker has been alive, not the
+            // window — the strip's voids are NO DATA, so a young tracker isn't
+            // scored against days it didn't exist (and the seam row agrees).
+            value={`${c.kept}/${c.live}`}
+            onPress={() => openDetail(c.uri)}
+            ariaLabel={`${c.name}, ${c.kept} of the last ${c.live} days logged`}
           />
         ))}
+      </Group>
+    </Section>
+  )
+
+  const seamSection = seam && (
+    <Section label="Thinnest seam">
+      <Group>
         <Row
           units={2}
-          top
+          label={seam.name}
+          // The sub says WHY this tracker is called out; the number prints
+          // once, in the value slot, in the same ink voice as the cores above.
+          sub="Logged least often over the window"
+          value={`${seam.kept}/${seam.live}`}
+          chevron
+          onPress={() => openDetail(seam.uri)}
+        />
+      </Group>
+    </Section>
+  )
+
+  const reportsSection = (
+    <Section
+      label="Reports"
+      action={
+        dashboards.length > 0 ? (
+          // The report tools ride the head that owns the report — they always
+          // act on the selected one, the only report this section shows.
+          // Flush-packed: a small glyph in a 44px target carries its own air.
+          <span style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
+            {selectedWidgets.length > 0 && (
+              <Btn
+                size="sm"
+                variant="quiet"
+                iconOnly
+                icon={<Share2 size={14} />}
+                onClick={shareReport}
+                title="Share report to Bluesky"
+                ariaLabel="Share report to Bluesky"
+              />
+            )}
+            {selected && (
+              <Btn
+                size="sm"
+                variant="quiet"
+                iconOnly
+                icon={<Pencil size={14} />}
+                onClick={() => openDashboardEdit(selected.uri)}
+                title="Edit report"
+                ariaLabel="Edit report"
+              />
+            )}
+            <Btn size="sm" variant="quiet" icon={<Plus size={14} />} onClick={() => openDashboardEdit()}>
+              New
+            </Btn>
+          </span>
+        ) : null
+      }
+    >
+      {dashboards.length === 0 ? (
+        // `bare`: the section head above already says REPORTS, and the head
+        // drops its own "+ New" while this state is showing, so there is
+        // exactly one call to action on the screen.
+        <EmptyState
+          bare
+          action={
+            <Btn icon={<Plus size={16} />} onClick={() => openDashboardEdit()}>
+              New report
+            </Btn>
+          }
+        >
+          A report collects charts of your trackers — heatmaps, trends, headline numbers — into one page you can come
+          back to.
+        </EmptyState>
+      ) : (
+        <>
+          <ChipStrip role="tablist" aria-label="Reports">
+            {dashboards.map((d) => {
+              const active = selected?.uri === d.uri
+              return (
+                <Chip
+                  key={d.uri}
+                  role="tab"
+                  aria-selected={active}
+                  selected={active}
+                  icon={d.value?.icon ? <TrackerGlyph icon={d.value.icon} size={13} /> : null}
+                  onClick={() => setSelectedUri(d.uri)}
+                >
+                  {d.value?.title || 'Untitled'}
+                </Chip>
+              )
+            })}
+          </ChipStrip>
+
+          {selected && <DashboardBody key={selected.uri} dashboard={selected} />}
+        </>
+      )}
+    </Section>
+  )
+
+  return (
+    <div>
+      {/* No `count`: the note under the title already says "across 9 trackers",
+          and the bare 9 in the head repeated it 30px away with no label at all. */}
+      <PageHead title="Insights" note={note} />
+
+      {/* The tab's own content leads: once a report exists it renders first —
+          the core sample repeats a reading Home already gives, so it follows.
+          With no report yet the cores lead instead, so an empty state never
+          opens the tab. */}
+      {dashboards.length > 0 ? (
+        <>
+          {reportsSection}
+          {coreSection}
+          {seamSection}
+        </>
+      ) : (
+        <>
+          {coreSection}
+          {seamSection}
+          {reportsSection}
+        </>
+      )}
+    </div>
+  )
+}
+
+// The selected report's widgets. Widget 0 is the report's headline (its number
+// prints in full); the rest follow in one column — charts want width, so there
+// is no tile grid. Blocks separate by exactly 1u of paper: each widget's own
+// header hairline is its frame, so the column never doubles gap with rule.
+function DashboardBody({ dashboard }) {
+  // Re-read widgets reactively so adds/edits/deletes reflect immediately.
+  useTrackers()
+  const widgets = widgetsForDashboard(dashboard.uri)
+
+  return (
+    <div>
+      {widgets.map((w, i) => {
+        const widget = (
+          <DashboardWidget widget={w} hero={i === 0} editing onEdit={() => openWidgetEdit(dashboard.uri, w.uri)} />
+        )
+        return i === 0 ? (
+          <div key={w.uri}>{widget}</div>
+        ) : (
+          <div key={w.uri} className="g-mt-5">
+            {widget}
+          </div>
+        )
+      })}
+      <div className="g-mt-5">
+        <Row
+          units={2}
           label="Add widget"
           sub="A chart or a headline number"
           value={<Plus size={16} />}

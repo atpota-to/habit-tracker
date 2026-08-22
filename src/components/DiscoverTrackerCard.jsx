@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Download, Check } from 'lucide-react'
 import Row from './grain/Row.jsx'
 import Btn from './grain/Btn.jsx'
+import TrackerGlyph from './TrackerGlyph.jsx'
 import ModerationMenu from './ModerationMenu.jsx'
 import { SUBSTRATE_META } from '../constants/kinds.js'
 import { copyTracker } from '../state/trackerStore.js'
@@ -46,6 +47,11 @@ export default function DiscoverTrackerCard({ item }) {
 
   return (
     <Row units={2} rowClassName="g-row--pe">
+      {/* Same leading glyph slot as every other tracker row on this tab, so the
+          name column's left edge doesn't shift between scopes. */}
+      <span className="g-row-icon">
+        <TrackerGlyph icon={record.icon} substrate={substrate} size={15} />
+      </span>
       <span className="g-k g-k--stack g-trunc">
         <b>{item.name || 'Untitled'}</b>
         <span className="g-sub g-trunc">{item.description ? `${meta} · ${item.description}` : meta}</span>

@@ -100,7 +100,12 @@ export default function Login() {
 
   const doLogin = (raw) => {
     const h = (raw || '').trim().replace(/^@/, '')
-    if (!h) return
+    // An empty press moves you to the one thing sign-in needs; the button
+    // itself never renders disabled at first paint.
+    if (!h) {
+      document.getElementById('lp-handle')?.focus()
+      return
+    }
     setSubmitting(true)
     try {
       login(h)
@@ -129,7 +134,9 @@ export default function Login() {
   const showList = open && handle.trim().replace(/^@/, '').length >= 2
 
   return (
-    <div className="g-app">
+    // data-dock="none": the landing page renders no dock, so .g-page must not
+    // reserve the dock band at its foot.
+    <div className="g-app" data-dock="none">
       <main className="g-page">
         {/* ---- the wordmark, the sentence, the sign-in row ---- */}
         <p className="g-label">Tracker</p>
@@ -210,7 +217,9 @@ export default function Login() {
                 still wrapped. Full width, one under the other, reads as a
                 hierarchy and neither wraps. */}
             <div className="g-mt-4">
-              <Btn type="submit" variant="primary" size="lg" block disabled={submitting || !handle.trim()}>
+              {/* Enabled at first paint — a disabled hero CTA reads as "the app
+                  is off". doLogin focuses the field when the handle is empty. */}
+              <Btn type="submit" variant="primary" size="lg" block disabled={submitting}>
                 {submitting ? 'Redirecting…' : 'Sign in'}
               </Btn>
             </div>
@@ -263,15 +272,17 @@ export default function Login() {
         {/* ---- closing CTA ---- */}
         <Section label="Get started">
           <h2 className="g-h2">Start tracking.</h2>
+          {/* One lede, then the action — the page ends on the button, not on a
+              footnote that wandered underneath it. */}
           <p className="g-lede g-mt-2">
-            Free and open source. Sign in with a Bluesky account or create a new one.
+            Free and open source, on the AT Protocol. No ads, no lock-in. Sign in with a Bluesky account or
+            create a new one.
           </p>
           <div className="g-mt-4">
             <Btn variant="primary" size="lg" onClick={scrollToSignIn}>
               Get started <ArrowRight size={17} />
             </Btn>
           </div>
-          <p className="g-lede g-mt-3">On the AT Protocol. No ads, no lock-in.</p>
         </Section>
       </main>
 

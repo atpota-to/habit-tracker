@@ -103,6 +103,15 @@
   min-height: var(--tap);
 }
 
+/* A button NESTED IN A UNIT ROW is a mark on the 44px floor too: at its full
+   2u height its border fused with the group hairlines above and below (Sign
+   out, Copy, Unblock all measured 56px inside 56px rows — three borders, zero
+   air). Centred in the row it gets 6px each side, and the row — not the
+   button — carries the grid. */
+.g-u2 .g-row .g-btn {
+  min-height: var(--tap);
+}
+
 /* ---- disabled ----
    A DISABLED PRIMARY IS NOT A DIMMED PRIMARY. `opacity: .4` over an ink fill
    composites to a solid mid-grey rectangle (night: #E3E1D9 at .4 over #1C1D1B ≈
@@ -228,6 +237,21 @@
   padding-block: var(--sp-3);
 }
 .g-chip-strip > * { flex: none; }
+/* Inside a hairline-bounded group (Quick Log's per-tracker blocks) a chip
+   strip belongs to the mechanic row ABOVE it: the row goes bare and the strip
+   closes the unit on its own rule, instead of floating between two hairlines
+   that both claim it. The group's own :last-child rule still strips the final
+   one. */
+.g-group .g-chip-strip {
+  border-bottom: 1px solid var(--hr);
+}
+/* …but never at the group's end (this out-specifies the group's generic
+   :last-child strip, so restate it for the strip itself and for a strip that
+   closes the group's last block). */
+.g-group > .g-chip-strip:last-child,
+.g-group > :last-child .g-chip-strip:last-child {
+  border-bottom: 0;
+}
 
 /* ---- segmented ----------------------------------------------------------- */
 

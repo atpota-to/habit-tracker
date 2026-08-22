@@ -3,6 +3,7 @@ import { RefreshCw, ChevronDown } from 'lucide-react'
 import PageHead from './grain/PageHead.jsx'
 import Segmented from './grain/Segmented.jsx'
 import Btn from './grain/Btn.jsx'
+import Section from './grain/Section.jsx'
 import EmptyState from './grain/EmptyState.jsx'
 import { SkeletonRows } from './grain/Skeleton.jsx'
 import { useAuth } from '../hooks/useAuth.js'
@@ -11,6 +12,7 @@ import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
 import { isDiscoveryConfigured } from '../services/discoveryService.js'
 import { supabase } from '../services/supabase.js'
 import FeedActivityCard from './FeedActivityCard.jsx'
+import FeedTimeline from './FeedTimeline.jsx'
 import DiscoverView from './DiscoverView.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
@@ -35,7 +37,7 @@ const SCOPES = [
 export default function FeedView() {
   const { session } = useAuth()
   const did = session?.did
-  const { follows, blocks } = useTrackers()
+  const { follows, blocks, trackers, entriesByTracker } = useTrackers()
   const followeeDids = follows.map((f) => f.value?.subject).filter(Boolean)
   const blockedList = blocks.map((b) => b.value?.subject).filter(Boolean)
 
@@ -123,34 +125,43 @@ export default function FeedView() {
   let bodyKey
   if (tab === 'discover') {
     bodyKey = 'discover'
-    // DiscoverView carries its own search, substrate chips, skeleton and
-    // coming-online state; only the Popular/Recent sort lives out here.
+    // DiscoverView carries its own search, substrate chips, Popular/Recent
+    // sort, skeleton and coming-online state — a sort is a refinement of its
+    // results, not a second tab bar out here.
+    body = <DiscoverView key={discoverKey} sort={discoverSort} onSortChange={setDiscoverSort} />
+  } else if (!configured && tab === 'following') {
+    bodyKey = 'dark-following'
+    // The dark AppView doesn't switch off what never needed it: the typeahead
+    // is a plain public-API fetch and follows are records in your own repo, so
+    // seeding the graph works now — the feed is populated the day it lights up.
     body = (
       <>
-        {isDiscoveryConfigured() && (
-          <Segmented
-            value={discoverSort}
-            onChange={setDiscoverSort}
-            ariaLabel="Sort public trackers"
-            options={[
-              { value: 'popular', label: 'Popular' },
-              { value: 'recent', label: 'Recent' },
-            ]}
-          />
-        )}
-        <DiscoverView key={discoverKey} sort={discoverSort} />
+        <EmptyState label="Not switched on yet">
+          The feed lights up soon — you can follow people now, and their public activity will be waiting here.
+        </EmptyState>
+        <PeopleSearch />
       </>
     )
   } else if (!configured) {
     bodyKey = 'dark'
-    // Plain words. This said "The shared AppView isn't running in this build
-    // yet… still save to your PDS" — four internal terms in the one screen a
-    // real person sees first.
+    // Plain words, and proof: the promise "already saved to your account" is
+    // backed by the viewer's own entries, which exist client-side right now —
+    // an empty screen asserting your data exists is a false zero.
     body = (
-      <EmptyState label="Not switched on yet">
-        Other people’s activity isn’t switched on yet. Everything you log is already saved to your account and will
-        show up here when it is.
-      </EmptyState>
+      <>
+        <EmptyState label="Not switched on yet">
+          Everything you log is already saved to your account — other people’s activity appears here the moment it
+          goes live.
+        </EmptyState>
+        <Section label="Your recent activity">
+          <FeedTimeline
+            trackers={trackers}
+            entriesByTracker={entriesByTracker}
+            pageSize={10}
+            emptyHint="Log something and it appears here first."
+          />
+        </Section>
+      </>
     )
   } else if (loading && items.length === 0) {
     bodyKey = 'load'
@@ -198,6 +209,10 @@ export default function FeedView() {
     )
   }
 
+  // A note or a Refresh button over a scope that can't fetch is the head
+  // arguing with the body — chrome keys off the same truth the body uses.
+  const fetchable = tab === 'discover' ? isDiscoveryConfigured() : configured
+
   return (
     <PullToRefresh onRefresh={refresh}>
       <PageHead
@@ -207,19 +222,23 @@ export default function FeedView() {
         // "Not switched on yet" was the page arguing with itself.
         note={
           tab === 'discover'
-            ? 'Public trackers other people made.'
+            ? fetchable
+              ? 'Public trackers other people made.'
+              : undefined
             : configured
               ? 'Public activity from your people, newest first.'
               : undefined
         }
         actions={
-          <Btn
-            iconOnly
-            variant="quiet"
-            onClick={refresh}
-            ariaLabel="Refresh feed"
-            icon={<RefreshCw size={18} className={loading ? 'g-spin' : undefined} />}
-          />
+          fetchable ? (
+            <Btn
+              iconOnly
+              variant="quiet"
+              onClick={refresh}
+              ariaLabel="Refresh feed"
+              icon={<RefreshCw size={18} className={loading ? 'g-spin' : undefined} />}
+            />
+          ) : undefined
         }
       />
 
@@ -227,7 +246,12 @@ export default function FeedView() {
         <Segmented value={tab} onChange={setTab} options={SCOPES} ariaLabel="Feed scope" block />
       </div>
 
-      <Crossfade id={bodyKey} className="g-mt-4">
+      {/* An EmptyState-led body carries its own deliberate 1u offset; the
+          wrapper margin is only for row/skeleton bodies, or the two stack. */}
+      <Crossfade
+        id={bodyKey}
+        className={bodyKey === 'rows' || bodyKey === 'load' || (bodyKey === 'discover' && fetchable) ? 'g-mt-4' : undefined}
+      >
         {body}
       </Crossfade>
     </PullToRefresh>

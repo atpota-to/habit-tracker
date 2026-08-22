@@ -88,18 +88,16 @@ function useProfileRows(dids) {
 }
 
 // `total` is the graph count from the AppView; `dids` is the page of it this
-// list actually holds (loadFollowerDids caps at 200). Showing a bare "3" under
-// a header tile reading "128 FOLLOWERS" is two numbers for one quantity, so the
-// head states the relationship the moment they differ.
+// list actually holds (loadFollowerDids caps at 200). The head speaks only when
+// they differ ("200 of 340") — the Followers/Following rows above the tabs
+// already state the totals, so an uncapped head count printed each number twice.
 function PeopleList({ title, dids, total, emptyCopy }) {
   const rows = useProfileRows(dids)
   const capped = Number.isFinite(total) && total > dids.length
   return (
     <Section
       label={title}
-      action={
-        <span className="g-count">{capped ? `${dids.length} of ${total.toLocaleString()}` : dids.length}</span>
-      }
+      action={capped ? <span className="g-count">{`${dids.length} of ${total.toLocaleString()}`}</span> : undefined}
     >
       {dids.length === 0 ? (
         <p className="g-lede">{emptyCopy}</p>
@@ -233,8 +231,9 @@ export default function UserProfileBody({
 
       {/* Identity: square avatar, name (+ supporter mark), handle, and the
           actions cluster. In the sheet the ⋯ is lifted into the sheet header
-          (hideModeration); the standalone page keeps both. */}
-      <div className="g-u4 g-u--top">
+          (hideModeration); the standalone page keeps both. The head's hairline
+          above already opens the block — a `g-u--top` here doubled the rule. */}
+      <div className="g-u4">
         <div className="g-row g-row--pe">
           <span className="g-inline g-grow" style={{ minWidth: 0 }}>
             <Avatar src={avatarUrl} name={name} size={48} />
@@ -261,6 +260,11 @@ export default function UserProfileBody({
           )}
         </div>
       </div>
+
+      {/* The person's own words rank above the meta: bio directly under the
+          name, then the link out, then the counts — the same order as the
+          owner's Profile tab. */}
+      {!blocked && eff.description && <p className="g-lede g-mt-4">{eff.description}</p>}
 
       {handle && (
         <Row
@@ -302,8 +306,6 @@ export default function UserProfileBody({
         </div>
       ) : (
         <>
-          {eff.description && <p className="g-lede g-mt-4">{eff.description}</p>}
-
           <div className="g-mt-4">
             <Segmented
               value={section}
@@ -379,17 +381,19 @@ export default function UserProfileBody({
                 </>
               ) : (
                 <>
-                  <PeopleList
-                    title="Following"
-                    dids={followingDids}
-                    total={followingCount}
-                    emptyCopy="Not following anyone yet, or we haven’t seen it."
-                  />
+                  {/* Same order as the count rows above (Followers, then
+                      Following), so the eye never crosses the two lists. */}
                   <PeopleList
                     title="Followers"
                     dids={followerDids}
                     total={followerCount}
                     emptyCopy="No followers yet."
+                  />
+                  <PeopleList
+                    title="Following"
+                    dids={followingDids}
+                    total={followingCount}
+                    emptyCopy="Not following anyone yet, or we haven’t seen it."
                   />
                 </>
               )}

@@ -104,8 +104,12 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
   return (
     <>
       <h1 className="g-h1">Make it yours</h1>
+      {/* Don't point at the top-right Skip here — that control exits the WHOLE
+          wizard, not this step. The harmless path through this screen is a
+          blank Continue. */}
       <p className="g-lede g-mt-2">
-        Add a photo and a short bio, or skip and do it later from your profile.
+        Add a photo and a short bio, or leave them blank — Continue saves nothing until you type, and you can
+        edit everything later from the Profile tab.
       </p>
 
       {checking ? (

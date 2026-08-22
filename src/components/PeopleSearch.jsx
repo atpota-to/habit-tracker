@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { Search } from 'lucide-react'
 import Row, { List } from './grain/Row.jsx'
 import { Ident } from './grain/Avatar.jsx'
+import EmptyState from './grain/EmptyState.jsx'
 import FollowButton from './FollowButton.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 import { openUserProfile } from '../state/uiStore.js'
@@ -16,19 +17,29 @@ import { openUserProfile } from '../state/uiStore.js'
 export default function PeopleSearch() {
   const [q, setQ] = useState('')
   const [results, setResults] = useState([])
-  const timer = useRef(null)
+  // `settled` separates "matched nobody" from "still debouncing / in flight" —
+  // a submitted query that finds no one must say so, not render nothing.
+  const [settled, setSettled] = useState(false)
 
   useEffect(() => {
-    if (timer.current) clearTimeout(timer.current)
     const query = q.trim()
+    setSettled(false)
     if (!query) {
       setResults([])
       return
     }
-    timer.current = setTimeout(async () => {
-      setResults(await searchActorsTypeahead(query, 8))
+    let alive = true
+    const t = setTimeout(async () => {
+      const found = await searchActorsTypeahead(query, 8)
+      // A late response for a superseded query must not settle the current one.
+      if (!alive) return
+      setResults(found)
+      setSettled(true)
     }, 220)
-    return () => timer.current && clearTimeout(timer.current)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
   }, [q])
 
   return (
@@ -48,8 +59,10 @@ export default function PeopleSearch() {
         />
       </div>
 
+      {/* The search row's own hairline opens the run — the list's border-top
+          would stack a doubled 2px rule under the field. */}
       {results.length > 0 && (
-        <List>
+        <List data-top="false">
           {results.map((a) => (
             <Row key={a.did} units={2} rowClassName="g-row--pe">
               <Ident
@@ -65,6 +78,10 @@ export default function PeopleSearch() {
             </Row>
           ))}
         </List>
+      )}
+
+      {settled && q.trim() && results.length === 0 && (
+        <EmptyState bare>Nothing matches “{q.trim()}”.</EmptyState>
       )}
     </div>
   )

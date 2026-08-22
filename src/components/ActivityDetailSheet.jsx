@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Heart, EyeOff, Eye, Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Section from './grain/Section.jsx'
-import Row from './grain/Row.jsx'
+import Row, { Group } from './grain/Row.jsx'
 import Btn from './grain/Btn.jsx'
 import Banner from './grain/Banner.jsx'
 import EmptyState from './grain/EmptyState.jsx'
@@ -203,12 +203,17 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
               {/* The sheet title carries the tracker name now, so the row says
                   what happened and when instead of repeating it. The reading on
                   the right is the datapoint, so the left is the category / note
-                  if there is one and the clock otherwise — never the filler
-                  word "Logged" over a bare timestamp. */}
-              <span className="g-k g-k--stack g-grow g-trunc">
-                <b className="g-trunc">{entryDetail || relativeTime(item.createdAt)}</b>
-                {entryDetail && <span className="g-sub g-trunc">{relativeTime(item.createdAt)}</span>}
-              </span>
+                  if there is one and the clock otherwise — and a bare clock is
+                  meta, so it keeps the quiet voice rather than borrowing the
+                  bold slot and competing with the reading. */}
+              {entryDetail ? (
+                <span className="g-k g-k--stack g-grow g-trunc">
+                  <b className="g-trunc">{entryDetail}</b>
+                  <span className="g-sub g-trunc">{relativeTime(item.createdAt)}</span>
+                </span>
+              ) : (
+                <span className="g-k g-grow g-trunc">{relativeTime(item.createdAt)}</span>
+              )}
               <ActivityValue item={item} />
             </div>
           </div>
@@ -226,22 +231,26 @@ export default function ActivityDetailSheet({ open, uri, item, onClose }) {
         </>
       )}
 
+      {/* The row is the control: two 2u rows, the routine visibility toggle
+          above the destructive one. Delete keeps its two-step confirm by
+          swapping the row's label; the destructive voice is g-neg, never a
+          second button color. */}
       {isMine && myTracker && myEntry && (
         <Section label="Your entry">
-          <div className="g-inline">
-            <Btn size="sm" onClick={toggleVisibility} icon={entryPublic ? <EyeOff size={15} /> : <Eye size={15} />}>
-              {entryPublic ? 'Unlist from feed' : 'Show in feed'}
-            </Btn>
-            {!confirmDelete ? (
-              <Btn size="sm" variant="danger" onClick={() => setConfirmDelete(true)} icon={<Trash2 size={15} />}>
-                Delete
-              </Btn>
-            ) : (
-              <Btn size="sm" variant="danger" onClick={doDelete}>
-                Delete entry
-              </Btn>
-            )}
-          </div>
+          <Group>
+            <Row
+              units={2}
+              onPress={toggleVisibility}
+              icon={entryPublic ? <EyeOff size={16} /> : <Eye size={16} />}
+              label={entryPublic ? 'Unlist from feed' : 'Show in feed'}
+            />
+            <Row
+              units={2}
+              onPress={confirmDelete ? doDelete : () => setConfirmDelete(true)}
+              icon={<Trash2 size={16} className="g-neg" />}
+              label={<span className="g-neg">{confirmDelete ? 'Delete entry?' : 'Delete'}</span>}
+            />
+          </Group>
         </Section>
       )}
 

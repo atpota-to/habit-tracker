@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react'
 import { Copy, Check, Download } from 'lucide-react'
 import Section from './grain/Section.jsx'
 import Btn from './grain/Btn.jsx'
-import Row, { Group } from './grain/Row.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { resolvePdsEndpoint } from '../utils/didResolver.js'
@@ -18,8 +17,8 @@ import { pushToast } from '../state/toastStore.js'
 // GRAIN: no card, and no inline dump of the document. The instructions run to
 // ~15,000 characters of raw Markdown; pouring them into a 336px scroller inside
 // the page scroller showed 3.4% of the file at a time, with '##' and backticks
-// on display, and nobody reads a file that way. The row states its size, the two
-// buttons deliver it, and nothing is gated.
+// on display, and nobody reads a file that way. One lede states what it is and
+// roughly how big, the two buttons deliver it, and nothing is gated.
 export default function AgentAccess() {
   const { session } = useAuth()
   const { trackers } = useTrackers()
@@ -48,7 +47,8 @@ export default function AgentAccess() {
   }
   const count = loggableTrackers(trackers).length
   const doc = buildAgentInstructions(ctx)
-  const size = doc.length.toLocaleString()
+  // A human number, not a machine's reading — the exact count answers nothing.
+  const approxSize = (Math.round(doc.length / 1000) * 1000).toLocaleString()
 
   async function copyInstructions() {
     try {
@@ -77,7 +77,8 @@ export default function AgentAccess() {
       <p className="g-lede">
         Give an AI agent (like Claude) a guide to your data so it can log and review for you. It explains how your AT
         Protocol repo is stored, lists the {count} tracker{count === 1 ? '' : 's'} an agent can log to, and shows how to
-        read and write entries, so “log my run” just works.
+        read and write entries, so “log my run” just works. Paste it into your agent, or download a <b>SKILL.md</b>{' '}
+        (about {approxSize} characters) for agents that support skills; your agent signs in to write on your behalf.
       </p>
 
       <div className="g-cols g-mt-4">
@@ -88,15 +89,6 @@ export default function AgentAccess() {
           Download
         </Btn>
       </div>
-
-      <p className="g-lede g-mt-4">
-        Paste the instructions into your agent, or download a <b>SKILL.md</b> for agents that support skills. Your agent
-        signs in to write on your behalf; reading is public.
-      </p>
-
-      <Group className="g-mt-4">
-        <Row units={1} label="The instructions" value={`${size} characters`} tone="quiet" />
-      </Group>
     </Section>
   )
 }

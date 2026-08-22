@@ -22,11 +22,13 @@ const PERKS = [
   { title: 'Advanced features', body: 'Early access to new power-user features. Coming soon.' },
 ]
 
-// Top-of-settings section inviting optional financial support. Two paths:
-// a recurring Stripe subscription (through the BFF backend) and a Patreon link.
+// Settings section inviting optional financial support (it sits below the
+// actual settings — an ask never leads the page). Two paths: a recurring Stripe
+// subscription (through the BFF backend) and a Patreon link.
 //
 // GRAIN: a labelled section of hairline rows. The perks are rows, not a card
-// with tinted icons, and the one primary action is a bordered rectangle.
+// with tinted icons, and both support actions are bordered rectangles — the
+// ink-filled voice belongs to the user's content, not to asks.
 export default function SupporterSection() {
   const { oauthClient, isAuthenticated } = useAuth()
   const [plan, setPlan] = useState('monthly')
@@ -105,7 +107,8 @@ export default function SupporterSection() {
   return (
     <Section label="Support the app">
       <p className="g-lede g-mb-4">
-        One person builds this app. Support is optional and goes straight to running it.
+        One person builds this app. Support is optional, goes straight to running it, and you can change or cancel
+        anytime.
       </p>
 
       <Group>
@@ -140,7 +143,7 @@ export default function SupporterSection() {
                   { value: 'yearly', label: 'Yearly' },
                 ]}
               />
-              <Btn variant="primary" block icon={<Heart size={16} />} onClick={onSupport} disabled={loading} loading={loading}>
+              <Btn block icon={<Heart size={16} />} onClick={onSupport} disabled={loading} loading={loading}>
                 {loading ? 'Starting…' : 'Support with Stripe'}
               </Btn>
             </>
@@ -156,13 +159,6 @@ export default function SupporterSection() {
             <p className="g-lede">Support options are being set up. Check back soon.</p>
           )}
         </div>
-      )}
-
-      {(showStripe || PATREON_URL) && (
-        <p className="g-lede g-mt-3">
-          {showStripe && 'Stripe handles recurring support; change or cancel anytime. '}
-          {PATREON_URL && (showStripe ? 'Patreon works too if you have an account there.' : 'Support runs through Patreon.')}
-        </p>
       )}
     </Section>
   )

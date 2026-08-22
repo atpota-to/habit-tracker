@@ -236,6 +236,9 @@ export default function NumberEntryBar({ tracker, entries }) {
         target={targetScaled}
         unit={v.unit}
         fine
+        // An unlogged day speaks its verb, same as the home board and Quick
+        // Log — a bold "0 ml" claims a reading that was never taken.
+        placeholder={todayValueScaled(entries) == null ? 'Drag to log' : null}
         format={format}
         parse={parse}
         onCommit={commit}

@@ -55,12 +55,14 @@ const TIERS = [
 const FLOW_DESC =
   'You interact through this app, which reads and writes to your own personal data server (PDS) where your data lives; the Atmosphere is a separate layer where friends, feeds, and other apps read the public parts.'
 
-// One hairline-topped block: a heading line with an optional badge, then the
-// sentence in full underneath.
-function Line({ heading, badge, children }) {
+// One block: a heading line with an optional badge, then the sentence in full
+// underneath. Hairlines separate entries only — the FIRST entry sits under the
+// section head's own rule, which already closes the head (a leading hairline
+// here drew two rules 14px apart framing blank paper).
+function Line({ heading, badge, first = false, children }) {
   return (
     <>
-      <div className="g-hr g-mt-4" />
+      {!first && <div className="g-hr g-mt-4" />}
       <div className="g-spread g-mt-3">
         <span className="g-h3">{heading}</span>
         {badge}
@@ -81,8 +83,8 @@ export default function AtmosphereExplainer() {
 
       <Section label="Where your data goes">
         <div role="img" aria-label={FLOW_DESC}>
-          {LAYERS.map((l) => (
-            <Line key={l.id} heading={l.label}>
+          {LAYERS.map((l, i) => (
+            <Line key={l.id} heading={l.label} first={i === 0}>
               {l.sub}
             </Line>
           ))}
@@ -90,8 +92,8 @@ export default function AtmosphereExplainer() {
       </Section>
 
       <Section label="Who can see it?">
-        {TIERS.map((t) => (
-          <Line key={t.id} heading={t.label} badge={t.tag ? <Badge>{t.tag}</Badge> : null}>
+        {TIERS.map((t, i) => (
+          <Line key={t.id} heading={t.label} badge={t.tag ? <Badge>{t.tag}</Badge> : null} first={i === 0}>
             {t.blurb}
           </Line>
         ))}

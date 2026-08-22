@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
-import Segmented from './Segmented.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
+import OptionList from './grain/OptionList.jsx'
 import Btn from './grain/Btn.jsx'
 import Field, { TextField } from './grain/Field.jsx'
 import { Group } from './grain/Row.jsx'
@@ -56,9 +56,10 @@ export default function FolderSheet({ open, uri, onClose }) {
     }
   }
 
+  // Only the primary grows — a dismissal at equal width competed with the save.
   const footer = (
     <div className="g-inline">
-      <Btn className="g-grow" variant="quiet" onClick={onClose} disabled={submitting}>
+      <Btn variant="quiet" onClick={onClose} disabled={submitting}>
         Cancel
       </Btn>
       <Btn className="g-grow" variant="primary" onClick={submit} disabled={!name.trim() || submitting}>
@@ -83,14 +84,16 @@ export default function FolderSheet({ open, uri, onClose }) {
           <EmojiPicker value={icon} onChange={setIcon} substrate="project" suggestFrom={name} />
         </Field>
 
+        {/* Same control, same words as the create sheet's Visibility — one
+            concept is taught once. */}
         <Field label="Visibility" hint="All AT Protocol records are public; “unlisted” just keeps the folder out of social features.">
-          <Segmented
+          <OptionList
             value={visibility}
             onChange={setVisibility}
             ariaLabel="Folder visibility"
             options={[
-              { value: 'unlisted', label: 'Unlisted' },
-              { value: 'public', label: 'Public' },
+              { value: 'unlisted', label: 'Unlisted', sub: 'Off the feed and public profiles' },
+              { value: 'public', label: 'Public', sub: 'Shows on the feed and your profile' },
             ]}
           />
         </Field>
@@ -117,7 +120,7 @@ export default function FolderSheet({ open, uri, onClose }) {
       </Section>
 
       {editing && (
-        <Section label="Danger zone">
+        <Section label="Delete">
           <p className="g-lede g-mb-3">Deleting a folder keeps its trackers.</p>
           {!confirm ? (
             <Btn variant="danger" icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>

@@ -146,12 +146,32 @@
 .g-sec-head .g-btn {
   min-height: calc(var(--u) * 2 - 1px);
 }
+/* A range control (7d/30d/1y) may ride a section head instead of floating as
+   its own 2u block between two sections — same give-back so the head still
+   measures 2u. The seg's height is forced by its CHILDREN (a min-height on
+   the seg itself is a dead floor): 53px cells + the seg's 2×1px borders =
+   55px, + the head's hairline = exactly 2u, and the seg's bottom border no
+   longer doubles the head's rule. */
+.g-sec-head .g-seg {
+  min-height: calc(var(--u) * 2 - 1px);
+}
+.g-sec-head .g-seg-btn {
+  min-height: calc(var(--u) * 2 - 3px);
+}
 
 /* A group directly under a section head would otherwise draw a second hairline
    one pixel below the first. The head's rule opens the run. */
 .g-sec-head + .g-group,
 .g-sec-head + .g-list {
   border-top: 0;
+}
+
+/* Dockless shells (login, onboarding): .g-page's bottom padding reserves the
+   dock band, but these surfaces render no dock and their sticky footer is a
+   flex sibling that never overlays content — the reservation was ~100px of
+   dead paper above every wizard footer. Keep the safe area + 1u of air. */
+.g-app[data-dock='none'] .g-page {
+  padding-bottom: calc(env(safe-area-inset-bottom) + var(--sp-5));
 }
 
 /* ---- flow helpers ----
@@ -162,6 +182,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+}
+/* A Section inside a stack pays only the difference: the stack's u/2 gap plus
+   this margin totals exactly --sp-5, so a stack→section seam sits on the 1u
+   rhythm instead of the off-grid 42px (gap + full section margin) it measured
+   on every detail sheet. */
+.g-stack > .g-sec {
+  margin-top: calc(var(--sp-5) - var(--sp-4));
 }
 
 /* EVERY COLUMN COUNT IS A MAXIMUM, NOT A PROMISE.

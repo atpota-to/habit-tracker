@@ -6,6 +6,7 @@ import Btn from './grain/Btn.jsx'
 import Avatar from './grain/Avatar.jsx'
 import EmptyState from './grain/EmptyState.jsx'
 import { useAuth } from '../hooks/useAuth.js'
+import { openUserProfile } from '../state/uiStore.js'
 import { loadLeaderboard } from '../services/levelingService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { supabase } from '../services/supabase.js'
@@ -51,13 +52,11 @@ export default function LeaderboardView() {
   let bodyKey
   if (!configured) {
     bodyKey = 'dark'
-    // One statement, not two. The page note said "Ranked by XP the AppView
-    // derives from everyone's public activity", the label below repeated the
-    // word "Leaderboard" from the h1 100px above it, and the body said the note
-    // again in different words.
+    // One statement, not two — the label carries the fact, the body carries
+    // only what the label doesn't say (where your level lives, what fills in).
     body = (
       <EmptyState label="Not switched on yet">
-        Ranking everyone isn’t switched on yet. Your own level is on your profile, and this fills in when it is.
+        Your own level is on your profile — everyone’s ranking fills in here once the AppView comes online.
       </EmptyState>
     )
   } else if (loading && rows.length === 0) {
@@ -69,7 +68,11 @@ export default function LeaderboardView() {
   } else {
     bodyKey = 'rows'
     body = (
-      <List>
+      // data-top: the topbar's rule opens the run — the list's own border-top
+      // floated 14px below it, framing nothing. Every row's content pays the
+      // same left lane so the `.g-u--on` inset mark on your own row lands in
+      // reserved space instead of flush against the rank column.
+      <List data-top="false">
         {rows.map((r, i) => {
           const p = profiles.get(r.did) || {}
           const name = p.displayName || p.handle || r.handle || `${r.did.slice(0, 16)}…`
@@ -77,8 +80,8 @@ export default function LeaderboardView() {
           const flair = r.equippedBadge ? BADGES_BY_ID[r.equippedBadge]?.icon : undefined
           const mine = r.did === myDid
           return (
-            <Row key={r.did} units={2} on={mine}>
-              <span className="g-inline g-grow" style={{ minWidth: 0 }}>
+            <Row key={r.did} units={2} on={mine} onPress={() => openUserProfile(r.did)}>
+              <span className="g-inline g-grow" style={{ minWidth: 0, paddingLeft: 'var(--sp-4)' }}>
                 <span className="g-count" style={{ minWidth: '2.5ch', textAlign: 'right' }}>
                   {i + 1}
                 </span>

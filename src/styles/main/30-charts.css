@@ -99,6 +99,36 @@
 }
 
 /* ============================================================
+   DAY TIMELINE — the time substrate's 24h session chart.
+   Sessions are DATA → ink; only the RUNNING block is live → accent (rule 3 —
+   recorded sessions painted accent made the live one invisible). Hour rules
+   are hairlines; the now-playhead is a strong hairline, not a second accent.
+   Geometry (top/left/width/height percentages) stays inline at the call site.
+   ============================================================ */
+.g-tl-rule {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--hr);
+}
+.g-tl-block {
+  position: absolute;
+  min-width: 2px;
+  background: var(--tx);
+}
+.g-tl-block--live {
+  background: var(--ac);
+}
+.g-tl-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--hr2);
+}
+
+/* ============================================================
    BARS — flat vertical bars. --chart-h defaults to 4u.
    ============================================================ */
 

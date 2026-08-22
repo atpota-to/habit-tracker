@@ -335,7 +335,10 @@ app stays open — a pinned mode is never touched.
    them (a sheet head, the dock's util row) still fits a 320px screen. Where an
    icon button shares a line with a 2u control (the action bar) it squares up to
    2u. A head that carries a `.g-btn` gives back its own padding and hairline so
-   the block still measures exactly 1u/2u.
+   the block still measures exactly 1u/2u. A `.g-btn` **nested inside a `.g-u2`
+   row** is a mark on the 44px floor too (`.g-u2 .g-row .g-btn`): at 2u its
+   border fused with the group hairlines above and below — the row, not the
+   button, carries the grid.
 7. **The 44px floor is absolute and applies to every control, not just rows.**
    Buttons, chips, segmented cells, the clock chip and every drag surface
    (`.g-combwrap`, `.g-strata`) are ≥ `var(--tap)` in their smaller dimension.
@@ -354,16 +357,16 @@ class expects; deviating breaks the mechanic.
 
 | class | renders | markup |
 | --- | --- | --- |
-| `.g-app` | Root shell. `flex column`, `min-height: calc(100dvh + var(--scroll-buffer))`, `background: var(--pa)`, sets `--header-h`. | `<div class="g-app">` wrapping `<main class="g-page">` + `<nav class="g-dock">`. |
+| `.g-app` | Root shell. `flex column`, `min-height: calc(100dvh + var(--scroll-buffer))`, `background: var(--pa)`, sets `--header-h`. `data-dock="none"` (an attribute, keeping the vocabulary closed) marks a **dockless shell** — login, onboarding: `.g-page` drops the reserved dock band from its bottom padding (safe area + 1u remain), since a sticky `.g-form-foot` is a flex sibling that never overlays content and the reservation was ~100px of dead paper above every wizard footer. | `<div class="g-app">` wrapping `<main class="g-page">` + `<nav class="g-dock">`. |
 | `.g-page` | Page container: `max-width: var(--page-max)`, centred, `padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--gut) calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-5))`, `flex: 1 0 auto`. | `<main class="g-page">` |
 | `.g-page-head` | Page title block: **2u** min, bottom hairline, centred. ONE block: `.g-page-head-main` (the title with its `.g-page-note` stacked directly beneath) left, `.g-page-actions` right. It was 4u and bottom-aligned, which bought 76px of blank paper above the title on every screen — and the note then sat as a separate paragraph *below* the hairline, spending another ~1u of chrome while the head's right half stood empty. Name + state now read in one glance and the tools sit beside them. A `.g-btn` inside it takes `2u − --sp-3 − 1px` so the block still measures 2u (`.g-btn--icon` keeps its 44px square). | `<header class="g-page-head"><div class="g-page-head-main"><h1 class="g-h1">…</h1><p class="g-page-note">…</p></div><div class="g-page-actions">…</div></header>` |
 | `.g-page-head-main` | The title + note column: `flex column; gap: var(--sp-1); min-width: 0; flex: 1 1 auto`. | |
 | `.g-page-actions` | The head's tool cluster: `flex; align-items:center; gap: 0; flex: none`. **Flush, not gapped** — a 16px glyph centred in a 44px target already carries 14px of air each side, so any gap between icon buttons read as strewn. A `.g-count` in the cluster keeps `margin-inline-end: var(--sp-3)`; a text `.g-btn` keeps `margin-inline-start: var(--sp-3)`. | |
 | `.g-page-note` | One dim sentence directly under the title, inside `.g-page-head-main` (margin 0 there — the column gap is the spacing; a standalone use keeps `margin-top: var(--sp-3)`). Replaces `PageGreeting`/`SkyKicker`. | `<p class="g-page-note">4 of 6 kept. Water's short.</p>` |
 | `.g-sec` | A section: `margin-top: var(--sp-5)`. | `<section class="g-sec">` |
-| `.g-sec-head` | 1u row: a `.g-label` left, optional action right. Bottom hairline. | `<div class="g-sec-head"><span class="g-label">…</span><button class="g-btn g-btn--quiet g-btn--sm">…</button></div>` |
+| `.g-sec-head` | 1u row: a `.g-label` left, optional action right. Bottom hairline. A `.g-seg` may ride the head as its action (a trend section's range control) with the same 2u−1px give-back a `.g-btn` gets — a range picker floating as its own 2u block between two sections hugged nothing. | `<div class="g-sec-head"><span class="g-label">…</span><button class="g-btn g-btn--quiet g-btn--sm">…</button></div>` |
 | `.g-group` | A hairline-bounded run of rows. `border-top: 1px solid var(--hr)`; last child loses its bottom hairline. `data-top="false"` (emitted by `Group top={false}`) drops the top hairline — an attribute, not a class, so the vocabulary stays closed. | `<div class="g-group">` + `.g-u` / `.g-u2` children. |
-| `.g-stack` | Vertical flow, `gap: var(--sp-4)`. For blocks, **not** for rows (rows carry their own hairlines and must not be gapped). | `<div class="g-stack">` |
+| `.g-stack` | Vertical flow, `gap: var(--sp-4)`. For blocks, **not** for rows (rows carry their own hairlines and must not be gapped). A `.g-sec` inside a stack pays only the difference (`margin-top: --sp-5 − --sp-4`), so a stack→section seam totals exactly 1u instead of the off-grid 42px it used to measure on every detail sheet. | `<div class="g-stack">` |
 | `.g-cols` | 2-column grid, `gap: var(--sp-4)`. **The count is a maximum, not a promise:** `repeat(auto-fit, minmax(min(150px,100%), 1fr))`, so it drops to one column at 320px rather than cutting a label. Children get `min-width: 0`. | `<div class="g-cols">` |
 | `.g-cols-3` / `.g-cols-4` | 3- / 4-column grid, same gap, same `auto-fit` rule with a `136px` / `96px` floor. **Any grid whose cells hold a title plus a subtitle must have a real floor** — the onboarding persona grid at 3×120px hard-cut every title. | |
 | `.g-spread` | `display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3)`. | |
@@ -490,6 +493,7 @@ class expects; deviating breaks the mechanic.
 | `.g-dist-row` | `.g-u2` with a label, an inline bar, and a value. | |
 | `.g-dist-bar` | The proportion bar: `height:3px; background:var(--hr2)`; width inline %. | |
 | `.g-progress` | A 1u progress row: `position:relative; background:transparent; border-bottom:1px solid var(--hr)` with an inner `.g-fill`. **The fill is a 3px accent rule along the BOTTOM of the row, not a wash behind the label** — full-height, a 3% value lit the first letter and read as a text-selection artefact. Used for derived percentages only. | |
+| `.g-tl-rule` / `.g-tl-block` / `.g-tl-block--live` / `.g-tl-now` | The DAY TIMELINE (time substrate's 24h session chart): hour rules are `--hr` hairlines, **recorded session blocks are ink** (they are data — painted accent, the live one was invisible), only the **running** block takes the accent, and the now-playhead is a `--hr2` strong hairline. Geometry percentages stay inline at the call site. | `<div class="g-tl-block g-tl-block--live" style="top:…;height:…">` |
 
 ### C.5 Chrome
 
@@ -529,7 +533,7 @@ class expects; deviating breaks the mechanic.
 | `.g-chip` | Small bordered rectangle: `font-size:var(--fs-tiny); font-weight:600; letter-spacing:.02em; padding:8px 11px; min-height:var(--tap); background:transparent; color:var(--dim); border:1px solid var(--hr2); border-radius:0`. `:active { transform: translateY(1px) }`. | `<button class="g-chip" aria-pressed="false">` |
 | `.g-chip--on` | Selected: `background:var(--tx); color:var(--pa); border-color:var(--tx)`. Also set `aria-pressed="true"`. | |
 | `.g-chip--ghost` | Advisory / add-new: `border-style:dashed`. | |
-| `.g-chip-strip` | A `.g-scroll-x` row of chips, `gap:var(--sp-3); padding-block:var(--sp-3)`. | |
+| `.g-chip-strip` | A `.g-scroll-x` row of chips, `gap:var(--sp-3); padding-block:var(--sp-3)`. Inside a `.g-group` the strip belongs to the mechanic row above it: that row goes `bare` and the strip closes the unit on its own bottom hairline (dropped again at the group's end) — floating between two rules, the category chips read as the *next* tracker's control. | |
 | `.g-seg` | Segmented control: `display:flex; align-items:stretch; min-height:calc(var(--u)*2); border:1px solid var(--hr2)`; children divided by `border-left:1px solid var(--hr2)`. Radius 0. 2u so it lines up with the `.g-input` it shares a row with. | `<div class="g-seg" role="tablist">` |
 | `.g-seg-btn` | One cell: `flex:1; min-height:calc(var(--u)*2 - 2px); background:transparent; color:var(--dim); font-size:var(--fs-tiny); font-weight:600; border:0`. | `<button class="g-seg-btn" role="tab">` |
 | `.g-seg-btn--on` | `background:var(--tx); color:var(--pa)`. | |

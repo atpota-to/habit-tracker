@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Trash2, Pencil, History } from 'lucide-react'
+import { Trash2, History } from 'lucide-react'
 import EntryImages from './EntryImages.jsx'
 import SwipeRow from './SwipeRow.jsx'
 import { GoalStatus, StatRows } from './NumberDetail.jsx'
@@ -66,11 +66,28 @@ function ListEditRow({ tracker, entry, onDone, onRemove }) {
   )
 }
 
+// THE ROW IS THE CONTROL — the whole page opens the inline editor, matching
+// Time's SessionRow and Game's MatchRow, so the three timestamped-entry
+// substrates share one interaction grammar. No per-row pencil: a permanent
+// 44px widget on every page stole width from the words that ARE the entry.
+// A left-swipe keeps the fast delete; image taps stop their own propagation.
 function ListPage({ entry, did, onEdit, onSwipeDelete }) {
   const v = entry.value || {}
   return (
     <SwipeRow actions={[{ icon: <Trash2 size={16} />, label: 'Delete', danger: true, onAction: onSwipeDelete }]}>
-      <div className="g-jot">
+      <div
+        className="g-jot g-u--press"
+        role="button"
+        tabIndex={0}
+        onClick={onEdit}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          onEdit()
+        }}
+        aria-label={`Edit entry${v.createdAt ? ` — ${timeLabel(v.createdAt)}` : ''}`}
+      >
         <div className="g-jot-gut">
           <span>{v.createdAt ? timeLabel(v.createdAt) : ''}</span>
         </div>
@@ -79,9 +96,6 @@ function ListPage({ entry, did, onEdit, onSwipeDelete }) {
           {v.title && <div className="g-h3">{v.title}</div>}
           {v.note && <div>{v.note}</div>}
           <EntryImages did={did} images={v.images} />
-        </div>
-        <div className="g-inline" style={{ flex: 'none', paddingLeft: 'var(--sp-2)' }}>
-          <Btn iconOnly size="sm" variant="quiet" icon={<Pencil size={14} />} ariaLabel="Edit entry" onClick={onEdit} />
         </div>
       </div>
     </SwipeRow>
@@ -164,7 +178,8 @@ export default function ListDetail({ tracker, entries }) {
               <div className="g-u g-u--top">
                 <div className="g-row">
                   <span className="g-label">{dayLabel(g.date)}</span>
-                  <span className="g-count">{g.items.length}</span>
+                  {/* A count of 1 says nothing the single row beneath doesn't. */}
+                  {g.items.length > 1 && <span className="g-count">{g.items.length}</span>}
                 </div>
               </div>
               {g.items.map((e) =>

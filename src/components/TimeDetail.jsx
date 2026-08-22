@@ -192,13 +192,23 @@ export default function TimeDetail({ tracker, entries }) {
 
       {/* The lead chart: today as a 24-hour band, every session in its real
           place. Daily totals live below — they answer "how much", this answers
-          "when". */}
+          "when". The chart only mounts once there is a session (or a running
+          clock) to place on it — an empty ruled grid with zoom chrome and a
+          "Tracked 0m" reading is 200px of structure implying failure. */}
       <Section label="Today">
-        <DayTimeline sessions={todaySessions} date={todayKey} live={liveSession} />
+        {todaySessions.length === 0 && !liveSession ? (
+          <EmptyState bare>Nothing tracked yet today — hold Start below.</EmptyState>
+        ) : (
+          <DayTimeline sessions={todaySessions} date={todayKey} live={liveSession} />
+        )}
       </Section>
 
-      <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} block ariaLabel="Chart range" />
-      <Section label={`${RANGE_LABEL[range]} · ${formatDuration(rangeTotal)}`}>
+      {/* The range control rides the head of the section it governs — a
+          floating segmented between two blocks hugged neither. */}
+      <Section
+        label={`${RANGE_LABEL[range]} · ${formatDuration(rangeTotal)}`}
+        action={<Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} ariaLabel="Chart range" />}
+      >
         {hasReading(bars) ? (
           <Bars data={bars} axis={axisEnds(bars)} format={formatDuration} ariaLabel={RANGE_LABEL[range]} />
         ) : (

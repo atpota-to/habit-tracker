@@ -14,7 +14,9 @@ import Toggle from '../grain/Toggle.jsx'
 //  - folders: Set<string> of persona ids to gather into a folder
 //  - onTogglePreset(id) / onSetGroupAll(personaId, presetIds, enable) / onToggleFolder(personaId)
 //
-// Grain: one Section per persona — a caps head with the running count and a
+// Grain: one Section per persona — a caps head (the persona name only: the
+// emoji shrank illegibly at label size and every row below carries its own
+// Glyph) with the running count as a `.g-count` in the right slot beside the
 // single Add all / Clear action, a hairline run of checkbox rows, then the
 // folder switch as its own row. There is deliberately NO substrate badge: it
 // cost 44–99px of every row (the dataset one was 99px of a 358px row), hard-cut
@@ -39,11 +41,18 @@ export default function PersonaTrackerList({
         return (
           <Section
             key={persona.id}
-            label={`${persona.emoji} ${persona.label} · ${onCount}/${ids.length}`}
+            label={persona.label}
             action={
-              <Btn size="sm" variant="quiet" onClick={() => onSetGroupAll(persona.id, ids, !allOn)}>
-                {allOn ? 'Clear' : 'Add all'}
-              </Btn>
+              <span style={{ display: 'flex', alignItems: 'center' }}>
+                {/* .g-page-actions precedent: a g-count keeps --sp-3 of breath
+                    before a text button. */}
+                <span className="g-count" style={{ marginInlineEnd: 'var(--sp-3)' }}>
+                  {onCount}/{ids.length}
+                </span>
+                <Btn size="sm" variant="quiet" onClick={() => onSetGroupAll(persona.id, ids, !allOn)}>
+                  {allOn ? 'Clear' : 'Add all'}
+                </Btn>
+              </span>
             }
           >
             <Group>

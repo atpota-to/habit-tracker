@@ -94,8 +94,9 @@ export default function ChallengesView() {
     <>
       <PageHead
         title="Challenges"
-        note={empty ? undefined : `${active} of yours active. You're in ${joinedUris.size}.`}
-        count={total || null}
+        // The note is the single numeric voice — a bare `.g-count` beside it
+        // was a third, unlabeled figure padding the tool cluster.
+        note={empty ? undefined : `${total} challenge${total === 1 ? '' : 's'} — ${active} active, ${joinedUris.size} joined.`}
         actions={
           empty ? null : (
             <Btn size="sm" icon={<Plus size={15} />} onClick={() => openChallengeCreate(null)}>

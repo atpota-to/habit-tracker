@@ -4,7 +4,6 @@ import Sheet from './Sheet.jsx'
 import Segmented from './Segmented.jsx'
 import SwipeRow from './SwipeRow.jsx'
 import Btn from './grain/Btn.jsx'
-import Chip from './grain/Chip.jsx'
 import Banner from './grain/Banner.jsx'
 import Field, { TextField } from './grain/Field.jsx'
 import EmptyState from './grain/EmptyState.jsx'
@@ -122,19 +121,19 @@ function EditRow({ tracker, entry, onDone }) {
 
 // Log a value for a day that has no entry yet (missed days aren't rows, so the
 // inline editor can't reach them). Same controls as EditRow; writes through
-// logNumber's deterministic per-day rkey, so it's a plain upsert.
-function AddPastDay({ tracker, entries }) {
+// logNumber's deterministic per-day rkey, so it's a plain upsert. The trigger
+// is the sheet's footer button (§F.2 — the single primary action lives at the
+// thumb, not as a chip above the rows); this form expands in the body.
+function AddPastDay({ tracker, entries, onClose }) {
   const v = tracker.value || {}
   const scale = v.scale || 0
   const numericInput = numericInputFor(tracker)
 
-  const [open, setOpen] = useState(false)
   const [date, setDate] = useState('')
   const [num, setNum] = useState('')
   const [done, setDone] = useState('done')
   const [note, setNote] = useState('')
   useEffect(() => {
-    setOpen(false)
     setDate('')
     setNum('')
     setDone('done')
@@ -151,22 +150,13 @@ function AddPastDay({ tracker, entries }) {
     const value = numericInput ? toStored(Number(num), scale) : done === 'done' ? 1 : 0
     const res = await logNumber(tracker, value, { date, note: note.trim() || undefined })
     if (res?.ok !== false) {
-      setOpen(false)
       setDate('')
       setNum('')
       setNote('')
+      onClose()
     }
   }
 
-  if (!open) {
-    return (
-      <div className="g-inline">
-        <Chip ghost icon={<CalendarPlus size={13} />} onClick={() => setOpen(true)}>
-          Log a past day
-        </Chip>
-      </div>
-    )
-  }
   return (
     <div className="g-stack">
       <TextField
@@ -188,7 +178,7 @@ function AddPastDay({ tracker, entries }) {
         onSubmit={save}
       />
       <div className="g-inline">
-        <Btn variant="quiet" className="g-grow" onClick={() => setOpen(false)}>
+        <Btn variant="quiet" className="g-grow" onClick={onClose}>
           Cancel
         </Btn>
         <Btn variant="primary" className="g-grow" onClick={save} disabled={!canSave}>
@@ -213,9 +203,11 @@ export default function HistorySheet({ open, uri, onClose }) {
 
   const [editDate, setEditDate] = useState(null)
   const [confirmDate, setConfirmDate] = useState(null)
+  const [adding, setAdding] = useState(false) // the footer button expands AddPastDay in the body
   useEffect(() => {
     setEditDate(null)
     setConfirmDate(null)
+    setAdding(false)
   }, [uri, open])
 
   const remove = async (date, entry) => {
@@ -273,13 +265,29 @@ export default function HistorySheet({ open, uri, onClose }) {
       onClose={onClose}
       title={tracker ? `${tracker.value?.name || 'Tracker'} · History` : 'History'}
       headerActions={backAction}
+      // The sheet's one create action lives in the sticky footer at the thumb,
+      // like every sibling sheet's primary — not as a chip above the rows. It
+      // holds while the form is open above; the form's own Cancel/Save close it.
+      footer={
+        tracker && !readOnly ? (
+          <Btn
+            variant="primary"
+            block
+            icon={<CalendarPlus size={16} />}
+            onClick={() => setAdding(true)}
+            disabled={adding}
+          >
+            Log a past day
+          </Btn>
+        ) : null
+      }
     >
       {tracker && (
         <div className="g-stack">
           {readOnly && rows.length > 0 && (
             <Banner>Auto-tracked from {tracker.value.connection.collection} — this history is read-only.</Banner>
           )}
-          {!readOnly && <AddPastDay tracker={tracker} entries={entries} />}
+          {!readOnly && adding && <AddPastDay tracker={tracker} entries={entries} onClose={() => setAdding(false)} />}
           {rows.length === 0 ? (
             // `bare`: the head already says History. A caps "NO LOGS YET" under
             // it is the same sentence twice.

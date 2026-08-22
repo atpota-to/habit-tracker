@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import { Trash2 } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import TrackerGlyph from './TrackerGlyph.jsx'
 import DashboardWidget from './DashboardWidget.jsx'
@@ -9,7 +10,7 @@ import Select from './grain/Select.jsx'
 import Toggle from './grain/Toggle.jsx'
 import Btn from './grain/Btn.jsx'
 import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
-import { useTrackers, createWidget, updateWidget } from '../state/trackerStore.js'
+import { useTrackers, createWidget, updateWidget, deleteWidget } from '../state/trackerStore.js'
 
 // Chart kinds a widget can be. Widgets bind to the data-bearing substrates
 // (number/time/list/dataset); projects carry no datapoints.
@@ -72,12 +73,14 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const [stat, setStat] = useState('total')
   const [showGoal, setShowGoal] = useState(false)
   const [datasetSource, setDatasetSource] = useState('count')
+  const [confirm, setConfirm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     if (!open) return
     const v = editing?.value
     const c = v?.config || {}
+    setConfirm(false)
     setType(v?.type || 'heatmap')
     setTrackerUri(v?.tracker || '')
     setTitle(v?.title || '')
@@ -161,17 +164,9 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
 
   return (
     <Sheet open={open} onClose={onClose} title={editing ? 'Edit widget' : 'Add widget'} footer={footer}>
-      <div className="g-stack">
-        <Select label="Chart type" value={type} onChange={setType} options={types} />
-
-        <TextField
-          label="Title (optional)"
-          value={title}
-          onChange={setTitle}
-          placeholder="Defaults to the tracker name"
-        />
-      </div>
-
+      {/* The tracker leads: the chart types on offer depend on its substrate
+          (Distribution is List/Time-only, datasets add a Measure), so the type
+          list is right on first render instead of quietly resetting later. */}
       <Section label="Tracker">
         {options.length === 0 ? (
           <p className="g-lede">
@@ -202,6 +197,8 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
 
       <Section label="Configuration">
         <div className="g-stack">
+          <Select label="Chart type" value={type} onChange={setType} options={types} />
+
           {isDataset && type !== 'distribution' && (
             <Select
               label="Measure"
@@ -264,9 +261,42 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         </div>
       </Section>
 
+      {/* Last: the title defaults from the tracker name, so it can only be
+          sensibly filled once the tracker above is picked. */}
+      <div className="g-mt-5">
+        <TextField
+          label="Title (optional)"
+          value={title}
+          onChange={setTitle}
+          placeholder="Defaults to the tracker name"
+        />
+      </div>
+
       {preview && (
         <Section label="Preview">
           <DashboardWidget widget={preview} />
+        </Section>
+      )}
+
+      {editing && (
+        <Section label="Danger">
+          {!confirm ? (
+            <Btn variant="danger" block icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>
+              Remove widget
+            </Btn>
+          ) : (
+            <Btn
+              variant="danger"
+              block
+              onClick={async () => {
+                await deleteWidget(editing)
+                onClose()
+              }}
+            >
+              Confirm remove
+            </Btn>
+          )}
+          <p className="g-lede g-mt-3">Removing a widget touches neither the tracker nor its data.</p>
         </Section>
       )}
     </Sheet>

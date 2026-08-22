@@ -214,11 +214,12 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
             />
           </div>
 
-          {/* derived — the one place a value reads in the accent */}
+          {/* derived — the one place a value reads in the accent. Unset speaks
+              the verb in the quiet voice, never a placeholder dash. */}
           <Group>
             <Row
               label="Duration"
-              value={durationSeconds > 0 ? formatDuration(durationSeconds) : '—'}
+              value={durationSeconds > 0 ? formatDuration(durationSeconds) : 'Enter hours or minutes'}
               tone={durationSeconds > 0 ? 'accent' : 'quiet'}
             />
           </Group>

@@ -87,7 +87,10 @@ export default function NavOrderEditor() {
       onDragCancel={onDragCancel}
     >
       <SortableContext items={items} strategy={verticalListSortingStrategy}>
-        <ul className="g-group">
+        {/* data-top drops the group's own top rule — the section head's hairline
+            opens this run, and the sibling de-dup can't be trusted here (dnd-kit
+            may inject nodes between the head and the list). */}
+        <ul className="g-group" data-top="false">
           {items.map((key) => (
             <SortableRow key={key} id={key} />
           ))}

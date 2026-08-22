@@ -289,6 +289,16 @@
   margin-top: var(--sp-4);
 }
 
+/* The contract (§C.8) has always said a `.g-empty` opening a sheet body
+   tightens — the head's hairline is already the separation — but the rule
+   never existed, so an empty sheet's one sentence floated ~46px below the
+   head. Only the padding is zeroed HERE: the opener rule above (whose :not()
+   chain out-specifies this selector, so a margin-top written here would be
+   dead) already delivers the u/2 of air via margin-top. */
+.g-sheet-body > .g-empty:first-child {
+  padding-top: 0;
+}
+
 /* .g-sheet-foot shares .g-form-foot's recipe — declared together in
    11-forms.css so the two can never drift apart. */
 

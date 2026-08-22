@@ -60,8 +60,10 @@ export default function HandleTypeahead({ selected = [], onChange }) {
         />
       </div>
 
+      {/* data-top: the search row's own bottom hairline opens the run — the
+          list's border-top on top of it doubled the rule under the box. */}
       {query.trim() && (
-        <List>
+        <List data-top="false">
           {loading && (
             <Row units={1}>
               <span className="g-k">Searching…</span>

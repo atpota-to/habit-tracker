@@ -72,7 +72,9 @@ export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEF
       </div>
 
       <Section label={moreLabel}>
-        <Group>
+        {/* These select in place exactly like the gesture radios above — no
+            chevron, because the row keeps no navigation promise. */}
+        <Group role="radiogroup" aria-label={moreLabel}>
           {OTHERS.map((p) => (
             <Row
               key={p.id}
@@ -81,7 +83,8 @@ export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEF
               sub={p.blurb}
               on={selectedId === p.id}
               onPress={() => onPick(p)}
-              chevron
+              role="radio"
+              aria-checked={selectedId === p.id}
             />
           ))}
         </Group>
@@ -104,7 +107,7 @@ function GestureRow({ gesture, selected, onSelect }) {
 
 // Shared shell: a 2u radio row. `pre` renders before `.g-row` (the fill / pulse
 // layers, which must be siblings of the content, not inside it).
-function MiniRow({ title, sub, selected, onSelect, value, valueLive, className, pre, right, bind, onKeyExtra, ...rest }) {
+function MiniRow({ title, sub, selected, onSelect, value, valueLive, valueQuiet, className, pre, right, bind, onKeyExtra, ...rest }) {
   const onKeyDown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -131,7 +134,7 @@ function MiniRow({ title, sub, selected, onSelect, value, valueLive, className, 
           <span className="g-sub">{sub}</span>
         </span>
         {right}
-        {value != null && <span className={cx('g-v', valueLive && 'g-v--ac')}>{value}</span>}
+        {value != null && <span className={cx('g-v', valueLive && 'g-v--ac', valueQuiet && 'g-v--q')}>{value}</span>}
       </div>
     </div>
   )
@@ -212,7 +215,7 @@ function CombMini({ title, sub, selected, onSelect }) {
           </span>
         </span>
       }
-      value={v > 0 ? String(v) : '—'}
+      value={v > 0 ? String(v) : null /* silence until a reading — the title speaks the verb */}
       valueLive={scrub.dragging}
     />
   )
@@ -258,7 +261,7 @@ function TapMini({ title, sub, selected, onSelect }) {
           ))}
         </span>
       }
-      value={taps.length ? String(taps.length) : '0'}
+      value={taps.length ? String(taps.length) : null /* a bare 0 would claim a reading */}
       valueLive={taps.length > 0}
     />
   )
@@ -324,6 +327,7 @@ function BandMini({ title, sub, selected, onSelect }) {
       }
       value={startedAt ? formatClockMs(elapsed) : 'hold'}
       valueLive={!!startedAt}
+      valueQuiet={!startedAt /* idle "hold" is an instruction, not a measurement */}
     />
   )
 }

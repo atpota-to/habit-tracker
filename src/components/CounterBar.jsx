@@ -66,6 +66,7 @@ export default function CounterBar({ tracker, entries, note, onLogged }) {
         onSettle={() => {
           physical.current = false
         }}
+        placeholder="Tap to count"
         ariaLabel={`${v.name || 'Count'}, tap to count`}
       />
     </div>

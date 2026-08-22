@@ -70,7 +70,7 @@ import { exportTrackerCsv, exportTrackerJson } from '../utils/exportData.js'
 import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
 import { hasConnection, cleanConnection } from '../utils/connection.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { withinRange, dailyItemCounts } from '../utils/analytics.js'
+import { withinRange } from '../utils/analytics.js'
 import {
   habitStreak,
   habitPeriod,
@@ -83,7 +83,6 @@ import {
 } from '../utils/metrics.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum, formatReading } from '../utils/format.js'
-import { formatDuration } from '../utils/duration.js'
 import {
   openFolder,
   openDetail,
@@ -251,8 +250,12 @@ function NumberData({ tracker, entries }) {
       )}
       <GoalStatus status={status} fmt={(x) => formatNum(round2(x))} />
 
-      <Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} block ariaLabel="Chart range" />
-      <Section label={RANGE_LABEL[range]}>
+      {/* The range control rides the head of the section it governs — a
+          floating segmented between two blocks hugged neither. */}
+      <Section
+        label={RANGE_LABEL[range]}
+        action={<Segmented value={range} onChange={setRange} options={RANGE_OPTIONS} ariaLabel="Chart range" />}
+      >
         {hasReading(bars) ? (
           <Bars
             data={bars}
@@ -304,35 +307,11 @@ function NumberData({ tracker, entries }) {
   )
 }
 
-// A goal reading in EXACTLY the voice GoalStatus prints it in, so the head and
-// the row 35px below it can never disagree ("46650 / 2000 ml" over
-// "46,650 / 2,000 ml" was the same fact formatted two ways).
-function goalHeadline(goalStatus, substrate) {
-  if (goalStatus.indeterminate) return null
-  if (
-    substrate === 'time' &&
-    (goalStatus.type === 'reach' || (goalStatus.type === 'limit' && goalStatus.target > 0))
-  ) {
-    return `${formatDuration(goalStatus.current)} / ${formatDuration(goalStatus.target)}`
-  }
-  const cur = Number(goalStatus.current)
-  const tgt = Number(goalStatus.target)
-  if (
-    (goalStatus.type === 'reach' || goalStatus.type === 'limit') &&
-    Number.isFinite(cur) &&
-    Number.isFinite(tgt) &&
-    tgt > 0
-  ) {
-    return `${formatNum(round2(cur))} / ${formatNum(round2(tgt))}${goalStatus.unit ? ` ${goalStatus.unit}` : ''}`
-  }
-  return goalStatus.label || null
-}
-
 // The one dim sentence under the tracker's name. THREE CLAUSES, hard cap: at
 // .64rem in a head that also holds a glyph and three buttons, Practice's five
 // ("Time · Timer · 3 categories · 6h 25m / 1h · streak 14") had nowhere to go
-// but the ellipsis. What survives is what the tracker IS, how it is DOING, and
-// the streak.
+// but the ellipsis. What survives is what the tracker IS — the live reading
+// already speaks in the body, in the accent, the moment the sheet opens.
 const HEAD_CLAUSES = 3
 
 function configLine(tracker, entries, substrate, method) {
@@ -346,6 +325,8 @@ function configLine(tracker, entries, substrate, method) {
   // a word and itself.
   if (mm && mm.label !== meta?.label) config.push(mm.label)
   if (substrate === 'project') {
+    // Project keeps its count here: its body deliberately prints only the
+    // derived percentage, so the head is the one place "2 of 4 done" reads.
     const ms = tracker.value?.milestones || []
     if (ms.length) {
       const done = projectMilestoneStatus(tracker).filter((r) => r.done).length
@@ -353,19 +334,18 @@ function configLine(tracker, entries, substrate, method) {
     }
     return { config, status }
   }
-  const goalStatus = deriveGoalStatus(tracker, entries)
-  if (goalStatus.type !== 'none') {
-    status.push(goalHeadline(goalStatus, substrate) || goalStatus.type)
+  // No goal or streak clause here. Every substrate body opens with GoalStatus
+  // and a streak stat row, so a status clause in the head repeated the first
+  // body rows verbatim on arrival — "1,400 / 2,000 ml · streak 2" 60px above
+  // "Goal 1,400 / 2,000 ml" over "day streak 2". The note keeps configuration
+  // (substrate · input · unit / category count).
+  const v = tracker.value || {}
+  if (v.unit) config.push(v.unit)
+  else if ((v.categories || []).length) {
+    const n = v.categories.length
+    config.push(`${n} ${n === 1 ? 'category' : 'categories'}`)
   }
-  if (goalStatus.type !== 'streak') {
-    // Streak goals already carry the streak in their label — don't repeat it.
-    const series = substrate === 'number' ? entries : dailyItemCounts(entries)
-    const streak = habitStreak(series, habitPeriod(tracker), habitTarget(tracker))
-    if (streak > 0) status.push(`streak ${streak}`)
-  }
-  // Status is the live reading, so it outranks configuration when space runs out.
-  const keptConfig = config.slice(0, Math.max(1, HEAD_CLAUSES - status.length))
-  return { config: keptConfig, status: status.slice(0, HEAD_CLAUSES - keptConfig.length) }
+  return { config: config.slice(0, HEAD_CLAUSES), status }
 }
 
 // SPEC TEXT — the tracker's whole configuration as readable lines (rule 5).
@@ -519,9 +499,15 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   // rows, and rule 5 means it is always there rather than gated behind a menu.
   const headerActions = tracker ? <SheetScreenControls /> : null
 
+  // ONE rule per seam: the list/dataset/game timelines close on their last
+  // row's own bottom hairline (raw units, not a Group run), so the spec row
+  // opening with a top hairline stacked two rules across one 14px gap. Where
+  // the block above ends hairline-less (Number's Group last-child, project,
+  // an EmptyState when the timeline is empty) the opener stays.
+  const specTop = !(['list', 'dataset', 'game'].includes(substrate) && entries.length > 0)
   const specRow =
     tracker && view === 'data' ? (
-      <Group top>
+      <Group top={specTop}>
         <Row
           units={2}
           label="Full spec"

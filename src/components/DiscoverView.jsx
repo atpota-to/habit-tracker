@@ -12,9 +12,11 @@ import { loadDiscoverTrackers, isDiscoveryConfigured } from '../services/discove
 
 const FILTERS = ['all', ...SUBSTRATE_ORDER]
 
-// Public trackers other people made. GRAIN: a search row, a chip strip of
-// substrates, and a hairline list of rows — no grid of cards.
-export default function DiscoverView({ sort = 'popular' }) {
+// Public trackers other people made. GRAIN: a search row, then one control
+// line — substrate chips left, the Popular/Recent sort pinned right — over a
+// hairline list of rows. No grid of cards; search is the scope's primary job,
+// so it comes first, and the sort never reads at tab-bar rank.
+export default function DiscoverView({ sort = 'popular', onSortChange }) {
   const [kind, setKind] = useState('all')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('loading')
@@ -71,19 +73,36 @@ export default function DiscoverView({ sort = 'popular' }) {
         )}
       </div>
 
-      <ChipStrip>
-        {FILTERS.map((f) => (
-          <Chip key={f} selected={kind === f} onClick={() => setKind(f)}>
-            {f === 'all' ? 'All' : SUBSTRATE_META[f].label}
-          </Chip>
-        ))}
-      </ChipStrip>
+      <div className="g-spread">
+        <div className="g-grow">
+          <ChipStrip>
+            {FILTERS.map((f) => (
+              <Chip key={f} selected={kind === f} onClick={() => setKind(f)}>
+                {f === 'all' ? 'All' : SUBSTRATE_META[f].label}
+              </Chip>
+            ))}
+          </ChipStrip>
+        </div>
+        {onSortChange && (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flex: 'none' }}>
+            <Chip selected={sort === 'popular'} onClick={() => onSortChange('popular')}>
+              Popular
+            </Chip>
+            <Chip selected={sort === 'recent'} onClick={() => onSortChange('recent')}>
+              Recent
+            </Chip>
+          </span>
+        )}
+      </div>
 
-      {status === 'loading' ? (
+      {/* Skeletons stand in for structure whose content is unknown — while a
+          refinement is in flight the previous results stay on screen and swap
+          in place, instead of flashing six placeholder rows per keystroke. */}
+      {status === 'loading' && items.length === 0 ? (
         <SkeletonRows rows={6} units={2} />
       ) : status === 'error' ? (
         <Banner tone="err">Couldn’t reach the AppView. Try again shortly.</Banner>
-      ) : items.length === 0 ? (
+      ) : status === 'ready' && items.length === 0 ? (
         <EmptyState bare>
           {search ? `Nothing matches “${search.trim()}”.` : 'No public trackers to show yet.'}
         </EmptyState>

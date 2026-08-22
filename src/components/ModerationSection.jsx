@@ -2,7 +2,6 @@ import { useState } from 'react'
 import Section from './grain/Section.jsx'
 import Row, { Group } from './grain/Row.jsx'
 import OptionList from './grain/OptionList.jsx'
-import Btn from './grain/Btn.jsx'
 import { useTrackers, setDefaultEngagement, applyEngagementToAll } from '../state/trackerStore.js'
 import { openBlockedAccounts } from '../state/uiStore.js'
 import { ENGAGEMENT_OPTIONS, engagementLabel } from '../utils/engagement.js'
@@ -45,14 +44,27 @@ export default function ModerationSection() {
         />
       </div>
 
-      <div className="g-mt-3">
-        <Btn block onClick={applyAll} disabled={applying || !trackers.length} loading={applying}>
-          {applying ? 'Applying…' : `Apply “${engagementLabel(def)}” to all my trackers`}
-        </Btn>
-      </div>
-
+      {/* Every control is a row (§F.4) — the quoted default lives in the sub,
+          where long labels wrap instead of bursting a button. The blocked count
+          stays silent at zero; the row is a link either way. */}
       <Group className="g-mt-4">
-        <Row label="Blocked accounts" value={blocks.length} tone="quiet" chevron onPress={openBlockedAccounts} />
+        <Row
+          label="Apply to existing trackers"
+          sub={
+            applying
+              ? 'Applying…'
+              : `Sets all ${trackers.length} tracker${trackers.length === 1 ? '' : 's'} to “${engagementLabel(def)}”`
+          }
+          onPress={applyAll}
+          disabled={applying || !trackers.length}
+        />
+        <Row
+          label="Blocked accounts"
+          value={blocks.length > 0 ? blocks.length : null}
+          tone="quiet"
+          chevron
+          onPress={openBlockedAccounts}
+        />
       </Group>
     </Section>
   )

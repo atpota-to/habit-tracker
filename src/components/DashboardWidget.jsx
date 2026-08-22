@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Pencil, Trash2, Share2 } from 'lucide-react'
+import { Pencil, Share2 } from 'lucide-react'
 import { useTrackers } from '../state/trackerStore.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { useAuth } from '../hooks/useAuth.js'
@@ -136,7 +136,7 @@ function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum, strea
 // flat chart. GRAIN — no card, no panel, no per-substrate tint; the hairline
 // under the header is the whole frame. `hero` marks the report's headline widget
 // (index 0), which spans the grid and prints its number in full.
-export default function DashboardWidget({ widget, hero, editing, onEdit, onDelete }) {
+export default function DashboardWidget({ widget, hero, editing, onEdit }) {
   const { trackers, entriesByTracker } = useTrackers()
   const { session } = useAuth()
   const cfg = widget.value?.config || EMPTY_CFG
@@ -281,46 +281,39 @@ export default function DashboardWidget({ widget, hero, editing, onEdit, onDelet
 
   return (
     <div>
-      <Row units={2} top rowClassName="g-row--pe">
+      <Row units={2} rowClassName="g-row--pe">
         <span className="g-k g-k--stack g-grow">
           <b>{heading}</b>
           <span className="g-sub">{subtitle}</span>
         </span>
-        <span className="g-inline">
-          {tracker && (
+        {/* Tools only where the widget is live (a report): WidgetSheet's
+            preview renders without `editing`, so an unsaved widget carries no
+            working controls. Removal lives in the sheet's Danger section, not
+            on every row. Flush-packed — a 44px target carries its own air. */}
+        {editing && (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
+            {tracker && (
+              <Btn
+                variant="quiet"
+                size="sm"
+                iconOnly
+                icon={<Share2 size={15} />}
+                onClick={shareWidget}
+                title="Share to Bluesky"
+                ariaLabel="Share to Bluesky"
+              />
+            )}
             <Btn
               variant="quiet"
               size="sm"
               iconOnly
-              icon={<Share2 size={15} />}
-              onClick={shareWidget}
-              title="Share to Bluesky"
-              ariaLabel="Share to Bluesky"
+              icon={<Pencil size={15} />}
+              onClick={onEdit}
+              title="Edit widget"
+              ariaLabel="Edit widget"
             />
-          )}
-          {editing && (
-            <>
-              <Btn
-                variant="quiet"
-                size="sm"
-                iconOnly
-                icon={<Pencil size={15} />}
-                onClick={onEdit}
-                title="Edit widget"
-                ariaLabel="Edit widget"
-              />
-              <Btn
-                variant="quiet"
-                size="sm"
-                iconOnly
-                icon={<Trash2 size={15} />}
-                onClick={onDelete}
-                title="Remove widget"
-                ariaLabel="Remove widget"
-              />
-            </>
-          )}
-        </span>
+          </span>
+        )}
       </Row>
       <div className="g-mt-3">{body}</div>
     </div>

@@ -195,7 +195,9 @@ export default function Onboarding() {
   // nothing else exists, so it is simply a lie. It is the app shell wrapping one
   // `main` landmark, named by the step's own heading.
   return (
-    <div className="g-app">
+    // data-dock="none": the wizard renders no dock, so .g-page must not reserve
+    // the dock band — the sticky footer is a flex sibling, never an overlay.
+    <div className="g-app" data-dock="none">
       <main className="g-page" aria-label="Getting started">
         <div className="g-spread">
           <span className="g-label">
@@ -212,7 +214,7 @@ export default function Onboarding() {
         <div key={step} className="g-fade g-mt-4">
           {step === STEP.WELCOME && (
             <>
-              <h1 className="g-h1">{pendingReferrer ? 'Welcome. You were invited.' : 'Welcome to tracker'}</h1>
+              <h1 className="g-h1">{pendingReferrer ? 'Welcome. You were invited.' : 'Welcome to Tracker'}</h1>
               <p className="g-lede g-mt-3">
                 Track habits, daily goals, and numbers like sleep, weight, or savings, on your own or with
                 friends. Setup takes about a minute.
@@ -337,8 +339,16 @@ export default function Onboarding() {
         {step === STEP.PERSONAS && (
           <>
             <Btn size="lg" iconOnly icon={<ArrowLeft size={17} />} ariaLabel="Back" onClick={() => setStep(STEP.PROFILE)} />
+            {/* A disabled primary speaks its gate in the label, same voice as
+                the review step's "Pick some trackers". */}
             <Btn variant="primary" size="lg" block onClick={() => setStep(STEP.REVIEW)} disabled={!hasSelection}>
-              Continue <ArrowRight size={17} />
+              {hasSelection ? (
+                <>
+                  Continue <ArrowRight size={17} />
+                </>
+              ) : (
+                'Pick one to continue'
+              )}
             </Btn>
           </>
         )}

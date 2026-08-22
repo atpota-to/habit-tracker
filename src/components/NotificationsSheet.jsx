@@ -5,7 +5,7 @@ import { List } from './grain/Row.jsx'
 import EmptyState from './grain/EmptyState.jsx'
 import { SkeletonRows } from './grain/Skeleton.jsx'
 import { useNotifications, refreshNotifications, markAllRead, tsOf } from '../state/notificationStore.js'
-import { openChallengeDetail, openDetail, openActivity } from '../state/uiStore.js'
+import { openChallengeDetail, openDetail, openActivity, openUserProfile } from '../state/uiStore.js'
 
 const NS_CHALLENGE = 'to.atpota.tracker.challenge'
 const NS_ENTRY = 'to.atpota.tracker.entry'
@@ -44,10 +44,11 @@ function textFor(n) {
 }
 
 function navigate(n) {
-  // Nothing to open for a follow yet (no standalone profile surface).
-  if (n.type === 'follow') return
-  // A referral has no detail surface — it's just a celebratory ping.
-  if (n.type === 'referral') return
+  // A follow or referral points at a person, not a record — open their profile.
+  if (n.type === 'follow' || n.type === 'referral') {
+    if (n.actor_did) openUserProfile(n.actor_did, { handle: n.actor_handle })
+    return
+  }
   const uri = n.subject_uri
   if (!uri) return
   if (n.type === 'challenge_invite' || n.type === 'challenge_join' || n.subject_collection === NS_CHALLENGE) {

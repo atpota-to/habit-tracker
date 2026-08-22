@@ -137,17 +137,22 @@ const MilestoneRow = forwardRef(function MilestoneRow(
       style={{ ...style, opacity: dragging ? 0.4 : style?.opacity }}
     >
       <div className="g-row g-row--pe">
-        <button
-          type="button"
-          className="g-btn g-btn--quiet g-btn--icon"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          onClick={(e) => e.stopPropagation()}
-          aria-label="Drag to reorder"
-        >
-          <GripVertical size={16} />
-        </button>
+        {/* The grip is list-editing chrome, so it rides Edit list with the
+            remove ✕ — a permanent handle on a row you open to read and tick
+            indented every title ~50px off the sheet's shared label gutter. */}
+        {editing && (
+          <button
+            type="button"
+            className="g-btn g-btn--quiet g-btn--icon"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            onClick={(e) => e.stopPropagation()}
+            aria-label="Drag to reorder"
+          >
+            <GripVertical size={16} />
+          </button>
+        )}
         {linked && (
           <span className="g-row-icon" aria-hidden="true">
             {broken ? <AlertTriangle size={14} /> : <Link2 size={14} />}

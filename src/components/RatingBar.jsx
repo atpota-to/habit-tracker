@@ -66,6 +66,7 @@ export default function RatingBar({ tracker, entries, note, onLogged }) {
       min={min}
       value={currentReal != null ? currentReal : 0}
       words={words}
+      placeholder="Rate"
       onCommit={pick}
       ariaLabel="Rating"
     />

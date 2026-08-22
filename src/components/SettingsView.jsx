@@ -131,12 +131,6 @@ export default function SettingsView() {
     <>
       <PageHead title="Settings" note="Everything here syncs across your devices through your own repo." />
 
-      {/* Support the app — optional financial support (top of settings) */}
-      <SupporterSection />
-
-      {/* Invite friends — referral program */}
-      <ReferralSection />
-
       <Section label="Account">
         <Group>
           <Row units={2} rowClassName="g-row--pe">
@@ -156,8 +150,13 @@ export default function SettingsView() {
       </Section>
 
       <Section label="Appearance">
+        {/* Both controls in the section share one label-then-control rhythm; the
+            visible name and the ariaLabel agree. */}
         <div className="g-mt-3">
-          <Segmented value={theme} onChange={changeTheme} options={THEME_OPTIONS} ariaLabel="Paper" block />
+          <span className="g-label">Paper</span>
+          <div className="g-mt-2">
+            <Segmented value={theme} onChange={changeTheme} options={THEME_OPTIONS} ariaLabel="Paper" block />
+          </div>
         </div>
 
         <div className="g-mt-4">
@@ -205,10 +204,7 @@ export default function SettingsView() {
               )
             })}
           </div>
-          <p className="g-lede g-mt-2">
-            One accent, on the same paper either way. It marks a derived value, a live value or a target — nothing else.
-            A few schemes unlock as you level up.
-          </p>
+          <p className="g-lede g-mt-2">A few schemes unlock as you level up.</p>
         </div>
       </Section>
 
@@ -235,9 +231,9 @@ export default function SettingsView() {
       </Section>
 
       <Section label="Tab bar">
-        <div className="g-mt-2">
-          <NavOrderEditor />
-        </div>
+        {/* No wrapper div: the editor's group must sit right under the head so
+            the head's rule alone opens the run — a hairline OR 1u, never both. */}
+        <NavOrderEditor />
         <p className="g-lede g-mt-3">Drag to reorder. The last tab sits under your {hand} thumb.</p>
       </Section>
 
@@ -261,31 +257,30 @@ export default function SettingsView() {
         </Group>
       </Section>
 
+      {/* The asks — support and referrals — sit below every actual setting:
+          the page's one job is settings, and promotion never out-shouts them.
+          A pending referral invite also shows in onboarding, so it isn't buried. */}
+      <SupporterSection />
+      <ReferralSection />
+
       <Section label="About">
+        {/* Every control on a settings screen is a row (§F.4) — the two rare
+            actions ride the same hairline run as Version · Updated. */}
         <Group>
           <Row label="Version" value={`v${version}${commit && commit !== 'dev' ? ` · ${commit}` : ''}`} tone="quiet" />
           {buildTime && <Row label="Updated" value={relativeTime(buildTime.toISOString())} tone="quiet" />}
-        </Group>
-        {/* Two buttons of almost-equal width stacked ragged (195px over 199px)
-            read as a mistake. They already stack, so they stack at ONE width —
-            side by side they wrapped "Check for / updates" onto two lines. */}
-        <div className="g-stack g-mt-3">
-          <Btn
-            block
-            onClick={onCheckUpdates}
+          <Row
+            label="Check for updates"
+            sub={checking ? 'Checking…' : null}
+            icon={<RefreshCw size={18} className={checking ? 'g-spin' : ''} />}
+            onPress={onCheckUpdates}
             disabled={checking}
-            icon={<RefreshCw size={16} className={checking ? 'g-spin' : ''} />}
-          >
-            {checking ? 'Checking…' : 'Check for updates'}
-          </Btn>
-          <Btn block onClick={downloadData} icon={<Download size={16} />}>
-            Download my data
-          </Btn>
-        </div>
+          />
+          <Row label="Download my data" sub="Everything as local JSON" icon={<Download size={18} />} onPress={downloadData} />
+        </Group>
         <p className="g-lede g-mt-3">
           Your data lives in your own AT Protocol repo and is world-readable. Unlisted keeps a tracker out of this app’s
-          social surfaces; it is not encryption. Everything works offline and syncs on reconnect. Download my data saves
-          it all as local JSON — your repo stays the source of truth.
+          social surfaces; it is not encryption.
         </p>
       </Section>
     </>

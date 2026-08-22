@@ -114,7 +114,8 @@ export default function ReferralSection() {
       </Group>
 
       <div className="g-mt-4">
-        <Btn variant="primary" block icon={<Share2 size={16} />} onClick={shareToBsky}>
+        {/* Bordered, not ink-filled: an ask never takes the page's loudest voice. */}
+        <Btn block icon={<Share2 size={16} />} onClick={shareToBsky}>
           Share invite on Bluesky
         </Btn>
       </div>
@@ -139,8 +140,12 @@ export default function ReferralSection() {
           />
         ))}
         {/* The progress row IS the "N more to go" sentence — it was printed both
-            ways, in two spellings, 30px apart. The bar stays; the sentence went. */}
-        {next && <Progress label={`Toward ${towards}`} value={Math.min(referrals, next.at)} max={next.at} />}
+            ways, in two spellings, 30px apart. The bar stays; the sentence went.
+            No bar at zero: an accent 0% is a bright reading of nothing — the
+            reward rows' "at 3" / "at 10" draw the ladder until there's a count. */}
+        {next && referrals > 0 && (
+          <Progress label={`Toward ${towards}`} value={Math.min(referrals, next.at)} max={next.at} />
+        )}
       </Group>
 
       <p className="g-lede g-mt-3">

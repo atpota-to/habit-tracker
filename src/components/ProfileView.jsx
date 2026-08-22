@@ -11,6 +11,7 @@ import CoreSample from './grain/CoreSample.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadFollowCounts, loadSupporterSet } from '../services/feedService.js'
+import { supabase } from '../services/supabase.js'
 import { openUserProfile, openAchievements, openEditProfile } from '../state/uiStore.js'
 import { habitStreak, habitPeriod, habitTarget } from '../utils/metrics.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
@@ -115,6 +116,9 @@ export default function ProfileView() {
 
   // Following is authoritative from your own follow records (instant); followers
   // come from the AppView (0 until the consumer is live — degrades gracefully).
+  // While the AppView is unreachable those 0s are "no reading yet", not
+  // "nobody" — the rows withhold the number rather than print a false zero.
+  const appViewLive = !!supabase
   const [followers, setFollowers] = useState(0)
   const [supporter, setSupporter] = useState(false)
   useEffect(() => {
@@ -135,8 +139,12 @@ export default function ProfileView() {
 
   return (
     <>
+      {/* THE TITLE IS THE SUBJECT — the same move UserProfileSheet made: the
+          page's full voice goes to the person, the handle is the head's one dim
+          line, and "Profile" only fills in when there is no name to speak. */}
       <PageHead
-        title="Profile"
+        title={eff.displayName || 'Profile'}
+        note={handle ? `@${handle}` : undefined}
         actions={
           <Btn size="sm" variant="quiet" icon={<Pencil size={14} />} onClick={openEditProfile}>
             Edit
@@ -146,29 +154,17 @@ export default function ProfileView() {
 
       {SHOW_PROFILE_BANNER && bannerUrl && <FadeImg className="g-banner-img" src={bannerUrl} alt="" />}
 
-      {/* Identity, flat on paper: a square bordered avatar, the name, the handle. */}
-      <div className="g-u4 g-u--top">
+      {/* Identity, flat on paper: the square bordered avatar (name + handle
+          live in the head now). The head's own hairline opens this block — a
+          `g-u--top` here doubled the rule to the page's only 2px line. */}
+      <div className="g-u4">
         <div className="g-row">
           <span className="g-inline g-grow" style={{ minWidth: 0 }}>
             <Avatar src={avatarUrl} name={name} size={48} />
-            <span className="g-k g-k--stack g-grow g-trunc">
-              <b className="g-trunc">
-                {name} <SupporterBadge show={supporter} />
-              </b>
-              {handle && <span className="g-sub g-trunc">@{handle}</span>}
-            </span>
+            <SupporterBadge show={supporter} />
           </span>
         </div>
       </div>
-
-      {/* The level line — a derived value, so it reads in the accent. */}
-      <Row
-        onPress={openAchievements}
-        label={flair ? `${flair} ${title}` : title}
-        value={`Level ${level}`}
-        tone="accent"
-        chevron
-      />
 
       {eff.description && <p className="g-lede g-mt-3">{eff.description}</p>}
 
@@ -198,14 +194,37 @@ export default function ProfileView() {
             value={stats.trackers.toLocaleString()}
             chevron
           />
-          <Row onPress={openPeople} label="Followers" value={followers.toLocaleString()} chevron />
+          {/* Followers/referrals are AppView reads — no number until there is
+              a reading. Following is your own records, so its 0 is real. */}
+          <Row
+            onPress={openPeople}
+            label="Followers"
+            sub={appViewLive ? undefined : 'Coming online'}
+            value={appViewLive ? followers.toLocaleString() : undefined}
+            chevron
+          />
           <Row onPress={openPeople} label="Following" value={follows.length.toLocaleString()} chevron />
-          <Row onPress={() => navigate('/settings')} label="Referrals" value={referrals.toLocaleString()} chevron />
+          <Row
+            onPress={() => navigate('/settings')}
+            label="Referrals"
+            sub={appViewLive ? undefined : 'Coming online'}
+            value={appViewLive ? referrals.toLocaleString() : undefined}
+            chevron
+          />
         </Group>
       </Section>
 
       <Section label="Progression">
         <Group>
+          {/* The level line leads the cluster it summarises — a derived value,
+              so it reads in the accent, directly above the bar that feeds it. */}
+          <Row
+            onPress={openAchievements}
+            label={flair ? `${flair} ${title}` : title}
+            value={`Level ${level}`}
+            tone="accent"
+            chevron
+          />
           {/* One gap, one row. This used to be three: "Toward Level 8 … 3%",
               "Total XP 2,120 XP" and "Level 8 at 2,800 XP" — the next level
               named twice under different labels, two rows apart, to express a
@@ -260,18 +279,15 @@ export default function ProfileView() {
         </Group>
       </Section>
 
-      {/* The count beside a head describes the rows under it. "11 public" here
-          was `stats.public` — public TRACKERS — sitting on top of a timeline of
-          156 ENTRIES, where it read as a claim about the list. It belongs with
-          the other tracker counts, so it says what it counts or nothing. */}
-      <Section label="Activity">
-        <FeedTimeline
-          trackers={trackers}
-          entriesByTracker={entriesByTracker}
-          pageSize={30}
-          emptyHint="Log to a tracker and it shows up here as a timeline."
-        />
-      </Section>
+      {/* No outer "Activity" head: FeedTimeline's own day heads ("Today ·
+          2 entries") already carry the caps voice and the counts — a section
+          label above them was a second caps head over the same block. */}
+      <FeedTimeline
+        trackers={trackers}
+        entriesByTracker={entriesByTracker}
+        pageSize={30}
+        emptyHint="Log to a tracker and it shows up here as a timeline."
+      />
     </>
   )
 }

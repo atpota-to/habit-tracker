@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, SlidersHorizontal } from 'lucide-react'
 import Sheet from './Sheet.jsx'
 import Row, { Group } from './grain/Row.jsx'
 import Section from './grain/Section.jsx'
@@ -403,6 +403,9 @@ function FullBlock({ tracker, entries }) {
         running={mine}
         startedAt={mine ? running?.startedAt : null}
         idleLabel={running && !mine ? 'Hold to switch' : sub ? `${sub} · hold to start` : 'Hold to start'}
+        // With category chips below, the strip closes the unit on its own rule
+        // — the band goes bare so the chips hug their row (§C.6).
+        className={chips.length > 0 ? 'g-u--bare' : undefined}
         onStart={() => startClock(tracker, { category: categories[0] || null })}
         onStop={stopNow}
       />
@@ -434,10 +437,12 @@ function FullBlock({ tracker, entries }) {
           busyRef.current = false
         }
       }
+      // The label row stays silent until entries exist ("2 entries today"),
+      // and the jot speaks only the verb — the name is the row above it.
       mechanic = (
         <>
-          <Row units={1} label={name} value={sub || 'Nothing yet today'} tone="quiet" />
-          <MarginJot placeholder={`jot to ${name}…`} maxLength={3000} ariaLabel={`Write to ${name}`} onCommit={commit} />
+          <Row units={1} label={name} value={sub || null} tone="quiet" />
+          <MarginJot placeholder="jot a line…" maxLength={3000} ariaLabel={`Write to ${name}`} onCommit={commit} />
         </>
       )
     }
@@ -478,6 +483,7 @@ function FullBlock({ tracker, entries }) {
         teeth={rmax}
         value={cur == null ? 0 : Math.round(fromStored(cur, scale))}
         words={words}
+        placeholder="Rate"
         onCommit={(n) => logNumber(tracker, toStored(n, scale))}
       />
     )
@@ -495,6 +501,8 @@ function FullBlock({ tracker, entries }) {
         target={b.target}
         unit={v.unit || undefined}
         fine={(b.max - b.min) / b.step > 60}
+        placeholder={cur == null ? 'Drag to log' : null}
+        bare={chips.length > 0}
         format={(x) => `${formatStored(x, scale)}${v.unit ? ` ${v.unit}` : ''}`}
         parse={(s) => {
           const n = parseFloat(String(s).replace(/[^0-9.eE+-]/g, ''))
@@ -532,7 +540,7 @@ function CounterRow({ tracker, label, taps, step, scale }) {
   // `typed={false}`: the "Type total" fallback opened a whole extra band under
   // every counter — a lone right-aligned button in an otherwise empty row. The
   // typed path for a counter lives on its detail screen; here the row is it.
-  return <TapCounter label={label} count={taps} onTap={onTap} typed={false} />
+  return <TapCounter label={label} count={taps} onTap={onTap} typed={false} placeholder="Tap to count" />
 }
 
 // A kept item: a row that says when it was settled and opens the tracker. It is
@@ -643,8 +651,25 @@ export default function QuickLogSheet({ open, onClose }) {
   // No footer. Every row in this sheet saves itself, so the sheet has no
   // primary action — and an ink-filled "Close" at the thumb made DISMISSING the
   // logging sheet its most prominent control, duplicating the ✕ in the head.
+  // Customize is a tool, not content — it rides the head as a 44px mark beside
+  // the ✕ so the first thing under the head is the still-open work.
   return (
-    <Sheet open={open} onClose={onClose} title={isTonight() ? 'Tonight' : 'Today'}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={isTonight() ? 'Tonight' : 'Today'}
+      headerActions={
+        active.length > 0 ? (
+          <Btn
+            variant="quiet"
+            iconOnly
+            icon={<SlidersHorizontal size={18} />}
+            ariaLabel="Customize Quick Log"
+            onClick={openQuickLogEdit}
+          />
+        ) : null
+      }
+    >
       {active.length === 0 ? (
         <EmptyState bare action={<Btn variant="primary" onClick={openCreate}>New tracker</Btn>}>
           Nothing to log yet. Make a tracker and it shows up here for one-tap entry.
@@ -652,18 +677,6 @@ export default function QuickLogSheet({ open, onClose }) {
       ) : (
         <>
           {running && <RunningBanner running={running} />}
-
-          <ChipStrip>
-            <Chip ghost onClick={openCreate}>
-              + Tracker
-            </Chip>
-            <Chip ghost onClick={() => openChallengeCreate()}>
-              + Challenge
-            </Chip>
-            <Chip ghost onClick={openQuickLogEdit}>
-              Customize
-            </Chip>
-          </ChipStrip>
 
           <Section label={`${openCount} still open`}>
             <Group>{upperItems.map(renderItem)}</Group>
@@ -701,6 +714,17 @@ export default function QuickLogSheet({ open, onClose }) {
               )}
             </Section>
           )}
+
+          {/* Add-new lives after the work, not before it — ghost, because both
+              chips create something that isn't there yet. */}
+          <ChipStrip>
+            <Chip ghost onClick={openCreate}>
+              + Tracker
+            </Chip>
+            <Chip ghost onClick={() => openChallengeCreate()}>
+              + Challenge
+            </Chip>
+          </ChipStrip>
         </>
       )}
     </Sheet>

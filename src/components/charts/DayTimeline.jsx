@@ -10,7 +10,9 @@ import Btn from '../grain/Btn.jsx'
 // DAY TIMELINE — where the day went.
 //
 // One full-width clock track: a hairline rule in --hr, tick marks, and every
-// session drawn as a filled block in --ac positioned by its real start and end.
+// session drawn as a filled INK block positioned by its real start and end —
+// recorded sessions are data, so only the RUNNING block reads accent (rule 3:
+// it is the one live value here, and accent on history would drown it).
 // This is the read the daily-total bars cannot give you — two hours of practice
 // at 07:00 and two at 21:00 are the same bar and a completely different day.
 //
@@ -24,7 +26,7 @@ import Btn from '../grain/Btn.jsx'
 // Where there is somewhere to pan (any zoom under 24h) a horizontal drag pans
 // the window and a TAP moves the playhead; at full-day zoom, where panning is
 // meaningless, the drag moves the playhead directly. Either way the playhead is
-// an ink `.g-mark` (like Strata's selected period) and the readout row names
+// a full-height strong hairline (`.g-tl-now`) and the readout row names
 // the session under it. CATEGORY IS A LABEL, NEVER A HUE — per-category colour
 // is banned, so the only thing that tells two categories apart is the word in
 // the readout.
@@ -390,17 +392,15 @@ export default function DayTimeline({ sessions = [], date = null, live = null, a
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       >
-        {/* the clock rule — a hairline, the full width of the window */}
-        <span
-          className="g-fill"
-          style={{ left: 0, width: '100%', top: 'calc(var(--u) - 1px)', bottom: 'auto', height: '1px', background: 'var(--hr)' }}
-          aria-hidden="true"
-        />
+        {/* the clock rule — a hairline, the full width of the window; colour
+            lives in the class, the inline style carries geometry only */}
+        <span className="g-tl-rule" style={{ top: 'calc(var(--u) - 1px)' }} aria-hidden="true" />
         {/* tick marks, evenly spaced across the window */}
         {TICK_FRACTIONS.map((f) => (
           <span key={f} className="g-mark g-mark--ghost" style={{ left: markLeft(f * 100, 1) }} aria-hidden="true" />
         ))}
-        {/* every session in the window, as a filled block on the rule */}
+        {/* every session in the window, as a filled block on the rule — ink
+            for the recorded ones, accent only for the running one */}
         {blocks.map((b) => {
           const l = pctOf(b.start)
           const r = pctOf(b.end)
@@ -410,24 +410,19 @@ export default function DayTimeline({ sessions = [], date = null, live = null, a
           return (
             <span
               key={b.key}
-              className="g-fill"
+              className={b.live ? 'g-tl-block g-tl-block--live' : 'g-tl-block'}
               style={{
                 left: `${cl}%`,
                 width: `${Math.max(0, cr - cl)}%`,
-                minWidth: '2px',
                 top: 'calc(var(--u) - 5px)',
-                bottom: 'auto',
                 height: '10px',
-                background: 'var(--ac)',
               }}
               aria-hidden="true"
             />
           )
         })}
-        {/* the playhead — ink, the way Strata marks its selected period */}
-        {headVisible && (
-          <span className="g-mark" style={{ left: markLeft(headPct, 2), background: 'var(--tx)' }} aria-hidden="true" />
-        )}
+        {/* the playhead — a full-height strong hairline, not a second accent */}
+        {headVisible && <span className="g-tl-now" style={{ left: markLeft(headPct, 1) }} aria-hidden="true" />}
       </div>
 
       <div className="g-bars-axis" aria-hidden="true">

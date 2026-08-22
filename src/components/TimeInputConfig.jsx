@@ -48,7 +48,9 @@ export function CategoryEditor({ value, onChange }) {
                 <span className="g-k g-trunc">
                   <b>{it}</b>
                 </span>
-                <span className="g-inline">
+                {/* Flush-packed — a 15px glyph in a 44px target already carries
+                    its own air; gapped marks read as strewn (§C.1). */}
+                <span className="g-inline" style={{ gap: 0 }}>
                   <Btn iconOnly variant="quiet" icon={<ChevronUp size={15} />} ariaLabel="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
                   <Btn
                     iconOnly
@@ -76,7 +78,16 @@ export function CategoryEditor({ value, onChange }) {
           disabled={full}
           aria-label="Add a category"
         />
-        <Btn iconOnly icon={<Plus size={16} />} ariaLabel="Add category" onClick={add} disabled={!text.trim() || full} />
+        {/* Squared up to 2u — the §B.6 rule only fires inside a form/sheet
+            foot, and a 44px mark beside a 56px input mismatches by 12px. */}
+        <Btn
+          iconOnly
+          icon={<Plus size={16} />}
+          ariaLabel="Add category"
+          onClick={add}
+          disabled={!text.trim() || full}
+          style={{ width: 'calc(var(--u) * 2)', height: 'calc(var(--u) * 2)' }}
+        />
       </div>
     </>
   )

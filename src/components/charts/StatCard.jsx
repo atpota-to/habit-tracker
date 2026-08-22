@@ -1,5 +1,3 @@
-import { cx } from '../../utils/grain.js'
-
 // A single headline number (total / average / streak / …). Presentational — the
 // value is computed by the widget renderer.
 //
@@ -7,9 +5,10 @@ import { cx } from '../../utils/grain.js'
 // definition a DERIVED value (rule 3), with the unit and the caption in the two
 // quiet voices. No card, no tint — `color` is accepted for call-site
 // compatibility and deliberately ignored (per-substrate colour is retired).
+// No top margin of its own: the container owns the gap above every chart body.
 export default function StatCard({ value, label, sublabel, color, unit, className }) {
   return (
-    <div className={cx('g-mt-2', className)}>
+    <div className={className}>
       <div className="g-inline">
         <span className="g-hero-num g-ac">{value}</span>
         {unit ? <span className="g-label">{unit}</span> : null}

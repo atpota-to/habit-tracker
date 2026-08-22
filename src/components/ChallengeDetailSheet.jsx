@@ -38,8 +38,10 @@ import { formatDuration } from '../utils/duration.js'
 const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
 
+// Returns '' when there's no date — callers drop the clause (filter(Boolean),
+// conditional joins) rather than printing an em-dash placeholder.
 const fmtDate = (iso) => {
-  if (!iso) return '—'
+  if (!iso) return ''
   try {
     return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
   } catch {
@@ -71,8 +73,10 @@ function challengeWindow(v, now = new Date()) {
 }
 
 // The hero's big reading: "{current} / {target}" when both resolve, the bare
-// current otherwise, an em-dash when there's nothing to read yet. `fmt` renders
-// the numbers — formatDuration for a Time challenge's seconds, formatNum else.
+// current otherwise, silence (big: null) when there's nothing to read yet — a
+// 2rem em-dash in the accent is the loudest possible placeholder, so the hero
+// stays quiet until there is a reading. `fmt` renders the numbers —
+// formatDuration for a Time challenge's seconds, formatNum else.
 //
 // A target of 0 is NOT a target. A goal that carries none (or whose target
 // hasn't resolved) used to print "42,750 / 0 ml" — a reading divided by
@@ -84,7 +88,7 @@ function heroReading(status, fmt = formatNum) {
   if (Number.isFinite(cur) && Number.isFinite(tgt) && tgt > 0)
     return { big: `${fmt(cur)} / ${fmt(tgt)}`, unit: status.unit || '', paired: true }
   if (Number.isFinite(cur)) return { big: fmt(cur), unit: status.unit || '', paired: false }
-  return { big: '—', unit: '', paired: false }
+  return { big: null, unit: '', paired: false }
 }
 
 // The derived pace line. Projection only makes sense for cumulative
@@ -239,9 +243,11 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   // 2026 · 4d left"). Who may join is a setting, and it already reads as
   // `invited` in the Spec list — the strip keeps what changes: the window and
   // the time left.
+  // A missing bound drops out of the join instead of printing "— – Aug 1".
+  const windowText = v ? [fmtDate(v.startDate), fmtDate(v.endDate)].filter(Boolean).join(' – ') : ''
   const statusBits = []
   if (v) {
-    if (v.startDate || v.endDate) statusBits.push(`${fmtDate(v.startDate)} – ${fmtDate(v.endDate)}`)
+    if (windowText) statusBits.push(windowText)
     if (lifecycle === 'upcoming' && win.startsInDays != null) statusBits.push(`starts in ${win.startsInDays}d`)
     else if (lifecycle === 'active' && win.daysLeft != null) statusBits.push(`${win.daysLeft}d left`)
   }
@@ -304,7 +310,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const specItems = v
     ? [
         { key: 'status', label: 'status', value: LIFECYCLE_LABEL[lifecycle] },
-        { key: 'window', label: 'window', value: `${fmtDate(v.startDate)} – ${fmtDate(v.endDate)}` },
+        ...(windowText ? [{ key: 'window', label: 'window', value: windowText }] : []),
         { key: 'ranking', label: 'ranking', value: rankDescriptor(v) },
         { key: 'substrate', label: 'substrate', value: substrateLabel },
         { key: 'template', label: 'template', value: v.template?.unit ? `${substrateLabel} · ${v.template.unit}` : substrateLabel },
@@ -428,7 +434,9 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                   it used to be an ordinary right-aligned `.g-v` on a 2u row, the
                   same weight as "Bound tracker" underneath it. 4u, like every
                   tracker detail screen's readout. */}
-              <div className="g-u4 g-u--top">
+              {/* No g-u--top: the sec-head's rule above already opens the block
+                  — a second border here doubled the hairline. */}
+              <div className="g-u4">
                 <div className="g-row">
                   <span className="g-k g-k--stack g-grow g-trunc">
                     {/* `paceLine` and `status.label` BOTH read "Goal met" once
@@ -437,18 +445,24 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                         line say so; the sub only carries pace while there is
                         still ground to cover. */}
                     <b className="g-trunc">{status.met ? 'Goal met' : 'Your standing'}</b>
-                    {!status.met && (pace || status.label) && (
-                      <span className="g-sub g-trunc">{pace || status.label}</span>
-                    )}
+                    {!status.met &&
+                      (reading.big == null ? (
+                        <span className="g-sub g-trunc">Log to take your first reading</span>
+                      ) : (
+                        (pace || status.label) && <span className="g-sub g-trunc">{pace || status.label}</span>
+                      ))}
                   </span>
-                  {/* Accent: a standing is derived, never stored. */}
-                  <span className="g-hero-num g-ac">
-                    {reading.big}
-                    {reading.unit ? <span className="g-k"> {reading.unit}</span> : null}
-                  </span>
+                  {/* Accent: a standing is derived, never stored. No reading
+                      yet → the hero stays silent and the sub speaks the verb. */}
+                  {reading.big != null && (
+                    <span className="g-hero-num g-ac">
+                      {reading.big}
+                      {reading.unit ? <span className="g-k"> {reading.unit}</span> : null}
+                    </span>
+                  )}
                 </div>
               </div>
-              <Group>
+              <Group top={false}>
                 {/* The percentage is only shown when it agrees with the derived
                     status. A met goal over a 0% bar (no target resolved) is the
                     screen arguing with itself, and "Goal met" was already
@@ -478,17 +492,27 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 Joining clones the challenge template into a fresh public tracker carrying its goal, so everyone
                 competes on an identical metric.
               </p>
-              {!binding ? (
+              {/* A fact never wears a dead control's clothes: with nothing to
+                  bind there is no button, just the fact in the quiet voice. The
+                  button stands on its own ("instead" points at the footer's
+                  primary without an orphaned "Or"), and expanding REPLACES it
+                  with the tracker run — Back on the head row collapses it. */}
+              {compatible.length === 0 ? (
+                <p className="g-lede g-mt-3">
+                  No {substrateLabel.toLowerCase()} tracker to bind yet — joining creates one for you.
+                </p>
+              ) : !binding ? (
                 <div className="g-mt-3">
-                  <Btn onClick={() => setBinding(true)} disabled={compatible.length === 0}>
-                    {compatible.length === 0
-                      ? `No ${substrateLabel.toLowerCase()} tracker to bind`
-                      : 'Or bind an existing tracker'}
-                  </Btn>
+                  <Btn onClick={() => setBinding(true)}>Bind an existing tracker instead</Btn>
                 </div>
               ) : (
                 <>
-                  <span className="g-label">Bind an existing {substrateLabel.toLowerCase()} tracker</span>
+                  <div className="g-sec-head g-mt-4">
+                    <span className="g-label">Bind an existing {substrateLabel.toLowerCase()} tracker</span>
+                    <Btn variant="quiet" size="sm" onClick={() => setBinding(false)}>
+                      Back
+                    </Btn>
+                  </div>
                   <Group>
                     {compatible.map((t) => (
                       <Row

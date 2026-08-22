@@ -15,6 +15,7 @@ import Sheet from './Sheet.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import Section from './grain/Section.jsx'
 import Toggle from './grain/Toggle.jsx'
+import Select from './grain/Select.jsx'
 import Btn from './grain/Btn.jsx'
 import Chip, { ChipStrip } from './grain/Chip.jsx'
 import Glyph from './grain/Glyph.jsx'
@@ -61,23 +62,14 @@ function Grip({ setActivatorNodeRef, attributes, listeners }) {
   )
 }
 
-// A row whose right side is a native select — the one-tap action and the folder
-// assignment. `.g-row--pe` restores pointer events for the real control inside.
+// The one-tap action and folder assignment are FIELDS (label above, bordered
+// control below), not 2u rows: a 56px .g-select inside a fixed .g-u2 landed its
+// own border exactly on the row's hairlines with zero air. The control's border
+// is the structure; the wrapper only pays the rhythm around it.
 function SelectRow({ label, value, onChange, options }) {
   return (
-    <div className="g-u2">
-      <div className="g-row g-row--pe">
-        <span className="g-k g-nowrap">{label}</span>
-        <div className="g-select-wrap g-grow">
-          <select className="g-select" value={value} onChange={(e) => onChange(e.target.value)}>
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+    <div style={{ padding: 'var(--sp-3) 0' }}>
+      <Select label={label} value={value} onChange={onChange} options={options} />
     </div>
   )
 }
@@ -169,32 +161,33 @@ function SortableFolder({ folder, folders, byUri, onFolder, rowHandlers }) {
   const children = folder.items || []
   return (
     <div ref={setNodeRef} style={style}>
-      <div className="g-u2 g-u--top">
-        <div className="g-row g-row--pe">
-          <Grip setActivatorNodeRef={setActivatorNodeRef} attributes={attributes} listeners={listeners} />
-          <EmojiPicker
-            value={folder.icon || ''}
-            onChange={(val) => onFolder(folder.id, { icon: val || undefined })}
-            kind="project"
-            suggestFrom={folder.name}
-          />
-          <input
-            className="g-input g-grow"
-            value={folder.name}
-            onChange={(e) => onFolder(folder.id, { name: e.target.value })}
-            placeholder="Folder name"
-            maxLength={40}
-            aria-label="Folder name"
-          />
-          <Btn
-            iconOnly
-            variant="quiet"
-            icon={<Ungroup size={16} />}
-            ariaLabel="Ungroup folder"
-            title="Ungroup, keeps the trackers"
-            onClick={() => onFolder(folder.id, null)}
-          />
-        </div>
+      {/* A bordered .g-input inside a fixed .g-u2 stacked its border on the
+          row's hairlines; the inline block lets the input's own border carry
+          the structure (same shape as TimeInputConfig's add-category line). */}
+      <div className="g-inline" style={{ padding: 'var(--sp-3) 0' }}>
+        <Grip setActivatorNodeRef={setActivatorNodeRef} attributes={attributes} listeners={listeners} />
+        <EmojiPicker
+          value={folder.icon || ''}
+          onChange={(val) => onFolder(folder.id, { icon: val || undefined })}
+          kind="project"
+          suggestFrom={folder.name}
+        />
+        <input
+          className="g-input g-grow"
+          value={folder.name}
+          onChange={(e) => onFolder(folder.id, { name: e.target.value })}
+          placeholder="Folder name"
+          maxLength={40}
+          aria-label="Folder name"
+        />
+        <Btn
+          iconOnly
+          variant="quiet"
+          icon={<Ungroup size={16} />}
+          ariaLabel="Ungroup folder"
+          title="Ungroup, keeps the trackers"
+          onClick={() => onFolder(folder.id, null)}
+        />
       </div>
       <div style={{ paddingLeft: 'var(--sp-4)' }}>
         {children.length === 0 ? (
@@ -308,10 +301,11 @@ export default function QuickLogEditor({ open, onClose }) {
   }
 
   // One footer ROW, not two stacked blocks: two full-width buttons made the
-  // sticky footer 4u and put Cancel at the thumb.
+  // sticky footer 4u and put Cancel at the thumb. Only the primary grows —
+  // a dismissal at equal width competed with the save.
   const footer = (
     <div className="g-inline">
-      <Btn className="g-grow" variant="quiet" onClick={onClose}>
+      <Btn variant="quiet" onClick={onClose}>
         Cancel
       </Btn>
       <Btn className="g-grow" variant="primary" onClick={save}>
@@ -350,21 +344,21 @@ export default function QuickLogEditor({ open, onClose }) {
       </Section>
 
       <Section label="New folder">
-        <div className="g-u2 g-u--top">
-          <div className="g-row g-row--pe">
-            <input
-              className="g-input g-grow"
-              value={newFolder}
-              onChange={(e) => setNewFolder(e.target.value)}
-              placeholder="New folder name"
-              maxLength={40}
-              aria-label="New folder name"
-              onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), createFolder())}
-            />
-            <Btn icon={<FolderPlus size={16} />} onClick={createFolder}>
-              Add
-            </Btn>
-          </div>
+        {/* Same shape as TimeInputConfig's add-category line: the input's own
+            border is the structure, no row hairlines around it. */}
+        <div className="g-inline g-mt-3">
+          <input
+            className="g-input g-grow"
+            value={newFolder}
+            onChange={(e) => setNewFolder(e.target.value)}
+            placeholder="New folder name"
+            maxLength={40}
+            aria-label="New folder name"
+            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), createFolder())}
+          />
+          <Btn icon={<FolderPlus size={16} />} onClick={createFolder}>
+            Add
+          </Btn>
         </div>
       </Section>
 

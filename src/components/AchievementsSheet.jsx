@@ -21,6 +21,10 @@ export default function AchievementsSheet({ open, onClose }) {
 
   const toggleEquip = (id) => equipBadge(equippedBadge === id ? '' : id)
 
+  // The gallery is the equip control, so it holds only the earned set; each
+  // locked badge lives exactly once, in "How to earn the rest", where its
+  // condition is readable (a hover-only `title` never reaches a touch screen).
+  const earnedBadges = BADGES.filter((b) => earned.has(b.id))
   const locked = BADGES.filter((b) => !earned.has(b.id))
   const ranked = sources.slice().sort((a, b) => b.xp - a.xp)
 
@@ -29,58 +33,58 @@ export default function AchievementsSheet({ open, onClose }) {
       <Section label="Level">
         <Group>
           <Row label={title} value={`Level ${level}`} tone="accent" />
-          {/* Two rows, not four. The next level was named on three of them —
-              "Toward Level 8 3%", "Total XP 2,120 XP", "To Level 8 680 XP" —
-              for one gap. The bar carries where you are and the row underneath
-              carries what's left. */}
+          {/* Both halves of the row measure the SAME thing (ProfileView's
+              rule): the label prints the within-level fraction the bar draws.
+              Cumulative XP beside a within-level bar read 88% and drew 58%.
+              The total keeps its own quiet row underneath instead. */}
           <Progress
-            label={`Level ${level + 1} · ${xp.toLocaleString()} / ${(xp + progress.toNext).toLocaleString()} XP`}
+            label={`Toward level ${level + 1} · ${progress.into.toLocaleString()} / ${progress.span.toLocaleString()} XP`}
             value={progress.into}
             max={progress.span}
           />
           <Row label="Still to go" value={`${progress.toNext.toLocaleString()} XP`} tone="quiet" />
+          <Row label="Total XP" value={xp.toLocaleString()} tone="quiet" />
         </Group>
       </Section>
 
       <Section label="Badges">
         <p className="g-lede g-mb-4">
-          {earned.size > 0
+          {earnedBadges.length > 0
             ? 'Tap an earned badge to wear it as flair beside your name.'
             : 'Log, follow and finish things to earn these.'}
         </p>
-        <div className="g-cols-3">
-          {BADGES.map((b) => {
-            const has = earned.has(b.id)
-            const equipped = equippedBadge === b.id
-            return (
-              <Chip
-                key={b.id}
-                selected={equipped}
-                ghost={!has}
-                disabled={!has}
-                onClick={() => has && toggleEquip(b.id)}
-                ariaLabel={has ? (equipped ? `${b.name}, equipped` : `${b.name}, tap to equip`) : `${b.name}, locked: ${b.desc}`}
-                title={has ? (equipped ? 'Equipped, tap to remove' : 'Tap to equip as flair') : b.desc}
-              >
-                <span
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 'var(--sp-2)',
-                    width: '100%',
-                    minWidth: 0,
-                  }}
+        {earnedBadges.length > 0 && (
+          <div className="g-cols-3">
+            {earnedBadges.map((b) => {
+              const equipped = equippedBadge === b.id
+              return (
+                <Chip
+                  key={b.id}
+                  selected={equipped}
+                  onClick={() => toggleEquip(b.id)}
+                  ariaLabel={equipped ? `${b.name}, equipped` : `${b.name}, tap to equip`}
+                  title={equipped ? 'Equipped, tap to remove' : 'Tap to equip as flair'}
                 >
-                  <span aria-hidden="true">{b.icon}</span>
-                  <span className="g-trunc" style={{ maxWidth: '100%' }}>
-                    {b.name}
+                  <span
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 'var(--sp-2)',
+                      width: '100%',
+                      minWidth: 0,
+                    }}
+                  >
+                    <span aria-hidden="true">{b.icon}</span>
+                    <span className="g-trunc" style={{ maxWidth: '100%' }}>
+                      {b.name}
+                    </span>
                   </span>
-                </span>
-              </Chip>
-            )
-          })}
-        </div>
+                </Chip>
+              )
+            })}
+          </div>
+        )}
       </Section>
 
       {locked.length > 0 && (

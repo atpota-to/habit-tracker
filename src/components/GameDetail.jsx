@@ -121,8 +121,13 @@ export default function GameDetail({ tracker, entries }) {
         items={[
           { label: entries.length === 1 ? 'match' : 'matches', val: entries.length },
           unfinished > 0 ? { label: 'unfinished', val: unfinished } : null,
+          // No record row until a match has finished — a bare em-dash is a row
+          // that exists only to say it has nothing to say. The fourth slot's
+          // day-streak fallback always carries a true value.
           versus
-            ? { label: 'record', val: decisive || draws ? `${wins}–${losses}${draws ? `–${draws}` : ''}` : '—' }
+            ? decisive || draws
+              ? { label: 'record', val: `${wins}–${losses}${draws ? `–${draws}` : ''}` }
+              : null
             : { label: 'best', val: best == null ? '—' : formatCompact(best), tone: 'accent' },
           versus && winPct != null
             ? { label: 'win rate', val: `${winPct}%`, tone: 'accent' }
@@ -171,7 +176,8 @@ export default function GameDetail({ tracker, entries }) {
               <div className="g-u g-u--top">
                 <div className="g-row">
                   <span className="g-label">{dayLabel(g.date)}</span>
-                  <span className="g-count">{g.items.length}</span>
+                  {/* A count of 1 says nothing the single row beneath doesn't. */}
+                  {g.items.length > 1 && <span className="g-count">{g.items.length}</span>}
                 </div>
               </div>
               {g.items.map((e) => (
@@ -213,8 +219,11 @@ function MatchRow({ tracker, entry, scoring, scoreScale, versus, cricket, live, 
   const fmt = (n) => (n == null ? '—' : formatNum(n))
   const score = cricket || scoring?.key ? `${fmt(myTotal)}${versus ? ` — ${fmt(oppTotal)}` : ''}` : null
 
+  // An absent opponent is silence, not a clause — the round count and time
+  // beside it are the real readings. "Solo" stays for solo-format games,
+  // where it is the format, not an absence.
   const sub = [
-    v.opponent ? `vs ${v.opponent}` : versus ? 'No opponent' : 'Solo',
+    v.opponent ? `vs ${v.opponent}` : versus ? null : 'Solo',
     rounds.length > 0 ? `${rounds.length} round${rounds.length === 1 ? '' : 's'}` : null,
     v.createdAt ? timeLabel(v.createdAt) : null,
   ]
