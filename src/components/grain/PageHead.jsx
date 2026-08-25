@@ -4,7 +4,9 @@ import { cx } from '../../utils/grain.js'
  * PageHead — the top of every page: ONE block. The title with its dim sentence
  * directly beneath it on the left ("how am I doing" — the only greeting there
  * is), and an optional count/actions cluster on the right, all above a single
- * hairline. The note used to be a separate paragraph below the head's rule,
+ * hairline. The note takes NO user text — a name is of any length and this is
+ * one line; count them or say "one", and let the sections do the naming. The
+ * note used to be a separate paragraph below the head's rule,
  * which spent an extra ~1u of chrome on every screen and left the head's right
  * half empty; stacked, the head answers name + state in one glance and the
  * tools sit beside it.
@@ -16,7 +18,7 @@ import { cx } from '../../utils/grain.js'
  * because the sentence above it is already the written half. A count beside
  * the strip would be that sentence's shape twice; it goes in the aria-label.
  *
- *   <PageHead title="Friday" note="4 of 6 kept. Water's short." actions={…}
+ *   <PageHead title="Friday" note="4 of 6 kept. One's short." actions={…}
  *             meta={<DayDots days={week} ariaLabel="5 of the last 7 days kept" />} />
  */
 export default function PageHead({ title, note, meta, count, actions, className, children, ...rest }) {

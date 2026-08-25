@@ -420,16 +420,23 @@ export default function TrackersView() {
   // OPEN section listed 3.
   const asked = openList.length + keptList.length
 
+  // Open trackers measurably BEHIND a goal, as against merely unlogged. They
+  // are COUNTED, NEVER NAMED: a tracker name is user text of any length, and
+  // this is one dim line in a 2u head — "0 of 6 kept. Sunday Morning Kitchen
+  // Compost Turn’s short." wraps the block and shoves the board down the
+  // screen. Nothing in the head interpolates user text now, so the sentence
+  // has a known longest form. The names are in NEEDS YOU an inch below.
+  const shortCount = openList.filter((s) => {
+    if (!['number', 'time'].includes(substrateOf(s.tracker))) return false
+    const st = deriveGoalStatus(s.tracker, s.entries)
+    return (st.type === 'reach' || st.type === 'streak') && !st.indeterminate && st.met === false
+  }).length
+  const score = `${keptList.length} of ${asked} kept.`
+
   // The one dim sentence, under the title: the day's score, plus whatever is
   // short if something is. It used to be a count chip in the head AND this
   // sentence under it — "0 of 2" twenty pixels above "2 still open.", two
   // spellings of the same number.
-  const short = openList.find((s) => {
-    if (!['number', 'time'].includes(substrateOf(s.tracker))) return false
-    const st = deriveGoalStatus(s.tracker, s.entries)
-    return (st.type === 'reach' || st.type === 'streak') && !st.indeterminate && st.met === false
-  })
-  const score = `${keptList.length} of ${asked} kept.`
   const note =
     loading || errored
       ? 'Welcome back.'
@@ -439,8 +446,11 @@ export default function TrackersView() {
           ? 'Nothing on the clock today.'
           : openList.length === 0
             ? 'Everything kept today.'
-            : short
-              ? `${score} ${short.tracker.value?.name || 'One'}’s short.`
+            : shortCount
+              ? // spelled, not a figure: "0 of 6 kept. 2 are short." is two
+                // numbers in one breath, and the second isn't the interesting
+                // half — that something is behind at all is.
+                `${score} ${shortCount === 1 ? 'One’s' : 'Some are'} short.`
               : score
 
   const weekday = new Date().toLocaleDateString(undefined, { weekday: 'long' })

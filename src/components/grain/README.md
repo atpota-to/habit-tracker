@@ -30,7 +30,7 @@ import { Row, Group, Section, ScrubRow, Btn } from '../grain/index.js'
 ## Layout
 
 ```jsx
-<PageHead title="Friday" note="4 of 6 kept. Water's short."
+<PageHead title="Friday" note="4 of 6 kept. One's short."
           meta={<DayDots days={week} ariaLabel="5 of the last 7 days kept" />}
           actions={<Btn size="sm" variant="quiet" to="/settings">Settings</Btn>} />
 {/* ONE block: the note stacks under the title, the record line under it;
@@ -53,7 +53,8 @@ import { Row, Group, Section, ScrubRow, Btn } from '../grain/index.js'
   `List` for data). Never put a gap between rows; the hairline is the separator.
 - `Section` — `.g-sec` + a 1u head (caps label left, one action right).
 - `PageHead` — title, optional count/actions, and ONE dim sentence. This is the
-  only page greeting there is. `meta` adds the record line under the note — a
+  only page greeting there is, and it never interpolates a name — user text of
+  any length wraps the head. `meta` adds the record line under the note — a
   strip, never a second sentence: one sentence and one mark per head.
 
 ---
