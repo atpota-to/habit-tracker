@@ -18,7 +18,6 @@ import Banner from './grain/Banner.jsx'
 import { SkeletonRows } from './grain/Skeleton.jsx'
 
 import TrackerCard from './TrackerCard.jsx'
-import PullToRefresh from './PullToRefresh.jsx'
 
 import {
   useTrackers,
@@ -60,6 +59,12 @@ import { todayLocalDate } from '../services/trackerService.js'
 // column of CORE SAMPLE bands — 28 days per tracker, today at the right edge —
 // which is where detail opens from. Connected trackers log themselves, so they
 // never appear in OPEN.
+//
+// NO PULL-TO-REFRESH HERE. Every row on this screen is a pointer mechanic that
+// begins with a drag (scrub, comb, tap, band, strata), all of them `pan-y` so
+// the page still scrolls from on top of them — which at scroll-top means a
+// half-intended drag on a row was a pull instead. The store is offline-first
+// and reloads itself anyway; the Retry in the error banner is the manual path.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FILTERS = ['all', ...SUBSTRATE_ORDER]
@@ -532,7 +537,7 @@ export default function TrackersView() {
   const archivedExpanded = showArchived || (!!q && visible.length === 0)
 
   return (
-    <PullToRefresh onRefresh={refresh}>
+    <>
       <PageHead title={weekday} note={note} meta={weekMeta} actions={headActions} />
 
       {loading ? (
@@ -700,6 +705,6 @@ export default function TrackersView() {
           )}
         </>
       )}
-    </PullToRefresh>
+    </>
   )
 }
