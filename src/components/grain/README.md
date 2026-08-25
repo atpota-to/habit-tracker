@@ -31,7 +31,7 @@ import { Row, Group, Section, ScrubRow, Btn } from '../grain/index.js'
 
 ```jsx
 <PageHead title="Friday" note="4 of 6 kept. Water's short."
-          meta={<><DayDots days={week} /><span className="g-label">5 of 7 days</span></>}
+          meta={<DayDots days={week} ariaLabel="5 of the last 7 days kept" />}
           actions={<Btn size="sm" variant="quiet" to="/settings">Settings</Btn>} />
 {/* ONE block: the note stacks under the title, the record line under it;
     count/actions sit right */}
@@ -54,7 +54,7 @@ import { Row, Group, Section, ScrubRow, Btn } from '../grain/index.js'
 - `Section` — `.g-sec` + a 1u head (caps label left, one action right).
 - `PageHead` — title, optional count/actions, and ONE dim sentence. This is the
   only page greeting there is. `meta` adds the record line under the note — a
-  strip and its `.g-label` count, not a second sentence.
+  strip, never a second sentence: one sentence and one mark per head.
 
 ---
 

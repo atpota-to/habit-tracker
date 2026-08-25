@@ -123,14 +123,17 @@
   font-weight: 600;
 }
 
-/* THE RECORD LINE — a third line in the head's column, under the note: a strip
-   and the count that reads it. It was a "This week" SECTION at the bottom of
+/* THE RECORD LINE — a third line in the head's column, under the note: the
+   strip of the days behind today. It was a "This week" SECTION at the bottom of
    the home screen, below every tracker, where the record of the last seven days
    was read last if at all — past a screenful of trackers, never. The head
    already answers what day it is and how today is going; the days behind today
    are the same question one step out, so they belong in the same block, above
-   the same one hairline. Losing the section also loses its caps head, which
-   only ever said what the count beside the strip says.
+   the same one hairline.
+   IT IS A PICTURE, NOT A SECOND SENTENCE. The strip's count ("4 of 7 days")
+   came up with it from the section and sat under a note reading "0 of 1 kept."
+   — two scores of the same shape, one drawn and one not. The head carries ONE
+   sentence and ONE mark now; the count lives on in the strip's aria-label.
    The dots give up their 1u ROW height here: nothing needs aligning to a row
    in a text column, so the line costs the height of its own 6px squares. */
 .g-page-meta {

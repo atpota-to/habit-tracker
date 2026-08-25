@@ -469,14 +469,17 @@ export default function TrackersView() {
   // sat under every tracker where a screenful of them buried it. It reads off
   // `daily`, never the filter, so it stays the whole week's record whatever the
   // board is currently showing.
+  //
+  // THE STRIP CARRIES NO COUNT. It had one — "4 of 7 days", the caps line the
+  // old section put beside it — and under a note reading "0 of 1 kept." that
+  // was two scores of the same shape stacked, one drawn and one not, which is
+  // the asymmetry you notice before you read either. The head says today in
+  // words and the week in marks: one sentence, one picture, and the sentence
+  // describes the ringed square at the strip's right end. The number survives
+  // where it's actually needed — the label a screen reader reads.
   const weekMeta =
     !loading && !errored && daily.length > 0 ? (
-      <>
-        <DayDots days={week} ariaLabel="The last seven days" />
-        {/* Spelled out, because a bare "7/7" under a note reading "7 of 10"
-            reads as the same number twice. */}
-        <span className="g-label">{weekOn} of 7 days</span>
-      </>
+      <DayDots days={week} ariaLabel={`${weekOn} of the last 7 days kept`} />
     ) : undefined
 
   // The screen is the BOARD — nothing between the head and the trackers. The
