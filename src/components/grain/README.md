@@ -30,7 +30,7 @@ import { Row, Group, Section, ScrubRow, Btn } from '../grain/index.js'
 ## Layout
 
 ```jsx
-<PageHead title="Friday" note="4 of 6 kept. One's short."
+<PageHead title="Friday" note="4 of 6 kept. 2 short."
           meta={<DayDots days={week} ariaLabel="5 of the last 7 days kept" />}
           actions={<Btn size="sm" variant="quiet" to="/settings">Settings</Btn>} />
 {/* ONE block: the note stacks under the title, the record line under it;

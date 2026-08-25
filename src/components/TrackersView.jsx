@@ -425,7 +425,8 @@ export default function TrackersView() {
   // this is one dim line in a 2u head — "0 of 6 kept. Sunday Morning Kitchen
   // Compost Turn’s short." wraps the block and shoves the board down the
   // screen. Nothing in the head interpolates user text now, so the sentence
-  // has a known longest form. The names are in NEEDS YOU an inch below.
+  // has a known longest form ("0 of 99 kept. 99 short."). The names are in
+  // NEEDS YOU an inch below.
   const shortCount = openList.filter((s) => {
     if (!['number', 'time'].includes(substrateOf(s.tracker))) return false
     const st = deriveGoalStatus(s.tracker, s.entries)
@@ -447,10 +448,7 @@ export default function TrackersView() {
           : openList.length === 0
             ? 'Everything kept today.'
             : shortCount
-              ? // spelled, not a figure: "0 of 6 kept. 2 are short." is two
-                // numbers in one breath, and the second isn't the interesting
-                // half — that something is behind at all is.
-                `${score} ${shortCount === 1 ? 'One’s' : 'Some are'} short.`
+              ? `${score} ${shortCount} short.`
               : score
 
   const weekday = new Date().toLocaleDateString(undefined, { weekday: 'long' })

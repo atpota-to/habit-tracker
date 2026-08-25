@@ -668,10 +668,11 @@ above to a past day and edit it in place. Everything on screen is composed from
 only — nothing there imports from `src/state` or `src/services`.
 
 **GRAIN (layout grammar)**: a page is `PageHead` — ONE block: the title with its
-ONE dim sentence stacked directly beneath ("4 of 6 kept. One's short." — the
+ONE dim sentence stacked directly beneath ("4 of 6 kept. 2 short." — the
 only greeting there is, and it never names a tracker: user text of any length
 wraps the head) and an optional count/actions cluster beside them
-(`.g-page-actions`, flush-packed icon buttons)
+(`.g-page-actions`, a flush run of hairline icon cells — ink when the tool's
+strip is open)
 → optional chip strips (on home they toggle from the head's search/filter/folders
 tools; a strip with an active selection stays pinned open)
 → `Section`s of hairline-bounded `Group`/`List` row runs.

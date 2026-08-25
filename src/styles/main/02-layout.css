@@ -99,6 +99,33 @@
 .g-page-actions .g-count {
   margin-inline-end: var(--sp-3);
 }
+/* THE TOOLS ARE A RUN OF CELLS, AND HAIRLINES ARE WHAT SAY SO (rule 2).
+   Quiet + iconOnly meant three BORDERLESS glyphs in the head's right half,
+   44px apart with nothing drawn between them: the air each mark carries inside
+   itself (a 16px glyph centred in a 44px target) read as gap between three
+   loose marks rather than as three targets, and nothing said they were
+   pressable at all. They take the button's own --hr2 border back and pack it —
+   margin -1px, so neighbours SHARE one hairline — which is the same run of
+   cells .g-seg draws and the dock's tabs draw. Same 44px marks, same flush
+   cluster; now it reads as one control instead of strewn ink.
+   Scoped to --icon: a text button in a head keeps its own breath (below). */
+.g-page-actions .g-btn--icon {
+  border-color: var(--hr2);
+}
+.g-page-actions .g-btn--icon + .g-btn--icon {
+  margin-inline-start: -1px;
+}
+/* A TOOL THAT IS ON IS INK — the tools TOGGLE their strip open (search, the
+   substrate filter, folders) and carried aria-pressed with nothing to show for
+   it, so an open strip never said which tool opened it. Ink fill is how this
+   app draws a pressed cell everywhere else (.g-chip[aria-pressed], .g-seg-btn,
+   the dock's action cell); never the accent, which belongs to live and derived
+   values, and nav-adjacent chrome is not one. */
+.g-page-actions .g-btn--icon[aria-pressed='true'] {
+  background: var(--tx);
+  color: var(--pa);
+  border-color: var(--tx);
+}
 /* a text button beside a flush cluster keeps its own breath too */
 .g-page-actions .g-btn:not(.g-btn--icon) {
   margin-inline-start: var(--sp-3);
