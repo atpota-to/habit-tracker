@@ -9,15 +9,22 @@ import { cx } from '../../utils/grain.js'
  * half empty; stacked, the head answers name + state in one glance and the
  * tools sit beside it.
  *
- *   <PageHead title="Friday" note="4 of 6 kept. Water's short." actions={…} />
+ * `meta` is the RECORD line — a strip and its count, stacked under the note in
+ * the same column (`.g-page-meta`). Not a second sentence and not a section:
+ * the head answers what day it is and how today is going, so the record of the
+ * days behind it belongs in the same glance, above the same one hairline.
+ *
+ *   <PageHead title="Friday" note="4 of 6 kept. Water's short." actions={…}
+ *             meta={<><DayDots days={week} /><span className="g-label">5 of 7 days</span></>} />
  */
-export default function PageHead({ title, note, count, actions, className, children, ...rest }) {
+export default function PageHead({ title, note, meta, count, actions, className, children, ...rest }) {
   return (
     <>
       <header className={cx('g-page-head', className)} {...rest}>
         <div className="g-page-head-main">
           <h1 className="g-h1 g-trunc">{title}</h1>
           {note != null && <p className="g-page-note">{note}</p>}
+          {meta != null && <div className="g-page-meta">{meta}</div>}
         </div>
         {(count != null || actions != null) && (
           <div className="g-page-actions">

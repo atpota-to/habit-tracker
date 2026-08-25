@@ -123,6 +123,27 @@
   font-weight: 600;
 }
 
+/* THE RECORD LINE — a third line in the head's column, under the note: a strip
+   and the count that reads it. It was a "This week" SECTION at the bottom of
+   the home screen, below every tracker, where the record of the last seven days
+   was read last if at all — past a screenful of trackers, never. The head
+   already answers what day it is and how today is going; the days behind today
+   are the same question one step out, so they belong in the same block, above
+   the same one hairline. Losing the section also loses its caps head, which
+   only ever said what the count beside the strip says.
+   The dots give up their 1u ROW height here: nothing needs aligning to a row
+   in a text column, so the line costs the height of its own 6px squares. */
+.g-page-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.g-page-meta .g-daydots {
+  height: auto;
+  flex: none;
+}
+
 /* ---- sections ----
    Blocks are separated by --sp-5 (1u) OR by a hairline, never both. */
 

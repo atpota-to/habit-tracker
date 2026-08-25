@@ -49,13 +49,17 @@ import { todayLocalDate } from '../services/trackerService.js'
 // ─────────────────────────────────────────────────────────────────────────────
 // HOME — the TODAY screen (docs/grain.md §F.1).
 //
-// Two strata and a record. OPEN holds the trackers still wanting something
-// today, and every one of those rows IS its control: a number scrubs, a rating
-// combs, a counter taps, a clock is a band you hold. You log from here without
-// opening anything. KEPT is a quiet run of 1u rows with the reading on the
-// right. Below them the whole board reads as a column of CORE SAMPLE bands —
-// 28 days per tracker, today at the right edge — which is where detail opens
-// from. Connected trackers log themselves, so they never appear in OPEN.
+// Two strata and a record. The RECORD — the last seven days and how many of
+// them landed — rides the page head, under the day's score, because it answers
+// that same question one step out; it used to be a section at the FOOT of the
+// board, which is where a screenful of trackers buried it. OPEN holds the
+// trackers still wanting something today, and every one of those rows IS its
+// control: a number scrubs, a rating combs, a counter taps, a clock is a band
+// you hold. You log from here without opening anything. KEPT is a quiet run of
+// 1u rows with the reading on the right. Below them the whole board reads as a
+// column of CORE SAMPLE bands — 28 days per tracker, today at the right edge —
+// which is where detail opens from. Connected trackers log themselves, so they
+// never appear in OPEN.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FILTERS = ['all', ...SUBSTRATE_ORDER]
@@ -460,6 +464,21 @@ export default function TrackersView() {
     setQuery('')
   }
 
+  // The week record rides the HEAD, not a section at the foot of the board: it
+  // answers the same question the note does, one step out, and at the bottom it
+  // sat under every tracker where a screenful of them buried it. It reads off
+  // `daily`, never the filter, so it stays the whole week's record whatever the
+  // board is currently showing.
+  const weekMeta =
+    !loading && !errored && daily.length > 0 ? (
+      <>
+        <DayDots days={week} ariaLabel="The last seven days" />
+        {/* Spelled out, because a bare "7/7" under a note reading "7 of 10"
+            reads as the same number twice. */}
+        <span className="g-label">{weekOn} of 7 days</span>
+      </>
+    ) : undefined
+
   // The screen is the BOARD — nothing between the head and the trackers. The
   // old Mine/Discover segmented control spent a full 2u row on a mode switch
   // (Discover lives on the Feed tab now), and the always-open folder chip
@@ -503,7 +522,7 @@ export default function TrackersView() {
 
   return (
     <PullToRefresh onRefresh={refresh}>
-      <PageHead title={weekday} note={note} actions={headActions} />
+      <PageHead title={weekday} note={note} meta={weekMeta} actions={headActions} />
 
       {loading ? (
         <div className="g-mt-5">
@@ -647,19 +666,6 @@ export default function TrackersView() {
                   ))}
                 </List>
               </Section>
-
-              {daily.length > 0 && (
-                <Section label="This week">
-                  <Group>
-                    <Row units={1}>
-                      <DayDots days={week} ariaLabel="The last seven days" />
-                      {/* Spelled out, because a bare "7/7" under a head reading
-                          "7 of 10" reads as the same number twice. */}
-                      <span className="g-v">{weekOn} of 7 days</span>
-                    </Row>
-                  </Group>
-                </Section>
-              )}
             </>
           )}
 
