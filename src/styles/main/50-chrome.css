@@ -21,8 +21,11 @@
   flex: 0 0 auto;
   background: var(--pa);
   border-top: 1px solid var(--hr);
-  /* pad under the iPhone home indicator */
-  padding-bottom: env(safe-area-inset-bottom);
+  /* pad under the iPhone home indicator. Held in a variable because the nav
+     row's closing hairline is positioned off the dock and has to land on that
+     row's bottom edge, i.e. exactly this far up — see .g-dock-main::after. */
+  --dock-pb: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--dock-pb);
   /* compositor hint: keeps the sticky bar from repainting per scroll frame on
      iOS, which used to show as a 1px shimmer along its top hairline */
   transform: translateZ(0);
@@ -111,6 +114,33 @@
   top: var(--tap);
 }
 
+/* ...and the rule the band CLOSES on, full-bleed for the same reason.
+   The tab cells carry their own border-bottom (below), but they live inside
+   .g-dock-inner — capped at --page-max, inset by --gut — so that run of
+   hairlines stopped 16px short of each screen edge while the band's opening
+   rule above it ran edge to edge: two lines bounding one row at two different
+   widths, which is the mismatch you see on a phone. This draws the closing
+   rule against the DOCK instead, exactly like ::before: left/right/bottom
+   resolve against the dock's padding box, so it spans the viewport at every
+   width. `bottom` is --dock-pb — the dock's own padding-bottom — which puts
+   the rule on the main row's bottom edge, wherever the home indicator puts it.
+   Same negative layer as the band (later in tree order, so it paints on top
+   of it), which means the ink action cell EDGES the rule rather than being
+   crossed by it — the block's own bottom edge continues the line, precisely
+   how ::before's border-top meets it above. The tabs keep their border-bottom
+   so the one cell that lifts back to paper (.g-tab--on) doesn't punch a gap in
+   it; the two hairlines occupy the same 1px. Change one, change the other. */
+.g-dock-main::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--dock-pb);
+  height: 1px;
+  z-index: -1;
+  background: var(--hr);
+}
+
 .g-dock-tabs {
   display: flex;
   flex: 1;
@@ -136,7 +166,8 @@
      side; box-sizing is border-box, so the cell stays 2u. The run's outer
      edges stay open: the last cell meets .g-dock-act's own hairline, and the
      first would otherwise draw a stray edge 16px in from a screen the band
-     bleeds all the way across. */
+     bleeds all the way across. The bottom border is the grid-width half of the
+     closing rule .g-dock-main::after bleeds across the gutters — see there. */
   border: 0;
   border-bottom: 1px solid var(--hr);
   border-radius: 0;
