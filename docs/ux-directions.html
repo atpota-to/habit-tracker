@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tracker design directions</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Bricolage+Grotesque:wght@800&family=Rubik:wght@500;700&family=Baloo+2:wght@700;800&family=DM+Sans:wght@500;700&display=swap">
+<style>
+:root { --bg: #F3F2EE; --fg: #1D1F1E; --mute: #5D5F5B; --line: #C9C7C0; --tint: #E8E6E0; --accent: #2E4A6B; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #171816; --fg: #E3E1D9; --mute: #9A9B94; --line: #3A3B36; --tint: #222320; --accent: #86A9CE; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #171816; --fg: #E3E1D9; --mute: #9A9B94; --line: #3A3B36; --tint: #222320; --accent: #86A9CE; color-scheme: dark; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 32px 64px; padding-inline: 16px; }
+.prose { max-width: 68ch; }
+h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.03em; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 21px; letter-spacing: -.02em; margin: 44px 0 10px; text-wrap: balance; }
+h3 { font-size: 16px; margin: 26px 0 6px; }
+p, li { max-width: 68ch; }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.lead { font-size: 17px; color: var(--mute); margin: 0 0 20px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 36px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--mute); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+.tbl { overflow-x: auto; }
+.num { text-align: right; white-space: nowrap; font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
+figure { margin: 0; }
+figure img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 6px; background: #DEDCD6; }
+figcaption { font-size: 13px; color: var(--mute); margin-top: 8px; line-height: 1.45; }
+figcaption b { color: var(--fg); }
+.callout { border-left: 3px solid var(--accent); background: var(--tint); padding: 12px 16px; margin: 18px 0; max-width: 68ch; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 14px; max-width: 68ch; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; }
+ol.steps li { margin-bottom: 8px; }
+code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--tint); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--tint); padding: 12px 14px; border-radius: 6px; overflow-x: auto; font-size: 13px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+.small { font-size: 13px; color: var(--mute); }
+@media (max-width: 480px) { h1 { font-size: 26px; } }
+/* ── Mockup frames: Grain tokens with the five proposed amendments ─────────── */
+.frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px; align-items: start; }
+.frame-wrap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.frame-cap { font-size: 13px; line-height: 1.4; }
+.frame-cap b { display: block; font-size: 14px; }
+.frame {
+  --pa: #DEDCD6; --pa2: #D6D4CF; --tx: #1D1F1E; --dim: #5D5F5B; --hr: #C5C3BC; --hr2: #ADAAA1;
+  --ac: #2E4A6B; --acs: rgba(46,74,107,.13); --neg: #A6372A;
+  position: relative; width: 100%; max-width: 390px; height: 780px; overflow: hidden;
+  background: var(--pa); color: var(--tx); border: 1px solid var(--hr2); border-radius: 6px;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px; line-height: 1.35; font-variant-numeric: tabular-nums; box-sizing: border-box;
+}
+.frame.night { --pa: #1C1D1B; --pa2: #282926; --tx: #E3E1D9; --dim: #8B8C85; --hr: #33342F; --hr2: #4A4B44; --ac: #86A9CE; --acs: rgba(134,169,206,.16); --neg: #E0806F; }
+.frame * { box-sizing: border-box; }
+.frame .page { position: absolute; inset: 0 0 56px 0; overflow: hidden; padding: 18px 16px 0; }
+.frame .page.nodock { inset: 0; }
+.frame .fade { position: absolute; left: 0; right: 0; bottom: 56px; height: 36px; background: linear-gradient(to bottom, transparent, var(--pa)); pointer-events: none; }
+.frame .fade.nodock { bottom: 0; }
+/* head */
+.hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--hr); margin-bottom: 8px; }
+.h1 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin: 0; }
+.note { color: var(--dim); font-size: 14px; margin: 4px 0 0; }
+.tools { display: flex; gap: 6px; flex: none; }
+.tool { width: 40px; height: 40px; border: 1px solid var(--hr2); border-radius: 6px; display: grid; place-items: center; color: var(--dim); background: var(--pa); }
+.tool.on { background: var(--tx); color: var(--pa); border-color: var(--tx); }
+.strip7 { display: inline-flex; gap: 3px; margin-top: 8px; }
+.strip7 i { width: 10px; height: 10px; background: var(--tx); display: block; }
+.strip7 i.off { background: none; border: 1px solid var(--hr2); }
+.strip7 i.today { background: none; border: 2px solid var(--ac); }
+/* sections + rows */
+.sec { margin-top: 14px; }
+.sec-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; padding: 6px 0; border-bottom: 1px solid var(--hr); }
+.sec-h .cnt { color: var(--dim); font-weight: 400; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--hr); }
+.row.r1 { min-height: 44px; }
+.glyph { width: 36px; height: 36px; flex: none; border: 1px solid var(--hr2); border-radius: 6px; background: var(--pa2); display: grid; place-items: center; font-size: 18px; }
+.glyph.sm { width: 28px; height: 28px; font-size: 14px; }
+.k { flex: 1; min-width: 0; }
+.k b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k .sub { display: block; color: var(--dim); font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v { flex: none; font-weight: 600; text-align: right; }
+.v.q { color: var(--dim); font-weight: 400; }
+.v.ac { color: var(--ac); }
+.v .t { display: block; color: var(--dim); font-size: 12px; font-weight: 400; }
+.chev { color: var(--dim); flex: none; }
+.mini7 { display: inline-flex; gap: 2px; margin-top: 4px; }
+.mini7 i { width: 8px; height: 8px; background: var(--tx); display: block; }
+.mini7 i.p { background: var(--hr2); }
+.mini7 i.off { background: none; border: 1px solid var(--hr); }
+.mini7 i.today { background: none; border: 2px solid var(--ac); }
+/* buttons + chips */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 16px; border: 1px solid var(--hr2); border-radius: 6px; font-weight: 600; font-size: 15px; background: var(--pa); color: var(--tx); white-space: nowrap; }
+.btn.sm { height: 34px; padding: 0 12px; font-size: 13px; }
+.btn.pri { background: var(--tx); color: var(--pa); border-color: var(--tx); }
+.btn.dis { background: var(--pa2); color: var(--dim); border-color: var(--hr); }
+.btn.ico { width: 44px; padding: 0; }
+.btn.block { width: 100%; }
+.chips { display: flex; gap: 6px; padding: 10px 0 4px; overflow: hidden; }
+.chip { height: 34px; padding: 0 12px; border: 1px solid var(--hr2); border-radius: 6px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.chip.on { background: var(--tx); color: var(--pa); border-color: var(--tx); }
+.chip.q { color: var(--dim); border-style: dashed; }
+/* fields */
+.field { margin-top: 12px; }
+.field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.input { height: 48px; border: 1px solid var(--hr2); border-radius: 6px; padding: 0 12px; display: flex; align-items: center; background: var(--pa); font-size: 16px; }
+.input.focus { border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); }
+.input .ph { color: var(--dim); }
+.input .caret { display: inline-block; width: 1px; height: 20px; background: var(--tx); margin-left: 1px; }
+.hint { color: var(--dim); font-size: 12px; margin-top: 4px; }
+/* radios */
+.radio { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--hr); }
+.radio .dot { width: 20px; height: 20px; border: 1px solid var(--hr2); border-radius: 50%; flex: none; }
+.radio.on .dot { border: 6px solid var(--ac); }
+.radio .pv { flex: none; color: var(--dim); font-size: 13px; font-weight: 600; min-width: 64px; text-align: right; }
+.radio.on { background: var(--pa2); margin: 0 -16px; padding: 8px 16px; }
+.follow { background: var(--pa2); margin: 0 -16px; padding: 4px 16px 14px; border-bottom: 1px solid var(--hr); }
+.numin { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border: 1px solid var(--hr2); border-radius: 6px; background: var(--pa); font-weight: 700; min-width: 64px; justify-content: center; }
+/* mechanics */
+.scrub { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 0; border-bottom: 1px solid var(--hr); overflow: hidden; }
+.scrub .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--acs); }
+.scrub .notch { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ac); }
+.scrub > * { position: relative; }
+.comb { display: flex; gap: 3px; margin-top: 8px; }
+.comb i { flex: 1; height: 8px; background: var(--hr2); display: block; }
+.comb i.on { background: var(--tx); }
+.cells28 { display: flex; gap: 2px; margin-top: 6px; }
+.cells28 i { flex: 1; height: 24px; background: var(--tx); display: block; }
+.cells28 i.p { background: var(--hr2); }
+.cells28 i.off { background: none; border: 1px solid var(--hr); }
+.cells28 i.today { background: none; border: 2px solid var(--ac); }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 96px; position: relative; margin-top: 10px; border-bottom: 1px solid var(--hr); }
+.bars i { flex: 1; background: var(--tx); display: block; }
+.bars .goal { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ac); }
+.axis { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; margin-top: 4px; }
+.seg { display: inline-flex; border: 1px solid var(--hr2); border-radius: 6px; overflow: hidden; }
+.seg span { padding: 6px 10px; font-size: 13px; font-weight: 600; color: var(--dim); }
+.seg span.on { background: var(--tx); color: var(--pa); }
+.card { border: 1px solid var(--hr2); border-radius: 6px; background: var(--pa2); padding: 14px; margin-top: 14px; }
+.card .big { font-size: 22px; font-weight: 700; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+.card .line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hr); font-size: 14px; }
+.card .line:first-of-type { margin-top: 10px; }
+.card .line .lk { color: var(--dim); }
+.spec { border: 1px solid var(--hr2); border-radius: 6px; padding: 10px 12px; font-size: 13px; line-height: 1.6; background: var(--pa2); margin-top: 12px; }
+.spec .sk { color: var(--dim); }
+/* wizard chrome */
+.step { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: var(--dim); letter-spacing: .04em; text-transform: uppercase; }
+.step a { color: var(--tx); text-transform: none; letter-spacing: 0; font-size: 14px; }
+.wt { font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; margin: 22px 0 6px; text-wrap: balance; }
+.lede { color: var(--dim); font-size: 14px; margin: 0 0 8px; }
+.foot { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; padding: 14px 16px; display: flex; gap: 10px; border-top: 1px solid var(--hr2); background: var(--pa2); }
+.foot .btn { flex: 1; }
+.foot .btn.ico { flex: none; }
+.page.wiz { inset: 0 0 72px 0; }
+.frame .fade.wiz { bottom: 72px; }
+/* top bar */
+.topbar { display: flex; align-items: center; gap: 10px; height: 56px; margin: -18px -16px 0; padding: 0 12px; border-bottom: 1px solid var(--hr); }
+.topbar .ttl { flex: 1; min-width: 0; }
+.topbar .ttl b { display: block; font-size: 17px; }
+.topbar .ttl .sub { display: block; color: var(--dim); font-size: 12px; }
+.topbar .btn.ico { width: 40px; height: 40px; border: 0; }
+/* dock */
+.dock { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; border-top: 1px solid var(--hr2); background: var(--pa2); }
+.dock .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--dim); position: relative; }
+.dock .tab.on { color: var(--tx); }
+.dock .tab.on::after { content: ""; position: absolute; top: -1px; left: 12px; right: 12px; height: 2px; background: var(--tx); }
+.dock .tab .badge { position: absolute; top: 6px; right: 22px; background: var(--tx); color: var(--pa); font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 6px; }
+.dock .act { width: 64px; background: var(--tx); color: var(--pa); display: grid; place-items: center; font-size: 26px; font-weight: 400; }
+.dock svg { width: 20px; height: 20px; }
+.banner { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--hr2); border-radius: 6px; background: var(--pa2); font-size: 13px; margin-top: 10px; }
+.banner .live { color: var(--ac); font-weight: 700; }
+.neg { color: var(--neg); }
+.progress { height: 3px; background: var(--hr); margin-top: 6px; }
+.progress i { display: block; height: 100%; background: var(--ac); }
+/* ── Design directions: five phone-frame systems ─────────────────────────── */
+.dir { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--line); }
+.dir-head { display: grid; grid-template-columns: 1fr; gap: 14px 32px; align-items: start; }
+@media (min-width: 900px) { .dir-head { grid-template-columns: 1.1fr .9fr; } }
+.dir-num { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.dir h2 { margin: 4px 0 6px; }
+.dir .thesis { font-size: 17px; margin: 0 0 10px; max-width: 60ch; }
+.sw { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.sw i { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mute); font-style: normal; }
+.sw i::before { content: ""; width: 22px; height: 22px; border-radius: 6px; background: var(--c); border: 1px solid rgba(0,0,0,.08); }
+.spec-list { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; font-size: 14px; margin: 0; }
+.spec-list dt { color: var(--mute); }
+.spec-list dd { margin: 0; }
+.type-sample { font-size: 30px; line-height: 1.1; letter-spacing: -.01em; margin: 10px 0 2px; }
+.type-sample small { display: block; font-size: 14px; letter-spacing: 0; color: var(--mute); margin-top: 4px; }
+.dir .frames { margin-top: 22px; }
+
+/* phone frame base */
+.pf { position: relative; width: 100%; max-width: 390px; height: 780px; overflow: hidden; border-radius: 30px; border: 1px solid var(--line); background: var(--bg); color: var(--tx); font-family: var(--fb); font-size: 15px; line-height: 1.35; font-variant-numeric: tabular-nums; box-sizing: border-box; }
+.pf * { box-sizing: border-box; }
+.pf .in { position: absolute; inset: 0; padding: 22px 18px 110px; overflow: hidden; }
+.pf .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 130px; background: linear-gradient(to bottom, transparent, var(--bg) 55%); pointer-events: none; }
+.pf .hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.pf .t1 { font-family: var(--fd); font-size: 26px; font-weight: 800; line-height: 1.1; margin: 0; }
+.pf .t2 { color: var(--mu); font-size: 14px; margin: 3px 0 0; }
+.pf .sec { font-family: var(--fd); font-weight: 700; font-size: 14px; margin: 16px 0 8px; display: flex; justify-content: space-between; align-items: baseline; }
+.pf .sec span { color: var(--mu); font-weight: 500; font-size: 13px; }
+.pf .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.pf .big { display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 999px; font-weight: 800; font-size: 16px; }
+.pf .emo { display: grid; place-items: center; flex: none; }
+.pf .val { font-weight: 800; font-family: var(--fd); }
+.pf .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.pf .row .k { flex: 1; min-width: 0; }
+.pf .row .k b { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf .row .k small { display: block; color: var(--mu); font-size: 12.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf .dots { display: flex; gap: 4px; }
+.pf .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--ac); display: block; }
+.pf .dots i.off { background: var(--ln); }
+.pf .dots i.today { background: none; border: 2px solid var(--ac); }
+.pf .bars { display: flex; align-items: flex-end; gap: 3px; height: 90px; }
+.pf .bars i { flex: 1; background: var(--ac); display: block; border-radius: 4px 4px 0 0; opacity: .9; }
+.pf .field { height: 52px; border-radius: 14px; display: flex; align-items: center; padding: 0 14px; font-size: 16px; background: var(--sf); border: 1.5px solid var(--ln); }
+.pf .field .ph { color: var(--mu); }
+.pf .step { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--mu); }
+.pf .foot { position: absolute; left: 18px; right: 18px; bottom: 18px; }
+.pf .egrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.pf .egrid span { aspect-ratio: 1; display: grid; place-items: center; font-size: 22px; border-radius: 12px; background: var(--sf); }
+.pf .egrid span.on { outline: 3px solid var(--ac); outline-offset: -3px; }
+/* docks */
+.pf .dock-pill { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 64px; border-radius: 32px; background: var(--sf); display: flex; align-items: center; padding: 0 6px 0 10px; box-shadow: 0 8px 24px rgba(0,0,0,.10); }
+.pf .dock-pill .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; color: var(--mu); }
+.pf .dock-pill .tab.on { color: var(--tx); }
+.pf .dock-pill .tab .ic { font-size: 18px; line-height: 1; }
+.pf .dock-pill .fab { width: 52px; height: 52px; border-radius: 50%; background: var(--ac); color: #fff; display: grid; place-items: center; font-size: 28px; font-weight: 400; flex: none; }
+.pf .dock-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 66px; background: var(--sf); border-top: 1px solid var(--ln); display: flex; align-items: stretch; }
+.pf .dock-bar .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 700; color: var(--mu); }
+.pf .dock-bar .tab.on { color: var(--tx); }
+.pf .dock-bar .tab .ic { font-size: 18px; line-height: 1; }
+.pf .dock-bar .act { width: 66px; display: grid; place-items: center; font-size: 28px; }
+
+/* D1 · Sticker book */
+.d1 { --bg: #FFF8F0; --sf: #FFFFFF; --tx: #2B2540; --mu: #8A8399; --ln: #F0E4D8; --ac: #FF7A59; --fd: "Nunito", ui-rounded, system-ui, sans-serif; --fb: "Nunito", ui-rounded, system-ui, sans-serif; }
+.d1 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.d1 .tile { border-radius: 22px; padding: 14px; min-height: 128px; display: flex; flex-direction: column; gap: 6px; background: var(--t, #fff); box-shadow: 0 6px 18px rgba(43,37,64,.07), inset 0 0 0 2px rgba(255,255,255,.7); }
+.d1 .tile .emo { font-size: 34px; width: 52px; height: 52px; border-radius: 16px; background: rgba(255,255,255,.65); }
+.d1 .tile b { font-size: 15px; margin-top: auto; }
+.d1 .tile small { color: var(--mu); font-size: 12.5px; font-weight: 600; }
+.d1 .tile.done { position: relative; }
+.d1 .tile.done::after { content: "✓"; position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--tx); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+.d1 .tile.live::after { content: "●"; position: absolute; top: 14px; right: 14px; color: var(--ac); font-size: 14px; }
+.d1 .tile .pill { height: 30px; background: var(--tx); color: #fff; padding: 0 12px; align-self: flex-start; }
+.d1 .pf .pill.soft { background: var(--sf); color: var(--tx); box-shadow: 0 2px 10px rgba(43,37,64,.08); }
+.d1 .big { background: var(--ac); color: #fff; box-shadow: 0 8px 20px rgba(255,122,89,.35); }
+.d1 .hero { border-radius: 26px; padding: 18px; background: #D8E9FF; display: flex; gap: 14px; align-items: center; box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }
+.d1 .hero .emo { font-size: 44px; width: 72px; height: 72px; border-radius: 20px; background: rgba(255,255,255,.7); }
+.d1 .hero .val { font-size: 34px; line-height: 1; }
+.d1 .stk { display: flex; gap: 8px; }
+.d1 .stk span { width: 40px; height: 40px; border-radius: 14px; background: var(--sf); display: grid; place-items: center; font-size: 20px; box-shadow: 0 2px 8px rgba(43,37,64,.06); }
+.d1 .stk span.off { background: none; box-shadow: none; border: 2px dashed var(--ln); }
+.d1 .stk span.today { outline: 3px solid var(--ac); outline-offset: -3px; }
+.d1 .row { background: var(--sf); border-radius: 18px; padding: 10px 12px; margin-bottom: 8px; box-shadow: 0 2px 10px rgba(43,37,64,.05); }
+.d1 .tints { display: flex; gap: 10px; }
+.d1 .tints i { width: 30px; height: 30px; border-radius: 50%; display: block; background: var(--c); }
+.d1 .tints i.on { outline: 3px solid var(--tx); outline-offset: 2px; }
+.d1 .bars i { background: #A9C7F7; }
+.d1 .bars i.goal { background: var(--ac); }
+
+/* D2 · Soft Grain */
+.d2 { --bg: #F6F4EF; --sf: #FFFFFF; --tx: #23252B; --mu: #6B6E76; --ln: #E6E2DA; --ac: #3D7A6E; --acw: #E1F0EA; --fd: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --fb: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.d2 .t1 { font-weight: 700; letter-spacing: -.02em; }
+.d2 .card { background: var(--sf); border-radius: 16px; border: 1px solid var(--ln); padding: 0 14px; }
+.d2 .row { border-bottom: 1px solid var(--ln); min-height: 60px; }
+.d2 .row:last-child { border-bottom: 0; }
+.d2 .emo { width: 40px; height: 40px; border-radius: 50%; background: #F0EBE1; font-size: 20px; }
+.d2 .emo.done { background: var(--acw); position: relative; }
+.d2 .emo.done::after { content: "✓"; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--ac); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; border: 2px solid var(--sf); }
+.d2 .pill { background: var(--tx); color: var(--sf); }
+.d2 .pill.q { background: var(--bg); color: var(--tx); border: 1px solid var(--ln); }
+.d2 .comb { display: flex; gap: 3px; width: 100%; }
+.d2 .comb i { flex: 1; height: 10px; border-radius: 3px; background: var(--ln); display: block; }
+.d2 .comb i.on { background: var(--ac); }
+.d2 .scrub { position: relative; overflow: hidden; border-radius: 12px; background: var(--bg); height: 44px; display: flex; align-items: center; padding: 0 12px; justify-content: space-between; font-weight: 700; }
+.d2 .scrub .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--acw); }
+.d2 .scrub > span { position: relative; }
+.d2 .big { background: var(--ac); color: #fff; }
+.d2 .dots i { border-radius: 2px; }
+.d2 .field { border-radius: 12px; }
+.d2 .egrid span { border-radius: 10px; }
+
+/* D3 · Bold marker */
+.d3 { --bg: #FFFDF7; --sf: #FFFFFF; --tx: #1A1A2E; --mu: #5C5C70; --ln: #1A1A2E; --ac: #FF6B9D; --y: #FFD23F; --b: #4CC9F0; --g: #7AE582; --p: #B388FF; --fd: "Bricolage Grotesque", "Arial Black", system-ui, sans-serif; --fb: "Rubik", system-ui, sans-serif; }
+.d3 .t1 { font-size: 30px; letter-spacing: -.02em; }
+.d3 .card { border: 2.5px solid var(--tx); border-radius: 16px; background: var(--c, #fff); box-shadow: 4px 4px 0 var(--tx); padding: 12px 14px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px; }
+.d3 .emo { width: 46px; height: 46px; border-radius: 50%; background: #fff; border: 2.5px solid var(--tx); font-size: 24px; }
+.d3 .btn { border: 2.5px solid var(--tx); border-radius: 12px; background: #fff; font-weight: 800; font-family: var(--fd); padding: 8px 12px; box-shadow: 3px 3px 0 var(--tx); font-size: 13px; white-space: nowrap; }
+.d3 .btn.ink { background: var(--tx); color: #fff; box-shadow: 3px 3px 0 var(--ac); }
+.d3 .chk { width: 34px; height: 34px; border: 2.5px solid var(--tx); border-radius: 10px; background: var(--g); display: grid; place-items: center; font-weight: 900; flex: none; }
+.d3 .chk.off { background: #fff; }
+.d3 .hero { border: 2.5px solid var(--tx); border-radius: 20px; background: var(--y); box-shadow: 5px 5px 0 var(--tx); padding: 18px; display: flex; gap: 14px; align-items: center; }
+.d3 .hero .val { font-size: 44px; line-height: 1; }
+.d3 .bars i { background: var(--b); border: 2px solid var(--tx); border-bottom: 0; border-radius: 6px 6px 0 0; opacity: 1; }
+.d3 .bars { border-bottom: 2.5px solid var(--tx); }
+.d3 .streak { font-family: var(--fd); font-weight: 800; font-size: 14px; background: var(--ac); border: 2.5px solid var(--tx); border-radius: 999px; padding: 6px 12px; box-shadow: 3px 3px 0 var(--tx); }
+.d3 .dock-bar { border-top: 2.5px solid var(--tx); }
+.d3 .dock-bar .act { background: var(--tx); color: #fff; }
+.d3 .dots i { border-radius: 2px; border: 2px solid var(--tx); background: var(--g); width: 12px; height: 12px; }
+.d3 .dots i.off { background: #fff; }
+.d3 .dots i.today { background: var(--y); }
+.d3 .pillrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.d3 .pillrow span { border: 2px solid var(--tx); border-radius: 999px; padding: 5px 10px; font-size: 12.5px; font-weight: 700; background: #fff; }
+
+/* D4 · Garden */
+.d4 { --bg: #F1F6EA; --sf: #FFFFFF; --soil: #EADFCB; --tx: #1F3A2B; --mu: #5F7A66; --ln: #D9E4CF; --ac: #4E8F5A; --sun: #F5C451; --fd: "Baloo 2", ui-rounded, system-ui, sans-serif; --fb: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+.d4 .t1 { font-size: 28px; font-weight: 800; }
+.d4 .bed { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px; border-radius: 26px; background: var(--soil); }
+.d4 .plot { aspect-ratio: 1 / 1.05; border-radius: 18px; background: rgba(255,255,255,.55); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; text-align: center; }
+.d4 .plot .emo { font-size: 30px; }
+.d4 .plot b { font-size: 11.5px; font-weight: 700; line-height: 1.15; }
+.d4 .plot small { font-size: 10.5px; color: var(--mu); }
+.d4 .plot.dry { background: rgba(255,255,255,.28); border: 2px dashed rgba(31,58,43,.18); }
+.d4 .plot.dry .emo { filter: saturate(.35); opacity: .7; }
+.d4 .stage { display: flex; gap: 6px; font-size: 16px; }
+.d4 .stage span.off { opacity: .28; }
+.d4 .row { background: var(--sf); border-radius: 16px; padding: 10px 12px; margin-bottom: 8px; }
+.d4 .emo { width: 42px; height: 42px; border-radius: 50%; background: var(--bg); font-size: 22px; }
+.d4 .pill { background: var(--ac); color: #fff; }
+.d4 .pill.sun { background: var(--sun); color: var(--tx); }
+.d4 .hero { border-radius: 28px; background: var(--soil); padding: 20px; text-align: center; }
+.d4 .hero .emo { font-size: 64px; width: auto; height: auto; }
+.d4 .hero .val { font-size: 30px; }
+.d4 .ring { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; font-size: 14px; text-align: center; }
+.d4 .ring span.off { opacity: .22; }
+.d4 .big { background: var(--ac); color: #fff; }
+.d4 .dock-bar { background: var(--sf); }
+.d4 .dock-bar .act { background: var(--ac); color: #fff; border-radius: 22px; margin: 8px; width: 50px; }
+
+/* D5 · Widgets */
+.d5 { --bg: #0F1115; --sf: #1A1D24; --sf2: #242833; --tx: #F2F3F5; --mu: #9AA0AB; --ln: rgba(255,255,255,.07); --ac: #5B8DEF; --fd: "DM Sans", system-ui, sans-serif; --fb: "DM Sans", system-ui, sans-serif; }
+.d5 .t1 { font-weight: 700; letter-spacing: -.02em; }
+.d5 .wgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.d5 .w { background: var(--sf); border-radius: 22px; padding: 14px; min-height: 150px; display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 0 0 1px var(--ln); }
+.d5 .w.wide { grid-column: span 2; min-height: 120px; }
+.d5 .w .top { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--mu); }
+.d5 .w .emo { width: 28px; height: 28px; border-radius: 8px; font-size: 16px; background: var(--c, var(--sf2)); }
+.d5 .w .val { font-size: 28px; line-height: 1; margin-top: auto; }
+.d5 .w .val small { font-size: 13px; color: var(--mu); font-weight: 500; margin-left: 4px; }
+.d5 .spark { height: 44px; display: flex; align-items: flex-end; gap: 3px; }
+.d5 .spark i { flex: 1; display: block; background: var(--c, var(--ac)); border-radius: 3px 3px 0 0; opacity: .85; }
+.d5 .rate { display: flex; gap: 4px; }
+.d5 .rate i { flex: 1; height: 18px; border-radius: 5px; background: var(--sf2); display: block; }
+.d5 .rate i.on { background: var(--c, var(--ac)); }
+.d5 .row { background: var(--sf); border-radius: 18px; padding: 12px; margin-bottom: 8px; box-shadow: inset 0 0 0 1px var(--ln); }
+.d5 .row .emo { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; background: var(--c, var(--sf2)); }
+.d5 .row .spark { width: 70px; height: 28px; flex: none; }
+.d5 .pill { background: var(--sf2); color: var(--tx); }
+.d5 .dock-pill { background: #232733; box-shadow: 0 8px 24px rgba(0,0,0,.5), inset 0 0 0 1px var(--ln); }
+.d5 .dock-pill .tab.on { color: #fff; }
+.d5 .prog { height: 6px; border-radius: 3px; background: var(--sf2); overflow: hidden; }
+.d5 .prog i { display: block; height: 100%; background: var(--c, var(--ac)); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<p class="eyebrow">Design directions</p>
+<h1>Five ways this app could look and feel</h1>
+<p class="lead">All five assume the audit’s structure (Today · Trackers · Insights · You, a full-screen create wizard, a page per tracker) and all five put the user’s own emoji at the centre of every tracker. They differ in warmth, density, layout and how far they move from the current code.</p>
+<div class="prose">
+<p><b>Shared by every direction.</b> The emoji is chosen on the first step of creating a tracker, suggested from the name and searchable (the picker that already exists in the app, restyled), and it appears on every row, tile and widget. Section titles are sentence case at 13 to 14 px, body text is 16 px, and the bottom bar is one row with words. Each direction is shown as two or three phone frames of the same seeded account.</p>
+</div>
+<ul class="toc"><li><a href="#d1">1 · Sticker book</a></li><li><a href="#d2">2 · Soft Grain</a></li><li><a href="#d3">3 · Bold marker</a></li><li><a href="#d4">4 · Garden</a></li><li><a href="#d5">5 · Widgets</a></li><li><a href="#compare">Compare</a></li></ul><section class="dir" id="d1">
+<div class="dir-head">
+  <div><div class="dir-num">Direction 1 · the cute pole</div><h2>Sticker book</h2><p class="thesis">Every tracker is a sticker: the emoji you picked on a pastel tile you tinted. Today is a sheet of stickers; tapping one logs it and it settles with a check. Warm, soft, and playful without being childish.</p>
+    <div class="sw"><i style="--c:#FFF8F0">warm white</i><i style="--c:#2B2540">plum ink</i><i style="--c:#FF7A59">coral action</i><i style="--c:#D8E9FF">sky</i><i style="--c:#FFD9C7">peach</i><i style="--c:#D6F2E3">mint</i><i style="--c:#FFF1B8">butter</i><i style="--c:#E7DBFF">lilac</i></div>
+    <p class="type-sample" style="font-family:"Nunito", ui-rounded, system-ui, sans-serif; font-weight:800">Hi, Dame 👋<small>Nunito 800 for titles, 600 for text. Rounded terminals do most of the friendliness.</small></p>
+  </div>
+  <dl class="spec-list">
+    <dt>Layout</dt><dd>Today is a two-column tile grid; Trackers and the tracker page are rounded rows and a hero tile; the dock is a floating pill with a coral “+”.</dd>
+    <dt>Shapes</dt><dd>22 px tiles, pill buttons, a soft 18 px shadow and a 2 px white inner edge on tiles. No hairlines.</dd>
+    <dt>Emoji’s job</dt><dd>The sticker itself, at 34 px, on a tint the user picks from six. Create step 1 is “pick a sticker”: suggestions from the name, then the full searchable picker the app already has. The week strip is seven mini stickers.</dd>
+    <dt>Logging</dt><dd>A tap on the tile for yes/no and counters; the tile’s pill for +presets; a sheet for measurements and text. The scrub mechanic survives inside the sheet.</dd>
+    <dt>From today’s code</dt><dd>New tokens and a rewrite of the layout, controls and chrome partials; the row and mechanic logic (useScrub, TapCounter, Comb) is reused under new classes. Grain’s bans on radius, shadow and cards are dropped. Highest CSS effort, no logic change.</dd>
+    <dt>Suits</dt><dd>People who want the app to feel like a companion. The most direct answer to “friendlier and cuter”.</dd>
+  </dl>
+</div>
+<div class="frames"><div class="frame-wrap"><div class="pf d1"><div class="in">
+<div class="hd"><div><h1 class="t1">Hi, Dame 👋</h1><p class="t2">Tuesday · 7 of 10 done</p></div><span class="pill soft">🔥 12</span></div>
+<div class="tiles">
+  <div class="tile" style="--t:#D8E9FF"><span class="emo">💧</span><b>Water</b><small>1,250 of 2,000 ml</small><span class="pill">+ 250</span></div>
+  <div class="tile" style="--t:#FFF1B8"><span class="emo">🙂</span><b>Mood</b><small>How was today?</small><span class="pill">Rate</span></div>
+  <div class="tile" style="--t:#FFD9C7"><span class="emo">💪</span><b>Push-ups</b><small>Nothing yet</small><span class="pill">Count</span></div>
+  <div class="tile live" style="--t:#E7DBFF"><span class="emo">🎻</span><b>Practice</b><small>Recording · 12:40</small><span class="pill">Stop</span></div>
+  <div class="tile done" style="--t:#D6F2E3"><span class="emo">🌱</span><b>Garden log</b><small>Tomatoes finally staked…</small></div>
+  <div class="tile" style="--t:#FFD6E8"><span class="emo">🛖</span><b>Build the shed</b><small>Next: Frame and roof</small><span class="pill">Done ✓</span></div>
+  <div class="tile done" style="--t:#E4E7F5"><span class="emo">⚖️</span><b>Body weight</b><small>74.2 kg</small></div>
+  <div class="tile done" style="--t:#FFEFD6"><span class="emo">🎬</span><b>Films</b><small>Stalker · Cinema</small></div>
+</div></div><div class="fade"></div><div class="dock-pill">
+  <div class="tab on"><span class="ic">☀️</span>Today</div><div class="tab "><span class="ic">📋</span>Trackers</div><div class="tab "><span class="ic">📈</span>Insights</div><div class="tab "><span class="ic">🙂</span>You</div><div class="fab">+</div></div></div><p class="frame-cap"><b>Today.</b> Tiles on tints the user chose; done tiles carry a check, a running clock a live dot.</p></div>
+<div class="frame-wrap"><div class="pf d1"><div class="in">
+<div class="step"><span>1 of 4</span><span>Cancel</span></div>
+<h1 class="t1" style="margin-top:18px">What are you tracking?</h1>
+<div class="field" style="margin-top:12px">Reading time</div>
+<div class="sec">Pick a sticker <span>suggested from the name</span></div>
+<div class="stk"><span class="today">📖</span><span>📚</span><span>🛋️</span><span>☕</span><span>🕯️</span><span>🌙</span><span>🎧</span></div>
+<div class="field" style="margin-top:12px;height:44px"><span class="ph">🔍 Search all emojis</span></div>
+<div class="egrid" style="margin-top:10px"><span>😀</span><span>🥰</span><span>😴</span><span>🤓</span><span>🥳</span><span>😌</span><span>🤩</span><span>🏃</span><span>🧘</span><span>🚴</span><span>🏊</span><span>🧗</span><span>⛹️</span><span>🤸</span><span>🍎</span><span>🥦</span><span>🍵</span><span>💧</span><span>🍞</span><span>🥗</span><span>🍫</span><span>🌱</span><span>🌷</span><span>🐝</span><span>🐕</span><span>🌞</span><span>🌧️</span><span>🍄</span></div>
+<div class="sec">Tint</div>
+<div class="tints"><i style="--c:#D8E9FF"></i><i style="--c:#FFF1B8"></i><i class="on" style="--c:#FFD9C7"></i><i style="--c:#D6F2E3"></i><i style="--c:#E7DBFF"></i><i style="--c:#FFD6E8"></i></div>
+</div><div class="fade"></div><div class="foot"><div class="big">Continue</div></div></div><p class="frame-cap"><b>Create, step 1.</b> Name, then “pick a sticker”: suggestions from the name feed the existing emoji picker; a tint row sets the tile colour.</p></div>
+<div class="frame-wrap"><div class="pf d1"><div class="in">
+<div class="hd"><div><p class="t2">‹ Trackers</p><h1 class="t1">📖 Reading time</h1></div><span class="pill soft">⚙︎</span></div>
+<div class="hero"><span class="emo">📖</span><div><div class="val">20 <span style="font-size:16px">pages</span></div><small style="color:var(--mu);font-weight:700">Today · goal 20 reached 🎉</small></div></div>
+<div class="sec">This week <span>5 of 7</span></div>
+<div class="stk"><span>📖</span><span>📖</span><span class="off"></span><span>📖</span><span>📖</span><span class="off"></span><span class="today">📖</span></div>
+<div class="sec">Last 30 days</div>
+<div class="bars"><i class="" style="height:70%"></i><i class="" style="height:90%"></i><i class="" style="height:55%"></i><i class="" style="height:40%"></i><i class="" style="height:100%"></i><i class="" style="height:80%"></i><i class="" style="height:45%"></i><i class="" style="height:65%"></i><i class="" style="height:95%"></i><i class="" style="height:60%"></i><i class="" style="height:70%"></i><i class="" style="height:90%"></i><i class="" style="height:55%"></i><i class="" style="height:40%"></i><i class="" style="height:100%"></i><i class="" style="height:80%"></i><i class="" style="height:45%"></i><i class="" style="height:65%"></i><i class="" style="height:95%"></i><i class="" style="height:60%"></i><i class="" style="height:70%"></i><i class="" style="height:90%"></i><i class="" style="height:55%"></i><i class="" style="height:40%"></i><i class="" style="height:100%"></i><i class="" style="height:80%"></i><i class="" style="height:45%"></i><i class="" style="height:65%"></i><i class="" style="height:95%"></i><i class="goal" style="height:60%"></i></div>
+<div class="row" style="margin-top:14px"><span class="emo" style="font-size:20px;width:36px">🔥</span><div class="k"><b>12-day streak</b><small>Best ever: 31</small></div></div>
+<div class="row"><span class="emo" style="font-size:20px;width:36px">⭐</span><div class="k"><b>48 pages</b><small>Your best day, Jul 14</small></div></div>
+</div><div class="fade"></div><div class="foot"><div class="big">Log pages</div></div></div><p class="frame-cap"><b>Tracker page.</b> A hero tile, seven mini stickers for the week, soft bars for the month, records as rows.</p></div></div>
+</section>
+<section class="dir" id="d2">
+<div class="dir-head">
+  <div><div class="dir-num">Direction 2 · the least change</div><h2>Soft Grain</h2><p class="thesis">Keep what is calm about the current design and add warmth: a slightly warm ground, white grouped cards with a 16 px radius, the emoji in a tinted circle on every row, a real accent that marks “done”, and type people can read. The mechanics stay exactly as built.</p>
+    <div class="sw"><i style="--c:#F6F4EF">warm ground</i><i style="--c:#FFFFFF">card</i><i style="--c:#23252B">ink</i><i style="--c:#6B6E76">muted</i><i style="--c:#3D7A6E">teal accent</i><i style="--c:#E1F0EA">done wash</i><i style="--c:#F0EBE1">emoji circle</i></div>
+    <p class="type-sample" style="font-family:ui-sans-serif, system-ui, -apple-system, sans-serif; font-weight:700; letter-spacing:-.02em">Tuesday<small>The system sans the app already uses, at 16 px body and 26 px titles. Sentence case everywhere; no uppercase micro labels.</small></p>
+  </div>
+  <dl class="spec-list">
+    <dt>Layout</dt><dd>Single column, exactly the IA from the audit: Today (open rows with their control, kept rows below), Trackers as a list, a page per tracker. The dock is a plain bar with icon and word.</dd>
+    <dt>Shapes</dt><dd>16 px cards holding hairline-separated rows; pill buttons; 12 px inputs. One shadow-free tint, no gradients.</dd>
+    <dt>Emoji’s job</dt><dd>A 40 px tinted circle on every row and in the create step 1 field, next to the name (“📖 | Reading time”), with suggestions under it. Done rows get a small green check on the circle.</dd>
+    <dt>Logging</dt><dd>Unchanged: scrub, comb, tap, hold and jot on the row, plus a visible Count / Mark done pill for people who prefer to tap.</dd>
+    <dt>From today’s code</dt><dd>Tokens plus four partials (base, layout, controls, chrome). No JSX structure changes beyond the audit’s IA work. Lowest effort; can ship inside the seven-PR plan.</dd>
+    <dt>Suits</dt><dd>If the calm of Grain is worth keeping and “friendlier” is mostly about warmth, glyphs and legibility.</dd>
+  </dl>
+</div>
+<div class="frames"><div class="frame-wrap"><div class="pf d2"><div class="in">
+<div class="hd"><div><h1 class="t1">Tuesday</h1><p class="t2">7 of 10 kept</p></div><span class="dots"><i class=""></i><i class=""></i><i class=""></i><i class="off"></i><i class=""></i><i class=""></i><i class="today"></i></span></div>
+<div class="sec">Still open <span>3</span></div>
+<div class="card">
+  <div class="row" style="flex-wrap:wrap"><span class="emo">🙂</span><div class="k"><b>Mood</b><small>Tap or drag to rate</small></div><div class="comb" style="margin-left:52px;margin-top:6px"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  <div class="row"><span class="emo">💪</span><div class="k"><b>Push-ups</b><small>One tap per rep</small></div><span class="pill">Count</span></div>
+  <div class="row"><span class="emo">🛖</span><div class="k"><b>Build the shed</b><small>Next: Frame and roof</small></div><span class="pill q">Mark done</span></div>
+</div>
+<div class="sec">Kept today <span>7</span></div>
+<div class="card">
+  <div class="row"><span class="emo done">💧</span><div class="k"><b>Water</b><small>9:00 AM</small></div><span class="val">1,250 ml</span></div>
+  <div class="row"><span class="emo done">⚖️</span><div class="k"><b>Body weight</b><small>7:00 AM</small></div><span class="val">74.2 kg</span></div>
+  <div class="row"><span class="emo done">🎻</span><div class="k"><b>Practice</b><small>Scales · 6:40 PM</small></div><span class="val">20m</span></div>
+  <div class="row"><span class="emo done">🌱</span><div class="k"><b>Garden log</b><small>Tomatoes finally staked. The twine…</small></div></div>
+</div></div><div class="fade"></div><div class="dock-bar">
+  <div class="tab on"><span class="ic">☀️</span>Today</div><div class="tab "><span class="ic">📋</span>Trackers</div><div class="tab "><span class="ic">📈</span>Insights</div><div class="tab "><span class="ic">🙂</span>You</div><div class="act">+</div></div></div><p class="frame-cap"><b>Today.</b> The audit’s Today with warmth: emoji circles, white groups, a teal “done” mark, pills for the tap path.</p></div>
+<div class="frame-wrap"><div class="pf d2"><div class="in">
+<div class="step"><span>Step 1 of 4</span><span>Cancel</span></div>
+<h1 class="t1" style="margin-top:18px">What do you want to track?</h1><p class="t2">A name and an emoji are enough. Everything else has a good default.</p>
+<div style="display:flex;gap:10px;margin-top:14px"><span class="field" style="width:56px;justify-content:center;font-size:26px;padding:0">📖</span><span class="field" style="flex:1">Reading time</span></div>
+<p class="t2" style="margin:8px 0 0">Suggested: 📖 📚 🛋️ ☕ · tap to change</p>
+<div class="sec">Sounds like</div>
+<div class="card">
+  <div class="row"><span class="emo">⏱️</span><div class="k"><b>How long?</b><small>a start/stop timer</small></div><span style="color:var(--mu)">›</span></div>
+  <div class="row"><span class="emo">✅</span><div class="k"><b>Did I do it?</b><small>yes or no each day</small></div><span style="color:var(--mu)">›</span></div>
+  <div class="row"><span class="emo">🔢</span><div class="k"><b>How much?</b><small>a number with a unit, like pages</small></div><span style="color:var(--mu)">›</span></div>
+</div>
+<div class="sec">Start from a template <span>70</span></div>
+<div class="card">
+  <div class="row"><span class="emo">📚</span><div class="k"><b>Reading progress</b><small>Book, pages, % complete</small></div><span style="color:var(--mu)">›</span></div>
+  <div class="row"><span class="emo">📖</span><div class="k"><b>Pages read</b><small>Count · 20 a day</small></div><span style="color:var(--mu)">›</span></div>
+</div>
+</div><div class="fade"></div><div class="foot"><div class="big">Continue</div></div></div><p class="frame-cap"><b>Create, step 1.</b> Emoji and name side by side, suggestions beneath, then “sounds like” and templates.</p></div></div>
+</section>
+<section class="dir" id="d3">
+<div class="dir-head">
+  <div><div class="dir-num">Direction 3 · the boldest brand</div><h2>Bold marker</h2><p class="thesis">Flat colour, thick ink outlines and hard offset shadows, like stickers drawn with a marker. Each tracker picks one bright fill and its emoji. Loud, cheerful, instantly recognisable, and it reads in sunlight.</p>
+    <div class="sw"><i style="--c:#FFFDF7">paper</i><i style="--c:#1A1A2E">outline ink</i><i style="--c:#FFD23F">yellow</i><i style="--c:#FF6B9D">pink</i><i style="--c:#4CC9F0">blue</i><i style="--c:#7AE582">green</i><i style="--c:#B388FF">purple</i></div>
+    <p class="type-sample" style="font-family:"Bricolage Grotesque", "Arial Black", system-ui, sans-serif; font-weight:800">Tuesday<small>Bricolage Grotesque 800 for titles and buttons, Rubik 500 for text. Chunky, with personality.</small></p>
+  </div>
+  <dl class="spec-list">
+    <dt>Layout</dt><dd>Single column of outlined cards on Today; a colour-block hero on the tracker page; outlined bars; records as outlined pills. The dock is an outlined bar with an ink “+” square.</dd>
+    <dt>Shapes</dt><dd>2.5 px outlines, 16 px radius, 4 px offset shadows with no blur, checkboxes as outlined squares that fill green.</dd>
+    <dt>Emoji’s job</dt><dd>Big, in a white outlined circle on every card and in the hero. The picker is a grid of outlined cells; the fill colour is chosen right after the emoji.</dd>
+    <dt>Logging</dt><dd>Big outlined buttons (COUNT, RATE) and a check square; the drag mechanics stay for numbers but the tap path is the visible one.</dd>
+    <dt>From today’s code</dt><dd>New tokens and a full rewrite of the visual partials; the outline-and-offset style touches every primitive. Highest effort and the strongest identity; hardest to keep tasteful across 20 trackers on one screen.</dd>
+    <dt>Suits</dt><dd>If the app should feel like a brand people wear, and the audience skews young.</dd>
+  </dl>
+</div>
+<div class="frames"><div class="frame-wrap"><div class="pf d3"><div class="in">
+<div class="hd"><div><h1 class="t1">Tuesday</h1><p class="t2">7 of 10 done</p></div><span class="streak">🔥 12 days</span></div>
+<div class="card" style="--c:var(--y)"><span class="emo">🙂</span><div class="k"><b>Mood</b><small>How was today?</small></div><span class="btn">RATE</span></div>
+<div class="card" style="--c:var(--b)"><span class="emo">💪</span><div class="k"><b>Push-ups</b><small>Tap to count</small></div><span class="btn">COUNT</span></div>
+<div class="card" style="--c:var(--p)"><span class="emo">🛖</span><div class="k"><b>Build the shed</b><small>Frame and roof</small></div><span class="chk off"> </span></div>
+<div class="sec">Done today <span>7</span></div>
+<div class="card" style="--c:#fff"><span class="emo">💧</span><div class="k"><b>Water</b><small>1,250 ml · 9:00</small></div><span class="chk">✓</span></div>
+<div class="card" style="--c:#fff"><span class="emo">⚖️</span><div class="k"><b>Body weight</b><small>74.2 kg · 7:00</small></div><span class="chk">✓</span></div>
+<div class="card" style="--c:#fff"><span class="emo">🎻</span><div class="k"><b>Practice</b><small>20m · Scales</small></div><span class="chk">✓</span></div>
+<div class="card" style="--c:#fff"><span class="emo">🌱</span><div class="k"><b>Garden log</b><small>Tomatoes finally staked…</small></div><span class="chk">✓</span></div>
+</div><div class="fade"></div><div class="dock-bar">
+  <div class="tab on"><span class="ic">☀️</span>Today</div><div class="tab "><span class="ic">📋</span>Trackers</div><div class="tab "><span class="ic">📈</span>Insights</div><div class="tab "><span class="ic">🙂</span>You</div><div class="act">+</div></div></div><p class="frame-cap"><b>Today.</b> Outlined cards on flat fills, big buttons, a streak badge in the head.</p></div>
+<div class="frame-wrap"><div class="pf d3"><div class="in">
+<div class="hd"><div><p class="t2">‹ Trackers</p><h1 class="t1">Reading time</h1></div><span class="btn">⚙︎</span></div>
+<div class="hero"><span class="emo" style="width:64px;height:64px;font-size:34px">📖</span><div><div class="val">20</div><div style="font-weight:700">pages today</div><small style="font-weight:700;color:var(--mu)">goal 20 · reached</small></div></div>
+<div class="sec" style="margin-top:20px">This week</div>
+<span class="dots"><i class=""></i><i class=""></i><i class="off"></i><i class=""></i><i class=""></i><i class="off"></i><i class="today"></i></span>
+<div class="sec">Last 30 days</div>
+<div class="bars"><i class="" style="height:70%"></i><i class="" style="height:90%"></i><i class="" style="height:55%"></i><i class="" style="height:40%"></i><i class="" style="height:100%"></i><i class="" style="height:80%"></i><i class="" style="height:45%"></i><i class="" style="height:65%"></i><i class="" style="height:95%"></i><i class="" style="height:60%"></i><i class="" style="height:70%"></i><i class="" style="height:90%"></i><i class="" style="height:55%"></i><i class="" style="height:40%"></i><i class="" style="height:100%"></i><i class="" style="height:80%"></i><i class="" style="height:45%"></i><i class="" style="height:65%"></i><i class="" style="height:95%"></i><i class="" style="height:60%"></i><i class="" style="height:70%"></i><i class="" style="height:90%"></i><i class="" style="height:55%"></i><i class="" style="height:40%"></i></div>
+<div class="sec">Records</div>
+<div class="pillrow"><span>🔥 12-day streak</span><span>⭐ Best 48</span><span>📈 Avg 22</span><span>📅 Since Jun 3</span></div>
+</div><div class="fade"></div><div class="foot"><div class="btn ink" style="text-align:center;font-size:16px;padding:14px">LOG PAGES</div></div></div><p class="frame-cap"><b>Tracker page.</b> A yellow colour-block hero, outlined bars, records as pills.</p></div></div>
+</section>
+<section class="dir" id="d4">
+<div class="dir-head">
+  <div><div class="dir-num">Direction 4 · a themed bet</div><h2>Garden</h2><p class="thesis">Your trackers are plants in a bed. Keeping one waters it; a streak grows it from sprout to bloom. The emoji you picked is the plant, and the week and month become growth rather than bars. A theme that could name the app.</p>
+    <div class="sw"><i style="--c:#F1F6EA">pale leaf</i><i style="--c:#EADFCB">soil</i><i style="--c:#1F3A2B">deep green ink</i><i style="--c:#4E8F5A">leaf accent</i><i style="--c:#F5C451">sun</i><i style="--c:#FFFFFF">card</i></div>
+    <p class="type-sample" style="font-family:"Baloo 2", ui-rounded, system-ui, sans-serif; font-weight:800">Your garden<small>Baloo 2 800 for titles, the system sans for text. Round without being bubbly.</small></p>
+  </div>
+  <dl class="spec-list">
+    <dt>Layout</dt><dd>Today is a three-column bed of plots on a soil-toned panel; below it, streaks as growth stages. The tracker page is one big plant, a 28-day ring of leaves and a “water it” action.</dd>
+    <dt>Shapes</dt><dd>Pebble-like 18 to 28 px radii, no outlines, dashed plots for unwatered trackers, a sun-yellow pill for streaks.</dd>
+    <dt>Emoji’s job</dt><dd>Any emoji is the plant; the growth stages (🌱 🌿 🌳 🌸) are the app’s, applied to every tracker’s streak. The picker is framed as “choose a seed”.</dd>
+    <dt>Logging</dt><dd>Tap a plot to water (yes/no, counters); measurements and text open a sheet; a running clock shows on its plot.</dd>
+    <dt>From today’s code</dt><dd>New tokens plus a new growth primitive replacing DayDots and the core-sample strip; the bed grid replaces the list on Today. Medium to high effort. Streak stages map onto the metrics utilities that already exist.</dd>
+    <dt>Suits</dt><dd>If you want a name and a world, not just a skin. Risk: the metaphor has to hold for a car-maintenance log as well as a habit.</dd>
+  </dl>
+</div>
+<div class="frames"><div class="frame-wrap"><div class="pf d4"><div class="in">
+<div class="hd"><div><h1 class="t1">Your garden</h1><p class="t2">Tuesday · 7 of 10 watered</p></div><span class="pill sun">☀️ 12</span></div>
+<div class="bed">
+  <div class="plot"><span class="emo">💧</span><b>Water</b><small>1,250 ml</small></div>
+  <div class="plot dry"><span class="emo">🙂</span><b>Mood</b><small>needs you</small></div>
+  <div class="plot dry"><span class="emo">💪</span><b>Push-ups</b><small>needs you</small></div>
+  <div class="plot"><span class="emo">🎻</span><b>Practice</b><small>● 12:40</small></div>
+  <div class="plot"><span class="emo">🌱</span><b>Garden log</b><small>watered</small></div>
+  <div class="plot dry"><span class="emo">🛖</span><b>Shed</b><small>2 of 4</small></div>
+  <div class="plot"><span class="emo">⚖️</span><b>Weight</b><small>74.2 kg</small></div>
+  <div class="plot"><span class="emo">🎬</span><b>Films</b><small>Stalker</small></div>
+  <div class="plot"><span class="emo">👟</span><b>Steps</b><small>6,200</small></div>
+</div>
+<div class="sec">Growing <span>streaks</span></div>
+<div class="row"><span class="emo">💧</span><div class="k"><b>Water</b><small>30 days · in bloom</small></div><span class="stage">🌱🌿🌳🌸</span></div>
+<div class="row"><span class="emo">🎻</span><div class="k"><b>Practice</b><small>14 days · leafy</small></div><span class="stage">🌱🌿🌳<span class="off">🌸</span></span></div>
+<div class="row"><span class="emo">🙂</span><div class="k"><b>Mood</b><small>2 days · a sprout</small></div><span class="stage">🌱<span class="off">🌿🌳🌸</span></span></div>
+</div><div class="fade"></div><div class="dock-bar">
+  <div class="tab on"><span class="ic">☀️</span>Today</div><div class="tab "><span class="ic">📋</span>Trackers</div><div class="tab "><span class="ic">📈</span>Insights</div><div class="tab "><span class="ic">🙂</span>You</div><div class="act">+</div></div></div><p class="frame-cap"><b>Today.</b> A bed of plots; dry plots need you; streaks grow below.</p></div>
+<div class="frame-wrap"><div class="pf d4"><div class="in">
+<div class="hd"><div><p class="t2">‹ Garden</p><h1 class="t1">Reading time</h1></div><span class="pill" style="background:var(--sf);color:var(--tx)">⚙︎</span></div>
+<div class="hero"><div class="emo">📖</div><div class="val">20 pages</div><p class="t2">today · goal reached · 🌳 leafy, 12 days</p></div>
+<div class="sec">Last 28 days <span>21 watered</span></div>
+<div class="ring"><span class="">🌿</span><span class="">🌿</span><span class="off">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="off">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="off">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="off">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="off">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="off">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="off">🌿</span><span class="">🌿</span><span class="">🌿</span><span class="">🌸</span></div>
+<div class="sec">Care</div>
+<div class="row"><span class="emo">☀️</span><div class="k"><b>Every day</b><small>Your target · change</small></div></div>
+<div class="row"><span class="emo">🪴</span><div class="k"><b>Reading</b><small>Folder · Books, Journal, Words</small></div></div>
+</div><div class="fade"></div><div class="foot"><div class="big">💧 Water it · log pages</div></div></div><p class="frame-cap"><b>Tracker page.</b> The plant, a ring of 28 leaves, care settings, and “water it”.</p></div></div>
+</section>
+<section class="dir" id="d5">
+<div class="dir-head">
+  <div><div class="dir-num">Direction 5 · data-forward, still friendly</div><h2>Widgets</h2><p class="thesis">The home is a board of rounded widgets like a phone home screen: each tracker has its emoji as an app icon, its number, and a small chart. Friendly through generous radius and colour per tracker, not through cuteness. Dark first, with a light mode.</p>
+    <div class="sw"><i style="--c:#0F1115">ground</i><i style="--c:#1A1D24">widget</i><i style="--c:#F2F3F5">text</i><i style="--c:#5B8DEF">blue</i><i style="--c:#F5A524">amber</i><i style="--c:#3EC98E">green</i><i style="--c:#F0607A">rose</i><i style="--c:#B46CF0">violet</i></div>
+    <p class="type-sample" style="font-family:"DM Sans", system-ui, sans-serif; font-weight:700; letter-spacing:-.02em">1,250 ml<small>DM Sans 700 and 500 with tabular numerals; numbers are the typography.</small></p>
+  </div>
+  <dl class="spec-list">
+    <dt>Layout</dt><dd>Today is a two-column widget grid (wide widgets for measurements and clocks, squares for toggles, counters and notes); Trackers is a list with sparklines; the dock is a floating pill.</dd>
+    <dt>Shapes</dt><dd>22 px widgets with a 1 px inner edge, rounded bars and progress tracks, no outlines, no drop shadows.</dd>
+    <dt>Emoji’s job</dt><dd>An app-icon square tinted with the tracker’s colour, in every widget header and list row. The picker offers the colour beside the emoji.</dd>
+    <dt>Logging</dt><dd>A pill inside the widget for the quick path (+ Count, Rate); the widget opens the page for anything else. Sparklines reuse the existing D3 charts.</dd>
+    <dt>From today’s code</dt><dd>Tokens, the charts partial and a widget grid layout; the D3 components already exist. Medium effort. Light mode is a second token set.</dd>
+    <dt>Suits</dt><dd>People who log numbers and want to see trends at a glance; the least “cute” of the five.</dd>
+  </dl>
+</div>
+<div class="frames"><div class="frame-wrap"><div class="pf d5"><div class="in">
+<div class="hd"><div><h1 class="t1">Tuesday</h1><p class="t2">7 of 10 · 12-day streak</p></div><span class="pill">🔔 2</span></div>
+<div class="wgrid">
+  <div class="w wide" style="--c:#5B8DEF"><div class="top"><span class="emo">💧</span>Water · goal 2,000</div><div class="spark"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i></div><div class="val">1,250<small>ml</small></div></div>
+  <div class="w" style="--c:#F5A524"><div class="top"><span class="emo">🙂</span>Mood</div><div class="rate"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div><div class="val">Rate<small>tap</small></div></div>
+  <div class="w" style="--c:#F0607A"><div class="top"><span class="emo">💪</span>Push-ups</div><div class="val">0<small>reps</small></div><span class="pill" style="align-self:flex-start">+ Count</span></div>
+  <div class="w wide" style="--c:#B46CF0"><div class="top"><span class="emo">🎻</span>Practice · recording</div><div class="val" style="color:#B46CF0">00:12:40<small>Scales</small></div><div class="prog"><i style="width:21%"></i></div></div>
+  <div class="w" style="--c:#3EC98E"><div class="top"><span class="emo">🌱</span>Garden log</div><div class="val" style="font-size:15px;font-weight:500;color:var(--mu)">Tomatoes finally staked…</div></div>
+  <div class="w" style="--c:#F5A524"><div class="top"><span class="emo">🛖</span>Shed</div><div class="val">2<small>of 4</small></div><div class="prog"><i style="width:50%"></i></div></div>
+</div></div><div class="fade"></div><div class="dock-pill">
+  <div class="tab on"><span class="ic">☀️</span>Today</div><div class="tab "><span class="ic">📋</span>Trackers</div><div class="tab "><span class="ic">📈</span>Insights</div><div class="tab "><span class="ic">🙂</span>You</div><div class="fab">+</div></div></div><p class="frame-cap"><b>Today.</b> Widgets sized by what they hold: wide for a series, square for a tap.</p></div>
+<div class="frame-wrap"><div class="pf d5"><div class="in">
+<div class="hd"><div><h1 class="t1">Trackers</h1><p class="t2">10 active · 2 folders</p></div><span class="pill">🔍</span></div>
+<div class="row" style="--c:#5B8DEF"><span class="emo">💧</span><div class="k"><b>Water</b><small>1,250 ml today</small></div><span class="spark"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i></span></div>
+<div class="row" style="--c:#7A8BA6"><span class="emo">⚖️</span><div class="k"><b>Body weight</b><small>74.2 kg</small></div><span class="spark"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i></span></div>
+<div class="row" style="--c:#F5A524"><span class="emo">🙂</span><div class="k"><b>Mood</b><small>Not yet today</small></div><span class="spark"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i></span></div>
+<div class="row" style="--c:#F0607A"><span class="emo">💪</span><div class="k"><b>Push-ups</b><small>Not yet today</small></div><span class="spark" style="opacity:.35"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i></span></div>
+<div class="row" style="--c:#3EC98E"><span class="emo">👟</span><div class="k"><b>Steps</b><small>6,200 · auto from Bluesky posts</small></div><span class="spark"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i></span></div>
+<div class="row" style="--c:#B46CF0"><span class="emo">🎻</span><div class="k"><b>Practice</b><small>● recording</small></div><span class="spark"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i></span></div>
+<div class="row" style="--c:#3EC98E"><span class="emo">🌱</span><div class="k"><b>Garden log</b><small>6 entries</small></div><span class="spark"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i></span></div>
+<div class="row" style="--c:#F5A524"><span class="emo">🎬</span><div class="k"><b>Films watched</b><small>Stalker</small></div><span class="spark"><i style="height:40%"></i><i style="height:55%"></i><i style="height:50%"></i><i style="height:70%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:100%"></i></span></div>
+</div><div class="fade"></div><div class="dock-pill">
+  <div class="tab "><span class="ic">☀️</span>Today</div><div class="tab on"><span class="ic">📋</span>Trackers</div><div class="tab "><span class="ic">📈</span>Insights</div><div class="tab "><span class="ic">🙂</span>You</div><div class="fab">+</div></div></div><p class="frame-cap"><b>Trackers.</b> Emoji app icons, one line of context, a sparkline each.</p></div></div>
+</section><section class="dir" id="compare">
+<h2>Side by side</h2>
+<div class="tbl"><table>
+<tr><th>Direction</th><th>Feel</th><th>Today layout</th><th>Emoji’s job</th><th>Effort from today’s code</th><th>Main risk</th></tr>
+<tr><td><b>1 · Sticker book</b></td><td>Cute, warm, soft</td><td>Tile grid</td><td>The sticker on a tint you choose</td><td>High CSS, no logic</td><td>Twenty tiles on a small phone need folders to stay calm</td></tr>
+<tr><td><b>2 · Soft Grain</b></td><td>Calm, warm, plain</td><td>Single column rows in cards</td><td>Tinted circle on every row</td><td>Low</td><td>May still read as “a list app” if that is the complaint</td></tr>
+<tr><td><b>3 · Bold marker</b></td><td>Loud, cheerful, branded</td><td>Outlined cards</td><td>Outlined circle on a flat fill</td><td>High</td><td>Hard to keep tasteful at density; polarising</td></tr>
+<tr><td><b>4 · Garden</b></td><td>Gentle, themed, story-led</td><td>Bed of plots</td><td>The plant; growth stages are the app’s</td><td>Medium to high (new growth primitive)</td><td>The metaphor must hold for non-habit trackers</td></tr>
+<tr><td><b>5 · Widgets</b></td><td>Modern, data-forward</td><td>Widget grid</td><td>App icon per widget</td><td>Medium (charts exist)</td><td>Least cute; dark-first may not fit the paper feel you had</td></tr>
+</table></div>
+<div class="prose">
+<h3>How to choose</h3>
+<p>Decide two things separately: how cute (1 and 4 most, then 3, then 2, then 5) and how much to change at once (2 least, then 5, 4, 1, 3). If “friendlier and cuter” is the brief, direction 1 is the most direct answer, and it costs only CSS because the logic underneath does not care about radius. If you want the feeling with less risk, take direction 2’s structure and borrow direction 1’s tiles for Today only; that blend is a plausible final answer and is roughly one partial more than direction 2 alone.</p>
+<p>Whichever you pick, the sequence from the audit still applies: information architecture and the wizard first, then the skin, because every direction here is drawn on that structure and the skin is a token file plus partials once the structure is right.</p>
+</div>
+</section></div>
+</body>
+</html>

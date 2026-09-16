@@ -2,8 +2,10 @@
 
 **Status: proposal.** Nothing in this document is built. It records what the
 app looks like on a phone today, why it feels overwhelming, and a concrete
-plan to fix that. Companion file: `docs/ux-mockups.html`, low-fidelity mockups
-of the proposed screens, drawn with the current Grain tokens.
+plan to fix that. Companion files: `docs/ux-mockups.html`, low-fidelity mockups
+of the proposed screens drawn with the current Grain tokens, and
+`docs/ux-directions.html`, five aesthetic and layout directions (all emoji-first,
+all on the same proposed structure) to choose a visual identity from.
 
 How this was done: the real app was run through the screenshot harness
 (`dev/`) at 390×844 with the seeded ten-tracker account, in day and night
