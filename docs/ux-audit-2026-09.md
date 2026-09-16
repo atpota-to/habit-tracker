@@ -4,8 +4,10 @@
 app looks like on a phone today, why it feels overwhelming, and a concrete
 plan to fix that. Companion files: `docs/ux-mockups.html`, low-fidelity mockups
 of the proposed screens drawn with the current Grain tokens, and
-`docs/ux-directions.html`, five aesthetic and layout directions (all emoji-first,
-all on the same proposed structure) to choose a visual identity from.
+`docs/ux-directions.html`, five design directions that each change what the
+home screen is and how you log (a conversation, a month grid, a card deck, a
+companion creature, a fridge door you arrange), all emoji-first, with an
+earlier round of five skins kept as an appendix.
 
 How this was done: the real app was run through the screenshot harness
 (`dev/`) at 390×844 with the seeded ten-tracker account, in day and night
