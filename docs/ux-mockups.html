@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tracker redesign mockups</title>
+<style>
+:root { --bg: #F3F2EE; --fg: #1D1F1E; --mute: #5D5F5B; --line: #C9C7C0; --tint: #E8E6E0; --accent: #2E4A6B; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #171816; --fg: #E3E1D9; --mute: #9A9B94; --line: #3A3B36; --tint: #222320; --accent: #86A9CE; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #171816; --fg: #E3E1D9; --mute: #9A9B94; --line: #3A3B36; --tint: #222320; --accent: #86A9CE; color-scheme: dark; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 32px 64px; padding-inline: 16px; }
+.prose { max-width: 68ch; }
+h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.03em; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 21px; letter-spacing: -.02em; margin: 44px 0 10px; text-wrap: balance; }
+h3 { font-size: 16px; margin: 26px 0 6px; }
+p, li { max-width: 68ch; }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.lead { font-size: 17px; color: var(--mute); margin: 0 0 20px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 36px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--mute); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+.tbl { overflow-x: auto; }
+.num { text-align: right; white-space: nowrap; font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
+figure { margin: 0; }
+figure img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 6px; background: #DEDCD6; }
+figcaption { font-size: 13px; color: var(--mute); margin-top: 8px; line-height: 1.45; }
+figcaption b { color: var(--fg); }
+.callout { border-left: 3px solid var(--accent); background: var(--tint); padding: 12px 16px; margin: 18px 0; max-width: 68ch; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 14px; max-width: 68ch; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; }
+ol.steps li { margin-bottom: 8px; }
+code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--tint); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--tint); padding: 12px 14px; border-radius: 6px; overflow-x: auto; font-size: 13px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+.small { font-size: 13px; color: var(--mute); }
+@media (max-width: 480px) { h1 { font-size: 26px; } }
+/* ── Mockup frames: Grain tokens with the five proposed amendments ─────────── */
+.frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px; align-items: start; }
+.frame-wrap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.frame-cap { font-size: 13px; line-height: 1.4; }
+.frame-cap b { display: block; font-size: 14px; }
+.frame {
+  --pa: #DEDCD6; --pa2: #D6D4CF; --tx: #1D1F1E; --dim: #5D5F5B; --hr: #C5C3BC; --hr2: #ADAAA1;
+  --ac: #2E4A6B; --acs: rgba(46,74,107,.13); --neg: #A6372A;
+  position: relative; width: 100%; max-width: 390px; height: 780px; overflow: hidden;
+  background: var(--pa); color: var(--tx); border: 1px solid var(--hr2); border-radius: 6px;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px; line-height: 1.35; font-variant-numeric: tabular-nums; box-sizing: border-box;
+}
+.frame.night { --pa: #1C1D1B; --pa2: #282926; --tx: #E3E1D9; --dim: #8B8C85; --hr: #33342F; --hr2: #4A4B44; --ac: #86A9CE; --acs: rgba(134,169,206,.16); --neg: #E0806F; }
+.frame * { box-sizing: border-box; }
+.frame .page { position: absolute; inset: 0 0 56px 0; overflow: hidden; padding: 18px 16px 0; }
+.frame .page.nodock { inset: 0; }
+.frame .fade { position: absolute; left: 0; right: 0; bottom: 56px; height: 36px; background: linear-gradient(to bottom, transparent, var(--pa)); pointer-events: none; }
+.frame .fade.nodock { bottom: 0; }
+/* head */
+.hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--hr); margin-bottom: 8px; }
+.h1 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin: 0; }
+.note { color: var(--dim); font-size: 14px; margin: 4px 0 0; }
+.tools { display: flex; gap: 6px; flex: none; }
+.tool { width: 40px; height: 40px; border: 1px solid var(--hr2); border-radius: 6px; display: grid; place-items: center; color: var(--dim); background: var(--pa); }
+.tool.on { background: var(--tx); color: var(--pa); border-color: var(--tx); }
+.strip7 { display: inline-flex; gap: 3px; margin-top: 8px; }
+.strip7 i { width: 10px; height: 10px; background: var(--tx); display: block; }
+.strip7 i.off { background: none; border: 1px solid var(--hr2); }
+.strip7 i.today { background: none; border: 2px solid var(--ac); }
+/* sections + rows */
+.sec { margin-top: 14px; }
+.sec-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; padding: 6px 0; border-bottom: 1px solid var(--hr); }
+.sec-h .cnt { color: var(--dim); font-weight: 400; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--hr); }
+.row.r1 { min-height: 44px; }
+.glyph { width: 36px; height: 36px; flex: none; border: 1px solid var(--hr2); border-radius: 6px; background: var(--pa2); display: grid; place-items: center; font-size: 18px; }
+.glyph.sm { width: 28px; height: 28px; font-size: 14px; }
+.k { flex: 1; min-width: 0; }
+.k b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k .sub { display: block; color: var(--dim); font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v { flex: none; font-weight: 600; text-align: right; }
+.v.q { color: var(--dim); font-weight: 400; }
+.v.ac { color: var(--ac); }
+.v .t { display: block; color: var(--dim); font-size: 12px; font-weight: 400; }
+.chev { color: var(--dim); flex: none; }
+.mini7 { display: inline-flex; gap: 2px; margin-top: 4px; }
+.mini7 i { width: 8px; height: 8px; background: var(--tx); display: block; }
+.mini7 i.p { background: var(--hr2); }
+.mini7 i.off { background: none; border: 1px solid var(--hr); }
+.mini7 i.today { background: none; border: 2px solid var(--ac); }
+/* buttons + chips */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 16px; border: 1px solid var(--hr2); border-radius: 6px; font-weight: 600; font-size: 15px; background: var(--pa); color: var(--tx); white-space: nowrap; }
+.btn.sm { height: 34px; padding: 0 12px; font-size: 13px; }
+.btn.pri { background: var(--tx); color: var(--pa); border-color: var(--tx); }
+.btn.dis { background: var(--pa2); color: var(--dim); border-color: var(--hr); }
+.btn.ico { width: 44px; padding: 0; }
+.btn.block { width: 100%; }
+.chips { display: flex; gap: 6px; padding: 10px 0 4px; overflow: hidden; }
+.chip { height: 34px; padding: 0 12px; border: 1px solid var(--hr2); border-radius: 6px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.chip.on { background: var(--tx); color: var(--pa); border-color: var(--tx); }
+.chip.q { color: var(--dim); border-style: dashed; }
+/* fields */
+.field { margin-top: 12px; }
+.field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.input { height: 48px; border: 1px solid var(--hr2); border-radius: 6px; padding: 0 12px; display: flex; align-items: center; background: var(--pa); font-size: 16px; }
+.input.focus { border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); }
+.input .ph { color: var(--dim); }
+.input .caret { display: inline-block; width: 1px; height: 20px; background: var(--tx); margin-left: 1px; }
+.hint { color: var(--dim); font-size: 12px; margin-top: 4px; }
+/* radios */
+.radio { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--hr); }
+.radio .dot { width: 20px; height: 20px; border: 1px solid var(--hr2); border-radius: 50%; flex: none; }
+.radio.on .dot { border: 6px solid var(--ac); }
+.radio .pv { flex: none; color: var(--dim); font-size: 13px; font-weight: 600; min-width: 64px; text-align: right; }
+.radio.on { background: var(--pa2); margin: 0 -16px; padding: 8px 16px; }
+.follow { background: var(--pa2); margin: 0 -16px; padding: 4px 16px 14px; border-bottom: 1px solid var(--hr); }
+.numin { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border: 1px solid var(--hr2); border-radius: 6px; background: var(--pa); font-weight: 700; min-width: 64px; justify-content: center; }
+/* mechanics */
+.scrub { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 0; border-bottom: 1px solid var(--hr); overflow: hidden; }
+.scrub .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--acs); }
+.scrub .notch { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ac); }
+.scrub > * { position: relative; }
+.comb { display: flex; gap: 3px; margin-top: 8px; }
+.comb i { flex: 1; height: 8px; background: var(--hr2); display: block; }
+.comb i.on { background: var(--tx); }
+.cells28 { display: flex; gap: 2px; margin-top: 6px; }
+.cells28 i { flex: 1; height: 24px; background: var(--tx); display: block; }
+.cells28 i.p { background: var(--hr2); }
+.cells28 i.off { background: none; border: 1px solid var(--hr); }
+.cells28 i.today { background: none; border: 2px solid var(--ac); }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 96px; position: relative; margin-top: 10px; border-bottom: 1px solid var(--hr); }
+.bars i { flex: 1; background: var(--tx); display: block; }
+.bars .goal { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ac); }
+.axis { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; margin-top: 4px; }
+.seg { display: inline-flex; border: 1px solid var(--hr2); border-radius: 6px; overflow: hidden; }
+.seg span { padding: 6px 10px; font-size: 13px; font-weight: 600; color: var(--dim); }
+.seg span.on { background: var(--tx); color: var(--pa); }
+.card { border: 1px solid var(--hr2); border-radius: 6px; background: var(--pa2); padding: 14px; margin-top: 14px; }
+.card .big { font-size: 22px; font-weight: 700; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+.card .line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hr); font-size: 14px; }
+.card .line:first-of-type { margin-top: 10px; }
+.card .line .lk { color: var(--dim); }
+.spec { border: 1px solid var(--hr2); border-radius: 6px; padding: 10px 12px; font-size: 13px; line-height: 1.6; background: var(--pa2); margin-top: 12px; }
+.spec .sk { color: var(--dim); }
+/* wizard chrome */
+.step { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: var(--dim); letter-spacing: .04em; text-transform: uppercase; }
+.step a { color: var(--tx); text-transform: none; letter-spacing: 0; font-size: 14px; }
+.wt { font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; margin: 22px 0 6px; text-wrap: balance; }
+.lede { color: var(--dim); font-size: 14px; margin: 0 0 8px; }
+.foot { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; padding: 14px 16px; display: flex; gap: 10px; border-top: 1px solid var(--hr2); background: var(--pa2); }
+.foot .btn { flex: 1; }
+.foot .btn.ico { flex: none; }
+.page.wiz { inset: 0 0 72px 0; }
+.frame .fade.wiz { bottom: 72px; }
+/* top bar */
+.topbar { display: flex; align-items: center; gap: 10px; height: 56px; margin: -18px -16px 0; padding: 0 12px; border-bottom: 1px solid var(--hr); }
+.topbar .ttl { flex: 1; min-width: 0; }
+.topbar .ttl b { display: block; font-size: 17px; }
+.topbar .ttl .sub { display: block; color: var(--dim); font-size: 12px; }
+.topbar .btn.ico { width: 40px; height: 40px; border: 0; }
+/* dock */
+.dock { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; border-top: 1px solid var(--hr2); background: var(--pa2); }
+.dock .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--dim); position: relative; }
+.dock .tab.on { color: var(--tx); }
+.dock .tab.on::after { content: ""; position: absolute; top: -1px; left: 12px; right: 12px; height: 2px; background: var(--tx); }
+.dock .tab .badge { position: absolute; top: 6px; right: 22px; background: var(--tx); color: var(--pa); font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 6px; }
+.dock .act { width: 64px; background: var(--tx); color: var(--pa); display: grid; place-items: center; font-size: 26px; font-weight: 400; }
+.dock svg { width: 20px; height: 20px; }
+.banner { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--hr2); border-radius: 6px; background: var(--pa2); font-size: 13px; margin-top: 10px; }
+.banner .live { color: var(--ac); font-weight: 700; }
+.neg { color: var(--neg); }
+.progress { height: 3px; background: var(--hr); margin-top: 6px; }
+.progress i { display: block; height: 100%; background: var(--ac); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<p class="eyebrow">docs/ux-audit-2026-09.md · companion</p>
+<h1>Proposed screens, drawn in Grain</h1>
+<p class="lead">Low-fidelity mockups of the information architecture and the create wizard proposed in the September 2026 UX audit. Static HTML, no dependencies; open the file in a browser.</p>
+<div class="prose">
+<p>The frames use the current <code>public/theme.css</code> day and night values plus the five amendments the audit recommends: a glyph on every list row, sentence-case section titles at 13 px, 7-day strips on lists (28 days only on the tracker page), one tinted surface (<code>--pa2</code>, paper mixed with 4% ink by day and 6% by night) for the today control, grouped rows and chrome bands, and a 6 px radius on controls, chips, inputs and glyph boxes. Hairlines, one accent on derived and live values, one type family and tabular numerals are unchanged.</p>
+<p>Nothing here is pixel-final. Each frame is 390 px wide and shows one screen without scrolling where the proposal says the screen should fit one; fades mark where content continues.</p>
+</div>
+<h2>Frames</h2>
+<div class="frames">
+<div class="frame-wrap"><div class="frame "><div class="page">
+  <div class="hd"><div><h1 class="h1">Tuesday</h1><p class="note">7 of 10 kept.</p><div class="strip7"><i class=""></i><i class=""></i><i class=""></i><i class="off"></i><i class=""></i><i class=""></i><i class="today"></i></div></div></div>
+  <div class="banner"><span class="live">● 00:12:40</span><span>Practice · Scales, recording now</span><span class="btn sm" style="margin-left:auto">Stop</span></div>
+  <div class="sec"><div class="sec-h"><span>Still open</span><span class="cnt">3</span></div>
+    <div class="row" style="flex-wrap:wrap"><div class="glyph">🙂</div><div class="k"><b>Mood</b><span class="sub">Rate</span></div><span class="v q">Tap or drag</span><div class="comb" style="width:100%;margin-left:48px"><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div></div>
+    <div class="row"><div class="glyph">💪</div><div class="k"><b>Push-ups</b><span class="sub">One tap per rep</span></div><span class="btn sm">Count</span></div>
+    <div class="row"><div class="glyph">🛖</div><div class="k"><b>Build the shed</b><span class="sub">Next: Frame and roof</span></div><span class="btn sm">Mark done</span></div>
+  </div>
+  <div class="sec"><div class="sec-h"><span>Kept today</span><span class="cnt">7</span></div>
+    <div class="row"><div class="glyph">💧</div><div class="k"><b>Water</b></div><span class="v">1,250 ml<span class="t">9:00 AM</span></span></div>
+    <div class="row"><div class="glyph">⚖️</div><div class="k"><b>Body weight</b></div><span class="v">74.2 kg<span class="t">7:00 AM</span></span></div>
+    <div class="row"><div class="glyph">🎻</div><div class="k"><b>Practice</b><span class="sub">Scales</span></div><span class="v">20m<span class="t">6:40 PM</span></span></div>
+    <div class="row"><div class="glyph">🌱</div><div class="k"><b>Garden log</b><span class="sub">Tomatoes finally staked. The twine from…</span></div><span class="v q"><span class="t">2:00 PM</span></span></div>
+    <div class="row"><div class="glyph">🎬</div><div class="k"><b>Films watched</b><span class="sub">Stalker · Cinema</span></div><span class="v q"><span class="t">8:00 PM</span></span></div>
+  </div></div><div class="fade"></div><div class="dock">
+  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg><span>Today</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 5h3v3H3zM3 11h3v3H3zM3 17h3v3H3z"/></svg><span>Trackers</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-8M11 20V5M17 20v-5M2 20h20"/></svg><span>Insights</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>You</span><span class="badge">2</span></div>
+  <div class="act" aria-label="New tracker">+</div>
+</div></div><p class="frame-cap"><b>Today</b> The log surface: only what wants something today, each row its control, kept rows below with their reading. One row of chrome; the bell moved to You.</p></div>
+<div class="frame-wrap"><div class="frame night"><div class="page">
+  <div class="hd"><div><h1 class="h1">Tuesday</h1><p class="note">7 of 10 kept.</p><div class="strip7"><i class=""></i><i class=""></i><i class=""></i><i class="off"></i><i class=""></i><i class=""></i><i class="today"></i></div></div></div>
+  <div class="banner"><span class="live">● 00:12:40</span><span>Practice · Scales, recording now</span><span class="btn sm" style="margin-left:auto">Stop</span></div>
+  <div class="sec"><div class="sec-h"><span>Still open</span><span class="cnt">3</span></div>
+    <div class="row" style="flex-wrap:wrap"><div class="glyph">🙂</div><div class="k"><b>Mood</b><span class="sub">Rate</span></div><span class="v q">Tap or drag</span><div class="comb" style="width:100%;margin-left:48px"><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div></div>
+    <div class="row"><div class="glyph">💪</div><div class="k"><b>Push-ups</b><span class="sub">One tap per rep</span></div><span class="btn sm">Count</span></div>
+    <div class="row"><div class="glyph">🛖</div><div class="k"><b>Build the shed</b><span class="sub">Next: Frame and roof</span></div><span class="btn sm">Mark done</span></div>
+  </div>
+  <div class="sec"><div class="sec-h"><span>Kept today</span><span class="cnt">7</span></div>
+    <div class="row"><div class="glyph">💧</div><div class="k"><b>Water</b></div><span class="v">1,250 ml<span class="t">9:00 AM</span></span></div>
+    <div class="row"><div class="glyph">⚖️</div><div class="k"><b>Body weight</b></div><span class="v">74.2 kg<span class="t">7:00 AM</span></span></div>
+    <div class="row"><div class="glyph">🎻</div><div class="k"><b>Practice</b><span class="sub">Scales</span></div><span class="v">20m<span class="t">6:40 PM</span></span></div>
+    <div class="row"><div class="glyph">🌱</div><div class="k"><b>Garden log</b><span class="sub">Tomatoes finally staked. The twine from…</span></div><span class="v q"><span class="t">2:00 PM</span></span></div>
+    <div class="row"><div class="glyph">🎬</div><div class="k"><b>Films watched</b><span class="sub">Stalker · Cinema</span></div><span class="v q"><span class="t">8:00 PM</span></span></div>
+  </div></div><div class="fade"></div><div class="dock">
+  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg><span>Today</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 5h3v3H3zM3 11h3v3H3zM3 17h3v3H3z"/></svg><span>Trackers</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-8M11 20V5M17 20v-5M2 20h20"/></svg><span>Insights</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>You</span><span class="badge">2</span></div>
+  <div class="act" aria-label="New tracker">+</div>
+</div></div><p class="frame-cap"><b>Today, night paper</b> Same tokens, same layout. The tinted surface and the 6 px radius are the only additions to Grain here.</p></div>
+<div class="frame-wrap"><div class="frame "><div class="page">
+  <div class="hd"><div><h1 class="h1">Trackers</h1><p class="note">10 active · 2 folders</p></div><div class="tools"><div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div><div class="tool on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" width="18" height="18"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div></div></div>
+  <div class="chips"><span class="chip on">All</span><span class="chip">Health</span><span class="chip">Making</span><span class="chip q">+ Folder</span></div>
+  <div class="row"><div class="glyph">💧</div><div class="k"><b>Water</b><span class="sub"><span class="mini7"><i class="p"></i><i class=""></i><i class="p"></i><i class="p"></i><i class=""></i><i class="p"></i><i class="today"></i></span></span></div><span class="v">1,250 ml</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">⚖️</div><div class="k"><b>Body weight</b><span class="sub"><span class="mini7"><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class="today"></i></span></span></div><span class="v">74.2 kg</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">🙂</div><div class="k"><b>Mood</b><span class="sub"><span class="mini7"><i class=""></i><i class="off"></i><i class=""></i><i class=""></i><i class="off"></i><i class=""></i><i class="today"></i></span></span></div><span class="v q">Not yet</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">💪</div><div class="k"><b>Push-ups</b><span class="sub"><span class="mini7"><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="today"></i></span></span></div><span class="v q">Not yet</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">👟</div><div class="k"><b>Steps</b><span class="sub"><span class="mini7"><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class="today"></i></span></span></div><span class="v">6,200<span class="t">auto</span></span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">🎻</div><div class="k"><b>Practice</b><span class="sub"><span class="mini7"><i class="p"></i><i class=""></i><i class="p"></i><i class=""></i><i class="p"></i><i class=""></i><i class="today"></i></span></span></div><span class="v ac">00:12:40</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">🌱</div><div class="k"><b>Garden log</b><span class="sub"><span class="mini7"><i class="off"></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class="today"></i></span></span></div><span class="v q">Tomatoes finally…</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">🎬</div><div class="k"><b>Films watched</b><span class="sub"><span class="mini7"><i class=""></i><i class="off"></i><i class=""></i><i class="off"></i><i class=""></i><i class="off"></i><i class="today"></i></span></span></div><span class="v q">Stalker</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">🏋️</div><div class="k"><b>Workout</b><span class="sub"><span class="mini7"><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class="today"></i></span></span></div><span class="v">1 row</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">🎯</div><div class="k"><b>Darts</b><span class="sub"><span class="mini7"><i class=""></i><i class="off"></i><i class="off"></i><i class=""></i><i class="off"></i><i class="off"></i><i class="today"></i></span></span></div><span class="v">1 match</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row"><div class="glyph">🛖</div><div class="k"><b>Build the shed</b><span class="sub">2 of 4 milestones</span></div><span class="v">2/4</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  <div class="row r1"><div class="k"><span class="sub">Archived · 1</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+</div><div class="fade"></div><div class="dock">
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg><span>Today</span></div>
+  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 5h3v3H3zM3 11h3v3H3zM3 17h3v3H3z"/></svg><span>Trackers</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-8M11 20V5M17 20v-5M2 20h20"/></svg><span>Insights</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>You</span></div>
+  <div class="act" aria-label="New tracker">+</div>
+</div></div><p class="frame-cap"><b>Trackers</b> The library. One 56 px row per tracker: glyph, name, a 7-day mini strip, today’s reading. The 28-day core sample moves to the tracker page. “+” means New.</p></div>
+<div class="frame-wrap"><div class="frame "><div class="page">
+  <div class="topbar"><span class="btn ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="m15 18-6-6 6-6"/></svg></span><div class="glyph sm">💧</div><div class="ttl"><b>Water</b><span class="sub">A number with a unit · ml</span></div><span class="btn ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="20" height="20"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span></div>
+  <div class="scrub" style="margin-top:4px"><span class="fill" style="width:63%"></span><span class="notch" style="left:83%"></span><div class="k"><b>Today</b><span class="sub">Target 2,000 ml · drag to set</span></div><span class="v ac" style="font-size:20px">1,250 ml</span><span class="btn sm">Type</span></div>
+  <div class="sec"><div class="sec-h"><span>Last 28 days</span><span class="cnt">9 met</span></div><div class="cells28"><i class="p"></i><i class="p"></i><i class=""></i><i class="p"></i><i class="p"></i><i class=""></i><i class="p"></i><i class="p"></i><i class="p"></i><i class=""></i><i class="p"></i><i class="p"></i><i class=""></i><i class="p"></i><i class="p"></i><i class="p"></i><i class=""></i><i class="p"></i><i class="p"></i><i class=""></i><i class="p"></i><i class="p"></i><i class="p"></i><i class=""></i><i class="p"></i><i class="p"></i><i class=""></i><i class="today"></i></div></div>
+  <div class="sec"><div class="row r1"><div class="k"><b>Goal</b></div><span class="v ac">1,250 / 2,000 ml</span></div><div class="row r1"><div class="k"><b>Progress</b></div><span class="v ac">63%</span></div><div class="progress"><i style="width:63%"></i></div></div>
+  <div class="sec"><div class="sec-h"><span>Trend</span><span class="seg"><span>7d</span><span class="on">30d</span><span>1y</span></span></div><div class="bars"><span class="goal" style="top:0"></span><i style="height:100%"></i><i style="height:95%"></i><i style="height:45%"></i><i style="height:87%"></i><i style="height:100%"></i><i style="height:40%"></i><i style="height:75%"></i><i style="height:100%"></i><i style="height:95%"></i><i style="height:45%"></i><i style="height:87%"></i><i style="height:100%"></i><i style="height:40%"></i><i style="height:75%"></i><i style="height:100%"></i><i style="height:95%"></i><i style="height:45%"></i><i style="height:87%"></i><i style="height:100%"></i><i style="height:40%"></i><i style="height:75%"></i><i style="height:100%"></i><i style="height:95%"></i><i style="height:45%"></i><i style="height:87%"></i><i style="height:100%"></i><i style="height:40%"></i><i style="height:75%"></i><i style="height:100%"></i><i style="height:62%"></i></div><div class="axis"><span>Jun 29</span><span>Jul 28</span></div></div>
+  <div class="sec"><div class="row r1"><div class="k"><b>Day streak</b></div><span class="v">30</span></div><div class="row r1"><div class="k"><b>Best</b></div><span class="v">2,000 ml</span></div><div class="row r1"><div class="k"><b>30-day mean</b></div><span class="v ac">1,555 ml</span></div></div>
+  <div class="sec"><div class="sec-h"><span>History</span></div><div class="row r1"><div class="k"><b>Mon, Jul 27</b></div><span class="v">2,000 ml</span></div><div class="row r1"><div class="k"><b>Sun, Jul 26</b></div><span class="v">1,500 ml</span></div></div>
+</div><div class="fade"></div><div class="dock">
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg><span>Today</span></div>
+  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 5h3v3H3zM3 11h3v3H3zM3 17h3v3H3z"/></svg><span>Trackers</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-8M11 20V5M17 20v-5M2 20h20"/></svg><span>Insights</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>You</span></div>
+  <div class="act" aria-label="New tracker">+</div>
+</div></div><p class="frame-cap"><b>Tracker page</b> A route, not a sheet. Today’s control first with a visible typed fallback, then the 28 days, the goal, the trend, stats, history. The gear opens the settings page.</p></div>
+<div class="frame-wrap"><div class="frame "><div class="page">
+  <div class="topbar"><span class="btn ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="m15 18-6-6 6-6"/></svg></span><div class="ttl"><b>Water settings</b><span class="sub">Full spec, copyable</span></div></div>
+  <div class="spec"><span class="sk">name:</span> Water<br><span class="sk">substrate:</span> number · <span class="sk">input:</span> Measurement · <span class="sk">unit:</span> ml<br><span class="sk">goal:</span> reach · latest · target 2000 · daily<br><span class="sk">visibility:</span> unlisted · <span class="sk">engagement:</span> default</div>
+  <div class="sec"><div class="sec-h"><span>About</span></div>
+    <div class="row r1"><div class="k"><b>Name</b></div><span class="v q">Water</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Description</b></div><span class="v q">None</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Icon</b></div><span class="v">💧</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div></div>
+  <div class="sec"><div class="sec-h"><span>Logging</span></div>
+    <div class="row r1"><div class="k"><b>Unit</b></div><span class="v q">ml</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Decimals</b><span class="sub">Locked: 30 entries use it</span></div><span class="v q">0</span></div>
+    <div class="row r1"><div class="k"><b>Quick presets</b></div><span class="v q">+250 · +500</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div></div>
+  <div class="sec"><div class="sec-h"><span>Target</span></div><div class="row r1"><div class="k"><b>Reach 2,000 ml a day</b></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div></div>
+  <div class="sec"><div class="sec-h"><span>Elsewhere</span></div>
+    <div class="row r1"><div class="k"><b>Auto-track from a collection</b></div><span class="v q">Off</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Post to Bluesky</b></div><span class="v q">Off</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Visibility</b></div><span class="v q">Unlisted</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Who can like and comment</b></div><span class="v q">Everyone</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Folder</b></div><span class="v q">Health</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div></div>
+  <div class="sec"><div class="row r1"><div class="k"><b>Archive</b></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div><div class="row r1"><div class="k"><b>Export CSV / JSON</b></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div><div class="row r1"><div class="k"><b class="neg">Delete tracker and 30 entries</b></div></div></div>
+</div><div class="fade nodock"></div></div><p class="frame-cap"><b>Tracker settings</b> Everything step 3 asks today, moved here, grouped, always reachable. The spec stays copyable at the top; locked fields say why.</p></div>
+<div class="frame-wrap"><div class="frame "><div class="page wiz">
+  <div class="step"><span>Step 1 of 4</span><a>Cancel</a></div>
+  <h2 class="wt">What do you want to track?</h2><p class="lede">A name is enough to start. Everything else has a good default.</p>
+  <div class="input focus">Reading time<span class="caret"></span></div>
+  <div class="sec"><div class="sec-h"><span>Sounds like</span></div>
+    <div class="row r1"><div class="k"><b>How long?</b><span class="sub">a start/stop timer</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Did I do it?</b><span class="sub">yes or no each day</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>How much?</b><span class="sub">a number with a unit, like pages</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div></div>
+  <div class="sec"><div class="sec-h"><span>Start from a template</span><span class="cnt">70</span></div>
+    <div class="chips"><span class="chip on">Reader</span><span class="chip">Health</span><span class="chip">Athlete</span><span class="chip">Writer</span><span class="chip">Gard…</span></div>
+    <div class="row"><div class="glyph">📚</div><div class="k"><b>Reading progress</b><span class="sub">Book, pages, % complete</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row"><div class="glyph">📖</div><div class="k"><b>Pages read</b><span class="sub">Count · 20 a day</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row"><div class="glyph">⏱️</div><div class="k"><b>Reading time</b><span class="sub">Timer · 30 min a day</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+  </div>
+</div><div class="fade wiz"></div><div class="foot"><span class="btn pri">Continue</span></div></div><p class="frame-cap"><b>Create · 1</b> One question, with focus. “Sounds like” reuses the existing keyword rules; the template gallery is the 70 onboarding presets. Pasted spec text is detected here.</p></div>
+<div class="frame-wrap"><div class="frame "><div class="page wiz">
+  <div class="step"><span>Step 2 of 4</span><a>Cancel</a></div>
+  <h2 class="wt">How will you record it?</h2><p class="lede">Pick the question you’ll answer each time. This one locks after your first entry; everything else stays editable.</p>
+  <div class="radio"><span class="dot"></span><div class="k"><b>Did I do it?</b><span class="sub">yes or no each day</span></div><span class="pv">Done ✓</span></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>How many?</b><span class="sub">tap to count</span></div><span class="pv">12</span></div>
+  <div class="radio on"><span class="dot"></span><div class="k"><b>How much?</b><span class="sub">a number with a unit</span></div><span class="pv">1,250 ml</span></div>
+  <div class="follow"><div class="field"><label>Unit</label><div class="input focus">pages<span class="caret"></span></div><p class="hint">Optional. Decimals are allowed; you never have to choose.</p></div></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>How did it go?</b><span class="sub">a rating</span></div><span class="pv">▮▮▮▯▯</span></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>How long?</b><span class="sub">a start/stop timer</span></div><span class="pv">00:20</span></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>What happened?</b><span class="sub">a note or journal entry</span></div><span class="pv">9:41 …</span></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>Which one?</b><span class="sub">pick from a list you define</span></div><span class="pv">Cinema</span></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>Several things at once</b><span class="sub">a form with fields</span></div><span class="pv">reps · kg</span></div>
+  <div class="row r1"><div class="k"><span class="sub">More: a score, a project</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+</div><div class="fade wiz"></div><div class="foot"><span class="btn ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="m15 18-6-6 6-6"/></svg></span><span class="btn pri">Continue</span></div></div><p class="frame-cap"><b>Create · 2</b> Questions in the user’s words, common first; the one follow-up the record needs appears in place. Games and projects sit under “More”.</p></div>
+<div class="frame-wrap"><div class="frame "><div class="page wiz">
+  <div class="step"><span>Step 3 of 4</span><a>Cancel</a></div>
+  <h2 class="wt">Do you have a target?</h2><p class="lede">Optional. A target turns the row into a score. Without one, Reading time just keeps a record.</p>
+  <div class="radio on"><span class="dot"></span><div class="k"><b>Just keep a record</b><span class="sub">no target, no streak</span></div></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>Reach <span class="numin">20</span> pages a day</b></div></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>Stay under <span class="numin">—</span> pages a day</b></div></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>Reach <span class="numin">1,000</span> pages in total</b></div></div>
+  <div class="radio"><span class="dot"></span><div class="k"><b>Every day</b><span class="sub">a streak, any amount counts</span></div></div>
+  <div class="row r1"><div class="k"><span class="sub">More goal options: a range, an average, a weekly rhythm</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+</div><div class="fade wiz"></div><div class="foot"><span class="btn ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="m15 18-6-6 6-6"/></svg></span><span class="btn pri">Continue</span></div></div><p class="frame-cap"><b>Create · 3</b> Targets as sentences with an editable number. “Just keep a record” is the default. The full goal matrix is one row away, not the first thing shown.</p></div>
+<div class="frame-wrap"><div class="frame "><div class="page wiz">
+  <div class="step"><span>Step 4 of 4</span><a>Cancel</a></div>
+  <h2 class="wt">Ready to create</h2><p class="lede">Check it, then start logging. Everything here can change later.</p>
+  <div class="card"><div class="big"><span class="glyph">📖</span>Reading time</div>
+    <div class="line"><span class="lk">Logged as</span><span>A number with a unit, pages</span></div>
+    <div class="line"><span class="lk">Target</span><span>Reach 20 pages a day</span></div>
+    <div class="line"><span class="lk">Icon</span><span>📖 · <u>change</u></span></div></div>
+  <p class="hint" style="margin-top:14px">Unlisted, like all your trackers. Change this and everything else on the tracker’s page after it’s created.</p>
+</div><div class="fade wiz"></div><div class="foot"><span class="btn ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="m15 18-6-6 6-6"/></svg></span><span class="btn pri">Create</span></div></div><p class="frame-cap"><b>Create · 4</b> The review card. Icon suggested from the name. One dim line says where everything else lives. Create opens the new tracker’s page.</p></div>
+<div class="frame-wrap"><div class="frame "><div class="page">
+  <div class="hd"><div style="display:flex;gap:12px;align-items:center"><div class="glyph" style="width:52px;height:52px;font-size:18px;font-weight:700">DA</div><div><h1 class="h1" style="font-size:20px">dame</h1><p class="note">@dame.art</p></div></div><div class="tools"><span class="btn sm">Edit</span></div></div>
+  <p class="note" style="margin:0 0 6px">Building a habit tracker on the AT Protocol. Mostly gardening and scales.</p>
+  <div class="sec"><div class="row"><div class="k"><b>Level 7 · Committed</b><span class="sub">20 of 700 XP toward level 8</span></div><span class="v ac">3%</span></div><div class="progress"><i style="width:3%"></i></div></div>
+  <div class="sec">
+    <div class="row r1"><div class="k"><b>Notifications</b></div><span class="v">2</span><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Achievements</b><span class="sub">4 badges · Recruiter equipped</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Your activity</b><span class="sub">154 logged · 30 active days this year</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Trackers</b><span class="sub">11 · 11 public</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div></div>
+  <div class="sec"><div class="sec-h"><span>Settings</span></div>
+    <div class="row r1"><div class="k"><b>Appearance</b><span class="sub">Paper, accent, reach, haptics, tab order</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Sharing</b><span class="sub">Bluesky auto-post, invite link</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Safety</b><span class="sub">Who can engage, blocked accounts</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Support the app</b></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div>
+    <div class="row r1"><div class="k"><b>Your data</b><span class="sub">Export, agent access</span></div><span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="m9 18 6-6-6-6"/></svg></span></div></div>
+</div><div class="fade"></div><div class="dock">
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg><span>Today</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M3 5h3v3H3zM3 11h3v3H3zM3 17h3v3H3z"/></svg><span>Trackers</span></div>
+  <div class="tab "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-8M11 20V5M17 20v-5M2 20h20"/></svg><span>Insights</span></div>
+  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>You</span><span class="badge">2</span></div>
+  <div class="act" aria-label="New tracker">+</div>
+</div></div><p class="frame-cap"><b>You</b> Profile, level, and the doors to notifications, achievements, activity and Settings. Settings becomes an index of six one-screen pages.</p></div>
+</div>
+<h2>What changed, in one table</h2>
+<div class="tbl"><table>
+<tr><th>Today</th><th>Proposed</th></tr>
+<tr><td>Home = Needs you + a 28-cell band per tracker; Quick Log repeats the first list</td><td>Today (log) and Trackers (library) are separate tabs; Quick Log is folded into Today</td></tr>
+<tr><td>Dock: util shelf (bell · theme · settings · sync clock) over five tabs (Stats · Arena · Feed · You · Home) and the “+” that opens Quick Log</td><td>One 56 px row: Today · Trackers · Insights · You and “+” = New tracker. Bell on You; theme in Settings; sync strip only when degraded. Community tab arrives with the consumer</td></tr>
+<tr><td>Create: a 3-step bottom sheet; step 2 picks a gesture; step 3 asks everything (3 to 4 screens)</td><td>Create: a 4-step full-screen route; step 2 asks a question; step 3 offers targets as sentences; step 4 reviews. Everything else is on the tracker’s settings page</td></tr>
+<tr><td>Tracker detail: a sheet with two screens inside and a focus-mode expander</td><td>Tracker page and tracker settings page, both routes</td></tr>
+<tr><td>Settings: one 4.5-screen page; Profile: 3.8 screens with the timeline inline</td><td>You tab with a settings index of six one-screen pages; activity is a link</td></tr>
+<tr><td>Labels: 0.61 rem uppercase caps for every heading and tab word</td><td>Sentence case at 13 px for headings, 12 px words with icons on tabs; caps only for tiny meta</td></tr>
+</table></div>
+<p class="small">Regenerate the “today” screenshots the audit compares against with <code>npx vite --config dev/vite.harness.mjs</code> and <code>node dev/shoot.mjs /tmp/shots --mode=light</code>.</p>
+</div>
+</body>
+</html>

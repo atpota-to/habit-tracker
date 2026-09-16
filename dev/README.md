@@ -22,6 +22,12 @@ npx vite --config dev/vite.harness.mjs
 Query params: `mode=dark|light`, `hand=left|right`, `fresh=1` (drops the seed to
 get empty states).
 
+The seed's dated entries count back from `TODAY` (exported by `seed.mjs`,
+2026-07-28), and `shoot.mjs` pins the browser clock to that day with
+`page.clock.setFixedTime`, so the board reads as a live account whenever you
+run it. Opening the harness by hand in a normal browser shows the real clock,
+which by now is weeks past the seed: every strip empty, "0 of 10 kept".
+
 `seed.mjs` deliberately omits `theme` from the seeded preferences. If it sets
 one, `SettingsSync` applies that record to the DOM once the store hydrates and
 silently overrides `?mode=` — which made every `--mode=light` run shoot dark

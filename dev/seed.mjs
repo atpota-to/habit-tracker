@@ -3,7 +3,11 @@
 // at the TOP level (not inside value).
 const DID = 'did:plc:harness'
 const iso = (d) => d.toISOString()
-const day = (n) => { const d = new Date(Date.UTC(2026, 6, 28)); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10) }
+// The seed's "today". Every dated entry counts back from this day, so a run of
+// the harness on any later date shows an account that stopped logging weeks
+// ago (empty strips, "0 of 10 kept"). shoot.mjs pins the browser clock here.
+export const TODAY = '2026-07-28T12:00:00Z'
+const day = (n) => { const d = new Date(TODAY); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10) }
 const uri = (c, r) => `at://${DID}/to.atpota.tracker.${c}/${r}`
 
 const T = (substrate, rkey, value) => ({ substrate, rkey, uri: uri(substrate, rkey), cid: 'bafy', value: { visibility: 'public', createdAt: iso(new Date(Date.UTC(2026, 3, 1))), ...value } })

@@ -2,6 +2,7 @@
 //   node dev/shoot.mjs [outDir] [--mode=dark|light] [--w=390] [--h=844]
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
+import { TODAY } from './seed.mjs'
 
 const args = Object.fromEntries(process.argv.slice(3).map(a => a.replace(/^--/, '').split('=')))
 const OUT = process.argv[2] || '/tmp/shots'
@@ -39,7 +40,10 @@ export const SCREENS = [
 ]
 
 async function open(p, s) {
-  const url = `${BASE}${s.path}?mode=${MODE}${s.fresh ? '&fresh=1' : ''}`
+  // Pin Date to the seed's anchor day so the board reads as a live account, not
+  // one abandoned since July. (page.clock needs Playwright ≥ 1.45.)
+  if (p.clock?.setFixedTime) await p.clock.setFixedTime(new Date(TODAY))
+  const url = `${BASE}${s.path}?mode=${MODE}${s.fresh ? '&fresh=1' : ''}${s.anon ? '&anon=1' : ''}`
   await p.goto(url, { waitUntil: 'networkidle' })
   await p.waitForTimeout(1500)
   const act = s.act
