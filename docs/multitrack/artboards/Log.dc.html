@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multitrack · Log view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0;background:#ECEBE6;font-family:'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer}
+a{color:#1B1B1A}a:hover{color:#A5432F}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#ECEBE6;color:#1B1B1A;font-family:'Archivo',system-ui,sans-serif;font-size:14px;line-height:1.3;display:flex;flex-direction:column;overflow:hidden;">
+  <div style="height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #1B1B1A;">
+    <div style="font-family:'Archivo Narrow',sans-serif;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;">Week 38</div>
+    <div style="display:flex;gap:14px;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.12em;text-transform:uppercase;">
+      <a href="Week.dc.html" style="text-decoration:none;color:#6B6A66;">Timeline</a>
+      <a href="Log.dc.html" style="text-decoration:none;font-weight:700;border-bottom:2px solid #1B1B1A;">Log</a>
+    </div>
+  </div>
+  <div style="height:26px;flex-shrink:0;display:grid;grid-template-columns:44px 1fr 96px 84px;align-items:center;padding:0 14px;border-bottom:1px solid #D2D0C9;font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;">
+    <div>Time</div><div>Track</div><div style="text-align:right;">Entry</div><div style="text-align:right;">Total</div>
+  </div>
+
+  <div style="flex-grow:1;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;padding:0 14px;">
+    <sc-for list="{{days}}" as="d" hint-placeholder-count="3">
+      <div style="height:34px;display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:5px;border-bottom:1px solid #1B1B1A;">
+        <div style="font-weight:600;font-size:14px;">{{d.label}} <span style="font-weight:400;color:#6B6A66;">{{d.sub}}</span></div>
+        <div style="font-family:'Archivo Narrow',sans-serif;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6B6A66;">{{d.kept}}</div>
+      </div>
+      <sc-for list="{{d.lines}}" as="l" hint-placeholder-count="6">
+        <div style="display:grid;grid-template-columns:44px 1fr 96px 84px;height:30px;align-items:center;border-bottom:1px solid #D2D0C9;font-size:13px;">
+          <div style="color:#6B6A66;font-size:12px;">{{l.time}}</div>
+          <div style="display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;"><span style="width:8px;height:8px;background:{{l.color}};display:inline-block;flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;">{{l.track}}</span></div>
+          <div style="text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:{{l.weight}};">{{l.entry}}</div>
+          <div style="text-align:right;color:{{l.totalColor}};font-size:12px;white-space:nowrap;">{{l.total}}</div>
+        </div>
+      </sc-for>
+    </sc-for>
+    <div style="display:grid;grid-template-columns:44px 1fr 96px 84px;height:30px;align-items:center;font-size:13px;">
+      <div style="color:#6B6A66;font-size:12px;">13:50</div>
+      <div style="display:flex;align-items:center;gap:7px;"><span style="width:8px;height:8px;background:#3E6CA0;display:inline-block;"></span><span>Reading · Papers</span></div>
+      <div style="text-align:right;display:flex;justify-content:flex-end;align-items:center;gap:5px;font-weight:600;">0:42<span style="width:6px;height:6px;background:#C0392B;border-radius:50%;display:inline-block;"></span></div>
+      <div style="text-align:right;font-size:12px;">1:32 today</div>
+    </div>
+    <div style="height:38px;display:flex;align-items:center;gap:6px;border-top:1px solid #D2D0C9;font-size:12px;color:#6B6A66;white-space:nowrap;overflow:hidden;">
+      <span>Not yet today:</span>
+      <button style="text-decoration:underline;text-underline-offset:3px;color:#1B1B1A;">Run</button><span>·</span>
+      <button style="text-decoration:underline;text-underline-offset:3px;color:#1B1B1A;">Strength</button><span>·</span>
+      <button style="text-decoration:underline;text-underline-offset:3px;color:#1B1B1A;">Garden</button><span>·</span>
+      <button style="text-decoration:underline;text-underline-offset:3px;color:#1B1B1A;">Mood</button>
+    </div>
+  </div>
+
+  <div style="flex-shrink:0;border-top:1px solid #1B1B1A;">
+    <div style="height:72px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #D2D0C9;">
+      <button style="height:48px;padding:0 16px;background:#1B1B1A;color:#ECEBE6;display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;" aria-label="Stop recording Reading time"><span style="width:10px;height:10px;background:#C0392B;border-radius:50%;display:inline-block;"></span>Stop 0:42</button>
+      <div style="font-size:12px;line-height:1.35;"><div style="color:#6B6A66;">Armed</div><div>Reading · Papers</div></div>
+      <button style="margin-left:auto;height:48px;padding:0 14px;border:1px solid #1B1B1A;font-weight:600;font-size:14px;">+ Mark</button>
+    </div>
+    <div style="height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;border-bottom:1px solid #D2D0C9;">
+      <div style="display:flex;gap:16px;"><button style="color:#6B6A66;">All tracks</button><button style="color:#6B6A66;">Filter</button></div>
+      <button style="color:#6B6A66;">Add a past entry</button>
+    </div>
+    <nav style="height:48px;display:flex;align-items:stretch;padding:0 8px;font-size:13px;">
+      <a href="Week.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none;font-weight:600;">Tracks</a>
+      <a href="Feed-Timeline.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#6B6A66;">Sessions</a>
+      <a href="Solo-Time.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#6B6A66;">Charts</a>
+      <a href="Feed-Timeline.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#6B6A66;">Leagues</a>
+      <a href="Profile.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#6B6A66;">You</a>
+    </nav>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const C = { read: '#3E6CA0', run: '#A5432F', water: '#C9A227', garden: '#6F8A2F', lift: '#7D3F70', mood: '#8A8983', kitchen: '#B8843A' };
+    const line = (time, color, track, entry, total, live) => ({ time, color, track, entry, total, weight: live ? 600 : 400, totalColor: '#6B6A66' });
+    const days = [
+      { label: 'Thu 17', sub: '', kept: '4 of 6 kept', lines: [
+        line('19:40', C.mood, 'Mood', 'okay · 3', '—'),
+        line('20:15', C.lift, 'Strength', '2 rows', '13 sess mo')
+      ] },
+      { label: 'Fri 18', sub: '', kept: '5 of 6 kept', lines: [
+        line('06:52', C.water, 'Water', '8 gl', '8 / 8 day'),
+        line('07:31', C.run, 'Run', '6.1 km', '14.2 / 20 wk'),
+        line('12:10', C.read, 'Reading · Papers', '0:35', '0:35 day'),
+        line('18:40', C.garden, 'Garden', 'Staked tomatoes', '41 this yr'),
+        line('20:15', C.lift, 'Strength', 'Deadlift +2 rows', '14 sess mo'),
+        line('21:30', C.mood, 'Mood', 'good · 4', '—')
+      ] },
+      { label: 'Sat 19', sub: '· today', kept: '2 of 6 so far', lines: [
+        line('07:05', C.water, 'Water', '3 gl', '3 / 8 day'),
+        line('07:20', C.read, 'Reading · Fiction', '0:25', '0:25 day'),
+        line('12:05', C.read, 'Reading · With kid', '0:25', '0:50 day')
+      ] }
+    ];
+    return { days };
+  }
+}
+</script>
+</body>
+</html>

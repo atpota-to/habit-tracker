@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multitrack · Desktop, sessions feed as a log</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0;background:#ECEBE6;font-family:'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer}
+a{color:#1B1B1A}a:hover{color:#A5432F}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;box-sizing:border-box;background:#ECEBE6;color:#1B1B1A;font-family:'Archivo',system-ui,sans-serif;font-size:14px;line-height:1.3;display:flex;flex-direction:column;overflow:hidden;">
+  <div style="height:52px;flex-shrink:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 24px;border-bottom:1px solid #1B1B1A;">
+    <div style="display:flex;align-items:center;gap:22px;">
+      <div style="font-family:'Archivo Narrow',sans-serif;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;">Sessions · Sat 19</div>
+      <div style="display:flex;gap:14px;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.12em;text-transform:uppercase;"><a href="Feed-Timeline.dc.html" style="text-decoration:none;color:#6B6A66;">Timeline</a><a href="Desktop-FeedLog.dc.html" style="text-decoration:none;font-weight:700;border-bottom:2px solid #1B1B1A;">Log</a></div>
+    </div>
+    <div style="display:flex;gap:22px;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.12em;text-transform:uppercase;"><button style="color:#6B6A66;">Global</button><button style="font-weight:700;border-bottom:2px solid #1B1B1A;">Following</button><button style="color:#6B6A66;">Discover</button></div>
+    <div style="text-align:right;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6B6A66;">12 people · imports hidden · now 14:32</div>
+  </div>
+
+  <div style="flex-grow:1;display:grid;grid-template-columns:1fr 340px;min-height:0;">
+    <div style="padding:0 24px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;">
+      <div style="display:grid;grid-template-columns:64px 150px 190px 1fr 130px 70px;align-items:center;height:26px;border-bottom:1px solid #D2D0C9;font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;">
+        <div>Time</div><div>Who</div><div>Track</div><div>Entry</div><div style="text-align:right;">Their total</div><div style="text-align:right;">Noted</div>
+      </div>
+      <sc-for list="{{days}}" as="d" hint-placeholder-count="3">
+        <div style="height:34px;display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:5px;border-bottom:1px solid #1B1B1A;">
+          <div style="font-weight:600;">{{d.label}} <span style="font-weight:400;color:#6B6A66;">{{d.sub}}</span></div>
+          <div style="font-family:'Archivo Narrow',sans-serif;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6B6A66;">{{d.count}}</div>
+        </div>
+        <sc-for list="{{d.lines}}" as="l" hint-placeholder-count="8">
+          <button style="display:grid;grid-template-columns:64px 150px 190px 1fr 130px 70px;align-items:center;height:30px;width:100%;border-bottom:1px solid #D2D0C9;font-size:13px;outline:{{l.outline}};outline-offset:-2px;" aria-label="{{l.aria}}">
+            <div style="color:#6B6A66;font-size:12px;">{{l.time}}</div>
+            <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{l.who}}</div>
+            <div style="display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;"><span style="width:8px;height:8px;background:{{l.color}};display:inline-block;flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;">{{l.track}}</span></div>
+            <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:12px;">{{l.entry}}</div>
+            <div style="text-align:right;color:#6B6A66;font-size:12px;">{{l.total}}</div>
+            <div style="text-align:right;color:#6B6A66;font-size:12px;">{{l.noted}}</div>
+          </button>
+        </sc-for>
+      </sc-for>
+    </div>
+
+    <div style="border-left:1px solid #1B1B1A;padding:18px 22px;display:flex;flex-direction:column;gap:16px;overflow:hidden;">
+      <div>
+        <div style="font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;">Selected mark</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;"><span style="width:12px;height:12px;background:#6F8A2F;display:inline-block;"></span><span style="font-size:18px;font-weight:600;">@maren · Garden log</span></div>
+        <div style="font-size:12px;color:#6B6A66;margin-top:3px;">Sat 19 · 08:20 · 52 notes this year</div>
+        <div style="font-size:14px;line-height:1.5;margin-top:10px;">Frost warning tonight: covered the squash and brought the basil in. First time this year, three weeks earlier than last.</div>
+        <div style="font-size:12px;color:#6B6A66;margin-top:8px;">Noted by you and @sam.garden</div>
+      </div>
+      <div style="border-top:1px solid #D2D0C9;padding-top:12px;">
+        <label style="display:block;"><span style="font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;">Reply</span><input type="text" placeholder="Reply to Maren" style="display:block;width:100%;box-sizing:border-box;margin-top:6px;height:40px;border:0;border-bottom:1px solid #1B1B1A;background:transparent;font:inherit;font-size:14px;color:#1B1B1A;padding:0;outline:none;"></label>
+        <div style="display:flex;gap:8px;margin-top:10px;"><button style="height:36px;padding:0 14px;background:#1B1B1A;color:#ECEBE6;font-weight:600;font-size:13px;">Reply</button><button style="height:36px;padding:0 12px;border:1px solid #1B1B1A;font-weight:600;font-size:13px;">Note it</button><span style="margin-left:auto;font-size:11px;color:#6B6A66;align-self:center;">Followers may reply</span></div>
+      </div>
+      <div style="border-top:1px solid #D2D0C9;padding-top:12px;">
+        <div style="display:flex;justify-content:space-between;font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;"><span>Their tracks · week 38</span><span>4 public</span></div>
+        <div style="position:relative;margin-top:6px;">
+          <div style="position:absolute;top:0;bottom:0;left:76px;right:0;"><sc-for list="{{gridLines}}" as="g" hint-placeholder-count="6"><div style="position:absolute;top:0;bottom:0;left:{{g.x}}px;width:1px;background:#DEDCD5;"></div></sc-for></div>
+          <sc-for list="{{tracks}}" as="t" hint-placeholder-count="4">
+            <div style="display:grid;grid-template-columns:76px 1fr;height:44px;border-bottom:1px solid #D2D0C9;position:relative;">
+              <div style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;background:{{t.color}};display:inline-block;flex-shrink:0;"></span><span style="font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{t.name}}</span></div>
+              <div style="position:relative;"><sc-for list="{{t.marks}}" as="m" hint-placeholder-count="7"><div style="position:absolute;bottom:{{m.bottom}}px;left:{{m.left}}px;width:{{m.width}}px;height:{{m.height}}px;background:{{t.color}};"></div></sc-for></div>
+            </div>
+          </sc-for>
+          <div style="position:absolute;top:0;bottom:0;left:{{playheadX}}px;width:1px;background:#1B1B1A;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;"><span style="color:#6B6A66;">Following since March</span><a href="Profile.dc.html" style="text-decoration:underline;text-underline-offset:3px;color:#1B1B1A;">Profile ›</a></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:56px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 24px;border-top:1px solid #1B1B1A;">
+    <div style="display:flex;gap:14px;font-family:'Archivo Narrow',sans-serif;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;"><span>Show</span><button style="color:#1B1B1A;border-bottom:2px solid #1B1B1A;">All</button><button>Results</button><button>Notes</button><button>League moves</button></div>
+    <nav style="margin-left:auto;display:flex;gap:26px;font-size:13px;">
+      <a href="Desktop-Timeline.dc.html" style="text-decoration:none;color:#6B6A66;">Tracks</a>
+      <a href="Desktop-FeedLog.dc.html" style="text-decoration:none;font-weight:600;">Sessions</a>
+      <a href="Solo-Time.dc.html" style="text-decoration:none;color:#6B6A66;">Charts</a>
+      <a href="Feed-Timeline.dc.html" style="text-decoration:none;color:#6B6A66;">Leagues</a>
+      <a href="Profile.dc.html" style="text-decoration:none;color:#6B6A66;">You</a>
+    </nav>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = (time, who, track, color, entry, total, noted, sel) => ({ time, who, track, color, entry, total, noted, outline: sel ? '2px solid #1B1B1A' : 'none', aria: who + ', ' + track + ', ' + entry + ' at ' + time });
+    const days = [
+      { label: 'Thu 17', sub: '', count: '11 marks', lines: [
+        L('20:40', '@li.hu', 'Films', '#3E6CA0', 'Aftersun', '37 this yr', '1'),
+        L('21:15', '@maren', 'Words per day', '#A5432F', '980', '30,640 mo', '')
+      ] },
+      { label: 'Fri 18', sub: '', count: '14 marks', lines: [
+        L('07:10', '@maren', 'Run', '#3E6CA0', '8.0 km', '19 km wk', '3'),
+        L('12:30', '@tomas.dev', 'Focus hours', '#3E6CA0', '2:10 · Deep work', '14 h wk', ''),
+        L('19:12', '@ines.photo', 'Studio hours', '#C9A227', '1:20 · Ink', '8 h 05 wk', '2'),
+        L('22:05', '@maren', 'Words per day', '#A5432F', '1,240', '31,880 mo', '1')
+      ] },
+      { label: 'Sat 19', sub: '· today', count: '9 marks from 5 people', lines: [
+        L('06:40', '@maren', 'Water', '#C9A227', '6 gl', '38 gl wk', ''),
+        L('06:58', '@tomas.dev', 'Run', '#A5432F', '10.0 km', '71 km mo', '2'),
+        L('08:20', '@maren', 'Garden log', '#6F8A2F', 'Frost warning tonight: covered the squash and brought the basil in.', '52 this yr', '2', true),
+        L('09:30', '@li.hu', 'Lifts', '#7D3F70', 'Deadlift 5×3 at 120 · 3 rows', '22 sess mo', ''),
+        L('10:02', '@ines.photo', 'Sketch daily', '#A5432F', 'kept', '61-day run', '4'),
+        L('10:15', '@tomas.dev', 'Kitchen reno', '#7D3F70', 'Splashback · step 6 of 9', '6 of 9', '1'),
+        L('13:20', '@li.hu', 'Films', '#3E6CA0', 'Paterson', '38 this yr', ''),
+        L('13:50', '@sam.garden', 'Daily harvest', '#6F8A2F', '2.4 kg, mostly beans', '41 kg mo', '1')
+      ] }
+    ];
+    const W = 340 - 44 - 76, cols = 7, cw = W / cols;
+    const gridLines = []; for (let i = 1; i < cols; i++) gridLines.push({ x: Math.round(i * cw) });
+    const bars = (vals, max) => vals.map((v, i) => v == null ? null : ({ bottom: 6, left: Math.round(i * cw + 4), width: Math.round(cw - 8), height: Math.max(2, Math.round((v / max) * 28)) })).filter(Boolean);
+    const ticks = (vals) => { const out = []; vals.forEach((n, i) => { if (n == null) return; for (let k = 0; k < n; k++) out.push({ bottom: 16, left: Math.round(i * cw + 3 + k * 3.4), width: 2, height: 10 }); }); return out; };
+    const flags = (ds) => ds.map(d => ({ bottom: 10, left: Math.round(d * cw + 8), width: 2, height: 22 }));
+    const tracks = [
+      { name: 'Water', color: '#C9A227', marks: ticks([8, 8, 7, 8, 8, 6, null]) },
+      { name: 'Words', color: '#A5432F', marks: bars([1100, 1240, 900, 1500, 1240, null, null], 1600) },
+      { name: 'Garden', color: '#6F8A2F', marks: flags([1, 3, 5]) },
+      { name: 'Run', color: '#3E6CA0', marks: bars([null, 5.0, null, 6.0, 8.0, null, null], 10) }
+    ];
+    return { days, gridLines, tracks, playheadX: Math.round(76 + (5 + 14.53 / 24) * cw) };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,749 @@
+# MULTITRACK — the design contract
+
+**Status: binding.** Every agent building or converting this app builds against
+this document literally. It replaces **GRAIN** (`docs/grain.md`, now historical)
+the way GRAIN replaced the Observatory. If something you need is not in here,
+build it in the spirit of the reference artboards and add it to this document in
+the same change; never invent a token, a class or a component silently.
+
+The reference artboards are `docs/multitrack/artboards/*.dc.html` — plain HTML
+mocks with inline styles. **Their geometry, type, colour and copy are
+normative** (read the source; they do not need a runtime to be read). §M lists
+which artboard governs which screen.
+
+---
+
+## 0. The idea, and the six rules
+
+Time runs across the screen and every tracker is a **track**. Now is a
+**playhead** with the empty future to its right. Sessions are clips, numbers are
+bars, notes are flags, rows are stacks, projects are regions with milestone
+diamonds. The same records also read as a **Log**, the ledger's grammar: time
+down the page, today at the bottom, a running total per track. Nothing is a
+card, nothing glows, and colour does exactly one job: it names the track.
+
+1. **THE PLAYHEAD.** Every timeline places its marks relative to now. The one
+   live thing on screen is the clip touching the playhead, and the only red in
+   the app is the record dot beside it.
+2. **TWO READINGS OF ONE RECORD.** Every collection of marks can be shown as a
+   timeline (across) or a Log (down). Both are first-class; the top bar toggles
+   between them. Neither hides data the other shows.
+3. **COLOUR NAMES THE TRACK.** A track wears one of six tape labels (or none,
+   grey). Status is never a colour: kept is a mark, missed is empty paper, live
+   is the record dot. There is no success green and no failure red.
+4. **WORDS, NOT WIDGETS.** Navigation is words. Choices are rows of words with an
+   ink underline on the chosen one. Icons appear only where a word cannot
+   (the record dot, the stop square, the diamond of a milestone). No switches,
+   steppers, pickers, sliders, stars, rings, FABs.
+5. **EVERYTHING IS A ROW, AND EVERY ROW IS REACHABLE.** Settings are rows,
+   settings that lock print the word "locked" and the reason. Nothing is gated
+   by usage or hidden behind a menu except destructive actions.
+6. **ONE PAPER, TWO FACES, HAIRLINES.** Paper and ink, a dim ink, a rule and a
+   grid line. Structure is a 1px rule or a 1px ink line. No radius, no
+   shadow, no blur, no gradient, no panel.
+
+### 0.1 What stays exactly as it is
+
+The store (`src/state/*`), services, utils (`goals`, `metrics`, `analytics`,
+`scale`, `duration`, `format`, `tid`, `pace`, `connection`, `leveling`,
+`navConfig` mirroring, `haptics`), routes and sheet URLs (`utils/sheetRoutes.js`,
+`state/uiStore.js`), the offline-first snapshot and outbox, the OAuth/BFF client,
+lexicons and the consumer. **Multitrack is presentation only: no derivation
+logic changes.** The pointer engine in `grain/useScrub.js` moves to
+`src/components/mt/useScrub.js` unchanged (it is mechanics, not looks).
+
+### 0.2 What goes
+
+`src/components/grain/*` (every primitive; `useScrub.js` and `spec.js` move to
+`mt/`), `src/styles/main/*.css` (all 15 GRAIN partials, replaced by the `mt-`
+partials in §K), the GRAIN token block of `public/theme.css`, `--color-*`
+compatibility aliases, `--ac`/`--acs`/`--acw` accent tokens, `--u`/the unit
+system, `.g-*` classes, `utils/grain.js` (replace `cx` with `mt/cx.js`), the
+dock with its util shelf and action cell, `SkyKicker`-era leftovers, and every
+lucide icon whose job a word can do. `docs/grain.md` gets a one-paragraph
+"RETIRED" head like `docs/observatory.md`.
+
+---
+
+## A. Tokens — `public/theme.css`
+
+Rewritten from scratch. The file has three parts: `:root` primitives (day),
+`:root[data-theme-mode='dark']` (night), and the label palette. `color-scheme`
+accompanies each mode. Nothing else lives there.
+
+### A.1 Paper and ink
+
+| token | day | night | purpose |
+| --- | --- | --- | --- |
+| `--pa` | `#ECEBE6` | `#1C1D1F` | Paper. The only background. Chrome (top bar, dock, sheets) is paper too; a sheet is separated by its scrim and a 1px ink line, never a second surface colour. |
+| `--tx` | `#1B1B1A` | `#E6E4DE` | Ink. Text, filled marks, primary button fill, strong rules, the playhead. |
+| `--dim` | `#6B6A66` | `#9A9891` | Dim ink. Keys, meta, timestamps, inactive nav words, captions. Day 4.9:1 on paper, night 6.0:1: both clear AA for normal text. Never lighten. |
+| `--hr` | `#D2D0C9` | `#34342F` | Rule. Row separators, table lines, the ruler's minor ticks. |
+| `--grid` | `#DEDCD5` | `#2A2B2E` | Grid line. Day/hour columns behind lanes. Also ghost marks (an unfilled tick, a planned slot). |
+| `--pr` | `color-mix(in srgb, var(--tx) 6%, transparent)` | `… 8% …` | Press wash on rows and buttons while :active. Never at rest. |
+| `--scrim` | `rgba(27,27,26,.42)` | `rgba(0,0,0,.58)` | Sheet backdrop. Flat, never blurred. |
+| `--rec` | `#C0392B` | `#C0392B` | The record dot. Recording state only. |
+| `--neg` | `#A6372A` | `#E0806F` | Destructive confirm text and error copy only. Not misses, not "behind". |
+| `--paper-off` | `color-mix(in srgb, var(--tx) 4%, var(--pa))` | same formula | The one permitted resting tint: the selected row/cell in a ledger (`.mt-cell--sel` background) and a skeleton bone. Nothing else may take a resting fill that is not paper or ink. |
+
+### A.2 Tape labels — the track palette
+
+A track's `color` field (already in every tracker lexicon: `string ≤32`) holds
+one of six label ids. Absent or unknown ⇒ grey. `utils/labels.js#labelOf(t)`
+maps the field (and legacy hex values, by nearest hue) to an id; `labelHex(id)`
+returns the CSS variable name, never a literal.
+
+| id | token | day = night |
+| --- | --- | --- |
+| `brick` | `--label-brick` | `#A5432F` |
+| `slate` | `--label-slate` | `#3E6CA0` |
+| `mustard` | `--label-mustard` | `#C9A227` |
+| `moss` | `--label-moss` | `#6F8A2F` |
+| `plum` | `--label-plum` | `#7D3F70` |
+| `kraft` | `--label-kraft` | `#B8843A` |
+| (none) | `--label-grey` | `#8A8983` |
+
+Rules: a label colours the track's swatch, its marks and its clips. It never
+colours text (text is ink or dim), never a background behind text, never
+chrome. Category tints inside a time track are opacities of the label: 1, .7,
+.45, .3, .2, .15 in category order. Mustard and kraft fall under 3:1 against
+paper, so a mark is never colour alone: it always sits in a named lane or beside
+its figure. `preferences.scheme` (12 ids) is **kept in the lexicon and in
+Settings** but no longer changes anything visible; the Settings row says so.
+
+### A.3 Type
+
+```css
+--font-sans: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+--font-narrow: 'Archivo Narrow', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+```
+
+Loaded from Google Fonts in `index.html` (`Archivo:wght@400;500;600;700`,
+`Archivo+Narrow:wght@400;500;600;700`, `display=swap`) and cached by the
+service worker (`vite.config.js` workbox `runtimeCaching` for
+`fonts.googleapis.com` / `fonts.gstatic.com`, CacheFirst, one year). Offline
+before the first fetch the system stack stands in; nothing may depend on the
+metric of the web font.
+
+`font-variant-numeric: tabular-nums` globally. Weights: 400 body, 500 rarely,
+600 names/figures/heads, 700 the active tab word and the big caps titles.
+
+| token | value | use |
+| --- | --- | --- |
+| `--fs-caps-s` | `10px` | ruler labels, column heads, section heads (narrow, caps, `.1em`) |
+| `--fs-caps` | `11px` | track labels in lanes (narrow, caps, `.08em`, 600) |
+| `--fs-caps-l` | `12px` | top bar titles, zoom words, tab-row words (narrow, caps, `.12em`) |
+| `--fs-caps-xl` | `13px` | desktop top bar title (narrow, caps, `.12em`, 600) |
+| `--fs-micro` | `10px` | mark stubs inside lanes |
+| `--fs-meta` | `12px` | timestamps, readings under labels, notes |
+| `--fs-s` | `13px` | row keys, secondary text, tab words on phone |
+| `--fs-m` | `14px` | body, row values, log lines |
+| `--fs-l` | `15px` | option names in the wizard |
+| `--fs-input` | `16px` | text inputs (never smaller: iOS zooms) |
+| `--fs-h` | `22px` | screen/sheet titles (600, `-.01em`) |
+| `--fs-fig` | `28px` | the one big figure in an inspector or solo head (600, `-.01em`) |
+| `--lh` | `1.3` | default; `1.45` for running copy |
+
+### A.4 Space and size
+
+| token | value | note |
+| --- | --- | --- |
+| `--gut` | `14px` phone, `24px` at `≥1000px` | page side gutter |
+| `--tap` | `44px` | minimum touch target and the default row |
+| `--row` | `44px` | settings/log rows |
+| `--row-l` | `52px` | option rows in the wizard, field rows |
+| `--line` | `30px` | a log line (read-only; the whole line is a 30px button, and lines are grouped under a 34px day head) |
+| `--topbar-h` | `44px` (`52px` desktop) | |
+| `--act-h` | `72px` | the dock's action row |
+| `--zoom-h` | `40px` | the dock's zoom / filter word row |
+| `--tabs-h` | `48px` | the dock's tab row |
+| `--foot-h` | `56px` | a sheet's or a page's single-action foot |
+| `--lane` | `90px` phone, `82px` desktop | one track lane in the multitrack |
+| `--lane-s` | `62px` | a lane in a mini multitrack (profile, wizard preview `72px`) |
+| `--label-col` | `84px` phone, `220px` desktop | the track-name column left of the lanes |
+| `--insp-w` | `320px` | the desktop inspector column (`340px` for the feed) |
+| `--sheet-w` | `420px` | a sheet on desktop (a right-side panel) |
+| `--dock-h` | set by `Dock` | the band pages reserve at the bottom = the sum of the rows it shows |
+| `--scroll-buffer` | `24px` | LOAD-BEARING iOS PWA overflow (keep from GRAIN, verbatim comment) |
+| `--sw` | `8px` | a swatch in a line; `10px` in a lane label; `12px` in a head; `14px` in a solo head |
+
+### A.5 Motion
+
+Animatable: `opacity`, `transform: translateX/Y`, `width`, `height`,
+`background-color`, `border-color`. `--ease-out: cubic-bezier(.22,1,.36,1)`,
+`--dur-1: 60ms` (mark feedback), `--dur-2: 120ms` (values, page crossfade),
+`--dur-3: 180ms` (the longest permitted), `--dur-sheet: 300ms` (sheet slide).
+The playhead does not animate; it re-renders once a minute. A recording clip
+grows by re-render, not by CSS animation. `prefers-reduced-motion` removes the
+sheet slide (opacity only).
+
+### A.6 Root attributes (preserved)
+
+`data-theme-mode` (`light`/`dark`, written by `utils/theme.js` and the pre-paint
+script; PAPER literals there become `#ECEBE6` / `#1C1D1F`, also in
+`vite.config.js` manifest and `index.html` theme-color), `data-hand`
+(`right`/`left` — mirrors the dock's action row and the top bar's clusters),
+`data-clock` (`running` — the page reserves the running strip), `data-color-scheme`
+and `data-ui-style` (still written for the preferences enums; **no CSS keys off
+them**).
+
+---
+
+## B. Class vocabulary (closed)
+
+Prefix `mt-`. Only these classes may appear in JSX. Geometry-only inline styles
+are allowed as in GRAIN (grid templates, widths, gaps, positions in lanes);
+colour, font and border never go inline. Amend this list in the same change
+that adds a class.
+
+### B.1 App, page, chrome
+
+`mt-app` `mt-page` `mt-page--flush` (no gutter: timelines and ledgers)
+`mt-topbar` `mt-topbar-l` `mt-topbar-c` `mt-topbar-r` `mt-topbar-title`
+`mt-toggle` (the Timeline | Log word pair) `mt-toggle--on`
+`mt-status` `mt-status--warn` (the offline / syncing words in the top bar)
+`mt-dock` `mt-dock-act` `mt-dock-zoom` `mt-dock-tabs` `mt-tab` `mt-tab--on`
+`mt-tab-count` (the unread count after "You")
+`mt-desk-nav` (desktop: nav words in the top bar) `mt-desk-foot` (desktop bottom bar)
+`mt-clock-strip` (the running-clock telltale under the top bar; replaces `.g-clock-chip`)
+
+### B.2 Type and text
+
+`mt-caps` `mt-caps--s` `mt-caps--l` `mt-caps--xl` (narrow, uppercase, tracked, dim unless `mt-ink`)
+`mt-ink` `mt-dim` `mt-neg` `mt-h` (22px title) `mt-fig` (28px figure) `mt-meta` `mt-s` `mt-m`
+`mt-num` (600, tabular) `mt-copy` (running text, 1.45)
+
+### B.3 Rows, sections, lists
+
+`mt-sec` `mt-sec-head` `mt-sec-note`
+`mt-row` `mt-row--l` `mt-row-k` `mt-row-v` `mt-row-t` (trailing tag/word) `mt-row--press` (pressable)
+`mt-lock` (the boxed LOCKED tag) `mt-note` (the 11.5px explanation under a row)
+`mt-group` (a run of rows, hairline between) `mt-rule` (1px ink line) `mt-hr` (1px rule)
+`mt-opt` `mt-opt--on` (a wizard option row with its mini lane) `mt-opt-lane`
+`mt-words` `mt-word` `mt-word--on` (a row of word choices)
+`mt-swatches` `mt-swatch` `mt-swatch--on` (tape-label choice)
+`mt-sw` (an inline label swatch, `--sw` sized) `mt-sw--l` `mt-sw--xl`
+
+### B.4 Buttons and inputs
+
+`mt-btn` (ink fill) `mt-btn--line` (outline) `mt-btn--text` (underlined text)
+`mt-btn--rec` (ink fill carrying the record dot) `mt-btn--stop` (ink fill carrying the stop square)
+`mt-btn--s` (36px) `mt-btn--m` (40px, default) `mt-btn--l` (48px) `mt-btn--block`
+`mt-dot` (the record dot, 6px; `mt-dot--l` 10px) `mt-square` (the stop square, 10–12px)
+`mt-input` `mt-input--ink` (bottom ink line while focused/filled) `mt-textarea` (1px ink border)
+`mt-field` (label + input row) `mt-field-k`
+`mt-scrub` `mt-scrub-fill` `mt-scrub-tick` `mt-scrub-fig` (a drag-or-type figure row; the fill is the label at .25 opacity)
+`mt-tapper` (tap-to-count row; the count is drawn as ticks) `mt-taps`
+`mt-hold` (press-and-hold to record row)
+`mt-jot` `mt-jot-gut` `mt-jot-in` (timestamp gutter + input; Enter commits)
+
+### B.5 Timeline
+
+`mt-tl` (the multitrack block) `mt-tl-ruler` `mt-tl-ruler-l` `mt-tl-ruler-c` `mt-tl-ruler-c--today` `mt-tl-ruler-c--future`
+`mt-tl-grid` `mt-tl-gridline`
+`mt-track` `mt-track-label` `mt-track-name` `mt-track-read` `mt-track-live`
+`mt-lane` `mt-mark` and its kinds: `mt-mark--bar` `mt-mark--tick` `mt-mark--ghost` `mt-mark--yes` `mt-mark--no` `mt-mark--step` `mt-mark--clip` `mt-mark--flag` `mt-mark--flag-stub` `mt-mark--row` `mt-mark--game` `mt-mark--region` `mt-mark--region-plan` `mt-mark--diamond` `mt-mark--diamond-plan` `mt-mark-label` `mt-mark--live` `mt-mark--backfill` `mt-mark--sel`
+`mt-playhead` `mt-playhead-tag` `mt-paceline` `mt-goalline`
+`mt-tl--mini` (profile / wizard / feed inspector sizes)
+`mt-dayrows` `mt-dayrow` `mt-dayrow--today` (solo day-zoom: one row per day of the week)
+
+### B.6 Log and ledger
+
+`mt-log` `mt-log-head` (the column heads) `mt-log-day` `mt-log-day-l` `mt-log-day-r`
+`mt-line` (a 30px line, a button) `mt-line-t` `mt-line-track` `mt-line-e` `mt-line-total` `mt-line--live`
+`mt-line-x` (the expansion under a selected line: noted · Note it · Reply · …)
+`mt-notyet` (the "Not yet today:" line with track words)
+`mt-ledger` `mt-ledger-head` `mt-ledger-row` `mt-cell` `mt-cell--sel` `mt-cell--blank` `mt-cell-prev` (struck) `mt-corr` (the CORR. tag) `mt-ledger-total` (double-rule totals row)
+
+### B.7 Sheets, inspector, feedback
+
+`mt-sheet` `mt-sheet--open` `mt-sheet-scrim` `mt-sheet-head` `mt-sheet-body` `mt-sheet-foot` `mt-sheet-grab`
+`mt-insp` `mt-insp-sec` (desktop inspector column and its blocks)
+`mt-toast` `mt-toaster` `mt-skel` `mt-skel-bone` `mt-empty` `mt-empty-t` `mt-empty-c`
+`mt-avatar` (a square; the initial when no image) `mt-avatar--l`
+`mt-pill` **does not exist.** There are no pills.
+
+### B.8 Utilities (geometry only)
+
+`mt-flex` `mt-col` `mt-grow` `mt-between` `mt-center` `mt-gap-1` (4px) `mt-gap-2` (8px) `mt-gap-3` (14px)
+`mt-mt-1/2/3` `mt-mb-1/2/3` `mt-nowrap` `mt-ellipsis` `mt-right` `mt-sr` (visually hidden)
+
+---
+
+## C. Layout grammar
+
+### C.1 A screen (phone)
+
+```
+.mt-topbar     44px  ← left: title (caps) or ‹ Back · centre/right: toggle, scope words, status words
+[.mt-clock-strip]    ← only while a clock runs and this screen is not its solo view
+.mt-page             ← the content; timelines and ledgers are .mt-page--flush
+.mt-dock             ← sticky at the bottom, opaque paper, 1px ink line on top:
+   .mt-dock-act  72px  action row  (screen-specific: Record/Stop + secondary + trailing)
+   .mt-dock-zoom 40px  word row    (zoom words on Tracks, filters elsewhere; omitted when there is nothing to say)
+   .mt-dock-tabs 48px  the five tab words
+```
+
+The document is the scroll region; the dock is `position: sticky; bottom: 0`
+(never fixed) and `--scroll-buffer` is kept verbatim from GRAIN. `--dock-h` is
+the sum of the rows the dock currently shows; `Dock` sets it as an inline
+custom property on `.mt-app`, and `.mt-page` pads its bottom by it. Tab words
+(`utils/navConfig.js` `short`): **Tracks · Sessions · Charts · Leagues · You**.
+The active word is 600 ink; inactive words are dim; no underline, no accent, no
+icon. `You` carries `.mt-tab-count` ("You · 3") when there are unread
+notifications. `[data-hand='left']` reverses the action row so the primary
+button sits under the left thumb; the tab order mirroring is unchanged.
+
+### C.2 A screen (desktop, ≥1000px)
+
+No dock. `.mt-topbar` is 52px: title (narrow caps 13px 600) + the Timeline | Log
+toggle at the left, scope or zoom words in the centre, and **the five nav words
+at the right** (`.mt-desk-nav`, active 600). Content is a grid
+`1fr | var(--insp-w)`: the screen on the left, an **inspector** on the right
+(`.mt-insp`) holding whatever is selected (a clip, a cell, a feed line, a step)
+with its actions, then "this week" figures, then the spec. A `.mt-desk-foot`
+(56px, 1px ink line on top) carries the screen's action row and, at the far
+right, nothing else (nav lives in the top bar). Sheets open as right-side panels
+`--sheet-w` wide over a scrim.
+
+### C.3 A sheet
+
+`mt-sheet-grab` (a 4px ink line, 36px wide, centred, in a 20px zone) →
+`mt-sheet-head` 44px (Cancel word left · title in caps centre · Save word right,
+or ‹ Back · title) → `mt-sheet-body` (scrolls) → `mt-sheet-foot` 64px sticky
+(one `.mt-btn` primary right, one `.mt-btn--text` secondary left). The scrim is
+flat `--scrim`. Focus moves into the sheet on open and back on close; Escape
+closes; `aria-labelledby` the title. Slide up `--dur-sheet` on phone; fade on
+desktop and under reduced motion.
+
+### C.4 A row
+
+`mt-row`: `grid-template-columns: 118px 1fr auto` on phone (`104px` in the
+wizard), min-height `--row`, a 1px `--hr` on top (the first row in a group takes
+the section's ink line instead). Key dim 13px, value 14px ink, trailing word or
+tag dim. A pressable row is a real `<a>` or `<button>` and shows `--pr` while
+active. A locked row shows `.mt-lock` (10px narrow caps, 1px ink box, 2px 6px
+padding) and, when it has one, a `.mt-note` under the row with the reason.
+
+### C.5 Words
+
+`mt-words` is a flex row of `mt-word` buttons, gap 16–18px, 14px. The chosen one
+is 600 with a 2px ink bottom line. Enums, cadences, scopes, zooms, filters and
+segmented choices are all `mt-words`. When there are more than five options they
+wrap; they never become a select. A native `<select>` exists only for lists of
+more than ~12 items (time zones, collections) and wears `.mt-input`.
+
+---
+
+## D. The primitive library — `src/components/mt/`
+
+Presentational only: nothing here imports from `src/state` or `src/services`.
+Every primitive is a named default export in its own file plus a barrel
+`index.js`. Signatures are normative; extra props are allowed only when the
+artboard needs them.
+
+```
+cx.js                        cx(...classes)  (moved from utils/grain.js)
+useScrub.js                  the pointer engine, moved verbatim from grain/
+spec.js                      serializeSpec / parseSpec / specItems, moved verbatim from grain/
+
+TopBar.jsx    <TopBar left right centre>  — left defaults to the title; pass <BackLink to label/>
+BackLink.jsx  <BackLink to onClick>‹ Label</BackLink>
+Toggle2.jsx   <Toggle2 value onChange options=[{id,label,to?}]/>  the Timeline | Log pair (links when `to`)
+Dock.jsx      <Dock act zoom tabs/>  sets --dock-h from the rows given; `act`/`zoom` optional
+Tabs.jsx      <Tabs order activePath counts/>  the five words, from navConfig
+Status.jsx    <Status online pending syncing/>  renders nothing when synced
+ClockStrip.jsx<ClockStrip name category elapsed onStop to/>  the running telltale
+
+Btn.jsx       <Btn variant='ink'|'line'|'text'|'rec'|'stop' size='s'|'m'|'l' block to href onClick ariaLabel>
+Words.jsx     <Words value onChange options=[{id,label,disabled?}] ariaLabel/>  (role=radiogroup, arrow keys)
+Swatches.jsx  <Swatches value onChange allowNone/>  the six labels + "none"
+Field.jsx     <Field k children note/>  + <TextInput/> <NumberInput/> <TextArea/>
+Row.jsx       <Row k v t to onClick lock note swatch/> + <Group/> + <Section label note action/>
+Scrub.jsx     <Scrub value min max step unit onChange onCommit target format parse fine/>  drag-or-type figure row
+Tapper.jsx    <Tapper count goal onTap onSettle/>  tap-to-count; ticks + ghosts
+Hold.jsx      <Hold running onStart onStop label/>  press-and-hold to start, tap to stop
+Jot.jsx       <Jot placeholder onCommit stamp/>  timestamp gutter + input
+Sheet.jsx     <Sheet open onClose title left right foot children labelledBy/>
+Inspector.jsx <Inspector head children/>  desktop column; <InspectorSection label/>
+Avatar.jsx    <Avatar src name size/>  square, initial fallback
+Empty.jsx     <Empty title copy action/>
+Skeleton.jsx  <Skeleton w h/> <SkeletonLines n/>
+Toast.jsx     (styles only; Toaster.jsx stays in components/)
+Sw.jsx        <Sw label size/>  the inline swatch for a track label
+
+timeline/
+  Timeline.jsx  <Timeline zoom anchor now tracks marksByTrack onSelect selected onZoom labelCol size='full'|'mini' rulerLabels/>
+  Ruler.jsx     <Ruler zoom anchor now labelCol/>
+  Track.jsx     <Track label reading live color onOpen>lane</Track>
+  Lane.jsx      <Lane marks color onSelect selected onScrub/>  absolutely positioned marks in a relative box
+  Mark.jsx      <Mark m color/>  one mark, by m.kind
+  Playhead.jsx  <Playhead x label/>
+  PaceLine.jsx  <PaceLine y label/>
+  DayRows.jsx   <DayRows days marksByDay now color/>  solo day-zoom rows
+log/
+  Log.jsx       <Log days selected onSelect columns='personal'|'feed'/>
+  LogDay.jsx    <LogDay label sub count>lines</LogDay>
+  Line.jsx      <Line time swatch track entry total live open onPress>expansion</Line>
+  Ledger.jsx    <Ledger rows tracks totals selected onSelect/>  desktop days-down/tracks-across sheet
+```
+
+Accessibility contract for every mechanic (`Scrub`, `Tapper`, `Hold`, `Jot`, a
+`Lane` that accepts a drag): pointer capture from `useScrub`, a 4px intent
+threshold so a tap never commits, `touch-action: pan-y`, haptics through
+`utils/haptics.js`, and a keyboard path: arrow keys step a `Scrub`, Enter/Space
+tap a `Tapper`, Space starts/stops a `Hold`, a `Lane` exposes each mark as a
+focusable button with an `aria-label` that reads the figure. Every mark
+`aria-label` follows "Track, day, figure" ("Run, Wed 16, 8.0 km").
+
+---
+
+## E. The timeline engine
+
+### E.1 Zoom and window
+
+`utils/timeline.js` (pure):
+
+```
+ZOOMS = ['day','week','year']
+windowFor(zoom, anchor)      → { start: Date, end: Date, cols: [{start,end,label,short,today,future}] }
+   day  : local 00:00–24:00 of anchor; cols = 24 hours (labels 00…23, every 3rd drawn)
+   week : ISO Monday–Sunday containing anchor; cols = 7 days ("Mon 14" for the first and today, else "Tue")
+   year : Jan 1–Dec 31 of anchor's year; cols = 12 months
+xOf(date, window)            → 0..1 fraction (clamped)
+nowX(window, now)            → fraction or null when now is outside
+marksFor(tracker, entries, { zoom, window, now, runningTimer }) → Mark[]
+runningTotal(tracker, entries, date, now) → { text, cadence }   the Log's TOTAL
+logLines(trackers, entriesByTracker, { from, to, now })  → LogDay[]   the personal Log
+keptSummary(trackers, entriesByTracker, date)  → "4 of 6 kept so far"
+```
+
+A `Mark`: `{ id, kind, x0, x1, y0?, y1?, tint?, label?, stub?, live?, ghost?, backfill?, plan?, entry?, milestone?, count? }`
+with x as fractions of the lane width and y as fractions of the lane height
+(0 = top). The renderer converts to px; nothing in `utils/timeline.js` knows a
+pixel.
+
+State: `src/state/timelineStore.js` holds `{ zoom, anchor, selected }` for the
+Tracks screen and `{ zoom: 'day', anchor }` for Sessions; `setZoom`, `shift(±1)`
+(previous/next window by drag on the ruler or the arrow keys), `today()`,
+`select(markId|null)`. Persist `zoom` in localStorage only.
+
+### E.2 Marks per substrate
+
+At **week** zoom (the home): one column per day, lane `--lane` high, a
+6px inset from the column edges.
+
+| substrate · input | mark | figure |
+| --- | --- | --- |
+| number · value | `bar`: bottom-anchored, width col−12, height ∝ value / max(pace×2, max in window); label above the bar on desktop (`0.0`) | today's value in `.mt-track-read` ("14.2 of 20 km") |
+| number · counter | `tick`: 3×14px per unit from the column's left, gap 4.6px; `ghost` ticks up to the goal (max 12 drawn, else a bar) | "3 of 8 today" |
+| number · toggle | `yes`: a 10px filled square centred; `no`: a 10px 1.5px-outlined square (a logged miss); nothing when unlogged | "kept 5 of 6" |
+| number · rating | `step`: a 3px line at height level/max, width col−8; the words (low…high) on desktop | "okay · 3" |
+| time | `clip`: one per session at day zoom (x by start/end); at week zoom one clip per day, width ∝ minutes / 90 (cap col−6); tint by category index; a running session is `live`: it ends at the playhead and carries the record dot | "2 h 44 wk" and the live "0:42 ●" line |
+| list | `flag`: a 2px stem 30px high + a 10px text stub of the first words; one per entry, x by time; stubs collide → only the first shows text | "3 notes wk" |
+| dataset | `row`: 5px rows stacked from the top, 9px apart, width col−12, one per row logged that day (max 4, then "+n" stub) | "3 sessions wk" |
+| game | `game`: a 22px block per session, width 16px + 6px per round (cap col−6), the result letters (W/L/D or score) as its stub | "2 played · 1 won" |
+| project | `region`: a 10px band from `startDate` (or first milestone) to `targetDate` (or now + 30 d), `plan` beyond now at .35 opacity; `diamond` per milestone (14px, rotated square, 2px ink border, filled with the label when done, paper when planned) with `label` alternating above/below | "5 of 9 steps" |
+
+`backfill: true` entries draw at .5 opacity. Connected trackers draw like their
+substrate; their `.mt-track-read` appends "· auto". Archived tracks are not in
+the multitrack (Settings lists them).
+
+At **day** zoom the same kinds place by time of day (`x0`/`x1` from
+`startedAt`/`createdAt`); numbers keep one mark at the hour they were logged.
+At **year** zoom each column is a month and each mark is the month's aggregate:
+number = a bar of the month's sum (or mean for `latest`/`mean` goals), counter =
+a bar of days kept, toggle = a bar of days kept, time = a clip of minutes,
+list/dataset/game = a bar of entries, project = the region with diamonds.
+
+### E.3 The playhead
+
+A 1px ink line from the ruler to the bottom of the last lane at `nowX`; a
+reversed tag `NOW 14:32` (`.mt-playhead-tag`, narrow caps 10px, paper on ink)
+sits at the top, right-aligned to the line. It is absent when now is outside
+the window (a past week). Columns after today's are `mt-tl-ruler-c--future`
+(labels at `--grid`). The ruler's current column label is 600 ink.
+
+### E.4 Interaction
+
+- Tap a mark → `select(id)`: the mark takes `mt-mark--sel` (2px ink outline)
+  and the inspector (desktop) or the Log line (phone: the Log opens scrolled
+  to it) shows it. Tap the lane's label → the solo view (`openDetail(uri)`).
+- Drag in a **number** lane (value input, unlogged today) sets today's bar:
+  `useScrub` over the today column, vertical drag, live `.mt-track-read`,
+  commit on release (`logNumber`). Counters take a tap on the today column
+  (`stepCounter`); toggles a tap (`tapToggle`); ratings a vertical drag.
+- Horizontal drag on the ruler shifts the window by one unit; ← → do the same
+  with the ruler focused; `T` returns to today.
+- Pinch (two pointers) on the block changes zoom; the zoom words in the dock
+  do the same and are the discoverable path.
+
+---
+
+## F. The Log
+
+The personal Log (`Log.dc.html`): columns `TIME 44px · TRACK 1fr · ENTRY 96px ·
+TOTAL 84px` on phone. A day is a `LogDay` with a 34px head ("Fri 18" 600 +
+"5 of 6 kept" caps dim at the right; today reads "Sat 19 · today" and "2 of 6
+so far"), then `Line`s: time (dim 12px), swatch + track name (+ " · category"
+for time), entry (right, 600 when live), total (dim 12px). The list is
+chronological: **the newest line sits at the bottom, above the dock, and the
+list opens scrolled there.** Under today's lines, `.mt-notyet` lists the tracks
+with nothing logged yet as tappable words ("Not yet today: Run · Strength ·
+Garden · Mood") — tapping opens that track's Mark. A selected line expands with
+`.mt-line-x` (its actions). The dock's word row on the Log reads
+`All tracks · Filter` left and `Add a past entry` right.
+
+The feed Log (`Feed-Log.dc.html`) adds the person: `TIME 44 · WHO · TRACK 1fr ·
+ENTRY 84 · THEIR TOTAL 76`; the swatch is the **owner's** label; the expansion
+holds `noted by n · Note it · Reply · Their tracks ›`. Imports and unlisted
+tracks never appear; the word row says "Imports hidden".
+
+The desktop **Ledger** (`Desktop-Log.dc.html`): days down, tracks across
+(`84px | repeat(n, 1fr) | 64px`), 29px rows, the month totals under a 3px
+double ink rule, today's row with `.mt-cell--blank` underlines for the unlogged.
+A corrected figure keeps the previous one struck through beside it with the
+`CORR.` tag in `--rec`-coloured 9px caps (the only place besides the dot that
+the red appears, because a correction is a kind of recording). The selected
+cell has a 2px ink outline and the inspector shows both figures.
+
+---
+
+## G. Screens
+
+Each entry names its artboard; measurements not restated here are in the
+artboard.
+
+**Tracks (home) — `Week.dc.html`.** Top bar: `WEEK 38` left; right cluster:
+"4 of 6 kept so far" caps dim and a `+ Track` word in a 1px ink box (opens the
+wizard). The multitrack at week zoom fills the page flush: ruler, then one
+`Track` per non-archived tracker in the user's order (folders become a 24px caps
+divider line with the folder name, not a separate screen; the filter words can
+pin one folder). Dock: action row = `Stop 0:42` (`rec`) when a clock runs, else
+`Record` (`rec`, arms the last-used time track, or opens a chooser sheet listing
+the time tracks when there is more than one and none was used); the armed
+track's name in two lines; `+ Mark` outline button at the right (opens the
+Mark sheet = the existing Quick Log, restyled §H). Zoom row: `Day · Week ·
+Year`. Tab row.
+
+**Log — `Log.dc.html`.** Same top bar with the toggle at the right; §F.
+
+**Solo (detail) — `Solo-Time.dc.html`, `Solo-Project.dc.html`,
+`Solo-Dataset.dc.html`, plus the number and list solos built the same way.**
+Opened as a sheet on phone (route `/profile/:actor/:nsid/:rkey` in overlay
+mode, unchanged) and full-page on desktop. Top bar `‹ Tracks` and `SOLO · <kind>`.
+Head: swatch 14px + name 22px + the spec line in dim 12px ("Time · clock ·
+Fiction, Papers, With kid · goal 30 min a day"); a figure block at the right
+where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
+
+- time: hour ruler (06–24 by default, widened to include any session) → seven
+  `DayRows` (Sun…Sat, today last and 60px high with the playhead) → "This week
+  by category" bars (tints) → today's session list (30px lines) → foot:
+  `Stop 0:42` / `Switch category` / `Add past`; zoom row with DAY active.
+- number: the ruler and one lane at week zoom, 120px high, with the pace line
+  and figures over the bars → "This week" figures (kept–short, total, best) →
+  the log rows for the window → foot: the `Scrub` for today (value), the
+  `Tapper` (counter), the yes/no words (toggle) or the rating words.
+- list: the lane at week zoom (flags) → the entries as `Line`s grouped by day
+  with the note text and image thumbnails (`EntryImages`) → foot: a `Jot`
+  (note) or "Write" (composer) / the vocabulary words (choice).
+- dataset: the lane (row stacks) → "Volume this week" (or the first rollup)
+  bars per session → the last session's rows as a table → best-per-field line →
+  foot: `+ Row` / `Repeat <day>` / `Fields`.
+- game: the lane (session blocks) → results list → foot: `New match`.
+- project: a month ruler from start to due with the region, milestones and
+  the playhead (150px) → the steps list (number, diamond, name, note, date) →
+  the linked-step note → foot: `Mark step n done` / `Add a step` / `Edit list`.
+
+Every solo ends with a `Settings ›` row that opens the track settings (§G
+"Settings"). The GRAIN "Full spec" link becomes the Spec section of Settings.
+
+**Sessions (feed) — `Feed-Timeline.dc.html`, `Feed-Log.dc.html`,
+`Desktop-FeedLog.dc.html`.** Timeline: an hour ruler 06–24, one track per person
+(you first, then followed accounts with activity today), marks in ink only
+(block = timed session, tick = a logged figure, flag = a note or row), a legend
+line, the selected mark's inspector block under the lanes on phone. Log: §F.
+Scope words `Global · Following · Discover` in the 32px row under the top bar;
+Discover renders the existing discovery list as `Line`s with a `Save` word.
+"Dark until the consumer deploys" states use `Empty` with the existing copy.
+
+**You (profile) — `Profile.dc.html`.** Top bar `‹ Back` / `PROFILE` for others,
+`YOU` for yourself. Header: square avatar 56px (initial fallback), name 20px,
+handle, bio, then the counts line (Level n · rank word · followers · following).
+"Their tracks · week 38" mini multitrack (`--lane-s`, public tracks only) then
+"Recent" lines. Foot for others: `Follow` / `Invite to a league` / Report ·
+Block words. For yourself the foot is `Edit profile` and the top of the page
+carries three rows: `Notifications · n ›`, `Settings ›`, `Paper · Day | Night`
+(the theme words). The bell, theme toggle and settings cog leave the chrome.
+
+**Leagues — challenges and the leaderboard.** The existing views restyled:
+a league is a `Row` group with rank, name, total, pace; the leaderboard is the
+same table; challenge detail is a sheet with the standings and a `Log a run`
+foot. Design in the spirit of `Feed-Log.dc.html` lines; keep all behaviour.
+
+**Charts (insights).** Dashboards as sections; each widget is a `Timeline`
+(`mini`) or the existing D3 chart redrawn in ink/dim/`--hr` with the track's
+label for the series and no other colour; a `Share to Bluesky` word per widget.
+
+**New track — `New-1-Kind.dc.html`, `New-2-Tune.dc.html`, `New-3-Goal.dc.html`,
+`New-Spec.dc.html`.** A sheet on phone, a panel on desktop. Step 1: option
+rows grouped by substrate, each with a 96×32 mini lane drawing its mark in grey;
+`Paste a spec ›` and `Connect a collection ›` under them; foot `Next: tune it`.
+Step 2: a live 72px lane preview at the top (name, unit and label update as you
+type; sample figures), then rows Name · Unit · Step · Quick figures · Tape label
+(`Swatches`) · Description · Visibility (words + the honest note); foot `Create
+without a goal` / `Next: a goal`. Step 3: the preview with the pace line, the
+goal kinds as rows (the chosen one expands with Target / Count / Every word
+rows and the "That is 2.9 km a day" line); foot `Create track`. The spec path:
+a `mt-textarea`, the "9 of 10 lines understood" line, the read-back lane and
+key: value grid; foot `Create from spec`. Per-substrate step 2 rows follow the
+existing config components' fields (categories for time, vocabulary for choice,
+fields/rollups for dataset, milestones for project, format for game), restyled
+as rows and word rows.
+
+**Track settings — `Settings.dc.html`, `Settings-Goal.dc.html`,
+`Settings-Fields.dc.html`, `Settings-Categories.dc.html`.** Sections
+`Details · Input · Goal · Sharing · Social · Connection · Spec · More`, each row
+per the artboard; `Input method` and `Step`/`scale` rows carry `LOCKED` once
+entries exist with the note under them. `More` holds Archive · Export · Delete
+(with the entry count; the confirm is a sheet with the count in the button).
+The goal editor: the last four periods as bars with the goal line, the kind as
+outlined word buttons (the chosen one 2px), Target as a `Scrub`, Count and
+Every as word rows, the derived reading, `Remove the goal` text. Fields: rows
+with a `move` handle word, type tag, `Edit`; rollups; the goal binding row.
+Categories: tint swatch, name, count, `Rename`; the this-week split bar; the
+start-with and switch-mid-session word rows.
+
+**App settings (You › Settings).** The existing sections as `Section`s of
+rows: Support the app, Sharing, Referrals, Moderation (default engagement,
+blocked accounts), Handedness (words), Paper (Day · Night words), Colour scheme
+(a row that says the scheme no longer changes the look; the twelve ids remain
+selectable for the lexicon), Tab order (`NavOrderEditor` restyled as rows with
+`move`), Achievements, Data (Download my data), Agent access, About (version).
+
+**Login.** Paper, the wordmark line in narrow caps, one `TextInput` for the
+handle with the ink bottom line, `Sign in` ink button, `Create an account`
+line, the "How your data works" disclosure as rows. The landing panels
+(`landing/*`) are rebuilt as a single column of three short sections, each a
+static `Timeline` `mini` sample drawn in grey, no bento, no tiles.
+
+**Onboarding.** The existing steps as sheets in the new vocabulary: option rows
+(personas), `Row` lists (recommended tracks) with a mini lane per row.
+
+---
+
+## H. Sheets in the vocabulary
+
+| sheet | becomes |
+| --- | --- |
+| Quick Log (`QuickLogSheet`, `QuickLogEditor`) | **Mark**: title `MARK · SAT 19`, one row per track: swatch, name, and the mechanic inline (`Scrub`/`Tapper`/words/`Jot`/`+ Row`/`Start`); the running clock pinned first. |
+| History | the Log for one track with `Add a past entry`. |
+| Composer (list) | `mt-textarea` + title input + images row; foot `Write it`. |
+| Form composer (dataset) | fields as `Field` rows; foot `+ Row`. |
+| Time entry | start/end as `Scrub`s over a 24h band, category words. |
+| Scorecard (game) | rounds as rows, result words. |
+| Log detail | the entry as a `Line` plus its text/images, `Edit · Delete` words. |
+| Folder | rows with `move`; members as toggle rows (yes/no words). |
+| Notifications | `Line`s grouped by day. |
+| Activity detail | the mark's inspector block + replies as lines + a reply `Jot`. |
+| Reconcile timer | two candidate sessions as rows; `Keep this one` buttons. |
+| Compose to Bluesky | the post text in a `mt-textarea`, the link card as a row. |
+| Achievements / Level up | rows; the level as `.mt-fig`. |
+
+---
+
+## I. Copy rules
+
+Caps labels are nouns: `WEEK 38`, `SOLO · TIME`, `NEW TRACK · 2 OF 3`. Buttons
+are verbs with the object: `Stop 0:42`, `Mark step 6 done`, `Create from spec`.
+Readings are figures with a unit and a scope: `14.2 of 20 km`, `2 h 44 wk`,
+`3 of 8 today`. Misses are counted, never scolded ("2 of 6 so far"). Live values
+carry the dot, not a word. Visibility copy stays honest: "Every record is public
+on the network either way. Unlisted only keeps this track off the feed and your
+profile."
+
+---
+
+## J. Banned
+
+A grep for each must return nothing under `src/`, `public/theme.css` or
+`index.html` outside comments that explain the ban.
+
+| banned | includes |
+| --- | --- |
+| Radius | any non-zero `border-radius` except `50%` on `.mt-dot`. No pills, no rounded avatars, cards or chips. |
+| Shadow, blur, glass, gradient | `box-shadow` (an inset 1px outline is allowed via `outline`, not shadow), `filter`, `backdrop-filter`, `*-gradient`, translucent panels. |
+| Accent | `--ac`, `--acs`, `--acw`, any "success" colour, colouring text with a label. |
+| Status colour | green for kept, red for missed/behind. `--neg` is destructive confirm and error copy only. |
+| Per-substrate colour | `--kind-*`, `SUBSTRATE_META[x].color`, tinted icons. |
+| Icons doing a word's job | tab icons, a bell, a cog, chevrons in nav, a plus in a circle. Allowed marks: the record dot, the stop square, the milestone diamond, `‹` in a back link, `›` at the end of a row that opens something. |
+| Widgets | `<input type="range">`, steppers, switches, star ratings, picker wheels, rings, FABs, `layoutId` pills, springs, bounce, `scale()` past 1. |
+| GRAIN | `g-*` classes, `components/grain/*` imports, `--u`, `--fs-h1…`, `--sp-*`, the dock util shelf, the action cell, `CoreSample`, `Strata`, `Comb` as a rating comb (ratings are words or a step drag). |
+| Monospace | none; two families only (Archivo, Archivo Narrow). |
+| Emoji as UI | tracker `icon` emoji still exist in data; they render only in the solo head beside the name at 14px and nowhere in a lane, a line or a tab. |
+
+---
+
+## K. Files and ownership
+
+Stylesheet partials, one owner each, concatenated by `scripts/build-main-css.js`
+in name order (the GRAIN partials are deleted):
+
+```
+00-base.css      reset, fonts, root sizes, --scroll-buffer, keyframes (fade only)
+01-type.css      mt-caps*, mt-h, mt-fig, mt-meta, mt-s, mt-m, mt-num, mt-copy, mt-ink/dim/neg
+02-layout.css    mt-app, mt-page, gutters, utilities (B.8), the desktop grid, mt-insp
+03-chrome.css    mt-topbar*, mt-toggle, mt-status, mt-dock*, mt-tab*, mt-desk-nav, mt-desk-foot, mt-clock-strip
+10-rows.css      mt-sec*, mt-row*, mt-group, mt-rule, mt-hr, mt-lock, mt-note, mt-opt*, mt-words, mt-word, mt-swatches, mt-sw*
+11-controls.css  mt-btn*, mt-dot, mt-square, mt-input*, mt-textarea, mt-field*, mt-avatar
+12-mechanics.css mt-scrub*, mt-tapper, mt-taps, mt-hold, mt-jot*
+20-timeline.css  mt-tl*, mt-track*, mt-lane, mt-mark*, mt-playhead*, mt-paceline, mt-goalline, mt-dayrows
+21-log.css       mt-log*, mt-line*, mt-notyet, mt-ledger*, mt-cell*, mt-corr
+30-sheet.css     mt-sheet*, the scrim, desktop panel form
+31-feedback.css  mt-toast*, mt-skel*, mt-empty*
+40-screens.css   screen-specific geometry that no primitive owns (wizard preview, solo heads, feed legend, login)
+```
+
+Component ownership during the build: `src/components/mt/**` (primitives and
+the timeline/log engines) is owned by the foundation; feature owners write
+screens only and may add classes **only to `40-screens.css`** through their own
+clearly delimited block, or ask for a primitive. Everything in
+`src/components/*.jsx` is rewritten in place under the same file name unless
+this document renames it; `TrackerCard.jsx`, `CoreSample`-based views and
+`Skeletons.jsx` are deleted when nothing imports them.
+
+---
+
+## L. Preserved — do not break
+
+`preferences.scheme` (12 ids), `preferences.hand`, `preferences.navOrder`,
+`preferences.theme` (`light`/`dark`/legacy `system`), `preferences.autoShareEnabled`,
+`preferences.defaultEngagement`, `preferences.onboardedAt`, `preferences.haptics`,
+`preferences.quickLog`; `isSchemeUnlocked()` and the premium-scheme rewards
+(they now unlock nothing visible, and the Settings row says so); every store
+function's behaviour; the offline snapshot; the iOS sticky-dock mechanics
+(`--scroll-buffer`, sticky not fixed, `overscroll-behavior`); the sheet-URL
+router; focus management and `aria-live` on the toaster; haptics; the
+per-day/TID rkey rules; the "Every record is public" honesty.
+
+---
+
+## M. Artboard index
+
+| artboard | governs |
+| --- | --- |
+| `Main.dc.html` | the language: type, colour, marks, decisions |
+| `Sheet.dc.html` | the direction sheet (rationale) |
+| `Week.dc.html` | Tracks at week zoom, the dock |
+| `Log.dc.html` | the personal Log |
+| `Solo-Time.dc.html` | time solo (day rows, categories, sessions, transport) |
+| `Solo-Project.dc.html` | project solo (month ruler, steps) |
+| `Solo-Dataset.dc.html` | dataset solo (rows, volume, table) |
+| `Profile.dc.html` | profile head, mini multitrack, recent, foot |
+| `Feed-Timeline.dc.html` | Sessions as a timeline, legend, inspector block |
+| `Feed-Log.dc.html` | Sessions as a Log |
+| `Desktop-FeedLog.dc.html` | desktop feed Log with the inspector and reply box |
+| `New-1-Kind.dc.html` … `New-Spec.dc.html` | the wizard |
+| `Settings.dc.html`, `Settings-Goal.dc.html`, `Settings-Fields.dc.html`, `Settings-Categories.dc.html` | track settings and its editors |
+| `Desktop-Timeline.dc.html` | desktop Tracks: track list, timeline, inspector, foot |
+| `Desktop-Log.dc.html` | the desktop ledger |
