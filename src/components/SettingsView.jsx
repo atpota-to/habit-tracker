@@ -20,6 +20,7 @@ import SupporterSection from './SupporterSection.jsx'
 import ReferralSection from './ReferralSection.jsx'
 import SharingSection from './SharingSection.jsx'
 import ModerationSection from './ModerationSection.jsx'
+import SpacesSection from './SpacesSection.jsx'
 import PageHead from './grain/PageHead.jsx'
 import Section from './grain/Section.jsx'
 import Row, { Group } from './grain/Row.jsx'
@@ -242,6 +243,8 @@ export default function SettingsView() {
 
       {/* Safety & moderation — default engagement gate + blocked accounts */}
       <ModerationSection />
+
+      <SpacesSection />
 
       {/* Agent access */}
       <AgentAccess />

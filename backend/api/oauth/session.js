@@ -8,6 +8,7 @@
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
+const config = require('../../lib/config');
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -143,6 +144,10 @@ module.exports = async (req, res) => {
       authenticated: true,
       // Flag if the OAuth session is missing so the frontend can trigger recovery
       oauthSessionMissing: !oauthSession,
+      // What this deployment can do, so the frontend doesn't offer a surface the
+      // backend can't serve. `spaces` false means no `space:` grant was ever
+      // requested at login, so every space call would fail on scope alone.
+      capabilities: { spaces: config.spacesEnabled === true },
       user: {
         did: userDid,
         ...profile

@@ -16,7 +16,7 @@ import { generateRkey } from '../utils/tid.js'
 //
 // Grain: every milestone is a 2-unit row whose title cell IS the input. No cards,
 // no drag widget — reorder is two hairline buttons on the row itself.
-export default function ProjectMilestoneBuilder({ milestones, onChange, excludeUris = [] }) {
+export default function ProjectMilestoneBuilder({ milestones, onChange, excludeUris = [], owner = null }) {
   const rows = milestones || []
   const [text, setText] = useState('')
   const [linking, setLinking] = useState(false)
@@ -114,7 +114,7 @@ export default function ProjectMilestoneBuilder({ milestones, onChange, excludeU
           {linking ? 'Cancel link' : 'Link a tracker as a milestone'}
         </Chip>
       </div>
-      {linking && <LinkedTrackerPicker onPick={addLinked} excludeUris={[...excludeUris, ...linkedUris]} />}
+      {linking && <LinkedTrackerPicker onPick={addLinked} excludeUris={[...excludeUris, ...linkedUris]} owner={owner} />}
       <p className="g-lede">
         Linked milestones auto-complete when the linked tracker’s goal is met. Manual ones you tick off yourself.
       </p>

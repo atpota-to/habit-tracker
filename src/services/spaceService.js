@@ -1,0 +1,415 @@
+// atproto Spaces (permissioned data — proposal 0016) client.
+//
+// Everything here goes through the same BFF agent the public repo calls use, so
+// auth stays swappable: `agent.com.atproto.space.*` for records in a space and
+// `agent.com.atproto.simplespace.*` for the spaces themselves. The one exception
+// is `readAcrossMembers`, which needs a space credential and therefore runs in
+// the backend (see oauth-client-backend.js#readSpace).
+//
+// Spaces are ALPHA and most PDSes don't serve them yet, so nothing in the app
+// may assume support: call `probeSupport` first and degrade to the public
+// network. Read docs/SPACES.md.
+
+import { SPACE_TYPES, PERSONAL_SKEY, POLICY, APP_ACCESS } from '../constants/spaces.js'
+import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
+import { generateTid } from '../utils/tid.js'
+import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
+
+const SUPPORT_KEY = 'tracker-spaces-support'
+
+// Error codes a PDS returns when it simply doesn't implement Spaces, as opposed
+// to implementing them and refusing this particular request.
+const UNSUPPORTED_CODES = new Set([
+  'MethodNotImplemented',
+  'InvalidRequest',
+  'XRPCNotSupported',
+  'NotImplemented',
+])
+
+function looksUnsupported(err) {
+  if (!err) return false
+  if (err.status === 404 || err.status === 501) return true
+  if (UNSUPPORTED_CODES.has(err.code)) return true
+  return /unknown (xrpc )?method|not implemented|unsupported/i.test(err.message || '')
+}
+
+// ---- capability detection ----
+
+let _supportCache = null
+
+// A "no" is only true until the host ships support, and Spaces are rolling out
+// right now — so a negative answer expires and we ask again. A "yes" doesn't
+// need one: a host that served listSpaces once isn't going to stop, and if it
+// does the call simply fails and the UI degrades.
+const NO_TTL_MS = 24 * 60 * 60 * 1000
+
+function readCachedSupport() {
+  if (_supportCache !== null) return _supportCache
+  try {
+    const raw = JSON.parse(localStorage.getItem(SUPPORT_KEY) || 'null')
+    if (raw?.v === true) return (_supportCache = true)
+    if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) return (_supportCache = false)
+  } catch {}
+  return null
+}
+
+function cacheSupport(value) {
+  _supportCache = value
+  try {
+    localStorage.setItem(SUPPORT_KEY, JSON.stringify({ v: value, at: Date.now() }))
+  } catch {}
+}
+
+/** Forget the cached probe (after sign-out, or when the user asks to re-check). */
+export function resetSupportCache() {
+  _supportCache = null
+  try {
+    localStorage.removeItem(SUPPORT_KEY)
+  } catch {}
+}
+
+/**
+ * Does this account's PDS actually serve Spaces?
+ *
+ * Two gates, both of which must pass: the backend has to have requested the
+ * `space:` OAuth grants (otherwise every call fails on scope no matter what the
+ * PDS supports), and the PDS has to answer `listSpaces`. The probe result is
+ * cached in localStorage so the app doesn't pay a round-trip on every paint.
+ *
+ * Returns { supported, reason } — `reason` is 'backend' | 'pds' | null.
+ */
+export async function probeSupport(oauthClient, { force = false } = {}) {
+  if (!oauthClient?.agent) return { supported: false, reason: 'backend' }
+  if (oauthClient.capabilities?.spaces !== true) return { supported: false, reason: 'backend' }
+
+  if (!force) {
+    const cached = readCachedSupport()
+    if (cached !== null) return { supported: cached, reason: cached ? null : 'pds' }
+  }
+
+  try {
+    await oauthClient.agent.com.atproto.space.listSpaces({ limit: 1 })
+    cacheSupport(true)
+    return { supported: true, reason: null }
+  } catch (err) {
+    if (looksUnsupported(err)) {
+      cacheSupport(false)
+      return { supported: false, reason: 'pds' }
+    }
+    // Anything else (offline, a 5xx, an expired session) is not evidence either
+    // way — don't poison the cache with it.
+    return { supported: false, reason: null, error: err }
+  }
+}
+
+// ---- spaces ----
+
+/** Every space this account holds a repo in. */
+export async function listSpaces(agent, { type } = {}) {
+  const out = []
+  let cursor
+  do {
+    const res = await agent.com.atproto.space.listSpaces({ limit: 100, cursor, ...(type ? { type } : {}) })
+    for (const s of res?.data?.spaces || []) if (s?.uri) out.push(s.uri)
+    cursor = res?.data?.cursor
+  } while (cursor)
+  return out
+}
+
+/** Describe a space: { uri, readPolicy, writePolicy, appAccess }. */
+export async function getSpace(agent, space) {
+  const res = await agent.com.atproto.simplespace.getSpace({ space })
+  return res?.data || null
+}
+
+/**
+ * Create a space. Defaults are the private ones: only listed members may read,
+ * only listed members' writes are tracked, any app the member authorizes may
+ * access it (`open` app access keeps public clients — including this one —
+ * working without a client attestation).
+ */
+export async function createSpace(agent, type, { skey, readPolicy, writePolicy, appAccess } = {}) {
+  const res = await agent.com.atproto.simplespace.createSpace({
+    type,
+    ...(skey ? { skey } : {}),
+    readPolicy: readPolicy || POLICY.memberList,
+    writePolicy: writePolicy || POLICY.memberList,
+    appAccess: appAccess || APP_ACCESS.open,
+  })
+  return res?.data?.uri || null
+}
+
+export async function updateSpace(agent, space, { readPolicy, writePolicy, appAccess }) {
+  await agent.com.atproto.simplespace.updateSpace({
+    space,
+    ...(readPolicy ? { readPolicy } : {}),
+    ...(writePolicy ? { writePolicy } : {}),
+    ...(appAccess ? { appAccess } : {}),
+  })
+}
+
+export async function deleteSpace(agent, space) {
+  await agent.com.atproto.simplespace.deleteSpace({ space })
+}
+
+/**
+ * The account's single private space, created on first use.
+ *
+ * `createSpace` rejects a duplicate rather than upserting, so a
+ * SpaceAlreadyExists is the success path on every run after the first: the URI
+ * is fully determined by (authority, type, skey), so we can name it ourselves.
+ */
+export async function ensurePersonalSpace(agent, did) {
+  const uri = buildSpaceUri(did, SPACE_TYPES.personal, PERSONAL_SKEY)
+  try {
+    const created = await createSpace(agent, SPACE_TYPES.personal, { skey: PERSONAL_SKEY })
+    // The authority is the only member of their own private space.
+    await putMember(agent, created || uri, did, { read: true, write: true }).catch(() => {})
+    return created || uri
+  } catch (err) {
+    if (err?.code === 'SpaceAlreadyExists') return uri
+    throw err
+  }
+}
+
+/**
+ * A fresh group space under this account, keyed by TID.
+ *
+ * A simplespace space has no name of its own — it's just (authority, type,
+ * skey) — so the group's identity is a DESCRIPTOR record the creator writes
+ * into it: a `folder`, which already means "a named collection of trackers"
+ * and is in the group space type's declared collections. Members read it to
+ * learn what the group is called.
+ */
+export async function createGroupSpace(agent, did, { name, description, members = [] } = {}) {
+  const skey = generateTid()
+  const uri = (await createSpace(agent, SPACE_TYPES.group, { skey })) || buildSpaceUri(did, SPACE_TYPES.group, skey)
+  // The creator is a member of their own group; everyone else is invited.
+  const dids = [did, ...members.filter((m) => m && m !== did)]
+  for (const m of dids) {
+    await putMember(agent, uri, m, { read: true, write: true })
+  }
+  if (name) await writeSpaceDescriptor(agent, did, uri, { name, description })
+  return uri
+}
+
+/** Write (or replace) the folder record that names a group space. */
+export async function writeSpaceDescriptor(agent, did, space, { name, description, rkey } = {}) {
+  const collection = TRACKER_COLLECTIONS.folder
+  const key = rkey || generateTid()
+  const now = new Date().toISOString()
+  const record = {
+    $type: collection,
+    name: String(name || '').slice(0, 200),
+    ...(description ? { description: String(description).slice(0, 3000) } : {}),
+    members: [],
+    visibility: 'unlisted',
+    createdAt: now,
+    updatedAt: now,
+  }
+  await putSpaceRecord(agent, space, did, collection, key, record)
+  return { rkey: key, value: record }
+}
+
+/**
+ * The human name of a space, read from its descriptor.
+ *
+ * For a space you created the descriptor is in your own repo, so it arrives
+ * with the ordinary load. For one you were invited to it's in the AUTHORITY's
+ * repo, which needs a space credential — hence the backend round-trip. A
+ * challenge record wins over a folder, since a challenge space is named by the
+ * challenge it exists for.
+ */
+export async function loadSpaceLabel(oauthClient, space) {
+  const out = await readAcrossMembers(oauthClient, space, [
+    TRACKER_COLLECTIONS.challenge,
+    TRACKER_COLLECTIONS.folder,
+  ])
+  const records = out?.records || []
+  const challenge = records.find((r) => r.collection === TRACKER_COLLECTIONS.challenge && r.value?.name)
+  if (challenge) return challenge.value.name
+  const folder = records.find((r) => r.collection === TRACKER_COLLECTIONS.folder && r.value?.name)
+  return folder?.value?.name || null
+}
+
+// ---- membership ----
+
+export async function listMembers(agent, space) {
+  const out = []
+  let cursor
+  do {
+    const res = await agent.com.atproto.simplespace.listMembers({ space, limit: 100, cursor })
+    for (const m of res?.data?.members || []) out.push({ did: m.did, read: !!m.read, write: !!m.write })
+    cursor = res?.data?.cursor
+  } while (cursor)
+  return out
+}
+
+/** Add a member or change their access. `read`/`write` are replaced together. */
+export async function putMember(agent, space, did, { read = true, write = true } = {}) {
+  await agent.com.atproto.simplespace.putMember({ space, did, read, write })
+}
+
+/**
+ * Remove a member.
+ *
+ * This closes the door going forward: the authority stops minting credentials
+ * for them. It does NOT retract data they already synced, and it cannot — the
+ * records were handed to their app in the clear. Say so in the UI.
+ */
+export async function removeMember(agent, space, did) {
+  await agent.com.atproto.simplespace.removeMember({ space, did })
+}
+
+// ---- records (the caller's own repo in a space) ----
+
+export async function putSpaceRecord(agent, space, did, collection, rkey, record) {
+  const res = await agent.com.atproto.space.putRecord({ space, repo: did, collection, rkey, record })
+  return res?.data || null
+}
+
+export async function deleteSpaceRecord(agent, space, did, collection, rkey) {
+  await agent.com.atproto.space.deleteRecord({ space, repo: did, collection, rkey })
+}
+
+export async function getSpaceRecord(agent, space, did, collection, rkey) {
+  const res = await agent.com.atproto.space.getRecord({ space, repo: did, collection, rkey })
+  return res?.data || null
+}
+
+/**
+ * One collection from one repo in a space, as { uri, cid, rkey, value } — the
+ * same shape loadTrackersOfKind returns for the public repo, so callers can
+ * treat the two interchangeably.
+ */
+export async function listSpaceRecords(agent, space, did, collection) {
+  const out = []
+  let cursor
+  do {
+    const res = await agent.com.atproto.space.listRecords({ space, repo: did, collection, limit: 100, cursor })
+    for (const r of res?.data?.records || []) {
+      out.push({
+        uri: `${space}/${did}/${r.collection || collection}/${r.rkey}`,
+        cid: r.cid,
+        rkey: r.rkey,
+        did,
+        space,
+        collection: r.collection || collection,
+        value: r.value ?? null,
+      })
+    }
+    cursor = res?.data?.cursor
+  } while (cursor)
+  return out
+}
+
+// ---- reads across members ----
+
+/**
+ * Every member's records for the given collections in a space.
+ *
+ * Runs in the backend, which holds the DPoP key the space credential is bound
+ * to. Returns { records, members, partial, failures }; `partial` is true when a
+ * member's host couldn't be read, and the caller must surface that rather than
+ * present a short list as the whole group.
+ */
+export async function readAcrossMembers(oauthClient, space, collections, opts = {}) {
+  if (!oauthClient?.readSpace) throw new Error('Space reads are not available')
+  return oauthClient.readSpace(space, collections, opts)
+}
+
+/** Convenience: is this URI a space this account is the authority for? */
+export function isOwnSpace(spaceUri, did) {
+  return parseSpaceUri(spaceUri)?.authority === did
+}
+
+// ---- loading the app's own data out of a space ----
+//
+// These mirror trackerService's public-repo loaders exactly (same object shape,
+// same sort), so the store can concatenate the two and every downstream screen
+// stays oblivious to where a tracker actually lives.
+
+/** Every tracker the user holds in one space, across all six substrates. */
+export async function loadSpaceTrackers(agent, did, space) {
+  const lists = await Promise.all(
+    TRACKER_SUBSTRATES.map(async (substrate) => {
+      const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS[substrate]).catch(() => [])
+      return rows.map((r) => ({ substrate, uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
+    }),
+  )
+  return lists.flat()
+}
+
+/** The user's entries in one space, grouped by tracker URI (space-form). */
+export async function loadSpaceEntriesByTracker(agent, did, space) {
+  const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.entry).catch(() => [])
+  const byTracker = {}
+  for (const r of rows) {
+    const t = r.value?.tracker
+    if (!t) continue
+    ;(byTracker[t] ||= []).push({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value })
+  }
+  for (const t of Object.keys(byTracker)) byTracker[t].sort(byEntryTime)
+  return byTracker
+}
+
+/** The user's folders in one space. */
+export async function loadSpaceFolders(agent, did, space) {
+  const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.folder).catch(() => [])
+  return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
+}
+
+/** One simple collection out of the user's own repo in a space. */
+async function loadOwnSpaceCollection(agent, did, space, collection) {
+  const rows = await listSpaceRecords(agent, space, did, collection).catch(() => [])
+  return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
+}
+
+/**
+ * Everything the app needs out of one space in one pass.
+ * Failures degrade to empty: a space that's gone, or a PDS that dropped support
+ * mid-session, must not take the public-repo load down with it.
+ */
+export async function loadSpaceBundle(agent, did, space) {
+  const [trackers, entriesByTracker, folders, challenges, participations] = await Promise.all([
+    loadSpaceTrackers(agent, did, space).catch(() => []),
+    loadSpaceEntriesByTracker(agent, did, space).catch(() => ({})),
+    loadSpaceFolders(agent, did, space).catch(() => []),
+    loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge),
+    loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant),
+  ])
+  return { space, trackers, entriesByTracker, folders, challenges, participations }
+}
+
+/**
+ * A group challenge's whole field: every member's participant record, the
+ * trackers they bound, and their entries.
+ *
+ * This is the private leaderboard's data source. It exists because permissioned
+ * repos never reach the firehose, so the Supabase AppView that powers public
+ * leaderboards has nothing to index — the standings have to be assembled from
+ * the member repos directly, which is what the backend credential path does.
+ */
+export async function loadSpaceChallengeField(oauthClient, space, substrate) {
+  const trackerCollection = TRACKER_COLLECTIONS[substrate]
+  const collections = [
+    TRACKER_COLLECTIONS.challengeParticipant,
+    TRACKER_COLLECTIONS.entry,
+    ...(trackerCollection ? [trackerCollection] : []),
+  ]
+  const out = await readAcrossMembers(oauthClient, space, collections)
+  const records = out?.records || []
+
+  const participants = records.filter((r) => r.collection === TRACKER_COLLECTIONS.challengeParticipant)
+  const trackers = records.filter((r) => r.collection === trackerCollection)
+  const entriesByTracker = {}
+  for (const r of records) {
+    if (r.collection !== TRACKER_COLLECTIONS.entry) continue
+    const t = r.value?.tracker
+    if (!t) continue
+    ;(entriesByTracker[t] ||= []).push(r)
+  }
+  for (const t of Object.keys(entriesByTracker)) entriesByTracker[t].sort(byEntryTime)
+
+  return { participants, trackers, entriesByTracker, partial: !!out?.partial, members: out?.members || [] }
+}

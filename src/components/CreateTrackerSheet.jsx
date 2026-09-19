@@ -30,6 +30,10 @@ const EMPTY_DRAFT = {
   visibility: 'unlisted',
   engagement: '',
   folderUri: '',
+  // atproto Spaces destination: null = the public repo (the default), or a
+  // space URI to write the tracker and its entries into a permissioned repo.
+  // Fixed at create — see trackerStore.createTracker.
+  space: null,
   config: {},
   connection: null,
   // UI-only intent: import the source collection's pre-connection history the
@@ -349,10 +353,14 @@ export default function CreateTrackerSheet({ open, onClose }) {
     if (!canSubmit || submitting) return
     setSubmitting(true)
     try {
-      const t = await createTracker(substrate, buildFields(draft))
+      const t = await createTracker(substrate, buildFields(draft), { space: draft.space || null })
       if (draft.folderUri) {
         const folder = (state.folders || []).find((f) => f.uri === draft.folderUri)
-        if (folder) toggleFolderMember(folder, t.uri)
+        // Only file it where the folder can actually reach it: a public folder
+        // listing a permissioned tracker's URI would publish that the record
+        // exists (and where) to the firehose, which is the one thing choosing a
+        // space was meant to avoid.
+        if (folder && (folder.space || null) === (t.space || null)) toggleFolderMember(folder, t.uri)
       }
       if (t?.value?.connection?.collection) {
         // A history import derives EVERY day, so it supersedes the forward

@@ -169,6 +169,15 @@ export function openReport(target) {
 export function openBlockedAccounts() {
   open({ type: 'blockedAccounts' })
 }
+// atproto Spaces: the member list of one group space, and the create-a-group
+// flow. No-URL action sheets — a space URI is long and the membership of a
+// permissioned space isn't something to put in a shareable address bar.
+export function openSpaceMembers(space) {
+  setDirect({ type: 'spaceMembers', space })
+}
+export function openCreateGroup() {
+  setDirect({ type: 'createGroup' })
+}
 // Edit the user's own app profile. Routed through the shared sheet flow (like
 // every other sheet) so it renders OUTSIDE the page's transform — a sheet
 // rendered locally inside a transformed/padded page can't fill the viewport.

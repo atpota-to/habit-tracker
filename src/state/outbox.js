@@ -43,8 +43,13 @@ function withStore(mode, fn) {
   )
 }
 
-export function opKey(did, collection, rkey) {
-  return `${did}::${collection}::${rkey}`
+// A record's identity for coalescing. `space` (an atproto Spaces URI) is part
+// of it: the same collection/rkey can exist in the public repo AND in a
+// permissioned repo, and those are different records that must not overwrite
+// each other's queued op. Omitting `space` keeps the original key shape, so ops
+// queued before Spaces landed still drain under the key they were stored with.
+export function opKey(did, collection, rkey, space = null) {
+  return space ? `${did}::${space}::${collection}::${rkey}` : `${did}::${collection}::${rkey}`
 }
 
 export async function addOp(op) {

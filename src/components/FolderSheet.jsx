@@ -10,6 +10,7 @@ import Toggle from './grain/Toggle.jsx'
 import Section from './grain/Section.jsx'
 import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { useTrackers, createFolder, updateFolder, deleteFolder } from '../state/trackerStore.js'
+import { sameRepo } from '../utils/spaceUri.js'
 import { isTouchDevice } from '../utils/device.js'
 
 // Create / edit a folder — a name, a glyph, which trackers are in it, and how
@@ -18,7 +19,10 @@ import { isTouchDevice } from '../utils/device.js'
 export default function FolderSheet({ open, uri, onClose }) {
   const { trackers, folders } = useTrackers()
   const editing = folders.find((f) => f.uri === uri) || null
-  const active = trackers.filter((t) => !t.value?.archivedAt)
+  // A folder stores its members' at:// URIs, so it can only hold trackers from
+  // its own repo (see utils/spaceUri.js#sameRepo). A public folder listing a
+  // permissioned tracker would publish that tracker's space and rkey.
+  const active = trackers.filter((t) => !t.value?.archivedAt && sameRepo(t, editing))
 
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('')
