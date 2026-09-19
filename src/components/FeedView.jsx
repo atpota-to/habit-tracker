@@ -154,8 +154,12 @@ export default function FeedView() {
           goes live.
         </EmptyState>
         <Section label="Your recent activity">
+          {/* This block stands in for the public feed, so it shows what the
+              feed would show. Trackers kept in a permissioned space never reach
+              the feed at all, and listing them here would suggest otherwise —
+              they have their own detail views and your Profile tab. */}
           <FeedTimeline
-            trackers={trackers}
+            trackers={trackers.filter((t) => !t.space)}
             entriesByTracker={entriesByTracker}
             pageSize={10}
             emptyHint="Log something and it appears here first."

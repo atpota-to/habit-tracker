@@ -32,6 +32,7 @@ let state = {
   personal: null, // the account's own private space URI, once created
   groups: [], // [{ uri, authority, skey, mine }]
   membersBySpace: {}, // uri -> [{ did, read, write }]
+  labelsBySpace: {}, // uri -> the group's human name, from its descriptor record
   busy: false,
   error: null,
 }
@@ -73,7 +74,7 @@ function writeCache() {
   try {
     localStorage.setItem(
       CACHE_PREFIX + did,
-      JSON.stringify({ supported: state.supported, personal: state.personal, groups: state.groups }),
+      JSON.stringify({ supported: state.supported, personal: state.personal, groups: state.groups, labelsBySpace: state.labelsBySpace }),
     )
   } catch {}
 }
@@ -99,6 +100,7 @@ export async function initSpaces(client, didArg) {
       supported: !!cached.supported,
       personal: cached.personal || null,
       groups: cached.groups || [],
+      labelsBySpace: cached.labelsBySpace || {},
       status: cached.supported ? 'ready' : 'unsupported',
     })
   } else {
@@ -113,7 +115,7 @@ export function resetSpaces() {
   did = null
   oauthClient = null
   spaces.resetSupportCache()
-  set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, busy: false, error: null })
+  set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, labelsBySpace: {}, busy: false, error: null })
 }
 
 /** Re-probe support and re-list the account's spaces. */
@@ -170,18 +172,43 @@ export async function ensurePersonalSpace() {
 // ---- group spaces ----
 
 /** A new group space under this account, with `members` (DIDs) invited. */
-export async function createGroup({ members = [] } = {}) {
+export async function createGroup({ name, description, members = [] } = {}) {
   if (!agent || !did || !state.supported) return null
   set({ busy: true })
   try {
-    const uri = await spaces.createGroupSpace(agent, did, { members })
+    const uri = await spaces.createGroupSpace(agent, did, { name, description, members })
     const p = parseSpaceUri(uri)
-    set({ groups: [{ uri, authority: p.authority, skey: p.skey, mine: true }, ...state.groups], busy: false })
+    set({
+      groups: [{ uri, authority: p.authority, skey: p.skey, mine: true }, ...state.groups],
+      labelsBySpace: { ...state.labelsBySpace, ...(name ? { [uri]: name } : {}) },
+      busy: false,
+    })
     writeCache()
     return uri
   } catch (e) {
     set({ busy: false, error: e.message })
     pushToast('Couldn’t create the group space.', 'error')
+    return null
+  }
+}
+
+/**
+ * Resolve a group's name from its descriptor record.
+ *
+ * Cheap and cached: a group you created already has its name locally, and one
+ * you joined costs a single backend read the first time its row is rendered.
+ * A null result is normal (no descriptor yet) — callers fall back to the skey.
+ */
+export async function loadSpaceLabel(space) {
+  if (!space || !oauthClient || state.labelsBySpace[space] !== undefined) return state.labelsBySpace[space] || null
+  // Mark it in flight so concurrent rows don't all fire the same read.
+  set({ labelsBySpace: { ...state.labelsBySpace, [space]: null } })
+  try {
+    const name = await spaces.loadSpaceLabel(oauthClient, space)
+    set({ labelsBySpace: { ...state.labelsBySpace, [space]: name || null } })
+    writeCache()
+    return name
+  } catch {
     return null
   }
 }

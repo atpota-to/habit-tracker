@@ -4,6 +4,7 @@ import Row, { Group } from './grain/Row.jsx'
 import EmptyState from './grain/EmptyState.jsx'
 import { useTrackers } from '../state/trackerStore.js'
 import { substrateOf, hasActiveGoal, SUBSTRATE_META } from '../constants/kinds.js'
+import { sameRepo } from '../utils/spaceUri.js'
 
 // Searchable list of the current user's linkable trackers — only ones that carry
 // an active goal (that goal IS the completion signal for a linked milestone) and
@@ -14,7 +15,11 @@ import { substrateOf, hasActiveGoal, SUBSTRATE_META } from '../constants/kinds.j
 //
 // Grain: a search row over a hairline-bounded run of rows. Substrates are told
 // apart by NAME, never by colour.
-export default function LinkedTrackerPicker({ onPick, excludeUris = [] }) {
+//
+// `owner` is the record that will STORE the chosen URI (the project). Only
+// trackers in the same repo are offered: a milestone in a public project can't
+// link a tracker in a private space without publishing that space's URI.
+export default function LinkedTrackerPicker({ onPick, excludeUris = [], owner = null }) {
   const state = useTrackers()
   const [q, setQ] = useState('')
   const query = q.trim().toLowerCase()
@@ -24,6 +29,7 @@ export default function LinkedTrackerPicker({ onPick, excludeUris = [] }) {
       hasActiveGoal(t) &&
       !t.value?.archivedAt &&
       !excludeUris.includes(t.uri) &&
+      sameRepo(t, owner) &&
       (!query || (t.value?.name || '').toLowerCase().includes(query)),
   )
 

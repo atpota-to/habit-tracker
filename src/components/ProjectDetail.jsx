@@ -366,7 +366,7 @@ export default function ProjectDetail({ tracker }) {
         <Chip ghost onClick={() => setLinking((o) => !o)} aria-expanded={linking} icon={<Link2 size={13} />}>
           {linking ? 'Cancel link' : 'Link a tracker as a milestone'}
         </Chip>
-        {linking && <LinkedTrackerPicker onPick={addLinked} excludeUris={exclude} />}
+        {linking && <LinkedTrackerPicker onPick={addLinked} excludeUris={exclude} owner={tracker} />}
       </Section>
     </div>
   )

@@ -15,6 +15,8 @@ import GameInputConfig from './GameInputConfig.jsx'
 import ProjectMilestoneBuilder from './ProjectMilestoneBuilder.jsx'
 import GoalPicker from './GoalPicker.jsx'
 import { useTrackers } from '../state/trackerStore.js'
+import SpaceDestination from './SpaceDestination.jsx'
+import { SPACE_COPY } from '../constants/spaces.js'
 import { isConnectable, INPUT_METHOD_META, SUBSTRATE_META } from '../constants/kinds.js'
 
 // STEP 3 — ANYTHING ELSE.
@@ -116,7 +118,11 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
         {substrate === 'project' && (
           <>
             <Field label="Milestones">
-              <ProjectMilestoneBuilder milestones={config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
+              <ProjectMilestoneBuilder
+                milestones={config.milestones || []}
+                onChange={(m) => patchConfig({ milestones: m })}
+                owner={{ space: draft.space || null }}
+              />
             </Field>
             <TextField
               label="Target date"
@@ -192,21 +198,35 @@ export default function CreateInputConfig({ draft, patch, patchConfig }) {
             hint="Optional."
           />
         )}
-        <Field
-          label="Visibility"
-          className={folders.length > 0 ? 'g-mt-4' : undefined}
-          hint={`Every AT Protocol record is world-readable. “Unlisted” keeps this ${substrateLabel.toLowerCase()} off the app’s social surfaces; it does not make it private.`}
-        >
-          <OptionList
-            value={draft.visibility}
-            onChange={(v) => patch({ visibility: v })}
-            ariaLabel="Visibility"
-            options={[
-              { value: 'unlisted', label: 'Unlisted', sub: 'Off the feed and public profiles' },
-              { value: 'public', label: 'Public', sub: 'Shows on the feed and your profile' },
-            ]}
-          />
-        </Field>
+        {/* atproto Spaces: which repo this tracker is written to. Absent unless
+            the account's PDS actually serves spaces, so the default flow is
+            unchanged for everyone else. */}
+        <SpaceDestination value={draft.space || null} onChange={(uri) => patch({ space: uri })} />
+        {draft.space ? (
+          // Visibility governs the app's broadcast surfaces (feed, public
+          // profiles, AppView), and none of them can reach a permissioned repo:
+          // the record never touches the firehose. Offering the control here
+          // would be offering a setting with nothing to act on.
+          <p className="g-lede g-mt-4">
+            Saved in a space, so the feed and public profiles can’t see it either way. {SPACE_COPY.notEncrypted}
+          </p>
+        ) : (
+          <Field
+            label="Visibility"
+            className={folders.length > 0 ? 'g-mt-4' : undefined}
+            hint={`Every AT Protocol record is world-readable. “Unlisted” keeps this ${substrateLabel.toLowerCase()} off the app’s social surfaces; it does not make it private.`}
+          >
+            <OptionList
+              value={draft.visibility}
+              onChange={(v) => patch({ visibility: v })}
+              ariaLabel="Visibility"
+              options={[
+                { value: 'unlisted', label: 'Unlisted', sub: 'Off the feed and public profiles' },
+                { value: 'public', label: 'Public', sub: 'Shows on the feed and your profile' },
+              ]}
+            />
+          </Field>
+        )}
         <Select
           label="Who can like & comment"
           className="g-mt-4"

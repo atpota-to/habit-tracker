@@ -29,6 +29,7 @@ import { sendComposedPost } from '../services/postService.js'
 import { logPostText, logCardEmbed } from '../utils/shareText.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri } from '../utils/spaceUri.js'
+import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
 import { getSpaceState, allSpaceUris, subscribeSpaces } from './spaceStore.js'
 import { spaceAcceptsCollection } from '../constants/spaces.js'
@@ -224,10 +225,10 @@ export async function load() {
     // separately and merged. The merge is additive and total-failure-tolerant —
     // if the PDS stopped serving spaces, or a group was deleted out from under
     // us, the public-repo load still lands intact.
-    const merged = await mergeSpaceData({ trackers, entriesByTracker, folders })
+    const merged = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations })
 
     const timerConflicts = findSessionConflicts(merged.entriesByTracker)
-    set({ status: 'ready', trackers: merged.trackers, entriesByTracker: merged.entriesByTracker, folders: merged.folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, timerConflicts, error: null })
+    set({ status: 'ready', trackers: merged.trackers, entriesByTracker: merged.entriesByTracker, folders: merged.folders, challenges: merged.challenges, participations: merged.participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, timerConflicts, error: null })
     persist()
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -289,10 +290,14 @@ async function mergeSpaceData(base) {
 
   const trackers = [...base.trackers]
   const folders = [...base.folders]
+  const challenges = [...base.challenges]
+  const participations = [...base.participations]
   const entriesByTracker = { ...base.entriesByTracker }
   for (const b of bundles) {
     trackers.push(...b.trackers)
     folders.push(...b.folders)
+    challenges.push(...b.challenges)
+    participations.push(...b.participations)
     for (const [uri, entries] of Object.entries(b.entriesByTracker)) {
       entriesByTracker[uri] = entries
     }
@@ -303,7 +308,7 @@ async function mergeSpaceData(base) {
       String(a.value?.updatedAt || a.value?.createdAt || ''),
     ),
   )
-  return { trackers, entriesByTracker, folders }
+  return { trackers, entriesByTracker, folders, challenges, participations }
 }
 
 export const refresh = resync
@@ -734,6 +739,12 @@ async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled
     if (!share?.enabled) return
     if (state.preferences?.value?.autoShareEnabled === false) return // global pause
     if (hasConnection(cur) || cur.value?.archivedAt) return
+    // A tracker kept in a permissioned space must never auto-post to Bluesky.
+    // The whole point of putting it there was to keep it off the public
+    // network, and an accountability post would publish both the activity and
+    // the fact that it's being tracked privately. This is a hard stop, not a
+    // default: it ignores the tracker's own `share` config.
+    if (spaceOf(cur)) return
     const entries = state.entriesByTracker[tracker.uri] || []
     const trigger = share.trigger || 'cadence'
     let fire = false
@@ -796,6 +807,9 @@ async function maybeAutoShareMilestone(tracker) {
     if (!share?.enabled) return
     if (state.preferences?.value?.autoShareEnabled === false) return
     if (cur.value?.archivedAt) return
+    // Same hard stop as maybeAutoShare: nothing in a permissioned space is ever
+    // announced on the public network.
+    if (spaceOf(cur)) return
     const ms = cur.value?.milestones || []
     const done = ms.filter((m) => m.done).length
     const total = ms.length || 1
@@ -1980,15 +1994,33 @@ export async function deleteFolder(folder) {
 }
 
 // ---- challenge mutations (created by me) + participation (challenges I joined) ----
-export async function createChallenge(fields = {}) {
+/**
+ * Create a challenge.
+ *
+ * `opts.space` puts it in a group space: the challenge record, everyone's
+ * participant records, their cloned trackers and their entries all live in that
+ * permissioned repo, so only members can read the field. Without it, nothing
+ * changes — a public challenge on the public network, as before.
+ */
+export async function createChallenge(fields = {}, opts = {}) {
   const collection = svc.TRACKER_COLLECTIONS.challenge
+  const space = opts.space || null
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, visibility: 'public', ...fields, createdAt: t0, updatedAt: t0 }
-  const challenge = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  // A challenge inside a space can't reach the feed or the AppView at all, so
+  // 'public' would describe a reach it doesn't have.
+  if (space) record.visibility = 'unlisted'
+  const challenge = {
+    uri: space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey),
+    cid: null,
+    rkey,
+    ...(space ? { space } : {}),
+    value: record,
+  }
   set({ challenges: [challenge, ...state.challenges] })
   persist()
-  await enqueuePut(collection, rkey, record)
+  await enqueuePut(collection, rkey, record, space)
   return challenge
 }
 
@@ -1998,14 +2030,14 @@ export async function updateChallenge(challenge, fields = {}) {
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
   set({ challenges: state.challenges.map((c) => (c.uri === challenge.uri ? { ...c, value: record } : c)) })
   persist()
-  await enqueuePut(collection, challenge.rkey, record)
+  await enqueuePut(collection, challenge.rkey, record, spaceOf(cur))
 }
 
 export async function deleteChallenge(challenge) {
   const collection = svc.TRACKER_COLLECTIONS.challenge
   set({ challenges: state.challenges.filter((c) => c.uri !== challenge.uri) })
   persist()
-  await enqueueDelete(collection, challenge.rkey)
+  await enqueueDelete(collection, challenge.rkey, spaceOf(challenge))
 }
 
 // Join a challenge by writing a participant record to my own repo, binding one
@@ -2015,6 +2047,10 @@ export async function deleteChallenge(challenge) {
 // `trackerKind` field); `joinedVia` records clone vs bind.
 export async function joinChallenge({ challengeUri, trackerUri, substrate, joinedVia, displayName }) {
   const collection = svc.TRACKER_COLLECTIONS.challengeParticipant
+  // Joining a group challenge writes the participant record into the same
+  // space the challenge lives in — otherwise it would announce on the public
+  // firehose that you joined something private, and name the group's URI.
+  const space = spaceOfUri(challengeUri)
   const rkey = await deterministicRkey(`${did}|${challengeUri}`)
   const record = {
     $type: collection,
@@ -2025,11 +2061,17 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
   }
   if (joinedVia) record.joinedVia = joinedVia
   if (displayName) record.displayName = displayName
-  const participation = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  const participation = {
+    uri: space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey),
+    cid: null,
+    rkey,
+    ...(space ? { space } : {}),
+    value: record,
+  }
   const others = state.participations.filter((p) => p.value?.challenge !== challengeUri)
   set({ participations: [participation, ...others] })
   persist()
-  await enqueuePut(collection, rkey, record)
+  await enqueuePut(collection, rkey, record, space)
   return participation
 }
 
@@ -2057,7 +2099,12 @@ export async function joinChallengeByClone(challenge, displayName) {
     record.startDate = nowIso()
   }
   if (v.goal && v.goal.type) record.goal = v.goal
-  const tracker = await createTracker(substrate, record)
+  // The clone lands wherever the challenge lives: a public challenge gets a
+  // public tracker (so the AppView can score it), a group challenge gets one
+  // inside the group space (so only members can).
+  const space = spaceOf(challenge)
+  if (space) record.visibility = 'unlisted'
+  const tracker = await createTracker(substrate, record, { space })
   // Backlink to the challenge as the copy source (parity with copyTracker).
   await updateTracker(tracker, { source: { uri: challenge.uri } })
   await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
@@ -2070,7 +2117,7 @@ export async function leaveChallenge(challengeUri) {
   if (!mine) return
   set({ participations: state.participations.filter((p) => p.uri !== mine.uri) })
   persist()
-  await enqueueDelete(collection, mine.rkey)
+  await enqueueDelete(collection, mine.rkey, spaceOf(mine))
 }
 
 // ---- comments (reply on a tracker/entry/challenge) ----
@@ -2247,6 +2294,16 @@ export async function deleteDashboard(dashboard) {
 // Create a widget, then append its URI to the parent dashboard's ordered list.
 export async function createWidget(dashboardUri, fields = {}) {
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
+  // A widget is a personal report record in the PUBLIC repo, and it stores the
+  // at:// URI of the tracker it charts. For a tracker in a permissioned space
+  // that URI names the space and the record — so publishing the widget would
+  // broadcast both the existence of the private tracker and where to find it.
+  // Charting private trackers needs dashboards that live in the space too;
+  // until then this is refused rather than quietly leaked. See docs/SPACES.md.
+  if (fields.tracker && spaceOfUri(fields.tracker)) {
+    pushToast('Trackers in a private space can’t be added to a dashboard yet.', 'error')
+    return null
+  }
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, dashboard: dashboardUri, ...fields, createdAt: t0, updatedAt: t0 }
@@ -2538,29 +2595,9 @@ export function challengeSelfProgress(challenge) {
   if (!mine) return null
   const tracker = state.trackers.find((t) => t.uri === mine.value?.tracker)
   if (!tracker) return null
-  const start = v.startDate ? String(v.startDate).slice(0, 10) : '0000-00-00'
-  const end = v.endDate ? String(v.endDate).slice(0, 10) : '9999-12-31'
-  if (substrateOf(tracker) === 'project') {
-    const ms = tracker.value?.milestones || []
-    const total = ms.length
-    const done = ms.filter((m) => m.done && !m.trackerUri).length
-    return {
-      type: 'project',
-      met: total > 0 && done >= total,
-      progress: total ? done / total : null,
-      current: done,
-      target: total,
-      unit: 'milestones',
-      label: `${done} / ${total} milestones`,
-      indeterminate: false,
-    }
-  }
-  const within = (entriesFor(tracker.uri) || []).filter((e) => {
-    const d = e.value?.date
-    return d != null && d >= start && d <= end
-  })
-  const shim = v.goal && v.goal.type ? { ...tracker, value: { ...tracker.value, goal: v.goal } } : tracker
-  return deriveGoalStatus(shim, within)
+  // The scoring itself is pure and shared with the group-space leaderboard, so
+  // your own number and everyone else's come out of the same function.
+  return challengeProgressFor(v, tracker, entriesFor(tracker.uri), { substrateOf, deriveGoalStatus })
 }
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []

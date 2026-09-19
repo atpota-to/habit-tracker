@@ -62,7 +62,13 @@ function datasetSourceOptions(tracker) {
 export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const { trackers, widgets } = useTrackers()
   const editing = widgets.find((w) => w.uri === uri) || null
-  const options = trackers.filter((t) => !t.value?.archivedAt && CHARTABLE_SUBSTRATES.includes(substrateOf(t)))
+  // Trackers in a permissioned space are left out: a widget is a public record
+  // that stores the charted tracker's at:// URI, which for a space tracker
+  // would publish the private space and the record inside it (see
+  // trackerStore.createWidget). Private dashboards are a follow-up.
+  const options = trackers.filter(
+    (t) => !t.value?.archivedAt && !t.space && CHARTABLE_SUBSTRATES.includes(substrateOf(t)),
+  )
 
   const [type, setType] = useState('heatmap')
   const [trackerUri, setTrackerUri] = useState('')
@@ -142,7 +148,9 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
     try {
       const fields = { type, tracker: trackerUri, title: title.trim() || undefined, config }
       if (editing) await updateWidget(editing, fields)
-      else await createWidget(dashboardUri, fields)
+      // createWidget returns null when it refuses (a space tracker); the toast
+      // it raised explains why, so stay open rather than closing on a no-op.
+      else if (!(await createWidget(dashboardUri, fields))) return
       onClose()
     } catch {
       /* store surfaces a toast */

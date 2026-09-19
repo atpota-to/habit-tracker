@@ -166,8 +166,16 @@ export async function ensurePersonalSpace(agent, did) {
   }
 }
 
-/** A fresh group space under this account, keyed by TID. */
-export async function createGroupSpace(agent, did, { members = [] } = {}) {
+/**
+ * A fresh group space under this account, keyed by TID.
+ *
+ * A simplespace space has no name of its own — it's just (authority, type,
+ * skey) — so the group's identity is a DESCRIPTOR record the creator writes
+ * into it: a `folder`, which already means "a named collection of trackers"
+ * and is in the group space type's declared collections. Members read it to
+ * learn what the group is called.
+ */
+export async function createGroupSpace(agent, did, { name, description, members = [] } = {}) {
   const skey = generateTid()
   const uri = (await createSpace(agent, SPACE_TYPES.group, { skey })) || buildSpaceUri(did, SPACE_TYPES.group, skey)
   // The creator is a member of their own group; everyone else is invited.
@@ -175,7 +183,47 @@ export async function createGroupSpace(agent, did, { members = [] } = {}) {
   for (const m of dids) {
     await putMember(agent, uri, m, { read: true, write: true })
   }
+  if (name) await writeSpaceDescriptor(agent, did, uri, { name, description })
   return uri
+}
+
+/** Write (or replace) the folder record that names a group space. */
+export async function writeSpaceDescriptor(agent, did, space, { name, description, rkey } = {}) {
+  const collection = TRACKER_COLLECTIONS.folder
+  const key = rkey || generateTid()
+  const now = new Date().toISOString()
+  const record = {
+    $type: collection,
+    name: String(name || '').slice(0, 200),
+    ...(description ? { description: String(description).slice(0, 3000) } : {}),
+    members: [],
+    visibility: 'unlisted',
+    createdAt: now,
+    updatedAt: now,
+  }
+  await putSpaceRecord(agent, space, did, collection, key, record)
+  return { rkey: key, value: record }
+}
+
+/**
+ * The human name of a space, read from its descriptor.
+ *
+ * For a space you created the descriptor is in your own repo, so it arrives
+ * with the ordinary load. For one you were invited to it's in the AUTHORITY's
+ * repo, which needs a space credential — hence the backend round-trip. A
+ * challenge record wins over a folder, since a challenge space is named by the
+ * challenge it exists for.
+ */
+export async function loadSpaceLabel(oauthClient, space) {
+  const out = await readAcrossMembers(oauthClient, space, [
+    TRACKER_COLLECTIONS.challenge,
+    TRACKER_COLLECTIONS.folder,
+  ])
+  const records = out?.records || []
+  const challenge = records.find((r) => r.collection === TRACKER_COLLECTIONS.challenge && r.value?.name)
+  if (challenge) return challenge.value.name
+  const folder = records.find((r) => r.collection === TRACKER_COLLECTIONS.folder && r.value?.name)
+  return folder?.value?.name || null
 }
 
 // ---- membership ----
@@ -305,16 +353,57 @@ export async function loadSpaceFolders(agent, did, space) {
   return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
 }
 
+/** One simple collection out of the user's own repo in a space. */
+async function loadOwnSpaceCollection(agent, did, space, collection) {
+  const rows = await listSpaceRecords(agent, space, did, collection).catch(() => [])
+  return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
+}
+
 /**
  * Everything the app needs out of one space in one pass.
  * Failures degrade to empty: a space that's gone, or a PDS that dropped support
  * mid-session, must not take the public-repo load down with it.
  */
 export async function loadSpaceBundle(agent, did, space) {
-  const [trackers, entriesByTracker, folders] = await Promise.all([
+  const [trackers, entriesByTracker, folders, challenges, participations] = await Promise.all([
     loadSpaceTrackers(agent, did, space).catch(() => []),
     loadSpaceEntriesByTracker(agent, did, space).catch(() => ({})),
     loadSpaceFolders(agent, did, space).catch(() => []),
+    loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge),
+    loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant),
   ])
-  return { space, trackers, entriesByTracker, folders }
+  return { space, trackers, entriesByTracker, folders, challenges, participations }
+}
+
+/**
+ * A group challenge's whole field: every member's participant record, the
+ * trackers they bound, and their entries.
+ *
+ * This is the private leaderboard's data source. It exists because permissioned
+ * repos never reach the firehose, so the Supabase AppView that powers public
+ * leaderboards has nothing to index — the standings have to be assembled from
+ * the member repos directly, which is what the backend credential path does.
+ */
+export async function loadSpaceChallengeField(oauthClient, space, substrate) {
+  const trackerCollection = TRACKER_COLLECTIONS[substrate]
+  const collections = [
+    TRACKER_COLLECTIONS.challengeParticipant,
+    TRACKER_COLLECTIONS.entry,
+    ...(trackerCollection ? [trackerCollection] : []),
+  ]
+  const out = await readAcrossMembers(oauthClient, space, collections)
+  const records = out?.records || []
+
+  const participants = records.filter((r) => r.collection === TRACKER_COLLECTIONS.challengeParticipant)
+  const trackers = records.filter((r) => r.collection === trackerCollection)
+  const entriesByTracker = {}
+  for (const r of records) {
+    if (r.collection !== TRACKER_COLLECTIONS.entry) continue
+    const t = r.value?.tracker
+    if (!t) continue
+    ;(entriesByTracker[t] ||= []).push(r)
+  }
+  for (const t of Object.keys(entriesByTracker)) entriesByTracker[t].sort(byEntryTime)
+
+  return { participants, trackers, entriesByTracker, partial: !!out?.partial, members: out?.members || [] }
 }

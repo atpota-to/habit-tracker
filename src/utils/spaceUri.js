@@ -83,3 +83,16 @@ export function shortSpaceLabel(spaceUri) {
   const leaf = p.type.split('.').pop()
   return p.skey === 'self' ? leaf : `${leaf} · ${p.skey}`
 }
+
+/**
+ * Do two records live in the same repo?
+ *
+ * The rule behind every cross-reference in the app. A record storing another
+ * record's at:// URI can only point inside its own repo: a PUBLIC record naming
+ * a permissioned one would publish the private space's URI and the fact that
+ * the record exists — which is precisely what putting it in a space prevented.
+ * Pass the objects (they carry `space`), not the URIs.
+ */
+export function sameRepo(a, b) {
+  return (a?.space || null) === (b?.space || null)
+}

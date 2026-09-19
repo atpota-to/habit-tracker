@@ -24,11 +24,13 @@ import {
   deleteChallenge,
   participationForChallenge,
   challengeSelfProgress,
+  spaceOf,
 } from '../state/trackerStore.js'
 import { openChallengeCreate, openBskyCompose, openDetail } from '../state/uiStore.js'
 import { getRecordFromPds, resolveDidToHandle } from '../utils/didResolver.js'
 import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
 import { rankDescriptor, challengeLifecycle, LIFECYCLE_LABEL } from '../utils/challenge.js'
+import SpaceLeaderboard from './SpaceLeaderboard.jsx'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { useUserLevel } from '../hooks/useUserLevel.js'
 import { levelingFromXp } from '../utils/leveling.js'
@@ -185,6 +187,9 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
   const compatible = trackers.filter((t) => !t.value?.archivedAt && substrateOf(t) === substrate)
   const boundTracker = mine ? trackers.find((t) => t.uri === mine.value?.tracker) : null
   const status = joined && challenge ? challengeSelfProgress(challenge) : null
+  // A challenge inside a group space is scored from the member repos, not the
+  // AppView — see SpaceLeaderboard.
+  const challengeSpace = spaceOf(challenge)
 
   const displayName = session?.displayName || session?.handle
   const myLevel = useUserLevel(session?.did)
@@ -561,15 +566,24 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
                 />
               </Group>
             )}
-            {/* SUM-scorable substrates ride the goal-driven leaderboard SQL:
-                number + list (sql/020) and time (sql/022 — entry value = whole
-                seconds, so SUM ranks correctly). dataset/project stay on
-                on-device self-progress until a later migration. */}
-            <p className="g-lede g-mt-3">
-              {substrate === 'number' || substrate === 'time' || substrate === 'list'
-                ? 'Everyone else’s standing isn’t switched on yet. Keep your tracker public and you’ll appear here when it is.'
-                : 'Side-by-side standings for this kind of tracker aren’t built yet — for now everyone follows their own progress above.'}
-            </p>
+            {/* A challenge held in a group space has a REAL board today. It
+                doesn't wait on the consumer, because permissioned repos never
+                reach the firehose: there is nothing for an AppView to index, so
+                the field is assembled from the member repos directly. Public
+                challenges still wait for sql/020 + the consumer. */}
+            {challengeSpace ? (
+              <SpaceLeaderboard challenge={challenge} />
+            ) : (
+              /* SUM-scorable substrates ride the goal-driven leaderboard SQL:
+                 number + list (sql/020) and time (sql/022 — entry value = whole
+                 seconds, so SUM ranks correctly). dataset/project stay on
+                 on-device self-progress until a later migration. */
+              <p className="g-lede g-mt-3">
+                {substrate === 'number' || substrate === 'time' || substrate === 'list'
+                  ? 'Everyone else’s standing isn’t switched on yet. Keep your tracker public and you’ll appear here when it is.'
+                  : 'Side-by-side standings for this kind of tracker aren’t built yet — for now everyone follows their own progress above.'}
+              </p>
+            )}
           </Section>
 
           <div className="g-mt-4">

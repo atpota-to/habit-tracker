@@ -47,6 +47,8 @@ import NotificationsSheet from './NotificationsSheet.jsx'
 import ModerationSheet from './ModerationSheet.jsx'
 import ReportSheet from './ReportSheet.jsx'
 import BlockedAccountsSheet from './BlockedAccountsSheet.jsx'
+import CreateGroupSheet from './CreateGroupSheet.jsx'
+import SpaceMembersSheet from './SpaceMembersSheet.jsx'
 import AchievementsSheet from './AchievementsSheet.jsx'
 import EditProfileSheet from './EditProfileSheet.jsx'
 import BskyComposeSheet from './BskyComposeSheet.jsx'
@@ -473,6 +475,8 @@ function Sheets() {
       <ModerationSheet open={sheet?.type === 'moderation'} target={sheet?.type === 'moderation' ? sheet.target : null} onClose={closeSheet} />
       <ReportSheet open={sheet?.type === 'report'} target={sheet?.type === 'report' ? sheet.target : null} onClose={closeSheet} />
       <BlockedAccountsSheet open={sheet?.type === 'blockedAccounts'} onClose={closeSheet} />
+      <CreateGroupSheet open={sheet?.type === 'createGroup'} onClose={closeSheet} />
+      <SpaceMembersSheet open={sheet?.type === 'spaceMembers'} space={sheet?.space} onClose={closeSheet} />
       <AchievementsSheet open={sheet?.type === 'achievements'} onClose={closeSheet} />
       <EditProfileSheet open={sheet?.type === 'editProfile'} onClose={closeSheet} />
       <BskyComposeSheet open={sheet?.type === 'bskyCompose'} payload={sheet?.type === 'bskyCompose' ? sheet.payload : null} onClose={closeSheet} />

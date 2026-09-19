@@ -8,6 +8,7 @@ import Glyph from './grain/Glyph.jsx'
 import Field, { TextField } from './grain/Field.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
 import HandleTypeahead from './HandleTypeahead.jsx'
+import SpaceDestination from './SpaceDestination.jsx'
 import CreatePresetGrid from './CreatePresetGrid.jsx'
 import NumberInputConfig from './NumberInputConfig.jsx'
 import TimeInputConfig from './TimeInputConfig.jsx'
@@ -73,6 +74,9 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [invited, setInvited] = useState([])
+  // atproto Spaces: run the challenge inside a group space so only its members
+  // can see the field. null = the public network, which stays the default.
+  const [space, setSpace] = useState(null)
   const [goal, setGoal] = useState(null)
 
   // from-a-tracker source + from-scratch draft
@@ -223,8 +227,8 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         return
       }
       fields.template = buildTemplate()
-      const created = await createChallenge(fields)
-      if (invited.length && session?.did) {
+      const created = await createChallenge(fields, { space })
+      if (invited.length && session?.did && !space) {
         const og = { kind: 'challenge', title: fields.name, subtitle: fields.description || rankDescriptor(fields), handle: session.handle }
         const link = shareUrl({ ...og, ref: session.handle || session.did, to: '/challenges' })
         openBskyCompose({
@@ -332,9 +336,18 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         <TextField label="Starts" type="date" value={startDate} onChange={setStartDate} />
         <TextField label="Ends" type="date" value={endDate} onChange={setEndDate} />
       </div>
+      {/* A group space is the only way this app can make a challenge genuinely
+          member-only: membership is enforced by the space authority, which
+          simply won't issue a credential to anyone else. Absent unless the PDS
+          serves spaces and the user has a group to run it in. */}
+      <SpaceDestination value={space} onChange={setSpace} label="Run it in" groupsOnly />
       <Field
         label="Invite people"
-        hint="Only invited people are ranked; leave it empty to let anyone join. Invites are advisory, not private — like everything on the AT Protocol, the list is publicly readable."
+        hint={
+          space
+            ? 'Everyone in the group can already see this challenge. Naming people here just marks who’s ranked.'
+            : 'Only invited people are ranked; leave it empty to let anyone join. Invites are advisory, not private — like everything on the AT Protocol, the list is publicly readable.'
+        }
       >
         <HandleTypeahead selected={invited} onChange={setInvited} />
       </Field>
@@ -413,7 +426,11 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
             )}
             {substrate === 'project' && (
               <Field label="Milestones">
-                <ProjectMilestoneBuilder milestones={draft.config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
+                <ProjectMilestoneBuilder
+                  milestones={draft.config.milestones || []}
+                  onChange={(m) => patchConfig({ milestones: m })}
+                  owner={{ space }}
+                />
               </Field>
             )}
           </div>
