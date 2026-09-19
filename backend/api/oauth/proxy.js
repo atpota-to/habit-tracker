@@ -12,6 +12,7 @@
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
+const { isSpaceNsid, rawXrpc } = require('../../lib/spaces');
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -107,7 +108,7 @@ module.exports = async (req, res) => {
     // URL query params arrive as strings — coerce known types for the ATProto SDK.
     const queryParams = { ...req.query };
 
-    const booleanParams = ['reverse', 'validate', 'includeTakedowns', 'includeItemCount', 'includePins'];
+    const booleanParams = ['reverse', 'validate', 'includeTakedowns', 'includeItemCount', 'includePins', 'excludeValues'];
     for (const param of booleanParams) {
       if (queryParams[param] !== undefined) {
         queryParams[param] = queryParams[param] === 'true';
@@ -145,6 +146,22 @@ module.exports = async (req, res) => {
     // atproto-proxy header) and make the XRPC call. The proxy header is a
     // parameter so we can retry against a different AppView on failure.
     async function executeXrpcCall(session, proxyHeader) {
+      // atproto Spaces (com.atproto.space.* / com.atproto.simplespace.*) post-date
+      // the @atproto/api release this backend pins, so the Agent has no generated
+      // method to walk to and the loop below would throw "Unknown XRPC method".
+      // Rather than move the whole production auth path onto an alpha SDK
+      // snapshot, these NSIDs go straight out through the OAuth session's fetch
+      // handler, which already applies the DPoP-bound access token and resolves
+      // the user's PDS. Space methods are never AppView-proxied, so the proxy
+      // header is irrelevant here.
+      if (isSpaceNsid(xrpcMethod)) {
+        return rawXrpc(session, xrpcMethod, {
+          method: req.method,
+          params: queryParams,
+          body: requestBody,
+        });
+      }
+
       const agent = new Agent(session);
       let targetAgent = agent;
 

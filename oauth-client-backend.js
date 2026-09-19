@@ -26,6 +26,7 @@ export class BackendOAuthClient {
     this.session = null // { did, sub, handle, displayName, avatar }
     this.agent = null
     this.authError = null
+    this.capabilities = { spaces: false }
   }
 
   // ---- token storage (per-DID, with a single "active" pointer) ----
@@ -112,6 +113,10 @@ export class BackendOAuthClient {
       }
       const u = data.user || { did: this.userDid }
       this.userDid = u.did
+      // What the backend deployment can serve. `spaces` is false unless the
+      // backend requested the `space:` OAuth grants at login, so the UI can hide
+      // the Spaces surfaces rather than offer calls that must fail on scope.
+      this.capabilities = data.capabilities || { spaces: false }
       this.session = {
         did: u.did,
         sub: u.did,
@@ -156,6 +161,7 @@ export class BackendOAuthClient {
     this.userDid = null
     this.session = null
     this.agent = null
+    this.capabilities = { spaces: false }
   }
 
   /**
@@ -197,6 +203,42 @@ export class BackendOAuthClient {
     return data.data
   }
 
+  /**
+   * Assemble one or more collections across every member repo in a space.
+   *
+   * This is the one read that can't go through `agent` + the XRPC proxy: pulling
+   * ANOTHER member's permissioned repo needs a space credential, which is
+   * DPoP-bound to a key the requester holds. That key belongs in the
+   * confidential backend, not the browser, so the backend does the credential
+   * dance and returns the assembled view (backend/api/spaces/read.js).
+   *
+   * Resolves { records, members, partial, failures }. `partial` means at least
+   * one member's host failed — show it, don't hide it.
+   */
+  async readSpace(space, collections, opts = {}) {
+    if (!this.sessionToken) throw new Error('Not authenticated')
+    const res = await fetch(`${this.backendUrl}/spaces/read`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.sessionToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        space,
+        collections: Array.isArray(collections) ? collections : [collections],
+        ...(opts.dids ? { dids: opts.dids } : {}),
+      }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || data.success === false) {
+      const err = new Error(data.error || `Space read failed (${res.status})`)
+      err.code = data.code
+      err.status = res.status
+      throw err
+    }
+    return data.data
+  }
+
   /** An object shaped like an @atproto/api Agent for the calls this app makes. */
   _buildAgent() {
     const self = this
@@ -213,6 +255,30 @@ export class BackendOAuthClient {
             // describeRepo lists the collections present in a repo — used to
             // suggest lexicons the user can auto-track (connectionService).
             describeRepo: (params) => wrap(self.proxyCall('GET', 'com.atproto.repo.describeRepo', params)),
+          },
+          // atproto Spaces (permissioned data). Same shape as `repo` above, plus
+          // a `space` URI on every call. These reach the PDS through the same
+          // proxy; the backend passes them through raw because the SDK it pins
+          // predates Spaces (see backend/lib/spaces.js).
+          space: {
+            createRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.createRecord', {}, params)),
+            putRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.putRecord', {}, params)),
+            deleteRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.deleteRecord', {}, params)),
+            getRecord: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.getRecord', params)),
+            listRecords: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.listRecords', params)),
+            listSpaces: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.listSpaces', params)),
+          },
+          // com.atproto.simplespace — the space-management implementation every
+          // PDS must support. Creating, configuring and populating the member
+          // list of a space all live here.
+          simplespace: {
+            createSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.createSpace', {}, params)),
+            updateSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.updateSpace', {}, params)),
+            deleteSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.deleteSpace', {}, params)),
+            getSpace: (params) => wrap(self.proxyCall('GET', 'com.atproto.simplespace.getSpace', params)),
+            putMember: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.putMember', {}, params)),
+            removeMember: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.removeMember', {}, params)),
+            listMembers: (params) => wrap(self.proxyCall('GET', 'com.atproto.simplespace.listMembers', params)),
           },
         },
       },

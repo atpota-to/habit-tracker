@@ -13,7 +13,28 @@
 // access that covers reads/writes to the user's own collections — broad enough
 // to work everywhere while the lexicons are still being finalized. Tighten to
 // granular `repo:<nsid> ... blob:*/*` scopes before launch.
-const OAUTH_SCOPE = 'atproto transition:generic';
+const BASE_OAUTH_SCOPE = 'atproto transition:generic';
+
+// ─── atproto Spaces scope (opt-in) ──────────────────────────────────────────
+// Permissioned data lives outside `transition:generic`: reading or writing a
+// space needs an explicit `space:` grant naming the space type. Two are needed —
+// the user's own private space, and group spaces under ANY authority (a group
+// you were invited to is anchored on its creator's DID, not yours). `manage=*`
+// is what lets the app create and administer them via com.atproto.simplespace.
+//
+// This is NOT on by default, and that is deliberate. An authorization server
+// that doesn't know the `space:` syntax can reject the whole authorize request,
+// which would take sign-in down for every user — and today most PDSes don't
+// serve Spaces at all, so the grant would buy nothing. Turn it on (ENABLE_SPACES
+// = 'true') only against a PDS running the Spaces alpha. See docs/SPACES.md.
+const SPACE_SCOPES = [
+  'space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete',
+  'space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete',
+].join(' ');
+
+const SPACES_ENABLED = process.env.ENABLE_SPACES === 'true';
+
+const OAUTH_SCOPE = SPACES_ENABLED ? `${BASE_OAUTH_SCOPE} ${SPACE_SCOPES}` : BASE_OAUTH_SCOPE;
 
 // Env URLs are easy to paste without a scheme (e.g. "example.com/x"). OAuth
 // requires ABSOLUTE https URLs for client_id / redirect_uri / client_uri /
@@ -31,6 +52,10 @@ class Config {
     this.vercelUrl = process.env.VERCEL_URL || 'localhost:3000';
     this.frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     this.userAgent = process.env.USER_AGENT || 'tracker-backend/1.0.0';
+    // atproto Spaces: alpha, opt-in. Gates the `space:` OAuth grant above and
+    // is reported to the frontend by /oauth/session so the UI can show the
+    // Spaces surfaces only where they can actually work.
+    this.spacesEnabled = SPACES_ENABLED;
 
     // OAuth configuration (default a missing scheme to https://)
     this.oauthClientId = process.env.OAUTH_CLIENT_ID
@@ -64,6 +89,7 @@ class Config {
     console.log(`🔗 Frontend URL: ${this.frontendUrl}`);
     console.log(`🌐 Vercel URL: ${this.vercelUrl}`);
     console.log(`🔧 Environment: ${this.nodeEnv}`);
+    console.log(`🛰️  atproto Spaces: ${this.spacesEnabled ? 'enabled (alpha)' : 'disabled'}`);
 
     // Warn if Supabase is not configured
     if (!this.supabaseUrl || !this.supabaseServiceKey) {
@@ -195,3 +221,4 @@ class Config {
 const config = new Config();
 module.exports = config;
 module.exports.OAUTH_SCOPE = OAUTH_SCOPE;
+module.exports.SPACES_ENABLED = SPACES_ENABLED;

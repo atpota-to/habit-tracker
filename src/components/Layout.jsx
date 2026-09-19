@@ -17,6 +17,7 @@ import Btn from './grain/Btn.jsx'
 import Skeleton from './grain/Skeleton.jsx'
 import { EASE_OUT, DUR_SHEET } from './grain/constants.js'
 import { initTrackers, savePreferences, useTrackers } from '../state/trackerStore.js'
+import { initSpaces } from '../state/spaceStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
 import { openQuickLog, openNotifications, useUI, closeSheet } from '../state/uiStore.js'
@@ -74,6 +75,10 @@ export default function Layout() {
     if (isAuthenticated && oauthClient?.agent && session?.did) {
       initTrackers(oauthClient.agent, session.did, session.handle)
       initNotifications(session.did)
+      // atproto Spaces: probe in the background. Nothing waits on it — the app
+      // is fully usable on the public network, and the Spaces surfaces appear
+      // only if this comes back supported.
+      initSpaces(oauthClient, session.did)
     }
   }, [isAuthenticated, oauthClient, session])
 
