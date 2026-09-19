@@ -51,41 +51,56 @@ export default function SpacesSection() {
             : SPACE_COPY.unsupported}
         </p>
         <Group className="g-mt-4">
-          <Row label="Check again" sub="Re-ask your PDS whether it serves spaces" onPress={() => refreshSpaces({ force: true })} />
+          <Row
+            label="Check again"
+            sub="Re-ask your PDS whether it serves spaces"
+            onPress={() => refreshSpaces({ force: true })}
+          />
         </Group>
       </Section>
     )
   }
 
   return (
-    <Section label="Private spaces" action={<Badge tone="accent">Alpha</Badge>}>
-      <p className="g-lede">
-        A space keeps trackers off the public firehose: instead of your public repo, they go to a permissioned repo
-        your PDS only hands to people you’ve let in. {SPACE_COPY.notEncrypted}
-      </p>
+    <>
+      <Section label="Private spaces" action={<Badge tone="accent">Alpha</Badge>}>
+        <p className="g-lede">
+          A space keeps trackers off the public firehose: instead of your public repo they go to a permissioned repo,
+          which your PDS only hands to people you’ve let in. {SPACE_COPY.notEncrypted}
+        </p>
 
-      <Group className="g-mt-4">
-        <Row
-          label="Your private space"
-          sub={
-            personal
-              ? privateCount > 0
-                ? `${privateCount} tracker${privateCount === 1 ? '' : 's'} saved here`
-                : 'Ready — choose it when you create a tracker'
-              : 'Not created yet. New trackers default to the public network.'
-          }
-          value={personal ? 'On' : null}
-          tone="quiet"
-          onPress={personal ? undefined : ensurePersonalSpace}
-          disabled={busy || !!personal}
-        />
-      </Group>
+        <Group className="g-mt-4">
+          <Row
+            label="Your private space"
+            sub={
+              personal
+                ? privateCount > 0
+                  ? `${privateCount} tracker${privateCount === 1 ? '' : 's'} saved here`
+                  : 'Ready — choose it when you create a tracker'
+                : 'Not created yet. New trackers go to the public network.'
+            }
+            value={personal ? 'On' : null}
+            tone="quiet"
+            onPress={personal ? undefined : ensurePersonalSpace}
+            disabled={busy || !!personal}
+          />
+        </Group>
 
-      <Section label="Groups" action={<Btn size="sm" variant="quiet" onClick={openCreateGroup}>New group</Btn>}>
+        <p className="g-lede g-mt-4">{SPACE_COPY.alpha}</p>
+      </Section>
+
+      <Section
+        label="Groups"
+        action={
+          <Btn size="sm" variant="quiet" onClick={openCreateGroup}>
+            New group
+          </Btn>
+        }
+      >
         {groups.length === 0 ? (
           <p className="g-lede">
             A group is a space several people share. Trackers and challenges inside one are visible to its members and
-            nobody else — not the feed, not the app’s own AppView, which can’t index permissioned data at all.
+            nobody else — not the feed, and not this app’s own AppView, which can’t index permissioned data at all.
           </p>
         ) : (
           <Group>
@@ -101,8 +116,6 @@ export default function SpacesSection() {
           </Group>
         )}
       </Section>
-
-      <p className="g-lede g-mt-4">{SPACE_COPY.alpha}</p>
-    </Section>
+    </>
   )
 }

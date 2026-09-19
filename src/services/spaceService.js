@@ -37,12 +37,18 @@ function looksUnsupported(err) {
 
 let _supportCache = null
 
+// A "no" is only true until the host ships support, and Spaces are rolling out
+// right now — so a negative answer expires and we ask again. A "yes" doesn't
+// need one: a host that served listSpaces once isn't going to stop, and if it
+// does the call simply fails and the UI degrades.
+const NO_TTL_MS = 24 * 60 * 60 * 1000
+
 function readCachedSupport() {
   if (_supportCache !== null) return _supportCache
   try {
-    const raw = localStorage.getItem(SUPPORT_KEY)
-    if (raw === 'yes') return (_supportCache = true)
-    if (raw === 'no') return (_supportCache = false)
+    const raw = JSON.parse(localStorage.getItem(SUPPORT_KEY) || 'null')
+    if (raw?.v === true) return (_supportCache = true)
+    if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) return (_supportCache = false)
   } catch {}
   return null
 }
@@ -50,7 +56,7 @@ function readCachedSupport() {
 function cacheSupport(value) {
   _supportCache = value
   try {
-    localStorage.setItem(SUPPORT_KEY, value ? 'yes' : 'no')
+    localStorage.setItem(SUPPORT_KEY, JSON.stringify({ v: value, at: Date.now() }))
   } catch {}
 }
 

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Field from './grain/Field.jsx'
 import OptionList from './grain/OptionList.jsx'
-import { useSpaces, ensurePersonalSpace } from '../state/spaceStore.js'
+import { useSpaces, ensurePersonalSpace, loadSpaceLabel } from '../state/spaceStore.js'
 import { SPACE_COPY } from '../constants/spaces.js'
 import { shortSpaceLabel } from '../utils/spaceUri.js'
 
@@ -18,15 +18,24 @@ export default function SpaceDestination({ value, onChange, label = 'Where it’
   const { supported, personal, groups, labelsBySpace } = useSpaces()
   const [working, setWorking] = useState(false)
 
+  // Hooks run before the early return below, unconditionally.
+  useEffect(() => {
+    if (!supported) return
+    for (const g of groups) {
+      if (labelsBySpace[g.uri] === undefined) loadSpaceLabel(g.uri)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supported, groups.map((g) => g.uri).join(',')])
+
   if (!supported) return null
 
   const options = [
-    ...(groupsOnly
-      ? []
-      : [
-          { value: '', label: SPACE_COPY.publicLabel, sub: SPACE_COPY.publicSub },
-          { value: 'personal', label: SPACE_COPY.personalLabel, sub: SPACE_COPY.personalSub },
-        ]),
+    // The public option is always present, in both modes: without it there is
+    // no way back to the default once a space has been picked.
+    groupsOnly
+      ? { value: '', label: 'Anyone', sub: 'Open to the whole network, like every other challenge' }
+      : { value: '', label: SPACE_COPY.publicLabel, sub: SPACE_COPY.publicSub },
+    ...(groupsOnly ? [] : [{ value: 'personal', label: SPACE_COPY.personalLabel, sub: SPACE_COPY.personalSub }]),
     ...groups.map((g) => ({
       value: g.uri,
       label: labelsBySpace[g.uri] || shortSpaceLabel(g.uri),
@@ -34,8 +43,8 @@ export default function SpaceDestination({ value, onChange, label = 'Where it’
     })),
   ]
 
-  // groupsOnly with no groups yet: nothing to choose between.
-  if (!options.length) return null
+  // groupsOnly with no groups yet: a lone "Anyone" row is not a choice.
+  if (options.length < 2) return null
 
   const current = value === null || value === undefined ? '' : value === personal ? 'personal' : value
 
