@@ -1,0 +1,192 @@
+/* MULTITRACK — m02 · layout
+   docs/multitrack.md §C.1 (the phone screen), §C.2 (desktop), §B.1 and §B.8.
+
+   A page is: top bar → optional clock strip → .mt-page → the dock. The
+   DOCUMENT is the scroll region and the dock is sticky, never fixed, so the
+   page reserves the dock's band as bottom padding and the safe area under it.
+
+   There is no hero card, no tile grid and no two-column board. Timelines and
+   ledgers run edge to edge (.mt-page--flush); everything else sits inside the
+   one gutter. */
+
+.mt-app {
+  display: flex;
+  flex-direction: column;
+  /* Mirrors html/#root: the always-scrollable height, so the viewport regime
+     never flips under the sticky dock. See m00-base.css. */
+  min-height: calc(100dvh + var(--scroll-buffer));
+  background: var(--pa);
+  color: var(--tx);
+}
+
+.mt-page {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  padding-left: var(--gut);
+  padding-right: var(--gut);
+  /* The band the dock occupies (Dock writes --dock-h inline on .mt-app from
+     the rows it shows) plus the home indicator. */
+  padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+}
+
+/* Timelines and ledgers place their own columns and bleed to both edges. */
+.mt-page--flush {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* A page that supplies its own bottom furniture (a sticky foot) and does not
+   want the dock reservation doubled. */
+.mt-app[data-dock='none'] .mt-page {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ---- utilities (§B.8) — geometry only ------------------------------------
+   These never carry colour, font or border; that is what the type and row
+   classes are for. */
+
+.mt-flex {
+  display: flex;
+  align-items: center;
+}
+.mt-col {
+  display: flex;
+  flex-direction: column;
+}
+.mt-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mt-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mt-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mt-gap-1 {
+  gap: 4px;
+}
+.mt-gap-2 {
+  gap: 8px;
+}
+.mt-gap-3 {
+  gap: 14px;
+}
+
+.mt-mt-1 {
+  margin-top: 4px;
+}
+.mt-mt-2 {
+  margin-top: 8px;
+}
+.mt-mt-3 {
+  margin-top: 14px;
+}
+.mt-mb-1 {
+  margin-bottom: 4px;
+}
+.mt-mb-2 {
+  margin-bottom: 8px;
+}
+.mt-mb-3 {
+  margin-bottom: 14px;
+}
+
+.mt-nowrap {
+  white-space: nowrap;
+}
+.mt-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mt-right {
+  text-align: right;
+}
+
+/* Visually hidden, still read. */
+.mt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- desktop (§C.2) -------------------------------------------------------
+   No dock. The screen is a grid: the content on the left, an inspector column
+   on the right holding whatever is selected, its actions, this week's figures
+   and the spec. 1000px is the breakpoint hooks/useIsMobile.js agrees with,
+   because sheetRoutes.classifyLocation uses it to route sheet-vs-page. */
+
+@media (min-width: 1000px) {
+  .mt-page {
+    /* The dock is gone; a .mt-desk-foot (if the screen has one) reserves its
+       own height through the shell. */
+    padding-bottom: 0;
+  }
+
+  /* A screen that carries an inspector. The inspector is a column of the page
+     grid, not a floating panel. */
+  .mt-page--insp {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--insp-w);
+    align-items: start;
+    padding-left: 0;
+    padding-right: 0;
+    min-height: 0;
+  }
+  .mt-page--insp > :first-child {
+    min-width: 0;
+    padding-left: var(--gut);
+    padding-right: var(--gut);
+  }
+  .mt-page--insp.mt-page--flush > :first-child {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
+/* The inspector column itself. On a phone it is just a block under the
+   content (the Sessions screen shows the selected mark this way); at
+   desktop widths it becomes the right-hand column with its ink edge. */
+.mt-insp {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px var(--gut);
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .mt-insp {
+    position: sticky;
+    top: var(--topbar-h);
+    border-left: 1px solid var(--tx);
+    padding: 18px 22px;
+  }
+}
+
+.mt-insp-sec {
+  min-width: 0;
+}
+/* An inspector block opens on its caps label with a 1px ink line under it
+   (Desktop-Timeline.dc.html): "Selected clip", "This week", "Spec". */
+.mt-insp-sec > .mt-caps--s:first-child {
+  display: block;
+  border-bottom: 1px solid var(--tx);
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}

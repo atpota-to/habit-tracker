@@ -1,332 +1,249 @@
 /*
- * Design tokens — GRAIN (see docs/grain.md §A; that document is binding).
+ * Design tokens — MULTITRACK (see docs/multitrack.md §A; that document is
+ * binding). This file replaces the GRAIN token block the way GRAIN replaced
+ * the Observatory.
  *
- * Grain replaces the Observatory. There is no sky, no glass, no blur, no
- * shadow, no gradient, no radius and no monospace voice. The whole system is
- * ONE REPEATING UNIT (--u: 28px), hairlines carrying every separation, one
- * type family, and one accent used only for a derived value, a live value or
- * a target notch.
+ * Time runs across the screen and every tracker is a track. Paper and ink, a
+ * dim ink, a rule and a grid line; six tape labels that name a track and
+ * never its status; one red, and only for the record dot. No radius, no
+ * shadow, no blur, no gradient, no panel, no accent.
  *
- * Three axes drive the palette:
- *   1. Light / dark   → [data-theme-mode='light'|'dark'] on <html>: DAY paper
- *      vs NIGHT paper. The theme choice 'system' means AUTO = by the local
- *      clock (light 08:00–18:30), not the OS. Set by src/utils/theme.js and
- *      pre-painted by the inline script in index.html — keep that contract.
- *   2. Color scheme   → [data-color-scheme='…'] changes the ACCENT HUE AND
- *      NOTHING ELSE. Paper, ink, dim and both hairlines are constant across
- *      all twelve schemes. Every id is a preferences-lexicon enum value and
- *      some are leveling/referral rewards: NEVER delete one.
- *   3. UI style       → [data-ui-style] is retained for the preferences enum
- *      but NO CSS keys off it any more. Grain is the only style.
+ * The file has four parts:
+ *   1. :root — the day primitives, the type and size scales, motion.
+ *   2. :root[data-theme-mode='dark'] — night. Same structure, inverted paper.
+ *   3. The label palette — identical in both modes (tape is tape).
+ *   4. TRANSITION ALIASES — the old GRAIN names, mapped onto Multitrack
+ *      values so screens that have not been converted yet keep rendering.
+ *      Deleted by the final sweep (docs/multitrack.md §K.1).
  *
- * New Grain code uses the Grain primitives (--pa --tx --dim --hr --hr2 --ac
- * --acs --acw --u). The --color-* / --radius-* / --shadow-* names at the
- * bottom are COMPATIBILITY ALIASES for straggler call sites only.
+ * Root attributes, all preserved: data-theme-mode (light|dark),
+ * data-color-scheme and data-ui-style (written for the preferences enums —
+ * NO CSS keys off them any more; a scheme changes nothing visible and the
+ * Settings row says so), data-hand (right|left), data-clock (running).
  */
 
 :root {
-  /* ---- THE UNIT ------------------------------------------------------
-     Every vertical measure in the app is 1u (28px, read-only row), 2u
-     (56px, any interactive row — 28px is under the 44px touch minimum) or
-     4u (112px, a hero readout or chart block). Nothing in between. */
-  --u: 28px;
+  /* ---- paper and ink (§A.1) ------------------------------------------
+     Paper is the ONLY background. Chrome — top bar, dock, sheets — is paper
+     too; a sheet is separated by its scrim and a 1px ink line, never by a
+     second surface colour. */
+  --pa: #ECEBE6; /* paper */
+  --tx: #1B1B1A; /* ink — text, filled marks, primary button fill, the playhead */
+  /* Dim ink — keys, meta, timestamps, inactive nav words, captions.
+     4.9:1 on day paper: clears AA for normal text. Never lighten. */
+  --dim: #6B6A66;
+  --hr: #D2D0C9; /* rule — row separators, table lines, the ruler's minor ticks */
+  --grid: #DEDCD5; /* grid line — day/hour columns behind lanes; also ghost marks */
 
-  /* ---- accent seeds (default scheme = sky) ---------------------------
-     [data-color-scheme='…'] overrides these four and nothing else; the
-     day/night blocks below derive --ac / --acs / --acw from them. These
-     defaults are the first-paint fallback before initScheme() hydrates —
-     keep them in sync with the [data-color-scheme='sky'] block. */
-  --ac-h: 212;
-  --ac-s: 41%;
-  --ac-l-day: 30%;
-  --ac-l-night: 67%;
-
-  /* ---- type ----------------------------------------------------------
-     ONE family, three weights (400/600/700), tabular numerals globally.
-     There is no second face and no monospace: structure comes from
-     alignment, not from a type switch. */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-
-  --fs-micro: 0.64rem; /* jot-gutter timestamps, dense meta */
-  --fs-label: 0.61rem; /* the caps label: .16em tracking, 600, --dim */
-  --fs-tiny: 0.72rem; /* chips, table headers */
-  --fs-k: 0.82rem; /* row key / left side */
-  --fs-lede: 0.84rem; /* one-sentence explanatory text */
-  --fs-v: 0.88rem; /* row value / right side (600) */
-  --fs-body: 0.94rem; /* paragraph body, inputs */
-  --fs-h3: 0.98rem; /* sub-heading (600, -.01em) */
-  --fs-h2: 1.12rem; /* section heading (700, -.025em) */
-  --fs-h1: 1.5rem; /* page title (700, -.035em) */
-  --fs-hero: 2rem; /* the one big number on a detail screen */
-
-  /* ---- space + size --------------------------------------------------- */
-  --sp-1: 2px; /* hairline-adjacent nudge */
-  --sp-2: 4px; /* icon/label gap */
-  --sp-3: 7px; /* inline gap (u/4) */
-  --sp-4: 14px; /* block gap (u/2) */
-  --sp-5: 28px; /* section gap (1u) */
-  --sp-6: 56px; /* major break (2u) */
-
-  --gut: 16px; /* page side gutter */
-  /* The permanent margin-jot timestamp column. 2u: at 44px a 12-hour stamp
-     ("2:05 PM" needs ~40px against 35px of usable gutter) wrapped onto two
-     lines and dragged every jot row off the unit grid. */
-  --jot-gut: calc(var(--u) * 2);
-  --tap: 44px; /* minimum touch target */
-  --page-max: 680px; /* page content max-width */
-  /* The dock's own box: the util tool SHELF (--tap — its children are 44px
-     marks, and the shelf hugs them; see .g-dock-util in 50-chrome.css) + the
-     main row (2u) = 100px. The shelf was 1u once and its 44px tools overhung
-     the dock's top hairline and swallowed the page's taps; then 2u, which
-     padded 12px of dead paper into permanent chrome. --tap is the floor that
-     keeps the tools inside without the padding. */
-  --dock-h-base: calc(var(--u) * 2 + var(--tap));
-  /* The BAND the dock occupies at the bottom of the viewport — what every page
-     reserves as bottom padding and what the toaster floats above. Normally the
-     dock alone; while a clock runs the telltale strip joins the band (2u more),
-     so the running clock has reserved space in the layout instead of floating
-     over the page swallowing taps. See .g-clock-chip in 50-chrome.css. */
-  --dock-h: var(--dock-h-base);
-  /* Permanent overflow so iOS never reflows the sticky dock. LOAD-BEARING —
-     this is a PWA workaround, not a style choice. */
-  --scroll-buffer: 24px;
-  /* There is no top chrome in Grain; the safe area is the whole "header".
-     .g-app may restate this — same value. */
-  --header-h: env(safe-area-inset-top);
-
-  /* ---- motion ---------------------------------------------------------
-     Animatable properties are exhaustively: opacity, transform: translate*,
-     width, height, background-color, color, border-color. No filter, no
-     blur, no scale past 1, no bounce, no springs. */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-1: 60ms; /* mechanic feedback (tooth rise, strata select) */
-  --dur-2: 120ms; /* value / opacity changes */
-  --dur-3: 180ms; /* the longest transition permitted, except sheets */
-  --dur-sheet: 300ms; /* sheet slide only */
-}
-
-/* A clock is running: the telltale strip (2u) sits in the dock band, so every
-   page reserves it. Set on <html> by src/components/RunningClockChip.jsx. */
-:root[data-clock='running'] {
-  --dock-h: calc(var(--dock-h-base) + var(--u) * 2);
-}
-
-/* ---------------------------------------------------------------------------
- * COLOR SCHEMES — accent hue only.
- *
- * A scheme sets four seeds: hue, saturation, and a lightness for day and for
- * night. It does NOT touch paper, ink, dim or the hairlines: Grain schemes
- * change the SIGNAL, never the world. (--sky-filter is gone with the sky.)
- *
- * The ids are a lexicon enum written to the synced preferences record and the
- * four unlockable ones are progression rewards (see constants/schemes.js +
- * utils/leveling.js). An id may never be deleted or renamed.
- * ------------------------------------------------------------------------- */
-
-/* SKY (default) — the reference ink blue. These seeds reproduce the spec
-   hexes #2E4A6B (day) / #86A9CE (night). */
-[data-color-scheme='sky'] {
-  --ac-h: 212;
-  --ac-s: 41%;
-  --ac-l-day: 30%;
-  --ac-l-night: 67%;
-}
-
-/* STARLIGHT (id: indigo) */
-[data-color-scheme='indigo'] {
-  --ac-h: 245;
-  --ac-s: 34%;
-  --ac-l-day: 34%;
-  --ac-l-night: 70%;
-}
-
-/* TWILIGHT (id: violet) */
-[data-color-scheme='violet'] {
-  --ac-h: 278;
-  --ac-s: 30%;
-  --ac-l-day: 36%;
-  --ac-l-night: 72%;
-}
-
-/* MOONTIDE (id: ocean) */
-[data-color-scheme='ocean'] {
-  --ac-h: 192;
-  --ac-s: 38%;
-  --ac-l-day: 28%;
-  --ac-l-night: 64%;
-}
-
-/* VERDANT (id: emerald) */
-[data-color-scheme='emerald'] {
-  --ac-h: 152;
-  --ac-s: 32%;
-  --ac-l-day: 26%;
-  --ac-l-night: 62%;
-}
-
-/* AFTERGLOW (id: rose) */
-[data-color-scheme='rose'] {
-  --ac-h: 342;
-  --ac-s: 34%;
-  --ac-l-day: 34%;
-  --ac-l-night: 72%;
-}
-
-/* EMBER (id: amber) */
-[data-color-scheme='amber'] {
-  --ac-h: 28;
-  --ac-s: 44%;
-  --ac-l-day: 32%;
-  --ac-l-night: 62%;
-}
-
-/* MIST (id: slate) */
-[data-color-scheme='slate'] {
-  --ac-h: 215;
-  --ac-s: 12%;
-  --ac-l-day: 32%;
-  --ac-l-night: 68%;
-}
-
-/* ---- unlockable schemes (leveling / referral rewards) ---- */
-
-/* HORIZON (id: sunset, Lv 3) */
-[data-color-scheme='sunset'] {
-  --ac-h: 12;
-  --ac-s: 46%;
-  --ac-l-day: 34%;
-  --ac-l-night: 68%;
-}
-
-/* NEBULA (id: nebula, Lv 6) */
-[data-color-scheme='nebula'] {
-  --ac-h: 300;
-  --ac-s: 32%;
-  --ac-l-day: 34%;
-  --ac-l-night: 72%;
-}
-
-/* AURORA (id: aurora, Lv 10) */
-[data-color-scheme='aurora'] {
-  --ac-h: 168;
-  --ac-s: 36%;
-  --ac-l-day: 26%;
-  --ac-l-night: 62%;
-}
-
-/* SOLSTICE (id: gold, Lv 16) */
-[data-color-scheme='gold'] {
-  --ac-h: 42;
-  --ac-s: 48%;
-  --ac-l-day: 30%;
-  --ac-l-night: 60%;
-}
-
-/* ---------------------------------------------------------------------------
- * DAY — the paper. Also the bare :root fallback, so a first paint before
- * initTheme() runs is correct rather than flashing.
- * ------------------------------------------------------------------------- */
-:root,
-:root[data-theme-mode='light'] {
-  --pa: #dedcd6; /* paper — the only background colour in the app */
-  --tx: #1d1f1e; /* ink — text, filled marks, primary button fill */
-  /* Secondary ink — labels, keys, timestamps, inactive nav. It carries EVERY
-     .g-label and .g-sub, so it is normal-size body text and must clear WCAG AA
-     4.5:1 on the paper: #6F716C measured 3.6:1 and failed. #5D5F5B is 4.71:1 on
-     --pa and still only 2.57:1 against --tx (which is 12.1:1 on paper), so the
-     two inks stay clearly ranked. */
-  --dim: #5d5f5b;
-  --hr: #c5c3bc; /* hairline — every separator and ordinary border */
-  --hr2: #adaaa1; /* strong hairline — button/chip/input borders, comb teeth */
-
-  /* the one accent: derived values, live values and target notches ONLY */
-  --ac: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day));
-  --acs: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day) / 0.13); /* scrub/band fill */
-  --acw: hsl(var(--ac-h) var(--ac-s) var(--ac-l-day) / 0.3); /* live hairline */
-
-  --pr: color-mix(in srgb, var(--tx) 6%, transparent); /* press / hover wash */
-  /* the wash composited over paper — OPAQUE, for resting chrome bands (the
-     dock's nav band, the sticky action bars): sticky surfaces must be opaque
-     or scrolling content ghosts through the translucent wash */
-  --band: color-mix(in srgb, var(--tx) 6%, var(--pa));
-
-  --neg: #a6372a; /* semantic red — destructive + error ONLY */
-  --neg-w: rgba(166, 55, 42, 0.12);
-
-  --scrim: rgba(29, 31, 30, 0.42); /* sheet backdrop — flat, never blurred */
+  /* Press wash on rows and buttons while :active. Never at rest. */
+  --pr: color-mix(in srgb, var(--tx) 6%, transparent);
+  /* Sheet backdrop. Flat, never blurred. */
+  --scrim: rgba(27, 27, 26, 0.42);
+  /* The record dot. Recording state ONLY — the one red in the app. */
+  --rec: #C0392B;
+  /* Destructive confirm text and error copy only. Not misses, not "behind". */
+  --neg: #A6372A;
+  /* The ONE permitted resting tint: a selected ledger cell, a skeleton bone.
+     Nothing else may take a resting fill that is not paper or ink. */
+  --paper-off: color-mix(in srgb, var(--tx) 4%, var(--pa));
 
   color-scheme: light;
+
+  /* ---- type (§A.3) ----------------------------------------------------
+     Two families, no monospace. Loaded from Google Fonts in index.html and
+     runtime-cached by the service worker; the system stack stands in before
+     the first fetch, so nothing may depend on the web font's metric. */
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-narrow: 'Archivo Narrow', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+
+  --fs-caps-s: 10px; /* ruler labels, column heads, section heads (narrow, caps, .1em) */
+  --fs-caps: 11px; /* track labels in lanes (narrow, caps, .08em, 600) */
+  --fs-caps-l: 12px; /* top bar titles, zoom words, tab-row words (narrow, caps, .12em) */
+  --fs-caps-xl: 13px; /* desktop top bar title (narrow, caps, .12em, 600) */
+  --fs-micro: 10px; /* mark stubs inside lanes */
+  --fs-meta: 12px; /* timestamps, readings under labels, notes */
+  --fs-s: 13px; /* row keys, secondary text, tab words on phone */
+  --fs-m: 14px; /* body, row values, log lines */
+  --fs-l: 15px; /* option names in the wizard */
+  --fs-input: 16px; /* text inputs — NEVER smaller: iOS zooms the page below 16 */
+  --fs-h: 22px; /* screen / sheet titles (600, -.01em) */
+  --fs-fig: 28px; /* the one big figure in an inspector or a solo head (600, -.01em) */
+  --lh: 1.3; /* default; 1.45 for running copy */
+
+  /* ---- space and size (§A.4) ------------------------------------------ */
+  --gut: 14px; /* page side gutter (24px at ≥1000px, below) */
+  --tap: 44px; /* minimum touch target and the default row */
+  --row: 44px; /* settings / log rows */
+  --row-l: 52px; /* option rows in the wizard, field rows */
+  --line: 30px; /* a log line — the whole line is a 30px button */
+  --topbar-h: 44px; /* 52px on desktop, below */
+  --act-h: 72px; /* the dock's action row */
+  --zoom-h: 40px; /* the dock's zoom / filter word row */
+  --tabs-h: 48px; /* the dock's tab row */
+  --foot-h: 56px; /* a sheet's or a page's single-action foot */
+  --lane: 90px; /* one track lane in the multitrack (82px on desktop) */
+  --lane-s: 62px; /* a lane in a mini multitrack */
+  --label-col: 84px; /* the track-name column left of the lanes (220px desktop) */
+  --insp-w: 320px; /* the desktop inspector column */
+  --sheet-w: 420px; /* a sheet on desktop — a right-side panel */
+  --sw: 8px; /* an inline label swatch; 10px in a lane label, 12/14px in a head */
+
+  /* The band pages reserve at the bottom. `Dock` sets it as an inline custom
+     property on .mt-app from the rows it actually shows; this is the standing
+     fallback (action + zoom + tabs) so a page reserves something sane before
+     the dock has measured, and so unconverted screens keep their reservation. */
+  --dock-h-base: 100px;
+  --dock-h: var(--dock-h-base);
+
+  /* LOAD-BEARING iOS PWA MECHANIC — kept verbatim from GRAIN. Permanent tiny
+     overflow so the document is ALWAYS scrollable and the sticky dock never
+     re-anchors. See src/styles/main/m00-base.css for the full explanation. */
+  --scroll-buffer: 24px;
+
+  /* ---- motion (§A.5) --------------------------------------------------
+     Animatable properties are exhaustively: opacity, transform:
+     translateX/Y, width, height, background-color, border-color. The
+     playhead does not animate — it re-renders once a minute; a recording
+     clip grows by re-render, not by CSS animation. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-1: 60ms; /* mark feedback */
+  --dur-2: 120ms; /* values, page crossfade */
+  --dur-3: 180ms; /* the longest permitted */
+  --dur-sheet: 300ms; /* sheet slide */
 }
 
 /* ---------------------------------------------------------------------------
- * NIGHT — the same paper, inverted. Nothing else changes: same unit, same
- * hairline structure, same accent hue at a lighter step.
+ * NIGHT — same structure, inverted paper. Nothing else changes.
  * ------------------------------------------------------------------------- */
 :root[data-theme-mode='dark'] {
-  --pa: #1c1d1b;
-  --tx: #e3e1d9;
-  --dim: #8b8c85;
-  --hr: #33342f;
-  --hr2: #4a4b44;
-
-  --ac: hsl(var(--ac-h) var(--ac-s) var(--ac-l-night));
-  --acs: hsl(var(--ac-h) var(--ac-s) var(--ac-l-night) / 0.16);
-  --acw: hsl(var(--ac-h) var(--ac-s) var(--ac-l-night) / 0.34);
+  --pa: #1C1D1F;
+  --tx: #E6E4DE;
+  --dim: #9A9891; /* 6.0:1 on night paper */
+  --hr: #34342F;
+  --grid: #2A2B2E;
 
   --pr: color-mix(in srgb, var(--tx) 8%, transparent);
-  --band: color-mix(in srgb, var(--tx) 8%, var(--pa));
-
-  --neg: #e0806f;
-  --neg-w: rgba(224, 128, 111, 0.16);
-
   --scrim: rgba(0, 0, 0, 0.58);
+  --rec: #C0392B; /* the record dot is the same red in both faces */
+  --neg: #E0806F;
+  --paper-off: color-mix(in srgb, var(--tx) 4%, var(--pa));
 
   color-scheme: dark;
 }
 
 /* ---------------------------------------------------------------------------
- * APP-WIDE COMPATIBILITY ALIASES (docs/grain.md §A.6).
+ * TAPE LABELS — the track palette (§A.2).
  *
- * Non-visual code across the app still reads these names; remapping them means
- * that code keeps working and renders correctly Grain. They are declared once
- * here — because every Grain primitive is redefined on the SAME element
- * (<html>) per mode, each alias resolves to the active mode's value
- * automatically, with no per-mode duplication.
+ * A track's `color` field holds one of six label ids; absent or unknown ⇒
+ * grey. A label colours the track's swatch, its marks and its clips. It never
+ * colours text (text is ink or dim), never a background behind text, never
+ * chrome. Category tints inside a time track are opacities of the label:
+ * 1, .7, .45, .3, .2, .15 in category order.
  *
- * NEW GRAIN CODE MUST NOT REFERENCE THESE. Use --pa / --tx / --dim / --hr /
- * --hr2 / --ac / --acs / --acw directly.
+ * Identical day and night: tape does not change colour when the lights go out.
+ * Mustard and kraft fall under 3:1 against paper, so a mark is never colour
+ * alone — it always sits in a named lane or beside its figure.
  * ------------------------------------------------------------------------- */
 :root {
-  /* surfaces — there are no panels and no elevation, only paper */
+  --label-brick: #A5432F;
+  --label-slate: #3E6CA0;
+  --label-mustard: #C9A227;
+  --label-moss: #6F8A2F;
+  --label-plum: #7D3F70;
+  --label-kraft: #B8843A;
+  --label-grey: #8A8983;
+}
+
+/* ---- desktop (≥1000px) — the breakpoint hooks/useIsMobile.js agrees with -- */
+@media (min-width: 1000px) {
+  :root {
+    --gut: 24px;
+    --topbar-h: 52px;
+    --lane: 82px;
+    --label-col: 220px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * TRANSITION ALIASES — deleted by the final sweep.
+ *
+ * docs/multitrack.md §K.1. Every GRAIN custom property that `src/` still
+ * references, remapped onto Multitrack values so screens that have not been
+ * converted yet keep rendering. Declared once, on the same element the
+ * primitives are declared on, so each alias resolves to the active mode's
+ * value with no per-mode duplication.
+ *
+ * NEW CODE MUST NOT REFERENCE ANY NAME BELOW THIS LINE. Use --pa / --tx /
+ * --dim / --hr / --grid / --rec / --neg / --label-* and the scales above.
+ * ------------------------------------------------------------------------- */
+:root {
+  /* THE UNIT is retired: Multitrack measures in rows (--row, --row-l, --line)
+     and lanes (--lane). Kept at its old value so the unit-based partials and
+     the D3 charts still lay out. */
+  --u: 28px;
+
+  /* Structure. GRAIN's strong hairline is Multitrack's ink line. */
+  --hr2: var(--tx);
+
+  /* THE ACCENT IS GONE. There is no derived-value colour any more: a derived
+     value reads in ink and a live one carries the record dot. Every old
+     accent name resolves to ink (or an ink wash) so nothing turns blue. */
+  --ac: var(--tx);
+  --acs: color-mix(in srgb, var(--tx) 13%, transparent);
+  --acw: color-mix(in srgb, var(--tx) 30%, transparent);
+
+  /* Chrome is paper, so the old opaque chrome wash IS paper. */
+  --band: var(--pa);
+  --neg-w: color-mix(in srgb, var(--neg) 12%, transparent);
+
+  /* Type scale (GRAIN's rem ladder). --fs-micro is a Multitrack token and is
+     NOT aliased here — its 10px is within a hair of GRAIN's 0.64rem. */
+  --fs-label: 0.61rem;
+  --fs-tiny: 0.72rem;
+  --fs-k: 0.82rem;
+  --fs-lede: 0.84rem;
+  --fs-v: 0.88rem;
+  --fs-body: 0.94rem;
+  --fs-h3: 0.98rem;
+  --fs-h2: 1.12rem;
+  --fs-h1: 1.5rem;
+  --fs-hero: 2rem;
+
+  /* Space ladder. */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 7px;
+  --sp-4: 14px;
+  --sp-5: 28px;
+  --sp-6: 56px;
+
+  --jot-gut: 44px; /* the margin-jot timestamp gutter is 44px in Multitrack */
+  --page-max: 680px;
+  --header-h: env(safe-area-inset-top); /* there is no top chrome to reserve */
+
+  /* Surfaces — there are no panels and no elevation, only paper. */
   --color-bg: var(--pa);
   --color-bg-elevated: var(--pa);
   --color-surface: transparent;
   --color-surface-2: var(--pr);
   --color-surface-3: var(--pr);
 
-  /* structure */
   --color-border: var(--hr);
-  --color-border-strong: var(--hr2);
+  --color-border-strong: var(--tx);
   --color-border-accent: var(--acw);
 
-  /* ink — Grain has two inks, not three, so secondary and muted are both --dim */
   --color-text: var(--tx);
   --color-text-secondary: var(--dim);
   --color-text-muted: var(--dim);
 
-  /* the one accent */
-  --color-accent: var(--ac);
-  --color-accent-strong: var(--ac);
+  --color-accent: var(--tx);
+  --color-accent-strong: var(--tx);
   --color-accent-soft: var(--acs);
   --color-on-accent: var(--pa);
 
-  /* charts are ink */
   --color-data: var(--tx);
   --color-data-soft: var(--hr);
 
-  /* semantics — there is NO success green: a met goal is a DERIVED value, so
-     it reads in --ac. Red survives for destructive/error only. Warnings are
-     quiet (dim), never amber. */
   --color-positive: var(--tx);
   --color-positive-soft: transparent;
   --color-on-positive: var(--pa);
@@ -338,19 +255,15 @@
   --color-success: var(--tx);
   --color-error: var(--neg);
 
-  /* forms */
   --color-input-bg: transparent;
-  --color-input-border: var(--hr2);
+  --color-input-border: var(--tx);
 
-  /* misc */
   --color-ring-track: var(--hr);
   --color-skeleton: var(--hr);
-  --color-skeleton-highlight: var(--hr2);
+  --color-skeleton-highlight: var(--grid);
   --color-overlay: var(--scrim);
 
-  /* geometry — radius is 0 EVERYWHERE. Buttons are bordered rectangles, never
-     pills; the only circles in Grain are tap-dots and pulse rings, which set
-     border-radius: 50% directly. */
+  /* Radius is 0 everywhere; the only circle is the record dot. */
   --radius-sm: 0px;
   --radius: 0px;
   --radius-md: 0px;
@@ -358,19 +271,18 @@
   --radius-pill: 0px;
   --radius-tile: 0px;
 
-  /* depth — there is none. Structure is hairlines. */
+  /* Depth: there is none. Structure is a rule or an ink line. */
   --shadow-sm: none;
   --shadow: none;
   --shadow-lg: none;
   --glow-accent: none;
 
-  /* DEPRECATED. The instrument voice is retired: one family only. Never
-     reference --font-mono in new code. */
+  /* DEPRECATED. Two families, neither of them monospace. */
   --font-mono: var(--font-sans);
 
-  /* DEPRECATED. Per-substrate colour is retired — substrates are told apart by
-     name and shape, not hue. These exist only so straggler call sites (and
-     SUBSTRATE_META[x].color, which returns var(--kind-*)) still compile. */
+  /* DEPRECATED. Per-substrate colour is retired — a substrate is told apart
+     by its MARK (bar, clip, flag, stack, region), never by a hue. Colour
+     names the TRACK, via --label-*. */
   --kind-neutral: var(--dim);
   --kind-neutral-soft: transparent;
   --kind-number: var(--dim);
@@ -395,27 +307,14 @@
   --kind-logbook-soft: transparent;
 }
 
-/* ---------------------------------------------------------------------------
- * DELETED WITH NO ALIAS (docs/grain.md §A.6). Any surviving reference is a
- * build error to fix at the call site, not to paper over here:
- *
- *   every --sky-*   (--sky-0..3, --sky-horizon, --sky-horizon-a, --sky-stars,
- *                    --sky-sun, --sky-sun-color, --sky-sun-x/-alt/-up/-core,
- *                    --sky-moon-*, --sky-lum, --sky-cloud, --sky-cloud-soft,
- *                    --sky-filter, --sky-pan)
- *   --dock-ink      (the cloud-bank ink compensation — no cloud bank exists)
- *   --scheme-h, --scheme-s, --scheme-ch, --scheme-on
- *   --accent-h, --accent-s, --accent-l-dark, --accent-h-light,
- *   --accent-s-light, --accent-l-light, --on-accent-dark, --on-accent-light
- *   --k, --k-soft   (the per-substrate colour custom prop)
- *
- * Also deleted: the [data-ui-style='anisota'] serif + square-everything
- * overrides. data-ui-style is retained on <html> for the preferences enum
- * (constants/uiStyles.js ids unchanged), but NO CSS keys off it — Grain is
- * the only style.
- * ------------------------------------------------------------------------- */
+/* A clock is running: GRAIN's telltale strip took 2u of the dock band and
+   every page reserved it. Kept until the chrome conversion lands — the
+   Multitrack `Dock` sets --dock-h inline on .mt-app and overrides this. */
+:root[data-clock='running'] {
+  --dock-h: calc(var(--dock-h-base) + var(--u) * 2);
+}
 
-/* Bootstrap only. src/styles/main/00-base.css owns the full element
+/* Bootstrap only. src/styles/main/m00-base.css owns the full element
    normalisation; this keeps first paint correct if main.css is late. */
 html {
   background: var(--pa);

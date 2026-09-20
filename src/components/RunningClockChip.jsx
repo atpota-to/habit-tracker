@@ -1,25 +1,27 @@
 import { useState, useEffect } from 'react'
-import { Square } from 'lucide-react'
 import { useClock, stopClock } from '../state/clockStore.js'
 import { trackerByUri } from '../state/trackerStore.js'
-import { openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { formatClock, formatDuration } from '../utils/duration.js'
-import Btn from './grain/Btn.jsx'
+import { recordPathForUri } from '../utils/sheetRoutes.js'
+import ClockStrip from './mt/ClockStrip.jsx'
 
-// The one-clock-per-account telltale. In Grain a running clock is normally the
-// ROW itself filling (RunningBand), so this global version is the smallest
-// honest form of that: a 2u paper strip — one hairline, no glass, no pill —
-// carrying the tracker's name, the elapsed time (a LIVE value, which is what
-// the accent is for) and a stop target.
+// THE ONE LIVE THING OFF THE TIMELINE (docs/multitrack.md rule 1, §B.1, §C.1).
 //
-// It sits in the DOCK BAND, directly above the dock, never over the page: while
-// it shows it stamps `data-clock="running"` on <html>, which grows --dock-h by
-// its own 2u (public/theme.css), so every page's bottom padding reserves it and
-// it can never cover — or swallow a tap meant for — a row. Its reachable side
-// follows `[data-hand]` (80-hand.css).
+// A running session is normally the clip touching the playhead; this is that
+// clip's telltale everywhere else — the `mt-clock-strip`, a paper band with
+// one hairline directly UNDER the top bar, carrying the track, its category,
+// the ticking elapsed and a Stop word. The only red in the app is the record
+// dot beside it.
 //
-// The name opens the tracker; the square stops the clock and logs the session.
+// It is in normal flow, not fixed: the strip reserves its own height between
+// the bar and the page, so it can never cover a row or swallow a tap meant
+// for one. (In GRAIN it floated in the dock band and grew `--dock-h`; §C.1
+// moves it to the top, so the band no longer has to account for it. The
+// `data-clock="running"` root attribute is still written — it is a preserved
+// root hook, §A.6 — and pages may key off it.)
+//
+// The name opens the track; Stop stops the clock and logs the session.
 // Renders nothing when no clock is running.
 export default function RunningClockChip() {
   const { running } = useClock()
@@ -31,7 +33,7 @@ export default function RunningClockChip() {
     return () => clearInterval(id)
   }, [running])
 
-  // Reserve the strip's height in the layout for as long as it is mounted.
+  // The preserved root hook: a page can reserve for / key off a live clock.
   useEffect(() => {
     const root = document.documentElement
     if (!running) {
@@ -57,21 +59,16 @@ export default function RunningClockChip() {
   }
 
   // No live region on purpose — the readout ticks every second and would spam
-  // screen readers; the stop button's label carries the state.
+  // screen readers; the link and the Stop button carry the state in their
+  // labels. `to` is the track's solo view as a REAL <a> (§D), so long-press,
+  // middle-click and "copy link" all work; the router decides page-vs-sheet.
   return (
-    <div className="g-clock-chip">
-      <div className="g-clock-chip-inner">
-        <button
-          type="button"
-          className="g-inline g-nowrap g-grow"
-          onClick={() => openDetail(running.trackerUri)}
-          aria-label={`Clock running on ${name} — open tracker`}
-        >
-          <span className="g-trunc">{name}</span>
-          <span className="g-num">{formatClock(secs)}</span>
-        </button>
-        <Btn iconOnly variant="quiet" onClick={stop} ariaLabel="Stop the clock and log" icon={<Square size={14} />} />
-      </div>
-    </div>
+    <ClockStrip
+      name={name}
+      category={running.category}
+      elapsed={formatClock(secs)}
+      to={recordPathForUri(running.trackerUri) || undefined}
+      onStop={stop}
+    />
   )
 }

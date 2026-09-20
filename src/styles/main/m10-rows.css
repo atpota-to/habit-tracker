@@ -1,0 +1,308 @@
+/* MULTITRACK — m10 · rows, sections, words, swatches
+   docs/multitrack.md §C.4 (a row), §C.5 (words), §B.3.
+   Artboards: Settings.dc.html, Settings-Goal.dc.html, New-1-Kind.dc.html,
+   New-2-Tune.dc.html.
+
+   EVERYTHING IS A ROW, AND EVERY ROW IS REACHABLE (rule 5). Settings are
+   rows; a setting that locks prints the word LOCKED and the reason. Nothing
+   is gated by usage or hidden behind a menu except destructive actions.
+
+   A row's separator is a 1px rule. A RUN of rows opens on a 1px ink line (the
+   group takes it, so the first row does not draw its own). */
+
+/* ---- section ------------------------------------------------------------- */
+
+.mt-sec {
+  display: block;
+}
+.mt-sec + .mt-sec {
+  margin-top: 18px;
+}
+
+.mt-sec-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  height: 30px;
+  padding-bottom: 4px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* The one quiet sentence beside a section head ("two settings lock once
+   entries exist"). Archivo, not narrow, and not shouted. */
+.mt-sec-note {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: var(--dim);
+  text-align: right;
+}
+
+/* ---- a run of rows -------------------------------------------------------- */
+
+.mt-group {
+  border-top: 1px solid var(--tx);
+}
+.mt-group > .mt-row:first-child,
+.mt-group > li:first-child > .mt-row {
+  border-top: 0;
+}
+
+/* The two lines. A rule separates; an ink line begins or ends something. */
+.mt-hr {
+  height: 0;
+  border: 0;
+  border-top: 1px solid var(--hr);
+}
+.mt-rule {
+  height: 0;
+  border: 0;
+  border-top: 1px solid var(--tx);
+}
+
+/* ---- the row -------------------------------------------------------------- */
+
+.mt-row {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--row);
+  padding: 6px 0;
+  border-top: 1px solid var(--hr);
+  color: var(--tx);
+  font-size: var(--fs-m);
+  text-align: left;
+  background: none;
+}
+
+/* The taller row: wizard options and field rows. Its key column is narrower
+   because the value is an input that wants the width. */
+.mt-row--l {
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  min-height: var(--row-l);
+}
+
+/* A pressable row is a real <a> or <button>; it shows the press wash while
+   active and nothing at rest. */
+.mt-row--press {
+  cursor: pointer;
+}
+.mt-row--press:active {
+  background: var(--pr);
+}
+.mt-row--press[aria-disabled='true'],
+.mt-row--press:disabled {
+  cursor: default;
+  color: var(--dim);
+}
+.mt-row--press[aria-disabled='true']:active,
+.mt-row--press:disabled:active {
+  background: none;
+}
+
+.mt-row-k {
+  font-size: var(--fs-s);
+  color: var(--dim);
+  min-width: 0;
+}
+
+.mt-row-v {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-m);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mt-row-v > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The trailing word or mark: "›" on a row that opens something, a count, a
+   unit. Dim unless it is the LOCKED tag. */
+.mt-row-t {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+/* The boxed LOCKED tag. A locked row is never hidden or disabled-looking —
+   it prints the word and, underneath, the reason. */
+.mt-lock {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tx);
+  border: 1px solid var(--tx);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+/* The explanation under a row — why a setting is locked, what a toggle does,
+   the honest visibility copy. */
+.mt-note {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--dim);
+  padding: 0 0 8px;
+}
+
+/* ---- wizard option rows (New-1-Kind) -------------------------------------- */
+
+.mt-opt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--row-l);
+  border-bottom: 1px solid var(--hr);
+  color: var(--tx);
+  text-align: left;
+  cursor: pointer;
+}
+.mt-opt:active {
+  background: var(--pr);
+}
+.mt-opt--on {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+
+/* The 96×32 mini lane that previews the option's mark, drawn in grey. */
+.mt-opt-lane {
+  position: relative;
+  width: 96px;
+  height: 32px;
+  overflow: hidden;
+}
+
+/* ---- words (§C.5) ---------------------------------------------------------
+   Enums, cadences, scopes, zooms, filters and segmented choices are ALL a row
+   of words. The chosen one is 600 with a 2px ink bottom line. More than five
+   options wrap; they never become a select. */
+
+.mt-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.mt-word {
+  font-size: var(--fs-m);
+  color: var(--dim);
+  padding: 2px 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mt-word--on {
+  color: var(--tx);
+  font-weight: 600;
+  border-bottom-color: var(--tx);
+}
+.mt-word:disabled,
+.mt-word[aria-disabled='true'] {
+  color: var(--hr);
+  cursor: default;
+}
+
+/* ---- swatches (the tape-label choice) -------------------------------------
+   Six labels and "none". A swatch is a square of tape; the chosen one wears a
+   2px ink outline, because the label is the colour and the selection must not
+   be one. */
+
+.mt-swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mt-swatch {
+  width: 26px;
+  height: 26px;
+  background: var(--label-grey);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.mt-swatch--on {
+  outline: 2px solid var(--tx);
+  outline-offset: 2px;
+}
+
+/* The "none" choice is a word, not a crossed-out square. */
+.mt-swatches .mt-word {
+  margin-left: 6px;
+  font-size: var(--fs-meta);
+}
+
+/* ---- the inline swatch ----------------------------------------------------
+   A track's label beside its name, in a line, a head or a solo head. */
+
+.mt-sw {
+  display: inline-block;
+  width: var(--sw);
+  height: var(--sw);
+  background: var(--label-grey);
+  flex-shrink: 0;
+}
+.mt-sw--l {
+  width: 12px;
+  height: 12px;
+}
+.mt-sw--xl {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- the tape palette, applied ---------------------------------------------
+   Colour never arrives inline: a swatch or a mark carries data-label and the
+   palette resolves it. Any partial that draws a label-coloured element uses
+   the same attribute so there is exactly one place the six colours land. */
+
+.mt-sw[data-label='brick'],
+.mt-swatch[data-label='brick'] {
+  background: var(--label-brick);
+}
+.mt-sw[data-label='slate'],
+.mt-swatch[data-label='slate'] {
+  background: var(--label-slate);
+}
+.mt-sw[data-label='mustard'],
+.mt-swatch[data-label='mustard'] {
+  background: var(--label-mustard);
+}
+.mt-sw[data-label='moss'],
+.mt-swatch[data-label='moss'] {
+  background: var(--label-moss);
+}
+.mt-sw[data-label='plum'],
+.mt-swatch[data-label='plum'] {
+  background: var(--label-plum);
+}
+.mt-sw[data-label='kraft'],
+.mt-swatch[data-label='kraft'] {
+  background: var(--label-kraft);
+}
+.mt-sw[data-label='grey'],
+.mt-swatch[data-label='grey'] {
+  background: var(--label-grey);
+}

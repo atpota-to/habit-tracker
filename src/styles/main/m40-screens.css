@@ -1,0 +1,63 @@
+/* MULTITRACK — m40 · screens
+   docs/multitrack.md §K (ownership) and §K.1 (the transition).
+
+   THIS FILE IS SHARED. It holds screen-specific geometry that no primitive
+   owns — the wizard's preview lane, a solo head, the feed legend, the login
+   column — and nothing else. Anything reusable belongs in a primitive
+   (m01–m31, owned by the foundation); ask for one rather than growing a
+   one-off here.
+
+   HOW TO ADD TO IT. Each feature area gets ONE clearly delimited block, and
+   only its owner edits it, so parallel work never collides:
+
+       ==== home + detail ====
+       .mt-solo-head { … }
+       ==== end home + detail ====
+
+   Write the opening and closing markers as CSS comments (this file's own
+   header cannot nest them). Keep your block alphabetically placed among the
+   others, never edit inside someone else's markers, and never re-declare a
+   class the closed vocabulary in §B already owns.
+
+   THE RULES STILL APPLY IN HERE. Only mt- class names. Only the tokens in
+   public/theme.css — no hex literal ever, and none of the transition
+   aliases (--color-…, --u, --sp-…, --ac…): those exist for the
+   un-converted GRAIN partials and die in the final sweep. No radius, no
+   shadow, no blur, no gradient, no accent, no status colour, no
+   per-substrate colour.
+
+   The file is intentionally empty of rules. */
+
+/* ==== chrome + login ==== */
+
+/* The logged-out landing column (docs/multitrack.md §G "Login"). One column,
+   three sections, a mini multitrack each — no bento, no tiles, no hero card.
+   It only needs to breathe: everything on it is already a primitive. */
+
+.mt-landing {
+  max-width: 560px;
+  padding-top: 28px;
+  padding-bottom: calc(40px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1000px) {
+  .mt-landing {
+    margin: 0 auto;
+    padding-top: 56px;
+  }
+}
+
+.mt-landing-sec {
+  margin-top: 32px;
+}
+
+/* A sample multitrack bleeds to the page's edges the way a real one does:
+   the track-label column supplies its own gutter, so the block cancels the
+   page's. */
+.mt-landing-tl {
+  margin-left: calc(var(--gut) * -1);
+  margin-right: calc(var(--gut) * -1);
+  border-top: 1px solid var(--tx);
+}
+
+/* ==== end chrome + login ==== */

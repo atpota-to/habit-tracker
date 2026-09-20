@@ -1,0 +1,621 @@
+/* MULTITRACK — m20 · the timeline
+   Owns exactly the classes of docs/multitrack.md §B.5: mt-tl*, mt-track*,
+   mt-lane, mt-mark*, mt-playhead*, mt-paceline, mt-goalline, mt-dayrows.
+   Geometry is the artboards' (Week.dc.html, Desktop-Timeline.dc.html,
+   Solo-Time.dc.html, Solo-Project.dc.html, Profile.dc.html).
+
+   Time runs across: a lane is a relative box, a mark is absolutely placed
+   inside it from the fractions utils/timeline.js returns. Nothing here has a
+   radius, a shadow or a gradient; the only circles are the record dot and the
+   ping ring. Colour NAMES the track: an element carrying data-label resolves
+   the tape palette into --mt-label once, below, and every mark inside paints
+   with it. Status is never a colour. */
+
+/* ---- the tape label, resolved ---------------------------------------------
+   The one place a lane's colour is decided. `data-label` also lands on the
+   .mt-sw swatch, which m10-rows.css paints; here it becomes the custom
+   property every mark inherits. */
+
+[data-label='brick'] {
+  --mt-label: var(--label-brick);
+}
+[data-label='slate'] {
+  --mt-label: var(--label-slate);
+}
+[data-label='mustard'] {
+  --mt-label: var(--label-mustard);
+}
+[data-label='moss'] {
+  --mt-label: var(--label-moss);
+}
+[data-label='plum'] {
+  --mt-label: var(--label-plum);
+}
+[data-label='kraft'] {
+  --mt-label: var(--label-kraft);
+}
+[data-label='grey'] {
+  --mt-label: var(--label-grey);
+}
+
+/* ---- the block -------------------------------------------------------------
+   One column of tracks with the playhead over the lot. --mt-labelcol is the
+   track-name column; the playhead measures from it. */
+
+.mt-tl {
+  position: relative;
+  --mt-labelcol: var(--label-col);
+  --mt-lane-h: var(--lane);
+}
+
+.mt-tl--mini {
+  --mt-lane-h: var(--lane-s);
+}
+
+/* ---- the ruler (28px) ------------------------------------------------------ */
+
+.mt-tl-ruler {
+  display: grid;
+  grid-template-columns: var(--mt-labelcol) 1fr;
+  height: 28px;
+  border-bottom: 1px solid var(--tx);
+}
+
+.mt-tl-ruler-l {
+  display: flex;
+  align-items: center;
+  padding-left: var(--gut);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-tl-grid {
+  display: grid;
+  align-items: center;
+  touch-action: pan-y;
+}
+
+.mt-tl-grid:focus-visible {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+
+.mt-tl-ruler-c {
+  padding-left: 4px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* The current column is ink and 600; everything after it has not happened. */
+.mt-tl-ruler-c--today {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.mt-tl-ruler-c--future {
+  color: var(--grid);
+}
+
+/* A grid line behind the lanes — one per column boundary. */
+.mt-tl-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--grid);
+  pointer-events: none;
+}
+
+/* ---- a track --------------------------------------------------------------- */
+
+.mt-track {
+  display: grid;
+  grid-template-columns: var(--mt-labelcol) 1fr;
+  height: var(--mt-lane-h);
+  border-bottom: 1px solid var(--hr);
+  position: relative;
+}
+
+.mt-track-label {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 6px 0 var(--gut);
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+}
+
+button.mt-track-label:active {
+  background: var(--pr);
+}
+
+.mt-track-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--tx);
+}
+
+/* A lane label's swatch is 10px (a line's is --sw, a head's 12–14px). */
+.mt-track-name .mt-sw {
+  width: 10px;
+  height: 10px;
+}
+
+.mt-track-read {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-meta);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The live line under the reading: the elapsed clock and the record dot. */
+.mt-track-live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: var(--fs-meta);
+  color: var(--tx);
+}
+
+/* ---- a lane ---------------------------------------------------------------- */
+
+.mt-lane {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+/* ---- marks -----------------------------------------------------------------
+   Every mark is a button. The base is the ink-free frame: no border, no
+   radius, no fill of its own — each kind paints itself with --mt-label. */
+
+.mt-mark {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  cursor: pointer;
+  opacity: var(--mt-tint, 1);
+}
+
+.mt-mark:focus-visible {
+  outline: 2px solid var(--tx);
+  outline-offset: 1px;
+  z-index: 3;
+}
+
+/* Selection is an outline, never a colour change. */
+.mt-mark--sel {
+  outline: 2px solid var(--tx);
+  outline-offset: 1px;
+  z-index: 2;
+}
+
+/* Imported history draws at half strength — it is real, it just did not
+   happen while you were watching. */
+.mt-mark--backfill {
+  opacity: calc(var(--mt-tint, 1) * 0.5);
+}
+
+/* number · value — a bottom-anchored bar with its figure above it. */
+.mt-mark--bar {
+  background: var(--mt-label);
+}
+
+.mt-mark--bar .mt-mark-label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  margin-bottom: 3px;
+  text-align: center;
+  font-size: var(--fs-micro);
+  color: var(--tx);
+}
+
+/* number · counter — 3×14px per unit, ghosts up to the goal. */
+.mt-mark--tick {
+  width: 3px;
+  height: 14px;
+  background: var(--mt-label);
+}
+
+/* An unfilled slot: what has not been done yet is a grid line, not a colour. */
+.mt-mark--ghost {
+  background: var(--grid);
+}
+
+/* A tick and a flag are thin — give the finger something to land on. */
+.mt-mark--tick::before,
+.mt-mark--flag::before {
+  content: '';
+  position: absolute;
+  inset: -6px -5px;
+}
+
+/* number · toggle — a filled square for a kept day, an outlined one for a
+   logged miss. Nothing at all when the day was never logged. */
+.mt-mark--yes,
+.mt-mark--no {
+  width: 10px;
+  height: 10px;
+}
+
+.mt-mark--yes {
+  background: var(--mt-label);
+}
+
+.mt-mark--no {
+  border: 1.5px solid var(--mt-label);
+}
+
+/* number · rating — a line at the level, the words on desktop. */
+.mt-mark--step {
+  height: 3px;
+  background: var(--tx);
+}
+
+.mt-mark--step .mt-mark-label {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  font-size: var(--fs-micro);
+  color: var(--dim);
+  /* The words are a desktop luxury; the phone has the level itself. */
+  display: none;
+}
+
+/* time — a clip, tinted by its category; a running one carries the dot. */
+.mt-mark--clip {
+  min-width: 4px;
+  background: var(--mt-label);
+}
+
+.mt-mark--clip .mt-dot {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin: -3px 0 0 3px;
+}
+
+/* The one live thing on screen (§0 rule 1). A running clip ends AT the
+   playhead and its record dot sits just past it, so it has to draw over the
+   playhead's 1px ink line (z-index 1) rather than under it. */
+.mt-mark--live {
+  z-index: 2;
+}
+
+/* list — a stem with a text stub; colliding stubs keep only the first. */
+.mt-mark--flag {
+  width: 12px;
+}
+
+.mt-mark--flag::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--mt-label);
+}
+
+.mt-mark--flag-stub {
+  position: absolute;
+  left: 11px;
+  top: 0;
+  max-width: 68px;
+  font-size: var(--fs-micro);
+  color: var(--tx);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* dataset — 5px rows stacked 9px apart, the overflow counted in a stub. */
+.mt-mark--row {
+  height: 5px;
+  background: var(--mt-label);
+}
+
+.mt-mark--row .mt-mark-label {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  font-size: var(--fs-micro);
+  color: var(--dim);
+}
+
+/* game — a block per match, 6px wider per round, the result as its stub. */
+.mt-mark--game {
+  height: 22px;
+  background: var(--mt-label);
+}
+
+.mt-mark--game .mt-mark-label {
+  position: absolute;
+  left: 100%;
+  top: 4px;
+  margin-left: 4px;
+  font-size: var(--fs-micro);
+  color: var(--tx);
+  white-space: nowrap;
+}
+
+/* project — a band from the start to the due date, planned beyond now. */
+.mt-mark--region {
+  background: var(--mt-label);
+}
+
+.mt-mark--region-plan {
+  background: var(--mt-label);
+  opacity: 0.35;
+}
+
+/* project — a milestone: a rotated square, filled when it is done. The square
+   is the button's own ::before so the label beside it stays level. */
+.mt-mark--diamond,
+.mt-mark--diamond-plan {
+  width: 14px;
+  height: 14px;
+}
+
+.mt-mark--diamond::before,
+.mt-mark--diamond-plan::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--tx);
+  transform: rotate(45deg);
+}
+
+.mt-mark--diamond::before {
+  background: var(--mt-label);
+}
+
+.mt-mark--diamond-plan::before {
+  background: var(--pa);
+}
+
+.mt-mark--diamond .mt-mark-label,
+.mt-mark--diamond-plan .mt-mark-label {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--fs-micro);
+  color: var(--tx);
+  white-space: nowrap;
+}
+
+/* Alternating labels so two close milestones do not collide. */
+.mt-mark--diamond .mt-mark-label[data-above],
+.mt-mark--diamond-plan .mt-mark-label[data-above] {
+  top: auto;
+  bottom: 20px;
+}
+
+.mt-mark--diamond-plan .mt-mark-label {
+  color: var(--dim);
+}
+
+/* ---- the drag surface on today's column -----------------------------------
+   §E.4: dragging in a number lane sets today's figure. The engine is the
+   shared pointer capture (mt/useScrub.js) — a 4px intent threshold, so a tap
+   never commits, and arrow keys step the same value. The fill is the track's
+   label at .25, the same weight the Scrub row uses.
+   (Classes beyond §B.5: mt-lane-drag / mt-lane-fill.) */
+
+.mt-lane-drag {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: pan-y;
+  cursor: ns-resize;
+}
+
+.mt-lane-drag:focus-visible {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+
+.mt-lane-fill {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 0;
+  background: var(--mt-label);
+  opacity: 0.25;
+}
+
+.mt-lane-drag[data-dragging] .mt-lane-fill {
+  opacity: 0.45;
+}
+
+/* ---- the playhead ----------------------------------------------------------
+   A 1px ink line at now with a reversed tag right-aligned to it. It does not
+   animate: the screen re-renders it once a minute. */
+
+.mt-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--tx);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.mt-playhead-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  background: var(--tx);
+  color: var(--pa);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ---- the pace and goal lines ----------------------------------------------- */
+
+.mt-paceline,
+.mt-goalline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.mt-paceline {
+  border-top: 1px solid var(--hr);
+}
+
+.mt-goalline {
+  border-top: 1px dashed var(--tx);
+}
+
+.mt-paceline .mt-mark-label,
+.mt-goalline .mt-mark-label {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  font-size: var(--fs-micro);
+  color: var(--dim);
+}
+
+/* ---- the solo day rows -----------------------------------------------------
+   Solo-Time: one row per day of the week under a shared hour ruler, today
+   last, taller, and carrying the playhead. */
+
+.mt-dayrows {
+  position: relative;
+}
+
+.mt-dayrow {
+  display: grid;
+  height: 34px;
+  border-bottom: 1px solid var(--hr);
+  position: relative;
+}
+
+.mt-dayrow .mt-track-label {
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 var(--gut);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-dayrow--today {
+  height: 60px;
+}
+
+.mt-dayrow--today .mt-track-label {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+/* A clip in a day row fills the row rather than sitting at a lane's height. */
+.mt-dayrow .mt-mark--clip {
+  top: 9px;
+  height: 16px;
+}
+
+.mt-dayrow--today .mt-mark--clip {
+  top: 16px;
+  height: 28px;
+}
+
+/* ---- desktop (≥1000px) -----------------------------------------------------
+   Wider label column, shorter lanes, and the figures the phone has no room
+   for (bar labels, rating words, flag stubs) come into their own. */
+
+@media (min-width: 1000px) {
+  .mt-tl-ruler-c {
+    padding-left: 8px;
+    font-size: var(--fs-caps);
+  }
+
+  .mt-tl-ruler-l {
+    padding-left: 20px;
+  }
+
+  .mt-track-label {
+    padding: 14px 16px 0 20px;
+  }
+
+  .mt-track-name {
+    font-size: var(--fs-caps-l);
+  }
+
+  .mt-track-name .mt-sw {
+    width: 12px;
+    height: 12px;
+  }
+
+  .mt-track-read {
+    font-size: var(--fs-s);
+    margin-top: 6px;
+  }
+
+  .mt-mark--bar .mt-mark-label,
+  .mt-mark--flag-stub,
+  .mt-mark--step .mt-mark-label,
+  .mt-mark--row .mt-mark-label {
+    font-size: 11px;
+  }
+
+  .mt-mark--step .mt-mark-label {
+    display: block;
+  }
+
+  .mt-mark--flag-stub {
+    max-width: none;
+  }
+
+  .mt-playhead-tag {
+    height: 18px;
+    padding: 0 6px;
+    font-size: var(--fs-caps);
+  }
+}

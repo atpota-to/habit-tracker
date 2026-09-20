@@ -1,4 +1,4 @@
-// Bottom-tab navigation config. The tab bar shows four tabs; their order is
+// Bottom-tab navigation config. The tab bar shows five tabs; their order is
 // user-customizable (drag-to-reorder in Settings) and adapts to handedness.
 //
 // The stored order (`preferences.navOrder`) is kept in the RIGHT-HAND display
@@ -11,33 +11,29 @@
 import { Home, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
 
 // Tab metadata, keyed by a stable id that's what we persist in `navOrder`.
-// `label` is the full name — aria-labels, the Settings reorder editor, the
-// desktop rail. `short` is the word the DOCK shows.
+// `label` is the full, formal name — aria-labels and the Settings reorder
+// editor. `short` is the WORD the chrome shows.
 //
-// THE DOCK SHOWS WHOLE WORDS. NO ABBREVIATIONS.
-// The old codes were Observatory leftovers: the home tab read "Sky" (a design
-// that no longer exists), Insights read "Ins" and Challenges read "Chal", which
-// on a real phone look like truncation bugs rather than names.
+// NAVIGATION IS WORDS (docs/multitrack.md rule 4). No tab icon, no
+// abbreviation, no stump: five whole words that fit a 320px phone and read as
+// names rather than truncation. Multitrack renames the surfaces after what
+// they hold, which is also what the artboards' tab row says
+// (Week.dc.html):
 //
-// Five tabs plus the action cell share 288px of content at 320px — 46px each,
-// 38px of it text — so the budget is genuinely about five characters per tab
-// (see the .04em dock tracking in styles/main/50-chrome.css). Full names do not
-// fit at any width: "CHALLENGES" alone measures 87px. So each tab gets a
-// complete, ordinary word instead of a clipped one:
+//   Tracks     the multitrack — every track across this week
+//   Sessions   the shared timeline: what people logged, as tracks or a Log
+//   Charts     the Insights tab: dashboards and reports
+//   Leagues    the Challenges tab: the place you compete
+//   You        your profile — and, from here, notifications, paper and settings
 //
-//   Home    the tracker list — where you land
-//   Feed    unchanged
-//   Stats   the Insights tab: charts and reports
-//   Arena   the Challenges tab: the place you compete
-//   You     your profile
-//
-// If a future tab genuinely needs a longer word, change what the dock SHOWS
-// (fewer tabs, or the word moves to the rail) — never ship a stump.
+// `Icon` is a leftover of the retired rail and is referenced by nothing in
+// the chrome any more; the keys, the routes and the mirroring below are
+// preserved exactly (§L).
 export const TABS = {
-  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Home', Icon: Home },
-  feed: { key: 'feed', to: '/feed', label: 'Feed', short: 'Feed', Icon: Radio },
-  insights: { key: 'insights', to: '/insights', label: 'Insights', short: 'Stats', Icon: BarChart3 },
-  challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', short: 'Arena', Icon: Trophy },
+  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Tracks', Icon: Home },
+  feed: { key: 'feed', to: '/feed', label: 'Feed', short: 'Sessions', Icon: Radio },
+  insights: { key: 'insights', to: '/insights', label: 'Insights', short: 'Charts', Icon: BarChart3 },
+  challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', short: 'Leagues', Icon: Trophy },
   profile: { key: 'profile', to: '/profile', label: 'Profile', short: 'You', Icon: CircleUser },
 }
 

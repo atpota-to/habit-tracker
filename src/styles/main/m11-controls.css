@@ -1,0 +1,233 @@
+/* MULTITRACK — m11 · buttons, marks, inputs, fields, avatars
+   docs/multitrack.md §B.4, §I (copy), §J (banned).
+   Artboards: Week.dc.html (the transport buttons), Settings.dc.html and
+   New-2-Tune.dc.html (the foot), Settings-Goal.dc.html (outlined word
+   buttons and the typed figure), Profile.dc.html (the avatar).
+
+   WORDS, NOT WIDGETS (rule 4). A button is a rectangle with a verb and its
+   object: "Stop 0:42", "Create from spec", "Mark step 6 done". Icons appear
+   only where a word cannot: the record dot, the stop square, the milestone
+   diamond, "‹" in a back link, "›" at the end of a row that opens something. */
+
+.mt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px; /* --btn m, the default */
+  padding: 0 18px;
+  background: var(--tx);
+  color: var(--pa);
+  font-family: var(--font-sans);
+  font-size: var(--fs-m);
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 0;
+}
+.mt-btn:active {
+  /* An ink button presses by lifting its ink a step, never by moving. */
+  background: color-mix(in srgb, var(--tx) 84%, var(--pa));
+}
+.mt-btn:disabled,
+.mt-btn[aria-disabled='true'] {
+  color: var(--hr);
+  background: color-mix(in srgb, var(--tx) 38%, var(--pa));
+  cursor: default;
+}
+
+/* Outline — the secondary action beside an ink one. */
+.mt-btn--line {
+  background: none;
+  color: var(--tx);
+  border: 1px solid var(--tx);
+  padding: 0 14px;
+}
+.mt-btn--line:active {
+  background: var(--pr);
+}
+.mt-btn--line:disabled,
+.mt-btn--line[aria-disabled='true'] {
+  background: none;
+  color: var(--dim);
+  border-color: var(--hr);
+}
+
+/* Text — the quiet escape beside a primary ("Create without a goal",
+   "Remove the goal"). Underlined, because it is a word doing a button's job. */
+.mt-btn--text {
+  height: auto;
+  min-height: var(--tap);
+  padding: 0;
+  background: none;
+  color: var(--dim);
+  font-size: var(--fs-s);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mt-btn--text:active {
+  color: var(--tx);
+  background: none;
+}
+.mt-btn--text:disabled,
+.mt-btn--text[aria-disabled='true'] {
+  background: none;
+  color: var(--hr);
+  text-decoration: none;
+}
+
+/* Record and stop keep the ink fill and carry the one mark a word cannot
+   replace. */
+.mt-btn--rec,
+.mt-btn--stop {
+  padding: 0 16px;
+}
+
+/* Sizes. */
+.mt-btn--s {
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--fs-s);
+}
+.mt-btn--m {
+  height: 40px;
+}
+.mt-btn--l {
+  height: 48px;
+  padding: 0 16px;
+}
+.mt-btn--block {
+  display: flex;
+  width: 100%;
+}
+
+/* ---- the two marks --------------------------------------------------------
+   The record dot is the ONLY circle in the app and the only red (§A.1
+   --rec, §J). The stop square is paper on ink, so it reads inside the
+   button that carries it. */
+
+.mt-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--rec);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.mt-dot--l {
+  width: 10px;
+  height: 10px;
+}
+
+.mt-square {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* ---- inputs ---------------------------------------------------------------
+   16px, never smaller: iOS zooms the page on focus below that. An input is a
+   line of type with an ink line under it while it is focused or filled —
+   there is no box, no fill, no radius. */
+
+.mt-input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-input);
+  color: var(--tx);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  outline: none;
+}
+.mt-input::placeholder {
+  color: var(--dim);
+}
+.mt-input--ink,
+.mt-input:focus {
+  border-bottom-color: var(--tx);
+}
+.mt-input:disabled {
+  color: var(--dim);
+}
+
+/* A native <select> exists only for lists of more than about twelve items
+   (time zones, collections); it wears the same line. */
+select.mt-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 18px;
+  cursor: pointer;
+}
+
+.mt-textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 8px 10px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-input);
+  line-height: 1.45;
+  color: var(--tx);
+  background: transparent;
+  border: 1px solid var(--tx);
+  outline: none;
+  resize: vertical;
+}
+.mt-textarea::placeholder {
+  color: var(--dim);
+}
+
+/* ---- a field (label + input) ---------------------------------------------- */
+
+.mt-field {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: var(--row-l);
+  border-bottom: 1px solid var(--hr);
+}
+/* A field whose control is tall (a textarea, a words row with a note) stacks
+   its label at the top instead of centring it. */
+.mt-field--top {
+  align-items: start;
+  padding: 12px 0;
+}
+.mt-field-k {
+  font-size: var(--fs-s);
+  color: var(--dim);
+}
+.mt-field--top .mt-field-k {
+  padding-top: 2px;
+}
+
+/* ---- avatar ---------------------------------------------------------------
+   Square. Always square: there are no rounded anything, and an initial on ink
+   is a better fallback than a grey circle. --mt-av is set inline (geometry). */
+
+.mt-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mt-av, 32px);
+  height: var(--mt-av, 32px);
+  flex-shrink: 0;
+  background: var(--tx);
+  color: var(--pa);
+  font-weight: 600;
+  font-size: calc(var(--mt-av, 32px) * 0.42);
+  line-height: 1;
+  object-fit: cover;
+  overflow: hidden;
+}
+.mt-avatar--l {
+  --mt-av: 56px;
+}

@@ -4,11 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <meta name="description" content="Track habits, goals, and data on the AT Protocol. Works offline." />
-    <!-- Grain day paper; the pre-paint script below swaps it for night. -->
-    <meta name="theme-color" content="#DEDCD6" />
+    <!-- Multitrack day paper; the pre-paint script below swaps it for night. -->
+    <meta name="theme-color" content="#ECEBE6" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!--
+      MULTITRACK type: Archivo for names and figures, Archivo Narrow for
+      rulers, track labels and section heads (docs/multitrack.md §A.3).
+      display=swap so the system stack paints first and nothing waits on the
+      network; the service worker runtime-caches both hosts for a year
+      (vite.config.js workbox runtimeCaching), so after the first visit the
+      faces are offline too. Nothing may depend on the web font's metric.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@400;500;600;700&display=swap"
+    />
 
     <!-- installable PWA / iOS standalone -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -34,9 +49,10 @@
       no pin it applies the mode WITHOUT writing localStorage, or auto silently
       becomes a permanent pin.
 
-      The colours here are the Grain paper tokens (--pa in public/theme.css):
-      day #DEDCD6, night #1C1D1B — the same literals as PAPER in
-      utils/theme.js. Paper is flat; theme-color is never tinted beyond it.
+      The colours here are the Multitrack paper tokens (--pa in
+      public/theme.css): day #ECEBE6, night #1C1D1F — the same literals as
+      PAPER in utils/theme.js. Paper is flat; theme-color is never tinted
+      beyond it.
     -->
     <script>
       (function () {
@@ -48,7 +64,7 @@
             var m = d.getHours() * 60 + d.getMinutes();
             mode = m >= 480 && m < 1110 ? 'light' : 'dark';
           }
-          var paper = mode === 'light' ? '#DEDCD6' : '#1C1D1B';
+          var paper = mode === 'light' ? '#ECEBE6' : '#1C1D1F';
           document.documentElement.setAttribute('data-theme-mode', mode);
           document.documentElement.style.background = paper;
           var tc = document.querySelector('meta[name="theme-color"]');

@@ -1,0 +1,134 @@
+import { useRef } from 'react'
+import { cx } from '../cx.js'
+import Ruler from './Ruler.jsx'
+import Track from './Track.jsx'
+import Lane from './Lane.jsx'
+import Playhead from './Playhead.jsx'
+import { ZOOMS, windowFor, nowX as nowXOf } from '../../../utils/timeline.js'
+
+/**
+ * The multitrack — MULTITRACK §B.5, §C, §E.
+ *
+ * Ruler, one Track per track, one playhead over the lot. Presentational: it is
+ * handed `tracks` and `marksByTrack` (from `utils/timeline.js#marksFor`) and
+ * calls back; it never reads a store.
+ *
+ * `size='mini'` is the profile / wizard / feed-inspector multitrack (shorter
+ * lanes, no mark labels). Pinching with two pointers steps the zoom — the
+ * discoverable path is the dock's zoom words, which call the same `onZoom`.
+ *
+ * @param {Array}  tracks  [{ uri, name, reading, live, color, scrub?, cols? }]
+ * @param {object} marksByTrack  { [uri]: Mark[] }
+ */
+export function Timeline({
+  zoom = 'week',
+  anchor,
+  now = new Date(),
+  window: win,
+  tracks = [],
+  marksByTrack = {},
+  onSelect,
+  selected = null,
+  onZoom,
+  onShift,
+  onToday,
+  onOpenTrack,
+  onTapLane,
+  onScrub,
+  labelCol,
+  size = 'full',
+  rulerLabels = true,
+  rulerLabel = 'Track',
+  playheadLabel,
+  className,
+}) {
+  const w = win || windowFor(zoom, anchor || now, now)
+  const n = w.cols.length || 1
+  const x = nowXOf(w, now)
+  const todayCol = w.cols.findIndex((c) => c.today)
+  const col = labelCol == null ? null : Number(labelCol)
+  const pinch = useRef(null)
+
+  function onPointerDown(e) {
+    if (!onZoom) return
+    const p = pinch.current || (pinch.current = new Map())
+    p.set(e.pointerId, e.clientX)
+    if (p.size === 2) {
+      const [a, b] = [...p.values()]
+      pinch.current.start = Math.abs(a - b)
+    }
+  }
+  function onPointerMove(e) {
+    const p = pinch.current
+    if (!onZoom || !p || p.size !== 2 || !p.start) return
+    p.set(e.pointerId, e.clientX)
+    const [a, b] = [...p.values()]
+    const d = Math.abs(a - b)
+    const i = ZOOMS.indexOf(zoom)
+    if (d > p.start * 1.5 && i > 0) {
+      p.start = d
+      onZoom(ZOOMS[i - 1])
+    } else if (d < p.start * 0.66 && i < ZOOMS.length - 1) {
+      p.start = d
+      onZoom(ZOOMS[i + 1])
+    }
+  }
+  function onPointerUp(e) {
+    const p = pinch.current
+    if (!p) return
+    p.delete(e.pointerId)
+    if (p.size < 2) p.start = null
+  }
+
+  return (
+    <div
+      className={cx('mt-tl', size === 'mini' && 'mt-tl--mini', className)}
+      style={col != null ? { '--mt-labelcol': `${col}px` } : undefined}
+      onPointerDown={onZoom ? onPointerDown : undefined}
+      onPointerMove={onZoom ? onPointerMove : undefined}
+      onPointerUp={onZoom ? onPointerUp : undefined}
+      onPointerCancel={onZoom ? onPointerUp : undefined}
+    >
+      {rulerLabels ? (
+        <Ruler
+          zoom={w.zoom}
+          window={w}
+          now={now}
+          labelCol={col}
+          label={rulerLabel}
+          onShift={onShift}
+          onToday={onToday}
+        />
+      ) : null}
+
+      {tracks.map((t) => (
+        <Track
+          key={t.uri}
+          label={t.name}
+          reading={t.reading}
+          live={t.live}
+          color={t.color}
+          labelCol={col}
+          onOpen={onOpenTrack ? () => onOpenTrack(t.uri) : undefined}
+        >
+          <Lane
+            marks={marksByTrack[t.uri] || []}
+            color={t.color}
+            cols={n}
+            todayCol={todayCol}
+            selected={selected}
+            onSelect={onSelect}
+            onTap={onTapLane ? () => onTapLane(t.uri) : undefined}
+            onScrub={t.scrub && onScrub ? (v) => onScrub(t.uri, v) : undefined}
+            scrub={t.scrub}
+            ariaLabel={t.scrub ? `Log ${t.name} for today — drag or use the arrow keys` : undefined}
+          />
+        </Track>
+      ))}
+
+      <Playhead x={x} label={playheadLabel} inset={col ?? 'var(--mt-labelcol)'} />
+    </div>
+  )
+}
+
+export default Timeline
