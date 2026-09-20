@@ -365,7 +365,7 @@ cx.js                        cx(...classes)  (moved from utils/grain.js)
 useScrub.js                  the pointer engine, moved verbatim from grain/
 spec.js                      serializeSpec / parseSpec / specItems, moved verbatim from grain/
 
-TopBar.jsx    <TopBar title left centre right nav status/>  — `nav` is the desktop word row, `status` the offline/syncing words; exports DeskNavContext for nothing else (the shell passes props)
+TopBar.jsx    <TopBar title left centre right nav status/>  — `nav` is the desktop word row, `status` the offline/syncing words (plain props; no context)
 BackLink.jsx  <BackLink to onClick>‹ Label</BackLink>
 Toggle2.jsx   <Toggle2 value onChange options=[{id,label,to?}]/>  the Timeline | Log pair (links when `to`)
 Dock.jsx      <Dock act zoom tabs/>  sets --dock-h from the rows given; `act`/`zoom` optional (rendered by the shell only)
