@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Heart, ExternalLink, Settings2 } from 'lucide-react'
-import Section from './grain/Section.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import Btn from './grain/Btn.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Words from './mt/Words.jsx'
+import Btn from './mt/Btn.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { pushToast } from '../state/toastStore.js'
-import Segmented from './Segmented.jsx'
 import {
   PATREON_URL,
   stripeEnabled,
@@ -17,27 +15,31 @@ import {
 // What a supporter gets. "Advanced features" is deliberately framed as coming
 // soon — the copy stays honest about what exists today.
 const PERKS = [
-  { title: 'Supporter badge', body: 'A badge on your profile; your name stands out in feeds.' },
-  { title: 'Credit in the app', body: 'A place among the people keeping this going.' },
-  { title: 'Advanced features', body: 'Early access to new power-user features. Coming soon.' },
+  ['Supporter badge', 'Beside your name'],
+  ['Credit in the app', 'Among the people funding it'],
+  ['Advanced features', 'Early access. Coming soon'],
 ]
 
-// Settings section inviting optional financial support (it sits below the
-// actual settings — an ask never leads the page). Two paths: a recurring Stripe
-// subscription (through the BFF backend) and a Patreon link.
+const PLAN_WORDS = [
+  { id: 'monthly', label: 'Monthly' },
+  { id: 'yearly', label: 'Yearly' },
+]
+
+// Optional financial support. Two paths: a recurring Stripe subscription
+// (through the BFF backend) and a Patreon link.
 //
-// GRAIN: a labelled section of hairline rows. The perks are rows, not a card
-// with tinted icons, and both support actions are bordered rectangles — the
-// ink-filled voice belongs to the user's content, not to asks.
+// MULTITRACK: rows and words. The billing period is a pair of words, the perks
+// are rows, and there is exactly one ink button — the ask itself. The whole
+// section degrades to a sentence when neither path is configured.
 export default function SupporterSection() {
   const { oauthClient, isAuthenticated } = useAuth()
   const [plan, setPlan] = useState('monthly')
   const [supporter, setSupporter] = useState(null)
-  // null = unknown (stay optimistic); false = backend says Stripe is off.
+  // null = unknown (stay optimistic); false = the backend says Stripe is off.
   const [stripeConfigured, setStripeConfigured] = useState(null)
   const [loading, setLoading] = useState(false)
 
-  // Handle the return from Stripe checkout (success/cancel), then refresh status.
+  // Handle the return from Stripe checkout (success/cancel), then refresh.
   useEffect(() => {
     try {
       const url = new URL(window.location.href)
@@ -55,8 +57,8 @@ export default function SupporterSection() {
     } catch {}
   }, [])
 
-  // Load current supporter status (the webhook may lag a moment after checkout,
-  // so re-check shortly after a successful return).
+  // Load current supporter status (the webhook may lag a moment after
+  // checkout, so re-check shortly after a successful return).
   useEffect(() => {
     if (!isAuthenticated) {
       setSupporter(null)
@@ -70,7 +72,6 @@ export default function SupporterSection() {
         if (info.stripeConfigured != null) setStripeConfigured(info.stripeConfigured)
       })
     load()
-    // The webhook can lag a beat behind a fresh checkout, so re-check once.
     const t = setTimeout(load, 3000)
     return () => {
       alive = false
@@ -79,7 +80,7 @@ export default function SupporterSection() {
   }, [isAuthenticated, oauthClient])
 
   const isSupporter = supporter?.active
-  // Show the Stripe path unless the backend explicitly reports it's not set up.
+  // Show the Stripe path unless the backend explicitly reports it is not set up.
   const showStripe = stripeEnabled && stripeConfigured !== false
 
   const onSupport = () => {
@@ -105,61 +106,59 @@ export default function SupporterSection() {
   }
 
   return (
-    <Section label="Support the app">
-      <p className="g-lede g-mb-4">
-        One person builds this app. Support is optional, goes straight to running it, and you can change or cancel
-        anytime.
-      </p>
-
+    <Section label="Support the app" note="optional, and cancellable anytime">
       <Group>
-        {isSupporter && <Row label="Status" value={supporter?.tier ? `Supporter · ${supporter.tier}` : 'Supporter'} />}
-        {PERKS.map((p) => (
-          <Row key={p.title} units={2} label={p.title} sub={p.body} />
+        {isSupporter ? (
+          <Row k="Status" v={supporter?.tier ? `Supporter · ${supporter.tier}` : 'Supporter'} />
+        ) : null}
+        {PERKS.map(([k, v]) => (
+          <Row key={k} k={k} v={v} />
         ))}
+        {showStripe && !isSupporter ? (
+          <Row>
+            <span className="mt-row-k">Plan</span>
+            <Words value={plan} onChange={setPlan} options={PLAN_WORDS} ariaLabel="Billing period" />
+            <span className="mt-row-t" aria-hidden="true" />
+          </Row>
+        ) : null}
+        {PATREON_URL ? (
+          <Row
+            k="Patreon"
+            v="Support through Patreon instead"
+            t={
+              <a className="mt-word" href={PATREON_URL} target="_blank" rel="noreferrer">
+                Open Patreon ›
+              </a>
+            }
+          />
+        ) : null}
       </Group>
 
       {isSupporter ? (
-        <div className="g-mt-4">
-          <p className="g-lede">You’re a supporter. Thank you.</p>
-          {showStripe && supporter?.source === 'stripe' && (
-            <div className="g-mt-3">
-              <Btn icon={<Settings2 size={16} />} onClick={onManage}>
+        <div className="mt-mt-3">
+          <p className="mt-copy mt-dim">You are a supporter. Thank you.</p>
+          {showStripe && supporter?.source === 'stripe' ? (
+            <div className="mt-mt-2">
+              <Btn variant="line" onClick={onManage}>
                 Manage support
               </Btn>
             </div>
-          )}
+          ) : null}
         </div>
-      ) : (
-        <div className="g-stack g-mt-4">
-          {showStripe && (
-            <>
-              <Segmented
-                value={plan}
-                onChange={setPlan}
-                ariaLabel="Billing period"
-                block
-                options={[
-                  { value: 'monthly', label: 'Monthly' },
-                  { value: 'yearly', label: 'Yearly' },
-                ]}
-              />
-              <Btn block icon={<Heart size={16} />} onClick={onSupport} disabled={loading} loading={loading}>
-                {loading ? 'Starting…' : 'Support with Stripe'}
-              </Btn>
-            </>
-          )}
-
-          {PATREON_URL && (
-            <Btn block href={PATREON_URL} target="_blank" rel="noreferrer" icon={<ExternalLink size={16} />}>
-              Support on Patreon
-            </Btn>
-          )}
-
-          {!showStripe && !PATREON_URL && (
-            <p className="g-lede">Support options are being set up. Check back soon.</p>
-          )}
+      ) : showStripe ? (
+        <div className="mt-mt-3">
+          <Btn onClick={onSupport} disabled={loading}>
+            {loading ? 'Starting…' : `Support ${plan === 'yearly' ? 'yearly' : 'monthly'}`}
+          </Btn>
         </div>
-      )}
+      ) : !PATREON_URL ? (
+        <div className="mt-note">Support options are being set up. Check back soon.</div>
+      ) : null}
+
+      <div className="mt-note">
+        One person builds this app. Support goes straight to running it, and you can change or cancel it at any
+        time.
+      </div>
     </Section>
   )
 }

@@ -1,5 +1,4 @@
 import { useRef, useState, useEffect } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { haptic } from '../utils/haptics.js'
 
 // Native-style pull-to-refresh for the document-scrolled pages. Only engages when
@@ -9,9 +8,9 @@ import { haptic } from '../utils/haptics.js'
 // can preventDefault the browser's own overscroll — React's synthetic touch
 // handlers are passive and can't. No-ops on non-touch/desktop.
 //
-// GRAIN: the indicator is a strip that OPENS to reveal the mark (the height is
-// the animation — no fade, no blur, no spinner glow). The mark turns with the
-// pull and spins while the refresh runs.
+// MULTITRACK: the indicator is a strip that OPENS to reveal a WORD (the height
+// is the animation — no spinner, no fade, no blur). The word says what the
+// gesture will do: "Pull to refresh" → "Release to refresh" → "Refreshing".
 //
 // IT TAKES INTENT. The pull used to answer the first downward pixel at the top
 // of a page — every list here is built from rows you drag, so a lazy thumb, a
@@ -129,23 +128,22 @@ export default function PullToRefresh({ onRefresh, children }) {
     }
   }, [])
 
+  const word = busy ? 'Refreshing' : pull >= THRESHOLD ? 'Release to refresh' : 'Pull to refresh'
+
   return (
     <div ref={wrapRef}>
       <div
-        style={{ height: pull, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-        aria-hidden="true"
+        className="mt-center"
+        style={{ height: pull, overflow: 'hidden' }}
+        aria-hidden={pull ? undefined : 'true'}
       >
-        <RefreshCw
-          size={18}
-          className={busy ? 'g-dim g-spin' : 'g-dim'}
-          style={busy ? undefined : { transform: `rotate(${pull * 3}deg)` }}
-        />
+        <span className="mt-caps--s" aria-live="polite">
+          {pull ? word : ''}
+        </span>
       </div>
       <div
-        style={{
-          transform: `translateY(${pull}px)`,
-          transition: settling ? 'transform 0.18s var(--ease-out)' : 'none',
-        }}
+        className={settling ? 'mt-home-pull--settling' : undefined}
+        style={{ transform: `translateY(${pull}px)` }}
       >
         {children}
       </div>

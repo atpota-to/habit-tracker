@@ -178,7 +178,15 @@ export function classifyLocation(location, isMobile) {
   if (rr) {
     if (rr.kind === 'record-edit') return { mode: 'page', sheet: null }
     // record + profile permalinks coexist: sheet in-app on mobile, page otherwise.
-    const shouldSheet = hasBackground && isMobile
+    // EXCEPT the two suffixes that have no page at all. AppRoutes routes only
+    // `:nsid/:rkey` and `:nsid/:rkey/edit`, so classifying `/log` (the composer,
+    // the form, the time entry, the scorecard) or `/history` as a page drops it
+    // on the `*` redirect and the user lands on the home screen instead of the
+    // thing they just asked for — on desktop at every entry point, and on a cold
+    // deep link at any width. Those two are sheets everywhere; on desktop the
+    // sheet takes the panel form (30-sheet.css), exactly as `/trackers/new` does.
+    const noPage = rr.suffix === 'log' || rr.suffix === 'history'
+    const shouldSheet = noPage || (hasBackground && isMobile)
     if (shouldSheet) {
       const base = sheetFromRecordRoute(rr)
       if (base) return { mode: 'overlay', sheet: { ...base, ...hint } }

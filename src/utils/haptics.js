@@ -4,7 +4,7 @@
 // Safari/PWA, which does not expose navigator.vibrate at all, so this only fires
 // on Android and other supporting engines. Respects the user's Settings toggle
 // (setHapticsEnabled) and the OS reduced-motion preference.
-import { prefersReducedMotion } from './motion.js'
+import { prefersReducedMotion } from './geom.js'
 
 const supported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
 let enabled = true

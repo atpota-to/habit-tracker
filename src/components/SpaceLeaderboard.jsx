@@ -1,45 +1,79 @@
-import { useState, useEffect, useMemo } from 'react'
-import Row, { Group } from './grain/Row.jsx'
-import Progress from './grain/Progress.jsx'
-import { Ident } from './grain/Avatar.jsx'
-import { SkeletonRows } from './grain/Skeleton.jsx'
+import { useEffect, useMemo, useState } from 'react'
+import { Group } from './mt/Row.jsx'
+import { SkeletonLines } from './mt/Skeleton.jsx'
+import LeagueStanding from './LeagueStanding.jsx'
 import { useSpaceLeaderboard } from '../hooks/useSpaceLeaderboard.js'
 import { getProfiles } from '../services/bskyService.js'
+import { useAuth } from '../hooks/useAuth.js'
 import { openUserProfile } from '../state/uiStore.js'
+import { challengeLifecycle } from '../utils/challenge.js'
+import { challengeWindow, paceLine, readingText, valueFormatter } from '../utils/leaguesView.js'
 
-// THE FIELD, for a challenge held in a group space.
+// ─────────────────────────────────────────────────────────────────────────────
+// THE FIELD, for a league held in a group space (docs/SPACES.md).
 //
-// Every row is derived from a member's own records, pulled out of their
-// permissioned repo. Nothing here goes through the AppView — it can't, there is
-// no firehose for permissioned data — so this board works now, while the public
-// one still waits on the consumer.
-export default function SpaceLeaderboard({ challenge }) {
+// The one leaderboard in this app that is lit TODAY. Every other cross-user
+// board waits on the Jetstream consumer; this one cannot use it at all, and
+// that is exactly why it works: permissioned repos never reach the firehose,
+// so there is nothing for an AppView to index and the field has to be
+// assembled from each member's own repo through the backend's space
+// credential (`useSpaceLeaderboard` → `/spaces/read`).
+//
+// Presentation only: the hook ranks the rows with the same pure functions that
+// derive your own standing, and every figure below is turned into words by
+// `utils/leaguesView.js`, so a private board and a public one read identically
+// — rank · avatar · name · figure, with the pace sentence under it
+// (MULTITRACK §G "Leagues", the line grammar of Feed-Log.dc.html). The
+// viewer's own line is 600; there is no highlight colour.
+// ─────────────────────────────────────────────────────────────────────────────
+export default function SpaceLeaderboard({ challenge, selfLine = null }) {
+  const { session } = useAuth()
   const { rows, loading, partial, error } = useSpaceLeaderboard(challenge)
   const [profiles, setProfiles] = useState(new Map())
 
   const dids = useMemo(() => rows.map((r) => r.did).filter(Boolean), [rows])
+  const key = dids.join(',')
   useEffect(() => {
-    if (!dids.length) return
+    if (!key) return
     let alive = true
-    getProfiles(dids).then((m) => alive && setProfiles(m))
+    getProfiles(key.split(',')).then((m) => alive && setProfiles(m))
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dids.join(',')])
+  }, [key])
 
-  if (loading && !rows.length) return <SkeletonRows rows={3} units={2} />
+  const v = challenge?.value || null
+  const lifecycle = v ? challengeLifecycle(v) : 'active'
+  const win = useMemo(() => challengeWindow(v), [v])
 
+  // A board with nothing on it yet is not a skeleton forever: the bones show
+  // only on the first read, and a later refresh leaves the rows in place.
+  if (loading && !rows.length) return <SkeletonLines n={3} />
+
+  // Your own line is one of the ranked rows below, so the caller's stand-in
+  // shows only when the board has none — a failed read must not take your own
+  // standing down with it.
   if (error) {
     return (
-      <p className="g-lede g-mt-3">
-        Couldn’t read the group just now. Standings will fill in once every member’s server answers.
-      </p>
+      <>
+        {selfLine ? <Group>{selfLine}</Group> : null}
+        <p className="mt-league-dark mt-meta mt-dim">
+          Couldn’t read the group just now. The standings fill in once every member’s server answers.
+        </p>
+      </>
     )
   }
 
   if (!rows.length) {
-    return <p className="g-lede g-mt-3">Nobody has joined yet. Members of this group will show up here as they do.</p>
+    return (
+      <>
+        {selfLine ? <Group>{selfLine}</Group> : null}
+        <p className="mt-league-dark mt-meta mt-dim">
+          {selfLine ? 'Nobody else has joined yet.' : 'Nobody has joined yet.'} Members of this group appear here as
+          they do.
+        </p>
+      </>
+    )
   }
 
   return (
@@ -47,24 +81,33 @@ export default function SpaceLeaderboard({ challenge }) {
       <Group>
         {rows.map((r, i) => {
           const p = profiles.get(r.did) || {}
-          const name = r.displayName || p.displayName || p.handle || `${String(r.did).slice(0, 18)}…`
-          const pct = r.status?.progress == null ? null : Math.round(Math.max(0, Math.min(1, r.status.progress)) * 100)
+          const fmt = valueFormatter(v?.substrate, r.status)
+          const name = r.displayName || p.displayName || p.handle || `${String(r.did).slice(0, 16)}…`
           return (
-            <Progress
+            <LeagueStanding
               key={r.did}
-              label={`${i + 1} · ${name}`}
-              value={pct ?? 0}
-              max={100}
-              format={() => r.status?.label || (pct == null ? '' : `${pct}%`)}
+              rank={i + 1}
+              name={name}
+              handle={p.handle && p.handle !== name ? p.handle : undefined}
+              avatar={p.avatar}
+              total={r.status ? readingText(r.status, fmt) : ''}
+              pace={r.status ? paceLine(r.status, lifecycle, win, fmt) : null}
+              you={!!session?.did && r.did === session.did}
+              onPress={() => openUserProfile(r.did, p.handle ? { handle: p.handle } : null)}
             />
           )
         })}
       </Group>
-      {partial && (
-        <p className="g-lede g-mt-3">
+      {partial ? (
+        <p className="mt-note">
           Some members’ servers didn’t answer, so this board is incomplete. It fills in on the next read.
         </p>
-      )}
+      ) : null}
+      {/* Why this one is lit while every public board is dark. */}
+      <p className="mt-league-dark mt-meta mt-dim">
+        Read from each member’s own repo, one host at a time. A space never reaches the firehose, so there is no
+        index to wait on.
+      </p>
     </>
   )
 }

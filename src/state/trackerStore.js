@@ -1862,7 +1862,7 @@ export async function createTracker(substrate, fields, opts = {}) {
 // milestone-done state are the owner's history, so config carries over but a
 // copied project resets MANUAL milestones to not-done and strips any stored done
 // off LINKED milestones (their completion re-derives from the linked tracker).
-export async function copyTracker(substrate, record, source) {
+export async function copyTracker(substrate, record, source, opts = {}) {
   const { $type, createdAt, updatedAt, archivedAt, ...rest } = record || {}
   const fields = { ...rest, visibility: 'unlisted' }
   if (Array.isArray(fields.milestones)) {
@@ -1885,7 +1885,10 @@ export async function copyTracker(substrate, record, source) {
     if (source.did) fields.source.did = source.did
     if (source.handle) fields.source.handle = source.handle
   }
-  return createTracker(substrate, fields)
+  // `opts.space` sends the copy to the same permissioned repo as its original.
+  // Duplicating a track saved in a space must not quietly produce a PUBLIC
+  // track with the same name, unit and schema on the firehose.
+  return createTracker(substrate, fields, opts)
 }
 
 export async function updateTracker(tracker, fields) {
@@ -1975,7 +1978,11 @@ export async function updateFolder(folder, fields = {}) {
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
   set({ folders: state.folders.map((f) => (f.uri === folder.uri ? { ...f, value: record } : f)) })
   persist()
-  await enqueuePut(collection, folder.rkey, record)
+  // A folder names no parent, so `inferSpace` can't place it: the destination
+  // has to come from the folder's OWN uri. A group's name is a descriptor
+  // folder inside its space, and writing the edit to the public repo instead
+  // would publish the group's name and every space track it lists.
+  await enqueuePut(collection, folder.rkey, record, spaceOf(cur))
 }
 
 // Add/remove a member (tracker or challenge AT-URI) from a folder.
@@ -1990,7 +1997,7 @@ export async function deleteFolder(folder) {
   const collection = svc.TRACKER_COLLECTIONS.folder
   set({ folders: state.folders.filter((f) => f.uri !== folder.uri) })
   persist()
-  await enqueueDelete(collection, folder.rkey)
+  await enqueueDelete(collection, folder.rkey, spaceOf(folder))
 }
 
 // ---- challenge mutations (created by me) + participation (challenges I joined) ----

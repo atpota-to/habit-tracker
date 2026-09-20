@@ -1,301 +1,200 @@
-/* GRAIN — 02 · layout
-   The shell and the page grammar. Contract: docs/grain.md §C.1, §E.3.
+/* MULTITRACK — m02 · layout
+   docs/multitrack.md §C.1 (the phone screen), §C.2 (desktop), §B.1 and §B.8.
 
-   Every page opens with a title block, one dim sentence, then sections of
-   hairline-bounded row groups. There is no hero card, no tile grid, no glass
-   panel — there is no panel at all. */
+   A page is: top bar → optional clock strip → .mt-page → the dock. The
+   DOCUMENT is the scroll region and the dock is sticky, never fixed, so the
+   page reserves the dock's band as bottom padding and the safe area under it.
 
-/* ---- the shell -----------------------------------------------------------
-   The DOCUMENT scrolls. The dock sticks to the bottom of the viewport and
-   .g-page flows above it.
+   There is no hero card, no tile grid and no two-column board. Timelines and
+   ledgers run edge to edge (.mt-page--flush); everything else sits inside the
+   one gutter. */
 
-   Why not a full-height position:fixed shell wrapping an inner scroller? On an
-   iOS standalone PWA that shell (and any bottom-anchored fixed bar) is
-   mis-placed while the launch viewport settles, leaving a gap under the dock
-   that only closes once you scroll or drag. Sticky chrome is positioned from
-   the scroll flow, not the layout viewport, so it lands correctly at launch;
-   100dvh is a dynamic unit that tracks the viewport rather than a JS-measured
-   pixel snapshot. The one catch is that iOS shortens the layout viewport while
-   a page ISN'T scrollable, which drops the sticky dock ~12px on the
-   skeleton→content swap; --scroll-buffer forces a permanent tiny overflow so
-   the page is always scrollable and that never happens.
-
-   GRAIN CHANGES HOW THE CHROME LOOKS, NEVER HOW IT IS ANCHORED. */
-.g-app {
-  /* There is no top chrome in Grain. Anything sticky parks just under the
-     status-bar safe area. */
-  --header-h: env(safe-area-inset-top);
+.mt-app {
+  display: flex;
+  flex-direction: column;
+  /* Mirrors html/#root: the always-scrollable height, so the viewport regime
+     never flips under the sticky dock. See 00-base.css. */
   min-height: calc(100dvh + var(--scroll-buffer));
-  display: flex;
-  flex-direction: column;
   background: var(--pa);
-}
-
-/* ---- the page ---- */
-
-.g-page {
-  flex: 1 0 auto;
-  width: 100%;
-  max-width: var(--page-max);
-  margin: 0 auto;
-  /* With no top chrome the page carries the status-bar inset itself; the bottom
-     clears the dock and the home indicator. */
-  padding:
-    calc(var(--sp-4) + env(safe-area-inset-top))
-    var(--gut)
-    calc(var(--dock-h) + env(safe-area-inset-bottom) + var(--sp-5));
-}
-
-/* 2u title block. Replaces PageGreeting / SkyKicker: the title with its ONE
-   dim sentence directly beneath it — never a kicker over a gradient.
-   It was 4u and bottom-aligned, which bought 76px of blank paper above the word
-   on EVERY screen in the app before any content: on the empty home state that
-   band was the first thing a new user saw, and the first tracker row did not
-   appear until 39% of the way down the viewport. The head was being paid for
-   twice — 2u of title plus the .g-page-note line under it is already 4u of
-   head. THE NOTE NOW LIVES INSIDE THE HEAD (.g-page-head-main stacks it under
-   the title), so name + state read in one glance on the left, the tools sit
-   beside them on the right, and one hairline closes the whole block — the
-   old separate note paragraph spent another ~1u of chrome under the rule on
-   every screen while the head's right half sat empty. */
-.g-page-head {
-  min-height: calc(var(--u) * 2);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--hr);
-}
-/* the title + note column; min-width 0 so the title's ellipsis works */
-.g-page-head-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  min-width: 0;
-  flex: 1 1 auto;
-}
-/* An action in the head gives back the head's own padding and hairline, so the
-   block measures an exact 2u instead of 2u + 8px — a 56px button in a
-   bottom-padded 2u head grew it to 63px and out-shouted the page title. */
-.g-page-head .g-btn {
-  min-height: calc(var(--u) * 2 - var(--sp-3) - 1px);
-}
-/* …except a MARK, which stays its 44px square: the head rule above stretched
-   icon buttons to 44×48 and, worse, the cluster's own gap made three of them
-   read as strewn — a 16px glyph centred in a 44px target already carries 14px
-   of air each side, so the cluster packs FLUSH (gap 0) and the glyphs sit as
-   close as the touch floor permits. A count sharing the cluster keeps a
-   breath of its own. */
-.g-page-head .g-btn--icon {
-  min-height: var(--tap);
-}
-.g-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex: none;
-}
-.g-page-actions .g-count {
-  margin-inline-end: var(--sp-3);
-}
-/* THE TOOLS ARE A RUN OF CELLS, AND HAIRLINES ARE WHAT SAY SO (rule 2).
-   Quiet + iconOnly meant three BORDERLESS glyphs in the head's right half,
-   44px apart with nothing drawn between them: the air each mark carries inside
-   itself (a 16px glyph centred in a 44px target) read as gap between three
-   loose marks rather than as three targets, and nothing said they were
-   pressable at all. They take the button's own --hr2 border back and pack it —
-   margin -1px, so neighbours SHARE one hairline — which is the same run of
-   cells .g-seg draws and the dock's tabs draw. Same 44px marks, same flush
-   cluster; now it reads as one control instead of strewn ink.
-   Scoped to --icon: a text button in a head keeps its own breath (below). */
-.g-page-actions .g-btn--icon {
-  border-color: var(--hr2);
-}
-.g-page-actions .g-btn--icon + .g-btn--icon {
-  margin-inline-start: -1px;
-}
-/* A TOOL THAT IS ON IS INK — the tools TOGGLE their strip open (search, the
-   substrate filter, folders) and carried aria-pressed with nothing to show for
-   it, so an open strip never said which tool opened it. Ink fill is how this
-   app draws a pressed cell everywhere else (.g-chip[aria-pressed], .g-seg-btn,
-   the dock's action cell); never the accent, which belongs to live and derived
-   values, and nav-adjacent chrome is not one. */
-.g-page-actions .g-btn--icon[aria-pressed='true'] {
-  background: var(--tx);
-  color: var(--pa);
-  border-color: var(--tx);
-}
-/* a text button beside a flush cluster keeps its own breath too */
-.g-page-actions .g-btn:not(.g-btn--icon) {
-  margin-inline-start: var(--sp-3);
-}
-.g-page-actions .g-btn:not(.g-btn--icon):first-child {
-  margin-inline-start: 0;
-}
-
-.g-page-note {
-  /* inside the head the column gap is the spacing; standalone callers keep
-     the old breath */
-  margin-top: var(--sp-3);
-  font-size: var(--fs-lede);
-  color: var(--dim);
-  line-height: 1.5;
-}
-.g-page-head-main .g-page-note {
-  margin-top: 0;
-}
-.g-page-note b {
   color: var(--tx);
-  font-weight: 600;
 }
 
-/* THE RECORD LINE — a third line in the head's column, under the note: the
-   strip of the days behind today. It was a "This week" SECTION at the bottom of
-   the home screen, below every tracker, where the record of the last seven days
-   was read last if at all — past a screenful of trackers, never. The head
-   already answers what day it is and how today is going; the days behind today
-   are the same question one step out, so they belong in the same block, above
-   the same one hairline.
-   IT IS A PICTURE, NOT A SECOND SENTENCE. The strip's count ("4 of 7 days")
-   came up with it from the section and sat under a note reading "0 of 1 kept."
-   — two scores of the same shape, one drawn and one not. The head carries ONE
-   sentence and ONE mark now; the count lives on in the strip's aria-label.
-   The dots give up their 1u ROW height here: nothing needs aligning to a row
-   in a text column, so the line costs the height of its own 6px squares. */
-.g-page-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
+.mt-page {
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
+  padding-left: var(--gut);
+  padding-right: var(--gut);
+  /* The band the dock occupies (Dock writes --dock-h inline on .mt-app from
+     the rows it shows) plus the home indicator. */
+  padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  /* Page-to-page motion (§A.5): a plain opacity fade, one --dur-2 long. No
+     pan, no parallax, no blur — a value settles, it does not perform. The
+     shell keys <main> on the pathname, so a route change re-runs this; the
+     reduced-motion block in 00-base.css zeroes it. */
+  animation: mt-fade var(--dur-2) var(--ease-out);
 }
-.g-page-meta .g-daydots {
-  height: auto;
-  flex: none;
+
+/* Timelines and ledgers place their own columns and bleed to both edges. */
+.mt-page--flush {
+  padding-left: 0;
+  padding-right: 0;
 }
 
-/* ---- sections ----
-   Blocks are separated by --sp-5 (1u) OR by a hairline, never both. */
+/* A page that supplies its own bottom furniture (a sticky foot) and does not
+   want the dock reservation doubled. */
+.mt-app[data-dock='none'] .mt-page {
+  padding-bottom: env(safe-area-inset-bottom);
+}
 
-.g-sec { margin-top: var(--sp-5); }
+/* ---- utilities (§B.8) — geometry only ------------------------------------
+   These never carry colour, font or border; that is what the type and row
+   classes are for. */
 
-/* 1u bare, 2u when it carries an action — both on the grid. It used to measure
-   45px whenever a 44px button sat in it, so the section rhythm stuttered down
-   the page: "Open" 28, "All trackers · New" 45, "Kept today · Show" 45. Buttons
-   are 2u now (10-controls.css), so a head with an action lands on exactly 2u
-   and `min-height` only has to hold the bare case. */
-.g-sec-head {
-  min-height: var(--u);
+.mt-flex {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  border-bottom: 1px solid var(--hr);
 }
-/* …and the button gives back the head's own hairline, so the head measures an
-   exact 2u rather than 2u + 1px. */
-.g-sec-head .g-btn {
-  min-height: calc(var(--u) * 2 - 1px);
-}
-/* A range control (7d/30d/1y) may ride a section head instead of floating as
-   its own 2u block between two sections — same give-back so the head still
-   measures 2u. The seg's height is forced by its CHILDREN (a min-height on
-   the seg itself is a dead floor): 53px cells + the seg's 2×1px borders =
-   55px, + the head's hairline = exactly 2u, and the seg's bottom border no
-   longer doubles the head's rule. */
-.g-sec-head .g-seg {
-  min-height: calc(var(--u) * 2 - 1px);
-}
-.g-sec-head .g-seg-btn {
-  min-height: calc(var(--u) * 2 - 3px);
-}
-
-/* A group directly under a section head would otherwise draw a second hairline
-   one pixel below the first. The head's rule opens the run. */
-.g-sec-head + .g-group,
-.g-sec-head + .g-list {
-  border-top: 0;
-}
-
-/* Dockless shells (login, onboarding): .g-page's bottom padding reserves the
-   dock band, but these surfaces render no dock and their sticky footer is a
-   flex sibling that never overlays content — the reservation was ~100px of
-   dead paper above every wizard footer. Keep the safe area + 1u of air. */
-.g-app[data-dock='none'] .g-page {
-  padding-bottom: calc(env(safe-area-inset-bottom) + var(--sp-5));
-}
-
-/* ---- flow helpers ----
-   .g-stack is for BLOCKS. Never gap a run of rows: rows carry their own
-   hairlines and a gap would break the run into floating slivers. */
-
-.g-stack {
+.mt-col {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
 }
-/* A Section inside a stack pays only the difference: the stack's u/2 gap plus
-   this margin totals exactly --sp-5, so a stack→section seam sits on the 1u
-   rhythm instead of the off-grid 42px (gap + full section margin) it measured
-   on every detail sheet. */
-.g-stack > .g-sec {
-  margin-top: calc(var(--sp-5) - var(--sp-4));
-}
-
-/* EVERY COLUMN COUNT IS A MAXIMUM, NOT A PROMISE.
-   A rigid `repeat(2, 1fr)` holds its columns down to 320px, where each cell is
-   137px and any cell carrying a label plus a value cuts one of them. `auto-fit`
-   with a real floor drops a column instead: the count below is what you get
-   when the width is there, and one fewer when it isn't. `min(…, 100%)` keeps
-   the floor from overflowing a narrow sheet body. */
-.g-cols,
-.g-cols-3,
-.g-cols-4 {
-  display: grid;
-  gap: var(--sp-4);
-}
-.g-cols { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
-.g-cols-3 { grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); }
-.g-cols-4 { grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%), 1fr)); }
-/* a cell never widens past its track — without this a long unbroken value
-   (a handle, a URL) blows the column out and the whole grid overflows */
-.g-cols > *,
-.g-cols-3 > *,
-.g-cols-4 > * {
+.mt-grow {
+  flex: 1 1 auto;
   min-width: 0;
 }
-
-.g-spread {
+.mt-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
 }
-.g-inline {
+.mt-center {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
+  justify-content: center;
 }
-.g-grow {
-  flex: 1;
+
+/* Kept: part of the closed §B.8 utility vocabulary. No caller today. */
+.mt-gap-1 {
+  gap: 4px;
+}
+.mt-gap-2 {
+  gap: 8px;
+}
+.mt-gap-3 {
+  gap: 14px;
+}
+
+.mt-mt-1 {
+  margin-top: 4px;
+}
+.mt-mt-2 {
+  margin-top: 8px;
+}
+.mt-mt-3 {
+  margin-top: 14px;
+}
+.mt-mb-1 {
+  margin-bottom: 4px;
+}
+.mt-mb-2 {
+  margin-bottom: 8px;
+}
+.mt-mb-3 {
+  margin-bottom: 14px;
+}
+
+.mt-nowrap {
+  white-space: nowrap;
+}
+.mt-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mt-right {
+  text-align: right;
+}
+
+/* Visually hidden, still read. Kept: part of the closed §B.8 vocabulary —
+   everything on screen labels itself with aria-label today. */
+.mt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- desktop (§C.2) -------------------------------------------------------
+   No dock. The screen is a grid: the content on the left, an inspector column
+   on the right holding whatever is selected, its actions, this week's figures
+   and the spec. 1000px is the breakpoint hooks/useIsMobile.js agrees with,
+   because sheetRoutes.classifyLocation uses it to route sheet-vs-page. */
+
+@media (min-width: 1000px) {
+  .mt-page {
+    /* The dock is gone; a .mt-desk-foot (if the screen has one) reserves its
+       own height through the shell. */
+    padding-bottom: 0;
+  }
+
+  /* A screen that carries an inspector. The inspector is a column of the page
+     grid, not a floating panel. */
+  .mt-page--insp {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--insp-w);
+    align-items: start;
+    padding-left: 0;
+    padding-right: 0;
+    min-height: 0;
+  }
+  .mt-page--insp > :first-child {
+    min-width: 0;
+    padding-left: var(--gut);
+    padding-right: var(--gut);
+  }
+  .mt-page--insp.mt-page--flush > :first-child {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
+/* The inspector column itself. On a phone it is just a block under the
+   content (the Sessions screen shows the selected mark this way); at
+   desktop widths it becomes the right-hand column with its ink edge. */
+.mt-insp {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px var(--gut);
   min-width: 0;
 }
 
-/* Push a hairline, a strip or a full-bleed row out to the page edge. */
-.g-bleed { margin-inline: calc(var(--gut) * -1); }
-
-/* Horizontal scroller for chip strips and wide tables. touch-action:pan-x keeps
-   the horizontal gesture here and out of the page's vertical scroll. */
-.g-scroll-x {
-  overflow-x: auto;
-  overflow-y: hidden;
-  touch-action: pan-x;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+@media (min-width: 1000px) {
+  .mt-insp {
+    position: sticky;
+    /* Under the top bar, and under the running-clock strip while it shows. */
+    top: calc(var(--topbar-h) + var(--clock-h, 0px));
+    border-left: 1px solid var(--tx);
+    padding: 18px 22px;
+  }
 }
-.g-scroll-x::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-  display: none;
+
+.mt-insp-sec {
+  min-width: 0;
+}
+/* An inspector block opens on its caps label with a 1px ink line under it
+   (Desktop-Timeline.dc.html): "Selected clip", "This week", "Spec". */
+.mt-insp-sec > .mt-caps--s:first-child {
+  display: block;
+  border-bottom: 1px solid var(--tx);
+  padding-bottom: 4px;
+  margin-bottom: 6px;
 }

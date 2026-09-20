@@ -1,0 +1,3247 @@
+/* MULTITRACK — m40 · screens
+   docs/multitrack.md §K (ownership) and §K.1 (the transition).
+
+   THIS FILE IS SHARED. It holds screen-specific geometry that no primitive
+   owns — the wizard's preview lane, a solo head, the feed legend, the login
+   column — and nothing else. Anything reusable belongs in a primitive
+   (m01–m31, owned by the foundation); ask for one rather than growing a
+   one-off here.
+
+   HOW TO ADD TO IT. Each feature area gets ONE clearly delimited block, and
+   only its owner edits it, so parallel work never collides:
+
+       ==== home + detail ====
+       .mt-solo-head { … }
+       ==== end home + detail ====
+
+   Write the opening and closing markers as CSS comments (this file's own
+   header cannot nest them). Keep your block alphabetically placed among the
+   others, never edit inside someone else's markers, and never re-declare a
+   class the closed vocabulary in §B already owns.
+
+   THE RULES STILL APPLY IN HERE. Only mt- class names. Only the tokens in
+   public/theme.css — no hex literal ever, and none of the transition
+   aliases (--color-…, --u, --sp-…, --ac…): those exist for the
+   un-converted GRAIN partials and die in the final sweep. No radius, no
+   shadow, no blur, no gradient, no accent, no status colour, no
+   per-substrate colour.
+
+   The file is intentionally empty of rules. */
+
+/* ==== chrome + login ==== */
+
+/* The logged-out landing column (docs/multitrack.md §G "Login"). One column,
+   three sections, a mini multitrack each — no bento, no tiles, no hero card.
+   It only needs to breathe: everything on it is already a primitive. */
+
+.mt-landing {
+  max-width: 560px;
+  padding-top: 28px;
+  padding-bottom: calc(40px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1000px) {
+  .mt-landing {
+    margin: 0 auto;
+    padding-top: 56px;
+  }
+}
+
+.mt-landing-sec {
+  margin-top: 32px;
+}
+
+/* A sample multitrack bleeds to the page's edges the way a real one does:
+   the track-label column supplies its own gutter, so the block cancels the
+   page's. */
+.mt-landing-tl {
+  margin-left: calc(var(--gut) * -1);
+  margin-right: calc(var(--gut) * -1);
+  border-top: 1px solid var(--tx);
+}
+
+/* ==== end chrome + login ==== */
+
+/* ==== feed ==== */
+
+/* SESSIONS — the feed as a timeline and as a Log
+   (Feed-Timeline.dc.html, Feed-Log.dc.html, Desktop-FeedLog.dc.html).
+   The timeline and the Log place their own columns, so the screen declares
+   `page: 'flush'` and the pieces that are not a lane or a line put the gutter
+   back. */
+
+.mt-feed {
+  min-width: 0;
+}
+
+.mt-feed-main {
+  min-width: 0;
+}
+
+.mt-feed-pad,
+.mt-feed-main > .mt-empty {
+  padding-left: var(--gut);
+  padding-right: var(--gut);
+}
+
+.mt-feed-more {
+  padding: 10px var(--gut);
+}
+
+/* ---- the scope row (32px): Global · Following · Discover ------------------
+   It STICKS under the bar (and under the running-clock strip). The Log opens
+   scrolled to the bottom of today, so a scope row that scrolled away would
+   take the only way between Global, Following and Discover with it. */
+
+.mt-feed-scope {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--clock-h, 0px));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: 32px;
+  padding: 0 var(--gut);
+  background: var(--pa);
+  border-bottom: 1px solid var(--hr);
+}
+
+/* Scope words are the artboard's narrow caps, not the 14px sans of a settings
+   row: they sit in the chrome band, between two rules. */
+.mt-feed-scope .mt-word,
+.mt-feed-scopewords .mt-word {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0 0 1px;
+}
+
+/* On desktop the scopes ride in the top bar's centre (§C.2), at the bar's
+   own caps size. */
+.mt-feed-scopewords .mt-word {
+  font-size: var(--fs-caps-l);
+  letter-spacing: 0.12em;
+}
+
+/* The Log's column heads stack UNDER the scope row, not behind it (the row
+   is a phone thing: on desktop the scopes are in the bar). */
+@media (max-width: 999px) {
+  .mt-feed .mt-log-head {
+    top: calc(var(--topbar-h) + var(--clock-h, 0px) + 32px);
+  }
+}
+
+/* ---- the lanes ------------------------------------------------------------
+   One lane per PERSON, 74px, and a name column of 96px (passed inline). A
+   feed mark is INK: colour names a track, and this screen's lanes name people,
+   so the tape palette is overridden rather than misused. */
+
+.mt-feed-tl .mt-tl {
+  --mt-lane-h: 74px;
+}
+
+.mt-feed-tl .mt-track,
+.mt-feed-tl .mt-lane {
+  --mt-label: var(--tx);
+}
+
+/* The artboard hangs the name 14px down the lane, with its count 3px under. */
+.mt-feed-tl .mt-track-label {
+  padding-top: 14px;
+}
+
+.mt-feed-tl .mt-track-read {
+  margin-top: 3px;
+}
+
+/* A handle is a name, not a caps noun; "you" is the only one in 600. */
+.mt-feed-tl .mt-track-name {
+  font-family: var(--font-sans);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mt-feed-tl .mt-track:nth-child(2) .mt-track-name {
+  font-weight: 600;
+}
+
+/* The swatch would name a track; here the lane is a person. */
+.mt-feed-tl .mt-track-name .mt-sw {
+  display: none;
+}
+
+/* An hour label is wider than an hour column, and only every third hour
+   prints one — so a ruler cell lets its word run on instead of clipping
+   "12:00" down to "12". */
+.mt-feed-tl .mt-tl-ruler-c {
+  overflow: visible;
+}
+
+/* The artboard rules the lanes every THIRD hour, not every hour — the same
+   hours the ruler prints. Which grid line that is depends on the hour the
+   window opens at, so the screen says so: --h0/h1/h2 is (3 − start % 3) % 3.
+   The lines are the lane's first children, so nth-child counts them. */
+.mt-feed-tl--h0 .mt-tl-gridline:not(:nth-child(3n)) {
+  display: none;
+}
+
+.mt-feed-tl--h1 .mt-tl-gridline:not(:nth-child(3n + 1)) {
+  display: none;
+}
+
+.mt-feed-tl--h2 .mt-tl-gridline:not(:nth-child(3n + 2)) {
+  display: none;
+}
+
+/* The artboard's figure tick: 3 wide, 30 tall, hanging from 22px. */
+.mt-feed-tl .mt-mark--tick {
+  height: 30px;
+}
+
+/* A note or a row: a 2px stem with the 9px square head the legend promises.
+   One element, clipped to the shape — no second mark, no second tab stop. */
+.mt-feed-tl .mt-mark--flag {
+  width: 15px;
+  background: var(--mt-label);
+  clip-path: polygon(6px 0, 15px 0, 15px 9px, 8px 9px, 8px 100%, 6px 100%);
+}
+
+.mt-feed-tl .mt-mark--flag::after {
+  display: none;
+}
+
+/* Every mark is captioned under the lane's middle band, in the quiet voice
+   (Feed-Timeline.dc.html prints the figure or the first words at y 54). */
+.mt-feed-tl .mt-mark--flag-stub {
+  top: 100%;
+  margin-top: 2px;
+  max-width: 78px;
+  color: var(--dim);
+}
+
+.mt-feed-tl .mt-mark--flag > .mt-mark--flag-stub {
+  left: 0;
+}
+
+.mt-feed-tl .mt-mark--tick > .mt-mark--flag-stub {
+  left: -14px;
+}
+
+/* ---- the legend (30px) ----------------------------------------------------- */
+
+.mt-feed-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 30px;
+  padding: 0 var(--gut);
+  border-bottom: 1px solid var(--hr);
+  font-size: var(--fs-caps);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.mt-feed-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mt-feed-key {
+  display: inline-block;
+  background: var(--tx);
+  flex-shrink: 0;
+}
+
+.mt-feed-key--block {
+  width: 14px;
+  height: 8px;
+}
+
+.mt-feed-key--tick {
+  width: 3px;
+  height: 12px;
+}
+
+.mt-feed-key--flag {
+  width: 8px;
+  height: 8px;
+}
+
+/* ---- a line outside the Log (the profile's Activity run) ------------------- */
+
+.mt-feed-lines {
+  --mt-logcols: 44px 1fr 84px 76px;
+}
+
+/* ---- the words under a selected line --------------------------------------- */
+
+.mt-feed-x-word {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mt-feed-x-end {
+  margin-left: auto;
+  color: var(--dim);
+}
+
+/* ---- the selected mark ------------------------------------------------------
+   On the phone timeline it is the artboard's four-line block under the
+   legend; in the desktop column and in the thread sheet it is the fuller
+   inspector, which shares the head's two classes. */
+
+.mt-feed-sel {
+  padding: 12px var(--gut) 0;
+}
+
+.mt-feed-sel-t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-width: 0;
+  font-size: var(--fs-h);
+  font-weight: 600;
+}
+
+.mt-feed-sel-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* A reply is words, so its line wraps instead of ellipsising — the ledger
+   rhythm is kept, the sentence is not cut. */
+.mt-feed-replies .mt-line {
+  height: auto;
+  min-height: var(--line);
+  align-items: start;
+  padding: 6px 0;
+}
+
+.mt-feed-replies .mt-line-track {
+  white-space: normal;
+  overflow: visible;
+}
+
+/* "Their tracks · week 38" — a mini multitrack of the owner's own lanes, at
+   the artboard's 44px row. */
+.mt-feed-board {
+  margin-top: 6px;
+}
+
+.mt-feed-board .mt-tl {
+  --mt-lane-h: 44px;
+}
+
+.mt-feed-board .mt-track-label {
+  padding: 0 6px 0 0;
+  display: flex;
+  align-items: center;
+}
+
+/* ---- the dock's word row ----------------------------------------------------
+   The Log reads "Show · All · Results · Notes" hard left with the standing
+   truth at the right; the timeline reads the two zoom words, centred. */
+
+.mt-feed-showrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  font-size: var(--fs-caps);
+  letter-spacing: 0.1em;
+}
+
+.mt-feed-showend {
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+/* The dock's own row already speaks in narrow caps, so on a phone this is
+   only a flex box; in the DESKTOP foot (Desktop-FeedLog.dc.html) it has to
+   say the voice itself. */
+.mt-feed-footrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* ---- discover -------------------------------------------------------------- */
+
+.mt-feed-disc {
+  padding: 0 var(--gut);
+}
+
+.mt-feed-search {
+  padding-top: 8px;
+}
+
+.mt-feed-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+}
+
+/* ---- desktop: the Log left, the selected mark right (Desktop-FeedLog) ------ */
+
+@media (min-width: 1000px) {
+  .mt-feed-footrow {
+    font-family: var(--font-narrow);
+    font-size: var(--fs-caps);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .mt-feed-footrow .mt-word {
+    font-family: inherit;
+    font-size: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+  }
+
+  .mt-feed-desk {
+    --insp-w: 340px;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--insp-w);
+    align-items: start;
+    /* The artboard is one screen: the reading fills the height between the
+       bar and the foot, so the column's ink edge runs the whole way. */
+    min-height: calc(100vh - var(--topbar-h) - var(--foot-h) - var(--clock-h, 0px));
+  }
+
+  /* The column's ink edge belongs to the COLUMN, not to what is in it: the
+     inspector sticks with the reader, so it is only as tall as the selected
+     mark, and a border on it would end where the mark's words do. */
+  .mt-feed-desk::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: var(--insp-w);
+    width: 1px;
+    background: var(--tx);
+    pointer-events: none;
+  }
+
+  /* The column's edge is the grid's; the sticky block inside it scrolls on
+     its own once the thread and the week board outrun the viewport, so the
+     reply line and "Profile ›" stay reachable. */
+  .mt-feed-desk > .mt-insp {
+    border-left: 0;
+    max-height: calc(100vh - var(--topbar-h) - var(--clock-h, 0px) - var(--foot-h));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* ==== end feed ==== */
+
+/* ==== you (profile) ==== */
+
+/* The identity block of Profile.dc.html: a 56px square avatar, the name at
+   20px, the handle, the bio, one line of counts. Ink lines above and below,
+   because it begins and ends the person. */
+
+.mt-you-head {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 0 14px;
+  border-bottom: 1px solid var(--tx);
+}
+
+/* Profile.dc.html opens the person under the top bar's own ink line, so the
+   head draws one of its own only when something precedes it (the You tab's
+   three rows) — two ink lines 1px apart are not a rule in the vocabulary. */
+.mt-you-head:not(:first-child) {
+  border-top: 1px solid var(--tx);
+}
+
+.mt-you-name {
+  font-size: var(--fs-h);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.mt-you-bio {
+  margin: 8px 0 0;
+  font-size: var(--fs-s);
+  line-height: 1.45;
+}
+
+.mt-you-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 18px;
+  margin-top: 12px;
+  font-size: var(--fs-s);
+}
+
+/* A count is a word you can press; it carries no button chrome. */
+.mt-you-count {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  font-size: var(--fs-s);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mt-you-count:active {
+  color: var(--dim);
+}
+.mt-you-count:focus-visible {
+  outline: 2px solid var(--tx);
+  outline-offset: 2px;
+}
+
+/* A stacked identity inside a row that also holds a Follow word: the row is a
+   container, so the name is its own button (a button may not nest a button). */
+.mt-ident {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  font-size: var(--fs-m);
+  text-align: left;
+  cursor: pointer;
+}
+.mt-ident:active {
+  color: var(--dim);
+}
+
+/* The mini multitrack bleeds to the page edges the way a real one does: the
+   track-label column supplies its own gutter, so the block cancels the page's.
+   Its top rule is the head's underline (Profile.dc.html). */
+.mt-you-tl {
+  margin-left: calc(var(--gut) * -1);
+  margin-right: calc(var(--gut) * -1);
+  border-top: 1px solid var(--hr);
+}
+
+/* "Recent" and the notification list are the Log's own grammar with their own
+   columns; both already sit inside a gutter, so the block drops the Log's. */
+.mt-you-recent,
+.mt-notif {
+  padding: 0;
+}
+
+.mt-you-recent {
+  --mt-logcols: 70px minmax(0, 1fr) 96px auto;
+  border-top: 1px solid var(--tx);
+}
+
+.mt-notif {
+  --mt-logcols: 44px minmax(0, 1fr) 72px 56px;
+}
+
+/* An unread notification is 600 — the weight is the mark, and the word
+   "unread" sits in the last column beside it. */
+.mt-notif--unread {
+  font-weight: 600;
+}
+
+/* XP toward the next level: a flat ink line over a ghost one. No ring, no
+   gradient, no accent — the remainder is drawn in the grid ink the lanes use
+   for a slot that has not happened yet. */
+.mt-you-xp {
+  height: 3px;
+  margin: 10px 0 0;
+  background: var(--grid);
+}
+
+/* Inside a run of rows it IS the row above's underline, not a block of its
+   own, so it loses the standalone margin. */
+.mt-group > .mt-you-xp {
+  margin: 0;
+}
+
+.mt-you-xp-fill {
+  display: block;
+  height: 100%;
+  background: var(--tx);
+}
+
+/* The level head of the achievements and level-up sheets: the figure beside
+   the words it belongs to. */
+.mt-you-level {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 0 12px;
+  border-bottom: 1px solid var(--hr);
+}
+
+/* Profile.dc.html's foot band — Follow, the league invite, and the two
+   moderation words pushed to the far end. The band itself is the sheet's
+   sticky foot or the dock's action row, so all this owns is the cluster that
+   packs right (margin-INLINE-start, because a left-handed dock reverses). */
+.mt-you-foot-r {
+  margin-inline-start: auto;
+}
+
+/* The desktop foot already ends in the five nav words, and two auto margins
+   in one flex row split the gap between them: there the moderation words
+   simply follow the invite. */
+.mt-desk-foot .mt-you-foot-r {
+  margin-inline-start: 0;
+}
+
+/* The avatar / banner pickers in the profile editor: a square preview with the
+   words that change it beside it. */
+.mt-you-pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-you-pick > .mt-grow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.mt-you-banner {
+  display: block;
+  width: 96px;
+  height: 56px;
+  flex-shrink: 0;
+  object-fit: cover;
+  background: var(--paper-off);
+  color: var(--dim);
+}
+
+/* ==== end you (profile) ==== */
+
+/* ==== home (tracks · log · mark) ==== */
+
+/* The Tracks board and the Ledger are FLUSH: they place their own columns and
+   bleed to both edges (docs/multitrack.md §C.1). The screen declares
+   `page: 'flush insp'` and the SHELL puts the classes on <main>; nothing here
+   cancels a gutter with a negative margin. */
+
+.mt-home-main {
+  min-width: 0;
+}
+
+/* …and restores it for anything inside that is prose, not a grid. */
+.mt-home-pad {
+  padding-left: var(--gut);
+  padding-right: var(--gut);
+}
+
+/* The folder filter: one 32px row of words under the top bar, left-aligned,
+   scrolling sideways when there are more folders than fit. */
+.mt-home-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: var(--tap);
+  padding: 0 var(--gut);
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-home-filter > .mt-words {
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+/* Pull to refresh: the sheet of content that follows the finger. The travel
+   is inline (geometry); the settle back to zero is a class, so the duration
+   is the token and not a literal in the JSX. */
+.mt-home-pull--settling {
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+/* The transport's two quiet lines beside the record button: the state word
+   over the armed track and its category (Week.dc.html). */
+.mt-home-armed {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+}
+
+.mt-home-armed > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* "+ Track" lives in the top bar's right cluster (Week.dc.html line 22) and
+   wears the one shared bar-action rule in 03-chrome.css, so this screen adds
+   nothing of its own for it. */
+
+/* The inspector's spec block: a dozen key: value lines you can read, copy and
+   paste back into create (Desktop-Timeline.dc.html). */
+.mt-home-spec {
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+}
+
+/* ---- the Log ---------------------------------------------------------------
+   A ledger is written towards you: a short log hugs the dock instead of
+   hanging from the top bar (Log.dc.html). */
+
+.mt-home-log {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: calc(100dvh - var(--topbar-h) - var(--dock-h) - 32px);
+}
+
+.mt-home-older {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 var(--gut);
+  min-height: var(--tap);
+}
+
+/* The Log's word row: the track filter takes the width and scrolls, the
+   past-entry word holds the right edge. */
+.mt-home-logfilter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The names, opened by the Filter word: a wrapping strip against the row —
+   upward out of the dock's word row, downward out of the top bar. It is paper
+   with one ink line, so it reads as part of the chrome, not a menu. */
+.mt-home-lognames {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  z-index: 2;
+  display: block;
+  padding: 10px var(--gut);
+  background: var(--pa);
+  border-top: 1px solid var(--tx);
+  border-bottom: 1px solid var(--hr);
+}
+.mt-topbar .mt-home-lognames {
+  top: 100%;
+  bottom: auto;
+  min-width: 260px;
+  border-top: 0;
+  border-bottom: 1px solid var(--tx);
+}
+.mt-home-lognames .mt-words {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px 18px;
+}
+
+/* In the top bar the same row is one cell of a 1fr auto 1fr grid, so it has
+   to be told how much of the bar it may take before it scrolls. */
+@media (min-width: 1000px) {
+  .mt-topbar .mt-home-logfilter {
+    max-width: min(46vw, 560px);
+  }
+}
+
+
+
+/* ---- the Mark sheet --------------------------------------------------------
+   One row per track: the swatch and the name, and the track's own mechanic
+   inline in the same row (§H). The row you read is the row you log from. */
+
+.mt-home-markrow {
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.mt-home-markrow .mt-row-k {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--tx);
+  font-size: var(--fs-s);
+}
+
+.mt-home-markrow .mt-row-v {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  min-width: 0;
+}
+
+.mt-home-markrow .mt-words {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.mt-home-markrow .mt-scrub,
+.mt-home-markrow .mt-tapper,
+.mt-home-markrow .mt-jot {
+  width: 100%;
+}
+
+/* ---- the order editor, the folder sheet, the one-track history -------------
+   Move up · Move down are words, so a row that reorders is a row with two more
+   words in it — never a drag handle a finger has to find. */
+
+.mt-home-moves {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.mt-home-editrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.mt-home-editrow > .mt-row-k {
+  color: var(--tx);
+  font-size: var(--fs-m);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+/* At YEAR zoom a column is a month, and §E.2 draws a project as "the region
+   with diamonds" — no step names: nine of them inside two months overlap into
+   mush. The diamonds still read, and the step is named in the inspector and
+   in the solo. */
+.mt-home-year .mt-mark--diamond .mt-mark-label,
+.mt-home-year .mt-mark--diamond-plan .mt-mark-label {
+  display: none;
+}
+
+/* The filter row's right edge: the folder word and "+ Track" (Week.dc.html's
+   ink box, moved out of the 390px top bar, where the window's name, the
+   Timeline | Log toggle and the day's reading already sit). */
+.mt-home-filter-r {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+/* Desktop-Timeline.dc.html draws the track list as its own column, closed by
+   a 1px ink rule the whole height of the board — one line, so a folder
+   divider does not break it. The phone board has no room for one. */
+@media (min-width: 1000px) {
+  .mt-home-main .mt-tl::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--mt-labelcol);
+    width: 1px;
+    background: var(--tx);
+    pointer-events: none;
+  }
+}
+
+/* The 96px label column is the token's own phone value now (public/theme.css
+   §A.4), so the board sets nothing: a name and its reading simply wrap to two
+   lines rather than losing their tail — a reading without its unit is not a
+   reading (§I). The column clips, so nothing bleeds into the lane below. The
+   profile's mini board wraps the same way; the feed's decorative lanes keep
+   their single tidy line. */
+.mt-home-main .mt-track-label,
+.mt-you-tl .mt-track-label {
+  overflow: hidden;
+}
+
+.mt-home-main .mt-track-name > .mt-ellipsis,
+.mt-home-main .mt-track-read,
+.mt-you-tl .mt-track-name > .mt-ellipsis,
+.mt-you-tl .mt-track-read {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.mt-home-main .mt-track-name,
+.mt-you-tl .mt-track-name {
+  align-items: flex-start;
+}
+
+.mt-home-main .mt-track-name .mt-sw,
+.mt-you-tl .mt-track-name .mt-sw {
+  margin-top: 2px;
+}
+
+/* ==== end home (tracks · log · mark) ==== */
+
+/* ==== solo-a ==== */
+
+/* The SOLO (detail) screens — docs/multitrack.md §C.3, §G "Solo (detail)";
+   Solo-Time.dc.html, Week.dc.html, Desktop-Timeline.dc.html. One track, read
+   and written on one screen: a head block, the substrate's body, a foot that
+   is the ONE place to write. Geometry only; every colour is a token and every
+   mark paints from --mt-label. */
+
+/* ---- the head block --------------------------------------------------------
+   Solo-Time.dc.html: 14px 14px 10px inside a 1px ink line, a 14px swatch and
+   the name at 22px, the spec line dim 12px under it, and a figure block at the
+   right WHERE THERE IS ONE (the slot is silent otherwise — no em-dash). It
+   bleeds the sheet body's (or the page's) gutter so its rule reaches both
+   edges. */
+
+.mt-solo-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 14px;
+  margin: 0 calc(var(--gut) * -1);
+  padding: 14px var(--gut) 10px;
+  border-bottom: 1px solid var(--tx);
+}
+
+.mt-solo-head-main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.mt-solo-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The tracker's emoji renders HERE and nowhere else (§J), at 14px beside the
+   name — never in a lane, a line or a tab. The size is a literal because it
+   sizes a GLYPH, not type: it is not a step on the §A.3 scale. */
+.mt-solo-icon {
+  flex-shrink: 0;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.mt-solo-spec {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin-top: 6px;
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+  color: var(--dim);
+}
+
+.mt-solo-figure {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  gap: 2px;
+  text-align: right;
+}
+
+/* The description and the honest notes under the head. */
+.mt-solo-lede {
+  margin: 12px 0 0;
+}
+
+/* The two screen words in the head's right slot: 12px so "Keep awake · Focus"
+   still fits beside "‹ Tracks" and the caps title at 320px. */
+.mt-solo-screen {
+  justify-content: flex-end;
+  gap: 4px 12px;
+}
+
+.mt-solo-screen .mt-word {
+  font-size: var(--fs-meta);
+}
+
+/* ---- a full-bleed block (a lane, the day rows) ----------------------------- */
+
+.mt-solo-block {
+  margin: 14px calc(var(--gut) * -1) 0;
+}
+
+.mt-solo-head + .mt-solo-block {
+  margin-top: 0;
+}
+
+/* ---- the number lane (week zoom, 120px, one track) -------------------------
+   §G: "the ruler and one lane at week zoom, 120px high, with the pace line and
+   figures over the bars". The label column is zero here — the head already
+   says whose track this is — so the name cell and the ruler's own caps word
+   stand down and the lane takes the full width. */
+
+.mt-solo-tl {
+  --mt-labelcol: 0px;
+  --mt-lane-h: 120px;
+}
+
+/* `display: none` would drop the cell OUT of the grid and hand the lane the
+   0px column; the cell has to stay an item and simply hold nothing. */
+.mt-solo-tl .mt-track-label,
+.mt-solo-tl .mt-tl-ruler-l {
+  visibility: hidden;
+  overflow: hidden;
+  padding: 0;
+}
+
+.mt-solo-tlwrap {
+  position: relative;
+}
+
+/* The pace line belongs to the LANE, not to the block, so it rides its own box
+   the height of one lane, under the 28px ruler. */
+.mt-solo-pace {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 28px;
+  height: 120px;
+  pointer-events: none;
+}
+
+
+/* ---- the time solo's seven day rows ---------------------------------------- */
+
+.mt-solo-days {
+  position: relative;
+}
+
+/* An hour cell is ~18px wide, so its label has to run across the two blank
+   cells beside it — the artboard places them free of the grid. */
+.mt-solo-days .mt-tl-ruler-c {
+  overflow: visible;
+}
+
+/* A WEEK ruler greys the days that have not happened; an HOUR ruler of today
+   does not — Solo-Time.dc.html prints every hour of the band in dim, and the
+   playhead is what says where now is. */
+.mt-solo-days .mt-tl-ruler-c--future {
+  color: var(--dim);
+}
+
+/* The hour grid behind the rows — one line every third hour, matching the
+   ruler's labels (Solo-Time.dc.html). */
+.mt-solo-daysgrid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--mt-labelcol);
+  right: 0;
+  pointer-events: none;
+}
+
+/* The NOW tag sits at the FOOT of the day rows in Solo-Time.dc.html, 6px off
+   the band's bottom edge, right against the playhead the DayRows draw. */
+.mt-solo-days .mt-playhead-tag[data-at='bottom'] {
+  bottom: 6px;
+}
+
+/* ---- the category split ----------------------------------------------------
+   Solo-Time.dc.html: 70px | bar | 52px, 24px rows. The bar is the track's tape
+   label at the category's tint — an opacity of one colour, never a second
+   colour. */
+
+.mt-solo-cats {
+  display: block;
+}
+
+.mt-solo-cat {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+  font-size: var(--fs-meta);
+}
+
+.mt-solo-catbar {
+  display: block;
+  height: 10px;
+}
+
+.mt-solo-catfill {
+  display: block;
+  height: 10px;
+  background: var(--mt-label);
+  opacity: var(--mt-tint, 1);
+}
+
+/* ---- log lines inside a solo ------------------------------------------------
+   The Log's grammar at a track of one, so the swatch on every line would say
+   the same thing seven times: it stands down and the columns close up. */
+
+.mt-solo-lines {
+  --mt-logcols: 62px minmax(0, 1fr) 92px 64px;
+}
+
+.mt-solo-lines--time {
+  --mt-logcols: 96px minmax(0, 1fr) 56px 0px;
+}
+
+.mt-solo-lines .mt-line-track .mt-sw {
+  display: none;
+}
+
+.mt-solo-lines .mt-line-track {
+  gap: 0;
+}
+
+.mt-solo-lines .mt-line-x {
+  padding-bottom: 6px;
+}
+
+/* ---- the foot ---------------------------------------------------------------
+   One or two lines inside the sheet's 64px foot (or the desktop page foot):
+   the words above, the one mechanic or primary below. */
+
+.mt-solo-foot {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.mt-solo-foot-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+/* Solo-Time / Solo-Project / Solo-Dataset all put the quiet escape ("Add
+   past", "Fields", "Edit list") hard right of the transport row. The dock's
+   action row marks the same thing the same way (m03). */
+.mt-solo-foot-row > .mt-right {
+  margin-inline-start: auto;
+}
+
+.mt-solo-foot .mt-scrub,
+.mt-solo-foot .mt-tapper,
+.mt-solo-foot .mt-jot {
+  width: 100%;
+}
+
+/* ---- the record permalink page ----------------------------------------------
+   The same solo as a page. At ≥1000px the inspector column joins it, holding
+   "This week" and the spec lines (Desktop-Timeline.dc.html). */
+
+.mt-solo-page {
+  min-width: 0;
+}
+
+.mt-solo-speclines {
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+}
+
+@media (min-width: 1000px) {
+  .mt-solo-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--insp-w);
+    align-items: start;
+    margin: 0 calc(var(--gut) * -1);
+  }
+
+  .mt-solo-page > :first-child {
+    min-width: 0;
+    padding: 0 var(--gut);
+  }
+}
+
+/* A day name has to fit its column — never wrap to two lines. */
+.mt-solo-days .mt-dayrow .mt-track-label {
+  white-space: nowrap;
+}
+
+/* On the record PAGE the inspector column already carries "This week", so the
+   body does not say it twice (Desktop-Timeline.dc.html). */
+@media (min-width: 1000px) {
+  .mt-solo-page .mt-solo-week {
+    display: none;
+  }
+}
+
+/* The record page's action row. A page has no sheet foot, so the solo's one
+   place to write sits at the end of its column under a 1px ink line. */
+.mt-solo-pagefoot {
+  margin-top: 18px;
+  border-top: 1px solid var(--tx);
+}
+
+/* A mechanic does not want a 900px column: a tap strip with its reading at
+   the far end reads as two unrelated things. Phone width is the measure. */
+.mt-solo-pagefoot .mt-scrub,
+.mt-solo-pagefoot .mt-tapper,
+.mt-solo-pagefoot .mt-jot {
+  max-width: 560px;
+}
+
+/* ==== end solo-a ==== */
+
+/* ==== home · log word row ==== */
+
+/* The past-entry word holds the right edge while the filter scrolls. */
+.mt-home-pastword {
+  flex-shrink: 0;
+}
+
+/* A word row that sits in the TOP BAR speaks the bar's voice: narrow caps,
+   the same as the zoom words in Desktop-Timeline.dc.html and the filter in
+   Desktop-Log.dc.html. In the dock the row itself already says this. */
+.mt-home-capwords .mt-word,
+.mt-home-capwords.mt-words .mt-word {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-l);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* ==== end home · log word row ==== */
+
+/* ==== leagues ==== */
+
+/* LEAGUES — the challenges list, a league sheet, the board and the Bluesky
+   composer (docs/multitrack.md §G "Leagues", §H "Compose to Bluesky"). The
+   line grammar is Feed-Log.dc.html's and the row grammar Settings.dc.html's;
+   everything here is the geometry those two do not already own. */
+
+.mt-leagues {
+  padding-bottom: 8px;
+}
+
+/* The scope words sit in a chrome band between two rules, like the feed's. */
+.mt-league-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: 32px;
+  margin: 0 calc(var(--gut) * -1) 6px;
+  padding: 0 var(--gut);
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-league-scope .mt-word {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0 0 1px;
+}
+
+/* A league's name IS its section head, so it wears the head's narrow caps and
+   presses like a row rather than carrying any button chrome of its own. */
+.mt-league-name {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--tx);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.mt-league-name:active {
+  color: var(--dim);
+}
+
+/* The goal line under a head, and the honest sentence under the standings. */
+.mt-league-goal,
+.mt-league-dark {
+  margin: 0;
+  padding: 5px 0;
+  line-height: 1.45;
+}
+
+.mt-league-dark {
+  padding-top: 8px;
+}
+
+/* ---- a standings line ------------------------------------------------------
+   rank · avatar · who · the figure with its pace under it. The viewer's line
+   is 600: the weight is the mark, never a colour. */
+
+.mt-league-row {
+  display: grid;
+  grid-template-columns: 22px 20px minmax(0, 1fr) minmax(0, auto);
+  gap: 2px 8px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid var(--hr);
+  background: none;
+  color: var(--tx);
+  font-size: var(--fs-m);
+  text-align: left;
+}
+
+button.mt-league-row {
+  cursor: pointer;
+}
+button.mt-league-row:active {
+  background: var(--pr);
+}
+.mt-league-row:focus-visible {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+
+.mt-league-rank {
+  text-align: right;
+  font-size: var(--fs-meta);
+}
+
+.mt-league-who {
+  min-width: 0;
+}
+
+.mt-league-row--you .mt-league-who {
+  font-weight: 600;
+}
+
+.mt-league-fig {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* The pace sits on its own line under the name and the reading — the row is
+   two lines when it has one, one line when it does not. */
+.mt-league-pace {
+  grid-column: 3 / -1;
+  min-width: 0;
+}
+
+/* No cross-user board yet means no rank figure, and an empty 22px column
+   would hang the avatar off the section head's left edge. The column goes
+   with the figure. */
+.mt-league-row--norank {
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, auto);
+}
+.mt-league-row--norank .mt-league-pace {
+  grid-column: 2 / -1;
+}
+
+/* The same league body as a PAGE — a permalink on desktop, where a record is
+   never a sheet (utils/sheetRoutes.js). It is a plain column; the sheet's own
+   foot becomes the page's action row in flow. */
+.mt-league-page {
+  min-width: 0;
+}
+
+/* That foot is the desktop page's, so it is the 56px --foot-h one (§A.4),
+   not the 64px a sheet carries: the quiet word left, the primary right. */
+.mt-league-pagefoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: var(--foot-h);
+  margin-top: 18px;
+  border-top: 1px solid var(--tx);
+}
+
+/* A row is unreadable when its value sits 900px from its key, and a standing
+   is unreadable when the name and the figure are a desk apart: at desktop
+   widths every league column stops. */
+@media (min-width: 1000px) {
+  /* The cap goes on the runs, not on .mt-leagues: the scope band is chrome
+     and keeps running to both edges like the bar above it. */
+  .mt-leagues > .mt-sec,
+  .mt-leagues > .mt-empty,
+  .mt-league-page,
+  .mt-lb-page {
+    max-width: 720px;
+  }
+
+  /* With the inspector holding the right of the page (§C.2) the column is
+     already bounded, so the cap would only open a band of blank paper. */
+  .mt-page--insp .mt-leagues > .mt-sec,
+  .mt-page--insp .mt-leagues > .mt-empty {
+    max-width: none;
+  }
+}
+
+/* ---- the league sheet ------------------------------------------------------ */
+
+.mt-league-title {
+  padding: 4px 0 10px;
+  border-bottom: 1px solid var(--tx);
+}
+
+.mt-league-title > .mt-h {
+  margin: 0;
+}
+
+/* The league's emoji, beside its name in the head and nowhere else (§J).
+   A literal because it sizes a glyph, not type (§A.3). */
+.mt-league-icon {
+  font-size: 14px;
+}
+
+.mt-league-desc {
+  margin: 8px 0 0;
+}
+
+/* Your own standing: the figure, its pace, then one flat ink line. No ring,
+   no gauge — the remainder is drawn in the grid ink a lane uses for a slot
+   that has not happened yet. */
+.mt-league-you {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 6px 0 8px;
+}
+/* The figure keeps its unit on its own line; the pace sentence drops under it
+   rather than breaking the reading in two at 390px. */
+.mt-league-you > .mt-fig {
+  white-space: nowrap;
+}
+.mt-league-you > .mt-meta {
+  flex: 1 1 100%;
+  text-align: left;
+}
+@media (min-width: 1000px) {
+  .mt-league-you > .mt-meta {
+    flex: 0 1 auto;
+    text-align: right;
+  }
+}
+
+.mt-league-bar {
+  height: 3px;
+  margin: 0 0 10px;
+  background: var(--grid);
+}
+
+.mt-league-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--tx);
+}
+
+/* A run of words under a section: the secondary things to do with a league. */
+.mt-league-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 0 2px;
+}
+
+/* ---- the new-league wizard -------------------------------------------------
+   Every step opens with the 22px question and one dim sentence under it, the
+   way New-1-Kind.dc.html does; the sections follow. */
+
+.mt-league-step {
+  padding: 2px 0 10px;
+}
+.mt-league-step > .mt-h {
+  margin: 0;
+}
+.mt-league-lede {
+  margin: 6px 0 0;
+  font-size: var(--fs-s);
+  line-height: 1.45;
+}
+
+/* ---- the notes (comments) ---------------------------------------------------
+   A note is a Line with the stamp in the gutter and the words beside it, so
+   the columns collapse to two and the words are allowed to wrap. */
+
+.mt-league-notes .mt-log {
+  --mt-logcols: 52px minmax(0, 1fr) 0 0;
+  padding: 0;
+}
+
+.mt-league-notes .mt-line {
+  height: auto;
+  min-height: var(--line);
+  align-items: start;
+  padding: 6px 0;
+}
+
+.mt-league-notes .mt-line-track {
+  white-space: normal;
+  overflow: visible;
+  line-height: 1.45;
+}
+
+/* A note is not a track, so it carries no tape swatch. */
+.mt-league-notes .mt-line .mt-sw {
+  display: none;
+}
+
+.mt-league-notes .mt-jot {
+  margin-top: 2px;
+}
+
+/* ---- the invitee typeahead --------------------------------------------------
+   The search line, then the results, then the people chosen. Both runs are
+   ordinary row groups; the avatar sits in the key column. */
+
+.mt-league-invite .mt-group {
+  /* The search line ends in its own ink underline; a group's opening line
+     8px below it reads as one mistake in two parts. */
+  margin-top: 14px;
+}
+
+.mt-league-invite .mt-row-k {
+  display: flex;
+  align-items: center;
+}
+
+/* ---- the board (/leaderboard) ----------------------------------------------- */
+
+.mt-lb-page {
+  --mt-lbcols: 30px 20px minmax(0, 1fr) 54px 64px;
+}
+
+.mt-lb-head {
+  display: grid;
+  grid-template-columns: var(--mt-lbcols);
+  gap: 8px;
+  align-items: center;
+  height: 26px;
+  border-bottom: 1px solid var(--tx);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-lb-head > *:nth-child(n + 4) {
+  text-align: right;
+}
+
+.mt-lb {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mt-lb-row {
+  display: grid;
+  grid-template-columns: var(--mt-lbcols);
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--row);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hr);
+  background: none;
+  color: var(--tx);
+  font-size: var(--fs-m);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mt-lb-row:active {
+  background: var(--pr);
+}
+.mt-lb-row:focus-visible {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+
+.mt-lb-row > * {
+  min-width: 0;
+}
+
+.mt-lb-row > *:nth-child(n + 4) {
+  text-align: right;
+}
+
+.mt-lb-row--you > *:nth-child(3) {
+  font-weight: 600;
+}
+/* …the NAME, not the quiet "· you" after it. */
+.mt-lb-row--you .mt-dim {
+  font-weight: 400;
+}
+
+/* The equipped badge is content, not chrome, and rides beside the figure at
+   12px (§J's one emoji exception). */
+.mt-lb-flair {
+  font-size: var(--fs-meta);
+}
+
+.mt-lb-more {
+  padding: 14px 0 4px;
+}
+
+/* ==== end leagues ==== */
+
+/* ==== appsettings ==== */
+
+/* APP SETTINGS + ONBOARDING — docs/multitrack.md §G ("App settings",
+   "Onboarding"), artboards Settings.dc.html (the row grammar) and
+   New-1-Kind.dc.html (the wizard bar, the option rows, the foot).
+
+   Settings itself needs no geometry of its own: it is Sections of Rows, and
+   every one of those is a primitive. What lives here is the ONBOARDING shell,
+   which renders outside the app shell (Layout returns it instead) and so owns
+   its own bar and its own foot. */
+
+/* The wizard's bar (New-1-Kind.dc.html: 44px, the way out at the left, the
+   caps noun and the step count at the right, a 1px ink line under it). It
+   sits inside the page's gutter, so the rule insets exactly as a section's
+   ink line does — the app has no full-bleed rules inside a padded page. */
+.mt-ob-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: var(--topbar-h);
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--tx);
+}
+
+/* The option row's name (New-1-Kind.dc.html: 15px 600 over a 12px dim sub).
+   It is the one size .mt-m and .mt-s do not cover, and only option rows use
+   it. */
+.mt-ob-opt-name {
+  font-size: var(--fs-l);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* The wizard's foot: 56px, an ink line on top, the quiet secondary (Back, or
+   the step's status line) at the left and the one ink action at the right —
+   the artboards' page foot (--foot-h). It is STICKY, never fixed: the
+   document is the scroll region, exactly as the dock is in the shell. */
+.mt-ob-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: calc(var(--foot-h) + env(safe-area-inset-bottom));
+  padding: 0 var(--gut) env(safe-area-inset-bottom);
+  background: var(--pa);
+  border-top: 1px solid var(--tx);
+}
+
+/* The foot's status line yields to the action beside it rather than pushing
+   it off the edge. */
+.mt-ob-foot > .mt-meta {
+  min-width: 0;
+}
+
+/* A step's content ends on the foot, so it keeps a little air under it. */
+.mt-ob {
+  padding-bottom: 24px;
+}
+
+/* A settings page is a column of rows, and a row is unreadable when its
+   value sits 900px from its key: at desktop widths the column stops. */
+@media (min-width: 1000px) {
+  .mt-set,
+  .mt-ob {
+    max-width: 720px;
+  }
+  .mt-ob-foot {
+    max-width: calc(720px + var(--gut) * 2);
+  }
+  /* …unless an inspector already holds the right of the page (§C.2): then
+     the column IS bounded, and a cap would only leave a band of blank
+     paper between the rows and the inspector's edge. */
+  .mt-page--insp .mt-set {
+    max-width: none;
+  }
+}
+
+/* ==== end appsettings ==== */
+
+/* ==== solo-b ==== */
+
+/* The LIST · DATASET · GAME · PROJECT solo bodies, their composers, the log
+   detail sheet and entry images — docs/multitrack.md §G "Solo", §H;
+   Solo-Project.dc.html, Solo-Dataset.dc.html, Main.dc.html. Geometry only:
+   every colour is a token and every mark paints from --mt-label. */
+
+/* ---- a full-bleed block (the one-track lane at the top of a body) ---------- */
+
+.mt-sb-block {
+  margin: 0 calc(var(--gut) * -1);
+}
+
+/* One track of one: the name column stands down (the solo head already says
+   whose track this is) and the lane takes the whole width. `display: none`
+   would drop the cell OUT of the grid, so it stays an item holding nothing. */
+.mt-sb-tl {
+  --mt-labelcol: 0px;
+  --mt-lane-h: 90px;
+}
+
+.mt-sb-tl .mt-track-label,
+.mt-sb-tl .mt-tl-ruler-l {
+  visibility: hidden;
+  overflow: hidden;
+  padding: 0;
+}
+
+/* A solo lane has no name column, so its columns clear the ~90px a dataset
+   stack's words need: 20-timeline.css hides them by default (a phone BOARD
+   column is 42px) and the solo turns them back on — Solo-Dataset.dc.html
+   names every session beside its stack. */
+.mt-sb-tl .mt-mark--row .mt-mark-label--beside {
+  display: block;
+}
+
+/* ---- Log lines inside a solo ------------------------------------------------
+   A track of one would print the same swatch on every line, so it stands down
+   and the columns close up. */
+
+.mt-sb-lines {
+  --mt-logcols: 56px minmax(0, 1fr) 84px 64px;
+}
+
+.mt-sb-lines .mt-line-track .mt-sw {
+  display: none;
+}
+
+.mt-sb-lines .mt-line-track {
+  gap: 0;
+}
+
+/* One line standing alone (the log detail sheet's head): the same columns, but
+   the swatch stays — here it is the only thing naming the track. */
+.mt-sb-oneline {
+  --mt-logcols: 56px minmax(0, 1fr) 84px 64px;
+}
+
+.mt-sb-linefoot {
+  padding: 2px 0 8px;
+}
+
+.mt-sb-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.mt-sb-strong {
+  font-weight: 600;
+}
+
+/* ---- dataset: the volume block (Solo-Dataset.dc.html) ----------------------
+   52px | bar | 60px, 22px rows, the bar in the track's tape label. */
+
+/* The block itself draws nothing: it exists to carry data-label, which the
+   palette below resolves into --mt-label for the bars inside it. */
+.mt-sb-vol {
+  display: block;
+}
+
+.mt-sb-volrow {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 60px;
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+  font-size: var(--fs-meta);
+}
+
+.mt-sb-volbar {
+  display: block;
+  height: 10px;
+}
+
+.mt-sb-volfill {
+  display: block;
+  height: 10px;
+  background: var(--mt-label);
+}
+
+/* The quiet line under a table: "Best · Squat 85 kg · Deadlift 125 kg". */
+.mt-sb-best {
+  margin: 8px 0 0;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+/* ---- project: the month ruler and its region (Solo-Project.dc.html) -------- */
+
+.mt-sb-proj {
+  position: relative;
+}
+
+.mt-sb-projlane {
+  position: relative;
+  height: 150px;
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-sb-projlane > .mt-lane {
+  height: 100%;
+}
+
+/* ---- project: the steps table ---------------------------------------------
+   24px | step | 100px, a 26px caps head over --tap rows. */
+
+/* Like .mt-sb-vol: no geometry of its own, it carries data-label for the
+   diamonds in the rows below. */
+.mt-sb-steps {
+  display: block;
+}
+
+.mt-sb-stephead,
+.mt-sb-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 100px;
+  align-items: center;
+}
+
+.mt-sb-stephead {
+  height: 26px;
+  border-bottom: 1px solid var(--tx);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-sb-step {
+  width: 100%;
+  /* The artboard's static mock draws 33px; a pressable row is --tap. */
+  min-height: var(--tap);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hr);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.mt-sb-step--press:active {
+  background: var(--pr);
+}
+
+/* In edit mode the row grows a second line of words, so the rule moves to the
+   pair rather than sitting between a step and its own actions. */
+.mt-sb-steprow--edit {
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-sb-steprow--edit .mt-sb-step {
+  border-bottom: 0;
+  min-height: 44px;
+}
+
+.mt-sb-stepn {
+  font-size: var(--fs-meta);
+  color: var(--dim);
+}
+
+.mt-sb-stepmain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-s);
+}
+
+.mt-sb-stepnote {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--fs-caps);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mt-sb-stepdate {
+  font-size: var(--fs-meta);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A milestone diamond in a row: 9px, a 1.5px ink edge, filled with the tape
+   label when it is done and paper when it is planned. */
+.mt-sb-dia {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--tx);
+  background: var(--pa);
+  transform: rotate(45deg);
+}
+
+.mt-sb-dia--done {
+  background: var(--mt-label);
+}
+
+.mt-sb-stepin {
+  height: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+}
+
+.mt-sb-stepacts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  padding-bottom: 2px;
+}
+
+.mt-sb-picker {
+  margin-top: 6px;
+}
+
+/* ---- game: the cricket board ----------------------------------------------- */
+
+.mt-sb-cricket {
+  display: block;
+}
+
+.mt-sb-crickethead,
+.mt-sb-cricketrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+  align-items: center;
+}
+
+.mt-sb-crickethead {
+  height: 26px;
+  border-bottom: 1px solid var(--tx);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-sb-cricketrow {
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-sb-cricketcell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 8px;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+}
+
+.mt-sb-cricketrow > .mt-sb-cricketcell:last-child {
+  justify-content: flex-end;
+}
+
+.mt-sb-cricketcell:disabled {
+  color: var(--dim);
+}
+
+.mt-sb-cricketcell:active:not(:disabled) {
+  background: var(--pr);
+}
+
+.mt-sb-crickettarget {
+  text-align: center;
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+
+.mt-sb-cricketacts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+/* ---- the composers ---------------------------------------------------------- */
+
+/* The run of drafts under a composer: one .mt-sb-draft to a line. */
+.mt-sb-drafts {
+  display: block;
+}
+
+.mt-sb-draft {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hr);
+}
+
+.mt-sb-draftimg {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+}
+
+.mt-sb-draftmain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mt-sb-side {
+  margin: 14px 0 2px;
+}
+
+/* One honest sentence at the end of a form — never a paragraph. */
+.mt-sb-lede {
+  margin: 10px 0 0;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+.mt-sb-words {
+  margin: 12px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- entry images ------------------------------------------------------------
+   Square thumbnails in a flush row: no radius, no gap but a hairline's worth. */
+
+.mt-sb-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin-top: 6px;
+}
+
+.mt-sb-img {
+  display: block;
+  width: var(--mt-thumb, 72px);
+  height: var(--mt-thumb, 72px);
+}
+
+.mt-sb-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The table's wrapper: no geometry, it carries data-label for its rows. */
+.mt-sb-rows {
+  display: block;
+}
+
+/* The last session's table (Solo-Dataset.dc.html): a 24px caps head over 30px
+   rows, the naming column at 1fr and every figure column right-aligned. The
+   template itself is geometry, so the JSX sets grid-template-columns inline —
+   one template shared by the head and every row. */
+.mt-sb-rowhead,
+.mt-sb-row {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+}
+
+.mt-sb-rowhead {
+  height: 24px;
+  border-bottom: 1px solid var(--tx);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.mt-sb-row {
+  width: 100%;
+  min-height: 30px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hr);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-s);
+  text-align: left;
+}
+
+.mt-sb-row:active {
+  background: var(--pr);
+}
+
+/* ==== end solo-b ==== */
+
+/* ==== settings ==== */
+/* Track settings and its editors — MULTITRACK §G "Track settings", §C.4/§C.5.
+   Artboards: Settings.dc.html, Settings-Goal.dc.html, Settings-Fields.dc.html,
+   Settings-Categories.dc.html. Geometry only: every colour is a token. */
+
+/* ---- the screen ---------------------------------------------------------- */
+
+.mt-tset-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--tx);
+}
+.mt-tset-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mt-tset-sub {
+  margin-top: 6px;
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+/* The head is the swatch and the name ONLY (Settings.dc.html): a track's
+   emoji belongs to the solo head, and the Emoji row below edits it. */
+
+/* A run of settings. Rows and fields both separate with a rule; the run opens
+   on the ink line and the key column is the row's 118px, so a field and a row
+   read as the same object. */
+.mt-tset-group > .mt-field {
+  grid-template-columns: 118px minmax(0, 1fr);
+  min-height: var(--row);
+  border-top: 1px solid var(--hr);
+  border-bottom: 0;
+}
+.mt-tset-group > .mt-field:first-child {
+  border-top: 0;
+}
+
+/* A block that is not a row — the quick figures, the rating names, the
+   choices. It still separates on a rule, so the run does not break. */
+.mt-tset-sub-block {
+  padding: 12px 0;
+  border-top: 1px solid var(--hr);
+}
+.mt-tset-save {
+  margin-top: 12px;
+}
+
+.mt-tset-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 56px;
+  margin-top: 18px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tx);
+}
+
+/* ---- the goal editor (Settings-Goal) -------------------------------------- */
+
+/* The kinds as outlined words; the chosen one takes the 2px line. */
+.mt-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.mt-kind {
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--fs-s);
+  color: var(--dim);
+  border: 1px solid var(--hr);
+}
+.mt-kind--on {
+  color: var(--tx);
+  font-weight: 600;
+  border: 2px solid var(--tx);
+}
+
+/* The wizard's stacked form of the same choice (New-3-Goal): the chosen
+   option expands to hold its own parameters. The radiogroup around them is
+   the column they stack in. */
+.mt-goalopts {
+  display: flex;
+  flex-direction: column;
+}
+.mt-goalopt {
+  border-bottom: 1px solid var(--hr);
+}
+.mt-goalopt--on {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+  padding-bottom: 6px;
+}
+.mt-goalopt-b {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+}
+.mt-goalopt-n {
+  display: block;
+  font-size: var(--fs-l);
+}
+.mt-goalopt--on .mt-goalopt-n {
+  font-weight: 600;
+}
+.mt-goalopt-s {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-meta);
+  color: var(--dim);
+}
+.mt-goalopt-x {
+  padding: 0 8px 4px;
+}
+
+/* The goal block: the last four periods read against the goal. */
+.mt-gb {
+  display: block;
+}
+
+/* Its head, with the goal line across. */
+.mt-gb-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.mt-gb-plot {
+  position: relative;
+  margin-top: 6px;
+  border-top: 1px solid var(--tx);
+  border-bottom: 1px solid var(--hr);
+}
+.mt-gb-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+}
+.mt-gb-fig {
+  font-size: var(--fs-caps);
+  margin-bottom: 3px;
+}
+.mt-gb-bar {
+  width: 64%;
+  background: var(--label-grey);
+}
+.mt-gb-l {
+  height: 18px;
+  line-height: 18px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+/* The target across the last four periods. DASHED, like .mt-goalline on a
+   lane (20-timeline.css): a solid ink line at this width reads as a table
+   rule cutting the figures, not as the thing being aimed at. */
+.mt-gb-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed var(--tx);
+}
+.mt-gb-linel {
+  position: absolute;
+  right: 0;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.06em;
+  color: var(--tx);
+}
+
+/* ---- the emoji sheet ------------------------------------------------------ */
+
+.mt-emoji-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 8px;
+  background: var(--pa);
+  border-bottom: 1px solid var(--tx);
+}
+/* Flush: the cells draw the rules themselves, so a short last row leaves
+   paper rather than a block of rule colour. */
+.mt-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 0;
+  margin-top: 8px;
+  border-left: 1px solid var(--hr);
+  border-bottom: 1px solid var(--hr);
+}
+.mt-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  /* A literal: this sizes the emoji GLYPH in a picker cell, not type, so it
+     is not a step on the §A.3 scale. */
+  font-size: 20px;
+  line-height: 1;
+  border-top: 1px solid var(--hr);
+  border-right: 1px solid var(--hr);
+}
+.mt-emoji--on {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+.mt-emoji--trigger {
+  border: 1px solid var(--hr);
+  width: 44px;
+}
+/* The glyph in the Emoji row, at the same 14px the solo head gives it (§J).
+   A literal because it sizes a glyph, not type (§A.3). */
+.mt-emoji-read {
+  font-size: 14px;
+}
+
+/* ---- the categories editor (Settings-Categories) -------------------------- */
+
+.mt-catbar {
+  display: flex;
+  gap: 2px;
+  height: 22px;
+  margin-top: 6px;
+}
+.mt-catbar-seg {
+  background: var(--label-grey);
+  opacity: var(--mt-tint, 1);
+}
+.mt-cat {
+  display: grid;
+  /* move · tint · name · this week · Rename (Settings-Categories.dc.html) */
+  grid-template-columns: 40px 28px minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 56px;
+  border-top: 1px solid var(--hr);
+}
+.mt-group > .mt-cat:first-child {
+  border-top: 0;
+}
+/* The add row carries no tint square and no reading, so it stands at the
+   touch floor the artboard draws it at rather than a category's 56px. */
+.mt-cat--add {
+  min-height: var(--tap);
+}
+.mt-cat-move {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mt-cat-move .mt-word {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 0;
+}
+/* Two words stacked 2px apart cannot each take a 44px box without swallowing
+   the other, so the pair splits it: 22px each, the stack is a thumb. */
+.mt-cat-move .mt-word::after {
+  left: -10px;
+  right: -10px;
+  height: 22px;
+}
+.mt-cat-tint {
+  width: 28px;
+  height: 28px;
+  background: var(--label-grey);
+  opacity: var(--mt-tint, 1);
+}
+.mt-cat-name {
+  min-width: 0;
+}
+.mt-cat-n {
+  display: block;
+  font-size: var(--fs-l);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mt-cat-s {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+  color: var(--dim);
+}
+/* A field or rollup row in the schema editor: the move words, the name with
+   what it holds, the type as a boxed tag, and Edit (Settings-Fields). */
+.mt-fld {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 52px;
+  border-top: 1px solid var(--hr);
+}
+.mt-group > div:first-child > .mt-fld {
+  border-top: 0;
+}
+/* A field's own settings, opened in place under its row. */
+.mt-fld-x {
+  padding: 0 0 8px;
+  border-top: 1px solid var(--hr);
+}
+
+/* A boxed narrow-caps tag: the type of a column, the state of a rollup. Same
+   box as .mt-lock, a different word. */
+.mt-tag {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tx);
+  border: 1px solid var(--tx);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+/* The two words at the right of a category stack like the move words, so the
+   name keeps the width on a phone. */
+.mt-cat-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  /* The words keep their own --tap boxes, so the stack needs no gap. */
+  gap: 0;
+}
+.mt-cat-acts .mt-btn--text {
+  font-size: var(--fs-meta);
+  line-height: 1.15;
+}
+
+/* ---- the collection picker and the connection form ------------------------ */
+
+.mt-conn,
+.mt-conn-filters {
+  display: block;
+}
+
+.mt-lex-search {
+  padding: 6px 0 10px;
+  border-top: 1px solid var(--hr);
+}
+
+/* ---- the tape palette, for the marks this area draws ----------------------
+   Colour never arrives inline: the element carries data-label and the palette
+   resolves it, exactly as 10-rows.css does for a swatch. */
+
+.mt-gb-bar[data-label='brick'],
+.mt-catbar-seg[data-label='brick'],
+.mt-cat-tint[data-label='brick'] {
+  background: var(--label-brick);
+}
+.mt-gb-bar[data-label='slate'],
+.mt-catbar-seg[data-label='slate'],
+.mt-cat-tint[data-label='slate'] {
+  background: var(--label-slate);
+}
+.mt-gb-bar[data-label='mustard'],
+.mt-catbar-seg[data-label='mustard'],
+.mt-cat-tint[data-label='mustard'] {
+  background: var(--label-mustard);
+}
+.mt-gb-bar[data-label='moss'],
+.mt-catbar-seg[data-label='moss'],
+.mt-cat-tint[data-label='moss'] {
+  background: var(--label-moss);
+}
+.mt-gb-bar[data-label='plum'],
+.mt-catbar-seg[data-label='plum'],
+.mt-cat-tint[data-label='plum'] {
+  background: var(--label-plum);
+}
+.mt-gb-bar[data-label='kraft'],
+.mt-catbar-seg[data-label='kraft'],
+.mt-cat-tint[data-label='kraft'] {
+  background: var(--label-kraft);
+}
+.mt-gb-bar[data-label='grey'],
+.mt-catbar-seg[data-label='grey'],
+.mt-cat-tint[data-label='grey'] {
+  background: var(--label-grey);
+}
+
+@media (min-width: 1000px) {
+  /* On a page the settings run is a column, not the full desk width: a 118px
+     key against 900px of paper is a line with a hole in it. */
+  .mt-tset {
+    max-width: 720px;
+  }
+}
+/* ==== end settings ==== */
+
+/* ==== insights (charts) ==== */
+
+/* The CHARTS tab — docs/multitrack.md §G "Charts (insights)";
+   Solo-Dataset.dc.html (the flat bars, its caps chart head) and Main.dc.html
+   (the language). Geometry only: every colour here is a token, and the only
+   hue on the whole screen is the track's tape label, resolved from data-label
+   into --mt-label by 20-timeline.css. No card, no panel, no radius, no axis
+   furniture. */
+
+/* "+ Report" in the top bar: Week.dc.html's "+ Track" — a 12px narrow-caps
+   word in a 1px ink box with 3px 7px of air, NOT a 36px button filling the
+   44px bar. The box is small; the target is not — ::after carries the tap
+   area out to the height of the bar. */
+.mt-chart-add {
+  position: relative;
+  height: auto;
+  min-height: 0;
+  padding: 3px 7px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-l);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mt-chart-add::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -10px;
+  bottom: -10px;
+}
+
+/* The report's own name is the strong line on the page: 600 ink caps over an
+   ink rule (Main.dc.html's section heads), so the parent never reads quieter
+   than the widget captions under it. Its action words keep the head's voice. */
+.mt-charts .mt-sec-head {
+  border-bottom: 1px solid var(--tx);
+}
+
+.mt-charts .mt-sec-head > span:first-child {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+/* The report head's two words (Edit the report · Share to Bluesky).
+   10-rows.css already drops the 44px box for a word in a section head and
+   puts it in the caps voice; this only keeps the pair together at the right. */
+.mt-chart-acts {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+/* ---- one widget ------------------------------------------------------------
+   A caps caption, the headline figure, then the mark — Solo-Dataset.dc.html's
+   "Volume this week · 7,642 kg" block, which carries no rule of its own: the
+   report's ink rule is the frame and paper separates the blocks. */
+
+.mt-chart {
+  padding-top: 14px;
+}
+
+.mt-chart + .mt-chart {
+  margin-top: 26px;
+}
+
+.mt-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+/* The caps line names the track, the mark and the scope. It WRAPS rather than
+   truncating: a reading that ends in an ellipsis is not a reading. */
+.mt-chart-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mt-chart-name > .mt-sw {
+  align-self: center;
+}
+
+/* A widget's working words sit IN its caps head, so they speak in the head's
+   voice (narrow caps 10px dim) instead of shouting in 13px sans twice per
+   chart. The word hugs its text; the tap area is carried out around it. */
+.mt-chart-tools {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.mt-chart-tools .mt-btn--text {
+  position: relative;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.mt-chart-tools .mt-btn--text::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -12px;
+  bottom: -12px;
+}
+
+.mt-chart-fig {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mt-chart-body {
+  margin-top: 10px;
+}
+
+/* The row that adds another chart stands clear of the last mark above it. */
+.mt-chart + .mt-group {
+  margin-top: 18px;
+}
+
+/* A lane inside a widget carries no label column, so it supplies the gutter
+   the page would: it bleeds nowhere and sits flush with the figure above it. */
+.mt-chart-lane {
+  --mt-labelcol: 0px;
+}
+
+/* ---- flat bars -------------------------------------------------------------
+   Solo-Dataset.dc.html, verbatim: a 52px key in ink, the bar, the figure hard
+   right in 60px, 22px to a row, 10px gaps, 12px type. The bar is 10px of the
+   track's tape label; a category split dims it by its tint, which is an
+   opacity of the same one colour (§A.2). */
+
+.mt-chart-bars {
+  display: block;
+}
+
+.mt-chart-bar {
+  display: grid;
+  /* The three columns are set inline by FlatBars (52px · 1fr · 60px, or the
+     wider pair a category split asks for): a grid template is geometry. */
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+  font-size: var(--fs-meta);
+}
+
+.mt-chart-bar-k {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mt-chart-bar-lane {
+  position: relative;
+  display: block;
+  height: 10px;
+}
+
+.mt-chart-bar-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 10px;
+  background: var(--mt-label);
+  /* A split's share of the bar is an opacity of the one label (§A.2), set
+     through --mt-tint exactly as a mark's is — never inline. */
+  opacity: var(--mt-tint, 1);
+}
+
+/* The goal is a DASHED INK line across the bars — never a second colour. */
+.mt-chart-bar-goal {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 0;
+  border-left: 1px dashed var(--tx);
+}
+
+.mt-chart-bar-v {
+  text-align: right;
+}
+
+/* ---- the calendar ----------------------------------------------------------
+   Squares, seven rows, weeks left to right. A logged day is the tape label at
+   one of four tints; a day that passed empty is the grid line; a day in the
+   future is paper. */
+
+.mt-chart-cal {
+  display: block;
+}
+
+.mt-chart-cells {
+  display: grid;
+  grid-auto-flow: column;
+}
+
+.mt-chart-cell {
+  display: block;
+  background: var(--grid);
+}
+
+.mt-chart-cell--on {
+  background: var(--mt-label);
+  opacity: var(--mt-tint, 1);
+}
+
+.mt-chart-cell--future {
+  background: transparent;
+}
+
+/* The two month words under the grid — the only axis a calendar gets. */
+.mt-chart-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+/* ---- the report editor ------------------------------------------------------
+   A chart in the list is a name and three words. */
+
+.mt-chart-editrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.mt-chart-editrow > .mt-row-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tx);
+  font-size: var(--fs-m);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mt-chart-moves {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+/* The track picker: a swatch and a name against the word that says which one
+   is chosen. The chosen row's ink 600 is .mt-row--on's, from m10. */
+.mt-chart-pick {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.mt-chart-pick > .mt-row-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tx);
+  font-size: var(--fs-m);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mt-chart-pick.mt-row--on > .mt-row-k {
+  font-weight: 600;
+}
+
+@media (min-width: 1000px) {
+  /* Charts want width, but not 1200px of it: a report reads as a column, and
+     the head's words stay over the marks they act on. The inspector column
+     (§C.2) already ends the page, so there the reports take the rest. */
+  .mt-charts {
+    max-width: 720px;
+  }
+  .mt-page--insp .mt-charts {
+    max-width: none;
+  }
+}
+
+/* ==== end insights (charts) ==== */
+
+/* ==== create ==== */
+/* The New track wizard and its editors — MULTITRACK §G "New track", §C.5.
+   Artboards: New-1-Kind.dc.html, New-2-Tune.dc.html, New-3-Goal.dc.html,
+   New-Spec.dc.html (and Settings-Fields / Settings-Categories, which the same
+   editors have to read right inside). Geometry only: every colour is a token.
+
+   The editors here (choices, categories, quick figures, columns, rollups,
+   steps) are mounted BOTH by the wizard and by the track settings screen, so
+   their classes are shared and carry no wizard-specific spacing. */
+
+/* ---- the wizard's own blocks ---------------------------------------------- */
+
+.mt-new-h {
+  margin: 16px 0 0;
+}
+/* The dim sentence under a wizard title: 13px, a step under the 14px of
+   running copy — New-1-Kind / New-Spec set it themselves. */
+.mt-new-lede {
+  margin: 6px 0 10px;
+  font-size: var(--fs-s);
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+/* Step 3 opens under the preview lane, so its head is the 16px one the
+   artboard draws (New-3-Goal), not another 22px screen title. */
+.mt-new-goalh {
+  margin: 10px 0 0;
+  font-size: var(--fs-input);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.mt-new-goalsub {
+  margin: 2px 0 10px;
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+  color: var(--dim);
+}
+
+/* Step 1: the caps head over each substrate's options, sitting on the ink
+   line the run of options hangs from (New-1-Kind). */
+.mt-new-optgroup {
+  display: flex;
+  align-items: flex-end;
+  height: 24px;
+  padding-bottom: 3px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+  border-bottom: 1px solid var(--tx);
+}
+.mt-new-optgroup:not(:first-child) {
+  margin-top: 14px;
+}
+.mt-new-opt-n {
+  display: block;
+  font-size: var(--fs-l);
+  font-weight: 600;
+}
+.mt-new-opt-s {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-meta);
+  line-height: 1.3;
+  color: var(--dim);
+}
+/* The option's own button spans the whole row, beneath the lane: a lane's
+   marks are real buttons, so one cannot wrap the other. */
+.mt-opt-hit {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  min-width: 0;
+  padding-right: 108px;
+  color: var(--tx);
+  text-align: left;
+}
+.mt-opt-hit:active {
+  background: var(--pr);
+}
+.mt-opt > .mt-opt-lane {
+  grid-area: 1 / 2 / 2 / 3;
+  pointer-events: none;
+}
+/* The mini lane fills its 96×32 box. */
+.mt-opt-lane > .mt-lane {
+  height: 100%;
+}
+
+/* The two side doors under the options: a word at the left, what it does at
+   the right. */
+.mt-new-doors {
+  margin-top: 10px;
+}
+.mt-new-doors .mt-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* ---- the preview lane (steps 2 and 3, and the spec read-back) ------------- */
+
+.mt-new-prev {
+  padding-top: 12px;
+}
+.mt-new-prev-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.mt-new-prev-tl {
+  /* The wizard's lane is 72px (--lane-s is the 62px profile one). */
+  --mt-lane-h: 72px;
+  margin-top: 6px;
+  border-top: 1px solid var(--tx);
+}
+.mt-new-prev-tl .mt-track {
+  border-bottom: 1px solid var(--hr);
+}
+/* The preview sits inside the sheet's own gutter already, so the label column
+   does not take a second one — 84px of it is all name and reading. */
+.mt-new-prev-tl .mt-track-label {
+  padding-left: 0;
+}
+/* A name wider than 84px wraps instead of truncating: showing the name being
+   typed is the whole job of this lane, and the 72px row has the height for a
+   second line. The label column stays 84px on the desktop panel too, so the
+   type inside it keeps its phone sizes rather than the 220px-column ones. */
+.mt-new-prev-tl .mt-track-name {
+  align-items: flex-start;
+  font-size: var(--fs-caps);
+}
+.mt-new-prev-tl .mt-track-read {
+  margin-top: 4px;
+  font-size: var(--fs-meta);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.mt-new-prev-tl .mt-track-name .mt-sw {
+  width: 10px;
+  height: 10px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.mt-new-prev-tl .mt-track-name .mt-ellipsis {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+/* The lane sits in a relative cell of its own so the pace line can span it
+   without reaching back over the label column. */
+.mt-new-prev-lane {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+}
+.mt-new-prev-lane > .mt-lane {
+  height: 100%;
+}
+.mt-new-prev-note {
+  margin: 6px 0 0;
+  font-size: var(--fs-caps);
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+/* ---- step 2: the run of rows ---------------------------------------------- */
+
+.mt-new-form {
+  margin-top: 8px;
+}
+/* Fields and rows separate the same way, so the run reads as one object. */
+.mt-new-form .mt-row {
+  border-top: 0;
+  border-bottom: 1px solid var(--hr);
+}
+.mt-new-form > .mt-group {
+  border-top: 0;
+}
+/* (A field with a trailing word takes its third column from 11-controls.css
+   now — the primitive owns it.) */
+.mt-new-name {
+  font-weight: 600;
+}
+
+/* ---- step 3 and the spec screen ------------------------------------------- */
+
+.mt-new-spec {
+  min-height: 236px;
+  line-height: 1.55;
+}
+.mt-new-verdict {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.mt-new-errs {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* The read-back: key above value, two to a line (New-Spec). */
+.mt-new-read {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+  margin: 10px 0 0;
+}
+.mt-new-read dt {
+  display: inline;
+}
+.mt-new-read dd {
+  display: inline;
+  margin: 0 0 0 6px;
+}
+
+/* ---- the shared editors ---------------------------------------------------
+   One row per thing: the move words at the left, the thing's own input in the
+   middle, its tag and its word buttons at the right (Settings-Fields.dc.html,
+   Settings-Categories.dc.html). No drag handle — every move is a button a
+   keyboard can reach. */
+
+.mt-ed-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--row-l);
+  border-top: 1px solid var(--hr);
+}
+.mt-group > .mt-ed-row:first-child,
+.mt-group > div:first-child > .mt-ed-row {
+  border-top: 0;
+}
+.mt-ed-row--tint {
+  grid-template-columns: 44px 28px minmax(0, 1fr) auto;
+}
+.mt-ed-row--field {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+.mt-ed-row--rollup,
+.mt-ed-row--step {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.mt-ed-row--step {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+}
+/* A quick figure carries four things — a name, a number, Set/Add and Remove —
+   which do not fit one phone line without squeezing the name to nothing. The
+   name takes the first line, the rest sit under it. */
+.mt-ed-row--preset {
+  grid-template-columns: 86px minmax(0, 1fr) auto;
+  row-gap: 2px;
+  padding: 6px 0;
+}
+.mt-ed-row--preset > :first-child {
+  grid-column: 1 / -1;
+}
+
+.mt-ed-move {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.mt-ed-move .mt-word {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0;
+  border-bottom: 0;
+}
+/* The stacked pair splits the 44px between them, as the categories editor's
+   move words do: 22px each, so neither swallows the other. */
+.mt-ed-move .mt-word::after {
+  left: -10px;
+  right: -10px;
+  height: 22px;
+}
+.mt-ed-tint {
+  width: 28px;
+  height: 28px;
+  background: var(--label-grey);
+  opacity: var(--mt-tint, 1);
+}
+.mt-ed-name {
+  min-width: 0;
+}
+.mt-ed-n {
+  display: block;
+  font-size: var(--fs-l);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mt-ed-s {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A boxed narrow-caps tag: a column's type, a linked step. */
+.mt-ed-tag {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tx);
+  border: 1px solid var(--tx);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.mt-ed-acts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mt-ed-acts .mt-btn--text {
+  min-height: var(--tap);
+  font-size: var(--fs-meta);
+}
+.mt-ed-step-n {
+  font-size: var(--fs-meta);
+  text-align: right;
+}
+.mt-ed-num {
+  text-align: right;
+}
+.mt-ed-row--preset .mt-words {
+  gap: 8px 10px;
+}
+
+/* A row's own settings, opened in place beneath it. */
+.mt-ed-x {
+  padding: 2px 0 8px;
+  border-top: 1px solid var(--hr);
+}
+.mt-ed-x .mt-field:last-of-type {
+  border-bottom: 0;
+}
+.mt-ed-keys {
+  padding: 6px 0 2px;
+}
+
+/* The add line at the foot of every editor. */
+.mt-ed-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--tap);
+  padding-top: 6px;
+}
+.mt-ed-add > .mt-btn:only-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.mt-ed-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+/* The editors' own wrapper: a column of .mt-ed-row runs. */
+.mt-ed {
+  display: block;
+}
+/* An editor mounted as a block of its own, under a caps head. */
+.mt-ed-block {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hr);
+}
+/* ==== end create ==== */

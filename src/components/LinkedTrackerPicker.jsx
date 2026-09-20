@@ -1,24 +1,31 @@
 import { useState } from 'react'
-import { Search, X } from 'lucide-react'
-import Row, { Group } from './grain/Row.jsx'
-import EmptyState from './grain/EmptyState.jsx'
+import Row, { Group } from './mt/Row.jsx'
+import Empty from './mt/Empty.jsx'
+import { TextInput } from './mt/Field.jsx'
 import { useTrackers } from '../state/trackerStore.js'
 import { substrateOf, hasActiveGoal, SUBSTRATE_META } from '../constants/kinds.js'
 import { sameRepo } from '../utils/spaceUri.js'
 
-// Searchable list of the current user's linkable trackers — only ones that carry
-// an active goal (that goal IS the completion signal for a linked milestone) and
-// are not archived. Re-validates every render off the live store, so a
-// since-orphaned or goal-removed tracker disappears from the picker. `onPick(t)`
-// receives the chosen tracker; `excludeUris` hides trackers already linked (and the
-// project itself).
-//
-// Grain: a search row over a hairline-bounded run of rows. Substrates are told
-// apart by NAME, never by colour.
-//
-// `owner` is the record that will STORE the chosen URI (the project). Only
-// trackers in the same repo are offered: a milestone in a public project can't
-// link a tracker in a private space without publishing that space's URI.
+/**
+ * Pick a track to stand in for a project step — MULTITRACK §G ("project").
+ *
+ * Only tracks that carry an ACTIVE GOAL are listed: that goal is the
+ * completion signal for a linked step, so a goalless track cannot be one. The
+ * list re-reads the live store every render, so a track that has since lost
+ * its goal or been archived leaves the picker by itself.
+ *
+ * A search line and a run of rows — no chips, no icons: a substrate is told
+ * apart by its NAME (§J bans per-substrate colour and icons doing a word's
+ * job).
+ *
+ * `onPick(tracker)` receives the chosen track; `excludeUris` hides the ones
+ * already linked (and the project itself).
+ *
+ * `owner` is the record that will STORE the chosen URI (the project). Only
+ * tracks in the same repo are offered: a step in a public project can't link
+ * a track in a private space without publishing that space's URI
+ * (utils/spaceUri.js#sameRepo, docs/SPACES.md's leak rule).
+ */
 export default function LinkedTrackerPicker({ onPick, excludeUris = [], owner = null }) {
   const state = useTrackers()
   const [q, setQ] = useState('')
@@ -34,43 +41,32 @@ export default function LinkedTrackerPicker({ onPick, excludeUris = [], owner = 
   )
 
   return (
-    <div>
-      <div className="g-search">
-        <Search size={16} aria-hidden="true" />
-        <input
-          className="g-search-in"
-          type="search"
-          placeholder="Search your goal trackers…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label="Search your goal trackers"
-        />
-        {q && (
-          <button
-            type="button"
-            className="g-btn g-btn--quiet g-btn--icon"
-            onClick={() => setQ('')}
-            aria-label="Clear search"
-          >
-            <X size={16} />
-          </button>
-        )}
-      </div>
-      {/* `bare` — this always sits under a "Link" head that already names it. */}
+    <div className="mt-sb-picker">
+      <TextInput
+        type="search"
+        value={q}
+        onChange={setQ}
+        placeholder="Search your tracks with a goal"
+        label="Search your tracks with a goal"
+      />
       {options.length === 0 ? (
-        <EmptyState bare>Nothing to link yet. Give a tracker a goal first, then it can stand in for a milestone.</EmptyState>
+        <Empty
+          title="Nothing to link yet"
+          copy="A step can stand on another track only when that track carries a goal — the goal is what completes the step. Give one a goal first."
+        />
       ) : (
-        <Group>
+        <Group as="ul">
           {options.map((t) => (
-            <Row
-              key={t.uri}
-              label={t.value?.name || 'Untitled'}
-              sub={SUBSTRATE_META[substrateOf(t)]?.label}
-              value="Link"
-              tone="quiet"
-              onPress={() => onPick(t)}
-              chevron
-            />
+            <li key={t.uri}>
+              <Row
+                k={SUBSTRATE_META[substrateOf(t)]?.label || 'Track'}
+                v={t.value?.name || 'Untitled'}
+                t="Link ›"
+                swatch={t.value?.color || null}
+                onClick={() => onPick(t)}
+                ariaLabel={`Link ${t.value?.name || 'this track'} as a step`}
+              />
+            </li>
           ))}
         </Group>
       )}

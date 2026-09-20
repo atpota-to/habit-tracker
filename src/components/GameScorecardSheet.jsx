@@ -1,13 +1,12 @@
-import { useState, useEffect } from 'react'
-import { Trash2, Plus } from 'lucide-react'
-import Sheet from './Sheet.jsx'
-import Btn from './grain/Btn.jsx'
-import { TextField } from './grain/Field.jsx'
-import Select from './grain/Select.jsx'
-import Toggle from './grain/Toggle.jsx'
-import Section from './grain/Section.jsx'
-import EmptyState from './grain/EmptyState.jsx'
-import Row, { Group } from './grain/Row.jsx'
+import { useEffect, useState } from 'react'
+import Sheet from './mt/Sheet.jsx'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import Empty from './mt/Empty.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Field, { TextInput, NumberInput } from './mt/Field.jsx'
+import CricketGrid from './CricketGrid.jsx'
+import SheetScreenControls from './SheetScreenControls.jsx'
 import {
   useTrackers,
   startGameSession,
@@ -15,85 +14,90 @@ import {
   deleteGameRound,
   endGameSession,
   deleteGameSession,
+  restoreEntry,
 } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useScreen, exitFocus } from '../state/screenStore.js'
 import { useWakeLock } from '../hooks/useWakeLock.js'
-import SheetScreenControls from './SheetScreenControls.jsx'
 import { gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { deriveCricketResult } from '../utils/cricket.js'
-import CricketGrid from './CricketGrid.jsx'
-import { toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { blankDraft, draftToFields, fieldKeyLine } from '../utils/soloBodyView.js'
 
-// Assemble a #fieldValue[] bag from an editable draft, per the roundFields schema
-// (mirrors FormComposerSheet.draftToFields).
-function draftToFieldValues(fields, draft) {
-  const out = []
-  for (const f of fields) {
-    const val = draft[f.key]
-    if (f.type === 'toggle') out.push({ key: f.key, value: val ? 1 : 0 })
-    else if (f.type === 'text') {
-      if (String(val ?? '').trim()) out.push({ key: f.key, text: String(val).trim() })
-    } else if (f.type === 'choice') {
-      if (val) out.push({ key: f.key, choice: val })
-    } else if (String(val ?? '').trim() !== '' && !Number.isNaN(Number(val))) {
-      out.push({ key: f.key, value: toStored(Number(val), f.scale || 0) })
-    }
-  }
-  return out
-}
+/**
+ * The scorecard — MULTITRACK §H ("Scorecard: the players as rows, the rounds
+ * as rows, the result as Words").
+ *
+ * Before the throw: the opponent's name and one honest line. During: the two
+ * players as a pair of rows carrying the running totals, the rounds as rows
+ * you can drop one by one, and a round to add underneath. At the end the
+ * result is `Words` — Win · Loss · Draw — when the track records it by hand,
+ * or the derived one printed in the button when the track works it out itself.
+ *
+ * Cricket has its own board (`CricketGrid`). The screen stays awake while a
+ * match is live; Focus gets the chrome out of the way.
+ */
 
-const blankDraft = (fields) => Object.fromEntries((fields || []).map((f) => [f.key, f.type === 'toggle' ? false : '']))
-const fieldLabel = (f) => `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}`
+const RESULTS = [
+  { id: 'win', label: 'Win' },
+  { id: 'loss', label: 'Loss' },
+  { id: 'draw', label: 'Draw' },
+]
 
-// One control per round field (shared by the You / Opponent columns).
-function RoundFieldInputs({ fields, draft, setField, busy }) {
+const RESULT_WORD = { win: 'won', loss: 'lost', draw: 'drew' }
+
+/** One control per round field, for one side. */
+function RoundFields({ fields, draft, setField, busy, side }) {
   return (
-    <div className="g-stack">
-      {fields.map((f) =>
-        f.type === 'toggle' ? (
-          <Group key={f.key}>
-            <Toggle
-              label={fieldLabel(f)}
-              checked={!!draft[f.key]}
-              onChange={(v) => setField(f.key, v)}
-              onLabel="Yes"
-              offLabel="No"
-              disabled={busy}
-            />
-          </Group>
-        ) : f.type === 'choice' ? (
-          <Select
-            key={f.key}
-            label={fieldLabel(f)}
-            value={draft[f.key] || ''}
-            onChange={(v) => setField(f.key, v)}
-            disabled={busy}
-            options={[{ value: '', label: '—' }, ...(f.vocabulary || []).map((c) => ({ value: c, label: c }))]}
-          />
-        ) : f.type === 'text' ? (
-          <TextField
-            key={f.key}
-            label={fieldLabel(f)}
-            value={draft[f.key] || ''}
-            onChange={(v) => setField(f.key, v)}
-            maxLength={2000}
-            disabled={busy}
-          />
-        ) : (
-          <TextField
-            key={f.key}
-            label={fieldLabel(f)}
-            type="number"
-            inputMode="decimal"
-            value={draft[f.key] || ''}
-            onChange={(v) => setField(f.key, v)}
-            disabled={busy}
-          />
-        ),
-      )}
-    </div>
+    <>
+      {fields.map((f) => {
+        const k = fieldKeyLine(f)
+        if (f.type === 'toggle') {
+          return (
+            <Field key={f.key} k={k} as="div">
+              <Words
+                value={draft[f.key] ? 'yes' : 'no'}
+                onChange={(id) => setField(f.key, id === 'yes')}
+                options={[
+                  { id: 'no', label: 'No' },
+                  { id: 'yes', label: 'Yes' },
+                ]}
+                ariaLabel={`${side} — ${k}`}
+              />
+            </Field>
+          )
+        }
+        if (f.type === 'choice') {
+          return (
+            <Field key={f.key} k={k} as="div">
+              <Words
+                value={draft[f.key] || 'none'}
+                onChange={(id) => setField(f.key, id === 'none' ? '' : id)}
+                options={[{ id: 'none', label: 'Not set' }, ...(f.vocabulary || []).map((c) => ({ id: c, label: c }))]}
+                ariaLabel={`${side} — ${k}`}
+              />
+            </Field>
+          )
+        }
+        if (f.type === 'text') {
+          return (
+            <Field key={f.key} k={k}>
+              <TextInput
+                value={draft[f.key] || ''}
+                onChange={(val) => setField(f.key, val)}
+                maxLength={2000}
+                disabled={busy}
+              />
+            </Field>
+          )
+        }
+        return (
+          <Field key={f.key} k={k}>
+            <NumberInput value={draft[f.key] || ''} onChange={(val) => setField(f.key, val)} disabled={busy} />
+          </Field>
+        )
+      })}
+    </>
   )
 }
 
@@ -107,21 +111,19 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   const cricket = v.entryMode === 'cricket'
   const resultMode = v.resultMode || (versus ? 'derived' : 'none')
   const scoreScale = (() => {
-    // count aggregation is a plain round count (scale 0); else the field's scale.
     if (!scoring?.key || scoring.aggregation === 'count') return 0
-    const f = roundFields.find((x) => x.key === scoring.key)
-    return f?.scale || 0
+    return roundFields.find((x) => x.key === scoring.key)?.scale || 0
   })()
 
-  // Which session this sheet is driving. Seed from the route rkey; a fresh Start
-  // creates a new session and we switch to its rkey to keep logging.
+  // Which session this sheet drives. Seeded from the route's rkey; a fresh
+  // Start creates one and we switch to its rkey so logging carries on.
   const [activeRkey, setActiveRkey] = useState(rkey || null)
   const [opponent, setOpponent] = useState('')
   const [myDraft, setMyDraft] = useState(() => blankDraft(roundFields))
   const [oppDraft, setOppDraft] = useState(() => blankDraft(roundFields))
+  const [pickedResult, setPickedResult] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  // Keep the screen awake during a live match; leave focus mode on close.
   const { keepAwake, focus } = useScreen()
   useWakeLock(open && (keepAwake || focus))
   useEffect(() => {
@@ -134,6 +136,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
     setOpponent('')
     setMyDraft(blankDraft(roundFields))
     setOppDraft(blankDraft(roundFields))
+    setPickedResult(null)
     setBusy(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, uri, rkey])
@@ -144,7 +147,8 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   const rounds = session?.value?.rounds || []
 
   const myTotal = scoring?.key && started ? gameSessionTotal(session, scoring, { side: 'mine', scale: scoreScale }) : null
-  const oppTotal = scoring?.key && started && versus ? gameSessionTotal(session, scoring, { side: 'opp', scale: scoreScale }) : null
+  const oppTotal =
+    scoring?.key && started && versus ? gameSessionTotal(session, scoring, { side: 'opp', scale: scoreScale }) : null
   const derived = started
     ? cricket
       ? deriveCricketResult(session)
@@ -153,10 +157,12 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
         : null
     : null
 
-  // Commit a Cricket turn: the thrower's marks ride fields (mine) or oppFields (opp).
+  const fmt = (n) => (n == null ? '' : formatNum(n))
+  const setMy = (k, val) => setMyDraft((d) => ({ ...d, [k]: val }))
+  const setOpp = (k, val) => setOppDraft((d) => ({ ...d, [k]: val }))
+
   const commitCricketTurn = async (thrower, fieldValues) => {
-    if (!session || busy) return { ok: false }
-    if (!fieldValues.length) return { ok: false }
+    if (!session || busy || !fieldValues.length) return { ok: false }
     setBusy(true)
     try {
       const round = thrower === 'opp' ? { oppFields: fieldValues } : { fields: fieldValues }
@@ -165,6 +171,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       setBusy(false)
     }
   }
+
   const undoLastTurn = async () => {
     if (!session || busy || !rounds.length) return
     setBusy(true)
@@ -174,10 +181,6 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       setBusy(false)
     }
   }
-
-  const setMy = (k, val) => setMyDraft((d) => ({ ...d, [k]: val }))
-  const setOpp = (k, val) => setOppDraft((d) => ({ ...d, [k]: val }))
-  const fmt = (n) => (n == null ? '—' : formatNum(n))
 
   const start = async () => {
     if (!tracker || busy) return
@@ -192,8 +195,8 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
 
   const addRound = async () => {
     if (!session || busy) return
-    const mine = draftToFieldValues(roundFields, myDraft)
-    const opp = versus ? draftToFieldValues(roundFields, oppDraft) : []
+    const mine = draftToFields(roundFields, myDraft)
+    const opp = versus ? draftToFields(roundFields, oppDraft) : []
     if (!mine.length && !opp.length) {
       pushToast('Enter a score for the round.', 'info')
       return
@@ -239,57 +242,60 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       onClose()
       return
     }
+    const doomed = session
     setBusy(true)
     try {
-      await deleteGameSession(tracker, session)
-      pushToast('Match discarded', 'info', 2500)
+      await deleteGameSession(tracker, doomed)
+      pushToast('Match discarded', 'info', 6000, {
+        label: 'Undo',
+        onAction: () => restoreEntry(tracker, doomed),
+      })
       onClose()
     } finally {
       setBusy(false)
     }
   }
 
-  // ---- footer ----
-  let footer = null
+  /* ---- the foot ------------------------------------------------------------ */
+
+  let foot = null
   if (tracker && !started) {
-    footer = (
-      <div className="g-inline">
-        <Btn variant="quiet" onClick={onClose} disabled={busy}>
-          Cancel
+    foot = (
+      <>
+        <span />
+        <Btn onClick={start} disabled={busy}>
+          Start the match
         </Btn>
-        <Btn variant="primary" className="g-grow" onClick={start} disabled={busy}>
-          Start match
-        </Btn>
-      </div>
+      </>
     )
   } else if (tracker && started && !finished) {
-    footer = (
-      <div className="g-inline">
-        <Btn variant="danger" iconOnly icon={<Trash2 size={18} />} onClick={abandon} disabled={busy} ariaLabel="Discard match" />
-        {resultMode === 'manual' ? (
-          <>
-            <Btn className="g-grow" onClick={() => end('win')} disabled={busy}>
-              Win
-            </Btn>
-            <Btn className="g-grow" onClick={() => end('loss')} disabled={busy}>
-              Loss
-            </Btn>
-            <Btn className="g-grow" onClick={() => end('draw')} disabled={busy}>
-              Draw
-            </Btn>
-          </>
-        ) : (
-          <Btn variant="primary" className="g-grow" onClick={() => end()} disabled={busy}>
-            {resultMode === 'derived' && derived ? `End — ${derived}` : 'End match'}
-          </Btn>
-        )}
-      </div>
+    foot = (
+      <>
+        <Btn variant="text" size="s" className="mt-neg" onClick={abandon} disabled={busy}>
+          Discard the match
+        </Btn>
+        <Btn
+          onClick={() => end(resultMode === 'manual' ? pickedResult : undefined)}
+          disabled={busy || (resultMode === 'manual' && !pickedResult)}
+        >
+          {resultMode === 'manual'
+            ? pickedResult
+              ? `End — ${RESULT_WORD[pickedResult]}`
+              : 'Pick a result'
+            : resultMode === 'derived' && derived
+              ? `End — ${RESULT_WORD[derived] || derived}`
+              : 'End the match'}
+        </Btn>
+      </>
     )
   } else if (tracker && finished) {
-    footer = (
-      <Btn variant="quiet" block onClick={onClose} disabled={busy}>
-        Close
-      </Btn>
+    foot = (
+      <>
+        <span />
+        <Btn onClick={onClose} disabled={busy}>
+          Close the scorecard
+        </Btn>
+      </>
     )
   }
 
@@ -297,74 +303,67 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
     <Sheet
       open={open}
       onClose={onClose}
+      scrim={false}
       title={v.name || 'Match'}
-      headerActions={tracker ? <SheetScreenControls /> : null}
-      footer={footer}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          {started ? 'Close' : 'Cancel'}
+        </button>
+      }
+      right={tracker ? <SheetScreenControls /> : null}
+      foot={foot}
     >
-      {tracker && (
-        // g-mt-4: the sheet body has no top padding, so the "YOU" caps label of
-        // the scoreboard sat flush on the head's hairline.
-        <div className="g-stack g-mt-4">
-          {!started && (
-            <>
-              {versus && (
-                <TextField
-                  label="Opponent"
-                  placeholder="Who are you playing?"
-                  value={opponent}
-                  onChange={setOpponent}
-                  maxLength={100}
-                  disabled={busy}
-                  hint="Optional"
-                />
-              )}
-              <p className="g-lede">
+      {tracker ? (
+        <>
+          {!started ? (
+            <Section label="Before the throw">
+              {versus ? (
+                <Field k="Opponent">
+                  <TextInput
+                    value={opponent}
+                    onChange={setOpponent}
+                    placeholder="Who are you playing?"
+                    maxLength={100}
+                    disabled={busy}
+                  />
+                </Field>
+              ) : null}
+              <p className="mt-sb-lede">
                 {roundFields.length === 0
-                  ? 'This scorecard has no round fields yet — add them in the tracker’s settings before you play.'
-                  : 'Start the match, then log each round as you go. You can end it anytime.'}
+                  ? 'This scorecard has no round columns yet. Name them in Settings before you play.'
+                  : 'Start the match, then log each round as you go. You can end it at any point.'}
               </p>
-            </>
-          )}
+            </Section>
+          ) : null}
 
-          {started && cricket && (
+          {started && cricket ? (
             <>
               <CricketGrid session={session} busy={busy} onCommitTurn={commitCricketTurn} />
-              {!finished && rounds.length > 0 && (
-                <div>
-                  <Btn variant="quiet" icon={<Trash2 size={14} />} onClick={undoLastTurn} disabled={busy}>
-                    Undo last turn
+              {!finished && rounds.length > 0 ? (
+                <div className="mt-sb-more">
+                  <Btn variant="text" size="s" onClick={undoLastTurn} disabled={busy}>
+                    Undo the last turn
                   </Btn>
                 </div>
-              )}
-              {finished && session.value?.result && <p className="g-lede">Match ended — {session.value.result}.</p>}
+              ) : null}
+              {finished && session.value?.result ? (
+                <p className="mt-sb-lede">This match is over — you {RESULT_WORD[session.value.result] || session.value.result}.</p>
+              ) : null}
             </>
-          )}
+          ) : null}
 
-          {started && !cricket && (
+          {started && !cricket ? (
             <>
-              {/* Running score — derived, so it reads in the accent. Drawn only
-                  when the tracker actually scores something: with no scoring
-                  field `fmt(null)` put a bare em-dash at 2rem in each column,
-                  which read as two stray accent rules. `.g-cols-3` (136px floor)
-                  keeps the two sides paired at 320px, where `.g-cols` stacked
-                  them and left the opponent's total right-aligned under
-                  nothing. */}
-              {scoring?.key && (
-                <div className="g-cols-3">
-                  <div>
-                    <div className="g-label">You</div>
-                    <div className="g-hero-num g-ac">{fmt(myTotal)}</div>
-                  </div>
-                  {versus && (
-                    <div style={{ textAlign: 'right' }}>
-                      <div className="g-label">{session.value?.opponent || 'Opponent'}</div>
-                      <div className="g-hero-num g-ac">{fmt(oppTotal)}</div>
-                    </div>
-                  )}
-                </div>
-              )}
+              {scoring?.key ? (
+                <Section label="Players">
+                  <Group>
+                    <Row k="You" v={fmt(myTotal) || '0'} t={`${rounds.length} ${rounds.length === 1 ? 'round' : 'rounds'}`} />
+                    {versus ? <Row k={session.value?.opponent || 'Opponent'} v={fmt(oppTotal) || '0'} /> : null}
+                  </Group>
+                </Section>
+              ) : null}
 
-              {rounds.length > 0 && (
+              {rounds.length > 0 ? (
                 <Section label="Rounds">
                   <Group>
                     {rounds.map((r, i) => {
@@ -376,70 +375,77 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
                           ? gameSessionTotal({ value: { rounds: [r] } }, scoring, { side: 'opp', scale: scoreScale })
                           : null
                       return (
-                        <Row key={i} units={2} rowClassName="g-row--pe">
-                          <span className="g-k g-trunc">
-                            <b>{`Round ${i + 1}`}</b>
-                          </span>
-                          <span className="g-v">
-                            {fmt(mineVal)}
-                            {versus ? ` — ${fmt(oppVal)}` : ''}
-                          </span>
-                          {!finished && (
-                            <Btn
-                              variant="quiet"
-                              iconOnly
-                              icon={<Trash2 size={14} />}
-                              onClick={() => removeRound(i)}
-                              disabled={busy}
-                              ariaLabel={`Remove round ${i + 1}`}
-                            />
-                          )}
-                        </Row>
+                        <Row
+                          // eslint-disable-next-line react/no-array-index-key
+                          key={i}
+                          k={`Round ${i + 1}`}
+                          v={`${fmt(mineVal) || '—'}${versus ? ` — ${fmt(oppVal) || '—'}` : ''}`}
+                          t={
+                            finished ? undefined : (
+                              <Btn
+                                variant="text"
+                                size="s"
+                                onClick={() => removeRound(i)}
+                                disabled={busy}
+                                ariaLabel={`Remove round ${i + 1}`}
+                              >
+                                Remove
+                              </Btn>
+                            )
+                          }
+                        />
                       )
                     })}
                   </Group>
                 </Section>
-              )}
+              ) : null}
 
-              {!finished && (
+              {!finished ? (
                 <Section label="Add a round">
-                  {/* A game with no round fields configured used to render two
-                      bare "YOU"/"OPPONENT" caps labels over nothing and an Add
-                      round button that could only ever toast an error. */}
                   {roundFields.length === 0 ? (
-                    <EmptyState bare>
-                      This scorecard has no round fields yet. Add them in the tracker’s settings and rounds can go
-                      here.
-                    </EmptyState>
+                    <Empty
+                      title="No round columns yet"
+                      copy="Name them in this track's settings and rounds can go here."
+                    />
                   ) : (
-                    <div className="g-stack">
+                    <>
+                      {versus ? <div className="mt-caps--s mt-sb-side">You</div> : null}
+                      <RoundFields fields={roundFields} draft={myDraft} setField={setMy} busy={busy} side="You" />
                       {versus ? (
-                        <div className="g-cols">
-                          <div>
-                            <div className="g-label">You</div>
-                            <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
-                          </div>
-                          <div>
-                            <div className="g-label">{session.value?.opponent || 'Opponent'}</div>
-                            <RoundFieldInputs fields={roundFields} draft={oppDraft} setField={setOpp} busy={busy} />
-                          </div>
-                        </div>
-                      ) : (
-                        <RoundFieldInputs fields={roundFields} draft={myDraft} setField={setMy} busy={busy} />
-                      )}
-                      <Btn block icon={<Plus size={16} />} onClick={addRound} disabled={busy}>
-                        Add round
-                      </Btn>
-                    </div>
+                        <>
+                          <div className="mt-caps--s mt-sb-side">{session.value?.opponent || 'Opponent'}</div>
+                          <RoundFields
+                            fields={roundFields}
+                            draft={oppDraft}
+                            setField={setOpp}
+                            busy={busy}
+                            side={session.value?.opponent || 'Opponent'}
+                          />
+                        </>
+                      ) : null}
+                      <div className="mt-sb-more">
+                        <Btn variant="line" onClick={addRound} disabled={busy}>
+                          Add the round
+                        </Btn>
+                      </div>
+                    </>
                   )}
                 </Section>
-              )}
+              ) : null}
 
-              {finished && session.value?.result && <p className="g-lede">Match ended — {session.value.result}.</p>}
+              {!finished && resultMode === 'manual' ? (
+                <Section label="Result" note="how this one ended">
+                  <Words value={pickedResult || ''} onChange={setPickedResult} options={RESULTS} ariaLabel="Result" />
+                </Section>
+              ) : null}
+
+              {finished && session.value?.result ? (
+                <p className="mt-sb-lede">This match is over — you {RESULT_WORD[session.value.result] || session.value.result}.</p>
+              ) : null}
             </>
-          )}
-        </div>
-      )}
+          ) : null}
+        </>
+      ) : null}
     </Sheet>
   )
 }

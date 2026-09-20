@@ -1,10 +1,17 @@
-/* GRAIN — 00 · base
-   Reset, document normalisation, the one type family, the keyframes.
-   Contract: docs/grain.md §E.1. Tokens live in public/theme.css and load first.
+/* MULTITRACK — m00 · base
+   Reset, document normalisation, the two type families, the one keyframe.
+   Contract: docs/multitrack.md §K (this partial's ownership) and §A.3/§A.5.
+   Tokens live in public/theme.css and load first.
 
-   Grain has no cards, no panels, no glass, no blur, no shadow and no radius.
-   Structure is a 1px --hr hairline and the 28px unit. Nothing in this file may
-   introduce a gradient, a backdrop-filter or a non-zero border-radius. */
+   Multitrack has no cards, no panels, no glass, no blur, no shadow, no
+   gradient and no radius. Structure is a 1px --hr rule or a 1px --tx ink
+   line. Nothing in this file may introduce any of the banned list in §J.
+
+   TRANSITION (§K.1): the m-prefixed partials sort AFTER the GRAIN ones and
+   win the cascade. The GRAIN partials stay on disk until the final sweep, so
+   this file must not un-style them — it adds the Multitrack base and leaves
+   the h1–h4 SIZES alone (those still come from 00-base.css until the sweep;
+   Multitrack sizes headings with .mt-h / .mt-fig, not with the tag). */
 
 *,
 *::before,
@@ -14,16 +21,15 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  /* Kill the native grey/blue tap-flash mobile browsers paint over any tappable
-     element (links, buttons, and the many role="button" rows that ARE the
-     control in Grain). Set once here so it is app-wide; real press feedback is
-     each control's own :active wash (--pr). */
+  /* Kill the native grey/blue tap-flash mobile browsers paint over any
+     tappable element. Real press feedback is each control's :active wash
+     (--pr), which is the only resting-adjacent tint in the system. */
   -webkit-tap-highlight-color: transparent;
-  /* The DOCUMENT is the app's scroll region — the sticky dock lives inside it.
-     Kill the overscroll rubber-band on the scroll container so pulling past the
-     top/bottom limit doesn't drag the sticky chrome along with the bounce. This
-     MUST sit on <html> (the viewport scroller): per spec overscroll-behavior on
-     <body> is NOT propagated to the viewport. */
+  /* The DOCUMENT is the app's scroll region — the sticky dock lives inside
+     it. Kill the overscroll rubber-band on the scroll container so pulling
+     past the top/bottom limit doesn't drag the sticky chrome along with the
+     bounce. This MUST sit on <html> (the viewport scroller): per spec
+     overscroll-behavior on <body> is NOT propagated to the viewport. */
   overscroll-behavior: none;
 
   /* LOAD-BEARING iOS PWA MECHANIC — do not remove.
@@ -35,7 +41,7 @@ html {
      skeleton→content swap). Forcing a permanent tiny overflow keeps the
      scrollable-regime viewport at all times, so the dock never moves. Declared
      here so it holds from the very first static paint, before React mounts;
-     mirrored on #root and .g-app. (Blink resolves 100dvh to the full viewport
+     mirrored on #root and .mt-app. (Blink resolves 100dvh to the full viewport
      and has no such split, which is why this never reproduces headless.) */
   --scroll-buffer: 24px;
 
@@ -46,11 +52,13 @@ body {
   margin: 0;
   background: var(--pa);
   color: var(--tx);
-  /* ONE TYPE FAMILY. Three weights (400/600/700). There is no monospace voice —
-     the retired "instrument" mono rule is gone. Structure comes from alignment. */
+  /* TWO families, no monospace: Archivo for names and figures, Archivo
+     Narrow for rulers, track labels, section heads and caps titles (applied
+     by .mt-caps*, never by a tag). Weights 400 body, 500 rarely, 600
+     names/figures/heads, 700 the active tab word and the big caps titles. */
   font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: var(--fs-m);
+  line-height: var(--lh);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
   -webkit-font-smoothing: antialiased;
@@ -59,15 +67,15 @@ body {
 }
 
 #root {
-  /* Reserve the always-scrollable height immediately — even while #root is still
-     empty (pre-React) — so the viewport regime is settled before any chrome
-     paints and the dock can't shift on first load. Mirrors .g-app. */
+  /* Reserve the always-scrollable height immediately — even while #root is
+     still empty (pre-React) — so the viewport regime is settled before any
+     chrome paints and the dock can't shift on first load. Mirrors .mt-app. */
   min-height: calc(100dvh + var(--scroll-buffer));
 }
 
-/* Native-app feel: hide scrollbars everywhere. Scrolling still works via touch,
-   wheel and trackpad — this is an installed PWA, so the bars read as browser
-   chrome. */
+/* Native-app feel: hide scrollbars everywhere. Scrolling still works via
+   touch, wheel and trackpad — this is an installed PWA, so the bars read as
+   browser chrome. */
 * {
   scrollbar-width: none;
 }
@@ -84,14 +92,11 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
+  /* No font-size here on purpose — see the TRANSITION note at the top. */
 }
-h1 { font-size: var(--fs-h1); }
-h2 { font-size: var(--fs-h2); }
-h3 { font-size: var(--fs-h3); }
-h4 { font-size: var(--fs-body); }
 
 p,
 figure,
@@ -127,6 +132,7 @@ button {
   border: 0;
   border-radius: 0;
   cursor: pointer;
+  text-align: left;
   -webkit-tap-highlight-color: transparent;
 }
 button[disabled] {
@@ -139,6 +145,7 @@ textarea {
   margin: 0;
   font: inherit;
   color: inherit;
+  background: transparent;
   border-radius: 0;
 }
 
@@ -160,44 +167,26 @@ table {
   display: none !important;
 }
 
-/* The single place chrome may use the accent: focus is a LIVE state.
-   (docs/grain.md §D.3) */
+/* Focus is a state, not a decoration: a 2px ink outline. There is no accent
+   to spend on it (§J bans the accent outright). */
 :focus-visible {
-  outline: 2px solid var(--ac);
+  outline: 2px solid var(--tx);
   outline-offset: 2px;
 }
 
-/* ---- motion ---------------------------------------------------------------
-   Grain's motion is mechanical, not cinematic: a value settles, a band
-   advances, a tooth rises. Animatable properties are exhaustively opacity,
-   translate transforms, width, height, background-color, color, border-color.
-   No blur, no scale past 1, no bounce, no springs, no parallax. */
+/* ---- motion (§A.5) --------------------------------------------------------
+   Animatable properties are exhaustively: opacity, transform: translateX/Y,
+   width, height, background-color, border-color. No filter, no blur, no
+   scale past 1, no bounce, no springs, no parallax. The playhead does not
+   animate — it re-renders once a minute; a recording clip grows by
+   re-render, not by CSS animation. One keyframe exists, and it is a fade. */
 
-@keyframes g-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-/* Skeleton breathing — OPACITY ONLY. No shimmer gradient. */
-@keyframes g-breathe {
-  0%,
-  100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-
-@keyframes g-spin {
-  to { transform: rotate(360deg); }
-}
-
-/* The tap-tempo ping ring. One of the two sanctioned circles. */
-@keyframes g-ping {
+@keyframes mt-fade {
   from {
-    opacity: 0.8;
-    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0;
   }
   to {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(4.2);
+    opacity: 1;
   }
 }
 

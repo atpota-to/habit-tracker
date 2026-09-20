@@ -1,16 +1,18 @@
-import { X } from 'lucide-react'
-import Btn from './grain/Btn.jsx'
-import Field, { TextField } from './grain/Field.jsx'
-import { Group } from './grain/Row.jsx'
+import Row, { Group } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import { Field, NumberInput, TextInput } from './mt/Field.jsx'
 
-// Controlled editor for a #rating object: { min, max, labels? }. Rating values are
-// plain integers between min and max; labels[] optionally names each step from
-// min→max. `value` may be undefined. Reused by NumberInputConfig (rating input)
-// and StructuredFieldBuilder (a rating-typed field). `locked` freezes the range
-// once entries exist (R16) — changing min/max would re-read stored integers.
-//
-// GRAIN: the range is two bare fields; each step is a row whose number sits on
-// the left and whose name is written straight into the row.
+/**
+ * A `#rating` object: `{ min, max, labels? }`. A rating value is a plain
+ * integer between min and max; `labels[]` optionally names each step from min
+ * up to max. Reused by the number fragment and by a rating-typed dataset
+ * column. `value` may be undefined.
+ *
+ * MULTITRACK: the range is two fields; each step is a row whose number is the
+ * key and whose name is the row's input. The range LOCKS once entries exist
+ * (R16) — changing it would re-read integers already written — so the row
+ * prints LOCKED and the reason rather than going grey and silent (rule 5).
+ */
 export default function RatingRangeEditor({ value, onChange, locked = false }) {
   const rating = value || { min: 1, max: 5, labels: [] }
   const min = Number.isFinite(Number(rating.min)) ? Number(rating.min) : 1
@@ -26,63 +28,66 @@ export default function RatingRangeEditor({ value, onChange, locked = false }) {
   }
 
   return (
-    <>
-      <div className="g-cols">
-        <TextField
-          label="Lowest"
-          type="number"
-          inputMode="numeric"
-          step="1"
-          value={String(min)}
-          disabled={locked}
-          onChange={(v) => onChange({ ...rating, min: Math.floor(Number(v) || 0), max, labels })}
-        />
-        <TextField
-          label="Highest"
-          type="number"
-          inputMode="numeric"
-          step="1"
-          value={String(max)}
-          disabled={locked}
-          onChange={(v) => onChange({ ...rating, max: Math.floor(Number(v) || 0), min, labels })}
-        />
-      </div>
+    <div className="mt-ed">
+      {locked ? (
+        <Group>
+          <Row
+            k="Range"
+            v={`${min} to ${max}`}
+            lock
+            note="Changing the range a rating is read in would re-read every figure already logged. Duplicate the track to start again on another range."
+          />
+        </Group>
+      ) : (
+        <div className="mt-ed-pair">
+          <Field k="Lowest">
+            <NumberInput
+              value={String(min)}
+              onChange={(v) => onChange({ ...rating, min: Math.floor(Number(v) || 0), max, labels })}
+              label="Lowest"
+            />
+          </Field>
+          <Field k="Highest">
+            <NumberInput
+              value={String(max)}
+              onChange={(v) => onChange({ ...rating, max: Math.floor(Number(v) || 0), min, labels })}
+              label="Highest"
+            />
+          </Field>
+        </div>
+      )}
 
-      {steps > 0 && steps <= 16 && (
-        <Field label="Step names" className="g-mt-4" hint="Optional — what each number means.">
-          <Group>
+      {steps > 0 && steps <= 16 ? (
+        <>
+          <div className="mt-caps--s mt-mt-2 mt-mb-1">Step names · optional</div>
+          <div className="mt-group">
             {Array.from({ length: steps }).map((_, i) => (
-              <div className="g-u2" key={i}>
-                <div className="g-row g-row--pe">
-                  <span className="g-num" style={{ width: 'var(--sp-5)', textAlign: 'right' }}>
-                    {min + i}
-                  </span>
-                  <input
-                    className="g-input g-grow"
-                    value={labels[i] || ''}
-                    onChange={(e) => setLabel(i, e.target.value)}
-                    placeholder={`Name for ${min + i}`}
-                    maxLength={40}
-                    aria-label={`Name for ${min + i}`}
-                  />
+              <div className="mt-ed-row mt-ed-row--step" key={i}>
+                <span className="mt-num mt-dim mt-ed-step-n">{min + i}</span>
+                <TextInput
+                  value={labels[i] || ''}
+                  onChange={(v) => setLabel(i, v)}
+                  label={`Name for ${min + i}`}
+                  placeholder={`Name for ${min + i}`}
+                  maxLength={40}
+                />
+                <span className="mt-ed-acts">
                   {labels[i] ? (
-                    <Btn iconOnly variant="quiet" icon={<X size={14} />} ariaLabel="Clear name" onClick={() => setLabel(i, '')} />
+                    <Btn variant="text" size="s" onClick={() => setLabel(i, '')} ariaLabel={`Clear the name for ${min + i}`}>
+                      Clear
+                    </Btn>
                   ) : null}
-                </div>
+                </span>
               </div>
             ))}
-          </Group>
-        </Field>
-      )}
-
-      {locked && (
-        <p className="g-field-hint">The range is locked because entries already use it — changing it would re-read data you’ve logged.</p>
-      )}
-    </>
+          </div>
+        </>
+      ) : null}
+    </div>
   )
 }
 
-// Trim a rating object for persistence: drop empty labels arrays.
+/** Trim a rating object for persistence: an all-empty labels array goes. */
 export function cleanRating(rating) {
   if (!rating) return undefined
   const min = Math.floor(Number(rating.min))

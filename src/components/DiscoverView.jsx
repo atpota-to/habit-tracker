@@ -1,21 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Search, X } from 'lucide-react'
-import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
-import Btn from './grain/Btn.jsx'
-import Chip, { ChipStrip } from './grain/Chip.jsx'
-import { List } from './grain/Row.jsx'
-import EmptyState from './grain/EmptyState.jsx'
-import { SkeletonRows } from './grain/Skeleton.jsx'
-import Banner from './grain/Banner.jsx'
+import DiscoverTrackRow from './DiscoverTrackRow.jsx'
+import { Words, Group, Empty, SkeletonLines, TextInput } from './mt/index.js'
 import { SUBSTRATE_ORDER, SUBSTRATE_META } from '../constants/kinds.js'
 import { loadDiscoverTrackers, isDiscoveryConfigured } from '../services/discoveryService.js'
 
 const FILTERS = ['all', ...SUBSTRATE_ORDER]
 
-// Public trackers other people made. GRAIN: a search row, then one control
-// line — substrate chips left, the Popular/Recent sort pinned right — over a
-// hairline list of rows. No grid of cards; search is the scope's primary job,
-// so it comes first, and the sort never reads at tab-bar rank.
+// DISCOVER — public tracks other people made (MULTITRACK §G "Sessions").
+//
+// A search line, one row of filter words over another of sort words, then a
+// run of rows with a Save word. No grid of cards, no chips: a choice is a row
+// of words with an ink line under the chosen one.
 export default function DiscoverView({ sort = 'popular', onSortChange }) {
   const [kind, setKind] = useState('all')
   const [search, setSearch] = useState('')
@@ -49,70 +44,69 @@ export default function DiscoverView({ sort = 'popular', onSortChange }) {
 
   if (!configured) {
     return (
-      <EmptyState label="Coming online">
-        Public trackers will show up here once the shared index is live. You’ll be able to save any of them to your own
-        list in one tap.
-      </EmptyState>
+      <Empty
+        title="Not switched on yet"
+        copy="Public tracks show up here once the shared index is live. You will be able to save any of them to your own list in one tap."
+      />
     )
   }
 
   return (
-    <>
-      <div className="g-search g-mt-4">
-        <Search size={16} aria-hidden="true" />
-        <input
-          className="g-search-in"
+    <div className="mt-feed-disc">
+      <div className="mt-feed-search">
+        <TextInput
           type="search"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search public trackers"
-          aria-label="Search public trackers"
+          onChange={setSearch}
+          placeholder="Search public tracks"
+          label="Search public tracks"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
         />
-        {search && (
-          <Btn iconOnly variant="quiet" icon={<X size={14} />} ariaLabel="Clear search" onClick={() => setSearch('')} />
-        )}
       </div>
 
-      <div className="g-spread">
-        <div className="g-grow">
-          <ChipStrip>
-            {FILTERS.map((f) => (
-              <Chip key={f} selected={kind === f} onClick={() => setKind(f)}>
-                {f === 'all' ? 'All' : SUBSTRATE_META[f].label}
-              </Chip>
-            ))}
-          </ChipStrip>
-        </div>
-        {onSortChange && (
-          <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flex: 'none' }}>
-            <Chip selected={sort === 'popular'} onClick={() => onSortChange('popular')}>
-              Popular
-            </Chip>
-            <Chip selected={sort === 'recent'} onClick={() => onSortChange('recent')}>
-              Recent
-            </Chip>
-          </span>
-        )}
+      <div className="mt-feed-filters">
+        <Words
+          value={kind}
+          onChange={setKind}
+          ariaLabel="Kind"
+          options={FILTERS.map((f) => ({ id: f, label: f === 'all' ? 'All' : SUBSTRATE_META[f].label }))}
+        />
+        {onSortChange ? (
+          <Words
+            value={sort}
+            onChange={onSortChange}
+            ariaLabel="Order"
+            options={[
+              { id: 'popular', label: 'Popular' },
+              { id: 'recent', label: 'Recent' },
+            ]}
+          />
+        ) : null}
       </div>
 
       {/* Skeletons stand in for structure whose content is unknown — while a
           refinement is in flight the previous results stay on screen and swap
-          in place, instead of flashing six placeholder rows per keystroke. */}
+          in place, instead of flashing placeholder rows per keystroke. */}
       {status === 'loading' && items.length === 0 ? (
-        <SkeletonRows rows={6} units={2} />
+        <SkeletonLines n={6} />
       ) : status === 'error' ? (
-        <Banner tone="err">Couldn’t reach the AppView. Try again shortly.</Banner>
+        <Empty title="Out of reach" copy="Couldn’t reach the shared index. Try again shortly." />
       ) : status === 'ready' && items.length === 0 ? (
-        <EmptyState bare>
-          {search ? `Nothing matches “${search.trim()}”.` : 'No public trackers to show yet.'}
-        </EmptyState>
+        <Empty
+          title={search ? 'Nothing matches' : 'No public tracks yet'}
+          copy={search ? `Nothing matches “${search.trim()}”.` : 'When someone makes a track public, it shows up here.'}
+        />
       ) : (
-        <List>
+        <Group as="ul">
           {items.map((it) => (
-            <DiscoverTrackerCard key={it.uri} item={it} />
+            <li key={it.uri}>
+              <DiscoverTrackRow item={it} />
+            </li>
           ))}
-        </List>
+        </Group>
       )}
-    </>
+    </div>
   )
 }

@@ -1,28 +1,15 @@
-// Available UI styles. A "style" is an AESTHETIC identity — the shape language
-// (corner radii) and type face — kept deliberately ORTHOGONAL to the color
-// scheme (hue) and the light/dark mode. So a user picks colors and a look
-// independently: any scheme works in any style.
+// The two `preferences.uiStyle` ids, PRESERVED (docs/multitrack.md §L) because
+// they are in the lexicon enum and a stored preference must still read back.
 //
-// The look is realized in public/theme.css keyed off [data-ui-style]; here we
-// only list the choices for the Settings picker. `id` is what gets written to
-// data-ui-style and the synced preferences record, so keep it in sync with
-// theme.css and the preferences lexicon enum.
-//
-// 'default' is the app's own look — the Observatory: glass panels over the
-// living sky, mono data voice, one warm signal color (the no-attribute
-// baseline). 'anisota' borrows the sibling app's aesthetic: square edges
-// (no border-radius anywhere) and a serif type face.
+// A "style" once picked an aesthetic identity — a shape language and a type
+// face — that `public/theme.css` realized off `[data-ui-style]`. Multitrack is
+// the only style: paper, ink, hairlines, square corners, one type family. The
+// attribute is still written to the root for the enum's sake (§A.6) and NO
+// stylesheet keys off it; there is no picker for it any more. Do not delete an
+// id, and do not re-add a rule that reads the attribute.
 export const UI_STYLES = [
-  {
-    id: 'default',
-    label: 'Observatory',
-    description: 'Square-edged glass over the living sky: the app’s own look.',
-  },
-  {
-    id: 'anisota',
-    label: 'Anisota',
-    description: 'Serif type, and even the round dials go square: the sibling app’s absolutist edge.',
-  },
+  { id: 'default', label: 'Multitrack' },
+  { id: 'anisota', label: 'Anisota' },
 ]
 
 export const DEFAULT_UI_STYLE = 'default'

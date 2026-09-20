@@ -216,9 +216,14 @@ export async function writeSpaceDescriptor(agent, did, space, { name, descriptio
  *
  * For a space you created the descriptor is in your own repo, so it arrives
  * with the ordinary load. For one you were invited to it's in the AUTHORITY's
- * repo, which needs a space credential — hence the backend round-trip. A
- * challenge record wins over a folder, since a challenge space is named by the
- * challenge it exists for.
+ * repo, which needs a space credential — hence the backend round-trip.
+ *
+ * A simplespace space has no name field, so the name is a DESCRIPTOR record
+ * written into it: a `folder`, which already means "a named collection of
+ * trackers" (docs/SPACES.md). That record is the deliberate answer, so it
+ * wins. A challenge name is the fallback, for a space created for one
+ * challenge and never given a descriptor — otherwise a group that runs a
+ * league would silently rename itself after the league.
  */
 export async function loadSpaceLabel(oauthClient, space) {
   const out = await readAcrossMembers(oauthClient, space, [
@@ -226,10 +231,10 @@ export async function loadSpaceLabel(oauthClient, space) {
     TRACKER_COLLECTIONS.folder,
   ])
   const records = out?.records || []
-  const challenge = records.find((r) => r.collection === TRACKER_COLLECTIONS.challenge && r.value?.name)
-  if (challenge) return challenge.value.name
   const folder = records.find((r) => r.collection === TRACKER_COLLECTIONS.folder && r.value?.name)
-  return folder?.value?.name || null
+  if (folder) return folder.value.name
+  const challenge = records.find((r) => r.collection === TRACKER_COLLECTIONS.challenge && r.value?.name)
+  return challenge?.value?.name || null
 }
 
 // ---- membership ----

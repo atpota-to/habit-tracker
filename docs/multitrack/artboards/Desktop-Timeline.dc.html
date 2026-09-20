@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multitrack · Desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0;background:#ECEBE6;font-family:'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer}
+a{color:#1B1B1A}a:hover{color:#A5432F}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;box-sizing:border-box;background:#ECEBE6;color:#1B1B1A;font-family:'Archivo',system-ui,sans-serif;font-size:14px;line-height:1.3;display:flex;flex-direction:column;overflow:hidden;">
+  <div style="height:52px;flex-shrink:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 24px;border-bottom:1px solid #1B1B1A;">
+    <div style="display:flex;align-items:center;gap:22px;"><div style="font-family:'Archivo Narrow',sans-serif;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;">Week 38 · Mon 14 – Sun 20</div><div style="display:flex;gap:14px;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.12em;text-transform:uppercase;"><a href="Desktop-Timeline.dc.html" style="text-decoration:none;font-weight:700;border-bottom:2px solid #1B1B1A;">Timeline</a><a href="Log.dc.html" style="text-decoration:none;color:#6B6A66;">Log</a></div></div>
+    <div style="display:flex;gap:26px;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;">
+      <button style="color:#6B6A66;">Day</button><button style="font-weight:700;border-bottom:2px solid #1B1B1A;">Week</button><button style="color:#6B6A66;">Year</button>
+    </div>
+    <div style="text-align:right;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6B6A66;">Now 14:32 · Sat 19 · 4 of 6 kept so far</div>
+  </div>
+
+  <div style="flex-grow:1;display:grid;grid-template-columns:220px 1fr 320px;min-height:0;">
+    <div style="border-right:1px solid #1B1B1A;display:flex;flex-direction:column;">
+      <div style="height:28px;border-bottom:1px solid #1B1B1A;display:flex;align-items:center;padding-left:20px;font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;">Tracks</div>
+      <sc-for list="{{tracks}}" as="t" hint-placeholder-count="7">
+        <div style="height:82px;border-bottom:1px solid #D2D0C9;padding:14px 16px 0 20px;box-sizing:border-box;">
+          <div style="display:flex;align-items:center;gap:8px;"><span style="width:12px;height:12px;background:{{t.color}};display:inline-block;flex-shrink:0;"></span><span style="font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;">{{t.name}}</span></div>
+          <div style="font-size:13px;color:#6B6A66;margin-top:6px;">{{t.reading}}</div>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="position:relative;overflow:hidden;">
+      <div style="position:absolute;top:0;bottom:0;left:0;right:0;">
+        <sc-for list="{{gridLines}}" as="g" hint-placeholder-count="6">
+          <div style="position:absolute;top:0;bottom:0;left:{{g.x}}px;width:1px;background:#DEDCD5;"></div>
+        </sc-for>
+      </div>
+      <div style="height:28px;border-bottom:1px solid #1B1B1A;display:grid;grid-template-columns:repeat(7, minmax(0, 1fr));align-items:center;font-family:'Archivo Narrow',sans-serif;font-size:11px;letter-spacing:.06em;text-transform:uppercase;position:relative;">
+        <div style="padding-left:8px;color:#6B6A66;">Mon 14</div><div style="padding-left:8px;color:#6B6A66;">Tue 15</div><div style="padding-left:8px;color:#6B6A66;">Wed 16</div><div style="padding-left:8px;color:#6B6A66;">Thu 17</div><div style="padding-left:8px;color:#6B6A66;">Fri 18</div><div style="padding-left:8px;font-weight:600;">Sat 19</div><div style="padding-left:8px;color:#B4B2AA;">Sun 20</div>
+      </div>
+      <div style="height:82px;border-bottom:1px solid #D2D0C9;position:relative;">
+        <sc-for list="{{readClips}}" as="c" hint-placeholder-count="6"><div style="position:absolute;top:30px;left:{{c.left}}px;width:{{c.width}}px;height:22px;background:#3E6CA0;"></div></sc-for>
+        <sc-for list="{{readLabels}}" as="l" hint-placeholder-count="6"><div style="position:absolute;top:56px;left:{{l.left}}px;font-size:11px;color:#6B6A66;">{{l.text}}</div></sc-for>
+      </div>
+      <div style="height:82px;border-bottom:1px solid #D2D0C9;position:relative;">
+        <sc-for list="{{runBars}}" as="b" hint-placeholder-count="3"><div style="position:absolute;bottom:10px;left:{{b.left}}px;width:{{b.width}}px;height:{{b.height}}px;background:#A5432F;"></div><div style="position:absolute;bottom:{{b.labelBottom}}px;left:{{b.left}}px;width:{{b.width}}px;text-align:center;font-size:11px;">{{b.label}}</div></sc-for>
+      </div>
+      <div style="height:82px;border-bottom:1px solid #D2D0C9;position:relative;">
+        <sc-for list="{{waterTicks}}" as="t" hint-placeholder-count="40"><div style="position:absolute;top:33px;left:{{t.left}}px;width:4px;height:16px;background:#C9A227;"></div></sc-for>
+      </div>
+      <div style="height:82px;border-bottom:1px solid #D2D0C9;position:relative;">
+        <sc-for list="{{gardenFlags}}" as="f" hint-placeholder-count="3"><div style="position:absolute;top:24px;left:{{f.left}}px;width:2px;height:34px;background:#6F8A2F;"></div><div style="position:absolute;top:24px;left:{{f.textLeft}}px;font-size:11px;white-space:nowrap;">{{f.text}}</div></sc-for>
+      </div>
+      <div style="height:82px;border-bottom:1px solid #D2D0C9;position:relative;">
+        <sc-for list="{{liftRows}}" as="r" hint-placeholder-count="8"><div style="position:absolute;top:{{r.top}}px;left:{{r.left}}px;width:{{r.width}}px;height:6px;background:#7D3F70;"></div><div style="position:absolute;top:{{r.textTop}}px;left:{{r.textLeft}}px;font-size:10px;color:#6B6A66;white-space:nowrap;">{{r.text}}</div></sc-for>
+      </div>
+      <div style="height:82px;border-bottom:1px solid #D2D0C9;position:relative;">
+        <sc-for list="{{moodSteps}}" as="m" hint-placeholder-count="6"><div style="position:absolute;top:{{m.top}}px;left:{{m.left}}px;width:{{m.width}}px;height:3px;background:#1B1B1A;"></div><div style="position:absolute;top:{{m.textTop}}px;left:{{m.left}}px;font-size:10px;color:#6B6A66;">{{m.text}}</div></sc-for>
+      </div>
+      <div style="height:82px;border-bottom:1px solid #D2D0C9;position:relative;overflow:hidden;">
+        <div style="position:absolute;top:36px;left:-4px;right:-4px;height:10px;background:#B8843A;opacity:.35;"></div>
+        <div style="position:absolute;top:36px;left:-4px;width:{{kitchenDone}}px;height:10px;background:#B8843A;"></div>
+        <sc-for list="{{milestones}}" as="k" hint-placeholder-count="2"><div style="position:absolute;top:34px;left:{{k.left}}px;width:14px;height:14px;background:{{k.fill}};border:2px solid #1B1B1A;box-sizing:border-box;transform:rotate(45deg);"></div><div style="position:absolute;top:56px;left:{{k.textLeft}}px;font-size:11px;white-space:nowrap;">{{k.text}}</div></sc-for>
+      </div>
+      <div style="position:absolute;top:0;bottom:0;left:{{playheadX}}px;width:1px;background:#1B1B1A;"></div>
+      <div style="position:absolute;top:0;left:{{tagX}}px;height:18px;padding:0 6px;background:#1B1B1A;color:#ECEBE6;font-family:'Archivo Narrow',sans-serif;font-size:11px;letter-spacing:.08em;display:flex;align-items:center;">NOW 14:32</div>
+    </div>
+
+    <div style="border-left:1px solid #1B1B1A;padding:18px 22px;display:flex;flex-direction:column;gap:18px;">
+      <div>
+        <div style="font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;">Selected clip</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;"><span style="width:12px;height:12px;background:#3E6CA0;display:inline-block;"></span><span style="font-size:20px;font-weight:600;">Reading · Sat 19</span></div>
+        <div style="font-size:13px;color:#6B6A66;margin-top:4px;">13:50 – now · Papers · <span style="color:#1B1B1A;">0:42</span> recording</div>
+        <div style="display:flex;gap:8px;margin-top:12px;">
+          <button style="height:40px;padding:0 14px;background:#1B1B1A;color:#ECEBE6;font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px;"><span style="width:10px;height:10px;background:#ECEBE6;display:inline-block;"></span>Stop</button>
+          <button style="height:40px;padding:0 14px;border:1px solid #1B1B1A;font-weight:600;font-size:13px;">Switch category</button>
+        </div>
+      </div>
+      <div>
+        <div style="font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;border-bottom:1px solid #1B1B1A;padding-bottom:4px;">This week</div>
+        <div style="display:grid;grid-template-columns:76px 1fr 44px;align-items:center;height:26px;gap:10px;font-size:13px;"><div>Fiction</div><div style="height:10px;background:#3E6CA0;width:90%;"></div><div style="text-align:right;">1:05</div></div>
+        <div style="display:grid;grid-template-columns:76px 1fr 44px;align-items:center;height:26px;gap:10px;font-size:13px;"><div>Papers</div><div style="height:10px;background:#3E6CA0;opacity:.72;width:100%;"></div><div style="text-align:right;">1:12</div></div>
+        <div style="display:grid;grid-template-columns:76px 1fr 44px;align-items:center;height:26px;gap:10px;font-size:13px;"><div>With kid</div><div style="height:10px;background:#3E6CA0;opacity:.45;width:38%;"></div><div style="text-align:right;">0:27</div></div>
+        <div style="font-size:12px;color:#6B6A66;margin-top:6px;">Goal 30 min a day · 6 of 7 days kept</div>
+      </div>
+      <div>
+        <div style="font-family:'Archivo Narrow',sans-serif;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6B6A66;border-bottom:1px solid #1B1B1A;padding-bottom:4px;">Spec</div>
+        <div style="font-size:12.5px;line-height:1.6;margin-top:4px;">
+          <div><span style="color:#6B6A66;">name:</span> Reading time</div>
+          <div><span style="color:#6B6A66;">substrate:</span> time · <span style="color:#6B6A66;">input:</span> clock</div>
+          <div><span style="color:#6B6A66;">categories:</span> Fiction, Papers, With kid</div>
+          <div><span style="color:#6B6A66;">goal:</span> reach 30 min · sum · daily</div>
+          <div><span style="color:#6B6A66;">label:</span> slate · <span style="color:#6B6A66;">visibility:</span> public</div>
+        </div>
+      </div>
+      <div style="margin-top:auto;font-size:12px;color:#6B6A66;line-height:1.5;">Drag in a lane to set a bar. Drag a clip's edge to fix its time. Double-click empty lane to add a past session.</div>
+    </div>
+  </div>
+
+  <div style="height:56px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 24px;border-top:1px solid #1B1B1A;">
+    <button style="height:38px;padding:0 14px;background:#1B1B1A;color:#ECEBE6;display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px;"><span style="width:10px;height:10px;background:#C0392B;border-radius:50%;display:inline-block;"></span>Stop 0:42</button>
+    <button style="height:38px;padding:0 14px;border:1px solid #1B1B1A;font-weight:600;font-size:13px;">+ Mark</button>
+    <nav style="margin-left:auto;display:flex;gap:26px;font-size:13px;">
+      <a href="Week.dc.html" style="text-decoration:none;font-weight:600;">Tracks</a>
+      <a href="Feed-Timeline.dc.html" style="text-decoration:none;color:#6B6A66;">Sessions</a>
+      <a href="Solo-Time.dc.html" style="text-decoration:none;color:#6B6A66;">Charts</a>
+      <a href="Feed-Timeline.dc.html" style="text-decoration:none;color:#6B6A66;">Leagues</a>
+      <a href="Week.dc.html" style="text-decoration:none;color:#6B6A66;">You</a>
+    </nav>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const W = 1280 - 220 - 320, cols = 7, cw = W / cols;
+    const nowX = (5 + 14.53 / 24) * cw;
+    const gridLines = [];
+    for (let i = 1; i < cols; i++) gridLines.push({ x: Math.round(i * cw) });
+    const tracks = [
+      { name: 'Reading', color: '#3E6CA0', reading: '2 h 44 this week · 0:42 running' },
+      { name: 'Run', color: '#A5432F', reading: '14.2 of 20 km' },
+      { name: 'Water', color: '#C9A227', reading: '3 of 8 today' },
+      { name: 'Garden', color: '#6F8A2F', reading: '3 notes this week' },
+      { name: 'Strength', color: '#7D3F70', reading: '3 sessions this week' },
+      { name: 'Mood', color: '#8A8983', reading: '1 to 5, in words' },
+      { name: 'Kitchen', color: '#B8843A', reading: '5 of 9 steps · due Oct' }
+    ];
+    const readMin = [20, 35, 30, 22, 35, 42, null];
+    const readClips = [], readLabels = [];
+    readMin.forEach((m, i) => {
+      if (m == null) return;
+      const maxW = cw - 16;
+      readClips.push({ left: Math.round(i * cw + 8), width: Math.round(Math.max(4, Math.min(maxW, (m / 90) * maxW))) });
+      readLabels.push({ left: Math.round(i * cw + 8), text: '0:' + (m < 10 ? '0' : '') + m });
+    });
+    const runKm = [0, 0, 8.0, 0, 6.1, 0, null];
+    const runBars = [];
+    runKm.forEach((k, i) => {
+      if (!k) return;
+      const h = Math.round((k / 10) * 46);
+      runBars.push({ left: Math.round(i * cw + 20), width: Math.round(cw - 40), height: h, label: k.toFixed(1) + ' km', labelBottom: 10 + h + 4 });
+    });
+    const water = [7, 8, 8, 7, 8, 3, null];
+    const waterTicks = [];
+    water.forEach((n, i) => { if (n == null) return; for (let k = 0; k < n; k++) waterTicks.push({ left: Math.round(i * cw + 10 + k * 8) }); });
+    const gardenFlags = [{ day: 2, text: 'Mulched the beds' }, { day: 4, text: 'Staked tomatoes' }].map(f => ({ left: Math.round(f.day * cw + 30), textLeft: Math.round(f.day * cw + 38), text: f.text }));
+    const lift = [{ day: 0, rows: ['Squat 3×5', 'Press 3×5', 'Row 3×8'] }, { day: 2, rows: ['Bench 3×5', 'Row 3×8'] }, { day: 4, rows: ['Deadlift 1×5', 'Squat 3×5', 'Chin 3×6'] }];
+    const liftRows = [];
+    lift.forEach(s => s.rows.forEach((t, r) => liftRows.push({ top: 18 + r * 20, left: Math.round(s.day * cw + 10), width: 28, textTop: 12 + r * 20, textLeft: Math.round(s.day * cw + 44), text: t })));
+    const mood = [3, 4, 2, 3, 4, 3, null], words = ['', 'low', 'flat', 'okay', 'good', 'high'];
+    const moodSteps = [];
+    mood.forEach((m, i) => { if (m == null) return; const top = Math.round(12 + (5 - m) * 12); moodSteps.push({ top, left: Math.round(i * cw + 8), width: Math.round(cw - 16), textTop: top + 5, text: words[m] }); });
+    const milestones = [{ x: 2 * cw + cw / 2, fill: '#B8843A', text: 'Worktop fitted' }, { x: 6 * cw + cw / 2, fill: '#ECEBE6', text: 'Splashback (next)' }].map(m => ({ left: Math.round(m.x - 7), textLeft: Math.round(m.x - 40), fill: m.fill, text: m.text }));
+    return { tracks, gridLines, readClips, readLabels, runBars, waterTicks, gardenFlags, liftRows, moodSteps, milestones, kitchenDone: Math.round(nowX + 4), playheadX: Math.round(nowX), tagX: Math.round(nowX - 70) };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,33 +1,23 @@
 import { useState, useEffect, useRef } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth.js'
 import PdsHostChooser from './PdsHostChooser.jsx'
 import AtmosphereExplainer from './onboarding/AtmosphereExplainer.jsx'
-import LandingPanel from './landing/LandingPanel.jsx'
-import LandingBento from './landing/LandingBento.jsx'
-import LandingTimeline from './landing/LandingTimeline.jsx'
-import Sheet from './grain/Sheet.jsx'
-import Section from './grain/Section.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import Btn from './grain/Btn.jsx'
-import Banner from './grain/Banner.jsx'
-import Field from './grain/Field.jsx'
-import Avatar from './grain/Avatar.jsx'
+import LandingSections from './landing/LandingSections.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import Field, { TextInput } from './mt/Field.jsx'
+import Avatar from './mt/Avatar.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
-// Short factual facts under the hero sign-in. Kept short enough to sit on one
-// line at 320px (an iPhone SE): the old set ellipsised two of three lines there
-// and one of three at 390px, and "repo" is developer vocabulary in the third
-// sentence a stranger reads.
+// Three facts, one line each at 320px. Rows, because a fact is a row.
 const FACTS = [
-  'Six tracker types, habits to games',
-  'Works offline, installs as an app',
-  'Your data stays in your own account',
+  ['Six kinds', 'habits to projects'],
+  ['Offline', 'installs as an app'],
+  ['Yours', 'your own account'],
 ]
 
-// Ownership strip on the AT Protocol. These are sentences, not row values — as
-// `Row sub`s they were clipped at every width (448px of text in a 358px row at
-// 390, 288px at 320), so they read as prose blocks instead.
+// The ownership strip. Sentences, not row values.
 const OWN_POINTS = [
   {
     title: 'Your data, your account',
@@ -43,11 +33,16 @@ const OWN_POINTS = [
   },
 ]
 
-// The logged-out landing page. Grain's landing is typographic and flat on paper:
-// a wordmark, one honest sentence, the sign-in row, and a disclosure explaining
-// how your data works. No hero card, no bento of glass tiles, no sky behind it —
-// the sections below are the real primitives, wired to throwaway local state, so
-// a visitor touches the actual mechanics before signing in.
+// THE LOGIN PAGE — docs/multitrack.md §G "Login".
+//
+// Paper, the wordmark in narrow caps, one text input with an ink line under
+// it, an ink Sign in button, the create-an-account path, and "How your data
+// works" as rows. Then ONE column of three short sections, each a static mini
+// multitrack: no bento, no tiles, no icons, no hero card.
+//
+// It sits OUTSIDE the shell (Layout returns it instead of Shell when nobody is
+// signed in), so it renders its own `.mt-app[data-dock='none']` — there is no
+// dock to reserve — and owns the Escape key for its two sheets.
 export default function Login() {
   const { login, authError } = useAuth()
 
@@ -55,8 +50,8 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false)
   const [modal, setModal] = useState(null) // null | 'create' | 'info'
 
-  // Escape closes the disclosure. (The panel itself is a Grain Sheet, which owns
-  // the body-scroll lock and focus management.)
+  // Escape closes a sheet. (Inside the shell that is the shared backdrop's
+  // job; out here nobody else is listening.)
   useEffect(() => {
     if (!modal) return
     const onKey = (e) => e.key === 'Escape' && setModal(null)
@@ -64,7 +59,7 @@ export default function Login() {
     return () => document.removeEventListener('keydown', onKey)
   }, [modal])
 
-  // ---- Atmosphere handle typeahead (public AppView search, debounced) ----
+  // ---- handle typeahead (the public AppView's search, debounced) ----
   const [results, setResults] = useState([])
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
@@ -134,40 +129,32 @@ export default function Login() {
   const showList = open && handle.trim().replace(/^@/, '').length >= 2
 
   return (
-    // data-dock="none": the landing page renders no dock, so .g-page must not
-    // reserve the dock band at its foot.
-    <div className="g-app" data-dock="none">
-      <main className="g-page">
-        {/* ---- the wordmark, the sentence, the sign-in row ---- */}
-        <p className="g-label">Tracker</p>
-        <h1 className="g-h1 g-mt-2">Track habits, time, and data you own.</h1>
-        <p className="g-lede g-mt-3">
-          Habits, time, lists, structured data and projects. Everything saves to your account on the AT
-          Protocol, the network that runs Bluesky.
+    <div className="mt-app" data-dock="none">
+      <main className="mt-page mt-landing">
+        {/* ---- the wordmark, the sentence, the sign-in ---- */}
+        <p className="mt-caps--l mt-ink">Tracker</p>
+        <h1 className="mt-h mt-mt-2">Track habits, time and data you own.</h1>
+        <p className="mt-copy mt-dim mt-mt-3">
+          Habits, time, lists, structured data, games and projects. Everything saves to your account on the
+          AT Protocol, the network that runs Bluesky.
         </p>
 
-        <div ref={cardRef} className="g-mt-5">
-          {authError && (
-            <div className="g-mb-4">
-              <Banner tone="err">{String(authError)}</Banner>
-            </div>
-          )}
+        <div ref={cardRef} className="mt-mt-3">
+          {authError ? (
+            <p className="mt-copy mt-neg mt-mb-3" role="alert">
+              {String(authError)}
+            </p>
+          ) : null}
 
           <form onSubmit={onSubmit}>
             <div ref={fieldRef}>
-              {/* This is the identity the whole sign-in hangs on, so it is a
-                  labelled field like every other input in the app. It used to be
-                  a `.g-search` box behind a magnifying glass — an icon that says
-                  "search this app" — and it was the only unlabelled input in the
-                  flow. */}
-              <Field label="Your handle" htmlFor="lp-handle" hint="A Bluesky handle, or any AT Protocol account.">
-                <input
+              <Field k="Your handle" note="A Bluesky handle, or any AT Protocol account.">
+                <TextInput
                   id="lp-handle"
-                  className="g-input"
                   placeholder="you.bsky.social"
                   value={handle}
-                  onChange={(e) => {
-                    setHandle(e.target.value)
+                  onChange={(v) => {
+                    setHandle(v)
                     setOpen(true)
                   }}
                   onFocus={() => setOpen(true)}
@@ -183,55 +170,52 @@ export default function Login() {
                 />
               </Field>
 
-              {/* The searching / no-match states are sentences, not rows: as
-                  bare `Row`s they rendered in the bold ink of a row label and
-                  read as a heading sitting on the field. */}
-              {showList && (
-                <div className="g-mt-2">
-                  {loading && results.length === 0 && <p className="g-lede">Searching…</p>}
-                  {!loading && results.length === 0 && (
-                    <p className="g-lede">No matches yet. You can sign in with your full handle.</p>
-                  )}
-                  {results.length > 0 && (
+              {showList ? (
+                <div className="mt-mt-2">
+                  {loading && results.length === 0 ? <p className="mt-copy mt-dim">Searching…</p> : null}
+                  {!loading && results.length === 0 ? (
+                    <p className="mt-copy mt-dim">No matches yet. You can sign in with your full handle.</p>
+                  ) : null}
+                  {results.length > 0 ? (
                     <Group role="listbox" aria-label="Matching accounts">
                       {results.map((a) => (
-                        <Row key={a.did} units={2} role="option" aria-selected={false} onPress={() => pick(a)}>
-                          <span className="g-ident">
-                            <Avatar src={a.avatar} name={a.displayName || a.handle} size={26} />
-                            <span className="g-k g-k--stack g-grow g-trunc">
-                              <b>{a.displayName || a.handle}</b>
-                              <span className="g-sub">@{a.handle}</span>
-                            </span>
-                          </span>
+                        <Row
+                          key={a.did}
+                          large
+                          role="option"
+                          aria-selected={false}
+                          onClick={() => pick(a)}
+                          ariaLabel={`Sign in as ${a.handle}`}
+                          // Geometry only: the key column becomes the avatar.
+                          style={{ gridTemplateColumns: '34px minmax(0, 1fr) auto' }}
+                        >
+                          <Avatar src={a.avatar} name={a.displayName || a.handle} size={26} />
+                          <span className="mt-ellipsis">{a.displayName || a.handle}</span>
+                          <span className="mt-row-t mt-ellipsis">@{a.handle}</span>
                         </Row>
                       ))}
                     </Group>
-                  )}
+                  ) : null}
                 </div>
-              )}
+              ) : null}
             </div>
 
-            {/* Stacked, not split 50/50: at 390px each half was 176px and
-                "Create an account" wrapped to two lines inside a 56px box while
-                "Sign in" sat on one, and at 320px both dropped to 141px and it
-                still wrapped. Full width, one under the other, reads as a
-                hierarchy and neither wraps. */}
-            <div className="g-mt-4">
-              {/* Enabled at first paint — a disabled hero CTA reads as "the app
-                  is off". doLogin focuses the field when the handle is empty. */}
-              <Btn type="submit" variant="primary" size="lg" block disabled={submitting}>
+            <div className="mt-mt-3">
+              {/* Enabled at first paint — a disabled hero action reads as "the
+                  app is off". doLogin focuses the field when it is empty. */}
+              <Btn type="submit" size="l" block disabled={submitting}>
                 {submitting ? 'Redirecting…' : 'Sign in'}
               </Btn>
             </div>
-            <div className="g-mt-2">
-              <Btn size="lg" block onClick={() => setModal('create')}>
+            <div className="mt-mt-2">
+              <Btn variant="line" size="l" block onClick={() => setModal('create')}>
                 Create an account
               </Btn>
             </div>
           </form>
 
-          <div className="g-mt-3">
-            <Btn variant="quiet" size="sm" onClick={() => setModal('info')}>
+          <div className="mt-mt-2">
+            <Btn variant="text" onClick={() => setModal('info')}>
               How your data works
             </Btn>
           </div>
@@ -239,64 +223,41 @@ export default function Login() {
 
         <Section label="In short">
           <Group>
-            {FACTS.map((f) => (
-              <Row key={f} label={f} />
+            {FACTS.map(([k, v]) => (
+              <Row key={k} k={k} v={v} />
             ))}
           </Group>
         </Section>
 
-        {/* ---- today at a glance ---- */}
-        <LandingPanel />
+        {/* ---- one column, three sections, a mini multitrack each ---- */}
+        <LandingSections />
 
-        {/* ---- the tracker types, as the real mechanics ---- */}
-        <LandingBento />
-
-        {/* ---- a day, logged ---- */}
-        <Section label="A day, logged">
-          <p className="g-lede g-mb-4">One place for every kind of entry, in the order you made them.</p>
-          <LandingTimeline />
-        </Section>
-
-        {/* ---- ownership ---- */}
         <Section label="Built on the AT Protocol">
-          <h2 className="g-h2 g-mb-3">Your data belongs to you.</h2>
           {OWN_POINTS.map((p) => (
-            <div key={p.title} className="g-mt-4">
-              <div className="g-hr g-mb-3" />
-              <span className="g-h3">{p.title}</span>
-              <p className="g-lede g-mt-1">{p.body}</p>
+            <div key={p.title} className="mt-mt-3">
+              <div className="mt-hr mt-mb-2" />
+              <span className="mt-num">{p.title}</span>
+              <p className="mt-copy mt-dim mt-mt-1">{p.body}</p>
             </div>
           ))}
         </Section>
 
-        {/* ---- closing CTA ---- */}
         <Section label="Get started">
-          <h2 className="g-h2">Start tracking.</h2>
-          {/* One lede, then the action — the page ends on the button, not on a
-              footnote that wandered underneath it. */}
-          <p className="g-lede g-mt-2">
+          <p className="mt-copy mt-dim mt-mb-3">
             Free and open source, on the AT Protocol. No ads, no lock-in. Sign in with a Bluesky account or
             create a new one.
           </p>
-          <div className="g-mt-4">
-            <Btn variant="primary" size="lg" onClick={scrollToSignIn}>
-              Get started <ArrowRight size={17} />
-            </Btn>
-          </div>
+          <Btn size="l" onClick={scrollToSignIn}>
+            Start tracking
+          </Btn>
         </Section>
       </main>
 
-      {/* The landing page sits outside Layout's Shell, so it owns its own scrim. */}
-      {modal && <div className="g-sheet-scrim" onClick={() => setModal(null)} aria-hidden="true" />}
-      <Sheet
-        open={modal === 'create'}
-        onClose={() => setModal(null)}
-        title="Create an account"
-      >
-        <PdsHostChooser onCreate={doLogin} onBack={() => setModal(null)} />
+      <Sheet open={modal === 'create'} onClose={() => setModal(null)} title="Create an account">
+        <PdsHostChooser onCreate={doLogin} />
       </Sheet>
       <Sheet open={modal === 'info'} onClose={() => setModal(null)} title="How your data works">
-        <p className="g-lede">
+        <p className="mt-copy mt-dim mt-mb-3">
           You sign in with OAuth through your hosting provider, so we never see or store your password.
         </p>
         <AtmosphereExplainer />

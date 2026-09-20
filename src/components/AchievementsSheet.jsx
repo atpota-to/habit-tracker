@@ -1,111 +1,100 @@
-import Sheet from './Sheet.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import Section from './grain/Section.jsx'
-import Chip from './grain/Chip.jsx'
-import Progress from './grain/Progress.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { equipBadge } from '../state/trackerStore.js'
 import { BADGES } from '../utils/leveling.js'
+import { levelWords } from '../utils/profileView.js'
 
-// The user's progression home, as a sheet (opened from the Profile level row).
-// Level + XP, an achievement gallery (earned badges are equippable as profile
-// flair; locked ones state what to do), and where the XP came from.
+// LEVEL & ACHIEVEMENTS — MULTITRACK §H ("rows; the level as .mt-fig").
 //
-// GRAIN: the level ring is gone — progress is a Progress bar and the XP numbers
-// are stated in words underneath it. Badges are a flat bordered grid of chips;
-// the breakdown is a run of 1-unit rows, not a <details> accordion (rule 5:
-// nothing is gated or folded away).
+// The level is the one big figure; the XP toward the next one is a flat ink
+// line with the figures stated beside it. Every badge is a row — its name, the
+// condition, and the word that equips it — so the locked ones read exactly as
+// well as the earned ones (rule 5: nothing is hidden or gated). The XP
+// breakdown is a run of rows underneath.
 export default function AchievementsSheet({ open, onClose }) {
   const { level, title, xp, progress, earnedIds, equippedBadge, sources } = useLeveling()
   const earned = new Set(earnedIds)
+  const words = levelWords({ level, title, progress })
 
   const toggleEquip = (id) => equipBadge(equippedBadge === id ? '' : id)
-
-  // The gallery is the equip control, so it holds only the earned set; each
-  // locked badge lives exactly once, in "How to earn the rest", where its
-  // condition is readable (a hover-only `title` never reaches a touch screen).
-  const earnedBadges = BADGES.filter((b) => earned.has(b.id))
-  const locked = BADGES.filter((b) => !earned.has(b.id))
   const ranked = sources.slice().sort((a, b) => b.xp - a.xp)
 
   return (
-    <Sheet open={open} onClose={onClose} title="Level &amp; achievements">
-      <Section label="Level">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Level & achievements"
+      scrim={false}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Close
+        </button>
+      }
+    >
+      <div className="mt-you-level">
+        <div className="mt-fig">{level}</div>
+        <div>
+          <div className="mt-m">{title}</div>
+          <div className="mt-meta mt-dim">{xp.toLocaleString()} XP in total</div>
+        </div>
+      </div>
+
+      {words.span > 0 ? (
+        <>
+          <div
+            className="mt-you-xp"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={words.span}
+            aria-valuenow={words.into}
+            aria-valuetext={words.xp}
+          >
+            <span className="mt-you-xp-fill" style={{ width: `${words.pct}%` }} />
+          </div>
+          <div className="mt-note">{words.xp}</div>
+        </>
+      ) : null}
+
+      <Section label="Badges" note={earned.size > 0 ? 'the equipped one shows beside your name' : undefined}>
         <Group>
-          <Row label={title} value={`Level ${level}`} tone="accent" />
-          {/* Both halves of the row measure the SAME thing (ProfileView's
-              rule): the label prints the within-level fraction the bar draws.
-              Cumulative XP beside a within-level bar read 88% and drew 58%.
-              The total keeps its own quiet row underneath instead. */}
-          <Progress
-            label={`Toward level ${level + 1} · ${progress.into.toLocaleString()} / ${progress.span.toLocaleString()} XP`}
-            value={progress.into}
-            max={progress.span}
-          />
-          <Row label="Still to go" value={`${progress.toNext.toLocaleString()} XP`} tone="quiet" />
-          <Row label="Total XP" value={xp.toLocaleString()} tone="quiet" />
+          {BADGES.map((b) => {
+            const has = earned.has(b.id)
+            const equipped = equippedBadge === b.id
+            return (
+              <Row
+                key={b.id}
+                k={
+                  <>
+                    <span aria-hidden="true">{b.icon}</span> {b.name}
+                  </>
+                }
+                v={b.desc}
+                t={has ? (equipped ? 'Equipped' : 'Equip') : 'Locked'}
+                on={equipped}
+                onClick={has ? () => toggleEquip(b.id) : undefined}
+                ariaLabel={
+                  has
+                    ? equipped
+                      ? `${b.name}, equipped — tap to remove`
+                      : `${b.name}, tap to equip`
+                    : `${b.name}, locked`
+                }
+              />
+            )
+          })}
         </Group>
       </Section>
 
-      <Section label="Badges">
-        <p className="g-lede g-mb-4">
-          {earnedBadges.length > 0
-            ? 'Tap an earned badge to wear it as flair beside your name.'
-            : 'Log, follow and finish things to earn these.'}
-        </p>
-        {earnedBadges.length > 0 && (
-          <div className="g-cols-3">
-            {earnedBadges.map((b) => {
-              const equipped = equippedBadge === b.id
-              return (
-                <Chip
-                  key={b.id}
-                  selected={equipped}
-                  onClick={() => toggleEquip(b.id)}
-                  ariaLabel={equipped ? `${b.name}, equipped` : `${b.name}, tap to equip`}
-                  title={equipped ? 'Equipped, tap to remove' : 'Tap to equip as flair'}
-                >
-                  <span
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 'var(--sp-2)',
-                      width: '100%',
-                      minWidth: 0,
-                    }}
-                  >
-                    <span aria-hidden="true">{b.icon}</span>
-                    <span className="g-trunc" style={{ maxWidth: '100%' }}>
-                      {b.name}
-                    </span>
-                  </span>
-                </Chip>
-              )
-            })}
-          </div>
-        )}
-      </Section>
-
-      {locked.length > 0 && (
-        <Section label="How to earn the rest">
-          <Group>
-            {locked.map((b) => (
-              <Row key={b.id} units={2} label={b.name} sub={b.desc} />
-            ))}
-          </Group>
-        </Section>
-      )}
-
-      {ranked.length > 0 && (
+      {ranked.length > 0 ? (
         <Section label="How you earned it">
           <Group>
             {ranked.map((r) => (
-              <Row key={r.key} label={`${r.label} ×${r.count.toLocaleString()}`} value={`+${r.xp.toLocaleString()}`} />
+              <Row key={r.key} k={`${r.label} ×${r.count.toLocaleString()}`} v={`+${r.xp.toLocaleString()} XP`} />
             ))}
           </Group>
         </Section>
-      )}
+      ) : null}
     </Sheet>
   )
 }

@@ -1,0 +1,336 @@
+/* MULTITRACK — m21 · the Log and the ledger
+   Owns exactly the classes of docs/multitrack.md §B.6: mt-log*, mt-line*,
+   mt-notyet, mt-ledger*, mt-cell*, mt-corr. Geometry is Log.dc.html,
+   Feed-Log.dc.html and Desktop-Log.dc.html.
+
+   The Log is the ledger's grammar: time DOWN the page, today at the bottom,
+   a running total per track. A line is a 30px button; a day is a 34px head
+   under an ink line. Columns are geometry and arrive inline as
+   --mt-logcols (personal 44/1fr/96/84, feed 44/1fr/84/76). */
+
+.mt-log {
+  --mt-logcols: 44px 1fr 96px 84px;
+  padding: 0 var(--gut);
+}
+
+/* ---- the column heads (26px) ----------------------------------------------- */
+
+/* The column heads STICK under the top bar (and under the running-clock strip
+   while it shows): the Log opens scrolled to today at the bottom, so the heads
+   would otherwise never be on screen. Inside a sheet the scroll region is the
+   sheet's own body, whose top IS the head's home. */
+.mt-log-head {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--clock-h, 0px));
+  z-index: 3;
+  background: var(--pa);
+  display: grid;
+  grid-template-columns: var(--mt-logcols);
+  align-items: center;
+  height: 26px;
+  border-bottom: 1px solid var(--hr);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-sheet-body .mt-log-head {
+  top: 0;
+}
+
+.mt-log-head > *:nth-child(n + 3) {
+  text-align: right;
+}
+
+/* ---- a day head (34px) ------------------------------------------------------
+   "Fri 18" 600 with its sub dim; today reads "Sat 19 · today" and its count
+   "2 of 6 so far" — misses are counted, never scolded. */
+
+.mt-log-day {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 34px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--tx);
+}
+
+.mt-log-day-l {
+  font-size: var(--fs-m);
+  color: var(--tx);
+}
+
+.mt-log-day-r {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+/* ---- a line (30px) ---------------------------------------------------------- */
+
+.mt-line {
+  display: grid;
+  grid-template-columns: var(--mt-logcols);
+  align-items: center;
+  width: 100%;
+  height: var(--line);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hr);
+  background: none;
+  color: var(--tx);
+  font-size: var(--fs-s);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.mt-line:active {
+  background: var(--pr);
+}
+
+.mt-line:focus-visible,
+.mt-line--sel {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+
+.mt-line-t {
+  font-size: var(--fs-meta);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.mt-line-track {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.mt-line-e {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mt-line-total {
+  font-size: var(--fs-meta);
+  color: var(--dim);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A live line: the figure carries the weight and the record dot — the word
+   "recording" is never needed. */
+.mt-line--live .mt-line-e {
+  font-weight: 600;
+}
+
+.mt-line--live .mt-line-total {
+  color: var(--tx);
+}
+
+/* ---- the expansion under a selected line ------------------------------------
+   noted by n · Note it · Reply · Their tracks › */
+
+.mt-line-x {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 34px;
+  padding-left: 44px;
+  border-bottom: 1px solid var(--hr);
+  font-size: var(--fs-meta);
+  color: var(--dim);
+}
+
+/* ---- "Not yet today:" -------------------------------------------------------
+   The tracks with nothing logged yet, as words you can tap. */
+
+.mt-notyet {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  border-top: 1px solid var(--hr);
+  font-size: var(--fs-meta);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.mt-notyet button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   The desktop ledger — days down, tracks across.
+   ========================================================================== */
+
+.mt-ledger {
+  --mt-ledgercols: 84px repeat(7, minmax(0, 1fr)) 64px;
+  padding: 0 var(--gut);
+  font-size: var(--fs-meta);
+}
+
+.mt-ledger-head {
+  display: grid;
+  grid-template-columns: var(--mt-ledgercols);
+  align-items: end;
+  height: 44px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--tx);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-ledger-head > * {
+  min-width: 0;
+  padding-left: 10px;
+}
+
+.mt-ledger-head > *:first-child {
+  padding-left: 0;
+}
+
+.mt-ledger-head .mt-track-read {
+  margin-top: 2px;
+  font-size: var(--fs-caps-s);
+}
+
+.mt-ledger-row {
+  display: grid;
+  grid-template-columns: var(--mt-ledgercols);
+  align-items: center;
+  height: 29px;
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-ledger-row > *:first-child {
+  color: var(--dim);
+  letter-spacing: 0.04em;
+}
+
+.mt-ledger-row.mt-dayrow--today {
+  height: 29px;
+}
+
+.mt-ledger-row.mt-dayrow--today > *:first-child {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+/* ---- a cell ----------------------------------------------------------------- */
+
+.mt-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  min-width: 0;
+  padding: 0 0 0 10px;
+  border: 0;
+  border-left: 1px solid var(--grid);
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.mt-cell:active {
+  background: var(--pr);
+}
+
+.mt-cell:focus-visible,
+.mt-cell--sel {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+
+.mt-cell--sel {
+  background: var(--paper-off);
+}
+
+/* An unwritten cell on today's row: a rule to write on, not an em-dash. */
+.mt-cell--blank::after {
+  content: '';
+  display: inline-block;
+  width: 40px;
+  height: 12px;
+  border-bottom: 1px solid var(--dim);
+}
+
+/* Corrections wait for an edit history to exist (§F): the store overwrites a
+   day's record, so there is no earlier figure to strike. The marks are
+   defined here so the day that changes, changes in one place. */
+
+.mt-cell-prev {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+
+.mt-corr {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--neg);
+}
+
+/* ---- the totals row --------------------------------------------------------- */
+
+.mt-ledger-total {
+  display: grid;
+  grid-template-columns: var(--mt-ledgercols);
+  align-items: center;
+  height: 36px;
+  border-bottom: 3px double var(--tx);
+  font-weight: 600;
+}
+
+.mt-ledger-total > * {
+  min-width: 0;
+  padding-left: 10px;
+}
+
+.mt-ledger-total > *:first-child {
+  padding-left: 0;
+}
+
+/* ---- phone / desktop -------------------------------------------------------- */
+
+@media (min-width: 1000px) {
+  .mt-log {
+    font-size: var(--fs-m);
+  }
+
+  .mt-line {
+    font-size: var(--fs-m);
+  }
+}

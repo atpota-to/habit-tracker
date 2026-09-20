@@ -189,9 +189,12 @@ function deriveStreak(tracker, entries, goal, now) {
 function deriveReach(goal, series, outputScale, targetScale, unit) {
   const agg = series.basisCount ? 'sum' : goal.aggregation || 'latest'
   const startScaled = Number(goal.startValue) || 0
-  const raw = agg === 'mean'
-    ? meanScaled(goal.scope ? entriesInScope(series.list, goal) : series.list)
-    : targetCurrentScaled(series.list, agg, startScaled)
+  // `scope`/`period` narrow the entries to the current period. They were only
+  // honoured for `mean`; a summed reach ("20 km a week") needs the same window,
+  // and the shared #goal def already carries the fields for every aggregation.
+  // `latest` is a single reading, so a window changes nothing for it.
+  const scoped = goal.scope && agg !== 'latest' ? entriesInScope(series.list, goal) : series.list
+  const raw = agg === 'mean' ? meanScaled(scoped) : targetCurrentScaled(scoped, agg, startScaled)
   const currentReal = fromStored(raw, outputScale)
   const targetReal = fromStored(Number(goal.targetValue) || 0, targetScale)
   const startReal = fromStored(startScaled, targetScale)

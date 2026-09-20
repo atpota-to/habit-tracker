@@ -1,121 +1,202 @@
 import { useState, useEffect } from 'react'
-import { Trash2 } from 'lucide-react'
-import Sheet from './Sheet.jsx'
-import Segmented from './Segmented.jsx'
-import EmojiPicker from './EmojiPicker.jsx'
-import Section from './grain/Section.jsx'
-import Field, { TextField } from './grain/Field.jsx'
-import Btn from './grain/Btn.jsx'
-import { useTrackers, createDashboard, updateDashboard, deleteDashboard } from '../state/trackerStore.js'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Field, { TextInput } from './mt/Field.jsx'
+import Words from './mt/Words.jsx'
+import Btn from './mt/Btn.jsx'
+import Sw from './mt/Sw.jsx'
+import {
+  useTrackers,
+  widgetsForDashboard,
+  createDashboard,
+  updateDashboard,
+  deleteDashboard,
+  deleteWidget,
+  reorderWidgets,
+} from '../state/trackerStore.js'
 import { isTouchDevice } from '../utils/device.js'
 
-// Create / edit a report's metadata (title, icon, visibility). Widgets are added
-// from the report itself, not here.
-//
-// ONE WORD FOR THE THING. The record is a `dashboard` in the lexicon, but the
-// Insights tab calls the section "Reports" and shares it as "my report", so the
-// user-facing copy says REPORT everywhere. The stored field names are untouched.
-//
-// GRAIN: fields stacked in one column, the primary action in the sheet footer at
-// the thumb, and the destructive path as its own labelled section — nothing is
-// hidden behind a menu.
+// ONE WORD FOR THE THING. The record is a `dashboard` in the lexicon, but
+// everywhere the user can read it this is a REPORT. The stored field names are
+// untouched.
+
+const VISIBILITY = [
+  { id: 'unlisted', label: 'Unlisted' },
+  { id: 'public', label: 'Public' },
+]
+
+/**
+ * The report editor — MULTITRACK §G "Charts", §H.
+ *
+ * A title line, the honest visibility note, then the report's
+ * charts as rows moved and removed with WORDS (no drag handle, no trash icon,
+ * no menu). The foot carries the one primary action, with the destructive path
+ * as the quiet word at its left.
+ */
 export default function DashboardSheet({ open, uri, onClose }) {
-  const { dashboards } = useTrackers()
+  const { dashboards, trackers } = useTrackers()
   const editing = dashboards.find((d) => d.uri === uri) || null
+  const widgets = editing ? widgetsForDashboard(editing.uri) : []
 
   const [title, setTitle] = useState('')
-  const [icon, setIcon] = useState('')
   const [visibility, setVisibility] = useState('unlisted')
   const [confirm, setConfirm] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!open) return
     const v = editing?.value
     setTitle(v?.title || '')
-    setIcon(v?.icon || '')
     setVisibility(v?.visibility === 'public' ? 'public' : 'unlisted')
     setConfirm(false)
+    // Seeded from the sheet and the record it edits — not from the record
+    // object, which the store replaces on every optimistic write.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, uri])
 
   const submit = async () => {
-    if (!title.trim() || submitting) return
-    setSubmitting(true)
+    if (!title.trim() || saving) return
+    setSaving(true)
     try {
-      const fields = { title: title.trim(), icon: icon || undefined, visibility }
+      // `icon` is not edited here (nothing renders a report's emoji — §J), so
+      // an existing one is carried through rather than dropped.
+      const fields = { title: title.trim(), icon: editing?.value?.icon || undefined, visibility }
       if (editing) await updateDashboard(editing, fields)
       else await createDashboard(fields)
       onClose()
     } catch {
-      /* store surfaces a toast */
+      /* the store surfaces its own toast */
     } finally {
-      setSubmitting(false)
+      setSaving(false)
     }
   }
 
-  const footer = (
-    <div className="g-cols">
-      <Btn block onClick={onClose} disabled={submitting}>
-        Cancel
-      </Btn>
-      <Btn variant="primary" block onClick={submit} disabled={!title.trim() || submitting} loading={submitting}>
-        {submitting ? 'Saving…' : editing ? 'Save' : 'Create report'}
-      </Btn>
-    </div>
-  )
+  const move = (index, delta) => {
+    if (!editing) return
+    const order = widgets.map((w) => w.uri)
+    const to = index + delta
+    if (to < 0 || to >= order.length) return
+    const [held] = order.splice(index, 1)
+    order.splice(to, 0, held)
+    reorderWidgets(editing, order)
+  }
+
+  const chartName = (w) => {
+    const t = trackers.find((x) => x.uri === w.value?.tracker)
+    return w.value?.title || t?.value?.name || 'Untitled chart'
+  }
+
+  const remove = async () => {
+    if (!editing) return
+    if (!confirm) {
+      setConfirm(true)
+      return
+    }
+    try {
+      await deleteDashboard(editing)
+    } finally {
+      onClose()
+    }
+  }
 
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? 'Edit report' : 'New report'} footer={footer}>
-      <div className="g-stack">
-        <TextField
-          label="Title"
-          value={title}
-          onChange={setTitle}
-          placeholder="e.g. Fitness report"
-          autoFocus={!isTouchDevice()}
-        />
-
-        <Field label="Icon">
-          <EmojiPicker value={icon} onChange={setIcon} suggestFrom={title} />
-        </Field>
-
-        <Field
-          label="Visibility"
-          hint="All AT Protocol records are public; “unlisted” just keeps this report out of social features."
-        >
-          <Segmented
-            value={visibility}
-            onChange={setVisibility}
-            ariaLabel="Visibility"
-            options={[
-              { value: 'unlisted', label: 'Unlisted' },
-              { value: 'public', label: 'Public' },
-            ]}
-          />
-        </Field>
-      </div>
-
-      {editing && (
-        <Section label="Danger">
-          {!confirm ? (
-            <Btn variant="danger" block icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>
-              Delete report
+    <Sheet
+      open={open}
+      onClose={onClose}
+      scrim={false}
+      scrollResetKey={uri || 'new'}
+      title={editing ? `Report · ${editing.value?.title || 'report'}` : 'New report'}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Cancel
+        </button>
+      }
+      foot={
+        <>
+          {editing ? (
+            <Btn variant="text" onClick={remove} className={confirm ? 'mt-neg' : undefined}>
+              {confirm ? 'Delete it, and its charts' : 'Delete report'}
             </Btn>
           ) : (
-            <Btn
-              variant="danger"
-              block
-              onClick={async () => {
-                await deleteDashboard(editing)
-                onClose()
-              }}
-            >
-              Confirm delete
+            <Btn variant="text" onClick={onClose}>
+              Discard it
             </Btn>
           )}
-          <p className="g-lede g-mt-3">Deleting a report removes its widgets, not your trackers.</p>
+          <Btn onClick={submit} disabled={!title.trim() || saving}>
+            {editing ? 'Save report' : 'Create report'}
+          </Btn>
+        </>
+      }
+    >
+      <Field k="Title">
+        <TextInput
+          value={title}
+          onChange={setTitle}
+          placeholder="Fitness report"
+          maxLength={200}
+          autoFocus={!isTouchDevice()}
+          label="Report title"
+        />
+      </Field>
+
+      <Field
+        k="Visibility"
+        as="div"
+        top
+        note="Every record is public on the network either way. Unlisted only keeps this report off the feed and your profile — and no surface in the app shows anyone else's reports yet."
+      >
+        <Words value={visibility} onChange={setVisibility} ariaLabel="Report visibility" options={VISIBILITY} />
+      </Field>
+
+      {editing ? (
+        <Section label="Charts" note={widgets.length ? `${widgets.length} in this report` : undefined}>
+          {widgets.length === 0 ? (
+            <p className="mt-copy mt-dim">No charts yet. Add one from the report itself.</p>
+          ) : (
+            <Group>
+              {widgets.map((w, i) => (
+                <Row key={w.uri} className="mt-chart-editrow">
+                  <span className="mt-row-k">
+                    <Sw label={trackers.find((x) => x.uri === w.value?.tracker)} />
+                    <span className="mt-ellipsis"> {chartName(w)}</span>
+                  </span>
+                  <span className="mt-row-v">
+                    <span className="mt-chart-moves">
+                      <button
+                        type="button"
+                        className="mt-btn mt-btn--text mt-btn--s"
+                        onClick={() => move(i, -1)}
+                        disabled={i === 0}
+                        aria-label={`Move ${chartName(w)} up`}
+                      >
+                        Move up
+                      </button>
+                      <button
+                        type="button"
+                        className="mt-btn mt-btn--text mt-btn--s"
+                        onClick={() => move(i, 1)}
+                        disabled={i === widgets.length - 1}
+                        aria-label={`Move ${chartName(w)} down`}
+                      >
+                        Move down
+                      </button>
+                      <button
+                        type="button"
+                        className="mt-btn mt-btn--text mt-btn--s"
+                        onClick={() => deleteWidget(w)}
+                        aria-label={`Remove ${chartName(w)} from this report`}
+                      >
+                        Remove
+                      </button>
+                    </span>
+                  </span>
+                </Row>
+              ))}
+            </Group>
+          )}
+          <p className="mt-note">Removing a chart touches neither the track nor its data.</p>
         </Section>
-      )}
+      ) : null}
     </Sheet>
   )
 }

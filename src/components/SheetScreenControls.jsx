@@ -1,18 +1,19 @@
-import { Sun, Maximize2, Minimize2 } from 'lucide-react'
 import { useScreen, toggleKeepAwake, toggleFocus } from '../state/screenStore.js'
 import { isWakeLockSupported } from '../utils/device.js'
 import { pushToast } from '../state/toastStore.js'
 import { haptic } from '../utils/haptics.js'
-import Btn from './grain/Btn.jsx'
 
-// The two screen toggles that sit in a tracker sheet's header (before the close
-// X): keep-screen-awake (device-remembered) and focus / full-screen mode. Shared
-// across the detail sheet and the game scorecard sheet via Sheet's `headerActions`.
-// The actual wake lock is held by useWakeLock() in the host sheet, keyed on
-// `keepAwake || focus`; these buttons only flip the store.
-//
-// Both are bordered-rectangle icon buttons: quiet when off, plain (a real
-// hairline border) when on — state reads as the border, never a colour wash.
+/**
+ * The two screen words in a solo head's right slot — MULTITRACK §4 (words,
+ * not widgets): "Keep awake" and "Focus". Both are real buttons carrying
+ * `aria-pressed`; the chosen state is the ink underline `.mt-word--on` draws,
+ * never a colour and never an icon.
+ *
+ * The wake lock itself is held by `useWakeLock()` in the host (keyed on
+ * `keepAwake || focus`); these words only flip `state/screenStore.js`. Focus
+ * sets `html.focus-mode`, which the chrome partial uses to get the top bar,
+ * the clock strip and the dock out of the way.
+ */
 export default function SheetScreenControls() {
   const { keepAwake, focus } = useScreen()
   const wakeSupported = isWakeLockSupported()
@@ -20,7 +21,7 @@ export default function SheetScreenControls() {
   const onKeepAwake = () => {
     const on = toggleKeepAwake()
     haptic('medium')
-    pushToast(on ? 'Screen will stay awake' : 'Screen can sleep again', 'info', 1800)
+    pushToast(on ? 'The screen will stay awake' : 'The screen can sleep again', 'info', 1800)
   }
 
   const onFocus = () => {
@@ -29,27 +30,25 @@ export default function SheetScreenControls() {
   }
 
   return (
-    <>
-      {wakeSupported && (
-        <Btn
-          iconOnly
-          variant={keepAwake ? 'default' : 'quiet'}
-          onClick={onKeepAwake}
+    <span className="mt-words mt-solo-screen">
+      {wakeSupported ? (
+        <button
+          type="button"
+          className={keepAwake ? 'mt-word mt-word--on' : 'mt-word'}
           aria-pressed={keepAwake}
-          ariaLabel={keepAwake ? 'Let the screen sleep' : 'Keep the screen awake'}
-          title={keepAwake ? 'Keep awake: on' : 'Keep screen awake'}
-          icon={<Sun size={18} />}
-        />
-      )}
-      <Btn
-        iconOnly
-        variant={focus ? 'default' : 'quiet'}
-        onClick={onFocus}
+          onClick={onKeepAwake}
+        >
+          Keep awake
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={focus ? 'mt-word mt-word--on' : 'mt-word'}
         aria-pressed={focus}
-        ariaLabel={focus ? 'Exit focus mode' : 'Enter focus mode'}
-        title={focus ? 'Exit focus' : 'Focus mode'}
-        icon={focus ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-      />
-    </>
+        onClick={onFocus}
+      >
+        Focus
+      </button>
+    </span>
   )
 }

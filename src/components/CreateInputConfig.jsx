@@ -1,241 +1,237 @@
-import { Zap, X } from 'lucide-react'
-import Section from './grain/Section.jsx'
-import Field, { TextField } from './grain/Field.jsx'
-import Select from './grain/Select.jsx'
-import OptionList from './grain/OptionList.jsx'
-import Btn from './grain/Btn.jsx'
+import Row, { Group } from './mt/Row.jsx'
+import Words from './mt/Words.jsx'
+import Swatches from './mt/Swatches.jsx'
+import { Field, TextInput } from './mt/Field.jsx'
 import EmojiPicker from './EmojiPicker.jsx'
-import ConnectionForm from './ConnectionForm.jsx'
 import NumberInputConfig from './NumberInputConfig.jsx'
 import TimeInputConfig from './TimeInputConfig.jsx'
 import ListInputConfig from './ListInputConfig.jsx'
-import StructuredFieldBuilder, { numericFieldKeys, serializeFields } from './StructuredFieldBuilder.jsx'
-import RollupEditor, { serializeRollups } from './RollupEditor.jsx'
+import StructuredFieldBuilder, { numericFieldKeys } from './StructuredFieldBuilder.jsx'
+import RollupEditor from './RollupEditor.jsx'
 import GameInputConfig from './GameInputConfig.jsx'
 import ProjectMilestoneBuilder from './ProjectMilestoneBuilder.jsx'
-import GoalPicker from './GoalPicker.jsx'
-import { useTrackers } from '../state/trackerStore.js'
 import SpaceDestination from './SpaceDestination.jsx'
-import { SPACE_COPY } from '../constants/spaces.js'
-import { isConnectable, INPUT_METHOD_META, SUBSTRATE_META } from '../constants/kinds.js'
+import { sameRepo } from '../utils/spaceUri.js'
+import { useTrackers } from '../state/trackerStore.js'
+import { isConnectable, SUBSTRATE_META } from '../constants/kinds.js'
+import { namePlaceholder } from '../utils/createView.js'
 
-// STEP 3 — ANYTHING ELSE.
-//
-// Every remaining option, flat, on one screen: columns, rollups, goal, cadence,
-// folder, icon, visibility, engagement, auto-tracking. All optional, all
-// skippable, nothing nested and nothing behind an "Advanced" gate (grain rule 5
-// — density is a record, not a permission level). `draft` holds the whole create
-// draft; `patch` merges top-level fields; `patchConfig` merges into the
-// per-substrate config bag.
-const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
+/**
+ * STEP 2 — TUNE IT (New-2-Tune.dc.html).
+ *
+ * One run of rows under the preview lane: the name, the emoji, whatever the
+ * substrate needs (unit, step and quick figures for a measure; categories for
+ * a clock; columns and rollups for a dataset; steps for a project), the tape
+ * label, the description, and who can see it. Nothing is nested, nothing is
+ * behind an "Advanced" gate: density is a record, not a permission level
+ * (rule 5). The goal is step 3, and it is optional.
+ *
+ * `draft` is the whole create draft; `patch` merges top-level fields and
+ * `patchConfig` merges into the per-substrate config bag. `onConnect` opens
+ * the collection screen (number tracks only).
+ */
+// The one place a description is spelled out is the artboard's measure track;
+// every other shape says only that it is optional.
+const DESCRIPTION_PLACEHOLDER = { value: 'Optional · road and trail' }
 
-const NAME_PLACEHOLDER = {
-  toggle: 'e.g. Floss',
-  counter: 'e.g. Cups of coffee',
-  value: 'e.g. Weight',
-  rating: 'e.g. Mood',
-  clock: 'e.g. Deep work',
-  note: 'e.g. Ideas',
-  composer: 'e.g. Garden log',
-  choice: 'e.g. Workout type',
-  form: 'e.g. Strength training',
-  scorecard: 'e.g. Darts',
-}
-
-const ENGAGEMENT_OPTIONS = [
-  { value: '', label: 'Use my default' },
-  { value: 'everyone', label: 'Everyone' },
-  { value: 'followers', label: 'People who follow me' },
-  { value: 'following', label: 'People I follow' },
-  { value: 'mutuals', label: 'Mutuals only' },
-  { value: 'nobody', label: 'Nobody' },
+const VISIBILITY = [
+  { id: 'public', label: 'Public' },
+  { id: 'unlisted', label: 'Unlisted' },
 ]
 
-export default function CreateInputConfig({ draft, patch, patchConfig }) {
+const ENGAGEMENT = [
+  { id: '', label: 'My default' },
+  { id: 'everyone', label: 'Everyone' },
+  { id: 'followers', label: 'Followers' },
+  { id: 'following', label: 'People I follow' },
+  { id: 'mutuals', label: 'Mutuals' },
+  { id: 'nobody', label: 'No one' },
+]
+
+export default function CreateInputConfig({ draft, patch, patchConfig, onConnect }) {
   const state = useTrackers()
   const { substrate, inputMethod, config } = draft
-  const scale = Math.max(0, Math.min(6, Number(config.scale) || 0))
   const folders = state.folders || []
-  const nameHint = NAME_PLACEHOLDER[inputMethod] || (substrate === 'project' ? 'e.g. Ship v1' : 'Name')
-  const substrateLabel = SUBSTRATE_META[substrate]?.label || 'Tracker'
-  const methodLabel = INPUT_METHOD_META[inputMethod]?.label
-
-  // Goal binding candidates for a dataset (fields + computed rollups).
-  const goalFields = serializeFields(config.fields || [])
-  const goalRollups =
-    serializeRollups(
-      config.rollups || [],
-      goalFields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key),
-    ) || []
+  const placeholder = namePlaceholder(substrate, inputMethod)
+  const substrateLabel = SUBSTRATE_META[substrate]?.label || 'Track'
+  const conn = draft.connection
+  // A folder stores its members' at:// URIs, so it can only hold tracks from
+  // its own repo (utils/spaceUri.js#sameRepo). A PUBLIC folder naming a
+  // permissioned track would publish the space and the record — the one thing
+  // choosing a space was meant to avoid. The same gate runs again at create.
+  const filableFolders = folders.filter((f) => sameRepo(f, { space: draft.space || null }))
 
   return (
-    <>
-      <Section label="What it is">
-        <TextField label="Name" value={draft.name} onChange={(v) => patch({ name: v })} placeholder={nameHint} maxLength={100} />
-        <TextField
-          label="Description"
-          className="g-mt-4"
-          multiline
-          rows={2}
-          value={draft.description}
-          onChange={(v) => patch({ description: v })}
-          placeholder={substrate === 'list' ? 'What is this a log of?' : 'Why you’re tracking it, or the rule you follow'}
-          maxLength={1000}
-          hint="Optional."
+    <div className="mt-new-form">
+      <Field k="Name">
+        <TextInput
+          value={draft.name}
+          onChange={(v) => patch({ name: v })}
+          label="Name"
+          placeholder={placeholder}
+          maxLength={100}
+          className="mt-new-name"
         />
-        <Field label="Icon" className="g-mt-4">
-          {/* the tracker's own words seed the Suggested row */}
-          <EmojiPicker
-            value={draft.icon}
-            onChange={(v) => patch({ icon: v })}
-            substrate={substrate}
-            suggestFrom={`${draft.name || ''} ${draft.description || ''}`}
-          />
-        </Field>
-      </Section>
+      </Field>
 
-      {/* dataset's only input method is 'form', whose label IS the substrate's,
-          so the pair would read "Multi-field · Multi-field". */}
-      <Section label={methodLabel && methodLabel !== substrateLabel ? `${substrateLabel} · ${methodLabel}` : substrateLabel}>
-        {substrate === 'number' && <NumberInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
-        {substrate === 'time' && <TimeInputConfig config={config} patch={patchConfig} />}
-        {substrate === 'list' && <ListInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />}
-        {substrate === 'dataset' && (
-          <>
-            <Field label="Columns" hint="What each row records.">
-              <StructuredFieldBuilder fields={config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
-            </Field>
-            <Field label="Computed rollup" className="g-mt-4" hint="Optional — a value worked out from the columns (e.g. reps × weight).">
-              <RollupEditor
-                rollups={config.rollups || []}
-                fieldKeys={numericFieldKeys(config.fields || [])}
-                onChange={(r) => patchConfig({ rollups: r })}
-              />
-            </Field>
-          </>
-        )}
-        {substrate === 'game' && <GameInputConfig config={config} patch={patchConfig} />}
-        {substrate === 'project' && (
-          <>
-            <Field label="Milestones">
-              <ProjectMilestoneBuilder
-                milestones={config.milestones || []}
-                onChange={(m) => patchConfig({ milestones: m })}
-                owner={{ space: draft.space || null }}
-              />
-            </Field>
-            <TextField
-              label="Target date"
-              className="g-mt-4"
+      {substrate === 'number' ? (
+        <NumberInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />
+      ) : null}
+      {substrate === 'time' ? <TimeInputConfig config={config} patch={patchConfig} color={draft.color} /> : null}
+      {substrate === 'list' ? (
+        <ListInputConfig
+          inputMethod={inputMethod}
+          config={config}
+          patch={patchConfig}
+          onInputMethod={(m) => patch({ inputMethod: m })}
+        />
+      ) : null}
+      {substrate === 'dataset' ? (
+        <>
+          <div className="mt-ed-block">
+            <div className="mt-caps--s mt-mb-1">Columns · in row order</div>
+            <StructuredFieldBuilder fields={config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
+          </div>
+          <div className="mt-ed-block">
+            <div className="mt-caps--s mt-mb-1">Rollups · computed per row</div>
+            <RollupEditor
+              rollups={config.rollups || []}
+              fieldKeys={numericFieldKeys(config.fields || [])}
+              onChange={(r) => patchConfig({ rollups: r })}
+            />
+          </div>
+        </>
+      ) : null}
+      {substrate === 'game' ? <GameInputConfig config={config} patch={patchConfig} /> : null}
+      {substrate === 'project' ? (
+        <>
+          <div className="mt-ed-block">
+            <div className="mt-caps--s mt-mb-1">Steps · in order</div>
+            <ProjectMilestoneBuilder
+              milestones={config.milestones || []}
+              onChange={(m) => patchConfig({ milestones: m })}
+              owner={{ space: draft.space || null }}
+            />
+          </div>
+          <Field k="Due" k2="optional">
+            <TextInput
               type="date"
               value={config.targetDate || ''}
               onChange={(v) => patchConfig({ targetDate: v })}
-              hint="Optional."
-            />
-          </>
-        )}
-      </Section>
-
-      {substrate !== 'project' && (
-        <Section label="Goal">
-          <p className="g-lede g-mb-3">Optional. Leave it on None for an open tracker that just collects.</p>
-          <GoalPicker
-            substrate={substrate}
-            inputMethod={inputMethod}
-            scale={scale}
-            unit={config.unit || ''}
-            rating={config.rating || null}
-            fields={goalFields}
-            rollups={goalRollups}
-            goal={draft.goal}
-            onChange={(g) => patch({ goal: g })}
-          />
-        </Section>
-      )}
-
-      {/* the predicate reads a tracker-shaped object, not a bare string — passing
-          the string silently returned false and hid Auto-track from create. */}
-      {isConnectable({ substrate }) && (
-        <Section label="Auto-track">
-          <p className="g-lede g-mb-3">Pull data from another record type in your own PDS instead of logging by hand.</p>
-          {!draft.connection ? (
-            <Btn icon={<Zap size={14} />} onClick={() => patch({ connection: { metric: 'count', dateField: 'createdAt' } })}>
-              Connect a collection
-            </Btn>
-          ) : (
-            <>
-              {/* The import is an INTENT here — the tracker doesn't exist yet,
-                  so CreateTrackerSheet.submit runs it right after the record
-                  lands (see connectionBackfill). */}
-              <ConnectionForm
-                value={draft.connection}
-                onChange={(c) => patch({ connection: c })}
-                scale={scale}
-                backfill={!!draft.connectionBackfill}
-                onBackfillChange={(b) => patch({ connectionBackfill: b })}
-              />
-              <div className="g-mt-3">
-                <Btn
-                  variant="quiet"
-                  icon={<X size={14} />}
-                  onClick={() => patch({ connection: null, connectionBackfill: false })}
-                >
-                  Remove connection (log manually)
-                </Btn>
-              </div>
-            </>
-          )}
-        </Section>
-      )}
-
-      <Section label="Where it lives">
-        {folders.length > 0 && (
-          <Select
-            label="Folder"
-            value={draft.folderUri || ''}
-            onChange={(v) => patch({ folderUri: v })}
-            options={[{ value: '', label: 'No folder' }, ...folders.map((f) => ({ value: f.uri, label: f.value?.name || 'Folder' }))]}
-            hint="Optional."
-          />
-        )}
-        {/* atproto Spaces: which repo this tracker is written to. Absent unless
-            the account's PDS actually serves spaces, so the default flow is
-            unchanged for everyone else. */}
-        <SpaceDestination value={draft.space || null} onChange={(uri) => patch({ space: uri })} />
-        {draft.space ? (
-          // Visibility governs the app's broadcast surfaces (feed, public
-          // profiles, AppView), and none of them can reach a permissioned repo:
-          // the record never touches the firehose. Offering the control here
-          // would be offering a setting with nothing to act on.
-          <p className="g-lede g-mt-4">
-            Saved in a space, so the feed and public profiles can’t see it either way. {SPACE_COPY.notEncrypted}
-          </p>
-        ) : (
-          <Field
-            label="Visibility"
-            className={folders.length > 0 ? 'g-mt-4' : undefined}
-            hint={`Every AT Protocol record is world-readable. “Unlisted” keeps this ${substrateLabel.toLowerCase()} off the app’s social surfaces; it does not make it private.`}
-          >
-            <OptionList
-              value={draft.visibility}
-              onChange={(v) => patch({ visibility: v })}
-              ariaLabel="Visibility"
-              options={[
-                { value: 'unlisted', label: 'Unlisted', sub: 'Off the feed and public profiles' },
-                { value: 'public', label: 'Public', sub: 'Shows on the feed and your profile' },
-              ]}
+              label="Target date"
             />
           </Field>
-        )}
-        <Select
-          label="Who can like & comment"
-          className="g-mt-4"
-          value={draft.engagement || ''}
-          onChange={(v) => patch({ engagement: v })}
-          options={ENGAGEMENT_OPTIONS}
-          hint="Advisory, like visibility — it shapes the app’s social surfaces, not the records."
+        </>
+      ) : null}
+
+      <Field k="Tape label" as="div" note="Colour names the track, never how it is going.">
+        <Swatches value={draft.color} onChange={(c) => patch({ color: c })} />
+      </Field>
+
+      <EmojiPicker
+        value={draft.icon}
+        onChange={(v) => patch({ icon: v })}
+        substrate={substrate}
+        variant="row"
+        suggestFrom={`${draft.name || ''} ${draft.description || ''}`}
+      />
+
+      <Field k="Description">
+        <TextInput
+          value={draft.description}
+          onChange={(v) => patch({ description: v })}
+          label="Description"
+          placeholder={DESCRIPTION_PLACEHOLDER[inputMethod] || 'Optional'}
+          maxLength={1000}
         />
-      </Section>
-    </>
+      </Field>
+
+      {/* atproto Spaces: which repo this track is written to. Absent unless
+          the account's PDS actually serves spaces, so the default flow is
+          unchanged for everyone else. */}
+      <SpaceDestination
+        value={draft.space || null}
+        onChange={(uri) =>
+          // A folder chosen for the old destination can't hold the track in
+          // the new one, so the pick clears it rather than leaving a choice
+          // that would be silently dropped at create.
+          patch({ space: uri, ...((uri || null) === (draft.space || null) ? {} : { folderUri: '' }) })
+        }
+      />
+
+      {draft.space ? (
+        // Visibility and the engagement gate both govern this app's broadcast
+        // surfaces (the feed, public profiles, the AppView), and none of them
+        // can reach a permissioned repo: the record never touches the
+        // firehose, and a note written on it is saved into the same space.
+        // Offering either control here would be offering a setting with
+        // nothing to act on; one honest line replaces both.
+        <div className="mt-note">
+          Saved in a space, so the feed and public profiles can’t see it either way, and who may reply is settled by
+          who is in the space.
+        </div>
+      ) : (
+        <>
+          <Field
+            k="Visibility"
+            as="div"
+            top
+            note="Every record is public on the network either way. Unlisted only keeps this track off the feed and your profile."
+          >
+            <Words ariaLabel="Visibility" value={draft.visibility} onChange={(v) => patch({ visibility: v })} options={VISIBILITY} />
+          </Field>
+
+          <Field
+            k="Likes and notes"
+            as="div"
+            top
+            note="Advisory, like visibility: it shapes this app's social surfaces, not the records themselves."
+          >
+            <Words
+              ariaLabel="Who can like and comment"
+              value={draft.engagement || ''}
+              onChange={(v) => patch({ engagement: v })}
+              options={ENGAGEMENT}
+            />
+          </Field>
+        </>
+      )}
+
+      {filableFolders.length > 0 ? (
+        <Field
+          k="Folder"
+          as="div"
+          top
+          note={
+            draft.space
+              ? 'Only folders saved in the same space are offered: a public folder listing this track would publish where it lives.'
+              : undefined
+          }
+        >
+          <Words
+            ariaLabel="Folder"
+            value={draft.folderUri || ''}
+            onChange={(v) => patch({ folderUri: v })}
+            options={[{ id: '', label: 'None' }, ...filableFolders.map((f) => ({ id: f.uri, label: f.value?.name || 'Folder' }))]}
+          />
+        </Field>
+      ) : null}
+
+      {isConnectable({ substrate }) && onConnect ? (
+        <Group>
+          <Row
+            k="Auto-track"
+            v={conn?.collection ? conn.collection : 'Logged by hand'}
+            t={conn?.collection ? 'Edit' : 'Connect'}
+            onClick={onConnect}
+            note={
+              conn?.collection
+                ? `Counted from your own ${conn.collection} records. Manual logging is off while it is connected.`
+                : `Read a ${substrateLabel.toLowerCase()} from another collection in your repository instead of logging it by hand.`
+            }
+          />
+        </Group>
+      ) : null}
+    </div>
   )
 }

@@ -1,24 +1,33 @@
 import { useState } from 'react'
-import { Plus, X, ChevronUp, ChevronDown } from 'lucide-react'
-import Btn from './grain/Btn.jsx'
-import Field from './grain/Field.jsx'
-import { Group } from './grain/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import { TextInput } from './mt/Field.jsx'
+import { TINTS, labelOf } from '../utils/labels.js'
 
-// Controlled editor for a Time tracker's categories (string[]) — the buckets a
-// session can be filed under when the clock starts. VocabularyEditor's twin
-// (add / remove / reorder) with category wording; also reused post-create by
-// TimeConfigSettings.
-// Lexicon caps for to.atpota.tracker.time `categories`: at most 64 buckets, each
-// ≤ 40 graphemes (clamped by code point — matches the maxGraphemes limit and,
-// well under, the 80-byte one). Enforced here so a nonconforming record is never
-// written (the input's maxLength counts UTF-16 units, which isn't the same bound).
+/**
+ * A time track's categories — the buckets a session is filed under.
+ *
+ * Lexicon caps for `to.atpota.tracker.time#categories`: at most 64 buckets,
+ * each ≤ 40 graphemes (clamped by code point here, so a nonconforming record
+ * is never written — the input's maxLength counts UTF-16 units, which is not
+ * the same bound).
+ *
+ * MULTITRACK (Settings-Categories.dc.html): a row per category — the move
+ * words, the tint square (each category is an opacity of the track's own tape
+ * label, never a second palette), the name as the row's input, and Remove.
+ * Six tints exist; past that they repeat, and the add line says so.
+ *
+ * @param {string[]} value @param {Function} onChange
+ * @param {string} [color]  the track's tape label, so the tints are its own
+ */
 const MAX_CATEGORIES = 64
+const TINT_LIMIT = TINTS.length
 const clampLabel = (s) => Array.from(s).slice(0, 40).join('')
 
-export function CategoryEditor({ value, onChange }) {
+export function CategoryEditor({ value, onChange, color = null }) {
   const items = value || []
   const [text, setText] = useState('')
   const full = items.length >= MAX_CATEGORIES
+  const lab = labelOf(color) || 'grey'
 
   const add = () => {
     const t = clampLabel(text.trim())
@@ -29,6 +38,7 @@ export function CategoryEditor({ value, onChange }) {
     onChange([...items, t])
     setText('')
   }
+  const rename = (i, t) => onChange(items.map((x, j) => (j === i ? clampLabel(t) : x)))
   const remove = (i) => onChange(items.filter((_, j) => j !== i))
   const move = (i, dir) => {
     const j = i + dir
@@ -39,70 +49,83 @@ export function CategoryEditor({ value, onChange }) {
   }
 
   return (
-    <>
-      {items.length > 0 && (
-        <Group>
+    <div className="mt-ed">
+      {items.length > 0 ? (
+        <div className="mt-group">
           {items.map((it, i) => (
-            <div className="g-u2" key={`${it}-${i}`}>
-              <div className="g-row g-row--pe">
-                <span className="g-k g-trunc">
-                  <b>{it}</b>
-                </span>
-                {/* Flush-packed — a 15px glyph in a 44px target already carries
-                    its own air; gapped marks read as strewn (§C.1). */}
-                <span className="g-inline" style={{ gap: 0 }}>
-                  <Btn iconOnly variant="quiet" icon={<ChevronUp size={15} />} ariaLabel="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
-                  <Btn
-                    iconOnly
-                    variant="quiet"
-                    icon={<ChevronDown size={15} />}
-                    ariaLabel="Move down"
-                    disabled={i === items.length - 1}
-                    onClick={() => move(i, 1)}
-                  />
-                  <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel={`Remove ${it}`} onClick={() => remove(i)} />
-                </span>
-              </div>
+            <div className="mt-ed-row mt-ed-row--tint" key={i}>
+              <span className="mt-ed-move">
+                <button type="button" className="mt-word" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${it} up`}>
+                  Up
+                </button>
+                <button
+                  type="button"
+                  className="mt-word"
+                  disabled={i === items.length - 1}
+                  onClick={() => move(i, 1)}
+                  aria-label={`Move ${it} down`}
+                >
+                  Down
+                </button>
+              </span>
+              <span
+                className="mt-ed-tint"
+                data-label={lab}
+                style={{ '--mt-tint': TINTS[Math.min(i, TINT_LIMIT - 1)] }}
+                aria-hidden="true"
+              />
+              <TextInput value={it} onChange={(t) => rename(i, t)} label={`Category ${i + 1}`} maxLength={80} />
+              <span className="mt-ed-acts">
+                <Btn variant="text" size="s" onClick={() => remove(i)} ariaLabel={`Remove ${it}`}>
+                  Remove
+                </Btn>
+              </span>
             </div>
           ))}
-        </Group>
-      )}
-      <div className="g-inline g-mt-3">
-        <input
-          className="g-input g-grow"
+        </div>
+      ) : null}
+      <div className="mt-ed-add">
+        <TextInput
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
-          placeholder={full ? 'Category limit reached' : 'Add a category (e.g. Deep work)'}
+          onChange={setText}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
+          label="Add a category"
+          placeholder={full ? 'Category limit reached' : 'Add a category, such as Deep work'}
           maxLength={80}
           disabled={full}
-          aria-label="Add a category"
         />
-        {/* Squared up to 2u — the §B.6 rule only fires inside a form/sheet
-            foot, and a 44px mark beside a 56px input mismatches by 12px. */}
-        <Btn
-          iconOnly
-          icon={<Plus size={16} />}
-          ariaLabel="Add category"
-          onClick={add}
-          disabled={!text.trim() || full}
-          style={{ width: 'calc(var(--u) * 2)', height: 'calc(var(--u) * 2)' }}
-        />
+        <Btn variant="line" size="s" onClick={add} disabled={!text.trim() || full}>
+          Add
+        </Btn>
       </div>
-    </>
+      {items.length ? (
+        <p className="mt-note">
+          {items.length > TINT_LIMIT
+            ? `Up to ${TINT_LIMIT} tints — after that they repeat, and the lane tells them apart by name.`
+            : 'Removing a category keeps its sessions; they read as uncategorised in the lane’s plain tint.'}
+        </p>
+      ) : null}
+    </div>
   )
 }
 
-// Config fragment for a Time (stopwatch) tracker. Categories are the only knob —
-// optional buckets picked when the clock starts. Writes into the draft `config`
-// bag via `patch(partial)`, like ListInputConfig.
-export default function TimeInputConfig({ config, patch }) {
+/**
+ * The time fragment of step 2: categories are the only thing a clock carries.
+ * Writes into the draft `config` bag through `patch(partial)`.
+ */
+export default function TimeInputConfig({ config, patch, color = null }) {
   return (
-    <Field
-      label="Categories"
-      hint="Buckets for your sessions — pick one when you start the clock (“Deep work”, “Reading”). Leave empty to just track time."
-    >
-      <CategoryEditor value={config.categories || []} onChange={(v) => patch({ categories: v })} />
-    </Field>
+    <div className="mt-ed-block">
+      <div className="mt-caps--s mt-mb-1">Categories</div>
+      <CategoryEditor value={config.categories || []} onChange={(v) => patch({ categories: v })} color={color} />
+      <p className="mt-note">
+        Every session is filed under one — pick it when you start the clock. Leave it empty to just track time.
+      </p>
+    </div>
   )
 }

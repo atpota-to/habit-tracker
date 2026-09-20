@@ -1,22 +1,33 @@
 import { useState, useEffect } from 'react'
-import Sheet from './Sheet.jsx'
-import Section from './grain/Section.jsx'
-import OptionList from './grain/OptionList.jsx'
-import { TextField } from './grain/Field.jsx'
-import Btn from './grain/Btn.jsx'
-import Banner from './grain/Banner.jsx'
+import Sheet from './mt/Sheet.jsx'
+import { Section } from './mt/Row.jsx'
+import Words from './mt/Words.jsx'
+import Btn from './mt/Btn.jsx'
+import Field, { TextArea } from './mt/Field.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { submitReport, REPORT_REASONS, REPORT_DETAILS_MAX, reportingEnabled } from '../services/reportService.js'
 import { pushToast } from '../state/toastStore.js'
 
-const SUBJECT_LABEL = { account: 'account', tracker: 'tracker', entry: 'activity', challenge: 'challenge' }
+const SUBJECT_LABEL = {
+  account: 'account',
+  tracker: 'track',
+  entry: 'mark',
+  challenge: 'league',
+}
 
-const REASON_OPTIONS = REPORT_REASONS.map((r) => ({ value: r.value, label: r.label, sub: r.help }))
+const REASON_WORDS = REPORT_REASONS.map((r) => ({
+  id: r.value,
+  label: r.label,
+}))
+const REASON_HELP = Object.fromEntries(REPORT_REASONS.map((r) => [r.value, r.help]))
 
-// Report a subject (account / tracker / activity / challenge). Reports are
-// PRIVATE — they POST to the BFF backend, never a public PDS record. A run of
-// reason rows plus an optional note; the send control lives in the footer, at
-// the thumb.
+// Report a subject (account / track / mark / league). Reports are PRIVATE:
+// they POST to the BFF backend, never a public PDS record.
+//
+// MULTITRACK: the taxonomy is a wrapping row of words with the chosen one
+// underlined (§C.5 — an enum is never a select), the chosen reason's help
+// sentence under it, then one note box. The send verb carries its object and
+// sits in the foot, at the thumb.
 export default function ReportSheet({ open, target, onClose }) {
   const { oauthClient } = useAuth()
   const [reason, setReason] = useState(null)
@@ -52,39 +63,48 @@ export default function ReportSheet({ open, target, onClose }) {
       open={open}
       onClose={onClose}
       title={`Report ${thing}`}
-      footer={
+      scrim={false}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Cancel
+        </button>
+      }
+      foot={
         <>
-          <Btn onClick={onClose} disabled={busy}>
-            Cancel
-          </Btn>
-          <Btn variant="primary" block onClick={submit} disabled={!canSubmit} loading={busy}>
+          {/* The one way out is the head's Cancel; the foot carries the verb
+              and its object, at the thumb. */}
+          <span />
+          <Btn onClick={submit} disabled={!canSubmit}>
             {busy ? 'Sending…' : 'Send report'}
           </Btn>
         </>
       }
     >
-      <p className="g-lede g-mt-3">
-        Your report is private. It goes only to the app’s moderators, never to the person you’re reporting.
+      <p className="mt-copy mt-dim mt-mt-3">
+        Your report is private. It goes only to this app’s moderators, never to the person you’re reporting.
       </p>
 
-      {!reportingEnabled && (
-        <Banner className="g-mt-3">Reporting isn’t configured in this build yet.</Banner>
-      )}
+      {!reportingEnabled ? (
+        <p className="mt-copy mt-neg mt-mt-2" role="alert">
+          Reporting isn’t configured in this build yet.
+        </p>
+      ) : null}
 
       <Section label="Reason">
-        <OptionList value={reason} onChange={setReason} options={REASON_OPTIONS} ariaLabel="Reason for report" />
+        <Words value={reason} onChange={setReason} options={REASON_WORDS} ariaLabel="Reason for report" />
+        {reason ? <div className="mt-note">{REASON_HELP[reason]}</div> : null}
       </Section>
 
       <Section label="Note">
-        <TextField
-          value={details}
-          onChange={(v) => setDetails(v.slice(0, REPORT_DETAILS_MAX))}
-          multiline
-          rows={3}
-          maxLength={REPORT_DETAILS_MAX}
-          placeholder="Anything the moderators should know"
-          hint={`${details.length}/${REPORT_DETAILS_MAX}`}
-        />
+        <Field k="What happened" note={`${details.length}/${REPORT_DETAILS_MAX}`} top>
+          <TextArea
+            value={details}
+            onChange={(v) => setDetails(v.slice(0, REPORT_DETAILS_MAX))}
+            rows={4}
+            maxLength={REPORT_DETAILS_MAX}
+            placeholder="Anything the moderators should know"
+          />
+        </Field>
       </Section>
     </Sheet>
   )

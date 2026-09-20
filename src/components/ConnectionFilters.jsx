@@ -1,17 +1,24 @@
 import { useState } from 'react'
-import { Plus, X, Wand2 } from 'lucide-react'
-import Btn from './grain/Btn.jsx'
-import Chip, { ChipStrip } from './grain/Chip.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import OptionList from './grain/OptionList.jsx'
-import Label from './grain/Label.jsx'
+import Row, { Group } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import { Field, TextInput } from './mt/Field.jsx'
 import { FILTER_OPS } from '../utils/connection.js'
 import { fetchSampleFields } from '../state/trackerStore.js'
 
+/**
+ * The conditions a record must pass to be counted.
+ *
+ * Every condition is AND-ed: a path into the record, a test, and (for the
+ * tests that need one) a value. "Suggest fields" reads a sample page of the
+ * collection and lists the dot-paths it actually finds, so a condition is
+ * built from a real field rather than guessed.
+ *
+ * MULTITRACK: the test is a row of WORDS with its consequence printed under
+ * it (§C.5) — no select, no inline popup list.
+ */
 const needsValue = (op) => FILTER_OPS.find((o) => o.op === op)?.needsValue ?? true
-const opLabel = (op) => FILTER_OPS.find((o) => o.op === op)?.label || 'is'
 
-// What each operator actually does to a record, in words.
 const OP_HELP = {
   eq: 'The value at that path matches exactly.',
   neq: 'Anything except that value counts.',
@@ -20,18 +27,9 @@ const OP_HELP = {
   absent: 'The field is missing or empty.',
 }
 
-// Visual condition builder for a connection's `filters`. Each row is one AND-ed
-// condition (path · operator · value). "Suggest fields" reads a sample of the
-// collection's records and lists the dot-paths found, so the user can tap a real
-// field (e.g. embed.$type, langs) instead of guessing — then only records that
-// satisfy every condition count toward the tracker.
-//
-// GRAIN: a condition is a small run of rows; the operator row opens its option
-// list inline, each option saying what it does.
 export default function ConnectionFilters({ collection, filters = [], onChange }) {
-  const [fields, setFields] = useState(null) // null = not loaded yet
+  const [fields, setFields] = useState(null) // null = not read yet
   const [loading, setLoading] = useState(false)
-  const [opOpen, setOpOpen] = useState(null) // index of the condition whose op list is open
 
   const setRow = (i, p) => onChange(filters.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const addRow = (path = '') => onChange([...(filters || []), { path, op: 'eq', equals: '' }])
@@ -49,94 +47,86 @@ export default function ConnectionFilters({ collection, filters = [], onChange }
   }
 
   return (
-    <div className="g-stack">
+    <div className="mt-conn-filters">
       {filters.map((f, i) => {
         const op = f.op || 'eq'
-        const open = opOpen === i
         return (
-          <div className="g-stack" key={i}>
-            <div className="g-inline">
-              <input
-                className="g-input g-grow"
-                value={f.path || ''}
-                onChange={(e) => setRow(i, { path: e.target.value.trim() })}
-                placeholder="field path (e.g. embed.$type)"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                aria-label={`Condition ${i + 1} field path`}
-              />
-              <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel={`Remove condition ${i + 1}`} onClick={() => removeRow(i)} />
-            </div>
-            {/* Flush groups: the operator list expands directly under its row. */}
-            <div>
-              <Group>
-                <Row
-                  units={2}
-                  label="Test"
-                  sub={OP_HELP[op]}
-                  value={opLabel(op)}
-                  onPress={() => setOpOpen(open ? null : i)}
-                  aria-expanded={open}
+          <div key={i}>
+            <div className="mt-group mt-tset-group mt-mt-2">
+              <Field k={`Field ${i + 1}`}>
+                <TextInput
+                  value={f.path || ''}
+                  onChange={(val) => setRow(i, { path: val.trim() })}
+                  label={`Condition ${i + 1} field path`}
+                  placeholder="embed.$type"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                 />
-              </Group>
-              {open && (
-                <OptionList
+              </Field>
+              <Field k="Test" as="div" top note={OP_HELP[op]}>
+                <Words
                   ariaLabel={`Test for condition ${i + 1}`}
                   value={op}
-                  onChange={(next) => {
-                    setRow(i, { op: next })
-                    setOpOpen(null)
-                  }}
-                  options={FILTER_OPS.map((o) => ({ value: o.op, label: o.label, sub: OP_HELP[o.op] }))}
+                  onChange={(next) => setRow(i, { op: next })}
+                  options={FILTER_OPS.map((o) => ({ id: o.op, label: o.label }))}
                 />
-              )}
+              </Field>
+              {needsValue(op) ? (
+                <Field k="Value">
+                  <TextInput
+                    value={f.equals || ''}
+                    onChange={(val) => setRow(i, { equals: val })}
+                    label={`Condition ${i + 1} value`}
+                    placeholder="app.bsky.embed.external"
+                  />
+                </Field>
+              ) : null}
             </div>
-            {needsValue(op) && (
-              <input
-                className="g-input"
-                value={f.equals || ''}
-                onChange={(e) => setRow(i, { equals: e.target.value })}
-                placeholder="value"
-                aria-label={`Condition ${i + 1} value`}
-              />
-            )}
+            {/* Removing a condition is not a setting, so it is a word under the
+                run rather than a row with an empty key. */}
+            <div className="mt-mt-2">
+              <Btn variant="text" onClick={() => removeRow(i)} ariaLabel={`Remove condition ${i + 1}`}>
+                Remove this condition
+              </Btn>
+            </div>
           </div>
         )
       })}
 
-      <ChipStrip>
-        <Chip ghost icon={<Plus size={13} />} onClick={() => addRow()}>
-          Add condition
-        </Chip>
-        {collection && (
-          <Chip ghost icon={<Wand2 size={13} />} onClick={loadFields} disabled={loading}>
-            {loading ? 'Reading…' : fields ? 'Refresh fields' : 'Suggest fields'}
-          </Chip>
-        )}
-      </ChipStrip>
+      <div className="mt-flex mt-gap-2 mt-mt-2">
+        <Btn variant="line" size="s" onClick={() => addRow()}>
+          Add a condition
+        </Btn>
+        {collection ? (
+          <Btn variant="line" size="s" onClick={loadFields} disabled={loading}>
+            {loading ? 'Reading…' : fields ? 'Read the fields again' : 'Suggest fields'}
+          </Btn>
+        ) : null}
+      </div>
 
-      {fields && fields.length > 0 && (
+      {fields && fields.length > 0 ? (
         <>
-          <Label>Fields in a sample record</Label>
+          <div className="mt-caps--s mt-mt-3 mt-mb-1">Fields in a sample record</div>
           <Group>
             {fields.map((f) => (
               <Row
                 key={f.path}
-                units={2}
-                label={f.path}
-                sub={f.preview !== '' && f.preview != null ? `e.g. ${f.preview}` : undefined}
-                value="Use"
-                tone="quiet"
-                onPress={() => addRow(f.path)}
+                k={f.path}
+                v={f.preview !== '' && f.preview != null ? `e.g. ${f.preview}` : ''}
+                t="Use"
+                onClick={() => addRow(f.path)}
+                ariaLabel={`Add a condition on ${f.path}`}
               />
             ))}
           </Group>
         </>
-      )}
-      {fields && fields.length === 0 && !loading && (
-        <p className="g-lede">No fields found. The collection may be empty, or reads aren’t available right now.</p>
-      )}
+      ) : null}
+      {fields && fields.length === 0 && !loading ? (
+        <p className="mt-copy mt-dim mt-mt-2">
+          No fields found. The collection may be empty, or reads are not available right now.
+        </p>
+      ) : null}
     </div>
   )
 }

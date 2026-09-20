@@ -1,89 +1,170 @@
-import { useState, useEffect, useRef } from 'react'
-import { ImagePlus, X } from 'lucide-react'
-import Sheet from './Sheet.jsx'
-import Btn from './grain/Btn.jsx'
-import { TextField } from './grain/Field.jsx'
-import Select from './grain/Select.jsx'
-import Toggle from './grain/Toggle.jsx'
-import Avatar from './grain/Avatar.jsx'
-import { Group } from './grain/Row.jsx'
+import { useEffect, useRef, useState } from 'react'
+import Sheet from './mt/Sheet.jsx'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import { Section } from './mt/Row.jsx'
+import Field, { TextInput, NumberInput, TextArea } from './mt/Field.jsx'
+import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers, addRow } from '../state/trackerStore.js'
+import { useTrackers, addRow, editRow, deleteRow, restoreEntry } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { toStored } from '../utils/scale.js'
 import { uploadEntryImages, MAX_ENTRY_IMAGES } from '../utils/images.js'
 import { isTouchDevice } from '../utils/device.js'
+import { blankDraft, draftToFields, fieldKeyLine, rowToDraft } from '../utils/soloBodyView.js'
 
-function blankDraft(fields) {
-  const d = {}
-  for (const f of fields) d[f.key] = f.type === 'toggle' ? false : ''
-  return d
+/**
+ * The dataset composer — MULTITRACK §H ("Form composer: fields as Field rows;
+ * foot '+ Row'").
+ *
+ * One `Field` per column, by its type, and each one is the control the type
+ * actually needs — never a widget:
+ *
+ *   number / duration → a figure line (`NumberInput`) with the unit beside it
+ *   text              → a line
+ *   choice            → `Words`, or a native select past about twelve options
+ *   rating            → `Words` (its labels, else its numbers)
+ *   toggle            → yes / no `Words`
+ *
+ * With an `rkey` it edits that row in place and can delete it. A dataset row
+ * NEVER carries a top-level `value` (R15) — `draftToFields` is the one place
+ * that rule lives, shared with the dataset solo.
+ */
+
+// Past about twelve options a row of words is a wall, so the vocabulary
+// becomes a native select wearing the input line (§C.5).
+const SELECT_AT = 12
+
+function ratingOptions(f) {
+  const min = Number.isFinite(Number(f.min)) ? Number(f.min) : 1
+  const max = Number.isFinite(Number(f.max)) ? Number(f.max) : 5
+  const labels = Array.isArray(f.labels) ? f.labels : []
+  const out = []
+  for (let n = min; n <= max && out.length < 20; n++) {
+    out.push({ id: String(n), label: labels[n - min] || String(n) })
+  }
+  return out
 }
 
-// Assemble the lexicon fields[] from the editable draft (R15: a dataset row has
-// NO top-level value; each datum rides fields[]).
-function draftToFields(fields, draft) {
-  const out = []
-  for (const f of fields) {
-    const val = draft[f.key]
-    if (f.type === 'toggle') out.push({ key: f.key, value: val ? 1 : 0 })
-    else if (f.type === 'text') {
-      if (String(val).trim()) out.push({ key: f.key, text: String(val).trim() })
-    } else if (f.type === 'choice') {
-      if (val) out.push({ key: f.key, choice: val })
-    } else if (String(val).trim() !== '' && !Number.isNaN(Number(val))) {
-      out.push({ key: f.key, value: toStored(Number(val), f.scale || 0) })
+function FieldControl({ f, value, onChange, disabled }) {
+  const k = fieldKeyLine(f)
+
+  if (f.type === 'toggle') {
+    return (
+      <Field k={k} as="div">
+        <Words
+          value={value ? 'yes' : 'no'}
+          onChange={(id) => onChange(id === 'yes')}
+          options={[
+            { id: 'no', label: 'No' },
+            { id: 'yes', label: 'Yes' },
+          ]}
+          ariaLabel={k}
+        />
+      </Field>
+    )
+  }
+
+  if (f.type === 'choice') {
+    const vocab = f.vocabulary || []
+    if (vocab.length > SELECT_AT) {
+      return (
+        <Field k={k}>
+          <select
+            className="mt-input"
+            value={value || ''}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value)}
+          >
+            <option value="">Not set</option>
+            {vocab.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )
     }
+    return (
+      <Field k={k} as="div">
+        <Words
+          value={value || 'none'}
+          onChange={(id) => onChange(id === 'none' ? '' : id)}
+          options={[{ id: 'none', label: 'Not set' }, ...vocab.map((c) => ({ id: c, label: c }))]}
+          ariaLabel={k}
+        />
+      </Field>
+    )
   }
-  return out
+
+  if (f.type === 'rating') {
+    return (
+      <Field k={k} as="div">
+        <Words
+          value={String(value ?? '')}
+          onChange={(id) => onChange(id)}
+          options={ratingOptions(f)}
+          ariaLabel={k}
+        />
+      </Field>
+    )
+  }
+
+  if (f.type === 'text') {
+    return (
+      <Field k={k}>
+        <TextInput
+          value={value || ''}
+          onChange={onChange}
+          placeholder="Not set"
+          maxLength={2000}
+          disabled={disabled}
+        />
+      </Field>
+    )
+  }
+
+  // number · duration — a duration column is a figure with a unit like any
+  // other; the track names that unit, and "minutes" stands in when it has not.
+  return (
+    <Field k={k} k2={f.unit ? undefined : f.type === 'duration' ? 'minutes' : undefined}>
+      <NumberInput value={value || ''} onChange={onChange} placeholder="Not set" disabled={disabled} />
+    </Field>
+  )
 }
 
-const fieldLabel = (f) => `${f.label || f.key}${f.unit ? ` (${f.unit})` : ''}${f.required ? ' *' : ''}`
-
-// A number / rating / duration column holds two or three characters. Given the
-// whole 358px row each, a four-field schema (exercise, sets, reps, weight) ran
-// 350px of form before the note — the primary control was two scrolls away at
-// 320px. Consecutive narrow fields share a `.g-cols-3` grid instead (a 136px
-// floor, so it stays two-up at 320 and never cuts a label); text, choice and
-// toggle keep the full width they need.
-const NARROW = new Set(['number', 'rating', 'duration'])
-
-function groupFields(fields) {
-  const out = []
-  for (const f of fields) {
-    const last = out[out.length - 1]
-    if (NARROW.has(f.type || 'number')) {
-      if (last?.narrow) last.items.push(f)
-      else out.push({ narrow: true, items: [f] })
-    } else out.push({ narrow: false, items: [f] })
-  }
-  return out
-}
-
-// The Structured (dataset) composer: one row per schema field + an optional
-// note and up to four images. Text-only rows ride the offline outbox; images
-// need a connection (the record embeds server blob refs).
-export default function FormComposerSheet({ open, uri, onClose }) {
-  const { oauthClient, isAuthenticated } = useAuth()
-  const { trackers } = useTrackers()
+export default function FormComposerSheet({ open, uri, rkey = null, from = null, onClose }) {
+  const { oauthClient, isAuthenticated, session } = useAuth()
+  const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const fields = tracker?.value?.fields || []
+  const entry = rkey && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === rkey) : null
+  const editing = !!entry
+  const hasEntry = !!entry
+  // `from` opens in ADD mode with an earlier row's values already in the
+  // fields — the solo foot's "Repeat <day>". It is never edited or deleted:
+  // the sheet writes a NEW row through the same path "+ Row" uses.
+  const seed = !rkey && from && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === from) : null
 
   const [draft, setDraft] = useState({})
   const [note, setNote] = useState('')
-  const [drafts, setDrafts] = useState([]) // image drafts [{ id, file, previewUrl, alt }]
+  const [drafts, setDrafts] = useState([]) // image drafts
   const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState(false)
   const fileRef = useRef(null)
 
-  // Seed the field draft when the sheet opens onto a tracker.
   useEffect(() => {
-    if (open && tracker) setDraft(blankDraft(fields))
+    if (!open || !tracker) return
+    const source = entry || seed
+    setDraft(source ? rowToDraft(fields, source) : blankDraft(fields))
+    setNote(entry?.value?.note || '')
+    setConfirm(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uri])
+  }, [open, uri, rkey, from, hasEntry])
 
   useEffect(() => {
-    if (open) return
+    if (open) return undefined
     const t = setTimeout(() => {
       setDraft({})
       setNote('')
@@ -92,13 +173,14 @@ export default function FormComposerSheet({ open, uri, onClose }) {
         return []
       })
       setBusy(false)
+      setConfirm(false)
     }, 350)
     return () => clearTimeout(t)
   }, [open])
 
-  const canAttach = isAuthenticated && !!oauthClient?.agent?.uploadBlob
+  const canAttach = isAuthenticated && !!oauthClient?.agent?.uploadBlob && !editing
   const online = typeof navigator === 'undefined' ? true : navigator.onLine
-  const setField = (k, v) => setDraft((d) => ({ ...d, [k]: v }))
+  const setField = (k, val) => setDraft((d) => ({ ...d, [k]: val }))
 
   const pick = (e) => {
     const files = [...(e.target.files || [])].filter((f) => f.type.startsWith('image/'))
@@ -106,7 +188,7 @@ export default function FormComposerSheet({ open, uri, onClose }) {
     if (!files.length) return
     setDrafts((ds) => {
       const room = MAX_ENTRY_IMAGES - ds.length
-      if (files.length > room) pushToast(`Up to ${MAX_ENTRY_IMAGES} images per row.`, 'info')
+      if (files.length > room) pushToast(`Up to ${MAX_ENTRY_IMAGES} images a row.`, 'info')
       const next = files.slice(0, Math.max(0, room)).map((file) => ({
         id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`,
         file,
@@ -116,6 +198,7 @@ export default function FormComposerSheet({ open, uri, onClose }) {
       return [...ds, ...next]
     })
   }
+
   const removeDraft = (id) =>
     setDrafts((ds) => {
       const d = ds.find((x) => x.id === id)
@@ -125,11 +208,20 @@ export default function FormComposerSheet({ open, uri, onClose }) {
 
   const built = draftToFields(fields, draft)
   const canSubmit = built.length > 0 && !busy
+  const back = () => (tracker ? openDetail(tracker.uri) : onClose())
 
   const submit = async () => {
     if (!tracker || !canSubmit) return
     setBusy(true)
     try {
+      if (editing) {
+        const res = await editRow(tracker, entry, { fields: built, note: note.trim() || undefined })
+        if (res?.ok !== false) {
+          pushToast('Row saved', 'success', 2000)
+          back()
+        }
+        return
+      }
       let images
       if (drafts.length) {
         if (!online) {
@@ -142,145 +234,143 @@ export default function FormComposerSheet({ open, uri, onClose }) {
       const res = await addRow(tracker, { fields: built, note: note.trim() || undefined, images })
       if (res?.ok) {
         pushToast('Row added', 'success', 2000)
-        openDetail(tracker.uri)
+        back()
       }
     } catch (e) {
-      pushToast(e?.message || 'Couldn’t upload an image. Try again.', 'error')
+      pushToast(e?.message || 'That image would not upload. Try again.', 'error')
     } finally {
       setBusy(false)
     }
   }
 
-  const footer = (
-    <div className="g-inline">
-      <Btn variant="quiet" onClick={() => openDetail(tracker.uri)} disabled={busy}>
-        Cancel
+  const remove = async () => {
+    if (!tracker || !entry) return
+    await deleteRow(tracker, entry)
+    pushToast('Row deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
+    back()
+  }
+
+  const foot = tracker ? (
+    <>
+      {editing ? (
+        <Btn
+          variant="text"
+          size="s"
+          className="mt-neg"
+          onClick={() => (confirm ? remove() : setConfirm(true))}
+          disabled={busy}
+        >
+          {confirm ? 'Delete it for good' : 'Delete row'}
+        </Btn>
+      ) : (
+        <span />
+      )}
+      <Btn onClick={submit} disabled={!canSubmit}>
+        {busy ? (drafts.length ? 'Uploading…' : 'Adding…') : editing ? 'Save row' : '+ Row'}
       </Btn>
-      <Btn
-        iconOnly
-        icon={<ImagePlus size={18} />}
-        onClick={() => fileRef.current?.click()}
-        disabled={!canAttach || !online || drafts.length >= MAX_ENTRY_IMAGES || busy}
-        ariaLabel="Attach images"
-        title={!online ? 'Images need a connection' : 'Attach images'}
-      />
-      <Btn variant="primary" className="g-grow" onClick={submit} disabled={!canSubmit}>
-        {busy ? (drafts.length ? 'Uploading…' : 'Adding…') : 'Add row'}
-      </Btn>
-    </div>
-  )
+    </>
+  ) : null
 
   return (
-    <Sheet open={open} onClose={onClose} title={tracker?.value?.name || 'New row'} footer={tracker ? footer : null}>
-      {tracker && (
-        // g-mt-4: the sheet body has no top padding, so a form's first field
-        // label sat with its cap-height flush on the head's hairline.
-        <div className="g-stack g-mt-4">
-          {fields.length === 0 && (
-            <p className="g-lede">
-              This tracker has no columns yet. Add them in the tracker’s settings and rows can go here.
-            </p>
-          )}
-          {groupFields(fields).map((grp) =>
-            grp.narrow ? (
-              <div className="g-cols-3" key={grp.items[0].key}>
-                {grp.items.map((f) => (
-                  <TextField
-                    key={f.key}
-                    label={fieldLabel(f)}
-                    type="number"
-                    inputMode="decimal"
-                    value={draft[f.key] || ''}
-                    onChange={(v) => setField(f.key, v)}
-                    disabled={busy}
-                  />
-                ))}
-              </div>
-            ) : grp.items[0].type === 'toggle' ? (
-              <Group key={grp.items[0].key}>
-                <Toggle
-                  label={fieldLabel(grp.items[0])}
-                  checked={!!draft[grp.items[0].key]}
-                  onChange={(v) => setField(grp.items[0].key, v)}
-                  onLabel="Yes"
-                  offLabel="No"
+    <Sheet
+      open={open}
+      onClose={onClose}
+      scrim={false}
+      title={tracker?.value?.name || 'New row'}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={back}>
+          Cancel
+        </button>
+      }
+      foot={foot}
+    >
+      {tracker ? (
+        <>
+          <Section label={editing ? 'The row' : 'Columns'}>
+            {fields.length === 0 ? (
+              <p className="mt-sb-lede">
+                This track has no columns yet. Name them in Settings and rows can go here.
+              </p>
+            ) : (
+              fields.map((f) => (
+                <FieldControl
+                  key={f.key}
+                  f={f}
+                  value={draft[f.key]}
+                  onChange={(val) => setField(f.key, val)}
                   disabled={busy}
                 />
-              </Group>
-            ) : grp.items[0].type === 'choice' ? (
-              <Select
-                key={grp.items[0].key}
-                label={fieldLabel(grp.items[0])}
-                value={draft[grp.items[0].key] || ''}
-                onChange={(v) => setField(grp.items[0].key, v)}
-                disabled={busy}
-                options={[
-                  { value: '', label: '—' },
-                  ...(grp.items[0].vocabulary || []).map((c) => ({ value: c, label: c })),
-                ]}
-              />
-            ) : (
-              <TextField
-                key={grp.items[0].key}
-                label={fieldLabel(grp.items[0])}
-                value={draft[grp.items[0].key] || ''}
-                onChange={(v) => setField(grp.items[0].key, v)}
-                maxLength={2000}
-                disabled={busy}
-              />
-            ),
-          )}
+              ))
+            )}
+          </Section>
 
-          <TextField
-            label="Note"
-            placeholder="Optional"
-            multiline
-            rows={2}
-            value={note}
-            onChange={setNote}
-            maxLength={3000}
-            disabled={busy}
-            autoFocus={!isTouchDevice() && fields.length === 0}
-          />
+          <Section label="Note">
+            <TextArea
+              value={note}
+              onChange={setNote}
+              rows={2}
+              placeholder="Optional"
+              maxLength={3000}
+              label="A note on this row"
+              disabled={busy}
+              autoFocus={!isTouchDevice() && fields.length === 0}
+            />
+          </Section>
 
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={pick} />
-          {drafts.length > 0 && (
-            <div className="g-stack">
-              {drafts.map((d) => (
-                <div className="g-inline" key={d.id}>
-                  <Avatar src={d.previewUrl} size={44} alt="" />
-                  <input
-                    className="g-input g-grow"
-                    placeholder="Alt text"
-                    aria-label="Alt text"
-                    value={d.alt}
-                    onChange={(e) => setDrafts((ds) => ds.map((x) => (x.id === d.id ? { ...x, alt: e.target.value } : x)))}
-                    maxLength={1000}
-                    disabled={busy}
-                  />
-                  <Btn
-                    variant="quiet"
-                    iconOnly
-                    icon={<X size={16} />}
-                    ariaLabel="Remove image"
-                    onClick={() => removeDraft(d.id)}
-                    disabled={busy}
-                  />
+          {editing ? (
+            entry.value?.images?.length ? (
+              <Section label="Images" note="attached when the row was added">
+                <EntryImages did={session?.did} images={entry.value.images} size={72} />
+              </Section>
+            ) : null
+          ) : (
+            <Section
+              label="Images"
+              action={
+                <Btn
+                  variant="text"
+                  size="s"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={!canAttach || !online || drafts.length >= MAX_ENTRY_IMAGES || busy}
+                >
+                  Add an image
+                </Btn>
+              }
+            >
+              <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={pick} />
+              {drafts.length > 0 ? (
+                <div className="mt-sb-drafts">
+                  {drafts.map((d) => (
+                    <div className="mt-sb-draft" key={d.id}>
+                      <img className="mt-sb-draftimg" src={d.previewUrl} alt="" />
+                      <div className="mt-sb-draftmain">
+                        <TextInput
+                          value={d.alt}
+                          onChange={(val) => setDrafts((ds) => ds.map((x) => (x.id === d.id ? { ...x, alt: val } : x)))}
+                          placeholder="Describe it"
+                          label="Alt text"
+                          maxLength={1000}
+                          disabled={busy}
+                        />
+                        <Btn variant="text" size="s" onClick={() => removeDraft(d.id)} disabled={busy}>
+                          Remove
+                        </Btn>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              ) : null}
+              <p className="mt-sb-lede">
+                {!canAttach
+                  ? 'Sign in to attach images.'
+                  : !online
+                    ? 'You are offline. The row saves now and syncs later; images need a connection.'
+                    : `Up to ${MAX_ENTRY_IMAGES}, resized before they are uploaded. Every record is public on the network.`}
+              </p>
+            </Section>
           )}
-          {/* One line, not the four-line paragraph that used to sit between the
-              last field and the footer. */}
-          <p className="g-lede">
-            {!canAttach
-              ? 'Sign in to attach images.'
-              : !online
-                ? 'You’re offline. The row saves now and syncs later; images need a connection.'
-                : `Saved to your PDS, world-readable. Up to ${MAX_ENTRY_IMAGES} images, resized before upload.`}
-          </p>
-        </div>
-      )}
+        </>
+      ) : null}
     </Sheet>
   )
 }

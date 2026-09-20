@@ -1,19 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { inputMethodOf } from '../constants/kinds.js'
-import { toStored, fromStored, formatStored } from '../utils/scale.js'
-import { formatReading } from '../utils/format.js'
+import { toStored, fromStored } from '../utils/scale.js'
 import { logNumber, applyPreset, clearDay, tapToggle } from '../state/trackerStore.js'
-import {
-  todayValueScaled,
-  todayState,
-  habitPeriod,
-  habitTarget,
-  allTimeMaxScaled,
-} from '../utils/metrics.js'
-import Chip, { ChipStrip } from './grain/Chip.jsx'
-import Toggle from './grain/Toggle.jsx'
-import ScrubRow from './grain/ScrubRow.jsx'
-import { Group } from './grain/Row.jsx'
+import { todayValueScaled, todayState, habitPeriod, habitTarget, allTimeMaxScaled } from '../utils/metrics.js'
+import { fmtShort } from '../utils/soloView.js'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import Scrub from './mt/Scrub.jsx'
 import CounterBar from './CounterBar.jsx'
 import RatingBar from './RatingBar.jsx'
 
@@ -21,19 +14,24 @@ const round3 = (n) => Math.round(n * 1000) / 1000
 
 function presetLabel(p, scale, unit) {
   if (p.label) return p.label
-  const num = formatStored(p.value || 0, scale)
+  const num = fmtShort(fromStored(p.value || 0, scale), scale)
   return `${p.op === 'add' ? '+' : ''}${num}${unit ? ` ${unit}` : ''}`
 }
 
-// Entry control for the Number substrate. Dispatches by input method:
-//   toggle  → a Toggle ROW (the row is the switch) + a Missed chip
-//   counter → CounterBar (TAP TEMPO, serialized ± through stepCounter)
-//   rating  → RatingBar (the COMB)
-//   value   → ScrubRow (this component) — drag the row itself, the target is a
-//             notch, the typed fallback keeps arbitrary precision
-// Owns the shared optional-note field used by every method (a margin jot) and
-// the quick-log preset chips. Number-only; the parent gates on
-// !connection && !archived before rendering.
+/**
+ * The number track's foot — MULTITRACK §G (the solo's foot), §D (the
+ * mechanics). One mechanic per input method, the row IS the control:
+ *
+ *   toggle  → yes / no WORDS (tapToggle for yes, a recorded 0 for no)
+ *   counter → TAPPER (serialized ± through stepCounter)
+ *   rating  → the rating WORDS (or a Scrub past ten steps)
+ *   value   → SCRUB — drag the row, the goal is a notch, typing keeps the
+ *             exact figure the user meant
+ *
+ * It also owns the two quiet words every method shares: `Note` (an optional
+ * line carried onto the entry) and `Clear today`. Number-only; the host gates
+ * on !connected && !archived before mounting it.
+ */
 export default function NumberEntryBar({ tracker, entries }) {
   const method = inputMethodOf(tracker) || 'value'
   const [note, setNote] = useState('')
@@ -41,7 +39,7 @@ export default function NumberEntryBar({ tracker, entries }) {
   // The scrub ceiling grows when a typed value goes past it, so the row can
   // always represent what the user actually entered.
   const [ceiling, setCeiling] = useState(0)
-  // A typed commit's EXACT scaled value, captured in parse() before ScrubRow
+  // A typed commit's EXACT scaled value, captured in parse() before Scrub
   // snaps it to the row's step/max — so typing is never quantised or clamped.
   const typedRef = useRef(null)
 
@@ -61,109 +59,97 @@ export default function NumberEntryBar({ tracker, entries }) {
   }
   const loggedToday = todayValueScaled(entries) !== undefined
 
-  const noteRow = noteOpen ? (
-    <div className="g-jot" key="notebar">
-      <div className="g-jot-gut">
-        <span>note</span>
-      </div>
+  const noteLine = noteOpen ? (
+    <div className="mt-jot">
+      <span className="mt-jot-gut">note</span>
       <input
-        className="g-jot-in"
-        placeholder="Add a note (optional)"
+        className="mt-jot-in"
+        placeholder="What happened?"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && setNoteOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setNoteOpen(false)
+        }}
         maxLength={1000}
-        aria-label="Note"
+        aria-label="Note for this entry"
         autoFocus
       />
     </div>
   ) : null
 
-  const noteChip = (
-    <Chip
-      key="notetoggle"
-      ghost
-      // A written-but-collapsed note used to be flagged with an ad-hoc "•"
-      // glued to the word. The chip's own pressed state is the mark Grain has.
-      selected={noteOpen || !!noteVal}
-      onClick={() => setNoteOpen((o) => !o)}
-      ariaLabel={noteOpen ? 'Hide note' : 'Add a note'}
-    >
-      Note
-    </Chip>
+  const words = (
+    <>
+      <Btn
+        variant="text"
+        size="s"
+        onClick={() => setNoteOpen((o) => !o)}
+        aria-pressed={noteOpen || !!noteVal}
+        ariaLabel={noteOpen ? 'Hide the note' : 'Add a note'}
+      >
+        Note
+      </Btn>
+      {loggedToday ? (
+        <Btn variant="text" size="s" onClick={() => clearDay(tracker)}>
+          Clear today
+        </Btn>
+      ) : null}
+    </>
   )
-  // "Clear" alone sat a tap away from the detail body's own "Clear this day",
-  // which acts on whichever day the strata is parked on. Name the day it clears.
-  const clearChip = loggedToday ? (
-    <Chip key="clear" ghost onClick={() => clearDay(tracker)}>
-      Clear today
-    </Chip>
-  ) : null
 
   if (method === 'toggle') {
     const period = habitPeriod(tracker)
     const target = habitTarget(tracker)
-    const hit = todayState(entries, period, target) === 'hit'
-    const logMissed = async () => {
-      const res = await logNumber(tracker, 0, { note: noteVal || undefined })
-      if (res?.ok !== false) clearNote()
-    }
-    const done = async () => {
-      const res = await tapToggle(tracker, entries, { note: noteVal || undefined })
+    const state = todayState(entries, period, target)
+    const today = todayValueScaled(entries)
+    const value = today === undefined ? null : state === 'hit' || today >= 1 ? 'yes' : 'no'
+    const pick = async (id) => {
+      const res =
+        id === 'yes'
+          ? await tapToggle(tracker, entries, { note: noteVal || undefined })
+          : await logNumber(tracker, 0, { note: noteVal || undefined })
       if (res?.ok !== false) clearNote()
     }
     return (
-      <>
-        {noteRow}
-        <ChipStrip>
-          {noteChip}
-          <Chip key="missed" ghost onClick={logMissed}>
-            Missed
-          </Chip>
-          {clearChip}
-        </ChipStrip>
-        <Group>
-          <Toggle
-            label={v.name || 'Today'}
-            checked={hit}
-            onChange={done}
-            onLabel="Done"
-            offLabel="Not yet"
+      <div className="mt-solo-foot">
+        {noteLine}
+        <div className="mt-solo-foot-row">
+          <Words
+            className="mt-grow"
+            value={value}
+            onChange={pick}
+            ariaLabel={`${v.name || 'Today'} — kept today?`}
+            options={[
+              { id: 'yes', label: 'Yes' },
+              { id: 'no', label: 'No' },
+            ]}
           />
-        </Group>
-      </>
+          {words}
+        </div>
+      </div>
     )
   }
 
   if (method === 'counter') {
     return (
-      <>
-        {noteRow}
-        <ChipStrip>
-          {noteChip}
-          {clearChip}
-        </ChipStrip>
-        <Group>
-          <CounterBar tracker={tracker} entries={entries} note={noteVal || undefined} onLogged={clearNote} />
-        </Group>
-      </>
+      <div className="mt-solo-foot">
+        {noteLine}
+        <div className="mt-solo-foot-row">{words}</div>
+        <CounterBar tracker={tracker} entries={entries} note={noteVal || undefined} onLogged={clearNote} />
+      </div>
     )
   }
 
   if (method === 'rating') {
     return (
-      <>
-        {noteRow}
-        <ChipStrip>
-          {noteChip}
-          {clearChip}
-        </ChipStrip>
+      <div className="mt-solo-foot">
+        {noteLine}
+        <div className="mt-solo-foot-row">{words}</div>
         <RatingBar tracker={tracker} entries={entries} note={noteVal || undefined} onLogged={clearNote} />
-      </>
+      </div>
     )
   }
 
-  // value (default) — SCRUB
+  // value — SCRUB
   const goal = v.goal
   const isSum = goal?.type === 'reach' && goal?.aggregation === 'sum'
   const presets = v.presets || []
@@ -173,17 +159,12 @@ export default function NumberEntryBar({ tracker, entries }) {
   // The row has to span something: the goal, the best day so far, today, or a
   // sane starting range — whichever is largest, with headroom.
   const unitStep = toStored(1, scale) || 1
-  const base = Math.max(
-    targetScaled || 0,
-    allTimeMaxScaled(entries) || 0,
-    todayScaled,
-    unitStep * 10,
-  )
+  const base = Math.max(targetScaled || 0, allTimeMaxScaled(entries) || 0, todayScaled, unitStep * 10)
   const maxScaled = Math.max(unitStep, Math.round(base * 1.5), ceiling)
   // ~100 steps across the row, so a drag is usable and haptics don't machine-gun.
   const step = Math.max(1, Math.round(maxScaled / 100))
 
-  const format = (x) => formatReading(round3(fromStored(x, scale)), v.unit)
+  const format = (x) => String(round3(fromStored(x, scale)))
   const parse = (s) => {
     const n = Number(String(s).replace(/[^0-9.eE+-]/g, ''))
     if (!Number.isFinite(n)) {
@@ -201,8 +182,8 @@ export default function NumberEntryBar({ tracker, entries }) {
     typedRef.current = null
     const value = exact != null ? exact : next
     if (value > maxScaled) setCeiling(Math.round(value * 1.25))
-    // A sum goal accumulates: write the DELTA through the same op:'add' path the
-    // old "Add" field used, so the day's running total climbs rather than resets.
+    // A sum goal accumulates: write the DELTA through the op:'add' path, so
+    // the day's running total climbs rather than resets.
     const res = isSum
       ? await logNumber(tracker, value - todayScaled, { op: 'add', note: noteVal || undefined })
       : await logNumber(tracker, value, { op: 'set', note: noteVal || undefined })
@@ -214,36 +195,47 @@ export default function NumberEntryBar({ tracker, entries }) {
     if (res?.ok !== false) clearNote()
   }
 
+  // An unlogged day speaks its VERB in the figure itself: a bold "0" would
+  // claim a reading that was never taken (§G). The Scrub prints the
+  // placeholder until the row is touched, and the hint says the range.
+  const unlogged = todayValueScaled(entries) == null
+  const targetHint =
+    targetScaled != null ? `target ${fmtShort(fromStored(targetScaled, scale), scale)}${v.unit ? ` ${v.unit}` : ''}` : 'drag or type'
+  const hint = unlogged ? targetHint : isSum ? 'running total today' : 'today'
+
   return (
-    <>
-      {noteRow}
-      <ChipStrip>
+    <div className="mt-solo-foot">
+      {noteLine}
+      <div className="mt-solo-foot-row">
         {presets.map((p) => (
-          <Chip key={p.id || presetLabel(p, scale, v.unit)} onClick={() => logPreset(p)}>
+          <Btn
+            key={p.id || presetLabel(p, scale, v.unit)}
+            variant="line"
+            size="s"
+            onClick={() => logPreset(p)}
+            ariaLabel={`Log ${presetLabel(p, scale, v.unit)}`}
+          >
             {presetLabel(p, scale, v.unit)}
-          </Chip>
+          </Btn>
         ))}
-        {noteChip}
-        {clearChip}
-      </ChipStrip>
-      <ScrubRow
-        label={v.name || (isSum ? 'Add amount' : 'Today')}
-        sub={isSum ? 'running total' : 'today'}
+        {words}
+      </div>
+      <Scrub
         value={todayScaled}
         min={0}
         max={maxScaled}
         step={step}
         target={targetScaled}
         unit={v.unit}
+        tape={tracker}
         fine
-        // An unlogged day speaks its verb, same as the home board and Quick
-        // Log — a bold "0 ml" claims a reading that was never taken.
-        placeholder={todayValueScaled(entries) == null ? 'Drag to log' : null}
         format={format}
         parse={parse}
         onCommit={commit}
-        ariaLabel={v.name || 'Value'}
+        hint={hint}
+        placeholder={unlogged ? 'Drag to log' : undefined}
+        ariaLabel={`${v.name || 'Today'} — today's figure${v.unit ? ` in ${v.unit}` : ''}`}
       />
-    </>
+    </div>
   )
 }

@@ -1,0 +1,285 @@
+/* MULTITRACK — m11 · buttons, marks, inputs, fields, avatars
+   docs/multitrack.md §B.4, §I (copy), §J (banned).
+   Artboards: Week.dc.html (the transport buttons), Settings.dc.html and
+   New-2-Tune.dc.html (the foot), Settings-Goal.dc.html (outlined word
+   buttons and the typed figure), Profile.dc.html (the avatar).
+
+   WORDS, NOT WIDGETS (rule 4). A button is a rectangle with a verb and its
+   object: "Stop 0:42", "Create from spec", "Mark step 6 done". Icons appear
+   only where a word cannot: the record dot, the stop square, the milestone
+   diamond, "‹" in a back link, "›" at the end of a row that opens something. */
+
+.mt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px; /* --btn m, the default */
+  padding: 0 18px;
+  background: var(--tx);
+  color: var(--pa);
+  font-family: var(--font-sans);
+  font-size: var(--fs-m);
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 0;
+}
+.mt-btn:active {
+  /* An ink button presses by lifting its ink a step, never by moving. */
+  background: color-mix(in srgb, var(--tx) 84%, var(--pa));
+}
+/* Disablement is drawn in the two inks, never in a third resting fill
+   (§A.1): the rectangle fades as a whole, so its paper type composites back
+   to paper and only the ink behind it lifts. At .38 that ink lifted to about
+   2.5:1 — the least legible text in the app, and the first thing a new user
+   meets on the wizard's foot. At .62 the button is plainly off and its word
+   still clears AA. */
+.mt-btn:disabled,
+.mt-btn[aria-disabled='true'] {
+  opacity: 0.62;
+  cursor: default;
+}
+/* An outlined or text button has no fill to lift: it keeps its full opacity,
+   fades its box and says the word in the dim ink, which clears AA on paper. */
+.mt-btn--line:disabled,
+.mt-btn--line[aria-disabled='true'],
+.mt-btn--text:disabled,
+.mt-btn--text[aria-disabled='true'] {
+  opacity: 1;
+  background: none;
+  color: var(--dim);
+  border-color: var(--hr);
+}
+
+/* Outline — the secondary action beside an ink one. */
+.mt-btn--line {
+  background: none;
+  color: var(--tx);
+  border: 1px solid var(--tx);
+  padding: 0 14px;
+}
+.mt-btn--line:active {
+  background: var(--pr);
+}
+.mt-btn--line:disabled,
+.mt-btn--line[aria-disabled='true'] {
+  opacity: 1;
+  background: none;
+  color: var(--dim);
+  border-color: var(--hr);
+}
+
+/* Text — the quiet escape beside a primary ("Create without a goal",
+   "Remove the goal"). Underlined, because it is a word doing a button's job. */
+.mt-btn--text {
+  height: auto;
+  min-height: var(--tap);
+  padding: 0;
+  background: none;
+  color: var(--dim);
+  font-size: var(--fs-s);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mt-btn--text:active {
+  color: var(--tx);
+  background: none;
+}
+/* A destructive word stays negative: .mt-neg (01-type.css) would otherwise lose to the
+   quiet grey above on specificity alone. */
+.mt-btn--text.mt-neg {
+  color: var(--neg);
+}
+.mt-btn--text:disabled,
+.mt-btn--text[aria-disabled='true'] {
+  opacity: 1;
+  background: none;
+  color: var(--dim);
+  text-decoration: none;
+}
+
+/* Record and stop keep the ink fill and carry the one mark a word cannot
+   replace. */
+.mt-btn--rec,
+.mt-btn--stop {
+  padding: 0 16px;
+}
+
+/* Sizes. */
+.mt-btn--s {
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--fs-s);
+}
+.mt-btn--m {
+  height: 40px;
+}
+.mt-btn--l {
+  height: 48px;
+  padding: 0 16px;
+}
+.mt-btn--block {
+  display: flex;
+  width: 100%;
+}
+
+/* ---- the two marks --------------------------------------------------------
+   The record dot is the ONLY circle in the app and the only red (§A.1
+   --rec, §J). The stop square is paper on ink, so it reads inside the
+   button that carries it. */
+
+.mt-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--rec);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.mt-dot--l {
+  width: 10px;
+  height: 10px;
+}
+
+.mt-square {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* ---- inputs ---------------------------------------------------------------
+   16px, never smaller: iOS zooms the page on focus below that. An input is a
+   line of type with an ink line under it while it is focused or filled —
+   there is no box, no fill, no radius. */
+
+.mt-input {
+  width: 100%;
+  min-width: 0;
+  /* The line of type is the control, so the control is a thumb tall: --tap,
+     inside the 52px --row-l of a field row. */
+  height: var(--tap);
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-input);
+  color: var(--tx);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  outline: none;
+}
+
+/* A search input draws WebKit's own clear ✕ in browser blue — chrome in a
+   colour the app does not own (§A.2: there is one accent and it is not
+   blue). The input's ink line and the words beside it are the whole control,
+   so the native widget is removed everywhere, not per screen. */
+.mt-input[type='search']::-webkit-search-cancel-button,
+.mt-input[type='search']::-webkit-search-decoration,
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+/* A date input draws WebKit's calendar glyph at its right — an icon doing a
+   word's job (§J). The key beside the field already names the date, and the
+   day is typed, so the glyph goes. */
+.mt-input::-webkit-calendar-picker-indicator {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.mt-input::placeholder {
+  color: var(--dim);
+}
+.mt-input--ink,
+.mt-input:focus {
+  border-bottom-color: var(--tx);
+}
+.mt-input:disabled {
+  color: var(--dim);
+}
+
+/* A native <select> exists only for lists of more than about twelve items
+   (time zones, collections); it wears the same line. */
+select.mt-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 18px;
+  cursor: pointer;
+}
+
+.mt-textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 8px 10px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-input);
+  line-height: 1.45;
+  color: var(--tx);
+  background: transparent;
+  border: 1px solid var(--tx);
+  outline: none;
+  resize: vertical;
+}
+.mt-textarea::placeholder {
+  color: var(--dim);
+}
+
+/* ---- a field (label + input) ---------------------------------------------- */
+
+.mt-field {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: var(--row-l);
+  border-bottom: 1px solid var(--hr);
+}
+/* A field with a `k2` word after its control ("figures snap to this") has a
+   third child, and it belongs on the same line — not wrapped under it. */
+.mt-field:has(> .mt-row-t) {
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+}
+/* A field whose control is tall (a textarea, a words row with a note) stacks
+   its label at the top instead of centring it. */
+.mt-field--top {
+  align-items: start;
+  padding: 12px 0;
+}
+.mt-field-k {
+  font-size: var(--fs-s);
+  color: var(--dim);
+}
+.mt-field--top .mt-field-k {
+  padding-top: 2px;
+}
+
+/* ---- avatar ---------------------------------------------------------------
+   Square. Always square: there are no rounded anything, and an initial on ink
+   is a better fallback than a grey circle. --mt-av is set inline (geometry). */
+
+.mt-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mt-av, 32px);
+  height: var(--mt-av, 32px);
+  flex-shrink: 0;
+  background: var(--tx);
+  color: var(--pa);
+  font-weight: 600;
+  font-size: calc(var(--mt-av, 32px) * 0.42);
+  line-height: 1;
+  object-fit: cover;
+  overflow: hidden;
+}
+/* Kept: part of the closed §B.7 vocabulary. No caller today. */
+.mt-avatar--l {
+  --mt-av: 56px;
+}

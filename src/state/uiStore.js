@@ -78,8 +78,10 @@ export function openFolder(uri = null) {
 }
 // uri null = create a new challenge; otherwise edit an existing one. The editor
 // carries a source tracker/challenge uri, so it stays a no-URL action sheet.
-export function openChallengeCreate(uri = null) {
-  setDirect({ type: 'challengeCreate', uri })
+// `opts.invite` ({ did, handle }) seeds the wizard's allowlist, so "Invite to a
+// league" from a profile carries the person it was pressed on.
+export function openChallengeCreate(uri = null, opts = null) {
+  setDirect({ type: 'challengeCreate', uri, invite: opts?.invite || null })
 }
 export function openChallengeDetail(uri) {
   open({ type: 'challengeDetail', uri })
@@ -127,13 +129,19 @@ export function openUserProfile(did, actor = null, tab = null) {
 }
 // The logbook composer: a dedicated sheet with room to write + attach images.
 // `uri` is the logbook tracker being written to.
-export function openLogComposer(uri) {
-  open({ type: 'logComposer', uri })
+// `rkey` (like openTimeEntry) edits that page instead of writing a new one.
+export function openLogComposer(uri, rkey = null) {
+  open({ type: 'logComposer', uri, rkey })
 }
 // The Structured (dataset) form composer: a dedicated sheet with a multi-field
 // entry form + note + images. `uri` is the dataset tracker being written to.
-export function openFormComposer(uri) {
-  open({ type: 'formComposer', uri })
+// `rkey` (like openTimeEntry) edits that row instead of writing a new one.
+// `rkey` edits that row in place. `from` is a DIFFERENT thing: it opens the
+// composer in ADD mode with an earlier row's values already filled in, which
+// is what the dataset solo's "Repeat <day>" word does (Solo-Dataset.dc.html).
+// The write path is unchanged — it is still a new row.
+export function openFormComposer(uri, rkey = null, { from = null } = {}) {
+  open({ type: 'formComposer', uri, rkey, from })
 }
 // The Time session sheet: manual add (no rkey) or edit one session in place.
 // `uri` is the time tracker; `rkey` rides the descriptor (the history.state

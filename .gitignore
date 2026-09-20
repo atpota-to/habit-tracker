@@ -16,3 +16,7 @@ public/main.css
 # scratch: screenshot-harness copies dropped into the repo to resolve node_modules
 .*.tmp.mjs
 .shoot*.mjs
+
+# headless preview harness output (scripts/preview/shoot.mjs)
+scripts/preview/out/
+scripts/preview/fonts/

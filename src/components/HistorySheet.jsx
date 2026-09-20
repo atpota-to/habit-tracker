@@ -1,390 +1,295 @@
-import { useState, useEffect } from 'react'
-import { ArrowLeft, CalendarPlus, Trash2 } from 'lucide-react'
-import Sheet from './Sheet.jsx'
-import Segmented from './Segmented.jsx'
-import SwipeRow from './SwipeRow.jsx'
-import Btn from './grain/Btn.jsx'
-import Banner from './grain/Banner.jsx'
-import Field, { TextField } from './grain/Field.jsx'
-import EmptyState from './grain/EmptyState.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import { inputMethodOf, usesTidRkey } from '../constants/kinds.js'
-import { useTrackers, editDay, clearDay, logNumber, restoreEntry } from '../state/trackerStore.js'
-import { pushToast } from '../state/toastStore.js'
+import { useEffect, useMemo, useState } from 'react'
+
+import Sheet from './mt/Sheet.jsx'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import Scrub from './mt/Scrub.jsx'
+import Empty from './mt/Empty.jsx'
+import Field, { TextInput } from './mt/Field.jsx'
+import { Log } from './mt/log/index.js'
+import LogEntryActions from './LogEntryActions.jsx'
+
+import { useTrackers, editDay, logNumber } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
-import { fromStored, toStored } from '../utils/scale.js'
-import { formatNum, dayLabel, timeLabel } from '../utils/format.js'
+
+import { inputMethodOf, substrateOf } from '../constants/kinds.js'
 import { hasConnection } from '../utils/connection.js'
-import { todayLocalDate } from '../services/trackerService.js'
+import { formatStored, toStored } from '../utils/scale.js'
+import { todayValueScaled } from '../utils/metrics.js'
+import { dayKey, dayName, logLines, paceFor, parseDayKey } from '../utils/timeline.js'
+import { keptDays } from '../utils/homeView.js'
 
-const round3 = (n) => Math.round(n * 1000) / 1000
+// ─────────────────────────────────────────────────────────────────────────────
+// HISTORY — the Log for ONE track (docs/multitrack.md §H).
+//
+// The same grammar the Log tab reads in, scoped to a single track: eight weeks
+// by default, oldest at the top, today at the bottom, a day head that counts
+// what was kept, and a selected line that expands with Edit · Delete. The
+// sheet's foot carries the two things you do here (§C.3): show more weeks at
+// the left, write a past day at the right.
+//
+// Number tracks own a DAY (the deterministic per-day rkey). A day with nothing
+// on it is written with `logNumber(tracker, value, { date })`; a day that
+// already has a figure is REWRITTEN with `editDay`, which keeps the record's
+// createdAt and visibility, keeps `backfill` on imported history and does not
+// fire an auto-share for a day you are only correcting. Everything else
+// appends a timestamped record, and its own composer is the only place that
+// can write one — so this sheet points at it rather than pretending.
+// ─────────────────────────────────────────────────────────────────────────────
 
-// How the day's stored value reads, matching the timeline/detail rows. A toggle
-// Number renders Done/Missed; every other Number input renders the value.
-function valueText(input, value, scale, unit) {
-  if (input === 'toggle') return value >= 1 ? 'Done' : 'Missed'
-  return `${formatNum(round3(fromStored(value || 0, scale)))}${unit ? ` ${unit}` : ''}`
+const WEEK_MS = 7 * 86400000
+
+function lastDays(n, now) {
+  const out = []
+  for (let i = 0; i < n; i++) {
+    const d = new Date(now.getTime() - i * 86400000)
+    out.push({ id: dayKey(d), label: i === 0 ? 'Today' : i === 1 ? 'Yesterday' : dayName(d) })
+  }
+  return out
 }
-const valueTone = (input, value) => (input === 'toggle' && !(value >= 1) ? 'quiet' : 'ink')
 
-// Which input a tracker's day-value needs: a number field for measurement /
-// counter / rating Numbers, or a Done/Missed choice for a yes/no Number.
-function numericInputFor(tracker) {
-  return inputMethodOf(tracker) !== 'toggle'
+/** The scaled bounds a past day's figure is written over. */
+function pastBounds(tracker, entries) {
+  const v = tracker.value || {}
+  const scale = v.scale || 0
+  const one = toStored(1, scale) || 1
+  const target = paceFor(tracker)
+  const targetStored = target != null ? toStored(target, scale) : null
+  const cfg = v.entry || {}
+  const min = Number.isFinite(cfg.min) ? cfg.min : 0
+  let max = Number.isFinite(cfg.max) ? cfg.max : null
+  if (max == null) max = Math.ceil(Math.max(targetStored || 0, todayValueScaled(entries) || 0, one * 10) * 1.5)
+  if (max <= min) max = min + one
+  const step = Number.isFinite(cfg.step) && cfg.step > 0 ? cfg.step : Math.max(1, Math.round((max - min) / 100))
+  return { scale, min, max, step, target: targetStored }
 }
 
-// The shared value + note fields for one day's datapoint — used by both the
-// inline row editor and the log-a-past-day form so their input semantics can't
-// drift apart. Value/note state lives in the caller.
-function EntryValueFields({ tracker, num, setNum, done, setDone, note, setNote, onSubmit, autoFocus }) {
-  const numericInput = numericInputFor(tracker)
+function PastDay({ tracker, entries, now, draft, onDraft }) {
+  const v = tracker.value || {}
+  const input = inputMethodOf(tracker)
+  const { scale, min, max, step, target } = pastBounds(tracker, entries)
+  const today = dayKey(now)
+  const taken = (entries || []).some((e) => e.value?.date === draft.date)
+
   return (
-    <>
-      {numericInput ? (
-        <TextField
-          label="Value"
-          type="number"
-          inputMode="decimal"
-          placeholder="value"
-          value={num}
-          onChange={setNum}
-          onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
-          autoFocus={autoFocus}
+    <div className="mt-mb-3">
+      <Field k="Day" as="div">
+        <Words
+          value={draft.date}
+          onChange={(date) => onDraft({ date })}
+          options={lastDays(7, now)}
+          ariaLabel="Which day"
         />
-      ) : (
-        <Field label="Value">
-          <Segmented
-            value={done}
-            onChange={setDone}
-            ariaLabel="Value"
+      </Field>
+      <Field k="Or a date">
+        <TextInput type="date" value={draft.date} onChange={(date) => onDraft({ date })} max={today} label="A date" />
+      </Field>
+      {taken ? (
+        <div className="mt-note">That day already has a figure. Saving rewrites it — a day holds one.</div>
+      ) : null}
+
+      {input === 'toggle' ? (
+        <Field k="Kept" as="div">
+          <Words
+            value={draft.value >= 1 ? 'yes' : 'no'}
+            onChange={(id) => onDraft({ value: id === 'yes' ? 1 : 0 })}
             options={[
-              { value: 'missed', label: 'Missed' },
-              { value: 'done', label: 'Done' },
+              { id: 'yes', label: 'Yes' },
+              { id: 'no', label: 'No' },
             ]}
+            ariaLabel="Kept that day"
+          />
+        </Field>
+      ) : (
+        <Field k="Figure" as="div">
+          <Scrub
+            value={draft.value}
+            min={min}
+            max={max}
+            step={step}
+            target={target}
+            unit={v.unit || undefined}
+            tape={tracker}
+            fine={(max - min) / step > 60}
+            format={(x) => formatStored(x, scale)}
+            parse={(s) => {
+              const n = parseFloat(String(s).replace(/[^0-9.eE+-]/g, ''))
+              return Number.isFinite(n) ? toStored(n, scale) : null
+            }}
+            onChange={(value) => onDraft({ value })}
+            ariaLabel={`The figure for ${v.name || 'this track'}`}
           />
         </Field>
       )}
-      <TextField label="Note" placeholder="Optional" value={note} onChange={setNote} />
-    </>
-  )
-}
 
-// Inline editor for a single existing datapoint. Save writes through the
-// offline-first store, keeping the entry on its original date.
-function EditRow({ tracker, entry, onDone }) {
-  const v = tracker.value || {}
-  const scale = v.scale || 0
-  const numericInput = numericInputFor(tracker)
-
-  const stored = entry.value?.value || 0
-  const [num, setNum] = useState(() => (numericInput ? String(round3(fromStored(stored, scale))) : ''))
-  const [done, setDone] = useState(() => (stored ? 'done' : 'missed'))
-  const [note, setNote] = useState(entry.value?.note || '')
-
-  const save = async () => {
-    let next
-    if (numericInput) {
-      const n = Number(num)
-      if (num === '' || Number.isNaN(n)) return
-      next = toStored(n, scale)
-    } else {
-      next = done === 'done' ? 1 : 0
-    }
-    const res = await editDay(tracker, entry.value.date, next, { note })
-    if (res?.ok !== false) onDone()
-  }
-
-  return (
-    <div className="g-stack g-mt-3 g-mb-4">
-      <EntryValueFields
-        tracker={tracker}
-        num={num}
-        setNum={setNum}
-        done={done}
-        setDone={setDone}
-        note={note}
-        setNote={setNote}
-        onSubmit={save}
-        autoFocus
-      />
-      <div className="g-inline">
-        <Btn variant="quiet" className="g-grow" onClick={onDone}>
-          Cancel
-        </Btn>
-        <Btn variant="primary" className="g-grow" onClick={save}>
-          Save
-        </Btn>
-      </div>
+      <Field k="Note">
+        <TextInput value={draft.note} onChange={(note) => onDraft({ note })} placeholder="Optional" label="Note" />
+      </Field>
     </div>
   )
 }
 
-// Log a value for a day that has no entry yet (missed days aren't rows, so the
-// inline editor can't reach them). Same controls as EditRow; writes through
-// logNumber's deterministic per-day rkey, so it's a plain upsert. The trigger
-// is the sheet's footer button (§F.2 — the single primary action lives at the
-// thumb, not as a chip above the rows); this form expands in the body.
-function AddPastDay({ tracker, entries, onClose }) {
-  const v = tracker.value || {}
-  const scale = v.scale || 0
-  const numericInput = numericInputFor(tracker)
-
-  const [date, setDate] = useState('')
-  const [num, setNum] = useState('')
-  const [done, setDone] = useState('done')
-  const [note, setNote] = useState('')
-  useEffect(() => {
-    setDate('')
-    setNum('')
-    setDone('done')
-    setNote('')
-  }, [tracker.uri])
-
-  const today = todayLocalDate()
-  const taken = !!date && entries.some((e) => e.value?.date === date)
-  const valueOk = numericInput ? num !== '' && !Number.isNaN(Number(num)) : true
-  const canSave = !!date && date <= today && !taken && valueOk
-
-  const save = async () => {
-    if (!canSave) return
-    const value = numericInput ? toStored(Number(num), scale) : done === 'done' ? 1 : 0
-    const res = await logNumber(tracker, value, { date, note: note.trim() || undefined })
-    if (res?.ok !== false) {
-      setDate('')
-      setNum('')
-      setNote('')
-      onClose()
-    }
-  }
-
-  return (
-    <div className="g-stack">
-      <TextField
-        label="Day"
-        type="date"
-        max={today}
-        value={date}
-        onChange={setDate}
-        error={taken ? 'That day is already logged. Edit its row below.' : undefined}
-      />
-      <EntryValueFields
-        tracker={tracker}
-        num={num}
-        setNum={setNum}
-        done={done}
-        setDone={setDone}
-        note={note}
-        setNote={setNote}
-        onSubmit={save}
-      />
-      <div className="g-inline">
-        <Btn variant="quiet" className="g-grow" onClick={onClose}>
-          Cancel
-        </Btn>
-        <Btn variant="primary" className="g-grow" onClick={save} disabled={!canSave}>
-          Save
-        </Btn>
-      </div>
-    </div>
-  )
-}
-
-// The full log-history sheet for one tracker: every datapoint newest-first, each
-// editable and deletable in place (tap to expand and edit, or swipe the row left
-// for Delete). Reachable from the tracker detail sheet — only
-// Number trackers keep a per-day history (time/list/dataset append many
-// TID-keyed entries per day).
 export default function HistorySheet({ open, uri, onClose }) {
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const entries = tracker ? entriesByTracker[tracker.uri] || [] : []
-  const rows = [...entries].reverse() // stored ascending by date → show newest first
-  const readOnly = tracker ? hasConnection(tracker) : false // auto-tracked → view only
 
-  const [editDate, setEditDate] = useState(null)
-  const [confirmDate, setConfirmDate] = useState(null)
-  const [adding, setAdding] = useState(false) // the footer button expands AddPastDay in the body
+  const [weeks, setWeeks] = useState(8)
+  const [selected, setSelected] = useState(null)
+  const [draft, setDraft] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const now = useMemo(() => new Date(), [open, uri]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
-    setEditDate(null)
-    setConfirmDate(null)
-    setAdding(false)
+    setWeeks(8)
+    setSelected(null)
+    setDraft(null)
+    setSaving(false)
   }, [uri, open])
 
-  const remove = async (date, entry) => {
-    setConfirmDate(null)
-    await clearDay(tracker, date)
-    pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
+  // A finished day reads "1 of 1 kept"; today reads "1 of 1 so far" (§F).
+  const days = useMemo(() => {
+    if (!tracker) return []
+    return keptDays(
+      logLines([tracker], { [tracker.uri]: entries }, {
+        from: dayKey(new Date(now.getTime() - weeks * WEEK_MS)),
+        to: dayKey(now),
+        now,
+      })
+    )
+  }, [tracker, entries, weeks, now])
+
+  const readOnly = tracker ? hasConnection(tracker) : false
+  const isNumber = tracker ? substrateOf(tracker) === 'number' : false
+  const todayKey = dayKey(now)
+
+  // Seed the day editor from a line already on the page — the Edit word under
+  // a selected line. A day that exists is edited, not re-logged.
+  const editDate = (date) => {
+    const existing = entries.find((e) => e.value?.date === date)
+    setDraft({
+      date,
+      value: Number.isFinite(existing?.value?.value) ? existing.value.value : 0,
+      note: existing?.value?.note || '',
+    })
   }
 
-  // Going back to the tracker is CHROME, not content. As a 56px quiet button at
-  // the top of the body it read as the sheet's first row and sat beside the head's
-  // own close X — two navigation controls, one of them dressed as content.
-  const backAction = tracker && (
-    <Btn
-      iconOnly
-      size="sm"
-      variant="quiet"
-      icon={<ArrowLeft size={18} />}
-      ariaLabel="Back to tracker"
-      onClick={() => openDetail(tracker.uri)}
-    />
-  )
+  const write = async () => {
+    if (!tracker || !draft || saving) return
+    if (!draft.date || draft.date > todayKey) return
+    setSaving(true)
+    try {
+      const existing = entries.some((e) => e.value?.date === draft.date)
+      const note = draft.note.trim()
+      const res = existing
+        ? await editDay(tracker, draft.date, draft.value, { note })
+        : await logNumber(tracker, draft.value, { date: draft.date, note: note || undefined })
+      if (res?.ok !== false) setDraft(null)
+    } finally {
+      setSaving(false)
+    }
+  }
 
-  // Time/List/Dataset entries are timestamped records (sessions/pages/rows)
-  // living on the tracker's own timeline (the detail sheet); this per-day
-  // sheet doesn't apply to them.
-  if (tracker && usesTidRkey(tracker)) {
-    return (
-      <Sheet
-        open={open}
-        onClose={onClose}
-        title={`${tracker.value?.name || 'Tracker'} · History`}
-        headerActions={backAction}
-      >
-        <div className="g-stack">
-          <p className="g-lede">
-            These entries live on the tracker’s own timeline — open it to read, edit, or delete them.
-          </p>
-          <div className="g-inline">
-            <Btn icon={<ArrowLeft size={16} />} onClick={() => openDetail(tracker.uri)}>
-              Back to the timeline
-            </Btn>
-          </div>
-        </div>
-      </Sheet>
+  let foot = null
+  if (tracker && draft) {
+    foot = (
+      <>
+        <Btn variant="text" onClick={() => setDraft(null)}>
+          Never mind
+        </Btn>
+        <Btn onClick={write} disabled={saving || !draft.date || draft.date > todayKey}>
+          {`${entries.some((e) => e.value?.date === draft.date) ? 'Rewrite' : 'Write'} ${dayName(parseDayKey(draft.date))}`}
+        </Btn>
+      </>
+    )
+  } else if (tracker) {
+    foot = (
+      <>
+        <Btn variant="text" onClick={() => setWeeks((w) => w + 8)}>
+          Show 8 more weeks
+        </Btn>
+        {readOnly ? null : isNumber ? (
+          <Btn onClick={() => setDraft({ date: todayKey, value: 0, note: '' })}>Add a past entry</Btn>
+        ) : (
+          <Btn variant="line" onClick={() => openDetail(tracker.uri)}>
+            Write on the track
+          </Btn>
+        )}
+      </>
     )
   }
-
-  const input = tracker ? inputMethodOf(tracker) : null
-  const scale = tracker?.value?.scale || 0
-  const unit = tracker?.value?.unit
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={tracker ? `${tracker.value?.name || 'Tracker'} · History` : 'History'}
-      headerActions={backAction}
-      // The sheet's one create action lives in the sticky footer at the thumb,
-      // like every sibling sheet's primary — not as a chip above the rows. It
-      // holds while the form is open above; the form's own Cancel/Save close it.
-      footer={
-        tracker && !readOnly ? (
-          <Btn
-            variant="primary"
-            block
-            icon={<CalendarPlus size={16} />}
-            onClick={() => setAdding(true)}
-            disabled={adding}
-          >
-            Log a past day
-          </Btn>
+      scrim={false}
+      flush
+      title={tracker ? `${tracker.value?.name || 'Track'} · history` : 'History'}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Close
+        </button>
+      }
+      right={
+        tracker ? (
+          <button type="button" className="mt-s" onClick={() => openDetail(tracker.uri)}>
+            The track
+          </button>
         ) : null
       }
+      foot={foot}
     >
-      {tracker && (
-        <div className="g-stack">
-          {readOnly && rows.length > 0 && (
-            <Banner>Auto-tracked from {tracker.value.connection.collection} — this history is read-only.</Banner>
-          )}
-          {!readOnly && adding && <AddPastDay tracker={tracker} entries={entries} onClose={() => setAdding(false)} />}
-          {rows.length === 0 ? (
-            // `bare`: the head already says History. A caps "NO LOGS YET" under
-            // it is the same sentence twice.
-            <EmptyState bare>Nothing logged yet. Days you log show up here, newest first.</EmptyState>
+      {!tracker ? null : (
+        <>
+          {readOnly || draft ? (
+            <div className="mt-home-pad">
+              {readOnly ? (
+                <p className="mt-copy mt-dim">
+                  {`This track reads itself from ${tracker.value.connection.collection}. Its history is written by the sync, not by hand.`}
+                </p>
+              ) : null}
+              {draft ? (
+                <PastDay
+                  tracker={tracker}
+                  entries={entries}
+                  now={now}
+                  draft={draft}
+                  onDraft={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+                />
+              ) : null}
+            </div>
+          ) : null}
+
+          {days.length === 0 ? (
+            <div className="mt-home-pad">
+              <Empty title="Nothing logged yet" copy="Days you log show up here, oldest first, today at the bottom." />
+            </div>
           ) : (
-            <Group>
-              {rows.map((entry, i) => {
-                const date = entry.value?.date
-                const key = entry.rkey || date
-                // A SwipeRow wrapper sits between .g-group and its row, so the
-                // group's `> :last-child` rule can't close the run — the last
-                // row drops its own hairline instead.
-                const last = i === rows.length - 1
-                // The sub-line used to open with the raw ISO date — "Today /
-                // 2026-07-28 · logged 9:00 AM" — restating in machine voice the
-                // day the label directly above it already names.
-                const sub =
-                  [
-                    entry.value?.createdAt ? `logged ${timeLabel(entry.value.createdAt)}` : null,
-                    entry.value?.note || null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || undefined
-
-                // Expanded: edit the day in place, or delete it (two-tap).
-                if (!readOnly && editDate === date) {
-                  return (
-                    <div key={key}>
-                      <Row units={2} label={dayLabel(date)} sub={sub} value="Editing" tone="quiet" />
-                      <EditRow tracker={tracker} entry={entry} onDone={() => setEditDate(null)} />
-                      <div className="g-inline g-mb-4">
-                        {confirmDate === date ? (
-                          <>
-                            <Btn variant="quiet" className="g-grow" onClick={() => setConfirmDate(null)}>
-                              Keep
-                            </Btn>
-                            <Btn variant="danger" className="g-grow" onClick={() => remove(date, entry)}>
-                              Confirm delete
-                            </Btn>
-                          </>
-                        ) : (
-                          <Btn
-                            variant="danger"
-                            icon={<Trash2 size={15} />}
-                            onClick={() => setConfirmDate(date)}
-                            ariaLabel={`Delete ${dayLabel(date)}`}
-                          >
-                            Delete this day
-                          </Btn>
-                        )}
-                      </div>
-                    </div>
-                  )
-                }
-
-                const row = (
-                  <Row
-                    key={key}
-                    units={2}
-                    bare={last}
-                    label={dayLabel(date)}
-                    sub={sub}
-                    value={valueText(input, entry.value?.value, scale, unit)}
-                    tone={valueTone(input, entry.value?.value)}
-                    onPress={
-                      readOnly
-                        ? undefined
-                        : () => {
-                            setConfirmDate(null)
-                            setEditDate(date)
-                          }
-                    }
-                    chevron={!readOnly}
+            <Log
+              days={days}
+              columns="personal"
+              selected={selected}
+              onSelect={(id) => setSelected(id)}
+              renderExpansion={(line) => {
+                const entry = line.rkey
+                  ? entries.find((e) => e.rkey === line.rkey)
+                  : entries.find((e) => e.value?.date === line.date)
+                if (readOnly) return <span className="mt-dim">Written by the sync.</span>
+                return (
+                  <LogEntryActions
+                    tracker={tracker}
+                    entry={line.type === 'milestone' ? null : entry || null}
+                    item={line.item}
+                    milestoneId={line.type === 'milestone' ? line.item?.milestoneId : null}
+                    onEditNumber={isNumber ? editDate : null}
+                    onDone={() => setSelected(null)}
                   />
                 )
-
-                // Auto-tracked history is read-only — no gesture, no button.
-                if (readOnly) return row
-                return (
-                  <SwipeRow
-                    key={key}
-                    actions={[
-                      {
-                        icon: <Trash2 size={16} />,
-                        label: 'Delete',
-                        danger: true,
-                        onAction: () => remove(date, entry),
-                      },
-                    ]}
-                  >
-                    {row}
-                  </SwipeRow>
-                )
-              })}
-            </Group>
+              }}
+            />
           )}
-        </div>
+        </>
       )}
     </Sheet>
   )

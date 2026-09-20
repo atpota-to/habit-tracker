@@ -1,17 +1,21 @@
-// Minimal theme controller. Two independent axes drive the palette:
-//   • color mode   → data-theme-mode='light'|'dark'. In Grain these mean DAY /
-//     NIGHT PAPER. The CHOICE is two-state — Day or Night — and the toggle is
-//     one tap between them. There is no 'system'/auto option any more: an
-//     account that never chose (no pin stored) simply gets the clock's paper
-//     (light 08:00–18:30 — the thresholds still live in utils/sky.js) until
-//     the first explicit choice pins one. 'system' survives ONLY as a legacy
-//     stored value (old devices' synced preferences records, the preserved
-//     lexicon enum): it means "no pin" and resolves through the clock.
-//   • color scheme → data-color-scheme='sky'|… (the accent hue identity; in
-//     Grain a scheme moves ONLY the accent — paper and ink are constant.)
-// Both are set on <html>, persisted to localStorage (fast pre-paint cache), and
-// synced across devices via the preferences record. Components must read colors
-// via the --color-* tokens in public/theme.css.
+// Minimal theme controller. Two independent axes are still written to <html>,
+// though in Multitrack only the first of them changes anything visible:
+//   • color mode   → data-theme-mode='light'|'dark' = DAY / NIGHT PAPER. The
+//     CHOICE is two-state and the toggle is one tap between them. There is no
+//     'system'/auto option: an account that never chose (no pin stored) simply
+//     gets the clock's paper (light 08:00–18:30 — the two thresholds are
+//     clockMode below) until the first explicit choice pins one. 'system'
+//     survives ONLY as a legacy stored value (old devices' synced preferences
+//     records, the preserved lexicon enum): it means "no pin" and resolves
+//     through the clock.
+//   • color scheme → data-color-scheme='sky'|… . All twelve ids are preserved
+//     (they are a lexicon enum and four are progression rewards) but NO CSS
+//     keys off the attribute any more: a scheme changes nothing visible, and
+//     the Settings row says so. Colour in Multitrack names the TRACK, via the
+//     six tape labels.
+// Both are set on <html> and persisted to localStorage (the fast pre-paint
+// cache), and synced across devices via the preferences record. Components
+// read colour through the tokens in public/theme.css, never a literal.
 //
 // A mode change also repaints the inline <html> background and the theme-color
 // meta that index.html's pre-paint script seeds — see applyMode below; App.jsx
@@ -20,18 +24,18 @@
 
 import { DEFAULT_SCHEME, SCHEME_IDS } from '../constants/schemes.js'
 import { DEFAULT_UI_STYLE, UI_STYLE_IDS } from '../constants/uiStyles.js'
-import { skyAt } from './sky.js'
 
 const MODE_KEY = 'tracker-color-mode'
 const SCHEME_KEY = 'tracker-color-scheme'
 const STYLE_KEY = 'tracker-ui-style'
 const VALID = ['light', 'dark']
 
-// Grain paper — `--pa` in public/theme.css. Paper is the ONE background colour
-// in the app and is constant across all twelve schemes (a scheme only moves the
-// accent hue), so these two hexes are the whole palette here. They are the same
-// literals the pre-paint script in index.html writes; keep the three in step.
-const PAPER = { light: '#DEDCD6', dark: '#1C1D1B' }
+// Multitrack paper — `--pa` in public/theme.css. Paper is the ONE background
+// colour in the app and is constant across every scheme (a scheme now changes
+// nothing visible at all), so these two hexes are the whole palette here. They
+// are the same literals the pre-paint script in index.html and the PWA
+// manifest in vite.config.js write; keep the four in step.
+const PAPER = { light: '#ECEBE6', dark: '#1C1D1F' }
 
 // Set the mode everywhere it has to land — not just the attribute.
 //
@@ -184,8 +188,16 @@ export function initUiStyle() {
 }
 
 // Day or night, by the user's local clock (the unpinned default's authority).
+// The almanac the Observatory's sky drew is gone with it; what refreshAutoTheme
+// ever read from it was this pair of local-time thresholds — daytime paper from
+// 08:00 until 18:30, night paper the rest of the day.
+const LIGHT_START = 8 * 60 // 08:00
+const LIGHT_END = 18 * 60 + 30 // 18:30
+
 function clockMode() {
-  return skyAt(new Date()).mode
+  const now = new Date()
+  const m = now.getHours() * 60 + now.getMinutes()
+  return m >= LIGHT_START && m < LIGHT_END ? 'light' : 'dark'
 }
 
 // Apply the saved/clock mode on boot. App.jsx's minute tick (refreshAutoTheme)

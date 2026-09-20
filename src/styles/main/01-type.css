@@ -1,0 +1,113 @@
+/* MULTITRACK — m01 · type
+   docs/multitrack.md §A.3 (the scale) and §B.2 (the closed class list).
+
+   Two families. Archivo carries names, figures and body; Archivo Narrow
+   carries every uppercase label — rulers, track names in lanes, column
+   heads, section heads, top-bar titles, zoom and tab words. Caps labels are
+   NOUNS ("WEEK 38", "SOLO · TIME"), never sentences.
+
+   A caps label is dim unless it is also .mt-ink: the head of a section is
+   quiet, the title of a screen is not. */
+
+.mt-caps,
+.mt-caps--s,
+.mt-caps--l,
+.mt-caps--xl {
+  font-family: var(--font-narrow);
+  text-transform: uppercase;
+  color: var(--dim);
+  line-height: 1.2;
+}
+
+/* 11px · track labels in lanes */
+.mt-caps {
+  font-size: var(--fs-caps);
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+/* 10px · ruler labels, column heads, section heads */
+.mt-caps--s {
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  font-weight: 400;
+}
+
+/* 12px · top bar titles, zoom words, tab-row words */
+.mt-caps--l {
+  font-size: var(--fs-caps-l);
+  letter-spacing: 0.12em;
+  font-weight: 600;
+}
+
+/* 13px · the desktop top bar title */
+.mt-caps--xl {
+  font-size: var(--fs-caps-xl);
+  letter-spacing: 0.12em;
+  font-weight: 600;
+}
+
+/* ---- inks ----------------------------------------------------------------
+   Three, and only three, ways to colour text. A tape label never colours
+   type (§A.2) and there is no accent (§J). */
+
+.mt-ink {
+  color: var(--tx);
+}
+
+.mt-dim {
+  color: var(--dim);
+}
+
+/* Destructive confirm text and error copy ONLY. Not a miss, not "behind". */
+.mt-neg {
+  color: var(--neg);
+}
+
+/* ---- sizes --------------------------------------------------------------- */
+
+/* 22px · a screen or sheet title */
+.mt-h {
+  font-size: var(--fs-h);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+/* 28px · the one big figure in an inspector or a solo head */
+.mt-fig {
+  font-size: var(--fs-fig);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+/* 12px · timestamps, the reading under a track label, a note */
+.mt-meta {
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+}
+
+/* 13px · row keys, secondary text, tab words on phone */
+.mt-s {
+  font-size: var(--fs-s);
+}
+
+/* 14px · body, row values, log lines */
+.mt-m {
+  font-size: var(--fs-m);
+}
+
+/* A figure: 600 and tabular, so columns of numbers line up. (Tabular
+   numerals are global; this class is about weight and not wrapping.) */
+.mt-num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Running copy — the only place the line-height opens up. */
+.mt-copy {
+  font-size: var(--fs-m);
+  line-height: 1.45;
+}

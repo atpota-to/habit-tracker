@@ -1,33 +1,45 @@
 import { addListEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
-import Chip, { ChipStrip } from './grain/Chip.jsx'
-import EmptyState from './grain/EmptyState.jsx'
+import { haptic } from '../utils/haptics.js'
 
-// Choice entry control — the tracker's vocabulary, one option per chip. Tapping
-// one appends a list entry carrying that label in `choice` (TID rkey, value 1).
-// The vocabulary is edited in Settings (ListConfigSettings).
-//
-// The vocabulary is unbounded and this lives in a sticky footer, so it rides a
-// single horizontally-scrolling `.g-chip-strip` rather than a column of option
-// rows — every chip still clears the 44px floor.
+/**
+ * A choice list's foot — the track's vocabulary as WORDS (MULTITRACK §C.5).
+ * Picking one appends a list entry carrying that label in `choice` (TID rkey,
+ * value 1); the vocabulary itself is edited in Settings.
+ *
+ * Nothing stays chosen: every pick is a new entry, so the row has no selected
+ * word — it is the app's one "words as actions" surface, and the toast is the
+ * confirmation.
+ */
 export default function ChoiceBar({ tracker }) {
   const vocab = tracker.value?.vocabulary || []
+
   const pick = async (label) => {
+    haptic('light')
     const res = await addListEntry(tracker, { choice: label })
     if (res?.ok) pushToast(`Logged ${label}`, 'success', 1500)
   }
+
   if (!vocab.length) {
-    // `bare` — this sits in the sticky action bar, where a caps "NO CHOICES"
-    // header over a sentence is a heading for a surface that has no room for one.
-    return <EmptyState bare>Add some choices in this tracker’s settings and you can log them from here.</EmptyState>
+    return (
+      <div className="mt-solo-foot">
+        <span className="mt-s mt-dim">Add some choices in this track’s settings and you can log them here.</span>
+      </div>
+    )
   }
+
   return (
-    <ChipStrip aria-label="Log a choice">
-      {vocab.map((c) => (
-        <Chip key={c} onClick={() => pick(c)}>
-          {c}
-        </Chip>
-      ))}
-    </ChipStrip>
+    <div className="mt-solo-foot">
+      {/* These words are ACTIONS, not a choice: every tap writes a new entry
+          and nothing stays chosen, so they are plain buttons in a group — a
+          radiogroup would announce a selection that never exists. */}
+      <div className="mt-words" role="group" aria-label="Log a choice">
+        {vocab.map((c) => (
+          <button key={c} type="button" className="mt-word" onClick={() => pick(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

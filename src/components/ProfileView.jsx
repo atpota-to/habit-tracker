@@ -1,123 +1,109 @@
-import { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ExternalLink, Pencil } from 'lucide-react'
-import PageHead from './grain/PageHead.jsx'
-import Section from './grain/Section.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import Btn from './grain/Btn.jsx'
-import Avatar from './grain/Avatar.jsx'
-import Progress from './grain/Progress.jsx'
-import CoreSample from './grain/CoreSample.jsx'
+import { useEffect, useMemo, useState } from 'react'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import Avatar from './mt/Avatar.jsx'
+import Words from './mt/Words.jsx'
+import Empty from './mt/Empty.jsx'
+import Timeline from './mt/timeline/Timeline.jsx'
+import Line from './mt/log/Line.jsx'
+import SupporterBadge from './SupporterBadge.jsx'
+import LevelBadge from './LevelBadge.jsx'
+import { useMinute } from './profile/useMinute.js'
+import { useChrome } from '../hooks/useChrome.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers } from '../state/trackerStore.js'
+import { useLeveling } from '../hooks/useLeveling.js'
+import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
+import { useTrackers, savePreferences } from '../state/trackerStore.js'
+import { useNotifications, unreadCount } from '../state/notificationStore.js'
+import {
+  openAchievements,
+  openEditProfile,
+  openNotifications,
+  openQuickLog,
+  openUserProfile,
+  openDetail,
+} from '../state/uiStore.js'
 import { loadFollowCounts, loadSupporterSet } from '../services/feedService.js'
 import { supabase } from '../services/supabase.js'
-import { openUserProfile, openAchievements, openEditProfile } from '../state/uiStore.js'
-import { habitStreak, habitPeriod, habitTarget } from '../utils/metrics.js'
-import { substrateOf, goalOf } from '../constants/kinds.js'
-import { pluralize } from '../utils/format.js'
-import { useLeveling } from '../hooks/useLeveling.js'
-import { BADGES_BY_ID, nextSchemeUnlock } from '../utils/leveling.js'
 import { effectiveProfile } from '../utils/profile.js'
-import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
-import { todayLocalDate } from '../services/trackerService.js'
-import FeedTimeline from './FeedTimeline.jsx'
-import FadeImg from './FadeImg.jsx'
-import SupporterBadge from './SupporterBadge.jsx'
-import { SHOW_PROFILE_BANNER } from '../constants/features.js'
+import { setThemeChoice } from '../utils/theme.js'
+import { formatCompact } from '../utils/format.js'
+import { BADGES_BY_ID } from '../utils/leveling.js'
+import { levelWords, nowWord, ownTracks, recentOwnLines, weekWindow, weekWord } from '../utils/profileView.js'
 
-// Aggregate a few headline numbers from the user's trackers + entries.
-function useProfileStats(trackers, entriesByTracker) {
-  const active = trackers.filter((t) => !t.value?.archivedAt)
-  const dates = new Set()
-  let logged = 0
-  for (const list of Object.values(entriesByTracker)) {
-    for (const e of list || []) {
-      if (e.value?.date) dates.add(e.value.date)
-      logged++
-    }
-  }
-  let doneMilestones = 0
-  let bestStreak = 0
-  for (const t of trackers) {
-    // A streak lives on a Number tracker carrying a streak goal now.
-    if (substrateOf(t) === 'number' && goalOf(t)?.type === 'streak') {
-      bestStreak = Math.max(bestStreak, habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t)))
-    }
-    // Only manual milestones persist `done`; linked ones derive it (no trackerUri).
-    if (substrateOf(t) === 'project') doneMilestones += (t.value?.milestones || []).filter((m) => m.done && !m.trackerUri).length
-  }
-  return {
-    trackers: active.length,
-    logged: logged + doneMilestones,
-    days: dates.size,
-    bestStreak,
-    public: active.filter((t) => t.value?.visibility === 'public').length,
-  }
-}
+const PAPER_WORDS = [
+  { id: 'light', label: 'Day' },
+  { id: 'dark', label: 'Night' },
+]
 
-// YOUR YEAR, as a CORE SAMPLE band — the same primitive the tracker list uses,
-// so a year of showing up reads the way a month does, only compressed. The
-// Observatory's 7×26 dot grid is retired: a band is one line of ink and it can
-// carry a whole year without a second axis.
+const RECENT = 10
+
+// YOU — MULTITRACK §G, artboard Profile.dc.html.
 //
-// 52 weekly cells, oldest → newest, today at the right edge. A week is `kept`
-// when you were active on 4+ of its days, `partial` on 1–3, `missed` on none.
-// An empty store yields an all-quiet band — no dates, no crash.
-const YEAR_WEEKS = 52
-function buildYearBand(entriesByTracker) {
-  const activeDays = new Set()
-  for (const list of Object.values(entriesByTracker)) {
-    for (const e of list || []) if (e.value?.date) activeDays.add(e.value.date)
-  }
-  const totalDays = YEAR_WEEKS * 7
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
-  start.setDate(start.getDate() - (totalDays - 1))
-  const weeks = []
-  let active = 0
-  for (let w = 0; w < YEAR_WEEKS; w++) {
-    let hit = 0
-    let lastKey = null
-    for (let d = 0; d < 7; d++) {
-      const day = new Date(start)
-      day.setDate(start.getDate() + w * 7 + d)
-      lastKey = todayLocalDate(day)
-      if (activeDays.has(lastKey)) {
-        hit++
-        active++
-      }
-    }
-    // The final cell's date is today, so CoreSample marks it as today.
-    weeks.push({ date: lastKey, state: hit >= 4 ? 'kept' : hit > 0 ? 'partial' : 'missed' })
-  }
-  return { weeks, active, totalDays }
-}
-
-// The Profile tab: who you are on this app, what you've built, and how far
-// along you are. GRAIN — a flat identity block on paper, a bordered 4-up stat
-// strip, the year as a core sample, then sections of unit rows. No orbit ring,
-// no glass panels, no dot grid.
+// The bell, the theme toggle and the settings cog left the chrome, so this
+// screen opens with the three rows that replace them. Then the person: a
+// square avatar, the name at full voice, the handle, the bio and one line of
+// counts. Then their week as a mini multitrack, the latest ten lines, and the
+// progression rows. No tiles, no ring, no year grid.
 export default function ProfileView() {
   const { session } = useAuth()
-  const navigate = useNavigate()
-  const { trackers, entriesByTracker, follows, profile } = useTrackers()
-  const stats = useProfileStats(trackers, entriesByTracker)
-  const { level, title, progress, xp, earnedBadges, equippedBadge, referrals } = useLeveling()
-  const flair = BADGES_BY_ID[equippedBadge]?.icon
-  const nextScheme = nextSchemeUnlock(level)
+  const { trackers, entriesByTracker, follows, profile, preferences, runningTimer } = useTrackers()
+  const { level, title, progress, earnedBadges, equippedBadge, referrals } = useLeveling()
+  const { items, lastSeen } = useNotifications()
+  const unread = unreadCount(items, lastSeen)
+  const now = useMinute()
+
+  // §C.2: on desktop the top bar's right slot is the screen's status line —
+  // narrow caps, dim, figures with their scope.
+  const isMobile = useIsMobile()
+  const trackCount = trackers.filter((t) => !t.value?.archivedAt).length
+  const chrome = useMemo(
+    () => ({
+      title: 'You',
+      right: isMobile ? null : (
+        <span className="mt-caps--l">
+          {[`${trackCount} ${trackCount === 1 ? 'track' : 'tracks'}`, `level ${level}`, nowWord(now).toLowerCase()]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      ),
+      // The Mark sheet is the app's one write-from-anywhere surface. Tracks
+      // and the Log carry it in their transport; You is the tab that is
+      // always there, so it carries it too — otherwise /quick-log is a live
+      // URL nothing on this half of the app links to.
+      act: (
+        <>
+          <Btn variant="line" onClick={openEditProfile}>
+            Edit profile
+          </Btn>
+          <Btn variant="line" onClick={openQuickLog}>
+            + Mark
+          </Btn>
+        </>
+      ),
+    }),
+    [isMobile, trackCount, level, now]
+  )
+  useChrome(chrome)
+
   const eff = useMemo(() => effectiveProfile(profile?.value, session), [profile, session])
-  const handle = session?.handle
-  const name = eff.displayName || 'You'
+  const handle = session?.handle || ''
+  const name = eff.displayName || handle || 'You'
   const avatarUrl = useAvatarUrl(session?.did, eff.avatarBlob, eff.bskyAvatarUrl)
-  const bannerUrl = useAvatarUrl(session?.did, eff.bannerBlob, null)
 
-  const year = useMemo(() => buildYearBand(entriesByTracker), [entriesByTracker])
+  // The paper choice is the synced preference; a legacy 'system' value is not
+  // a choice, so neither word is underlined until one is made.
+  const prefs = preferences?.value
+  const paper = prefs?.theme === 'light' || prefs?.theme === 'dark' ? prefs.theme : null
+  const pickPaper = (v) => {
+    setThemeChoice(v)
+    savePreferences({ theme: v })
+  }
 
-  // Following is authoritative from your own follow records (instant); followers
-  // come from the AppView (0 until the consumer is live — degrades gracefully).
-  // While the AppView is unreachable those 0s are "no reading yet", not
-  // "nobody" — the rows withhold the number rather than print a false zero.
+  // Following is authoritative from your own follow records (instant);
+  // followers come from the AppView. While it is dark that 0 is "no reading
+  // yet", not "nobody" — the line withholds the figure rather than lying.
   const appViewLive = !!supabase
   const [followers, setFollowers] = useState(0)
   const [supporter, setSupporter] = useState(false)
@@ -132,162 +118,173 @@ export default function ProfileView() {
     }
   }, [session?.did, follows.length])
 
-  // The follower/following counts open your public profile's People tab — the
-  // same sheet others see when they tap you in the feed.
+  const win = useMemo(() => weekWindow(now), [now])
+  const board = useMemo(
+    () => ownTracks(trackers, entriesByTracker, { window: win, now, runningTimer }),
+    [trackers, entriesByTracker, win, now, runningTimer]
+  )
+  const recent = useMemo(
+    () =>
+      recentOwnLines(trackers, entriesByTracker, {
+        now,
+        limit: RECENT,
+        runningTimer,
+      }),
+    [trackers, entriesByTracker, now, runningTimer]
+  )
+  const xp = levelWords({ level, title, progress })
+  // The badge you chose to wear rides in front of the level (§J: content, not chrome).
+  const equippedFlair = BADGES_BY_ID[equippedBadge]?.icon || ''
+
+  // The follower / following words open your public profile's People list —
+  // the same view others see when they tap you in a line.
   const openPeople = () =>
     openUserProfile(session?.did, { handle, displayName: session?.displayName, avatar: session?.avatar }, 'people')
 
   return (
     <>
-      {/* THE TITLE IS THE SUBJECT — the same move UserProfileSheet made: the
-          page's full voice goes to the person, the handle is the head's one dim
-          line, and "Profile" only fills in when there is no name to speak. */}
-      <PageHead
-        title={eff.displayName || 'Profile'}
-        note={handle ? `@${handle}` : undefined}
-        actions={
-          <Btn size="sm" variant="quiet" icon={<Pencil size={14} />} onClick={openEditProfile}>
-            Edit
-          </Btn>
-        }
-      />
+      <Group>
+        <Row
+          k="Notifications"
+          v={unread > 0 ? `${unread} new` : 'None new'}
+          t="›"
+          onClick={openNotifications}
+          ariaLabel={unread > 0 ? `Notifications, ${unread} new` : 'Notifications'}
+        />
+        <Row k="Settings" v="Sharing, moderation, data" t="›" to="/settings" />
+        <Row>
+          <span className="mt-row-k">Paper</span>
+          <Words value={paper} onChange={pickPaper} options={PAPER_WORDS} ariaLabel="Paper" />
+          <span className="mt-row-t" aria-hidden="true" />
+        </Row>
+      </Group>
 
-      {SHOW_PROFILE_BANNER && bannerUrl && <FadeImg className="g-banner-img" src={bannerUrl} alt="" />}
-
-      {/* Identity, flat on paper: the square bordered avatar (name + handle
-          live in the head now). The head's own hairline opens this block — a
-          `g-u--top` here doubled the rule to the page's only 2px line. */}
-      <div className="g-u4">
-        <div className="g-row">
-          <span className="g-inline g-grow" style={{ minWidth: 0 }}>
-            <Avatar src={avatarUrl} name={name} size={48} />
+      <div className="mt-you-head">
+        <Avatar src={avatarUrl} name={name} size={56} />
+        <div className="mt-grow">
+          <div className="mt-you-name mt-ellipsis">{name}</div>
+          {handle ? <div className="mt-meta mt-dim mt-ellipsis">@{handle}</div> : null}
+          {eff.description ? <p className="mt-you-bio">{eff.description}</p> : null}
+          <div className="mt-you-counts">
+            <span>
+              <LevelBadge level={level} flair={equippedFlair} /> <span className="mt-dim">· {title}</span>
+            </span>
+            <button
+              type="button"
+              className="mt-you-count"
+              onClick={openPeople}
+              aria-label={
+                appViewLive ? `${followers.toLocaleString()} followers, open the people list` : 'Followers, no reading yet'
+              }
+              title={appViewLive ? undefined : 'No reading yet — this count comes online with the network view.'}
+            >
+              <span className="mt-num" aria-hidden="true">
+                {appViewLive ? formatCompact(followers) : '—'}
+              </span>{' '}
+              <span className="mt-dim" aria-hidden="true">
+                followers
+              </span>
+            </button>
+            <button
+              type="button"
+              className="mt-you-count"
+              onClick={openPeople}
+              aria-label={`${follows.length.toLocaleString()} following, open the people list`}
+            >
+              <span className="mt-num" aria-hidden="true">
+                {formatCompact(follows.length)}
+              </span>{' '}
+              <span className="mt-dim" aria-hidden="true">
+                following
+              </span>
+            </button>
             <SupporterBadge show={supporter} />
-          </span>
+          </div>
         </div>
       </div>
 
-      {eff.description && <p className="g-lede g-mt-3">{eff.description}</p>}
+      <Section label={`Your tracks · ${weekWord(now)}`} action={<span className="mt-caps--s">{nowWord(now)}</span>}>
+        {board.tracks.length === 0 ? (
+          <Empty
+            title="No tracks yet"
+            copy="Make one and its week shows up here, a lane at a time."
+            action={
+              <Btn variant="line" to="/">
+                Go to Tracks
+              </Btn>
+            }
+          />
+        ) : (
+          <Timeline
+            className="mt-you-tl"
+            size="mini"
+            zoom="week"
+            window={win}
+            now={now}
+            tracks={board.tracks}
+            marksByTrack={board.marksByTrack}
+            rulerLabels={false}
+            playheadLabel=""
+            onOpenTrack={openDetail}
+          />
+        )}
+      </Section>
 
-      {handle && (
-        <Row
-          href={`https://bsky.app/profile/${handle}`}
-          target="_blank"
-          rel="noreferrer"
-          label="View on Bluesky"
-          value={<ExternalLink size={13} />}
-          tone="quiet"
-        />
-      )}
+      <Section label="Recent">
+        {recent.length === 0 ? (
+          <Empty title="Nothing logged yet" copy="Your latest marks land here, newest first." />
+        ) : (
+          <div className="mt-log mt-you-recent">
+            {recent.map((l) => (
+              <Line
+                key={l.id}
+                time={l.when}
+                swatch={l.label}
+                track={l.track}
+                entry={l.entry}
+                live={l.live}
+                onPress={l.trackerUri ? () => openDetail(l.trackerUri) : undefined}
+              />
+            ))}
+          </div>
+        )}
+      </Section>
 
-      {/* THE COUNTS ARE ROWS, NOT TILES. This was a `g-cols-4` grid of bordered
-          <button> panels — 172×44 cells in a 2×2 at 390px, collapsing to four
-          full-width 288×44 boxes at 320px: 230px of page for four numbers, in
-          card-panels Grain rule 2 bans and at a 44px height that is on no unit.
-          Four 2u rows say the same thing in 224px, on the grid, with the same
-          tap targets and no panel. */}
-      <Section label="Counts">
+      <Section label="Progress">
         <Group>
+          <Row k="Level" v={xp.head} />
+          {xp.span > 0 ? (
+            <>
+              <Row k="XP" v={xp.xp} />
+              {/* The bar is the XP row's own underline: a filled ink line over
+                  the grid ink a slot that has not happened yet is drawn in. */}
+              <div
+                className="mt-you-xp"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={xp.span}
+                aria-valuenow={xp.into}
+                aria-valuetext={xp.xp}
+              >
+                <span className="mt-you-xp-fill" style={{ width: `${xp.pct}%` }} />
+              </div>
+            </>
+          ) : null}
           <Row
-            onPress={() => navigate('/')}
-            label="Trackers"
-            sub={stats.public > 0 ? `${stats.public} public` : 'None public yet'}
-            value={stats.trackers.toLocaleString()}
-            chevron
+            k="Achievements"
+            v={earnedBadges.length > 0 ? `${earnedBadges.length} earned` : 'None yet'}
+            t="›"
+            onClick={openAchievements}
           />
-          {/* Followers/referrals are AppView reads — no number until there is
-              a reading. Following is your own records, so its 0 is real. */}
+          <Row k="Leaderboard" v="Ranked by XP" t="›" to="/leaderboard" />
           <Row
-            onPress={openPeople}
-            label="Followers"
-            sub={appViewLive ? undefined : 'Coming online'}
-            value={appViewLive ? followers.toLocaleString() : undefined}
-            chevron
-          />
-          <Row onPress={openPeople} label="Following" value={follows.length.toLocaleString()} chevron />
-          <Row
-            onPress={() => navigate('/settings')}
-            label="Referrals"
-            sub={appViewLive ? undefined : 'Coming online'}
-            value={appViewLive ? referrals.toLocaleString() : undefined}
-            chevron
+            k="Referrals"
+            v={appViewLive ? `${formatCompact(referrals)} joined through you` : 'Coming online'}
+            t="›"
+            to="/settings"
           />
         </Group>
       </Section>
-
-      <Section label="Progression">
-        <Group>
-          {/* The level line leads the cluster it summarises — a derived value,
-              so it reads in the accent, directly above the bar that feeds it. */}
-          <Row
-            onPress={openAchievements}
-            label={flair ? `${flair} ${title}` : title}
-            value={`Level ${level}`}
-            tone="accent"
-            chevron
-          />
-          {/* One gap, one row. This used to be three: "Toward Level 8 … 3%",
-              "Total XP 2,120 XP" and "Level 8 at 2,800 XP" — the next level
-              named twice under different labels, two rows apart, to express a
-              single 680 XP gap.
-              Both halves must measure the SAME thing: the fraction printed in
-              the label is the fraction the bar draws. Printing cumulative XP
-              (2,120 / 2,800) beside a within-level bar (20 / 700) made the row
-              read 76% and draw 3%. */}
-          <Progress
-            label={`Toward level ${level + 1} · ${(progress?.into ?? 0).toLocaleString()} / ${(progress?.span ?? 0).toLocaleString()} XP`}
-            value={progress?.into ?? 0}
-            max={progress?.span ?? 100}
-          />
-          {nextScheme && (
-            <Row label="Next unlock" value={`${nextScheme.label} theme · Lv ${nextScheme.unlockLevel}`} tone="quiet" />
-          )}
-          {earnedBadges.length > 0 && (
-            <Row
-              onPress={openAchievements}
-              label={pluralize(earnedBadges.length, 'badge', 'badges')}
-              // All of them, so the count and the glyphs agree: slicing to 6
-              // under a "7 badges" label left a reader hunting for the missing
-              // one. Past 8 an explicit "+N" says so rather than silently cutting.
-              value={
-                earnedBadges.length > 8
-                  ? `${earnedBadges.slice(0, 8).map((b) => b.icon).join(' ')} +${earnedBadges.length - 8}`
-                  : earnedBadges.map((b) => b.icon).join(' ')
-              }
-              chevron
-            />
-          )}
-          <Row to="/leaderboard" label="Leaderboard" chevron />
-        </Group>
-      </Section>
-
-      <Section label="Your year">
-        <Group>
-          {/* "Weeks active" needed 87px of an 85px label cell, so it rendered as
-              "W…" — and its "30/364" reading was days, not weeks, repeating the
-              "Active days" row below it. 52 cells eat 259px of a 390px row, so
-              the label has to be short: it names what ONE CELL is, and the
-              count it was mislabelling lives on its own row underneath. */}
-          <CoreSample
-            label="By week"
-            days={year.weeks}
-            cells={YEAR_WEEKS}
-            ariaLabel={`${year.active} active days in the last ${year.totalDays}`}
-          />
-          <Row label="Active days" value={`${year.active} of ${year.totalDays}`} />
-          <Row label="Logged" value={stats.logged.toLocaleString()} />
-          <Row label="Best streak" value={pluralize(stats.bestStreak, 'day', 'days')} />
-        </Group>
-      </Section>
-
-      {/* No outer "Activity" head: FeedTimeline's own day heads ("Today ·
-          2 entries") already carry the caps voice and the counts — a section
-          label above them was a second caps head over the same block. */}
-      <FeedTimeline
-        trackers={trackers}
-        entriesByTracker={entriesByTracker}
-        pageSize={30}
-        emptyHint="Log to a tracker and it shows up here as a timeline."
-      />
     </>
   )
 }

@@ -1,7 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Copy, Check, Download } from 'lucide-react'
-import Section from './grain/Section.jsx'
-import Btn from './grain/Btn.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { resolvePdsEndpoint } from '../utils/didResolver.js'
@@ -9,16 +7,14 @@ import { buildAgentInstructions, buildSkillFile, loggableTrackers } from '../uti
 import { downloadFile } from '../utils/exportData.js'
 import { pushToast } from '../state/toastStore.js'
 
-// Settings section: hand a user's AI agent a guide to their tracker data — the
-// data model, record schemas, and how to read/write it — so an agent can help
-// them log and review. The doc is generated locally and describes the user's own
-// AT Protocol repo, so this app isn't a dependency.
+// Hand an AI agent a guide to the user's tracker data — the data model, the
+// record schemas, and how to read and write them — so it can log and review on
+// their behalf. The document is generated locally and describes the user's own
+// AT Protocol repository, so this app is not a dependency.
 //
-// GRAIN: no card, and no inline dump of the document. The instructions run to
-// ~15,000 characters of raw Markdown; pouring them into a 336px scroller inside
-// the page scroller showed 3.4% of the file at a time, with '##' and backticks
-// on display, and nobody reads a file that way. One lede states what it is and
-// roughly how big, the two buttons deliver it, and nothing is gated.
+// MULTITRACK: rows. The document is ~15,000 characters of Markdown and nobody
+// reads that in a scroller, so the rows deliver it: one copies it, one
+// downloads a SKILL.md.
 export default function AgentAccess() {
   const { session } = useAuth()
   const { trackers } = useTrackers()
@@ -39,12 +35,7 @@ export default function AgentAccess() {
     }
   }, [session?.did])
 
-  const ctx = {
-    handle: session?.handle,
-    did: session?.did,
-    pdsEndpoint,
-    trackers,
-  }
+  const ctx = { handle: session?.handle, did: session?.did, pdsEndpoint, trackers }
   const count = loggableTrackers(trackers).length
   const doc = buildAgentInstructions(ctx)
   // A human number, not a machine's reading — the exact count answers nothing.
@@ -70,24 +61,21 @@ export default function AgentAccess() {
   }
 
   return (
-    <Section label="Agent access">
-      {/* No wrapping `.g-stack`: the stylesheet opens a full 1u under a section
-          head before a stack (right for a form, 28px of dead paper before a
-          sentence), and every other section here starts its lede on the hairline. */}
-      <p className="g-lede">
-        Give an AI agent (like Claude) a guide to your data so it can log and review for you. It explains how your AT
-        Protocol repo is stored, lists the {count} tracker{count === 1 ? '' : 's'} an agent can log to, and shows how to
-        read and write entries, so “log my run” just works. Paste it into your agent, or download a <b>SKILL.md</b>{' '}
-        (about {approxSize} characters) for agents that support skills; your agent signs in to write on your behalf.
-      </p>
-
-      <div className="g-cols g-mt-4">
-        <Btn variant="primary" block icon={copied ? <Check size={16} /> : <Copy size={16} />} onClick={copyInstructions}>
-          {copied ? 'Copied' : 'Copy'}
-        </Btn>
-        <Btn block icon={<Download size={16} />} onClick={downloadSkill}>
-          Download
-        </Btn>
+    <Section label="Agent access" note={`about ${approxSize} characters`}>
+      <Group>
+        <Row k="Tracks it can log" v={count === 1 ? '1 track' : `${count} tracks`} />
+        <Row
+          k="Instructions"
+          v={copied ? 'Copied to your clipboard' : 'Copy the whole guide'}
+          t="›"
+          onClick={copyInstructions}
+        />
+        <Row k="Skill file" v="Download SKILL.md" t="›" onClick={downloadSkill} />
+      </Group>
+      <div className="mt-note">
+        Give an agent such as Claude a guide to your data so it can log and review for you. It explains how your
+        AT Protocol repository is stored and how to read and write entries, so “log my run” just works; your
+        agent signs in to write on your behalf.
       </div>
     </Section>
   )

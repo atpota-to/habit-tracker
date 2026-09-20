@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import TrackersView from './TrackersView.jsx'
+import LogView from './LogView.jsx'
 import FeedView from './FeedView.jsx'
 import InsightsView from './InsightsView.jsx'
 import ChallengesView from './ChallengesView.jsx'
@@ -22,6 +23,9 @@ export default function AppRoutes({ location }) {
   return (
     <Routes location={location}>
       <Route path="/" element={<TrackersView />} />
+      {/* The same records read down the page (docs/multitrack.md §F) — the
+          Timeline | Log toggle in the top bar links the pair. */}
+      <Route path="/log" element={<LogView />} />
       <Route path="/feed" element={<FeedView />} />
       <Route path="/insights" element={<InsightsView />} />
       <Route path="/challenges" element={<ChallengesView />} />
