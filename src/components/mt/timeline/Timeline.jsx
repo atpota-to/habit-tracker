@@ -9,6 +9,8 @@ import { ZOOMS, windowFor, nowX as nowXOf } from '../../../utils/timeline.js'
 // The playhead tag's width as a fraction of the lanes area — ~62px of the
 // ~294px a 390px phone gives. Geometry, not a token: nothing else measures it.
 const TAG_SPAN = 0.21
+// A ruler label's own width, the same way: ~24px of that 294.
+const LABEL_SPAN = 0.08
 
 /**
  * The multitrack — MULTITRACK §B.5, §C, §E.
@@ -79,11 +81,12 @@ export function Timeline({
   // column it fits inside elsewhere.
   const tagLo = !tag || x == null ? null : x < 0.2 ? x : Math.max(0, x - TAG_SPAN)
   const tagHi = tagLo == null ? null : x < 0.2 ? Math.min(1, x + TAG_SPAN) : x
-  // Flipped right, the tag starts ON the line, so the column the playhead sits
-  // IN is the first one it covers (its label is left-aligned, well left of the
-  // line, and would print under the tag). Hanging left, the box already begins
-  // a column early, so the first WHOLE column inside it is the first to go.
-  const tagFrom = tagLo == null ? -1 : Math.max(0, x < 0.2 ? Math.floor(tagLo * n) : Math.ceil(tagLo * n))
+  // A label is LEFT-aligned in its cell and has WIDTH (~24px of the ~294px
+  // lanes area), so a label whose cell starts just BEFORE the tag still runs
+  // under it — the day ruler's "09:00" printing its glyph bottoms below the
+  // black box. The blank range therefore opens one label-width early, and
+  // that one rule covers the tag hanging left and flipped right alike.
+  const tagFrom = tagLo == null ? -1 : Math.max(0, Math.ceil((tagLo - LABEL_SPAN) * n))
   const tagTo = tagLo == null ? -1 : Math.min(n - 1, Math.ceil(tagHi * n) - 1)
   const col = labelCol == null ? null : Number(labelCol)
   const inset = groupInset == null ? null : Number(groupInset)

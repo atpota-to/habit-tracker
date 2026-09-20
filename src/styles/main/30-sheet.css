@@ -114,6 +114,31 @@ html.focus-mode .mt-sheet {
   text-overflow: ellipsis;
 }
 
+/* An action IN a sheet head speaks the head's voice, exactly as one in the
+   top bar does (03-chrome.css): the same screen shown as a sheet and as a
+   page must not word its one boxed action two different ways. The box is
+   small; the target is not. */
+.mt-sheet-head .mt-btn--line {
+  position: relative;
+  height: auto;
+  min-height: 0;
+  padding: 3px 7px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-l);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mt-sheet-head .mt-btn--line::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -10px;
+  bottom: -10px;
+}
+
 .mt-sheet-body {
   flex: 1 1 auto;
   min-height: 0;

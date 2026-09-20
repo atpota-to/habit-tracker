@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { clamp, pctStr, snapToStep } from './num.js'
+import { clamp, pctStr, ratio, snapToStep } from './num.js'
 import { haptic } from '../../utils/haptics.js'
 import { labelOf } from '../../utils/labels.js'
 import { HAPTIC } from './constants.js'
 import { cx } from './cx.js'
 import { useScrub } from './useScrub.js'
+
+// Where along the row the hint's own words begin, near enough (a full hint is
+// about half the row, and it is right-aligned): past this the fill would run
+// into them.
+const HINT_CLEAR = 0.45
 
 const defaultParse = (s) => {
   const n = Number(String(s).replace(/[^0-9.+-]/g, ''))
@@ -82,6 +87,7 @@ export default function Scrub({
   const rootRef = useRef(null)
   const fillRef = useRef(null)
   const tickRef = useRef(null)
+  const hintRef = useRef(null)
   const figRef = useRef(null)
   const inputRef = useRef(null)
   const movedRef = useRef(false)
@@ -105,6 +111,12 @@ export default function Scrub({
       const p = pctStr(v, min, max)
       if (fillRef.current) fillRef.current.style.width = p
       if (tickRef.current) tickRef.current.style.left = p
+      // The affordance is words beside a mark, and the mark does not move out
+      // of their way (§E.2): once the fill reaches them the words go, rather
+      // than take the 2px value line through their first glyph. They are back
+      // the moment the row is low again, and the row's own aria-valuetext
+      // says the figure either way.
+      if (hintRef.current) hintRef.current.style.visibility = ratio(v, min, max) > HINT_CLEAR ? 'hidden' : ''
       if (figRef.current) figRef.current.textContent = blankRef.current ? placeholder : fmt(v)
       const root = rootRef.current
       if (root) {
@@ -248,7 +260,13 @@ export default function Scrub({
         {unit && !blank ? <span className="mt-s mt-dim">{unit}</span> : null}
       </span>
 
-      <span className="mt-scrub-hint">{hint ?? `drag or type · ${range}`}</span>
+      <span
+        ref={hintRef}
+        className="mt-scrub-hint"
+        style={ratio(value, min, max) > HINT_CLEAR ? { visibility: 'hidden' } : undefined}
+      >
+        {hint ?? `drag or type · ${range}`}
+      </span>
     </div>
   )
 }

@@ -1409,6 +1409,13 @@ button.mt-league-row:active {
   .mt-lb-page {
     max-width: 720px;
   }
+
+  /* With the inspector holding the right of the page (§C.2) the column is
+     already bounded, so the cap would only open a band of blank paper. */
+  .mt-page--insp .mt-leagues > .mt-sec,
+  .mt-page--insp .mt-leagues > .mt-empty {
+    max-width: none;
+  }
 }
 
 /* ---- the league sheet ------------------------------------------------------ */
@@ -1697,6 +1704,12 @@ button.mt-league-row:active {
   }
   .mt-ob-foot {
     max-width: calc(720px + var(--gut) * 2);
+  }
+  /* …unless an inspector already holds the right of the page (§C.2): then
+     the column IS bounded, and a cap would only leave a band of blank
+     paper between the rows and the inspector's edge. */
+  .mt-page--insp .mt-set {
+    max-width: none;
   }
 }
 
@@ -2830,9 +2843,13 @@ button.mt-league-row:active {
 
 @media (min-width: 1000px) {
   /* Charts want width, but not 1200px of it: a report reads as a column, and
-     the head's words stay over the marks they act on. */
+     the head's words stay over the marks they act on. The inspector column
+     (§C.2) already ends the page, so there the reports take the rest. */
   .mt-charts {
     max-width: 720px;
+  }
+  .mt-page--insp .mt-charts {
+    max-width: none;
   }
 }
 

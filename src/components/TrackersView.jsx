@@ -280,6 +280,13 @@ export default function TrackersView() {
     const { kept, total } = keptOn(trackers, entriesByTracker, dayKey(now), now)
     return total ? `${kept} of ${total} kept so far` : ''
   }, [trackers, entriesByTracker, now])
+  // The phone bar carries four things where the artboard carried three (the
+  // Timeline | Log pair is the only way to the other reading), so the reading
+  // drops its tail there — still a count, never a scolding (§I).
+  const summaryShort = useMemo(() => {
+    const { kept, total } = keptOn(trackers, entriesByTracker, dayKey(now), now)
+    return total ? `${kept} of ${total} kept` : ''
+  }, [trackers, entriesByTracker, now])
 
   const title = labelForWindow(zoom, win)
   const range = windowRange(zoom, win)
@@ -325,7 +332,7 @@ export default function TrackersView() {
       // the artboard draws it and as Leagues and Charts draw theirs.
       right: isMobile ? (
         <>
-          {summary ? <span className="mt-caps mt-dim mt-ellipsis">{summary}</span> : null}
+          {summaryShort ? <span className="mt-caps mt-dim mt-ellipsis">{summaryShort}</span> : null}
           <Btn variant="line" size="s" onClick={openCreate}>
             + Track
           </Btn>
@@ -343,7 +350,7 @@ export default function TrackersView() {
       // the same clock. Week.dc.html draws none (§C.1).
       clockStrip: false,
     }),
-    [title, range, summary, statusLine, isMobile, zoom, openChooser]
+    [title, range, summary, summaryShort, statusLine, isMobile, zoom, openChooser]
   )
   useChrome(chrome)
 

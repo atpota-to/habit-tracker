@@ -314,7 +314,7 @@ Every class below is defined inside its area's delimited block in
 **chrome + login** — `mt-landing` (the logged-out column) `mt-landing-sec` `mt-landing-tl` (its sample multitrack)
 
 **home (tracks · log · mark)** — `mt-home-main` `mt-home-pad` (the gutter back, for prose inside a flush page)
-`mt-home-filter` `mt-home-pull--settling` (pull-to-refresh's settle back) `mt-home-addtrack` `mt-home-armed` (the transport's two quiet lines)
+`mt-home-filter` `mt-home-pull--settling` (pull-to-refresh's settle back) `mt-home-armed` (the transport's two quiet lines)
 `mt-home-log` `mt-home-older` `mt-home-logfilter` `mt-home-lognames` (the Filter word's wrapping strip)
 `mt-home-filter-r` `mt-home-year` `mt-home-pastword` `mt-home-capwords` `mt-home-markrow` `mt-home-editrow`
 `mt-home-moves` `mt-home-spec`
