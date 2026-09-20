@@ -89,10 +89,17 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
       onClose={onClose}
       scrim={false}
       title={TITLE[p.kind] || 'Share to Bluesky'}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Cancel
+        </button>
+      }
       foot={
         <>
+          {/* "Skip" is the first-run word — the post is offered, not asked
+              for. Everywhere else the quiet word is the plain escape. */}
           <Btn variant="text" onClick={onClose} disabled={posting}>
-            Skip
+            {p.firstRun ? 'Skip this one' : 'Cancel'}
           </Btn>
           <Btn onClick={post} disabled={posting || (!message.trim() && !mentions.length)}>
             {posting ? 'Posting…' : 'Post to Bluesky'}
@@ -107,7 +114,9 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
         </p>
       ) : null}
 
-      <Section label={session?.handle ? `Post as @${session.handle}` : 'Post'}>
+      {/* The label is a noun (§I); the handle is the quiet sentence beside it,
+          not a shouted caps string. */}
+      <Section label="Post" note={session?.handle ? `as @${session.handle}` : null}>
         <TextArea
           value={message}
           onChange={setMessage}

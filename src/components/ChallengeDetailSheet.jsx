@@ -234,7 +234,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
               {v.name || 'League'}
             </h3>
             <p className="mt-league-goal mt-meta mt-dim">
-              {[LIFECYCLE_LABEL[lifecycle], goalText, windowText(v, true), when].filter(Boolean).join(' · ')}
+              {[goalText, windowText(v), when].filter(Boolean).join(' · ')}
             </p>
             {v.description ? <p className="mt-copy mt-league-desc">{v.description}</p> : null}
           </div>
@@ -264,22 +264,22 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
               >
                 <span className="mt-league-bar-fill" style={{ width: `${pct}%` }} />
               </div>
-              <Group>
-                {boundTracker ? (
+              {boundTracker ? (
+                <Group>
                   <Row
                     onClick={() => openDetail(boundTracker.uri)}
-                    k="Bound track"
+                    k="Your track"
                     v={boundTracker.value?.name || 'Untitled'}
                     swatch={boundTracker.value?.color}
-                    t="›"
+                    t="Log a run"
                     note={
                       boundTracker.value?.visibility !== 'public'
                         ? 'Make this track public so your marks are scored on the board. Every record is public on the network either way; unlisted only keeps it off the feed and your profile.'
                         : null
                     }
                   />
-                ) : null}
-              </Group>
+                </Group>
+              ) : null}
             </Section>
           ) : null}
 
@@ -445,7 +445,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
     return (
       <div className="mt-league-page">
         {body}
-        <div className="mt-solo-pagefoot">{foot}</div>
+        <div className="mt-league-pagefoot">{foot}</div>
       </div>
     )
   }
@@ -455,7 +455,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
       open={open}
       onClose={onClose}
       scrim={false}
-      title={v?.name || 'League'}
+      title={v ? `League · ${LIFECYCLE_LABEL[lifecycle]}` : 'League'}
       left={
         <button type="button" className="mt-s mt-dim" onClick={onClose}>
           Close

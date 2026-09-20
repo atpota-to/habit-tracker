@@ -17,6 +17,7 @@
 import { PRESET_CATALOG } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
+import { formatDuration } from './duration.js'
 import { labelName, labelOf } from './labels.js'
 
 const byId = (id) => PRESET_CATALOG.find((p) => p.id === id)
@@ -62,7 +63,7 @@ export const OPTION_GROUPS = [
   {
     name: 'Number',
     options: [
-      { id: 'counter', name: 'Count', sub: 'Tap once per rep · glasses, pushups', mark: 'tick' },
+      { id: 'counter', name: 'Count', sub: 'Tap once per rep · glasses, pushups, pages', mark: 'tick' },
       { id: 'measurement', name: 'Measure', sub: 'A figure with a unit · km, kg, words', mark: 'bar' },
       { id: 'yesno', name: 'Yes or no', sub: 'Kept or not · a mark per day', mark: 'yes' },
       { id: 'rating', name: 'Rate', sub: '1 to 5, in words · mood, sleep quality', mark: 'step' },
@@ -249,21 +250,50 @@ export function previewMarks(substrate, inputMethod, pace = 0) {
 const PERIOD_DAYS = { day: 1, daily: 1, week: 7, weekly: 7, month: 30, monthly: 30, year: 365, yearly: 365 }
 
 /**
+ * The period a goal is counted over, or null when it has none — a `sum` or
+ * `latest` reach goal with no `period` is an ALL-TIME total
+ * (`GoalParamsForm`'s "All time" leaves the field off, and `utils/goals.js`
+ * reads it that way). Nothing may quietly call that "a week": there is no
+ * per-day pace in an open-ended total, so no line is drawn and no period is
+ * printed.
+ */
+function goalPeriod(goal) {
+  if (!goal) return null
+  if (goal.period) return goal.period
+  if (goal.type === 'streak' || goal.type === 'limit') return goal.cadence?.frequency || 'daily'
+  if (goal.type === 'reach' && goal.aggregation === 'mean') return 'week'
+  return null
+}
+
+/**
  * The pace line for the goal being written: the per-day figure a reach goal
  * asks for, as a fraction down the lane plus the words for the caption.
- * Returns null when the goal draws no line (no goal, a streak, a range).
+ * Returns null when the goal draws no line (no goal, a streak, a range, or an
+ * all-time total, which has no per-day pace at all).
+ *
+ * @param {object|null} goal @param {number} [scale] @param {string} [unit]
+ * @param {string} [substrate]  so a time target reads as a duration
  */
-export function previewPace(goal, scale = 0, unit = '') {
+export function previewPace(goal, scale = 0, unit = '', substrate = '') {
   if (!goal || (goal.type !== 'reach' && goal.type !== 'limit')) return null
   if (goal.targetValue == null) return null
   const target = fromStored(goal.targetValue, scale)
   if (!Number.isFinite(target) || target <= 0) return null
-  const days = PERIOD_DAYS[goal.period || goal.cadence?.frequency || 'week'] || 7
+  const period = goalPeriod(goal)
+  if (!period) return null
+  // A `mean` target is ALREADY a per-day figure (utils/metrics.js#meanScaled
+  // averages the logged days inside the period), so it is the line itself —
+  // only a summed total is spread across the period's days.
+  const days = goal.aggregation === 'mean' ? 1 : PERIOD_DAYS[period] || 7
   const per = target / days
   const max = Math.max(10, per * 3.5)
   const y = FLOOR - Math.min(1, per / max) * ZONE
-  const fig = formatNum(Math.round(per * 10) / 10)
-  return { y, pace: per, label: `${fig}${unit ? ` ${unit}` : ''} a day`, max }
+  // Seconds read as a duration; everything else as its own figure and unit.
+  const label =
+    substrate === 'time'
+      ? `${formatDuration(Math.round(per))} a day`
+      : `${formatNum(Math.round(per * 10) / 10)}${unit ? ` ${unit}` : ''} a day`
+  return { y, pace: per, label, max }
 }
 
 /* ==========================================================================
@@ -271,6 +301,27 @@ export function previewPace(goal, scale = 0, unit = '') {
    ========================================================================== */
 
 const PERIOD_WORD = { day: 'a day', daily: 'a day', week: 'a week', weekly: 'a week', month: 'a month', monthly: 'a month', year: 'a year', yearly: 'a year' }
+
+/**
+ * One goal figure in the words its own substrate reads it in: a time target is
+ * whole seconds, so it prints as a duration ("30m"), never as 1800.
+ */
+function goalFigure(draft, value) {
+  if (draft.substrate === 'time') return formatDuration(value)
+  const scale = draft.substrate === 'number' ? Math.max(0, Math.min(6, Number(draft.config?.scale) || 0)) : 0
+  return formatNum(fromStored(value, scale))
+}
+
+/**
+ * A target only counts once it is a real, positive figure: a half-written goal
+ * (the picker's own 0) must not make the preview or the foot claim
+ * "reach 0 a week".
+ */
+function realTarget(goal) {
+  if (!goal || goal.targetValue == null) return null
+  const v = Number(goal.targetValue)
+  return Number.isFinite(v) && v > 0 ? v : null
+}
 
 /** "Run · km · brick · reach 20 a week" — the foot's read-back of the draft. */
 export function summaryLine(draft, { substrateLabel = '' } = {}) {
@@ -282,15 +333,18 @@ export function summaryLine(draft, { substrateLabel = '' } = {}) {
   const lab = labelOf(draft.color)
   if (lab) parts.push(labelName(lab).toLowerCase())
   const g = draft.goal
+  const target = realTarget(g)
   if (g?.type === 'streak') {
     parts.push(`streak ${PERIOD_WORD[g.cadence?.frequency || 'daily'] || 'a day'}`)
-  } else if (g?.type === 'reach' && g.targetValue != null) {
-    const scale = Math.max(0, Math.min(6, Number(draft.config?.scale) || 0))
-    const v = formatNum(fromStored(g.targetValue, draft.substrate === 'number' ? scale : 0))
-    parts.push(`reach ${v} ${PERIOD_WORD[g.period || 'week'] || 'a week'}`)
-  } else if (g?.type === 'limit' && g.targetValue != null) {
-    const scale = Math.max(0, Math.min(6, Number(draft.config?.scale) || 0))
-    parts.push(`under ${formatNum(fromStored(g.targetValue, draft.substrate === 'number' ? scale : 0))}`)
+  } else if (g?.type === 'reach' && target != null) {
+    // A mean target is a per-day average, not a period total.
+    if (g.aggregation === 'mean') parts.push(`average ${goalFigure(draft, target)} a day`)
+    else {
+      const per = PERIOD_WORD[goalPeriod(g)]
+      parts.push(`reach ${goalFigure(draft, target)}${per ? ` ${per}` : ''}`)
+    }
+  } else if (g?.type === 'limit' && target != null) {
+    parts.push(`under ${goalFigure(draft, target)}`)
   } else if (g?.type === 'range') {
     parts.push('a range')
   }
@@ -304,21 +358,48 @@ export function summaryLine(draft, { substrateLabel = '' } = {}) {
  */
 export function previewReading(draft) {
   const unit = (draft.config?.unit || '').trim()
+  const sample = unit ? `sample · ${unit}` : 'sample'
   const g = draft.goal
-  if (!g?.type) return unit ? `sample · ${unit}` : 'sample'
-  const scale = draft.substrate === 'number' ? Math.max(0, Math.min(6, Number(draft.config?.scale) || 0)) : 0
+  if (!g?.type) return sample
   if (g.type === 'streak') {
     const every = PERIOD_WORD[g.cadence?.frequency || 'daily'] || 'a day'
     const times = Number(g.cadence?.timesPerPeriod) || 1
     return times > 1 ? `${times} times ${every}` : `every ${every.replace(/^an? /, '')}`
   }
-  if ((g.type === 'reach' || g.type === 'limit') && g.targetValue != null) {
-    const fig = formatNum(fromStored(g.targetValue, scale))
-    const per = PERIOD_WORD[g.period || g.cadence?.frequency || 'week'] || 'a week'
-    return `${g.type === 'limit' ? 'under ' : ''}${fig}${unit ? ` ${unit}` : ''} ${per}`
+  const target = realTarget(g)
+  if ((g.type === 'reach' || g.type === 'limit') && target != null) {
+    const fig = goalFigure(draft, target)
+    // A duration already carries its unit.
+    const u = draft.substrate === 'time' || !unit ? '' : ` ${unit}`
+    if (g.type === 'reach' && g.aggregation === 'mean') return `${fig}${u} a day on average`
+    const per = PERIOD_WORD[goalPeriod(g)]
+    return `${g.type === 'limit' ? 'under ' : ''}${fig}${u}${per ? ` ${per}` : ''}`
   }
   if (g.type === 'range') return unit ? `inside a range · ${unit}` : 'inside a range'
-  return unit ? `sample · ${unit}` : 'sample'
+  return sample
+}
+
+/**
+ * The name the preview lane wears while the Name field is empty, which is the
+ * same word the field offers as its placeholder — so the two read as one
+ * sentence and the 84px label column never has to truncate "New track".
+ * New-2-Tune.dc.html draws the lane with a name in it.
+ */
+const NAME_PLACEHOLDER = {
+  toggle: 'Floss',
+  counter: 'Water',
+  value: 'Run',
+  rating: 'Mood',
+  clock: 'Reading',
+  note: 'Garden log',
+  composer: 'Journal',
+  choice: 'Workout',
+  form: 'Strength',
+  scorecard: 'Darts',
+}
+
+export function namePlaceholder(substrate, inputMethod) {
+  return NAME_PLACEHOLDER[inputMethod] || (substrate === 'project' ? 'Kitchen reno' : 'Track')
 }
 
 /** "9 of 10 lines understood" — how much of a pasted spec was read. */

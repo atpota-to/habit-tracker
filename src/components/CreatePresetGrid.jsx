@@ -52,9 +52,12 @@ export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEF
 
   const onKeyDown = (ev) => {
     if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(ev.key)) return
-    const at = Math.max(0, flat.findIndex((o) => o.preset.id === selectedId))
+    // Nothing chosen yet: the first arrow lands on the first option rather
+    // than stepping past it.
+    const at = flat.findIndex((o) => o.preset.id === selectedId)
     let next
-    if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') next = flat[(at + 1) % flat.length]
+    if (at < 0) next = ev.key === 'End' ? flat[flat.length - 1] : flat[0]
+    else if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') next = flat[(at + 1) % flat.length]
     else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') next = flat[(at - 1 + flat.length) % flat.length]
     else if (ev.key === 'Home') next = flat[0]
     else next = flat[flat.length - 1]

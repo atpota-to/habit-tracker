@@ -170,6 +170,26 @@ export function itemReading(item) {
   return figureWithUnit(fromStored(Number(item.value) || 0, item.scale || 0), item.unit || '', '')
 }
 
+/**
+ * The engagement a public line carries in its last column — the artboard's
+ * "2 noted" / "1 reply". Silent when nobody has answered it.
+ */
+export function engagementWord(item) {
+  const noted = Number(item?.likeCount) || 0
+  const replies = Number(item?.commentCount) || 0
+  const parts = []
+  if (noted > 0) parts.push(`${noted} noted`)
+  if (replies > 0) parts.push(`${replies} ${replies === 1 ? 'reply' : 'replies'}`)
+  return parts.join(' · ')
+}
+
+/**
+ * The Log grid a profile's "Recent" block uses (Profile.dc.html: the time,
+ * the mark, then the engagement hard right). The entry keeps real room here,
+ * because a public line is usually a sentence rather than a figure.
+ */
+export const RECENT_COLS = '70px minmax(0, 1fr) minmax(0, 1fr) auto'
+
 /** Someone else's latest public marks as `Line` rows, newest first. */
 export function recentFeedLines(items, labels, { limit = 10 } = {}) {
   return (items || []).slice(0, limit).map((it) => ({
@@ -178,6 +198,7 @@ export function recentFeedLines(items, labels, { limit = 10 } = {}) {
     label: labels?.get?.(it.trackerUri) ?? null,
     track: it.name || 'a track',
     entry: itemReading(it),
+    total: engagementWord(it),
     item: it,
   }))
 }

@@ -40,7 +40,10 @@ export default function BlockedAccountsSheet({ open, onClose }) {
       }
     >
       {dids.length === 0 ? (
-        <Empty copy="You haven’t blocked anyone. An account you block is hidden from your feed, profiles and notifications here — and can’t see yours on this app. Everything you log stays a public record on the network." />
+        <Empty
+          title="Nobody blocked"
+          copy="An account you block is hidden from your feed, profiles and notifications here — and can’t see yours on this app. Everything you log stays a public record on the network."
+        />
       ) : (
         <>
           <Group as="ul">

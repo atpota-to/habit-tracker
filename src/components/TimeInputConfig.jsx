@@ -103,11 +103,13 @@ export function CategoryEditor({ value, onChange, color = null }) {
           Add
         </Btn>
       </div>
-      <p className="mt-note">
-        {items.length > TINT_LIMIT
-          ? `Up to ${TINT_LIMIT} tints — after that they repeat, and the lane tells them apart by name.`
-          : 'Removing a category keeps its sessions; they read as uncategorised in the lane’s plain tint.'}
-      </p>
+      {items.length ? (
+        <p className="mt-note">
+          {items.length > TINT_LIMIT
+            ? `Up to ${TINT_LIMIT} tints — after that they repeat, and the lane tells them apart by name.`
+            : 'Removing a category keeps its sessions; they read as uncategorised in the lane’s plain tint.'}
+        </p>
+      ) : null}
     </div>
   )
 }

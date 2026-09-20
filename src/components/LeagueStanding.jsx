@@ -25,7 +25,7 @@ import { cx } from './mt/cx.js'
 export default function LeagueStanding({ rank, name, handle, avatar, total, pace, you = false, onPress }) {
   const body = (
     <>
-      <span className="mt-league-rank mt-num mt-dim">{rank != null ? rank : ''}</span>
+      {rank != null ? <span className="mt-league-rank mt-num mt-dim">{rank}</span> : null}
       <Avatar src={avatar} name={name} size={20} />
       <span className="mt-league-who mt-ellipsis">
         {name}
@@ -36,7 +36,9 @@ export default function LeagueStanding({ rank, name, handle, avatar, total, pace
     </>
   )
 
-  const cls = cx('mt-league-row', you && 'mt-league-row--you')
+  // No board yet means no rank: the 22px rank column goes with it, so the
+  // avatar sits under the section head's left edge instead of hanging in.
+  const cls = cx('mt-league-row', rank == null && 'mt-league-row--norank', you && 'mt-league-row--you')
   const label = [rank != null ? `Rank ${rank}` : null, name, total, pace].filter(Boolean).join(', ')
 
   if (onPress) {

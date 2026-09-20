@@ -71,6 +71,7 @@ export default function AchievementsSheet({ open, onClose }) {
                 }
                 v={b.desc}
                 t={has ? (equipped ? 'Equipped' : 'Equip') : 'Locked'}
+                on={equipped}
                 onClick={has ? () => toggleEquip(b.id) : undefined}
                 ariaLabel={
                   has

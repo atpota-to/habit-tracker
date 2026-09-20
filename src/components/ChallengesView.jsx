@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Words, Btn, Empty, Section, Group, goalLine } from './mt/index.js'
+import { Words, Btn, Empty, Row, Section, Group, goalLine } from './mt/index.js'
 import LeagueStanding from './LeagueStanding.jsx'
 import { useChrome } from '../hooks/useChrome.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, participationForChallenge, challengeSelfProgress } from '../state/trackerStore.js'
 import { openChallengeCreate, openChallengeDetail, openDetail } from '../state/uiStore.js'
@@ -20,8 +21,10 @@ import {
 // LEAGUES — docs/multitrack.md §G "Leagues", in the line grammar of
 // Feed-Log.dc.html and the row grammar of Settings.dc.html.
 //
-// One league is a caps head (its name, its window) over the standings: rank,
-// who, the total, the pace under it. Your own line is 600. The cross-user
+// One league is a caps head (its name, its window) over the standings — rank,
+// who, the total, the pace under it, your own line 600 — and then the rows
+// that lead out of it: your bound track, and the league itself. There are no
+// floating buttons on the board; what you can do is a row. The cross-user
 // board is the AppView's (sql/020) and there is no client reader for it yet,
 // so every league shows the one standing it can derive on this device — yours
 // — and says plainly that the rest is not switched on.
@@ -119,21 +122,31 @@ function LeagueBlock({ uri, value: initial, myName }) {
             : 'Open to anyone. Standings light up when the AppView does.'}
       </p>
 
-      <div className="mt-league-acts">
+      {/* What there is to do with a league is a row, not a run of buttons:
+          the key names the destination and the trailing word the verb. */}
+      <Group>
         {joined && bound ? (
-          <Btn variant="line" size="s" onClick={() => openDetail(bound.uri)}>
-            Log a run
-          </Btn>
+          <Row
+            onClick={() => openDetail(bound.uri)}
+            k="Your track"
+            v={bound.value?.name || 'Untitled'}
+            swatch={bound.value?.color}
+            t="Log a run"
+          />
         ) : null}
-        {!joined && !ended ? (
-          <Btn variant="line" size="s" onClick={() => openChallengeDetail(uri)}>
-            Join
-          </Btn>
-        ) : null}
-        <Btn variant="text" onClick={() => openChallengeDetail(uri)}>
-          Open the league
-        </Btn>
-      </div>
+        <Row
+          onClick={() => openChallengeDetail(uri)}
+          k="League"
+          v={
+            joined
+              ? 'Standings, spec and notes'
+              : ended
+                ? 'The final standings'
+                : 'Join it, and read the spec'
+          }
+          t="›"
+        />
+      </Group>
     </Section>
   )
 }
@@ -141,6 +154,7 @@ function LeagueBlock({ uri, value: initial, myName }) {
 export default function ChallengesView() {
   const { challenges, participations } = useTrackers()
   const { session } = useAuth()
+  const isMobile = useIsMobile()
   const [scope, setScope] = useState('all')
 
   const createdUris = useMemo(() => new Set(challenges.map((c) => c.uri)), [challenges])
@@ -156,17 +170,25 @@ export default function ChallengesView() {
   const active = challenges.filter((c) => challengeLifecycle(c.value) === 'active').length
   const empty = total === 0
 
-  const chrome = useMemo(
-    () => ({
-      title: 'Leagues',
-      right: (
-        <Btn variant="line" size="s" onClick={() => openChallengeCreate(null)}>
-          + League
-        </Btn>
+  // §C.1 / §C.2: on a phone the "+ League" word sits in the top bar the way
+  // Week.dc.html puts "+ Track" there; on desktop the artboards keep the bar's
+  // right for the screen's status line and the action moves to the desk foot.
+  const countLine = total > 0 ? leagueCount(total, active, joinedUris.length) : ''
+  const chrome = useMemo(() => {
+    const add = (
+      <Btn variant="line" size="s" onClick={() => openChallengeCreate(null)}>
+        + League
+      </Btn>
+    )
+    return {
+      left: (
+        <span className={`mt-topbar-title mt-ink ${isMobile ? 'mt-caps--l' : 'mt-caps--xl'}`}>Leagues</span>
       ),
-    }),
-    [],
-  )
+      right: isMobile ? add : countLine ? <span className="mt-caps--l">{countLine}</span> : null,
+      act: isMobile ? null : add,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile, countLine])
   useChrome(chrome)
 
   const myName = session?.displayName || session?.handle || 'You'
@@ -186,7 +208,7 @@ export default function ChallengesView() {
       {empty ? null : (
         <div className="mt-league-scope">
           <Words value={scope} onChange={setScope} options={SCOPES} ariaLabel="Which leagues" />
-          <span className="mt-caps--s">{leagueCount(total, active, joinedUris.length)}</span>
+          {isMobile ? <span className="mt-caps">{countLine}</span> : null}
         </div>
       )}
 
@@ -194,7 +216,7 @@ export default function ChallengesView() {
         <Empty
           title="No leagues yet"
           copy="A league is a shared goal — invite people and everyone tracks the same thing side by side."
-          action={<Btn onClick={() => openChallengeCreate(null)}>+ League</Btn>}
+          action={<Btn onClick={() => openChallengeCreate(null)}>Start a league</Btn>}
         />
       ) : blocks.length === 0 ? (
         <Empty

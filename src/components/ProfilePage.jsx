@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import BackLink from './mt/BackLink.jsx'
 import UserProfileBody from './UserProfileBody.jsx'
+import ProfileActions from './profile/ProfileActions.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useChrome } from '../hooks/useChrome.js'
 import { useResolvedDid } from '../hooks/useResolvedDid.js'
@@ -12,7 +13,9 @@ import { useResolvedDid } from '../hooks/useResolvedDid.js'
 //
 // MULTITRACK Profile.dc.html: "‹ Back" at the left of the 44px bar, the caps
 // noun at the right. Back pops in-app history when there is any, else falls
-// home, so a shared link still has a way into the app.
+// home, so a shared link still has a way into the app. The artboard's foot
+// (Follow · Invite to a league · Report · Block) is the page's action row —
+// the dock's on a phone, the desk foot's on a desktop.
 export default function ProfilePage() {
   const { actor, tab } = useParams()
   const { session } = useAuth()
@@ -20,6 +23,9 @@ export default function ProfilePage() {
   const location = useLocation()
   const did = useResolvedDid(actor)
   const isMe = did && did === session?.did
+  // A handle in the URL is a handle; a DID in the URL is not one. The actions
+  // only need it for the invite payload and the words they speak.
+  const handle = actor && !actor.startsWith('did:') ? actor : ''
 
   // The chrome spec has to be STABLE (hooks/useChrome.js): the shell
   // re-renders on every registration, so a spec rebuilt each render would
@@ -41,8 +47,9 @@ export default function ProfilePage() {
         </BackLink>
       ),
       title: isMe ? 'Your public profile' : 'Profile',
+      act: isMe || !did ? null : <ProfileActions did={did} handle={handle} />,
     }),
-    [isMe]
+    [isMe, did, handle]
   )
   useChrome(chrome)
 

@@ -31,20 +31,27 @@ function timeOf(iso) {
 }
 
 /**
- * The window the Sessions timeline draws: `windowFor('day')` CLIPPED to
- * 06:00–24:00, the artboard's own range (its ruler prints 06:00…21:00 every
- * third hour, which is what the clipped columns' `major` flags give).
+ * The window the Sessions timeline draws.
+ *
+ * At DAY zoom it is `windowFor('day')` CLIPPED to 06:00–24:00, the artboard's
+ * own range (its ruler prints 06:00…21:00 every third hour, which is what the
+ * clipped columns' `major` flags give).
  *
  * It widens DOWN when something happened earlier — a 05:40 run is a session,
  * not a rounding error, and a mark clamped to the left edge would lie about
  * when it happened. It never widens up: midnight is the end of the day.
  *
- * @param {Date} anchor  any moment inside the day
- * @param {Array} items  the day's items (their `createdAt` / `startedAt`)
+ * At WEEK zoom it is the plain ISO week: seven day columns, all of them
+ * labelled, the marks placed by the moment they happened.
+ *
+ * @param {'day'|'week'} zoom
+ * @param {Date} anchor  any moment inside the window
+ * @param {Array} items  the window's items (their `createdAt` / `startedAt`)
  * @param {Date} now
- * @returns {{zoom:'day', start: Date, end: Date, cols: Array}}
+ * @returns {{zoom:'day'|'week', start: Date, end: Date, cols: Array}}
  */
-export function feedDayWindow(anchor = new Date(), items = [], now = new Date()) {
+export function feedWindow(zoom = 'day', anchor = new Date(), items = [], now = new Date()) {
+  if (zoom === 'week') return windowFor('week', anchor, now)
   const base = windowFor('day', anchor, now)
   let first = FEED_DAY_START
   for (const it of items || []) {
@@ -56,6 +63,19 @@ export function feedDayWindow(anchor = new Date(), items = [], now = new Date())
   const from = Math.max(0, Math.min(FEED_DAY_START, first))
   const cols = base.cols.slice(from)
   return { zoom: 'day', start: cols[0] ? cols[0].start : base.start, end: base.end, cols }
+}
+
+/** The day keys a window covers — what an item's `date` is matched against. */
+export function windowDays(win) {
+  const out = new Set()
+  for (const c of win?.cols || []) out.add(dayKey(c.start))
+  return out
+}
+
+/** The items that fall inside the drawn window (by their local day). */
+export function itemsInWindow(items = [], win) {
+  const days = windowDays(win)
+  return items.filter((it) => days.has(it.date))
 }
 
 /* ==========================================================================
@@ -162,6 +182,17 @@ export const FEED_LANE = {
  */
 export function marksForItems(items = [], win) {
   const out = []
+  // The artboard captions a tick and a flag alike; when two stubs would land
+  // on top of each other only the FIRST keeps its words (§E.2). At week zoom
+  // a day column is far too narrow for any of them.
+  const captions = win?.zoom !== 'week'
+  let lastStub = -1
+  const room = (x) => {
+    if (!captions) return false
+    if (lastStub >= 0 && x - lastStub < 0.16) return false
+    lastStub = x
+    return true
+  }
   for (const it of items) {
     const who = whoOf(it)
     const when = clockOf(it)
@@ -190,14 +221,14 @@ export function marksForItems(items = [], win) {
     const at = timeOf(it.createdAt)
     if (!at) continue
     const x = xOf(at, win)
-    if (isTextPayload(it) || it.type === 'milestone') {
+    if (isTextPayload(it) || it.substrate === 'game' || it.type === 'milestone') {
       out.push({
         id: it.id,
         kind: 'flag',
         x0: x,
         y0: FEED_LANE.flagTop,
         y1: FEED_LANE.flagBottom,
-        stub: words(figure, 14),
+        stub: room(x) ? words(figure, 14) : '',
         aria,
         backfill: !!it.backfill,
       })
@@ -209,6 +240,8 @@ export function marksForItems(items = [], win) {
       x0: x,
       y0: FEED_LANE.tickTop,
       index: 0,
+      // "3 gl", "10.0 km" — the artboard prints the figure under its tick.
+      stub: room(x) ? words(figure, 12) : '',
       aria,
       backfill: !!it.backfill,
     })

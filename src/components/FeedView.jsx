@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { Words, Toggle2, Btn, Empty, SkeletonLines, Inspector, InspectorSection } from './mt/index.js'
 import { Timeline } from './mt/timeline/index.js'
 import { Log } from './mt/log/index.js'
@@ -12,15 +12,19 @@ import { loadGlobalFeed, loadFollowingFeed, FEED_SUBJECT_COLLECTION } from '../s
 import { isDiscoveryConfigured } from '../services/discoveryService.js'
 import { supabase } from '../services/supabase.js'
 import { canEngage, engagementBlockedReason } from '../utils/engagement.js'
-import { dayKey } from '../utils/timeline.js'
+import { dayName, isoWeek } from '../utils/timeline.js'
 import {
-  feedDayWindow,
+  feedWindow,
+  itemsInWindow,
   marksForItems,
   peopleLanes,
   feedLogDays,
   myFeedItems,
   runningItem,
   whoOf,
+  trackOf,
+  clockOf,
+  feedEntryText,
 } from '../utils/feedTimeline.js'
 import FeedInspector from './FeedInspector.jsx'
 import DiscoverView from './DiscoverView.jsx'
@@ -44,6 +48,11 @@ const SHOW = [
   { id: 'notes', label: 'Notes' },
 ]
 
+const ZOOMS = [
+  { id: 'day', label: 'Day' },
+  { id: 'week', label: 'Week' },
+]
+
 const VIEW_KEY = 'tracker-feed-view'
 const PAGE = 40
 
@@ -56,7 +65,13 @@ function loadView() {
   }
 }
 
-const isNotes = (it) => it.substrate === 'list' || it.substrate === 'dataset' || it.type === 'milestone'
+// RESULTS vs NOTES splits by what was logged, exactly as the timeline's
+// shapes do: a figure (tick) against words (flag) — a note, a dataset row, a
+// match result, a project step.
+const isNotes = (it) =>
+  it.substrate === 'list' || it.substrate === 'dataset' || it.substrate === 'game' || it.type === 'milestone'
+
+const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
 // SESSIONS — the same records read two ways (MULTITRACK §F, §G).
 //
@@ -79,6 +94,7 @@ export default function FeedView() {
 
   const [tab, setTab] = useState('global')
   const [view, setView] = useState(loadView)
+  const [zoom, setZoom] = useState('day')
   const [show, setShow] = useState('all')
   const [selected, setSelected] = useState(null)
   const [items, setItems] = useState([])
@@ -179,27 +195,6 @@ export default function FeedView() {
     refresh()
   }, [tab, refresh])
 
-  const chrome = useMemo(
-    () => ({
-      title: 'Sessions',
-      centre: tab === 'discover' ? null : <Toggle2 value={view} onChange={pickView} options={VIEWS} ariaLabel="Reading" />,
-      right: view === 'log' && tab !== 'discover' ? <span className="mt-caps--s">Imports hidden</span> : null,
-      // The lanes and the Log place their own columns (§C.1); the shell owns
-      // the class, so nothing here cancels a gutter with a negative margin.
-      page: 'flush',
-      zoom:
-        view === 'log' && tab !== 'discover' ? (
-          <>
-            <span className="mt-dim">Show</span>
-            <Words value={show} onChange={setShow} options={SHOW} ariaLabel="Show" />
-          </>
-        ) : null,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, tab, show],
-  )
-  useChrome(chrome)
-
   /* ---- what the two readings draw ---------------------------------------- */
 
   const mine = useMemo(
@@ -209,21 +204,18 @@ export default function FeedView() {
   )
   const live = useMemo(() => runningItem(runningTimer, trackers, now, did), [runningTimer, trackers, did, now])
 
-  const dayStr = dayKey(anchor)
-  const myToday = useMemo(
-    () => [...mine.filter((it) => it.date === dayStr), ...(live && live.date === dayStr ? [live] : [])],
-    [mine, dayStr, live],
+  const mineAll = useMemo(() => (live ? [...mine, live] : mine), [mine, live])
+  const win = useMemo(
+    () => feedWindow(zoom, anchor, [...mineAll, ...items], now),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [zoom, anchor, mineAll, items],
   )
-  const theirToday = useMemo(() => items.filter((it) => it.date === dayStr), [items, dayStr])
+  const myWin = useMemo(() => itemsInWindow(mineAll, win), [mineAll, win])
+  const theirWin = useMemo(() => itemsInWindow(items, win), [items, win])
 
   const lanes = useMemo(
-    () => peopleLanes(theirToday, { myDid: did, myItems: myToday }),
-    [theirToday, did, myToday],
-  )
-  const win = useMemo(
-    () => feedDayWindow(anchor, [...myToday, ...theirToday], now),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [anchor, myToday, theirToday],
+    () => peopleLanes(theirWin, { myDid: did, myItems: myWin }),
+    [theirWin, did, myWin],
   )
   const marksByTrack = useMemo(() => {
     const out = {}
@@ -233,7 +225,7 @@ export default function FeedView() {
 
   // The Log reads the AppView when it is live and your own records when it is
   // not — either way, one item can only appear once.
-  const logSource = configured ? items : live ? [...mine, live] : mine
+  const logSource = configured ? items : mineAll
   const filtered = useMemo(
     () => (show === 'all' ? logSource : logSource.filter((it) => (show === 'notes' ? isNotes(it) : !isNotes(it)))),
     [logSource, show],
@@ -247,34 +239,126 @@ export default function FeedView() {
     [filtered, did, configured],
   )
 
+  const peopleCount = configured && items.length > 0 ? new Set(items.map((i) => i.actorDid)).size : 0
+
+  /* ---- the chrome ---------------------------------------------------------
+     Feed-Log.dc.html: "Sessions · Sat 19" and the Timeline | Log pair in the
+     left cluster, the scope words in their own 32px row. Desktop-FeedLog
+     moves the scopes to the bar's centre and puts the reading's status line
+     ("12 people · imports hidden · now 14:32") at its right (§C.2). */
+
+  const clock = hhmm(now)
+  const windowWord = zoom === 'week' ? `Week ${isoWeek(anchor)}` : dayName(anchor)
+  const title = tab === 'discover' ? 'Sessions' : `Sessions · ${windowWord}`
+
+  const showWords = (
+    <span className="mt-feed-showrow mt-feed-footrow">
+      <span className="mt-flex mt-gap-3">
+        <span className="mt-dim">Show</span>
+        <Words value={show} onChange={setShow} options={SHOW} ariaLabel="Show" />
+      </span>
+      {isMobile ? <span className="mt-feed-showend">Imports hidden</span> : null}
+    </span>
+  )
+  const zoomWords = (
+    <span className="mt-feed-footrow">
+      <Words value={zoom} onChange={setZoom} options={ZOOMS} ariaLabel="Zoom" />
+    </span>
+  )
+  const filterRow = tab === 'discover' ? null : view === 'log' ? showWords : zoomWords
+
+  const chrome = useMemo(
+    () => ({
+      left: (
+        <>
+          <span className={`mt-topbar-title mt-ink ${isMobile ? 'mt-caps--l' : 'mt-caps--xl'}`}>{title}</span>
+          {tab === 'discover' ? null : (
+            <Toggle2 value={view} onChange={pickView} options={VIEWS} ariaLabel="Reading" />
+          )}
+        </>
+      ),
+      // The scopes stay in the bar on EVERY scope, Discover included: they
+      // are the only way back out of it.
+      centre: isMobile ? null : (
+        <Words value={tab} onChange={setTab} options={SCOPES} ariaLabel="Whose marks" className="mt-feed-scopewords" />
+      ),
+      right: isMobile ? null : (
+        <span className="mt-caps--l">
+          {[
+            tab !== 'discover' && peopleCount > 0 ? `${peopleCount} people` : '',
+            tab !== 'discover' && view === 'log' ? 'imports hidden' : '',
+            `now ${clock}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      ),
+      // The lanes and the Log place their own columns (§C.1); the shell owns
+      // the class, so nothing here cancels a gutter with a negative margin.
+      page: 'flush',
+      zoom: isMobile ? filterRow : null,
+      act: isMobile ? null : filterRow,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view, tab, show, zoom, isMobile, title, peopleCount, clock],
+  )
+  useChrome(chrome)
+
   // §F: the newest line sits at the bottom and the list OPENS there. Once per
   // reading/scope, and never again — a reader scrolling back through older
-  // days is not dragged forward.
+  // days is not dragged forward. The measure has to wait for layout (and for
+  // the web font's metrics), so it runs again on the next frame.
   const atEnd = useRef(false)
   useEffect(() => {
     atEnd.current = false
-  }, [view, tab])
-  useEffect(() => {
+  }, [view, tab, show])
+  useLayoutEffect(() => {
     if (view !== 'log' || tab === 'discover' || atEnd.current || days.length === 0) return
     atEnd.current = true
-    window.scrollTo(0, document.documentElement.scrollHeight)
-  }, [view, tab, days.length])
+    const toEnd = () => window.scrollTo(0, document.documentElement.scrollHeight)
+    toEnd()
+    const raf = requestAnimationFrame(toEnd)
+    const t = setTimeout(toEnd, 120)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(t)
+    }
+  }, [view, tab, show, days.length])
 
   const byId = useMemo(() => {
     const m = new Map()
-    for (const it of [...mine, ...items]) m.set(it.id, it)
-    if (live) m.set(live.id, live)
+    for (const it of [...mineAll, ...items]) m.set(it.id, it)
     return m
-  }, [mine, items, live])
+  }, [mineAll, items])
   const selItem = selected ? byId.get(selected) : null
 
   /* ---- the bodies --------------------------------------------------------- */
+
+  // "Their tracks · week 38" in the desktop inspector: the selected person's
+  // own lanes, drawn from the marks already on this screen (Desktop-FeedLog).
+  const theirBoard = useMemo(() => {
+    if (!selItem?.actorDid) return null
+    const week = feedWindow('week', anchor, [], now)
+    const days7 = itemsInWindow([...mineAll, ...items], week).filter((it) => it.actorDid === selItem.actorDid)
+    const byTracker = new Map()
+    for (const it of days7) {
+      const key = it.trackerUri || it.name || 'track'
+      if (!byTracker.has(key)) byTracker.set(key, { uri: key, name: it.name || 'a track', color: it.color || null, items: [] })
+      byTracker.get(key).items.push(it)
+    }
+    const tracks = [...byTracker.values()].slice(0, 4)
+    if (tracks.length === 0) return null
+    const marks = {}
+    for (const t of tracks) marks[t.uri] = marksForItems(t.items, week)
+    return { window: week, tracks, marks, count: byTracker.size, week: isoWeek(anchor) }
+  }, [selItem, mineAll, items, anchor, now])
 
   const inspector = selItem ? (
     <FeedInspector
       uri={selItem.uri}
       item={selItem}
       head="Selected mark"
+      board={theirBoard}
       onClose={() => setSelected(null)}
     />
   ) : null
@@ -282,22 +366,22 @@ export default function FeedView() {
   const legend = (
     <div className="mt-feed-legend">
       <span>
-        <span className="mt-feed-key mt-feed-key--block" aria-hidden="true" /> a timed session
+        <span className="mt-feed-key mt-feed-key--block" aria-hidden="true" /> timed session
       </span>
       <span>
         <span className="mt-feed-key mt-feed-key--tick" aria-hidden="true" /> a logged figure
       </span>
       <span>
-        <span className="mt-feed-key mt-feed-key--flag" aria-hidden="true" /> a note or a row
+        <span className="mt-feed-key mt-feed-key--flag" aria-hidden="true" /> a note or row
       </span>
     </div>
   )
 
   const timelineBody = (
     <>
-      <div className="mt-feed-tl">
+      <div className={`mt-feed-tl${zoom === 'day' ? ` mt-feed-tl--h${(3 - ((win.cols[0]?.start?.getHours() || 0) % 3)) % 3}` : ''}`}>
         <Timeline
-          zoom="day"
+          zoom={zoom}
           window={win}
           now={now}
           anchor={anchor}
@@ -305,17 +389,27 @@ export default function FeedView() {
           marksByTrack={marksByTrack}
           selected={selected}
           onSelect={(id) => setSelected(id)}
-          onShift={(d) => shift(d, 'sessions')}
+          onShift={(d) => shift(zoom === 'week' ? d * 7 : d, 'sessions')}
           onToday={() => goToday('sessions')}
+          // Pinch is the second path to the dock's two zoom words (§E.4);
+          // the feed has no year, so pinching past a week stays on it.
+          onZoom={(z) => setZoom(z === 'day' ? 'day' : 'week')}
           rulerLabel="Person"
-          playheadLabel={`NOW ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`}
+          playheadLabel={`NOW ${clock}`}
           labelCol={96}
         />
       </div>
       {legend}
-      {selItem ? null : (
-        <p className="mt-feed-hint mt-meta mt-dim">Tap a mark to read it.</p>
-      )}
+      {isMobile ? (
+        <div className="mt-feed-sel" aria-live="polite">
+          <div className="mt-caps--s">Selected</div>
+          {selItem ? (
+            <SelectedMark item={selItem} viewerDid={did} likes={likes} />
+          ) : (
+            <p className="mt-meta mt-dim mt-mt-1">Tap a mark to read it.</p>
+          )}
+        </div>
+      ) : null}
     </>
   )
 
@@ -341,6 +435,8 @@ export default function FeedView() {
     </>
   )
 
+  const reading = view === 'timeline' ? timelineBody : logBody
+
   let body
   if (tab === 'discover') {
     // DiscoverView carries its own search, filter words, sort, skeleton and
@@ -349,19 +445,31 @@ export default function FeedView() {
   } else if (!configured) {
     // The dark AppView doesn't switch off what never needed it: follows are
     // records in your own repo and your marks are already saved, so the
-    // screen shows your own lane and says the rest is coming.
+    // screen shows your own lane FIRST and says the rest is coming under it.
+    const note = (
+      <Empty
+        title="Not switched on yet"
+        copy={
+          tab === 'following'
+            ? 'The feed lights up soon — you can follow people now, and their public marks will be waiting here.'
+            : 'Everything you log is already saved to your account — other people’s marks appear here the moment it goes live.'
+        }
+      />
+    )
+    // The Log reads upward to the newest line, so the standing note goes
+    // ABOVE it and the last thing on the page is still today (§F); the
+    // timeline reads left to right, so there the note follows the lanes.
+    const aside = (
+      <>
+        {note}
+        {tab === 'following' ? <div className="mt-feed-pad"><PeopleSearch /></div> : null}
+      </>
+    )
     body = (
       <>
-        <Empty
-          title="Not switched on yet"
-          copy={
-            tab === 'following'
-              ? 'The feed lights up soon — you can follow people now, and their public marks will be waiting here.'
-              : 'Everything you log is already saved to your account — other people’s marks appear here the moment it goes live.'
-          }
-        />
-        {view === 'timeline' ? timelineBody : logBody}
-        {tab === 'following' ? <div className="mt-feed-pad"><PeopleSearch /></div> : null}
+        {view === 'log' ? aside : null}
+        {reading}
+        {view === 'log' ? null : aside}
       </>
     )
   } else if (loading && items.length === 0) {
@@ -389,7 +497,7 @@ export default function FeedView() {
         />
       )
   } else {
-    body = view === 'timeline' ? timelineBody : logBody
+    body = reading
   }
 
   // A note or a refresh over a scope that can't fetch is the head arguing with
@@ -399,55 +507,122 @@ export default function FeedView() {
   return (
     <PullToRefresh onRefresh={refresh}>
       <div className="mt-feed">
-        <div className="mt-feed-scope">
-          <Words value={tab} onChange={setTab} options={SCOPES} ariaLabel="Whose marks" />
-          {fetchable && tab !== 'discover' && items.length > 0 ? (
-            <span className="mt-caps--s">{`${new Set(items.map((i) => i.actorDid)).size} people`}</span>
-          ) : null}
-        </div>
+        {/* The 32px scope row of Feed-Log.dc.html. It STICKS under the bar:
+            the Log opens at the bottom of the day, so a row that scrolled
+            away would take the only way between scopes with it. On desktop
+            the scopes are in the bar itself (§C.2) and this row is gone. */}
+        {isMobile ? (
+          <div className="mt-feed-scope">
+            <Words value={tab} onChange={setTab} options={SCOPES} ariaLabel="Whose marks" />
+            {fetchable && peopleCount > 0 ? (
+              <span className="mt-caps--s">{`${peopleCount} people`}</span>
+            ) : null}
+          </div>
+        ) : null}
 
-        <div className={isMobile ? undefined : 'mt-feed-desk'}>
+        <div className={!isMobile && tab !== 'discover' ? 'mt-feed-desk' : undefined}>
           <div className="mt-feed-main">{body}</div>
-          {tab === 'discover' ? null : isMobile ? (
-            inspector
-          ) : (
-            inspector || (
-              <Inspector>
-                <InspectorSection label="Selected mark">
-                  <p className="mt-meta mt-dim">Choose a line to read it, note it or reply.</p>
-                </InspectorSection>
-              </Inspector>
-            )
-          )}
+          {tab === 'discover' || isMobile
+            ? null
+            : inspector || (
+                <Inspector>
+                  <InspectorSection label="Selected mark">
+                    <p className="mt-meta mt-dim">Choose a line to read it, note it or reply.</p>
+                  </InspectorSection>
+                </Inspector>
+              )}
         </div>
       </div>
     </PullToRefresh>
   )
 }
 
-// The words under a selected line (Feed-Log.dc.html): who noted it, the two
-// verbs, and the way to the person's own tracks. The gate here is the cheap
-// one — the local follow store only — so an unknown owner→viewer edge hides
-// the verb rather than promising it; the thread does the authoritative check.
-function LineActions({ item, likes, viewerDid }) {
-  if (!item) return null
+/* ==========================================================================
+   The selected mark, under the lanes (Feed-Timeline.dc.html)
+   ========================================================================== */
+
+// Four lines and three words: who and what, the figure with its scope, then
+// Note it · Reply · Their tracks ›. The whole thread — the words, the images,
+// the replies, the moderation actions — is one tap away in ActivityDetail.
+function SelectedMark({ item, viewerDid, likes }) {
+  const { allowed, liked, count, note, reason } = engagementOf(item, likes, viewerDid)
+  const meta = [clockOf(item), feedEntryText(item), item.total || '', count > 0 ? `noted by ${count}` : '']
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <>
+      <div className="mt-feed-sel-t">{`${whoOf(item, viewerDid)} · ${trackOf(item)}`}</div>
+      {meta ? <div className="mt-s mt-dim mt-mt-1">{meta}</div> : null}
+      <div className="mt-feed-sel-acts">
+        {item.live ? (
+          <span className="mt-meta mt-dim">Still running — it files when you stop the clock.</span>
+        ) : allowed ? (
+          <>
+            <Btn variant="line" onClick={note} aria-pressed={liked}>
+              {liked ? 'Noted' : 'Note it'}
+            </Btn>
+            <Btn variant="line" onClick={() => openActivity(item.uri, item)}>
+              Reply
+            </Btn>
+          </>
+        ) : (
+          <>
+            <span className="mt-meta mt-dim">{reason}</span>
+            <Btn variant="line" onClick={() => openActivity(item.uri, item)}>
+              Read the thread
+            </Btn>
+          </>
+        )}
+        {item.actorDid ? (
+          <Btn
+            variant="text"
+            className="mt-feed-x-end"
+            onClick={() =>
+              openUserProfile(item.actorDid, {
+                handle: item.actorHandle,
+                displayName: item.actorName,
+                avatar: item.actorAvatar,
+              })
+            }
+          >
+            {`${whoOf(item, viewerDid) === 'you' ? 'Your' : 'Their'} tracks ›`}
+          </Btn>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+// The gate here is the cheap one — the local follow store only — so an
+// unknown owner→viewer edge hides the verb rather than promising it; the
+// thread does the authoritative check.
+function engagementOf(item, likes, viewerDid) {
   const mode = item.engagement || 'everyone'
   const isMine = item.actorDid && item.actorDid === viewerDid
   const liked = likes.some((l) => l.value?.subject === item.uri)
   const delta = (liked ? 1 : 0) - (item.likedByMe ? 1 : 0)
   const count = Math.max(0, (item.likeCount || 0) + delta)
   const allowed =
-    isMine ||
-    canEngage({
-      ownerDid: item.actorDid,
-      viewerDid,
-      mode,
-      rel: { viewerFollowsOwner: isFollowing(item.actorDid), ownerFollowsViewer: null },
-    })
+    !item.live &&
+    (isMine ||
+      canEngage({
+        ownerDid: item.actorDid,
+        viewerDid,
+        mode,
+        rel: { viewerFollowsOwner: isFollowing(item.actorDid), ownerFollowsViewer: null },
+      }))
   const note = () => {
     if (liked) unlikeSubject(item.uri)
     else likeSubject({ subjectUri: item.uri, subjectDid: item.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }
+  return { allowed, liked, count, note, reason: engagementBlockedReason(mode) || 'Responses are limited here.' }
+}
+
+// The words under a selected line (Feed-Log.dc.html): who noted it, the two
+// verbs, and the way to the person's own tracks.
+function LineActions({ item, likes, viewerDid }) {
+  if (!item) return null
+  const { allowed, liked, count, note, reason } = engagementOf(item, likes, viewerDid)
   return (
     <>
       <span>{count > 0 ? `noted by ${count}` : 'not noted yet'}</span>
@@ -456,7 +631,7 @@ function LineActions({ item, likes, viewerDid }) {
           {liked ? 'Noted' : 'Note it'}
         </button>
       ) : (
-        <span>{engagementBlockedReason(mode) || 'Responses are limited here.'}</span>
+        <span>{reason}</span>
       )}
       <button type="button" className="mt-feed-x-word" onClick={() => openActivity(item.uri, item)}>
         {allowed ? 'Reply' : 'Read the thread'}

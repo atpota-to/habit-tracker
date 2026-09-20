@@ -71,9 +71,9 @@ export default function ReportSheet({ open, target, onClose }) {
       }
       foot={
         <>
-          <Btn variant="text" onClick={onClose} disabled={busy}>
-            Not now
-          </Btn>
+          {/* The one way out is the head's Cancel; the foot carries the verb
+              and its object, at the thumb. */}
+          <span />
           <Btn onClick={submit} disabled={!canSubmit}>
             {busy ? 'Sending…' : 'Send report'}
           </Btn>

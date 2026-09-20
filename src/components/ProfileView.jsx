@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Avatar from './mt/Avatar.jsx'
@@ -8,8 +7,10 @@ import Empty from './mt/Empty.jsx'
 import Timeline from './mt/timeline/Timeline.jsx'
 import Line from './mt/log/Line.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
+import LevelBadge from './LevelBadge.jsx'
 import { useMinute } from './profile/useMinute.js'
 import { useChrome } from '../hooks/useChrome.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
@@ -21,6 +22,7 @@ import { supabase } from '../services/supabase.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { setThemeChoice } from '../utils/theme.js'
 import { formatCompact } from '../utils/format.js'
+import { BADGES_BY_ID } from '../utils/leveling.js'
 import { levelWords, nowWord, ownTracks, recentOwnLines, weekWindow, weekWord } from '../utils/profileView.js'
 
 const PAPER_WORDS = [
@@ -38,24 +40,34 @@ const RECENT = 10
 // counts. Then their week as a mini multitrack, the latest ten lines, and the
 // progression rows. No tiles, no ring, no year grid.
 export default function ProfileView() {
-  const navigate = useNavigate()
   const { session } = useAuth()
   const { trackers, entriesByTracker, follows, profile, preferences, runningTimer } = useTrackers()
-  const { level, title, progress, earnedBadges, referrals } = useLeveling()
+  const { level, title, progress, earnedBadges, equippedBadge, referrals } = useLeveling()
   const { items, lastSeen } = useNotifications()
   const unread = unreadCount(items, lastSeen)
   const now = useMinute()
 
+  // §C.2: on desktop the top bar's right slot is the screen's status line —
+  // narrow caps, dim, figures with their scope.
+  const isMobile = useIsMobile()
+  const trackCount = trackers.filter((t) => !t.value?.archivedAt).length
   const chrome = useMemo(
     () => ({
       title: 'You',
+      right: isMobile ? null : (
+        <span className="mt-caps--l">
+          {[`${trackCount} ${trackCount === 1 ? 'track' : 'tracks'}`, `level ${level}`, nowWord(now).toLowerCase()]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      ),
       act: (
         <Btn variant="line" onClick={openEditProfile}>
           Edit profile
         </Btn>
       ),
     }),
-    []
+    [isMobile, trackCount, level, now]
   )
   useChrome(chrome)
 
@@ -105,6 +117,8 @@ export default function ProfileView() {
     [trackers, entriesByTracker, now, runningTimer]
   )
   const xp = levelWords({ level, title, progress })
+  // The badge you chose to wear rides in front of the level (§J: content, not chrome).
+  const equippedFlair = BADGES_BY_ID[equippedBadge]?.icon || ''
 
   // The follower / following words open your public profile's People list —
   // the same view others see when they tap you in a line.
@@ -121,7 +135,7 @@ export default function ProfileView() {
           onClick={openNotifications}
           ariaLabel={unread > 0 ? `Notifications, ${unread} new` : 'Notifications'}
         />
-        <Row k="Settings" v="Paper, sharing, data" t="›" to="/settings" />
+        <Row k="Settings" v="Sharing, moderation, data" t="›" to="/settings" />
         <Row>
           <span className="mt-row-k">Paper</span>
           <Words value={paper} onChange={pickPaper} options={PAPER_WORDS} ariaLabel="Paper" />
@@ -137,14 +151,36 @@ export default function ProfileView() {
           {eff.description ? <p className="mt-you-bio">{eff.description}</p> : null}
           <div className="mt-you-counts">
             <span>
-              <span className="mt-num">Level {level}</span> <span className="mt-dim">· {title}</span>
+              <LevelBadge level={level} flair={equippedFlair} /> <span className="mt-dim">· {title}</span>
             </span>
-            <button type="button" className="mt-you-count" onClick={openPeople}>
-              <span className="mt-num">{appViewLive ? formatCompact(followers) : '—'}</span>{' '}
-              <span className="mt-dim">followers</span>
+            <button
+              type="button"
+              className="mt-you-count"
+              onClick={openPeople}
+              aria-label={
+                appViewLive ? `${followers.toLocaleString()} followers, open the people list` : 'Followers, no reading yet'
+              }
+              title={appViewLive ? undefined : 'No reading yet — this count comes online with the network view.'}
+            >
+              <span className="mt-num" aria-hidden="true">
+                {appViewLive ? formatCompact(followers) : '—'}
+              </span>{' '}
+              <span className="mt-dim" aria-hidden="true">
+                followers
+              </span>
             </button>
-            <button type="button" className="mt-you-count" onClick={openPeople}>
-              <span className="mt-num">{formatCompact(follows.length)}</span> <span className="mt-dim">following</span>
+            <button
+              type="button"
+              className="mt-you-count"
+              onClick={openPeople}
+              aria-label={`${follows.length.toLocaleString()} following, open the people list`}
+            >
+              <span className="mt-num" aria-hidden="true">
+                {formatCompact(follows.length)}
+              </span>{' '}
+              <span className="mt-dim" aria-hidden="true">
+                following
+              </span>
             </button>
             <SupporterBadge show={supporter} />
           </div>
@@ -180,7 +216,7 @@ export default function ProfileView() {
 
       <Section label="Recent">
         {recent.length === 0 ? (
-          <Empty copy="Nothing logged yet. Your latest marks land here." />
+          <Empty title="Nothing logged yet" copy="Your latest marks land here, newest first." />
         ) : (
           <div className="mt-log mt-you-recent">
             {recent.map((l) => (
@@ -203,6 +239,9 @@ export default function ProfileView() {
           <Row k="Level" v={xp.head} />
           {xp.span > 0 ? (
             <>
+              <Row k="XP" v={xp.xp} />
+              {/* The bar is the XP row's own underline: a filled ink line over
+                  the grid ink a slot that has not happened yet is drawn in. */}
               <div
                 className="mt-you-xp"
                 role="progressbar"
@@ -213,7 +252,6 @@ export default function ProfileView() {
               >
                 <span className="mt-you-xp-fill" style={{ width: `${xp.pct}%` }} />
               </div>
-              <div className="mt-note">{xp.xp}</div>
             </>
           ) : null}
           <Row
@@ -225,9 +263,9 @@ export default function ProfileView() {
           <Row k="Leaderboard" v="Ranked by XP" t="›" to="/leaderboard" />
           <Row
             k="Referrals"
-            v={appViewLive ? formatCompact(referrals) : 'Coming online'}
+            v={appViewLive ? `${formatCompact(referrals)} joined through you` : 'Coming online'}
             t="›"
-            onClick={() => navigate('/settings')}
+            to="/settings"
           />
         </Group>
       </Section>

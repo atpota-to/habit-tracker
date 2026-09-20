@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import Sheet from './mt/Sheet.jsx'
 import Btn from './mt/Btn.jsx'
 import Row, { Group } from './mt/Row.jsx'
@@ -28,6 +28,7 @@ import { toDraftRoundFields } from '../constants/gamePresets.js'
 import { generateRkey } from '../utils/tid.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
+import { labelName, labelOf } from '../utils/labels.js'
 import { OPTION_GROUPS, optionForPreset, previewPace, previewReading, specVerdict, summaryLine } from '../utils/createView.js'
 
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
@@ -144,6 +145,25 @@ export function buildFields(draft) {
   return base
 }
 
+/**
+ * What is stopping Create, in the user's words — it becomes the primary
+ * button's label, so a disabled primary always says why it is disabled. It
+ * reads a whole draft, so the pasted-spec path is held to the same bar as the
+ * typed one (a dataset spec with no columns would otherwise write a
+ * column-less record).
+ */
+export function blockerFor(d) {
+  if (!d?.name?.trim()) return 'Name it to continue'
+  const c = d.config || {}
+  if (d.substrate === 'dataset' && serializeFields(c.fields || []).length === 0) {
+    return (c.fields || []).length ? 'Name your column to continue' : 'Add a column to continue'
+  }
+  if (d.substrate === 'game' && serializeFields(c.roundFields || []).length === 0) {
+    return (c.roundFields || []).length ? 'Name your score column to continue' : 'Add a score column to continue'
+  }
+  return ''
+}
+
 // A Build / Break yes-or-no gets a habit-flavoured goal the moment the goal
 // step is reachable — still switchable to No goal (an open track).
 function withDefaultGoal(d) {
@@ -238,15 +258,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
   // Which step the collection screen was opened from, so ‹ Back goes back.
   const [connectFrom, setConnectFrom] = useState('kind')
   const state = useTrackers()
-  const topRef = useRef(null)
-
-  // Each view is its own screen, so it opens at its own top. The Sheet keeps
-  // one scrolling body across them, which would otherwise hand the next step
-  // the last one's scroll position.
-  useEffect(() => {
-    const body = topRef.current?.closest('.mt-sheet-body')
-    if (body) body.scrollTop = 0
-  }, [view])
+  const verdictId = `${useId()}-verdict`
 
   useEffect(() => {
     if (!open) return
@@ -280,25 +292,9 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const substrateLabel = SUBSTRATE_META[substrate]?.label || 'Track'
   const unit = (config.unit || '').trim()
 
-  const datasetOk = substrate !== 'dataset' || serializeFields(config.fields || []).length > 0
-  const gameOk = substrate !== 'game' || serializeFields(config.roundFields || []).length > 0
-  const nameOk = !!draft.name.trim()
-  const canSubmit = nameOk && !!substrate && datasetOk && gameOk
+  const blocker = blockerFor(draft)
+  const canSubmit = !!substrate && !blocker
   const willImport = !!draft.connectionBackfill && !!draft.connection?.collection
-
-  // What is stopping Create, in the user's words — it becomes the button's
-  // label, so a disabled primary always says why it is disabled.
-  const blocker = !nameOk
-    ? 'Name it to continue'
-    : !datasetOk
-      ? (config.fields || []).length
-        ? 'Name your column to continue'
-        : 'Add a column to continue'
-      : !gameOk
-        ? (config.roundFields || []).length
-          ? 'Name your score column to continue'
-          : 'Add a score column to continue'
-        : ''
 
   const goalFields = useMemo(() => serializeFields(config.fields || []), [config.fields])
   const goalRollups = useMemo(
@@ -310,13 +306,15 @@ export default function CreateTrackerSheet({ open, onClose }) {
     [config.rollups, goalFields],
   )
 
-  const pace = previewPace(draft.goal, substrate === 'number' ? scale : 0, unit)
+  const pace = previewPace(draft.goal, substrate === 'number' ? scale : 0, unit, substrate)
 
   // An empty box is not a mistake: the verdict and the errors only speak once
   // there is something to read.
   const spec = useMemo(() => (view === 'spec' && specText.trim() ? parseSpec(specText) : null), [view, specText])
   const specDraft = useMemo(() => (spec ? draftFromSpec(spec) : null), [spec])
   const verdict = specVerdict(specText, spec?.errors || [])
+  // The pasted spec answers to the same bar as the typed draft.
+  const specBlocker = specDraft ? blockerFor(specDraft) : ''
 
   const toGoal = () => {
     setDraft((d) => withDefaultGoal(d))
@@ -361,11 +359,15 @@ export default function CreateTrackerSheet({ open, onClose }) {
   }
 
   const createFromSpec = () => {
-    if (!specDraft) return
+    if (!specDraft || blockerFor(specDraft)) return
     submit(withDefaultGoal(specDraft))
   }
 
   const chosen = optionForPreset(draft.presetId)
+  // The foot reads the draft back only once it has a name of its own: a bare
+  // "Number" is not a read-back of anything (§I — readings are figures with a
+  // unit and a scope).
+  const summary = draft.name.trim() ? summaryLine(draft, { substrateLabel }) : ''
 
   const title =
     view === 'spec'
@@ -409,10 +411,12 @@ export default function CreateTrackerSheet({ open, onClose }) {
     const noGoalStep = substrate === 'project'
     foot = (
       <>
-        {blocker ? (
+        {noGoalStep ? (
+          // The blocker is already the button's word; the left says the draft
+          // back instead of repeating it.
+          <span className="mt-meta mt-dim mt-ellipsis">{summary}</span>
+        ) : blocker ? (
           <span className="mt-meta mt-dim">{blocker}</span>
-        ) : noGoalStep ? (
-          <span className="mt-meta mt-dim mt-ellipsis">{summaryLine(draft, { substrateLabel })}</span>
         ) : (
           <Btn variant="text" onClick={() => submit()} disabled={submitting}>
             {submitting ? 'Creating…' : willImport ? 'Create and import' : 'Create without a goal'}
@@ -430,7 +434,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
   } else if (view === 'goal') {
     foot = (
       <>
-        <span className="mt-meta mt-dim mt-ellipsis">{summaryLine(draft, { substrateLabel })}</span>
+        <span className="mt-meta mt-dim mt-ellipsis">{summary}</span>
         <Btn onClick={() => submit()} disabled={!canSubmit || submitting}>
           {submitting ? 'Creating…' : blocker || (willImport ? 'Create and import' : 'Create track')}
         </Btn>
@@ -449,8 +453,8 @@ export default function CreateTrackerSheet({ open, onClose }) {
         >
           Edit the fields instead
         </Btn>
-        <Btn onClick={createFromSpec} disabled={!specDraft || !specDraft.name.trim() || submitting}>
-          {submitting ? 'Creating…' : specDraft && !specDraft.name.trim() ? 'The spec needs a name' : 'Create from spec'}
+        <Btn onClick={createFromSpec} disabled={!specDraft || !!specBlocker || submitting}>
+          {submitting ? 'Creating…' : specBlocker || 'Create from spec'}
         </Btn>
       </>
     )
@@ -474,8 +478,10 @@ export default function CreateTrackerSheet({ open, onClose }) {
   }
 
   return (
-    <Sheet open={open} onClose={onClose} scrim={false} title={title} left={left} foot={foot}>
-      <div ref={topRef} aria-hidden="true" />
+    // Each view is its own screen, so it opens at its own top: the Sheet
+    // keeps one scrolling body across them, which would otherwise hand the
+    // next step the last one's scroll position.
+    <Sheet open={open} onClose={onClose} scrim={false} title={title} left={left} foot={foot} scrollResetKey={view}>
       {view === 'kind' ? (
         <>
           <h2 className="mt-h mt-new-h">What does it record?</h2>
@@ -512,8 +518,8 @@ export default function CreateTrackerSheet({ open, onClose }) {
             reading={previewReading(draft)}
             pace={pace}
           />
-          <h2 className="mt-h mt-new-h">A goal? Optional.</h2>
-          <p className="mt-copy mt-dim mt-new-lede">
+          <h2 className="mt-new-goalh">A goal? Optional.</h2>
+          <p className="mt-new-goalsub">
             A goal draws the pace line and counts the days you kept. Change or remove it any time.
           </p>
           <GoalPicker
@@ -546,8 +552,12 @@ export default function CreateTrackerSheet({ open, onClose }) {
             rows={10}
             placeholder={SPEC_PLACEHOLDER}
             className="mt-new-spec"
+            aria-invalid={spec?.errors?.length ? true : undefined}
+            aria-describedby={verdictId}
           />
-          <div className="mt-new-verdict">
+          {/* The verdict reads itself out as the box fills — politely, since
+              it changes on every keystroke. */}
+          <div id={verdictId} className="mt-new-verdict" aria-live="polite">
             <span className="mt-m mt-num">{verdict.text}</span>
             {spec?.errors?.length ? <span className="mt-meta mt-dim">{spec.errors[0]}</span> : null}
           </div>
@@ -565,12 +575,14 @@ export default function CreateTrackerSheet({ open, onClose }) {
             <>
               <CreatePreviewLane
                 draft={specDraft}
+                head="Read back"
                 caption="Week zoom"
                 reading={previewReading(specDraft)}
                 pace={previewPace(
                   specDraft.goal,
                   specDraft.substrate === 'number' ? Math.max(0, Math.min(6, Number(specDraft.config.scale) || 0)) : 0,
                   (specDraft.config.unit || '').trim(),
+                  specDraft.substrate,
                 )}
               />
               <dl className="mt-new-read">
@@ -622,8 +634,11 @@ function specReadBack(d) {
   if ((d.config.vocabulary || []).length) out.push(['choices', d.config.vocabulary.join(' · ')])
   const columns = serializeFields(d.config.fields || [])
   if (columns.length) out.push(['columns', columns.map((f) => f.label).join(' · ')])
-  if (d.goal) out.push(["goal", goalLine(d.goal, scale, d.substrate)])
+  if (d.goal) out.push(['goal', goalLine(d.goal, scale, d.substrate)])
   if (d.connection?.collection) out.push(['connection', `${d.connection.collection} · ${d.connection.metric || 'count'}`])
-  out.push(['visibility', d.visibility])
+  // "label  brick · public" — the tape label and who sees it read as one line
+  // (New-Spec.dc.html).
+  const lab = labelOf(d.color)
+  out.push(['label', `${lab ? labelName(lab).toLowerCase() : 'none'} · ${d.visibility}`])
   return out
 }

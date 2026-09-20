@@ -121,7 +121,10 @@ export default function NotificationsSheet({ open, onClose }) {
         loading ? (
           <SkeletonLines n={5} />
         ) : (
-          <Empty copy="Nothing yet. You’ll hear when someone invites you to a league, joins yours, follows you, or replies to one of your marks." />
+          <Empty
+            title="Nothing yet"
+            copy="You’ll hear here when someone invites you to a league, joins yours, follows you, or replies to one of your marks."
+          />
         )
       ) : (
         <div className="mt-log mt-notif">

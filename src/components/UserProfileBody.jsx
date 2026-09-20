@@ -8,7 +8,6 @@ import { SkeletonLines } from './mt/Skeleton.jsx'
 import Timeline from './mt/timeline/Timeline.jsx'
 import Line from './mt/log/Line.jsx'
 import FollowButton from './FollowButton.jsx'
-import ModerationMenu from './ModerationMenu.jsx'
 import FeedActivityCard from './FeedActivityCard.jsx'
 import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
@@ -17,16 +16,24 @@ import { useMinute } from './profile/useMinute.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import { useUserLevel } from '../hooks/useUserLevel.js'
-import { useTrackers, unblockUser, blockedDids } from '../state/trackerStore.js'
-import { openChallengeCreate, openUserProfile } from '../state/uiStore.js'
-import { pushToast } from '../state/toastStore.js'
+import { useLeveling } from '../hooks/useLeveling.js'
+import { useTrackers, blockedDids } from '../state/trackerStore.js'
+import { openUserProfile } from '../state/uiStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { effectiveProfile } from '../utils/profile.js'
-import { levelingFromXp } from '../utils/leveling.js'
+import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
 import { formatCompact } from '../utils/format.js'
-import { labelsByTracker, nowWord, publicTracks, recentFeedLines, weekWindow, weekWord } from '../utils/profileView.js'
+import {
+  labelsByTracker,
+  nowWord,
+  publicTracks,
+  recentFeedLines,
+  weekWindow,
+  weekWord,
+  RECENT_COLS,
+} from '../utils/profileView.js'
 import {
   loadFollowCounts,
   loadFollowingDids,
@@ -112,22 +119,17 @@ function PeopleList({ title, dids, total, emptyCopy }) {
 // data load (the sheet passes `open`, the page `true`).
 //
 // MULTITRACK §G "You" / Profile.dc.html: the identity block, one line of
-// counts, their week as a mini multitrack, their latest marks as lines, then
-// the actions. The three lists (Activity · Trackers · People) hang off word
-// choices below, so the `/profile/:did/:tab` deep links keep working.
+// counts, their week as a mini multitrack, their latest marks as lines. The
+// three lists (Activity · Trackers · People) hang off word choices below, so
+// the `/profile/:did/:tab` deep links keep working.
+//
+// The ACTIONS are not here: Follow · Invite to a league · Report · Block are
+// the artboard's foot, so the sheet hands `<ProfileActions/>` to its sticky
+// foot and the page declares it as the dock's action row.
 //
 // Everything shown is public data; it degrades to honest copy while the
 // AppView consumer is dark.
-export default function UserProfileBody({
-  did,
-  actor,
-  tab,
-  active = true,
-  hideModeration = false,
-  // The sheet puts the person's name in its title; the page's top bar is
-  // generic and keeps the full block.
-  hideName = false,
-}) {
+export default function UserProfileBody({ did, actor, tab, active = true }) {
   const { session } = useAuth()
   const { follows, blocks, profile: myProfile } = useTrackers()
   const isMe = did && did === session?.did
@@ -237,8 +239,19 @@ export default function UserProfileBody({
   const followerCount = Math.max(counts.followers, followerDids.length)
   const dark = !supabase
 
+  // Their level comes from the AppView (it is derived there for everyone);
+  // YOUR OWN comes from the same local derivation the You tab reads, so your
+  // public page still states it while the AppView is dark.
   const remote = useUserLevel(did)
-  const theirLevel = remote?.xp != null ? levelingFromXp(remote.xp) : null
+  const mine = useLeveling()
+  const theirLevel = isMe
+    ? { level: mine.level, title: mine.title }
+    : remote?.xp != null
+      ? levelingFromXp(remote.xp)
+      : null
+  // The badge they equipped, as flair in front of the figure (§J allows this
+  // one emoji beside a name: it is the reward they chose to wear).
+  const theirFlair = BADGES_BY_ID[isMe ? mine.equippedBadge : remote?.equippedBadge]?.icon || ''
 
   const win = useMemo(() => weekWindow(now), [now])
   const board = useMemo(
@@ -250,27 +263,41 @@ export default function UserProfileBody({
 
   if (!did) return null
 
+  // A figure nobody can read yet is withheld, not faked: an em dash, with the
+  // reason in the label a screen reader gets (§I — never a false zero).
+  const countWord = (n, known, label) => (
+    <button
+      type="button"
+      className="mt-you-count"
+      onClick={() => setSection('people')}
+      aria-label={known ? `${n.toLocaleString()} ${label}, open the people list` : `${label}, no reading yet`}
+      title={known ? undefined : 'No reading yet — this count comes online with the network view.'}
+    >
+      <span className="mt-num" aria-hidden="true">
+        {known ? formatCompact(n) : '—'}
+      </span>{' '}
+      <span className="mt-dim" aria-hidden="true">
+        {label}
+      </span>
+    </button>
+  )
+
   const head = (
     <div className="mt-you-head">
       <Avatar src={avatarUrl} name={name} size={56} />
       <div className="mt-grow">
-        {!hideName ? <div className="mt-you-name mt-ellipsis">{name}</div> : null}
+        <div className="mt-you-name mt-ellipsis">{name}</div>
         {handle ? <div className="mt-meta mt-dim mt-ellipsis">@{handle}</div> : null}
         {!blocked && eff.description ? <p className="mt-you-bio">{eff.description}</p> : null}
         <div className="mt-you-counts">
           {theirLevel ? (
             <span>
-              <LevelBadge level={theirLevel.level} /> <span className="mt-dim">· {theirLevel.title}</span>
+              <LevelBadge level={theirLevel.level} flair={theirFlair} />{' '}
+              <span className="mt-dim">· {theirLevel.title}</span>
             </span>
           ) : null}
-          <button type="button" className="mt-you-count" onClick={() => setSection('people')}>
-            <span className="mt-num">{dark ? '—' : formatCompact(followerCount)}</span>{' '}
-            <span className="mt-dim">followers</span>
-          </button>
-          <button type="button" className="mt-you-count" onClick={() => setSection('people')}>
-            <span className="mt-num">{dark ? '—' : formatCompact(followingCount)}</span>{' '}
-            <span className="mt-dim">following</span>
-          </button>
+          {countWord(followerCount, !dark, 'followers')}
+          {countWord(followingCount, !dark || isMe, 'following')}
           <SupporterBadge show={supporter} />
         </div>
         {handle ? (
@@ -292,19 +319,7 @@ export default function UserProfileBody({
           <Row
             k="Blocked"
             v="You blocked this account"
-            t={
-              <Btn
-                variant="line"
-                size="s"
-                onClick={() => {
-                  unblockUser(did)
-                  pushToast('Unblocked', 'success')
-                }}
-              >
-                Unblock
-              </Btn>
-            }
-            note="They can’t see your activity on this app, and you won’t see theirs. Everything either of you logs stays a public record on the network."
+            note="They can’t see your activity on this app, and you won’t see theirs. Everything either of you logs stays a public record on the network. Unblock is in the foot."
           />
         </Group>
       </>
@@ -345,28 +360,14 @@ export default function UserProfileBody({
             {recent.length === 0 ? (
               <p className="mt-copy mt-dim mt-mt-1">No public activity yet.</p>
             ) : (
-              <div className="mt-log mt-you-recent">
+              <div className="mt-log mt-you-recent" style={{ '--mt-logcols': RECENT_COLS }}>
                 {recent.map((l) => (
-                  <Line key={l.id} time={l.when} swatch={l.label} track={l.track} entry={l.entry} />
+                  <Line key={l.id} time={l.when} swatch={l.label} track={l.track} entry={l.entry} total={l.total} />
                 ))}
               </div>
             )}
           </Section>
         </>
-      ) : null}
-
-      {!isMe ? (
-        <div className="mt-you-foot">
-          <FollowButton did={did} variant="ink" size="m" />
-          <Btn variant="line" onClick={() => openChallengeCreate(null, { invite: { did, handle } })}>
-            Invite to a league
-          </Btn>
-          {!hideModeration ? (
-            <span className="mt-you-foot-r">
-              <ModerationMenu target={{ type: 'account', did, handle }} />
-            </span>
-          ) : null}
-        </div>
       ) : null}
 
       {!dark ? (

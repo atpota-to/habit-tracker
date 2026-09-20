@@ -105,7 +105,11 @@ export default function LeaderboardView() {
                     {you ? <span className="mt-dim"> · you</span> : null}
                   </span>
                   <span className="mt-num mt-nowrap">
-                    {flair ? <span aria-hidden="true">{flair} </span> : null}
+                    {flair ? (
+                      <span className="mt-lb-flair" aria-hidden="true">
+                        {flair}{' '}
+                      </span>
+                    ) : null}
                     {level}
                   </span>
                   <span className="mt-num mt-nowrap">{formatCompact(r.xp)}</span>
@@ -117,7 +121,7 @@ export default function LeaderboardView() {
         {shown < rows.length ? (
           <div className="mt-lb-more">
             <Btn variant="line" block onClick={() => setShown((n) => n + PAGE)}>
-              Show more
+              Show more accounts
             </Btn>
           </div>
         ) : null}

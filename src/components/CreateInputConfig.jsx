@@ -12,6 +12,7 @@ import GameInputConfig from './GameInputConfig.jsx'
 import ProjectMilestoneBuilder from './ProjectMilestoneBuilder.jsx'
 import { useTrackers } from '../state/trackerStore.js'
 import { isConnectable, SUBSTRATE_META } from '../constants/kinds.js'
+import { namePlaceholder } from '../utils/createView.js'
 
 /**
  * STEP 2 — TUNE IT (New-2-Tune.dc.html).
@@ -27,18 +28,9 @@ import { isConnectable, SUBSTRATE_META } from '../constants/kinds.js'
  * `patchConfig` merges into the per-substrate config bag. `onConnect` opens
  * the collection screen (number tracks only).
  */
-const NAME_PLACEHOLDER = {
-  toggle: 'Floss',
-  counter: 'Cups of coffee',
-  value: 'Run',
-  rating: 'Mood',
-  clock: 'Deep work',
-  note: 'Garden log',
-  composer: 'Journal',
-  choice: 'Workout type',
-  form: 'Strength log',
-  scorecard: 'Darts',
-}
+// The one place a description is spelled out is the artboard's measure track;
+// every other shape says only that it is optional.
+const DESCRIPTION_PLACEHOLDER = { value: 'Optional · road and trail' }
 
 const VISIBILITY = [
   { id: 'public', label: 'Public' },
@@ -58,7 +50,7 @@ export default function CreateInputConfig({ draft, patch, patchConfig, onConnect
   const state = useTrackers()
   const { substrate, inputMethod, config } = draft
   const folders = state.folders || []
-  const placeholder = NAME_PLACEHOLDER[inputMethod] || (substrate === 'project' ? 'Kitchen reno' : 'Track')
+  const placeholder = namePlaceholder(substrate, inputMethod)
   const substrateLabel = SUBSTRATE_META[substrate]?.label || 'Track'
   const conn = draft.connection
 
@@ -74,14 +66,6 @@ export default function CreateInputConfig({ draft, patch, patchConfig, onConnect
           className="mt-new-name"
         />
       </Field>
-
-      <EmojiPicker
-        value={draft.icon}
-        onChange={(v) => patch({ icon: v })}
-        substrate={substrate}
-        variant="row"
-        suggestFrom={`${draft.name || ''} ${draft.description || ''}`}
-      />
 
       {substrate === 'number' ? (
         <NumberInputConfig inputMethod={inputMethod} config={config} patch={patchConfig} />
@@ -133,12 +117,20 @@ export default function CreateInputConfig({ draft, patch, patchConfig, onConnect
         <Swatches value={draft.color} onChange={(c) => patch({ color: c })} />
       </Field>
 
+      <EmojiPicker
+        value={draft.icon}
+        onChange={(v) => patch({ icon: v })}
+        substrate={substrate}
+        variant="row"
+        suggestFrom={`${draft.name || ''} ${draft.description || ''}`}
+      />
+
       <Field k="Description">
         <TextInput
           value={draft.description}
           onChange={(v) => patch({ description: v })}
           label="Description"
-          placeholder="Optional · road and trail"
+          placeholder={DESCRIPTION_PLACEHOLDER[inputMethod] || 'Optional'}
           maxLength={1000}
         />
       </Field>

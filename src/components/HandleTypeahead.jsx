@@ -28,14 +28,21 @@ export default function HandleTypeahead({ selected = [], onChange }) {
       setLoading(false)
       return undefined
     }
+    // A late answer to a query the user has already retyped (or left) must not
+    // land: the flag is read after the await, not before it.
+    let live = true
     setLoading(true)
     timer.current = setTimeout(async () => {
       const actors = await searchActorsTypeahead(q, 8)
+      if (!live) return
       const chosen = new Set(selected.map((s) => s.did))
       setResults(actors.filter((a) => !chosen.has(a.did)))
       setLoading(false)
     }, 220)
-    return () => timer.current && clearTimeout(timer.current)
+    return () => {
+      live = false
+      if (timer.current) clearTimeout(timer.current)
+    }
   }, [query, selected])
 
   const add = (actor) => {

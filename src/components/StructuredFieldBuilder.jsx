@@ -109,8 +109,11 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
             const name = (f.label || '').trim() || `Column ${i + 1}`
             const key = (f.key || '').trim() || slug(f.label)
             const numeric = f.type === 'number' || f.type === 'duration'
+            // A preset's default columns arrive without an `id` and are
+            // hydrated one tick later (GameInputConfig), so the key falls back
+            // to the position rather than rendering a run of undefined keys.
             return (
-              <div key={f.id}>
+              <div key={f.id || `col-${i}`}>
                 <div className="mt-ed-row mt-ed-row--field">
                   <span className="mt-ed-move">
                     <button type="button" className="mt-word" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${name} up`}>

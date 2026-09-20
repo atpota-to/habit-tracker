@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Btn, Jot, Sw, Row, Group, Empty, Inspector, InspectorSection } from './mt/index.js'
 import { Line } from './mt/log/index.js'
+import { Timeline } from './mt/timeline/index.js'
 import FollowButton from './FollowButton.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import ModerationMenu from './ModerationMenu.jsx'
@@ -20,7 +21,7 @@ import {
 } from '../state/trackerStore.js'
 import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
-import { canEngage, needsOwnerEdge, engagementBlockedReason } from '../utils/engagement.js'
+import { canEngage, needsOwnerEdge, engagementBlockedReason, engagementLabel } from '../utils/engagement.js'
 import { relativeTime } from '../utils/format.js'
 import { dayName, parseDayKey } from '../utils/timeline.js'
 import { whoOf, trackOf, clockOf, feedEntryText, feedDetailText, isTextPayload } from '../utils/feedTimeline.js'
@@ -37,7 +38,7 @@ import { whoOf, trackOf, clockOf, feedEntryText, feedDetailText, isTextPayload }
 // up when the consumer deploys. The engagement gate is the authoritative one
 // here (it fetches the owner→viewer edge when the mode needs it), unlike a
 // line in the Log, which can only read the local follow store.
-export default function FeedInspector({ uri, item, onClose, head = 'Selected mark' }) {
+export default function FeedInspector({ uri, item, onClose, board = null, head = 'Selected mark' }) {
   const { session } = useAuth()
   const { likes, trackers, entriesByTracker } = useTrackers()
   const [eng, setEng] = useState({ likeCount: 0, likedByMe: false, comments: [] })
@@ -271,12 +272,64 @@ export default function FeedInspector({ uri, item, onClose, head = 'Selected mar
                 </Btn>
               }
             />
+            {/* Who may answer, said plainly while the gate still lets you
+                (Desktop-FeedLog's "Followers may reply"). */}
+            {mode !== 'everyone' ? (
+              <p className="mt-meta mt-dim mt-mt-1">{`${engagementLabel(mode)} may reply.`}</p>
+            ) : null}
           </>
         ) : (
           <p className="mt-meta mt-dim">{engagementBlockedReason(mode) || 'Responses are limited here.'}</p>
         )}
       </InspectorSection>
       )}
+
+      {/* "Their tracks · week 38" — the owner's own lanes for the week, drawn
+          from the marks already on this screen (Desktop-FeedLog.dc.html). It
+          is the marks in hand, never a second read: a person whose week is
+          not on this page simply has no board here. */}
+      {board ? (
+        <InspectorSection>
+          <div className="mt-between">
+            <span className="mt-caps--s">{`${isMine ? 'Your' : 'Their'} tracks · week ${board.week}`}</span>
+            <span className="mt-caps--s">
+              {board.count > board.tracks.length
+                ? `${board.tracks.length} of ${board.count} tracks`
+                : `${board.count} ${board.count === 1 ? 'track' : 'tracks'}`}
+            </span>
+          </div>
+          <div className="mt-feed-board">
+            <Timeline
+              size="mini"
+              zoom="week"
+              window={board.window}
+              now={new Date()}
+              tracks={board.tracks}
+              marksByTrack={board.marks}
+              rulerLabels={false}
+              labelCol={76}
+            />
+          </div>
+          {ownerDid ? (
+            <div className="mt-between mt-mt-2">
+              <span className="mt-meta mt-dim">Everything here is public on the network.</span>
+              <Btn
+                variant="text"
+                size="s"
+                onClick={() =>
+                  openUserProfile(ownerDid, {
+                    handle: item?.actorHandle,
+                    displayName: item?.actorName,
+                    avatar: item?.actorAvatar,
+                  })
+                }
+              >
+                Profile ›
+              </Btn>
+            </div>
+          ) : null}
+        </InspectorSection>
+      ) : null}
     </Inspector>
   )
 }

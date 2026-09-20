@@ -70,6 +70,16 @@ function templateFromTracker(tracker) {
   return tpl
 }
 
+/** The 22px question and its one dim sentence, over every step (New-1-Kind). */
+function StepHead({ q, lede }) {
+  return (
+    <div className="mt-league-step">
+      <h2 className="mt-h">{q}</h2>
+      {lede ? <p className="mt-league-lede mt-dim">{lede}</p> : null}
+    </div>
+  )
+}
+
 /** One entry-point option: a name, what it does, and the way in. */
 function OptionRow({ title, sub, on, disabled, onClick }) {
   return (
@@ -218,7 +228,9 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
   }, [mode, sourceTracker, draft, editing])
 
   const substrate = metric.substrate
-  const hasGoalStep = substrate && substrate !== 'project'
+  // Before a metric is chosen the flow still HAS a goal step — only a project
+  // drops it — so the head must not count "1 of 3" and then "2 of 4".
+  const hasGoalStep = substrate ? substrate !== 'project' : true
 
   const patchConfig = (p) => setDraft((d) => ({ ...d, config: { ...d.config, ...p } }))
   const pickPreset = (preset) => {
@@ -325,23 +337,58 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
     setMode('choose')
   }
 
+  // "Next" alone is not a verb with its object (§I): the word says what the
+  // next step asks for.
+  const nextStep = step + 1
+  const nextLabel =
+    mode === 'scratch' && nextStep === 2
+      ? 'Next: the metric'
+      : (mode === 'scratch' && nextStep === 3 && hasGoalStep) || (mode === 'tracker' && nextStep === 2 && hasGoalStep)
+        ? 'Next: a goal'
+        : 'Next: the details'
+
   const foot =
     mode === 'choose' ? null : (
       <>
-        <Btn variant="text" onClick={back} disabled={submitting}>
-          {mode === 'edit' ? 'Cancel' : '‹ Back'}
-        </Btn>
+        {mode === 'edit' ? (
+          /* Cancel is already the head's word; a second one under it would be
+             the same escape twice. */
+          <span />
+        ) : (
+          <Btn variant="text" onClick={back} disabled={submitting}>
+            ‹ Back
+          </Btn>
+        )}
         {isMeta ? (
           <Btn onClick={submit} disabled={!canSubmit || submitting}>
             {submitting ? 'Saving…' : editing ? 'Save the league' : 'Create league'}
           </Btn>
         ) : (
           <Btn onClick={() => setStep((s) => Math.min(lastStep, s + 1))} disabled={!canAdvance}>
-            Next
+            {nextLabel}
           </Btn>
         )}
       </>
     )
+
+  // One editor, two places: its own step in the wizard, and a section of the
+  // single edit form (where it follows Details rather than opening the sheet).
+  const goalBlock = (
+    <Section label="Goal" note="it ranks the board">
+      <GoalPicker
+        layout="rows"
+        substrate={substrate}
+        inputMethod={metric.inputMethod}
+        scale={metric.scale}
+        unit={metric.unit}
+        rating={metric.rating}
+        fields={metric.fields}
+        rollups={metric.rollups}
+        goal={goal}
+        onChange={setGoal}
+      />
+    </Section>
+  )
 
   const title =
     mode === 'edit'
@@ -356,6 +403,7 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
       onClose={onClose}
       scrim={false}
       title={title}
+      scrollResetKey={`${mode}:${step}`}
       left={
         <button type="button" className="mt-s mt-dim" onClick={onClose}>
           Cancel
@@ -364,19 +412,27 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
       foot={foot}
     >
       {mode === 'choose' ? (
-        <Section label="Start from">
-          <OptionRow
-            title="From a track"
-            sub={eligible.length ? 'Reuse a track’s setup and its goal' : 'No eligible tracks yet'}
-            disabled={!eligible.length}
-            onClick={() => setMode(eligible.length ? 'tracker' : 'scratch')}
+        <>
+          <StepHead
+            q="Start a league"
+            lede="A league is one goal several people chase on identical tracks. Everyone who joins clones the metric you set here."
           />
-          <OptionRow title="From scratch" sub="Define the metric and the goal here" onClick={() => setMode('scratch')} />
-        </Section>
+          <Section label="Start from">
+            <OptionRow
+              title="From a track"
+              sub={eligible.length ? 'Reuse a track’s setup and its goal' : 'No eligible tracks yet'}
+              disabled={!eligible.length}
+              onClick={() => setMode(eligible.length ? 'tracker' : 'scratch')}
+            />
+            <OptionRow title="From scratch" sub="Define the metric and the goal here" onClick={() => setMode('scratch')} />
+          </Section>
+        </>
       ) : null}
 
       {isPickTracker ? (
-        <Section label="From a track" note="its setup becomes the template">
+        <>
+          <StepHead q="Which track?" lede="Its setup and its goal become the template everyone who joins clones." />
+          <Section label="From a track" note="its setup becomes the template">
           <Group>
             {eligible.map((t) => (
               <Row
@@ -388,21 +444,27 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
                 t={t.uri === sourceUri ? 'Chosen' : '›'}
               />
             ))}
-          </Group>
-        </Section>
+            </Group>
+          </Section>
+        </>
       ) : null}
 
       {isPreset ? (
-        <CreatePresetGrid
-          onPick={pickPreset}
-          selectedId={draft.presetId}
-          substrates={CHALLENGE_SUBSTRATES}
-          lede="What does a mark record? Everyone who joins clones this."
-        />
+        <>
+          <StepHead q="What does a mark record?" />
+          <CreatePresetGrid
+            onPick={pickPreset}
+            selectedId={draft.presetId}
+            substrates={CHALLENGE_SUBSTRATES}
+            lede="Pick the shape of the mark. Everyone who joins clones this exact metric, and nothing here is fixed until you create it."
+          />
+        </>
       ) : null}
 
       {isConfig ? (
-        <Section label="The metric">
+        <>
+          <StepHead q="Tune the metric" lede="Units, figures and columns — the shape everyone competes in." />
+          <Section label="The metric">
           {substrate === 'number' ? (
             <NumberInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />
           ) : null}
@@ -435,31 +497,30 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
               />
             </Field>
           ) : null}
-        </Section>
+          </Section>
+        </>
       ) : null}
 
-      {isGoal || (mode === 'edit' && hasGoalStep) ? (
-        <Section label="Goal" note="it ranks the board">
-          <p className="mt-copy">
-            What does everyone compete on? Whoever joins clones this exact metric and this exact goal.
-          </p>
-          <GoalPicker
-            layout="rows"
-            substrate={substrate}
-            inputMethod={metric.inputMethod}
-            scale={metric.scale}
-            unit={metric.unit}
-            rating={metric.rating}
-            fields={metric.fields}
-            rollups={metric.rollups}
-            goal={goal}
-            onChange={setGoal}
+      {isGoal ? (
+        <>
+          <StepHead
+            q="What does everyone chase?"
+            lede="The goal ranks the board. Whoever joins clones this exact metric and this exact goal."
           />
-        </Section>
+          {goalBlock}
+        </>
       ) : null}
 
       {isMeta ? (
         <>
+          <StepHead
+            q={editing ? 'Edit the league' : 'Name it, and set the window'}
+            lede={
+              editing
+                ? 'The metric everyone cloned is fixed; the name, the window, the goal and who is invited are yours to change.'
+                : 'A name people will recognise, the dates it runs between, and who you are asking.'
+            }
+          />
           <Section label="Details">
             <Field k="Name">
               <TextInput
@@ -495,6 +556,10 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
               <TextInput type="date" value={endDate} onChange={setEndDate} />
             </Field>
           </Section>
+
+          {/* Editing is one form, not a run of steps, so the goal editor sits
+              here — after the name, before who is asked. */}
+          {mode === 'edit' && hasGoalStep ? goalBlock : null}
 
           <Section label="Invite">
             <HandleTypeahead selected={invited} onChange={setInvited} />

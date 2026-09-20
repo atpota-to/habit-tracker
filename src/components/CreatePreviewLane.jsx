@@ -3,7 +3,7 @@ import Lane from './mt/timeline/Lane.jsx'
 import Playhead from './mt/timeline/Playhead.jsx'
 import PaceLine from './mt/timeline/PaceLine.jsx'
 import { nowX, windowFor } from '../utils/timeline.js'
-import { previewMarks } from '../utils/createView.js'
+import { namePlaceholder, previewMarks } from '../utils/createView.js'
 
 /**
  * HOW IT WILL LOOK — the 72px week lane over steps 2 and 3 of the wizard
@@ -18,21 +18,27 @@ import { previewMarks } from '../utils/createView.js'
  * @param {object} draft            the create draft
  * @param {string} reading          the dim line under the name ("sample · km")
  * @param {string} caption          the right half of the caps head
+ * @param {string} [head]           its left half — "Read back" on the spec
+ *                                  screen (New-Spec.dc.html)
  * @param {{y,label}|null} [pace]   the pace line, when a goal draws one
+ *   (the caps head names it, so the sample note stands down)
  */
 const LABEL_COL = 84
 
-export default function CreatePreviewLane({ draft, reading, caption, pace = null }) {
+export default function CreatePreviewLane({ draft, reading, caption, head = 'How it will look', pace = null }) {
   const now = new Date()
   const win = windowFor('week', now, now)
   const x = nowX(win, now)
   const marks = previewMarks(draft.substrate, draft.inputMethod, pace?.pace || 0)
-  const name = (draft.name || '').trim() || 'New track'
+  // Before a name is typed the lane wears the same word the Name field offers
+  // as its placeholder, so the two read as one sentence — and an 84px label
+  // column never has to truncate "New track" (New-2-Tune draws a named lane).
+  const name = (draft.name || '').trim() || namePlaceholder(draft.substrate, draft.inputMethod)
 
   return (
     <div className="mt-new-prev">
       <div className="mt-new-prev-head">
-        <span>How it will look</span>
+        <span>{head}</span>
         <span>{caption}</span>
       </div>
       <div className="mt-tl mt-tl--mini mt-new-prev-tl" style={{ '--mt-labelcol': `${LABEL_COL}px` }}>
@@ -46,9 +52,9 @@ export default function CreatePreviewLane({ draft, reading, caption, pace = null
         </Track>
         <Playhead x={x} label={null} inset={LABEL_COL} />
       </div>
-      <p className="mt-new-prev-note">
-        {pace ? `The line is the pace: ${pace.label}.` : 'Sample figures. Your marks replace them as you log.'}
-      </p>
+      {pace ? null : (
+        <p className="mt-new-prev-note">Sample figures. Your marks replace them as you log.</p>
+      )}
     </div>
   )
 }

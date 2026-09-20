@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
 import Btn from './mt/Btn.jsx'
+import Scrub from './mt/Scrub.jsx'
 import { Field, TextInput } from './mt/Field.jsx'
 import {
   useTrackers,
@@ -20,22 +21,23 @@ import { pushToast } from '../state/toastStore.js'
  * substrate and goal can measure; a connected (auto-tracked) track has nothing
  * hand-logged to announce, so it says so instead.
  *
- * MULTITRACK: on/off is a pair of WORDS, the cadence is a short run of figures
- * with a typed fallback, the trigger is words, and the message is a plain
- * input. There is no switch and no stepper (§J).
+ * MULTITRACK: on/off is a pair of WORDS, the trigger is words, the cadence is
+ * a `Scrub` (drag along the row or tap it and type — one control, not a run of
+ * figures with a spare input beside it), and the message is a plain input.
+ * There is no switch and no stepper (§J).
  */
 const TRIGGERS = {
   streak: [
-    { value: 'cadence', label: 'Every N logs' },
+    { value: 'cadence', label: 'As you log' },
     { value: 'streak', label: 'Streak milestones' },
   ],
   reach: [
-    { value: 'cadence', label: 'Every N logs' },
+    { value: 'cadence', label: 'As you log' },
     { value: 'goal', label: 'Hit the goal' },
     { value: 'record', label: 'New record' },
   ],
-  number: [{ value: 'cadence', label: 'Every N logs' }],
-  list: [{ value: 'cadence', label: 'Every N entries' }],
+  number: [{ value: 'cadence', label: 'As you log' }],
+  list: [{ value: 'cadence', label: 'As you write' }],
   project: [
     { value: 'cadence', label: 'Every milestone' },
     { value: 'goal', label: 'When complete' },
@@ -44,13 +46,13 @@ const TRIGGERS = {
   // machinery as number. 'record' is deliberately NOT offered — a time
   // personal best is a DAY TOTAL, and the store's record detection compares
   // one just-logged value against the prior per-entry max.
-  time: [{ value: 'cadence', label: 'Every N sessions' }],
+  time: [{ value: 'cadence', label: 'As you record' }],
   timeStreak: [
-    { value: 'cadence', label: 'Every N sessions' },
+    { value: 'cadence', label: 'As you record' },
     { value: 'streak', label: 'Streak milestones' },
   ],
   timeReach: [
-    { value: 'cadence', label: 'Every N sessions' },
+    { value: 'cadence', label: 'As you record' },
     { value: 'goal', label: 'Hit the goal' },
   ],
 }
@@ -71,13 +73,12 @@ function triggersFor(tracker) {
 }
 
 const TRIGGER_HELP = {
-  cadence: 'On a fixed cadence, as you log.',
+  cadence: 'On the cadence set below.',
   goal: 'Once, the moment you reach the goal.',
   record: 'When a log beats your all-time best.',
   streak: 'At 7 days, 30 days, 100 days…',
 }
 
-const EVERY_STEPS = [1, 3, 7, 30]
 const ONOFF = [
   { id: 'off', label: 'Off' },
   { id: 'on', label: 'On' },
@@ -138,85 +139,67 @@ export default function ShareSettings({ tracker }) {
     )
   }
 
-  const everyOptions = [
-    ...EVERY_STEPS.map((n) => ({ id: String(n), label: String(n) })),
-    ...(EVERY_STEPS.includes(everyN) ? [] : [{ id: String(everyN), label: String(everyN) }]),
-  ]
-
   return (
     <Section label="Sharing" note="posts to your own Bluesky">
-      <Field
-        k="Auto-post"
-        as="div"
-        note={`Publishes to your own Bluesky account with a link back, so people can follow along.${
-          globalOff ? ' Auto-sharing is paused for the whole app right now, so nothing will publish.' : ''
-        } The first post per track opens a preview before anything goes out.`}
-        top
-      >
-        <Words ariaLabel="Auto-post" value={enabled ? 'on' : 'off'} onChange={setEnabled} options={ONOFF} />
-      </Field>
-
-      {enabled && triggers.length > 1 ? (
-        <Field k="Post when" as="div" top note={TRIGGER_HELP[trigger]}>
-          <Words
-            ariaLabel="Post when"
-            value={trigger}
-            onChange={setTrigger}
-            options={triggers.map((t) => ({ id: t.value, label: t.label }))}
-          />
-        </Field>
-      ) : null}
-
-      {enabled && trigger === 'cadence' ? (
-        <>
-          <Field k="Every" as="div" top note={`Posts once every ${everyN} ${everyN === 1 ? unitOne : unitMany}.`}>
-            <Words
-              ariaLabel={`Post every N ${unitMany}`}
-              value={String(everyN)}
-              onChange={(id) => commitEvery(id)}
-              options={everyOptions}
-            />
-          </Field>
-          <Field k="Or type one">
-            <TextInput
-              value={every}
-              inputMode="numeric"
-              label={`Post every how many ${unitMany}`}
-              onChange={setEvery}
-              onBlur={() => commitEvery(every)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  commitEvery(every)
-                }
-              }}
-              placeholder="1"
-            />
-          </Field>
-        </>
-      ) : null}
-
-      {enabled && trigger === 'cadence' && substrate !== 'project' ? (
+      <div className="mt-group mt-tset-group">
         <Field
-          k="Include"
+          k="Auto-post"
           as="div"
           top
-          note="Off posts the track's name alone, with no figure and no streak."
+          note={`Publishes to your own Bluesky account with a link back, so people can follow along.${
+            globalOff ? ' Auto-sharing is paused for the whole app right now, so nothing will publish.' : ''
+          } The first post per track opens a preview before anything goes out.`}
         >
-          <Words
-            ariaLabel="What the post says"
-            value={share.includeStreak === false ? 'name' : 'full'}
-            onChange={(id) => saveShareConfig(cur, { ...share, includeStreak: id === 'full' })}
-            options={[
-              { id: 'full', label: substrate === 'list' ? 'A snippet' : 'The figure' },
-              { id: 'name', label: 'Name only' },
-            ]}
-          />
+          <Words ariaLabel="Auto-post" value={enabled ? 'on' : 'off'} onChange={setEnabled} options={ONOFF} />
         </Field>
-      ) : null}
 
-      {enabled ? (
-        <>
+        {enabled && triggers.length > 1 ? (
+          <Field k="Post when" as="div" top note={TRIGGER_HELP[trigger]}>
+            <Words
+              ariaLabel="Post when"
+              value={trigger}
+              onChange={setTrigger}
+              options={triggers.map((t) => ({ id: t.value, label: t.label }))}
+            />
+          </Field>
+        ) : null}
+
+        {enabled && trigger === 'cadence' ? (
+          <Field k="Every" as="div" note={`Posts once every ${everyN} ${everyN === 1 ? unitOne : unitMany}.`}>
+            <Scrub
+              value={everyN}
+              min={1}
+              max={60}
+              step={1}
+              tape={cur}
+              format={(n) => `${n} ${n === 1 ? unitOne : unitMany}`}
+              parse={(t) => {
+                const n = Math.floor(Number(String(t).replace(/[^0-9]/g, '')))
+                return Number.isFinite(n) && n > 0 ? Math.min(365, n) : null
+              }}
+              hint="drag or type"
+              ariaLabel={`Post every how many ${unitMany}`}
+              onChange={(n) => setEvery(String(n))}
+              onCommit={commitEvery}
+            />
+          </Field>
+        ) : null}
+
+        {enabled && trigger === 'cadence' && substrate !== 'project' ? (
+          <Field k="Include" as="div" top note="Off posts the track's name alone, with no figure and no streak.">
+            <Words
+              ariaLabel="What the post says"
+              value={share.includeStreak === false ? 'name' : 'full'}
+              onChange={(id) => saveShareConfig(cur, { ...share, includeStreak: id === 'full' })}
+              options={[
+                { id: 'full', label: substrate === 'list' ? 'A snippet' : 'The figure' },
+                { id: 'name', label: 'Name only' },
+              ]}
+            />
+          </Field>
+        ) : null}
+
+        {enabled ? (
           <Field k="Message" note="Optional. Written above the link in every post from this track.">
             <TextInput
               value={message}
@@ -233,12 +216,15 @@ export default function ShareSettings({ tracker }) {
               placeholder="Still going."
             />
           </Field>
-          <div className="mt-mt-3">
-            <Btn variant="line" onClick={() => previewTrackerShare(cur)}>
-              Preview a post
-            </Btn>
-          </div>
-        </>
+        ) : null}
+      </div>
+
+      {enabled ? (
+        <div className="mt-mt-3">
+          <Btn variant="line" onClick={() => previewTrackerShare(cur)}>
+            Preview a post
+          </Btn>
+        </div>
       ) : null}
     </Section>
   )
