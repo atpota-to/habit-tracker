@@ -548,11 +548,18 @@ async function main() {
               let loc
               if (text.startsWith('sel:')) loc = page.locator(text.slice(4)).nth(nth)
               else {
-                for (const role of ['button', 'link', 'tab', 'radio', 'menuitem']) {
-                  const byRole = page.getByRole(role, { name: text })
-                  if ((await byRole.count()) > nth) { loc = byRole.nth(nth); break }
+                // Exact accessible-name matches first ('Day' must not resolve to
+                // 'Today'), then substring matches, then any visible text.
+                outer: for (const exact of [true, false]) {
+                  for (const role of ['button', 'link', 'tab', 'radio', 'menuitem']) {
+                    const byRole = page.getByRole(role, { name: text, exact })
+                    if ((await byRole.count()) > nth) { loc = byRole.nth(nth); break outer }
+                  }
                 }
-                if (!loc) loc = page.getByText(text, { exact: false }).nth(nth)
+                if (!loc) {
+                  const exactText = page.getByText(text, { exact: true })
+                  loc = (await exactText.count()) > nth ? exactText.nth(nth) : page.getByText(text, { exact: false }).nth(nth)
+                }
               }
               await loc.click({ timeout: 4000 })
             }

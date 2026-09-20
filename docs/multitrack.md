@@ -602,7 +602,9 @@ where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
 - time: hour ruler (06–24 by default, widened to include any session) → seven
   `DayRows` (Sun…Sat, today last and 60px high with the playhead) → "This week
   by category" bars (tints) → today's session list (30px lines) → foot:
-  `Stop 0:42` / `Switch category` / `Add past`; zoom row with DAY active.
+  `Stop 0:42` / `Switch category` / `Add past`. (The artboard's DAY zoom word
+  is the dock's; a sheet declares no chrome, so the phone solo simply draws
+  the day band — the desktop page may declare the zoom row.)
 - number: the ruler and one lane at week zoom, 120px high, with the pace line
   and figures over the bars → "This week" figures (kept–short, total, best) →
   the log rows for the window → foot: the `Scrub` for today (value), the
@@ -743,7 +745,7 @@ A grep for each must return nothing under `src/`, `public/theme.css` or
 | Widgets | `<input type="range">`, steppers, switches, star ratings, picker wheels, rings, FABs, `layoutId` pills, springs, bounce, `scale()` past 1. |
 | GRAIN | `g-*` classes, `components/grain/*` imports, `--u`, `--fs-h1…`, `--sp-*`, the dock util shelf, the action cell, `CoreSample`, `Strata`, `Comb` as a rating comb (ratings are words or a step drag). |
 | Monospace | none; two families only (Archivo, Archivo Narrow). |
-| Emoji as UI | tracker `icon` emoji still exist in data; they render only in the solo head beside the name at 14px and nowhere in a lane, a line or a tab. |
+| Emoji as UI | tracker `icon` emoji still exist in data; they render only in the solo head beside the name at 14px (a league's icon likewise in its sheet head) and nowhere in a lane, a line or a tab. The one other emoji on screen is the **equipped badge flair** (the reward the user chose to wear) beside a name at 12px and in the Achievements rows — it is content, not chrome. |
 
 ---
 
