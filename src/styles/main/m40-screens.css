@@ -2400,3 +2400,335 @@ button.mt-league-row:active {
 }
 
 /* ==== end insights (charts) ==== */
+
+/* ==== create ==== */
+/* The New track wizard and its editors — MULTITRACK §G "New track", §C.5.
+   Artboards: New-1-Kind.dc.html, New-2-Tune.dc.html, New-3-Goal.dc.html,
+   New-Spec.dc.html (and Settings-Fields / Settings-Categories, which the same
+   editors have to read right inside). Geometry only: every colour is a token.
+
+   The editors here (choices, categories, quick figures, columns, rollups,
+   steps) are mounted BOTH by the wizard and by the track settings screen, so
+   their classes are shared and carry no wizard-specific spacing. */
+
+/* ---- the wizard's own blocks ---------------------------------------------- */
+
+.mt-new-h {
+  margin: 16px 0 0;
+}
+.mt-new-lede {
+  margin: 6px 0 10px;
+}
+
+/* Step 1: the caps head over each substrate's options, sitting on the ink
+   line the run of options hangs from (New-1-Kind). */
+.mt-new-optgroup {
+  display: flex;
+  align-items: flex-end;
+  height: 24px;
+  padding-bottom: 3px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+  border-bottom: 1px solid var(--tx);
+}
+.mt-new-optgroup:not(:first-child) {
+  margin-top: 14px;
+}
+.mt-new-opt-t {
+  display: block;
+  min-width: 0;
+}
+.mt-new-opt-n {
+  display: block;
+  font-size: var(--fs-l);
+  font-weight: 600;
+}
+.mt-new-opt-s {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-meta);
+  line-height: 1.3;
+  color: var(--dim);
+}
+/* The option's own button spans the whole row, beneath the lane: a lane's
+   marks are real buttons, so one cannot wrap the other. */
+.mt-opt-hit {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  min-width: 0;
+  padding-right: 108px;
+  color: var(--tx);
+  text-align: left;
+}
+.mt-opt-hit:active {
+  background: var(--pr);
+}
+.mt-opt > .mt-opt-lane {
+  grid-area: 1 / 2 / 2 / 3;
+  pointer-events: none;
+}
+/* The mini lane fills its 96×32 box. */
+.mt-opt-lane > .mt-lane {
+  height: 100%;
+}
+
+/* The two side doors under the options: a word at the left, what it does at
+   the right. */
+.mt-new-doors {
+  margin-top: 10px;
+}
+.mt-new-doors .mt-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* ---- the preview lane (steps 2 and 3, and the spec read-back) ------------- */
+
+.mt-new-prev {
+  padding-top: 12px;
+}
+.mt-new-prev-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.mt-new-prev-tl {
+  /* The wizard's lane is 72px (--lane-s is the 62px profile one). */
+  --mt-lane-h: 72px;
+  margin-top: 6px;
+  border-top: 1px solid var(--tx);
+}
+.mt-new-prev-tl .mt-track {
+  border-bottom: 1px solid var(--hr);
+}
+/* The preview sits inside the sheet's own gutter already, so the label column
+   does not take a second one — 84px of it is all name and reading. */
+.mt-new-prev-tl .mt-track-label {
+  padding-left: 0;
+}
+/* The lane sits in a relative cell of its own so the pace line can span it
+   without reaching back over the label column. */
+.mt-new-prev-lane {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+}
+.mt-new-prev-lane > .mt-lane {
+  height: 100%;
+}
+.mt-new-prev-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+/* ---- step 2: the run of rows ---------------------------------------------- */
+
+.mt-new-form {
+  margin-top: 8px;
+}
+/* Fields and rows separate the same way, so the run reads as one object. */
+.mt-new-form .mt-row {
+  border-top: 0;
+  border-bottom: 1px solid var(--hr);
+}
+.mt-new-form > .mt-group {
+  border-top: 0;
+}
+/* A field with a trailing word ("figures snap to this") takes a third column. */
+.mt-new-form .mt-field:has(> .mt-row-t),
+.mt-ed .mt-field:has(> .mt-row-t) {
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+}
+.mt-new-name {
+  font-weight: 600;
+}
+
+/* ---- step 3 and the spec screen ------------------------------------------- */
+
+.mt-new-spec {
+  min-height: 236px;
+  line-height: 1.55;
+}
+.mt-new-verdict {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.mt-new-errs {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* The read-back: key above value, two to a line (New-Spec). */
+.mt-new-read {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+  margin: 10px 0 0;
+}
+.mt-new-read dt {
+  display: inline;
+}
+.mt-new-read dd {
+  display: inline;
+  margin: 0 0 0 6px;
+}
+
+/* ---- the shared editors ---------------------------------------------------
+   One row per thing: the move words at the left, the thing's own input in the
+   middle, its tag and its word buttons at the right (Settings-Fields.dc.html,
+   Settings-Categories.dc.html). No drag handle — every move is a button a
+   keyboard can reach. */
+
+.mt-ed-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--row-l);
+  border-top: 1px solid var(--hr);
+}
+.mt-group > .mt-ed-row:first-child,
+.mt-group > div:first-child > .mt-ed-row {
+  border-top: 0;
+}
+.mt-ed-row--tint {
+  grid-template-columns: 44px 28px minmax(0, 1fr) auto;
+}
+.mt-ed-row--field {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+.mt-ed-row--rollup,
+.mt-ed-row--step {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.mt-ed-row--step {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+}
+.mt-ed-row--preset {
+  grid-template-columns: minmax(0, 1fr) 86px auto auto;
+}
+
+.mt-ed-move {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.mt-ed-move .mt-word {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0;
+  border-bottom: 0;
+}
+.mt-ed-tint {
+  width: 28px;
+  height: 28px;
+  background: var(--label-grey);
+  opacity: var(--mt-tint, 1);
+}
+.mt-ed-name {
+  min-width: 0;
+}
+.mt-ed-n {
+  display: block;
+  font-size: var(--fs-l);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mt-ed-s {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A boxed narrow-caps tag: a column's type, a linked step. */
+.mt-ed-tag {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tx);
+  border: 1px solid var(--tx);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.mt-ed-acts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mt-ed-acts .mt-btn--text {
+  min-height: var(--tap);
+  font-size: var(--fs-meta);
+}
+.mt-ed-step-n {
+  font-size: var(--fs-meta);
+  text-align: right;
+}
+.mt-ed-num {
+  text-align: right;
+}
+.mt-ed-row--preset .mt-words {
+  gap: 8px 10px;
+}
+
+/* A row's own settings, opened in place beneath it. */
+.mt-ed-x {
+  padding: 2px 0 8px;
+  border-top: 1px solid var(--hr);
+}
+.mt-ed-x .mt-field:last-of-type {
+  border-bottom: 0;
+}
+.mt-ed-keys {
+  padding: 6px 0 2px;
+}
+
+/* The add line at the foot of every editor. */
+.mt-ed-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--tap);
+  padding-top: 6px;
+}
+.mt-ed-add > .mt-btn:only-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.mt-ed-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+/* An editor mounted as a block of its own, under a caps head. */
+.mt-ed-block {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hr);
+}
+/* ==== end create ==== */

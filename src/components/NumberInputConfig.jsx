@@ -2,7 +2,6 @@ import { useState } from 'react'
 import PresetEditor, { serializePresets } from './PresetEditor.jsx'
 import RatingRangeEditor from './RatingRangeEditor.jsx'
 import Row, { Group } from './mt/Row.jsx'
-import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
 import { Field, NumberInput, TextInput } from './mt/Field.jsx'
 import { fromStored } from '../utils/scale.js'
@@ -88,7 +87,7 @@ export default function NumberInputConfig({ inputMethod, config, patch, locked =
       </Field>
 
       {counter ? (
-        <Field k="Each tap" k2="adds this much">
+        <Field k="Each tap" note="How much one tap adds.">
           <NumberInput
             value={config.step == null ? '1' : String(config.step)}
             onChange={(v) => patch({ step: Math.max(1, Math.floor(Number(v) || 1)) })}
@@ -106,7 +105,7 @@ export default function NumberInputConfig({ inputMethod, config, patch, locked =
           />
         </Group>
       ) : (
-        <Field k="Step" as="div" k2="figures snap to this">
+        <Field k="Step" as="div" note="Figures snap to this.">
           <Words
             ariaLabel="Step"
             value={String(scale)}
@@ -130,11 +129,6 @@ export default function NumberInputConfig({ inputMethod, config, patch, locked =
             onChange={(p) => patch({ presets: p })}
             unit={(config.unit || '').trim()}
           />
-          <div className="mt-ed-add">
-            <Btn variant="text" size="s" onClick={() => setFiguresOpen(false)}>
-              Done with the figures
-            </Btn>
-          </div>
         </div>
       ) : null}
     </>

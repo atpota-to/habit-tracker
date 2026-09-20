@@ -25,14 +25,13 @@ const WRITE_AS = [
 export default function ListInputConfig({ inputMethod, config, patch, onInputMethod }) {
   if (inputMethod === 'choice') {
     return (
-      <Field
-        k="Choices"
-        as="div"
-        top
-        note="Every entry records one of these words. The track reads as a distribution — 42% run, 30% rest."
-      >
+      <div className="mt-ed-block">
+        <div className="mt-caps--s mt-mb-1">Choices</div>
         <VocabularyEditor value={config.vocabulary || []} onChange={(v) => patch({ vocabulary: v })} />
-      </Field>
+        <p className="mt-note">
+          Every entry records one of these words. The track reads as a distribution — 42% run, 30% rest.
+        </p>
+      </div>
     )
   }
 

@@ -49,12 +49,6 @@ const PRESET_FOR = {
   project: byId('project'),
 }
 
-/** The option a preset id belongs to (a spec paste and the challenge wizard
- *  both arrive holding a preset id rather than an option id). */
-export function presetById(id) {
-  return PRESET_FOR[id] || byId(id) || null
-}
-
 /**
  * Step 1, grouped by substrate exactly as New-1-Kind draws it. `mark` names the
  * mini lane's shape; `name`/`sub` are the artboard's own words.
@@ -68,8 +62,8 @@ export const OPTION_GROUPS = [
   {
     name: 'Number',
     options: [
-      { id: 'counter', name: 'Count', sub: 'Tap once per rep · glasses, pushups, pages', mark: 'tick' },
-      { id: 'measurement', name: 'Measure', sub: 'A figure with a unit · km, kg, words, mm of rain', mark: 'bar' },
+      { id: 'counter', name: 'Count', sub: 'Tap once per rep · glasses, pushups', mark: 'tick' },
+      { id: 'measurement', name: 'Measure', sub: 'A figure with a unit · km, kg, words', mark: 'bar' },
       { id: 'yesno', name: 'Yes or no', sub: 'Kept or not · a mark per day', mark: 'yes' },
       { id: 'rating', name: 'Rate', sub: '1 to 5, in words · mood, sleep quality', mark: 'step' },
     ],
@@ -77,19 +71,19 @@ export const OPTION_GROUPS = [
   {
     name: 'Time',
     options: [
-      { id: 'stopwatch', name: 'Clock', sub: 'Start and stop, by category · reading, focus, practice', mark: 'clip' },
+      { id: 'stopwatch', name: 'Clock', sub: 'Start and stop, by category · reading, practice', mark: 'clip' },
     ],
   },
   {
     name: 'List',
     options: [
-      { id: 'note', name: 'Notes', sub: 'A line or a page, with photos · garden log, journal', mark: 'flag' },
-      { id: 'choice', name: 'Pick from a list', sub: 'One of your own words · what you cooked, how you slept', mark: 'choice' },
+      { id: 'note', name: 'Notes', sub: 'A line or a page, with photos · a garden log', mark: 'flag' },
+      { id: 'choice', name: 'Pick from a list', sub: 'One of your own words · what you cooked', mark: 'choice' },
     ],
   },
-  { name: 'Dataset', options: [{ id: 'multifield', name: 'Rows', sub: 'A small form each time · exercise, sets, reps, kg', mark: 'row' }] },
+  { name: 'Dataset', options: [{ id: 'multifield', name: 'Rows', sub: 'A small form each time · exercise, sets, reps', mark: 'row' }] },
   { name: 'Games', options: [{ id: 'game', name: 'Scores', sub: 'A match at a time · darts, tennis, golf', mark: 'game' }] },
-  { name: 'Project', options: [{ id: 'project', name: 'Steps', sub: 'Milestones toward a finish · a renovation, a draft', mark: 'region' }] },
+  { name: 'Project', options: [{ id: 'project', name: 'Steps', sub: 'Milestones toward a finish · a renovation', mark: 'region' }] },
 ]
   .map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, preset: PRESET_FOR[o.id] })).filter((o) => o.preset) }))
   .filter((g) => g.options.length)
@@ -301,6 +295,30 @@ export function summaryLine(draft, { substrateLabel = '' } = {}) {
     parts.push('a range')
   }
   return parts.join(' · ')
+}
+
+/**
+ * The dim line under the preview's name: what the track will read as. Before a
+ * goal it says the figures are samples; with one it reads the goal the way a
+ * lane does ("20 km a week").
+ */
+export function previewReading(draft) {
+  const unit = (draft.config?.unit || '').trim()
+  const g = draft.goal
+  if (!g?.type) return unit ? `sample · ${unit}` : 'sample'
+  const scale = draft.substrate === 'number' ? Math.max(0, Math.min(6, Number(draft.config?.scale) || 0)) : 0
+  if (g.type === 'streak') {
+    const every = PERIOD_WORD[g.cadence?.frequency || 'daily'] || 'a day'
+    const times = Number(g.cadence?.timesPerPeriod) || 1
+    return times > 1 ? `${times} times ${every}` : `every ${every.replace(/^an? /, '')}`
+  }
+  if ((g.type === 'reach' || g.type === 'limit') && g.targetValue != null) {
+    const fig = formatNum(fromStored(g.targetValue, scale))
+    const per = PERIOD_WORD[g.period || g.cadence?.frequency || 'week'] || 'a week'
+    return `${g.type === 'limit' ? 'under ' : ''}${fig}${unit ? ` ${unit}` : ''} ${per}`
+  }
+  if (g.type === 'range') return unit ? `inside a range · ${unit}` : 'inside a range'
+  return unit ? `sample · ${unit}` : 'sample'
 }
 
 /** "9 of 10 lines understood" — how much of a pasted spec was read. */

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Btn from './mt/Btn.jsx'
-import { Field, TextInput } from './mt/Field.jsx'
+import { TextInput } from './mt/Field.jsx'
 import { TINTS, labelOf } from '../utils/labels.js'
 
 /**
@@ -118,13 +118,12 @@ export function CategoryEditor({ value, onChange, color = null }) {
  */
 export default function TimeInputConfig({ config, patch, color = null }) {
   return (
-    <Field
-      k="Categories"
-      as="div"
-      top
-      note="Every session is filed under one — pick it when you start the clock. Leave it empty to just track time."
-    >
+    <div className="mt-ed-block">
+      <div className="mt-caps--s mt-mb-1">Categories</div>
       <CategoryEditor value={config.categories || []} onChange={(v) => patch({ categories: v })} color={color} />
-    </Field>
+      <p className="mt-note">
+        Every session is filed under one — pick it when you start the clock. Leave it empty to just track time.
+      </p>
+    </div>
   )
 }

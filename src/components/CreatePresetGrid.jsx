@@ -26,7 +26,9 @@ import { OPTION_GROUPS, optionMarks } from '../utils/createView.js'
  * @param {Function} onPick        (preset) => void
  * @param {string|null} selectedId the chosen preset's id
  * @param {string} [lede]          the dim sentence over the groups
- * @param {string} [moreLabel]     kept for the league wizard's call signature
+ * @param {string} [moreLabel]     accepted for the league wizard's call
+ *                                 signature; there is no "more" group any
+ *                                 more — every option is in a named group
  */
 const DEFAULT_LEDE =
   'Pick the shape of the mark. Names, units and colours come next, and everything can change later.'
@@ -58,7 +60,6 @@ export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEF
   return (
     <>
       {lede ? <p className="mt-copy mt-dim mt-new-lede">{lede}</p> : null}
-      {moreLabel ? <span className="mt-sr">{moreLabel}</span> : null}
       <div ref={ref} role="radiogroup" aria-label="What it records" onKeyDown={onKeyDown}>
         {OPTION_GROUPS.map((g) => (
           <Fragment key={g.name}>
@@ -66,24 +67,28 @@ export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEF
             {g.options.map((o) => {
               const on = o.preset.id === selectedId
               return (
-                <button
-                  key={o.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  data-opt-id={o.preset.id}
-                  tabIndex={on || (!selectedId && o === flat[0]) ? 0 : -1}
-                  className={cx('mt-opt', on && 'mt-opt--on')}
-                  onClick={() => pick(o)}
-                >
-                  <span className="mt-new-opt-t">
+                // The row is the control, but a lane's marks are real buttons,
+                // so the option's own button spans the whole row UNDER the
+                // lane rather than wrapping it: no button inside a button, and
+                // the lane is inert, out of the tab order and off the a11y
+                // tree, because it is a picture of the mark.
+                <div key={o.id} className={cx('mt-opt', on && 'mt-opt--on')}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    data-opt-id={o.preset.id}
+                    tabIndex={on || (!selectedId && o === flat[0]) ? 0 : -1}
+                    className="mt-opt-hit"
+                    onClick={() => pick(o)}
+                  >
                     <span className="mt-new-opt-n">{o.name}</span>
                     <span className="mt-new-opt-s">{o.sub}</span>
-                  </span>
-                  <span className="mt-opt-lane" aria-hidden="true">
+                  </button>
+                  <span className="mt-opt-lane" inert="" aria-hidden="true">
                     <Lane marks={optionMarks(o.mark)} cols={1} />
                   </span>
-                </button>
+                </div>
               )
             })}
           </Fragment>
