@@ -423,7 +423,6 @@ async function main() {
 
   const now = new Date()
   const fixture = buildFixture(PREVIEW_DID, now)
-  const repo = makeRepo(fixture)
 
   const { chromium } = loadPlaywright()
 
@@ -446,6 +445,9 @@ async function main() {
   try {
     for (const sizeName of sizes) {
       const size = SIZES[sizeName]
+      // A fresh fake PDS per size: a click path that WRITES records must not
+      // leave the desktop pass with two of everything the phone pass created.
+      const repo = makeRepo(fixture)
       const context = await browser.newContext({
         viewport: size.viewport,
         deviceScaleFactor: size.deviceScaleFactor,

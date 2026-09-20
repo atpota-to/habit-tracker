@@ -461,6 +461,52 @@ export function buildFixture(did = PREVIEW_DID, now = new Date()) {
     visibility: 'public',
   })
 
+  // ====================================================== 8. Cribbage (game)
+  // A versus scorecard so the game solo has something to draw: three matches
+  // this week, points summed over the rounds, the result derived.
+  const cribbage = tracker('game', 120, {
+    name: 'Cribbage',
+    description: 'Friday nights, 121 up.',
+    inputMethod: 'scorecard',
+    format: 'versus',
+    entryMode: 'generic',
+    color: 'plum',
+    icon: '\u{1F0A1}',
+    roundFields: [{ key: 'points', label: 'Points', type: 'number', scale: 0 }],
+    scoring: { key: 'points', aggregation: 'sum', direction: 'high' },
+    resultMode: 'derived',
+    engagement: 'everyone',
+    visibility: 'public',
+  })
+  // [dayOffset, opponent, [[mine, theirs], ...]]
+  const MATCHES = [
+    [4, 'Ada', [[24, 18], [31, 27], [30, 22], [36, 41]]],
+    [2, 'Ada', [[19, 28], [22, 33], [27, 30], [24, 35]]],
+    [0, 'Sam', [[28, 21], [33, 24], [29, 31], [31, 26]]],
+  ]
+  MATCHES.forEach(([off, opp, hands], m) => {
+    const start = at(now, off, 20)
+    const end = new Date(start.getTime() + 55 * 60 * 1000)
+    const mine = hands.reduce((n, h) => n + h[0], 0)
+    const theirs = hands.reduce((n, h) => n + h[1], 0)
+    entry(cribbage.uri, tidAt(start.getTime(), LANE.game + m), {
+      trackerKind: 'game',
+      date: dateKey(start),
+      rounds: hands.map(([a, b], i) => ({
+        index: i,
+        fields: [{ key: 'points', value: a }],
+        oppFields: [{ key: 'points', value: b }],
+      })),
+      startedAt: iso(start),
+      endedAt: iso(end),
+      opponent: opp,
+      result: mine > theirs ? 'win' : mine < theirs ? 'loss' : 'draw',
+      value: mine,
+      visibility: cribbage.value.visibility,
+      createdAt: iso(end),
+    })
+  })
+
   // ------------------------------------------------------------------ folders
   const folders = []
   function folder(name, icon, members, createdOff) {
@@ -529,6 +575,58 @@ export function buildFixture(did = PREVIEW_DID, now = new Date()) {
     note: null,
   }
 
+  // ------------------------------------------------------------ two leagues
+  // Challenges live in the user's own repo (loadChallenges reads the own
+  // collection), so a fixture can only seed leagues this account created. One
+  // running league the account has also joined with Run, one that has ended.
+  const challenges = []
+  const participations = []
+  function league(createdOff, value) {
+    const created = at(now, createdOff, 10)
+    const rkey = tidAt(created.getTime())
+    const record = { $type: C.challenge, ...value, createdAt: iso(created), updatedAt: iso(created) }
+    const row = push(C.challenge, rkey, record)
+    const c = { uri: row.uri, cid: row.cid, rkey, value: record }
+    challenges.push(c)
+    return c
+  }
+  const dayKeyOff = (off) => at(now, off, 12).toISOString().slice(0, 10)
+  const autumnKm = league(10, {
+    name: 'Autumn kilometres',
+    description: 'A hundred kilometres between us before the clocks change.',
+    substrate: 'number',
+    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 1000 },
+    template: { inputMethod: 'value', unit: 'km', scale: 1 },
+    startDate: dayKeyOff(10),
+    endDate: dayKeyOff(-20),
+    visibility: 'public',
+  })
+  {
+    const created = at(now, 9, 18)
+    const rkey = tidAt(created.getTime())
+    const record = {
+      $type: C.challengeParticipant,
+      challenge: autumnKm.uri,
+      tracker: run.uri,
+      trackerKind: 'number',
+      joinedVia: 'bind',
+      displayName: PREVIEW_DISPLAY_NAME,
+      createdAt: iso(created),
+    }
+    const row = push(C.challengeParticipant, rkey, record)
+    participations.push({ uri: row.uri, cid: row.cid, rkey, value: record })
+  }
+  league(44, {
+    name: 'September pages',
+    description: 'Ten hours of reading in the month. Ended.',
+    substrate: 'time',
+    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 36000 },
+    template: { inputMethod: 'clock', categories: ['Fiction', 'Papers'] },
+    startDate: dayKeyOff(44),
+    endDate: dayKeyOff(14),
+    visibility: 'public',
+  })
+
   // ------------------------------------------------------------------- tidy up
   // trackerService sorts trackers newest-first and entries by (date, createdAt).
   trackers.sort((a, b) =>
@@ -549,8 +647,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date()) {
     trackers,
     entriesByTracker,
     folders,
-    challenges: [],
-    participations: [],
+    challenges,
+    participations,
     follows: [],
     likes: [],
     blocks: [],
