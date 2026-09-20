@@ -29,6 +29,7 @@ import {
   dayKey,
 } from '../src/utils/timeline.js'
 import { labelOf, labelVar, tintFor } from '../src/utils/labels.js'
+import { buildLandingSample } from '../src/utils/landingSample.js'
 
 let failures = 0
 let checks = 0
@@ -450,6 +451,11 @@ group('log', () => {
   ok(notYet.some((t) => t.name === 'Run'), 'Run has nothing logged today')
   ok(!notYet.some((t) => t.name === 'Water'), 'Water does')
   ok(!notYet.some((t) => t.name === 'Old'), 'an archived track is never nagged about')
+  // A clock running on a day with nothing else logged still makes the day.
+  const alone = logLines([reading], { [reading.uri]: [] }, { from: day(0), to: day(0), now: NOW, runningTimer })
+  ok(alone.length === 1 && alone[0].today && alone[0].lines.length === 1 && alone[0].lines[0].live, 'a running clock alone makes today a day with one live line')
+  const outside = logLines([reading], { [reading.uri]: [] }, { from: day(-3), to: day(-1), now: NOW, runningTimer })
+  ok(outside.length === 0, 'but not outside the window asked for')
 })
 
 group('ledger', () => {
@@ -472,6 +478,61 @@ group('labels', () => {
   ok(labelVar('brick') === 'var(--label-brick)', 'labelVar hands back the token, never the hex')
   ok(labelVar(null) === 'var(--label-grey)', 'no label is the grey token')
   ok(tintFor('slate', 0) === 1 && tintFor('slate', 2) === 0.45 && tintFor('slate', 99) === 0.15, 'category tints follow §A.2')
+})
+
+/* ==========================================================================
+   6. The landing page's sample week (utils/landingSample.js)
+   ========================================================================== */
+
+group('landing sample', () => {
+  const SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']
+  const addDays = (d, n) => {
+    const x = new Date(d)
+    x.setDate(x.getDate() + n)
+    return x
+  }
+  // The artboards' moment, a Monday at breakfast (an almost empty week) and a
+  // Sunday at bedtime (the fullest week the sample can draw).
+  const moments = [
+    ['Sat 14:32', new Date(2026, 8, 19, 14, 32)],
+    ['Mon 07:00', new Date(2026, 8, 14, 7, 0)],
+    ['Sun 23:30', new Date(2026, 8, 20, 23, 30)],
+  ]
+  for (const [label, when] of moments) {
+    const s = buildLandingSample(when)
+    const win = windowFor('week', when, when)
+    const x = nowX(win, when)
+    ok(s.trackers.length === 7, `${label}: seven tracks`)
+    const subs = new Set(s.trackers.map((t) => t.substrate))
+    ok(SUBSTRATES.every((k) => subs.has(k)), `${label}: one of every substrate`)
+    const all = Object.values(s.entriesByTracker).flat()
+    ok(all.every((e) => Date.parse(e.value.createdAt) <= when.getTime()), `${label}: nothing is dated after now`)
+    ok(all.every((e) => e.value.date >= dayKey(addDays(win.start, -7)) && e.value.date <= dayKey(when)), `${label}: every entry is dated within last week or this one, up to today`)
+    ok(all.some((e) => e.value.date < dayKey(win.start)), `${label}: last week is there for the Log's yesterday`)
+    ok(all.every((e) => e.value.tracker && e.rkey && e.uri), `${label}: entries carry uri, rkey and tracker`)
+    for (const t of s.trackers) {
+      const marks = marksFor(t, s.entriesByTracker[t.uri] || [], { zoom: 'week', window: win, now: when, runningTimer: s.runningTimer })
+      ok(Array.isArray(marks), `${label}: ${t.value.name} draws`)
+      if (t.substrate !== 'project') ok(marks.every((m) => m.x0 <= x + 1e-9), `${label}: ${t.value.name} has no mark starting after the playhead`)
+      ok(typeof formatReading(t, s.entriesByTracker[t.uri] || [], when) === 'string', `${label}: ${t.value.name} has a reading`)
+    }
+    const reading = s.trackers.find((t) => t.value.name === 'Reading')
+    const rm = marksFor(reading, s.entriesByTracker[reading.uri], { zoom: 'week', window: win, now: when, runningTimer: s.runningTimer })
+    ok(rm.some((m) => m.live), `${label}: the running clock is a live clip on Reading`)
+    ok(s.runningTimer.trackerUri === reading.uri && Date.parse(s.runningTimer.startedAt) === when.getTime() - 42 * 60 * 1000, `${label}: the clock started 42 minutes ago`)
+    const days = logLines(s.trackers, s.entriesByTracker, { from: dayKey(addDays(when, -1)), to: dayKey(when), now: when, runningTimer: s.runningTimer })
+    ok(days.length >= 1 && days[days.length - 1].today, `${label}: the Log ends on today`)
+    const lines = days.flatMap((d) => d.lines)
+    ok(lines.length > 0 && lines[lines.length - 1].live, `${label}: the live line is last`)
+    ok(keptSummary(s.trackers, s.entriesByTracker, when, when).length > 0, `${label}: the kept summary has words`)
+  }
+  ok(JSON.stringify(buildLandingSample(moments[0][1])) === JSON.stringify(buildLandingSample(moments[0][1])), 'deterministic for a given now')
+  const sun = buildLandingSample(moments[2][1])
+  const run = sun.trackers.find((t) => t.value.name === 'Run')
+  ok(formatReading(run, sun.entriesByTracker[run.uri], moments[2][1]) === '20.0 of 20 km', "on Sunday night the week's run lands on its target")
+  const mon = buildLandingSample(moments[1][1])
+  const monWeek = dayKey(windowFor('week', moments[1][1], moments[1][1]).start)
+  ok(Object.values(mon.entriesByTracker).flat().every((e) => e.value.date < monWeek), 'a Monday at 07:00 has nothing logged this week yet — only the clock')
 })
 
 console.log('')

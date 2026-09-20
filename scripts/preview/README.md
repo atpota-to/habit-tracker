@@ -46,9 +46,10 @@ entirely from outside the app.
    and the pre-paint theme/hand keys. The app therefore boots **authenticated
    and already painted**, then confirms itself against the fake PDS.
 4. **Readiness.** Waits for the authenticated shell (`.mt-dock` / `.mt-desk-nav`
-   — the logged-out landing page is `.mt-app[data-dock="none"]` and the pre-auth
-   splash is an empty `.mt-app`), then for the boot skeleton to be gone, then
-   for a fixture tracker name. It fails loudly if the login page renders.
+   — the logged-out landing page is `.mt-landing` and the pre-auth splash is an
+   empty `.mt-app`), then for the boot skeleton to be gone, then for a fixture
+   tracker name. It fails loudly if the landing page renders. Under
+   `--logged-out` it waits for `.mt-landing` and its sample week instead.
 5. **Failure detection.** Any `console.error`, `pageerror`, a
    `vite-error-overlay`, or an empty `#root` fails the run; the messages are
    printed and the exit code is 1.
@@ -73,9 +74,25 @@ entirely from outside the app.
                             an iPhone 15 Pro) and tints the two bands iOS would cover, so a top bar
                             or a foot that hides under the status bar or the home indicator shows
 --spaces                    serve atproto Spaces (off by default — see below)
+--logged-out                no session: the landing page (see below)
 --keep                      leave the dev server running and print its URL
 --verbose                   echo every console message, page error, failed request
 -h, --help                  usage
+```
+
+## `--logged-out` (the landing page)
+
+The page a stranger sees. The fake BFF answers `/oauth/session` with
+`{authenticated: false}` and nothing is seeded (no session hint, no token, no
+cache), so `Layout` renders the landing page: the sample week
+(`src/utils/landingSample.js`, dated relative to now like the fixture), its
+Log, the data rows and the sign-in. Only `/` makes sense as a target.
+
+```
+node scripts/preview/shoot.mjs / --logged-out --size both
+node scripts/preview/shoot.mjs / --logged-out --click "Sign in" --tag signin
+node scripts/preview/shoot.mjs / --logged-out --click "Create an account" --tag hosts
+node scripts/preview/shoot.mjs / --logged-out --full --tag full
 ```
 
 ## `--spaces` (atproto Spaces)

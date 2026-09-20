@@ -1344,6 +1344,18 @@ export function logLines(trackers, entriesByTracker, { from = null, to = null, n
   }
 
   const todayKey = dayKey(now)
+  // A clock running on a day with nothing else logged yet is still today's
+  // first line: the day exists for the live line to sit in, so a session
+  // started at breakfast on a fresh Monday is in the Log before anything
+  // else is.
+  if (
+    runningTimer?.trackerUri &&
+    byUri[runningTimer.trackerUri] &&
+    (!from || todayKey >= from) &&
+    (!to || todayKey <= to)
+  ) {
+    ensure(todayKey)
+  }
   const out = []
   for (const [key, rows] of [...days.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     rows.sort((a, b) => String(a.item.createdAt || '').localeCompare(String(b.item.createdAt || '')))

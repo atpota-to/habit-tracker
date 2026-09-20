@@ -312,7 +312,9 @@ change.
 Every class below is defined inside its area's delimited block in
 `40-screens.css` and nowhere else.
 
-**chrome + login** — `mt-landing` (the logged-out column) `mt-landing-sec` `mt-landing-tl` (its sample multitrack)
+**chrome + login** — `mt-landing` (the logged-out page, flush) `mt-landing-main` `mt-landing-intro` (the phone's headline over the board)
+`mt-landing-alert` `mt-landing-board` `mt-landing-kept` (the count line under the board) `mt-landing-pad` `mt-landing-sec` `mt-landing-lede`
+`mt-landing-nav` (the section words in the dock's word row) `mt-landing-armed` (the transport's two quiet lines) `mt-landing-end` `mt-landing-form`
 
 **home (tracks · log · mark)** — `mt-home-main` `mt-home-pad` (the gutter back, for prose inside a flush page)
 `mt-home-filter` `mt-home-pull--settling` (pull-to-refresh's settle back) `mt-home-armed` (the transport's two quiet lines)
@@ -516,7 +518,7 @@ Toast.jsx     (styles only; Toaster.jsx stays in components/)
 Sw.jsx        <Sw label size/>  the inline swatch for a track label
 
 timeline/
-  Timeline.jsx  <Timeline zoom anchor now tracks marksByTrack onSelect selected onZoom labelCol size='full'|'mini' rulerLabels/>
+  Timeline.jsx  <Timeline zoom anchor now tracks marksByTrack onSelect selected onZoom labelCol size='full'|'mini' rulerLabels decorative/>
   Ruler.jsx     <Ruler zoom anchor now labelCol/>
   Track.jsx     <Track label reading live color onOpen>lane</Track>
   Lane.jsx      <Lane marks color onSelect selected onScrub/>  absolutely positioned marks in a relative box
@@ -807,11 +809,42 @@ destination is **fixed at create**, so no settings row offers to move a track.
 The Spaces surfaces add no class of their own: they are built from §B.3, §B.4
 and §B.7 alone.
 
-**Login.** Paper, the wordmark line in narrow caps, one `TextInput` for the
-handle with the ink bottom line, `Sign in` ink button, `Create an account`
-line, the "How your data works" disclosure as rows. The landing panels
-(`landing/*`) are rebuilt as a single column of three short sections, each a
-static `Timeline` `mini` sample drawn in grey, no bento, no tiles.
+**Landing (logged out) — `Landing.dc.html`, `Landing-Log.dc.html`,
+`Desktop-Landing.dc.html`.** The app is the page. `Login.jsx` sits outside the
+shell and renders the chrome itself from the shell's own pieces (`TopBar`,
+`Dock`, `.mt-desk-foot`, `Inspector`, `Sheet`). Phone: top bar `TRACKER` at
+the left and `WEEK 38 · SAMPLE` at the right; a one-line headline ("Your week,
+across the screen." with one dim line under it); then the board, flush: the
+same `Timeline` the home screen draws, at week zoom, over the **sample week**
+(`utils/landingSample.js` — seven tracks, one of every substrate, in the
+store's own record shapes, dated relative to now, with a clock running on
+Reading for 42 minutes), `decorative` (the marks are a picture, the labels
+open nothing), the ruler headed `SAMPLE WEEK`, the playhead at the real now
+ticking once a second; under it a 26px line with the day's count in caps
+(`2 OF 3 KEPT SO FAR`) and `Read it as a Log ›`. Dock: action row = `Sign in`
+(ink, where Stop sits) · the two quiet lines `Sample week / See your own` ·
+`Create an account` (line, where + Mark sits); word row = the section words
+`Board · Log · Your data · Kinds`, links that move the page (the one the page
+is at reads as chosen); no tab row. `Sign in` opens a sheet: the handle
+`Field` with the typeahead rows and `Create an account` in the body, `How your
+data works` (text) and `Sign in` (ink) in the foot. `Create an account` opens
+the host rows (`PdsHostChooser`). Under the board, each section a caps
+`Section` head with a 22px title: **Log** (the same records read down —
+yesterday and today, the real `Log`), **Your data** (`AtmosphereExplainer`
+verbatim, so the landing and the wizard never disagree about the tiers),
+**Kinds** (six rows, one per substrate: the mark in the value, the sentence in
+the note), **Get started** (the open-source line and the two buttons again).
+Desktop: no headline over the board; the top bar reads `TRACKER · WEEK 38 ·
+MON 14 – SUN 20 · SAMPLE` at the left and the status line at the right; the
+page is `flush insp`: the board (220px labels, every column dated) in the
+column and the **inspector** holding `SIGN IN` — the headline, the sentence,
+the form inline, then `In short` rows; the desk foot carries the open-source
+line at the left and the section words at the right. The sample wears its
+tape labels because the page names it as a sample week (the ruler, the top bar
+and the transport all say so); on a Monday morning the board is a fresh week
+with the playhead at its left edge, which is what the app looks like on a
+Monday morning — rule 1 holds for the sample too. An auth error prints under
+the headline on a phone and above the field on desktop, in `--neg`.
 
 **Onboarding.** The existing steps as sheets in the new vocabulary: option rows
 (personas), `Row` lists (recommended tracks) with a mini lane per row.
@@ -887,7 +920,7 @@ in name order (the script reads the folder — nothing is hardcoded):
 21-log.css       mt-log*, mt-line*, mt-notyet, mt-ledger*, mt-cell*, mt-corr
 30-sheet.css     mt-sheet*, the scrim, desktop panel form
 31-feedback.css  mt-toast*, mt-skel*, mt-empty*
-40-screens.css   screen-specific geometry that no primitive owns (wizard preview, solo heads, feed legend, login)
+40-screens.css   screen-specific geometry that no primitive owns (wizard preview, solo heads, feed legend, landing)
 ```
 
 ### K.1 The transition is complete
@@ -965,3 +998,6 @@ per-day/TID rkey rules; the "Every record is public" honesty.
 | `Settings.dc.html`, `Settings-Goal.dc.html`, `Settings-Fields.dc.html`, `Settings-Categories.dc.html` | track settings and its editors |
 | `Desktop-Timeline.dc.html` | desktop Tracks: track list, timeline, inspector, foot |
 | `Desktop-Log.dc.html` | the desktop ledger |
+| `Landing.dc.html` | the logged-out page: the headline, the sample week, the transport dock |
+| `Landing-Log.dc.html` | the landing scrolled: the same week as a Log, the data rows |
+| `Desktop-Landing.dc.html` | the desktop landing: the board, the sign-in inspector, the desk foot |

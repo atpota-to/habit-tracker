@@ -36,6 +36,8 @@ const LABEL_SPAN = 0.08
  *   names without pushing the dividers off the gutter, so this defaults to
  *   the CSS gutter rather than to `labelCol`.
  * @param {'auto'|'long'} [rulerLabelStyle]  'long' dates every column.
+ * @param {boolean} [decorative]  draw the marks as a picture: no tab stops,
+ *   no press (the landing page's sample week). The lanes forward it.
  */
 export function Timeline({
   zoom = 'week',
@@ -61,6 +63,7 @@ export function Timeline({
   rulerLabel = 'Track',
   rulerLabelStyle = 'auto',
   playheadLabel,
+  decorative = false,
   className,
 }) {
   const w = win || windowFor(zoom, anchor || now, now)
@@ -175,6 +178,7 @@ export function Timeline({
                 onTapToday={onTapToday && t.tapToday ? () => onTapToday(t.uri) : undefined}
                 onScrub={t.scrub && onScrub ? (v) => onScrub(t.uri, v) : undefined}
                 scrub={t.scrub}
+                decorative={decorative}
                 ariaLabel={t.scrub ? `Log ${t.name} for today — drag or use the arrow keys` : undefined}
               />
             </Track>

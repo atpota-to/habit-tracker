@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multitrack · Landing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0;background:#ECEBE6;font-family:'Archivo',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer}
+input{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;outline:0}
+input::placeholder{color:#6B6A66}
+a{color:#1B1B1A;text-decoration:none}a:hover{color:#A5432F}
+h1,h2,p{margin:0}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#ECEBE6;color:#1B1B1A;font-family:'Archivo',system-ui,sans-serif;font-size:14px;line-height:1.3;display:flex;flex-direction:column;overflow:hidden;position:relative;">
+<div style="height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #1B1B1A;">
+  <div style="display:flex;align-items:center;gap:14px;"><span style="font-family:'Archivo Narrow',sans-serif;font-size:12px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#1B1B1A;">Tracker</span></div>
+  <div style="display:flex;align-items:center;gap:14px;"><span style="font-family:'Archivo Narrow',sans-serif;font-size:12px;font-weight:400;letter-spacing:0.08em;text-transform:uppercase;color:#6B6A66;">Week 38 · sample</span></div>
+</div><div style="padding:16px 14px 14px;flex-shrink:0;"><h1 style="font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.2;">Your week, across the screen.</h1><p style="margin-top:6px;font-size:13px;line-height:1.45;color:#6B6A66;">Every tracker is a track and now is the line.</p></div><div id="board" style="position:relative;flex-shrink:0;height:568px;">
+  <div style="position:absolute;top:0;bottom:0;left:96px;right:0;"><div style="position:absolute;top:0;bottom:0;left:42px;width:1px;background:#DEDCD5;"></div><div style="position:absolute;top:0;bottom:0;left:84px;width:1px;background:#DEDCD5;"></div><div style="position:absolute;top:0;bottom:0;left:126px;width:1px;background:#DEDCD5;"></div><div style="position:absolute;top:0;bottom:0;left:168px;width:1px;background:#DEDCD5;"></div><div style="position:absolute;top:0;bottom:0;left:210px;width:1px;background:#DEDCD5;"></div><div style="position:absolute;top:0;bottom:0;left:252px;width:1px;background:#DEDCD5;"></div></div>
+  <div style="display:grid;grid-template-columns:96px 1fr;height:28px;border-bottom:1px solid #1B1B1A;position:relative;">
+    <div style="font-family:'Archivo Narrow',sans-serif;font-size:10px;font-weight:400;letter-spacing:0.1em;text-transform:uppercase;color:#6B6A66;display:flex;align-items:center;padding-left:14px;">Sample week</div>
+    <div style="display:grid;grid-template-columns:repeat(7, minmax(0, 1fr));font-family:'Archivo Narrow',sans-serif;font-size:10px;font-weight:400;letter-spacing:0.06em;text-transform:uppercase;color:#1B1B1A;align-items:center;"><div style="padding-left:4px;color:#6B6A66;">Mon 14</div><div style="padding-left:4px;color:#6B6A66;">Tue</div><div style="padding-left:4px;color:#6B6A66;">Wed</div><div style="padding-left:4px;color:#6B6A66;">Thu</div><div style="padding-left:4px;color:#6B6A66;">Fri</div><div style="padding-left:4px;font-weight:600;">Sat 19</div><div style="padding-left:4px;color:#6B6A66;">Sun</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:96px 1fr;height:90px;border-bottom:1px solid #D2D0C9;position:relative;">
+  <div style="padding:10px 6px 0 14px;">
+    <div style="display:flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;background:#3E6CA0;display:inline-block;flex-shrink:0;"></span><span style="font-family:'Archivo Narrow',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#1B1B1A;">Reading</span></div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:4px;">2 h 44 wk</div>
+    <div style="font-size:12px;margin-top:2px;">0:42 <span style="display:inline-block;width:6px;height:6px;background:#C0392B;border-radius:50%;vertical-align:middle;"></span></div>
+  </div>
+  <div style="position:relative;overflow:hidden;"><div style="position:absolute;top:33px;left:3px;width:8px;height:22px;background:#3E6CA0;"></div><div style="position:absolute;top:33px;left:45px;width:14px;height:22px;background:#3E6CA0;"></div><div style="position:absolute;top:33px;left:87px;width:12px;height:22px;background:#3E6CA0;"></div><div style="position:absolute;top:33px;left:129px;width:9px;height:22px;background:#3E6CA0;"></div><div style="position:absolute;top:33px;left:171px;width:14px;height:22px;background:#3E6CA0;"></div><div style="position:absolute;top:33px;left:219px;width:17px;height:22px;background:#3E6CA0;"></div><div style="position:absolute;top:41px;left:238px;width:6px;height:6px;background:#C0392B;border-radius:50%;"></div></div>
+</div><div style="display:grid;grid-template-columns:96px 1fr;height:90px;border-bottom:1px solid #D2D0C9;position:relative;">
+  <div style="padding:10px 6px 0 14px;">
+    <div style="display:flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;background:#A5432F;display:inline-block;flex-shrink:0;"></span><span style="font-family:'Archivo Narrow',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#1B1B1A;">Run</span></div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:4px;">14.2 of 20 km</div>
+    
+  </div>
+  <div style="position:relative;overflow:hidden;"><div style="position:absolute;bottom:10px;left:90px;width:30px;height:44px;background:#A5432F;"></div><div style="position:absolute;bottom:57px;left:90px;width:30px;text-align:center;font-size:10px;">8.1</div><div style="position:absolute;bottom:10px;left:174px;width:30px;height:33px;background:#A5432F;"></div><div style="position:absolute;bottom:46px;left:174px;width:30px;text-align:center;font-size:10px;">6.1</div></div>
+</div><div style="display:grid;grid-template-columns:96px 1fr;height:90px;border-bottom:1px solid #D2D0C9;position:relative;">
+  <div style="padding:10px 6px 0 14px;">
+    <div style="display:flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;background:#C9A227;display:inline-block;flex-shrink:0;"></span><span style="font-family:'Archivo Narrow',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#1B1B1A;">Water</span></div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:4px;">3 of 8 today</div>
+    
+  </div>
+  <div style="position:relative;overflow:hidden;"><div style="position:absolute;top:38px;left:4px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:8px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:13px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:17px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:21px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:25px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:30px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:34px;width:3px;height:14px;background:#DEDCD5;"></div><div style="position:absolute;top:38px;left:46px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:50px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:55px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:59px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:63px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:67px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:72px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:76px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:88px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:92px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:97px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:101px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:105px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:109px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:114px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:118px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:130px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:134px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:139px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:143px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:147px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:151px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:156px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:160px;width:3px;height:14px;background:#DEDCD5;"></div><div style="position:absolute;top:38px;left:172px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:176px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:181px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:185px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:189px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:193px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:198px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:202px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:214px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:218px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:223px;width:3px;height:14px;background:#C9A227;"></div><div style="position:absolute;top:38px;left:227px;width:3px;height:14px;background:#DEDCD5;"></div><div style="position:absolute;top:38px;left:231px;width:3px;height:14px;background:#DEDCD5;"></div><div style="position:absolute;top:38px;left:235px;width:3px;height:14px;background:#DEDCD5;"></div><div style="position:absolute;top:38px;left:240px;width:3px;height:14px;background:#DEDCD5;"></div><div style="position:absolute;top:38px;left:244px;width:3px;height:14px;background:#DEDCD5;"></div></div>
+</div><div style="display:grid;grid-template-columns:96px 1fr;height:90px;border-bottom:1px solid #D2D0C9;position:relative;">
+  <div style="padding:10px 6px 0 14px;">
+    <div style="display:flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;background:#6F8A2F;display:inline-block;flex-shrink:0;"></span><span style="font-family:'Archivo Narrow',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#1B1B1A;">Garden</span></div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:4px;">3 notes wk</div>
+    
+  </div>
+  <div style="position:relative;overflow:hidden;"><div style="position:absolute;top:30px;left:94px;width:2px;height:30px;background:#6F8A2F;"></div><div style="position:absolute;top:30px;left:100px;font-size:10px;white-space:nowrap;">Mulched</div><div style="position:absolute;top:30px;left:178px;width:2px;height:30px;background:#6F8A2F;"></div><div style="position:absolute;top:30px;left:184px;font-size:10px;white-space:nowrap;">Staked</div></div>
+</div><div style="display:grid;grid-template-columns:96px 1fr;height:90px;border-bottom:1px solid #D2D0C9;position:relative;">
+  <div style="padding:10px 6px 0 14px;">
+    <div style="display:flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;background:#7D3F70;display:inline-block;flex-shrink:0;"></span><span style="font-family:'Archivo Narrow',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#1B1B1A;">Strength</span></div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:4px;">3 sessions wk</div>
+    
+  </div>
+  <div style="position:relative;overflow:hidden;"><div style="position:absolute;top:30px;left:6px;width:30px;height:5px;background:#7D3F70;"></div><div style="position:absolute;top:39px;left:6px;width:30px;height:5px;background:#7D3F70;"></div><div style="position:absolute;top:48px;left:6px;width:30px;height:5px;background:#7D3F70;"></div><div style="position:absolute;top:30px;left:90px;width:30px;height:5px;background:#7D3F70;"></div><div style="position:absolute;top:39px;left:90px;width:30px;height:5px;background:#7D3F70;"></div><div style="position:absolute;top:30px;left:174px;width:30px;height:5px;background:#7D3F70;"></div><div style="position:absolute;top:39px;left:174px;width:30px;height:5px;background:#7D3F70;"></div><div style="position:absolute;top:48px;left:174px;width:30px;height:5px;background:#7D3F70;"></div></div>
+</div><div style="display:grid;grid-template-columns:96px 1fr;height:90px;border-bottom:1px solid #D2D0C9;position:relative;">
+  <div style="padding:10px 6px 0 14px;">
+    <div style="display:flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;background:#B8843A;display:inline-block;flex-shrink:0;"></span><span style="font-family:'Archivo Narrow',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#1B1B1A;">Kitchen</span></div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:4px;">5 of 9 steps</div>
+    
+  </div>
+  <div style="position:relative;overflow:hidden;"><div style="position:absolute;top:40px;left:-4px;right:-4px;height:10px;background:#B8843A;opacity:.35;"></div><div style="position:absolute;top:40px;left:-4px;width:239px;height:10px;background:#B8843A;"></div><div style="position:absolute;top:38px;left:98px;width:14px;height:14px;background:#B8843A;border:2px solid #1B1B1A;box-sizing:border-box;transform:rotate(45deg);"></div><div style="position:absolute;top:58px;left:81px;font-size:10px;white-space:nowrap;">Worktop</div><div style="position:absolute;top:38px;left:266px;width:14px;height:14px;background:#ECEBE6;border:2px solid #1B1B1A;box-sizing:border-box;transform:rotate(45deg);"></div><div style="position:absolute;top:58px;left:249px;font-size:10px;white-space:nowrap;">Splashback</div></div>
+</div>
+  <div style="position:absolute;top:0;bottom:0;left:331px;width:1px;background:#1B1B1A;"></div>
+  <div style="position:absolute;top:6px;left:334px;height:16px;padding:0 5px;background:#1B1B1A;font-family:'Archivo Narrow',sans-serif;font-size:10px;font-weight:400;letter-spacing:0.08em;text-transform:uppercase;color:#ECEBE6;display:flex;align-items:center;white-space:nowrap;">Now 14:32</div>
+</div><div style="height:26px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #D2D0C9;"><span style="font-family:'Archivo Narrow',sans-serif;font-size:10px;font-weight:400;letter-spacing:0.1em;text-transform:uppercase;color:#6B6A66;">4 of 6 kept so far</span><a href="#log" style="font-size:12px;">Read it as a Log ›</a></div><div style="margin-top:auto;flex-shrink:0;background:#ECEBE6;border-top:1px solid #1B1B1A;">
+  <div style="height:72px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #D2D0C9;">
+    <form action="#" style="display:contents;"><button type="submit" style="height:48px;padding:0 18px;background:#1B1B1A;color:#ECEBE6;font-weight:600;font-size:14px;text-align:center;">Sign in</button></form>
+    <div style="font-size:12px;line-height:1.35;"><div style="color:#6B6A66;">Sample week</div><div>Sign in to see yours</div></div>
+    <button type="button" style="height:48px;padding:0 14px;border:1px solid #1B1B1A;font-weight:600;font-size:14px;text-align:center;margin-left:auto;">Create an account</button>
+  </div>
+  <div style="height:40px;display:flex;align-items:center;justify-content:center;gap:22px;font-family:'Archivo Narrow',sans-serif;font-size:12px;font-weight:400;letter-spacing:0.14em;text-transform:uppercase;color:#1B1B1A;">
+    <a href="#board" style="font-weight:700;border-bottom:2px solid #1B1B1A;">Board</a><a href="#log" style="color:#6B6A66;">Log</a><a href="#data" style="color:#6B6A66;">Your data</a><a href="#kinds" style="color:#6B6A66;">Kinds</a>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
