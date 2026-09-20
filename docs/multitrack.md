@@ -287,7 +287,18 @@ that adds a class.
 The document is the scroll region; the dock is `position: sticky; bottom: 0`
 (never fixed) and `--scroll-buffer` is kept verbatim from GRAIN. `--dock-h` is
 the sum of the rows the dock currently shows; `Dock` sets it as an inline
-custom property on `.mt-app`, and `.mt-page` pads its bottom by it. Tab words
+custom property on `.mt-app`, and `.mt-page` pads its bottom by it.
+
+**Who renders what.** Each screen renders its own `TopBar` as its first child.
+The shell (`Layout.jsx`) renders the `Dock` once, always with the tab row; a
+screen contributes its action row and zoom/filter row through
+`src/state/dockStore.js` (`setDockSlots({ act, zoom })`, `useDockSlots()`) via
+the hook `src/hooks/useDock.js#useDock(act, zoom)` (registers on mount,
+clears on unmount, re-registers when the nodes change). On desktop the shell
+renders the same `act` slot inside `.mt-desk-foot` and the five nav words
+inside every `TopBar` through `DeskNavContext` (exported from
+`mt/TopBar.jsx`; the shell provides the value, `TopBar` renders it at its
+right end when the viewport is ≥1000px). Tab words
 (`utils/navConfig.js` `short`): **Tracks · Sessions · Charts · Leagues · You**.
 The active word is 600 ink; inactive words are dim; no underline, no accent, no
 icon. `You` carries `.mt-tab-count` ("You · 3") when there are unread
@@ -483,7 +494,9 @@ the window (a past week). Columns after today's are `mt-tl-ruler-c--future`
 ## F. The Log
 
 The personal Log (`Log.dc.html`): columns `TIME 44px · TRACK 1fr · ENTRY 96px ·
-TOTAL 84px` on phone. A day is a `LogDay` with a 34px head ("Fri 18" 600 +
+TOTAL 84px` on phone. Its items come from `utils/feed.js#buildFeed` plus the
+backfilled entries it excludes (those lines read "imported" in the TOTAL
+column, dim), and project milestones completed by hand appear as lines too. A day is a `LogDay` with a 34px head ("Fri 18" 600 +
 "5 of 6 kept" caps dim at the right; today reads "Sat 19 · today" and "2 of 6
 so far"), then `Line`s: time (dim 12px), swatch + track name (+ " · category"
 for time), entry (right, 600 when live), total (dim 12px). The list is
@@ -502,10 +515,10 @@ tracks never appear; the word row says "Imports hidden".
 The desktop **Ledger** (`Desktop-Log.dc.html`): days down, tracks across
 (`84px | repeat(n, 1fr) | 64px`), 29px rows, the month totals under a 3px
 double ink rule, today's row with `.mt-cell--blank` underlines for the unlogged.
-A corrected figure keeps the previous one struck through beside it with the
-`CORR.` tag in `--rec`-coloured 9px caps (the only place besides the dot that
-the red appears, because a correction is a kind of recording). The selected
-cell has a 2px ink outline and the inspector shows both figures.
+The store keeps no edit history (a re-logged day overwrites the day record),
+so a cell shows the value as it stands; the artboard's struck-through
+correction is **not** built until an edit history exists. The selected cell has
+a 2px ink outline and the inspector shows its figure, note and actions.
 
 ---
 
@@ -704,10 +717,35 @@ in name order (the GRAIN partials are deleted):
 40-screens.css   screen-specific geometry that no primitive owns (wizard preview, solo heads, feed legend, login)
 ```
 
+### K.1 Transition (until the final sweep)
+
+The rebuild lands in stages while the app keeps building and booting:
+
+- The new partials are created with an `m` prefix (`m00-base.css`,
+  `m01-type.css`, `m02-layout.css`, `m03-chrome.css`, `m10-rows.css`,
+  `m11-controls.css`, `m12-mechanics.css`, `m20-timeline.css`, `m21-log.css`,
+  `m30-sheet.css`, `m31-feedback.css`, `m40-screens.css`) so they sort after the
+  GRAIN partials and win the cascade. The GRAIN partials are deleted, and the
+  `m` prefix dropped, in the final sweep.
+- `public/theme.css` is rewritten to §A and ends with a block headed
+  `/* TRANSITION ALIASES — deleted by the final sweep */` that defines the old
+  GRAIN names (`--u`, `--hr2`, `--ac`, `--acs`, `--acw`, `--pr`, `--band`,
+  `--neg-w`, `--fs-*`, `--sp-*`, `--tap`, `--gut`, `--jot-gut`, `--page-max`,
+  `--dock-h-base`, `--header-h`, `--ease-out`, `--dur-*`, `--font-mono`,
+  `--color-*`) on Multitrack values, so unconverted screens still render.
+- `src/components/grain/*` stays on disk until nothing imports it; new code
+  never imports it. `mt/useScrub.js` and `mt/spec.js` are copies, not moves,
+  until the sweep deletes the originals.
+- `utils/timeline.js` imports only pure utils (`scale`, `duration`, `format`,
+  `metrics`, `goals`, `analytics`, `tid`); never `services/` or `state/`.
+- `mt/timeline/index.js` and `mt/log/index.js` are the engines' barrels; the
+  primitive barrel `mt/index.js` does not re-export them.
+
 Component ownership during the build: `src/components/mt/**` (primitives and
 the timeline/log engines) is owned by the foundation; feature owners write
-screens only and may add classes **only to `40-screens.css`** through their own
-clearly delimited block, or ask for a primitive. Everything in
+screens only and may add classes **only to `m40-screens.css`** through their own
+clearly delimited block (`/* ==== <area> ==== */` … `/* ==== end <area> ==== */`),
+or ask for a primitive. Everything in
 `src/components/*.jsx` is rewritten in place under the same file name unless
 this document renames it; `TrackerCard.jsx`, `CoreSample`-based views and
 `Skeletons.jsx` are deleted when nothing imports them.
