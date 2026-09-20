@@ -8,6 +8,7 @@ import { cx } from './mt/cx.js'
 import { goalLine } from './mt/spec.js'
 import EmojiPicker from './EmojiPicker.jsx'
 import HandleTypeahead from './HandleTypeahead.jsx'
+import SpaceDestination from './SpaceDestination.jsx'
 import CreatePresetGrid from './CreatePresetGrid.jsx'
 import NumberInputConfig from './NumberInputConfig.jsx'
 import TimeInputConfig from './TimeInputConfig.jsx'
@@ -17,7 +18,10 @@ import RollupEditor, { serializeRollups } from './RollupEditor.jsx'
 import ProjectMilestoneBuilder from './ProjectMilestoneBuilder.jsx'
 import GoalPicker from './GoalPicker.jsx'
 import { buildFields } from './CreateTrackerSheet.jsx'
-import { useTrackers, createChallenge, updateChallenge } from '../state/trackerStore.js'
+import { useTrackers, createChallenge, updateChallenge, spaceOf } from '../state/trackerStore.js'
+import { useSpaces, loadSpaceLabel } from '../state/spaceStore.js'
+import { SPACE_COPY } from '../constants/spaces.js'
+import { shortSpaceLabel } from '../utils/spaceUri.js'
 import { openBskyCompose } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { isChallengeEligible, substrateOf, SUBSTRATE_META, SUBSTRATE_ORDER } from '../constants/kinds.js'
@@ -120,6 +124,9 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [invited, setInvited] = useState([])
+  // atproto Spaces: run the league inside a group space so only its members
+  // can see the field. null = the public network, which stays the default.
+  const [space, setSpace] = useState(null)
   const [goal, setGoal] = useState(null)
   const [visibility, setVisibility] = useState('public')
 
@@ -158,6 +165,7 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
         },
       })
       setInvited([])
+      setSpace(spaceOf(editing))
       const dids = v.allowlist || []
       if (dids.length)
         Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || d }))).then(setInvited)
@@ -174,6 +182,7 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
       setInvited(invite?.did ? [{ did: invite.did, handle: invite.handle || invite.did }] : [])
       setGoal(null)
       setVisibility('public')
+      setSpace(null)
       setSourceUri('')
       setDraft({ substrate: null, inputMethod: null, config: {} })
     }
@@ -181,6 +190,14 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
 
   const sourceTracker = trackers.find((t) => t.uri === sourceUri) || null
   const eligible = trackers.filter((t) => !t.value?.archivedAt && isChallengeEligible(t))
+
+  // A group space carries no name of its own, so the name is a descriptor
+  // record inside it; until that read lands the short form of its URI stands in.
+  const { labelsBySpace } = useSpaces()
+  useEffect(() => {
+    if (space) loadSpaceLabel(space)
+  }, [space])
+  const spaceLabel = space ? labelsBySpace[space] || shortSpaceLabel(space) : ''
 
   // The active metric (substrate + config) — from the picked track, the scratch
   // draft, or (when editing) the stored template. Drives GoalPicker + template.
@@ -284,8 +301,10 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
         return
       }
       fields.template = buildTemplate()
-      const created = await createChallenge(fields)
-      if (invited.length && session?.did) {
+      const created = await createChallenge(fields, { space })
+      // A league inside a group is invited to through the group itself: a
+      // public post would name a door nobody outside the space can open.
+      if (invited.length && session?.did && !space) {
         const og = {
           kind: 'challenge',
           title: fields.name,
@@ -494,6 +513,7 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
               <ProjectMilestoneBuilder
                 milestones={draft.config.milestones || []}
                 onChange={(m) => patchConfig({ milestones: m })}
+                owner={{ space }}
               />
             </Field>
           ) : null}
@@ -561,29 +581,67 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
               here — after the name, before who is asked. */}
           {mode === 'edit' && hasGoalStep ? goalBlock : null}
 
+          {/* A group space is the only way this app can make a league
+              genuinely member-only: membership is enforced by the space
+              authority, which simply won't issue a credential to anyone else.
+              Absent unless the PDS serves spaces and there is a group to run
+              it in. The destination is fixed at create (it would rewrite the
+              league's own at:// URI and every URI pointing at it), so editing
+              prints where it lives instead of offering the choice again. */}
+          {editing ? (
+            space ? (
+              <Section label="Where it runs">
+                <Group>
+                  <Row
+                    k="Saved in"
+                    v={spaceLabel}
+                    lock
+                    note={`Fixed when the league was created — moving it would rewrite its address and every link to it. ${SPACE_COPY.notEncrypted}`}
+                  />
+                </Group>
+              </Section>
+            ) : null
+          ) : (
+            <SpaceDestination value={space} onChange={setSpace} label="Run it in" groupsOnly />
+          )}
+
           <Section label="Invite">
             <HandleTypeahead selected={invited} onChange={setInvited} />
             <p className="mt-note">
-              Only invited people are ranked; leave it empty to let anyone join. The list is advisory, not private —
-              like every record on the network, anyone can read it.
+              {space
+                ? 'Everyone in the group can already see this league. Naming people here just marks who is ranked.'
+                : 'Only invited people are ranked; leave it empty to let anyone join. The list is advisory, not private — like every record on the network, anyone can read it.'}
             </p>
           </Section>
 
-          <Section label="Visibility">
-            <Field k="Listing" as="div" top>
-              <Words value={visibility} onChange={setVisibility} options={VISIBILITY} ariaLabel="Visibility" />
-            </Field>
-            <p className="mt-note">
-              Every record is public on the network either way. Unlisted only keeps this league out of discovery —
-              anyone with the link can still open it and join.
-            </p>
-          </Section>
+          {/* Visibility governs the feed, public profiles and the AppView, and
+              none of them can reach a permissioned repo — so a league in a
+              group gets the explanation, not a control with nothing to act
+              on. */}
+          {space ? (
+            <Section label="Visibility">
+              <p className="mt-note">
+                Saved in a group space, so the feed and public profiles can’t see it either way. {SPACE_COPY.notEncrypted}
+              </p>
+            </Section>
+          ) : (
+            <Section label="Visibility">
+              <Field k="Listing" as="div" top>
+                <Words value={visibility} onChange={setVisibility} options={VISIBILITY} ariaLabel="Visibility" />
+              </Field>
+              <p className="mt-note">
+                Every record is public on the network either way. Unlisted only keeps this league out of discovery —
+                anyone with the link can still open it and join.
+              </p>
+            </Section>
+          )}
 
           <Section label="This league">
             <Group>
               <Row k="Metric" v={SUBSTRATE_META[substrate]?.label || 'Track'} />
               <Row k="Ranks by" v={rankDescriptor({ substrate, goal, template: { unit: metric.unit } })} />
               <Row k="Goal" v={goal?.type ? goalLine(goal, metric.scale, substrate) : 'none'} />
+              {space ? <Row k="Runs in" v={spaceLabel} note={SPACE_COPY.groupSub} /> : null}
               {needsColumns ? (
                 <Row k="Columns" v="Add a column before creating it" t={<span className="mt-neg">Needed</span>} />
               ) : null}

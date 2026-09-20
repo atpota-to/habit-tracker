@@ -5,7 +5,7 @@ import { Log } from './mt/log/index.js'
 import { useChrome } from '../hooks/useChrome.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers, likeSubject, unlikeSubject, isFollowing } from '../state/trackerStore.js'
+import { useTrackers, likeSubject, unlikeSubject, isFollowing, spaceOf } from '../state/trackerStore.js'
 import { useTimelineView, shift, today as goToday } from '../state/timelineStore.js'
 import { openActivity, openUserProfile } from '../state/uiStore.js'
 import { loadGlobalFeed, loadFollowingFeed, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
@@ -197,12 +197,18 @@ export default function FeedView() {
 
   /* ---- what the two readings draw ---------------------------------------- */
 
+  // Your own marks stand in for the public feed while the consumer is dark, so
+  // they show what the feed WOULD show. A track kept in a permissioned space
+  // never reaches the feed at all — there is no firehose for permissioned data
+  // — and drawing one here would suggest otherwise (docs/SPACES.md). Its marks
+  // live in its own solo and on your Profile tab.
+  const shown = useMemo(() => trackers.filter((t) => !spaceOf(t)), [trackers])
   const mine = useMemo(
-    () => myFeedItems(trackers, entriesByTracker, { did, handle: session?.handle, now }),
+    () => myFeedItems(shown, entriesByTracker, { did, handle: session?.handle, now }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [trackers, entriesByTracker, did, session?.handle],
+    [shown, entriesByTracker, did, session?.handle],
   )
-  const live = useMemo(() => runningItem(runningTimer, trackers, now, did), [runningTimer, trackers, did, now])
+  const live = useMemo(() => runningItem(runningTimer, shown, now, did), [runningTimer, shown, did, now])
 
   const mineAll = useMemo(() => (live ? [...mine, live] : mine), [mine, live])
   const win = useMemo(

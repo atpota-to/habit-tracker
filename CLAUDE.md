@@ -805,7 +805,18 @@ probed and cached. **The leak rule:** a public record storing a private record's
 at:// URI publishes that space and its contents, so `utils/spaceUri.js#sameRepo`
 gates every cross-reference (folders, dashboard widgets, linked milestones), the
 feed's public stand-in excludes space trackers, and auto-share to Bluesky is a
-**hard stop** for anything in a space. Deferred: Insights on private trackers
+**hard stop** for anything in a space (ShareSettings prints the reason instead
+of the controls, as EngagementSettings does for Visibility + who-can-reply, and
+`copyTracker`/`updateFolder`/`deleteFolder` keep a duplicate or a descriptor
+folder in the repo it came from). **The UI is Multitrack, rows and words:**
+`SpaceDestination` (a run of rows, the chosen one `mt-row--on` + `Chosen`,
+`SPACE_COPY.notEncrypted` verbatim under it) in the create wizard and
+`CreateChallengeSheet`; `SpacesSection` (Private spaces · Groups) in app
+Settings; `CreateGroupSheet` and `SpaceMembersSheet` as mt Sheets
+(`openCreateGroup`/`openSpaceMembers`); `SpaceLeaderboard` drawing the group
+league's field in the league-standing grammar. `scripts/preview/shoot.mjs
+--spaces` serves both gates and a two-space fixture so any of it can be shot.
+Deferred: Insights on private trackers
 (needs in-space dashboards), XP from space activity (would break the SQL⇄JS
 parity contract), incremental `listRepoOps` sync, moving a tracker between repos.
 

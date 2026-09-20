@@ -6,10 +6,12 @@ import Empty from './mt/Empty.jsx'
 import { SkeletonLines } from './mt/Skeleton.jsx'
 import { goalLine } from './mt/spec.js'
 import LeagueStanding from './LeagueStanding.jsx'
+import SpaceLeaderboard from './SpaceLeaderboard.jsx'
 import CommentBox from './CommentBox.jsx'
 import ModerationMenu from './ModerationMenu.jsx'
 import { isEmojiGlyph } from '../constants/emojis.js'
 import { substrateOf, SUBSTRATE_META } from '../constants/kinds.js'
+import { SPACE_COPY } from '../constants/spaces.js'
 import { useAuth } from '../hooks/useAuth.js'
 import {
   useTrackers,
@@ -19,8 +21,11 @@ import {
   deleteChallenge,
   participationForChallenge,
   challengeSelfProgress,
+  spaceOf,
 } from '../state/trackerStore.js'
-import { openChallengeCreate, openBskyCompose, openDetail, openUserProfile } from '../state/uiStore.js'
+import { useSpaces, loadSpaceLabel } from '../state/spaceStore.js'
+import { sameRepo, shortSpaceLabel } from '../utils/spaceUri.js'
+import { openChallengeCreate, openBskyCompose, openDetail, openUserProfile, openSpaceMembers } from '../state/uiStore.js'
 import { getRecordFromPds, resolveDidToHandle } from '../utils/didResolver.js'
 import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
 import { rankDescriptor, challengeLifecycle, LIFECYCLE_LABEL } from '../utils/challenge.js'
@@ -119,8 +124,22 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
   const canJoin = !joined && !ended
   const win = challengeWindow(v)
 
-  // Bind an existing track: only the league's own substrate is compatible.
-  const compatible = trackers.filter((t) => !t.value?.archivedAt && substrateOf(t) === substrate)
+  // A league held in a group space is scored from the member repos, not the
+  // AppView — see SpaceLeaderboard. Null for every public league.
+  const challengeSpace = spaceOf(challenge)
+  const { labelsBySpace } = useSpaces()
+  useEffect(() => {
+    if (challengeSpace) loadSpaceLabel(challengeSpace)
+  }, [challengeSpace])
+  const spaceName = challengeSpace ? labelsBySpace[challengeSpace] || shortSpaceLabel(challengeSpace) : ''
+
+  // Bind an existing track: only the league's own substrate is compatible, and
+  // only a track in the SAME repo. A participant record stores the track's
+  // at:// URI, so a public league binding a space track would publish the
+  // space and the fact that the track is in it (docs/SPACES.md, the leak rule).
+  const compatible = trackers.filter(
+    (t) => !t.value?.archivedAt && substrateOf(t) === substrate && sameRepo({ space: challengeSpace }, { space: spaceOf(t) }),
+  )
   const boundTracker = mine ? trackers.find((t) => t.uri === mine.value?.tracker) : null
   const status = joined && challenge ? challengeSelfProgress(challenge) : null
 
@@ -186,19 +205,27 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
       : lifecycle === 'active' && win.daysLeft != null
         ? `${win.daysLeft}d left`
         : null
-  const moreRows = !!((session?.did && ended) || (isOwner && local) || joined)
+  const canSharePublicly = !!session?.did && !challengeSpace
+  const moreRows = !!((canSharePublicly && ended) || (isOwner && local) || joined)
   const goalText = v ? [rankDescriptor(v), v.goal?.type ? goalLine(v.goal, scale, v.substrate) : null].filter(Boolean).join(' · ') : ''
 
   /* ---- the foot: the one thing to do next -------------------------------- */
 
   let foot = null
   if (v && !ended) {
-    const invite = session?.did ? (
+    // A league inside a group is invited to through the group itself: a public
+    // post would name a door nobody outside the space can open, and announce
+    // the group to everyone who can't.
+    const invite = !session?.did ? (
+      <span />
+    ) : challengeSpace ? (
+      <Btn variant="text" onClick={() => openSpaceMembers(challengeSpace)}>
+        Add people to the group
+      </Btn>
+    ) : (
       <Btn variant="text" onClick={shareInvite}>
         Invite on Bluesky
       </Btn>
-    ) : (
-      <span />
     )
     foot = joined ? (
       <>
@@ -277,9 +304,14 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
                     swatch={boundTracker.value?.color}
                     t="Log a run"
                     note={
-                      boundTracker.value?.visibility !== 'public'
-                        ? 'Make this track public so your marks are scored on the board. Every record is public on the network either way; unlisted only keeps it off the feed and your profile.'
-                        : null
+                      challengeSpace
+                        ? /* A track in the group is read straight from your
+                             permissioned repo, so nothing has to be public for
+                             it to score. */
+                          null
+                        : boundTracker.value?.visibility !== 'public'
+                          ? 'Make this track public so your marks are scored on the board. Every record is public on the network either way; unlisted only keeps it off the feed and your profile.'
+                          : null
                     }
                   />
                 </Group>
@@ -287,33 +319,57 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
             </Section>
           ) : null}
 
-          {/* ---- the field ---------------------------------------------------- */}
-          <Section label="The field">
-            {joined && status ? (
+          {/* ---- the field ----------------------------------------------------
+              A league held in a group space has a REAL board today: it doesn't
+              wait on the consumer, because permissioned repos never reach the
+              firehose — there is nothing for an AppView to index, so the field
+              is read from the member repos directly. Public leagues still wait
+              for sql/020 + the consumer. */}
+          <Section label="The field" note={challengeSpace ? 'members only' : null}>
+            {/* Your line in the table. The pace sentence belongs to the
+                standing above it — printing it twice in 400px would be the
+                screen repeating itself. */}
+            {joined && status && !challengeSpace ? (
               <Group>
-                {/* Your line in the table. The pace sentence belongs to the
-                    standing above it — printing it twice in 400px would be the
-                    screen repeating itself. */}
                 <LeagueStanding you name={displayName || 'You'} total={standingText} />
               </Group>
             ) : null}
-            <p className="mt-league-dark mt-meta mt-dim">
-              {substrate === 'number' || substrate === 'time' || substrate === 'list'
-                ? 'Everyone else’s standing isn’t switched on yet. Keep your track public and you’ll appear here when it is.'
-                : 'Side-by-side standings for this kind of track aren’t built yet — for now everyone reads their own progress above.'}
-            </p>
+            {challengeSpace ? (
+              /* Your own ranked line is one of the board's rows, so the
+                 one-line stand-in is handed over as its fallback rather than
+                 printed above it. */
+              <SpaceLeaderboard
+                challenge={challenge}
+                selfLine={
+                  joined && status ? <LeagueStanding you name={displayName || 'You'} total={standingText} /> : null
+                }
+              />
+            ) : (
+              /* SUM-scorable substrates ride the goal-driven leaderboard SQL:
+                 number + list (sql/020) and time (sql/022 — entry value = whole
+                 seconds, so SUM ranks correctly). dataset/project stay on
+                 on-device self-progress until a later migration. */
+              <p className="mt-league-dark mt-meta mt-dim">
+                {substrate === 'number' || substrate === 'time' || substrate === 'list'
+                  ? 'Everyone else’s standing isn’t switched on yet. Keep your track public and you’ll appear here when it is.'
+                  : 'Side-by-side standings for this kind of track aren’t built yet — for now everyone reads their own progress above.'}
+              </p>
+            )}
           </Section>
 
           {/* ---- joining ------------------------------------------------------ */}
           {canJoin ? (
             <Section label="Join">
               <p className="mt-copy">
-                Joining clones the league’s template into a fresh public track carrying its goal, so everyone competes
-                on an identical metric.
+                {challengeSpace
+                  ? 'Joining clones the league’s template into a fresh track inside the group, carrying its goal, so everyone competes on an identical metric. Only members of the group can read it.'
+                  : 'Joining clones the league’s template into a fresh public track carrying its goal, so everyone competes on an identical metric.'}
               </p>
               {compatible.length === 0 ? (
                 <p className="mt-note">
-                  No {substrateLabel.toLowerCase()} track to bind yet — joining makes one for you.
+                  {challengeSpace
+                    ? `No ${substrateLabel.toLowerCase()} track in this group yet — joining makes one for you. A track on the public network can’t be bound to a league in a group: the link would name the group.`
+                    : `No ${substrateLabel.toLowerCase()} track to bind yet — joining makes one for you.`}
                 </p>
               ) : !binding ? (
                 <div className="mt-league-acts">
@@ -331,7 +387,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
                         k={SUBSTRATE_META[substrateOf(t)]?.label || 'Track'}
                         v={t.value?.name || 'Untitled'}
                         swatch={t.value?.color}
-                        t={t.value?.visibility !== 'public' ? 'make public to score' : 'Bind'}
+                        t={!challengeSpace && t.value?.visibility !== 'public' ? 'make public to score' : 'Bind'}
                       />
                     ))}
                   </Group>
@@ -352,8 +408,15 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
           ) : null}
 
           {/* ---- who was invited ---------------------------------------------- */}
+          {/* On a PUBLIC league the allowlist is the invitation and nothing
+              more — anyone may write a participant record. Inside a group the
+              read perimeter is the membership the space authority enforces, so
+              the note says which of the two the reader is looking at. */}
           {v.allowlist?.length > 0 ? (
-            <Section label="Invited" note={`${v.allowlist.length} people`}>
+            <Section
+              label="Invited"
+              note={challengeSpace ? 'the group decides who can read it' : `${v.allowlist.length} people`}
+            >
               <Group>
                 {v.allowlist.map((did) => (
                   <ActorRow key={did} did={did} />
@@ -371,16 +434,37 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
               <Row k="Substrate" v={substrateLabel} />
               <Row k="Template" v={v.template?.unit ? `${substrateLabel} · ${v.template.unit}` : substrateLabel} />
               <Row k="Goal" v={v.goal?.type ? goalLine(v.goal, scale, v.substrate) : 'none'} />
-              <Row k="Invited" v={v.allowlist?.length ? `${v.allowlist.length} people` : 'Open to anyone'} />
+              {/* For a group league the Members row below IS the answer, and
+                  an advisory allowlist beside it would read as a second,
+                  contradicting gate. */}
+              {challengeSpace ? null : (
+                <Row k="Invited" v={v.allowlist?.length ? `${v.allowlist.length} people` : 'Open to anyone'} />
+              )}
               <Row
                 k="Joined"
                 v={joined ? (mine?.value?.joinedVia === 'bind' ? 'bound track' : 'cloned track') : 'not joined'}
               />
-              <Row
-                k="Visibility"
-                v={v.visibility === 'unlisted' ? 'Unlisted' : 'Public'}
-                note="Every record is public on the network either way. Unlisted only keeps this league out of discovery."
-              />
+              {/* A league in a group space is not on the network at all, so
+                  the honest visibility sentence would be false about it: the
+                  destination replaces the listing row rather than sitting
+                  beside it saying the opposite thing. */}
+              {challengeSpace ? (
+                <>
+                  <Row k="Saved in" v={spaceName || SPACE_COPY.groupLabel} note={SPACE_COPY.notEncrypted} />
+                  <Row
+                    onClick={() => openSpaceMembers(challengeSpace)}
+                    k="Members"
+                    v="Who can read this league"
+                    t="›"
+                  />
+                </>
+              ) : (
+                <Row
+                  k="Visibility"
+                  v={v.visibility === 'unlisted' ? 'Unlisted' : 'Public'}
+                  note="Every record is public on the network either way. Unlisted only keeps this league out of discovery."
+                />
+              )}
             </Group>
           </Section>
 
@@ -399,7 +483,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
                 {/* While the league is open the foot carries the invite word;
                     once it has closed the foot is empty, so sharing it lives
                     here instead of nowhere. */}
-                {session?.did && ended ? (
+                {canSharePublicly && ended ? (
                   <Row onClick={shareInvite} k="Share" v="Post this league to Bluesky" t="›" />
               ) : null}
               {isOwner && local ? (

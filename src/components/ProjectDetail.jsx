@@ -287,6 +287,7 @@ export default function ProjectDetail({ tracker }) {
         </Group>
         {linking ? (
           <LinkedTrackerPicker
+            owner={tracker}
             excludeUris={[tracker.uri, ...linkedUris]}
             onPick={(picked) => {
               addLinkedMilestone(tracker, { trackerUri: picked.uri, title: picked.value?.name || 'Linked goal' })

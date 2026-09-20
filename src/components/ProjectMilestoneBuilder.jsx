@@ -9,13 +9,16 @@ import { generateRkey } from '../utils/tid.js'
  * backlink a goal-carrying track and complete themselves (derived at read
  * time, never stored). Controlled: `milestones` is an array of draft rows
  * `{ id, title, trackerUri? }`, `onChange(next)`. `excludeUris` keeps the
- * project itself and already-linked tracks out of the picker.
+ * project itself and already-linked tracks out of the picker, and `owner` is
+ * the record that will store the linked URI — only tracks in the SAME repo are
+ * offered, so a public project can never name a track in a private space
+ * (docs/SPACES.md's leak rule).
  *
  * MULTITRACK: a row per step — the move words, the title as the row's own
  * input, a LINKED tag where one is linked, and Remove. Serialization to
  * `#milestone` (order, and `done` only on manual rows) is below.
  */
-export default function ProjectMilestoneBuilder({ milestones, onChange, excludeUris = [] }) {
+export default function ProjectMilestoneBuilder({ milestones, onChange, excludeUris = [], owner = null }) {
   const rows = milestones || []
   const [text, setText] = useState('')
   const [linking, setLinking] = useState(false)
@@ -107,7 +110,9 @@ export default function ProjectMilestoneBuilder({ milestones, onChange, excludeU
           {linking ? 'Cancel the link' : 'Link a track as a step'}
         </Btn>
       </div>
-      {linking ? <LinkedTrackerPicker onPick={addLinked} excludeUris={[...excludeUris, ...linkedUris]} /> : null}
+      {linking ? (
+        <LinkedTrackerPicker onPick={addLinked} excludeUris={[...excludeUris, ...linkedUris]} owner={owner} />
+      ) : null}
 
       <p className="mt-note">
         A linked step completes itself when that track’s goal is met. A manual one you tick off yourself.

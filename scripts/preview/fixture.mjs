@@ -677,3 +677,180 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
 }
 
 export default buildFixture
+
+// --------------------------------------------------------- atproto Spaces
+
+// A second, OPT-IN fixture: the permissioned side of the app (docs/SPACES.md),
+// served only when `shoot.mjs --spaces` is passed. Kept apart from
+// buildFixture so the default harness output stays byte-identical — spaces are
+// off on nearly every PDS today, and the common case is the one the plain run
+// has to show.
+//
+// Two spaces, both anchored on the preview account:
+//   personal  at://<did>/space/to.atpota.tracker.personal/self   (one track in it)
+//   group     at://<did>/space/to.atpota.tracker.group/<tid>     (three members,
+//             named by a `folder` DESCRIPTOR record, as spaceService writes it)
+//
+// A record inside a space lives in the writer's own repo for that space, so
+// the shape is space → repo did → collection → rows, exactly what
+// `com.atproto.space.listRecords({space, repo, collection})` answers.
+export const SPACE_NS = {
+  personal: `${NS}.personal`,
+  group: `${NS}.group`,
+}
+
+// Two other members of the group. Not real DIDs — nothing resolves them, and
+// the harness answers getProfiles for them itself.
+export const SPACE_MEMBERS = [
+  { did: 'did:plc:preview7member7rowan', handle: 'rowan.tracker.test', displayName: 'Rowan' },
+  { did: 'did:plc:preview7member7imani', handle: 'imani.tracker.test', displayName: 'Imani' },
+]
+
+export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
+  const iso = (d) => new Date(d).toISOString()
+  const groupSkey = tidAt(at(now, 30, 9).getTime())
+  const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
+  const groupUri = `at://${did}/space/${SPACE_NS.group}/${groupSkey}`
+
+  // space → repo → collection → [{ rkey, cid, value }]
+  const repos = {}
+  const put = (space, repo, collection, rkey, value) => {
+    const bySpace = (repos[space] ||= {})
+    const byRepo = (bySpace[repo] ||= {})
+    const rows = (byRepo[collection] ||= [])
+    rows.push({ rkey, cid: fakeCid(`${space}/${repo}/${collection}/${rkey}`), collection, value })
+    return `${space}/${repo}/${collection}/${rkey}`
+  }
+
+  // ---- the private space: one number track, logged for the last few days
+  const weightRkey = tidAt(at(now, 26, 8).getTime())
+  const weightUri = put(personalUri, did, C.number, weightRkey, {
+    $type: C.number,
+    name: 'Weight',
+    description: 'Off the public network.',
+    inputMethod: 'value',
+    unit: 'kg',
+    scale: 1,
+    color: 'plum',
+    visibility: 'unlisted',
+    createdAt: iso(at(now, 26, 8)),
+    updatedAt: iso(at(now, 1, 8)),
+  })
+  const WEIGHTS = [
+    [4, 781],
+    [3, 779],
+    [2, 780],
+    [1, 776],
+  ]
+  for (const [off, value] of WEIGHTS) {
+    const when = at(now, off, 7.5)
+    const date = dateKey(dayOf(now, off))
+    put(personalUri, did, C.entry, deterministicEntryRkey(weightUri, date), {
+      $type: C.entry,
+      tracker: weightUri,
+      trackerKind: 'number',
+      date,
+      value,
+      createdAt: iso(when),
+      updatedAt: iso(when),
+    })
+  }
+
+  // ---- the group space: its descriptor (the folder that names it) and a
+  //      shared track the crew logs into
+  put(groupUri, did, C.folder, tidAt(at(now, 30, 9.1).getTime()), {
+    $type: C.folder,
+    name: 'Morning run crew',
+    description: 'Five of us, same route, off the firehose.',
+    members: [],
+    visibility: 'unlisted',
+    createdAt: iso(at(now, 30, 9.1)),
+    updatedAt: iso(at(now, 30, 9.1)),
+  })
+  // ---- the group league, and the three members' own tracks in the space
+  //      A permissioned board is assembled from EVERY member's repo, so each
+  //      member carries their own clone of the template plus their entries;
+  //      that is what `POST /spaces/read` returns and what
+  //      `useSpaceLeaderboard` ranks.
+  const crewTrack = (repo, off) =>
+    put(groupUri, repo, C.number, tidAt(at(now, 30, 9.2 + off).getTime()), {
+      $type: C.number,
+      name: 'Crew km',
+      inputMethod: 'value',
+      unit: 'km',
+      scale: 1,
+      color: 'moss',
+      visibility: 'unlisted',
+      goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 4000 },
+      createdAt: iso(at(now, 30, 9.2)),
+      updatedAt: iso(at(now, 2, 9)),
+    })
+
+  const leagueRkey = tidAt(at(now, 29, 9).getTime())
+  const leagueUri = put(groupUri, did, C.challenge, leagueRkey, {
+    $type: C.challenge,
+    name: 'Crew 400 km',
+    description: 'Four weeks, one route, nobody outside the group sees it.',
+    substrate: 'number',
+    startDate: iso(at(now, 28, 7)),
+    endDate: iso(at(now, -2, 7)),
+    visibility: 'unlisted',
+    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 4000 },
+    template: { inputMethod: 'value', unit: 'km', scale: 1, color: 'moss' },
+    allowlist: SPACE_MEMBERS.map((m) => m.did),
+    createdAt: iso(at(now, 29, 9)),
+    updatedAt: iso(at(now, 29, 9)),
+  })
+
+  // you · Rowan · Imani — descending km so the board has a real order.
+  const CREW = [
+    { repo: did, name: null, off: 0, days: [[9, 121], [6, 96], [4, 88], [2, 74]] },
+    { repo: SPACE_MEMBERS[0].did, name: SPACE_MEMBERS[0].displayName, off: 0.1, days: [[8, 140], [5, 132], [3, 118], [1, 96]] },
+    { repo: SPACE_MEMBERS[1].did, name: SPACE_MEMBERS[1].displayName, off: 0.2, days: [[7, 64], [4, 52], [2, 47]] },
+  ]
+  for (const m of CREW) {
+    const trackUri = crewTrack(m.repo, m.off)
+    put(groupUri, m.repo, C.challengeParticipant, tidAt(at(now, 28, 10 + m.off).getTime()), {
+      $type: C.challengeParticipant,
+      challenge: leagueUri,
+      tracker: trackUri,
+      trackerKind: 'number',
+      joinedVia: 'clone',
+      ...(m.name ? { displayName: m.name } : {}),
+      createdAt: iso(at(now, 28, 10)),
+    })
+    for (const [off, value] of m.days) {
+      const when = at(now, off, 7.5)
+      const date = dateKey(dayOf(now, off))
+      put(groupUri, m.repo, C.entry, deterministicEntryRkey(trackUri, date), {
+        $type: C.entry,
+        tracker: trackUri,
+        trackerKind: 'number',
+        date,
+        value,
+        createdAt: iso(when),
+        updatedAt: iso(when),
+      })
+    }
+  }
+
+  return {
+    did,
+    personalUri,
+    groupUri,
+    // What com.atproto.space.listSpaces answers.
+    spaces: [
+      { uri: personalUri, type: SPACE_NS.personal, skey: 'self' },
+      { uri: groupUri, type: SPACE_NS.group, skey: groupSkey },
+    ],
+    // What com.atproto.simplespace.listMembers answers, per space.
+    members: {
+      [personalUri]: [{ did, read: true, write: true }],
+      [groupUri]: [
+        { did, read: true, write: true },
+        ...SPACE_MEMBERS.map((m) => ({ did: m.did, read: true, write: true })),
+      ],
+    },
+    repos,
+  }
+}

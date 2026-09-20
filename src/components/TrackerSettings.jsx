@@ -36,11 +36,13 @@ import {
   disconnectTracker,
   backfillWithFeedback,
   projectMilestoneStatus,
+  spaceOf,
 } from '../state/trackerStore.js'
 import { exportTrackerCsv, exportTrackerJson } from '../utils/exportData.js'
 import { normalizeQuickLog, modeFor as quickLogModeFor } from '../utils/quicklog.js'
 import { hasConnection, cleanConnection } from '../utils/connection.js'
 import { labelOf } from '../utils/labels.js'
+import { sameRepo } from '../utils/spaceUri.js'
 import { settingsSummary, lockNote, plural } from '../utils/trackSettingsView.js'
 import { openFolder, openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
@@ -264,7 +266,7 @@ const QUICKLOG = [
 ]
 
 export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm }) {
-  const { folders, preferences, entriesByTracker } = useTrackers()
+  const { folders: allFolders, preferences, entriesByTracker } = useTrackers()
   const v = tracker.value || {}
   const archived = !!v.archivedAt
   const substrate = substrateOf(tracker)
@@ -273,6 +275,13 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
   const list = entriesByTracker[tracker.uri] || entries || []
   const count = list.length
   const locked = count > 0
+  // A folder stores its members' at:// URIs, so it can only hold tracks from
+  // its own repo: a PUBLIC folder naming a track in a space would publish that
+  // space and the record inside it (utils/spaceUri.js#sameRepo, the leak rule
+  // in docs/SPACES.md). A new folder is always created in the public repo, so
+  // a track in a space has no "New folder" to offer either.
+  const inSpace = !!spaceOf(tracker)
+  const folders = useMemo(() => allFolders.filter((f) => sameRepo(f, tracker)), [allFolders, tracker])
   const qlMode = quickLogModeFor(normalizeQuickLog(preferences?.value?.quickLog), tracker.uri)
 
   const [name, setName] = useState(v.name || '')
@@ -313,7 +322,10 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
   }
 
   const duplicate = async () => {
-    const t = await copyTracker(substrate, v)
+    // A duplicate lands in the same repo as its original: copying a track
+    // that is saved in a space must not put its name and schema on the
+    // firehose (docs/SPACES.md).
+    const t = await copyTracker(substrate, v, undefined, { space: spaceOf(tracker) })
     pushToast('Copied to a new track')
     onClose()
     openDetail(t.uri)
@@ -392,33 +404,42 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
           </Field>
         </div>
 
-        {folders.length ? (
-          <div className="mt-tset-sub-block">
-            <div className="mt-caps--s mt-mb-1">Folders</div>
-            <Group>
-              {folders.map((f) => {
-                const on = (f.value?.members || []).includes(tracker.uri)
-                return (
-                  <Row
-                    key={f.uri}
-                    k={f.value?.name || 'Folder'}
-                    v={on ? 'In this folder' : ''}
-                    t={on ? 'Remove' : 'Add'}
-                    onClick={() => toggleFolderMember(f, tracker.uri)}
-                    ariaLabel={`${on ? 'Remove from' : 'Add to'} ${f.value?.name || 'folder'}`}
-                  />
-                )
-              })}
-              <Row k="New folder" v="" t="›" onClick={() => openFolder(null)} ariaLabel="Make a new folder" />
-            </Group>
-          </div>
-        ) : (
-          <div className="mt-tset-sub-block">
-            <Group>
-              <Row k="Folders" v="None yet" t="›" onClick={() => openFolder(null)} ariaLabel="Make a new folder" />
-            </Group>
-          </div>
-        )}
+        <div className="mt-tset-sub-block">
+          {folders.length ? <div className="mt-caps--s mt-mb-1">Folders</div> : null}
+          <Group>
+            {folders.map((f) => {
+              const on = (f.value?.members || []).includes(tracker.uri)
+              return (
+                <Row
+                  key={f.uri}
+                  k={f.value?.name || 'Folder'}
+                  v={on ? 'In this folder' : ''}
+                  t={on ? 'Remove' : 'Add'}
+                  onClick={() => toggleFolderMember(f, tracker.uri)}
+                  ariaLabel={`${on ? 'Remove from' : 'Add to'} ${f.value?.name || 'folder'}`}
+                />
+              )
+            })}
+            {inSpace ? (
+              folders.length ? null : (
+                <Row
+                  k="Folders"
+                  v="None in this space"
+                  lock
+                  note="A folder lists its tracks by address, so it can only hold tracks from the same repo as itself. Folders are made in your public repo, and one naming this track would publish the space it is in."
+                />
+              )
+            ) : (
+              <Row
+                k={folders.length ? 'New folder' : 'Folders'}
+                v={folders.length ? '' : 'None yet'}
+                t="›"
+                onClick={() => openFolder(null)}
+                ariaLabel="Make a new folder"
+              />
+            )}
+          </Group>
+        </div>
       </Section>
 
       {/* ---- Input ---- */}
@@ -501,6 +522,7 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
             t="›"
             onClick={duplicate}
             ariaLabel="Duplicate this track"
+            note={inSpace ? 'The copy is saved in the same space as this one.' : undefined}
           />
           <Row
             k={archived ? 'Unarchive' : 'Archive'}

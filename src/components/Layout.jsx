@@ -13,6 +13,7 @@ import Tabs from './mt/Tabs.jsx'
 import Status from './mt/Status.jsx'
 import RouterBridge from './RouterBridge.jsx'
 import { initTrackers, useTrackers } from '../state/trackerStore.js'
+import { initSpaces } from '../state/spaceStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
 import { useClock } from '../state/clockStore.js'
@@ -44,6 +45,8 @@ import NotificationsSheet from './NotificationsSheet.jsx'
 import ModerationSheet from './ModerationSheet.jsx'
 import ReportSheet from './ReportSheet.jsx'
 import BlockedAccountsSheet from './BlockedAccountsSheet.jsx'
+import CreateGroupSheet from './CreateGroupSheet.jsx'
+import SpaceMembersSheet from './SpaceMembersSheet.jsx'
 import AchievementsSheet from './AchievementsSheet.jsx'
 import EditProfileSheet from './EditProfileSheet.jsx'
 import BskyComposeSheet from './BskyComposeSheet.jsx'
@@ -72,6 +75,10 @@ export default function Layout() {
     if (isAuthenticated && oauthClient?.agent && session?.did) {
       initTrackers(oauthClient.agent, session.did, session.handle)
       initNotifications(session.did)
+      // atproto Spaces: probe in the background. Nothing waits on it — the app
+      // is fully usable on the public network, and the Spaces surfaces appear
+      // only if this comes back supported.
+      initSpaces(oauthClient, session.did)
     }
   }, [isAuthenticated, oauthClient, session])
 
@@ -395,6 +402,8 @@ function Sheets() {
       <ModerationSheet open={sheet?.type === 'moderation'} target={sheet?.type === 'moderation' ? sheet.target : null} onClose={closeSheet} />
       <ReportSheet open={sheet?.type === 'report'} target={sheet?.type === 'report' ? sheet.target : null} onClose={closeSheet} />
       <BlockedAccountsSheet open={sheet?.type === 'blockedAccounts'} onClose={closeSheet} />
+      <CreateGroupSheet open={sheet?.type === 'createGroup'} onClose={closeSheet} />
+      <SpaceMembersSheet open={sheet?.type === 'spaceMembers'} space={sheet?.space} onClose={closeSheet} />
       <AchievementsSheet open={sheet?.type === 'achievements'} onClose={closeSheet} />
       <EditProfileSheet open={sheet?.type === 'editProfile'} onClose={closeSheet} />
       <BskyComposeSheet open={sheet?.type === 'bskyCompose'} payload={sheet?.type === 'bskyCompose' ? sheet.payload : null} onClose={closeSheet} />

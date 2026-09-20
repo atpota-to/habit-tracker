@@ -4,6 +4,8 @@ import { Line } from './mt/log/index.js'
 import { postComment } from '../state/trackerStore.js'
 import { timeLabel } from '../utils/format.js'
 import { pushToast } from '../state/toastStore.js'
+import { spaceOfUri } from '../utils/spaceUri.js'
+import { SPACE_COPY } from '../constants/spaces.js'
 
 // Notes on a subject (a league, a track). Your own show at once; other
 // people's arrive through the AppView once the consumer is deployed (and the
@@ -17,6 +19,7 @@ export default function CommentBox({ subjectUri, subjectDid, subjectCollection }
   const [posted, setPosted] = useState([])
   const [busy, setBusy] = useState(false)
   const jot = useRef(null)
+  const space = spaceOfUri(subjectUri)
 
   const submit = async (text) => {
     const t = String(text || '').trim()
@@ -61,9 +64,20 @@ export default function CommentBox({ subjectUri, subjectDid, subjectCollection }
         }
       />
 
-      <p className="mt-note">
-        Other people’s notes aren’t switched on yet. Anything you write here is public — anyone can read it.
-      </p>
+      {/* A note follows its subject: `to.atpota.tracker.comment` is in the
+          group space's collections, so `trackerStore.inferSpace` writes it
+          into the space rather than the public repo. "Anyone can read it"
+          would be false there, which is the one thing this note must not be. */}
+      {space ? (
+        <p className="mt-note">
+          A note here is saved in the same space as what it is about, so the group’s members can read it and nobody
+          else. {SPACE_COPY.notEncrypted}
+        </p>
+      ) : (
+        <p className="mt-note">
+          Other people’s notes aren’t switched on yet. Anything you write here is public — anyone can read it.
+        </p>
+      )}
     </div>
   )
 }

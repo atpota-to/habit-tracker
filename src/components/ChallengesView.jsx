@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, participationForChallenge, challengeSelfProgress } from '../state/trackerStore.js'
 import { openChallengeCreate, openChallengeDetail, openDetail } from '../state/uiStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
+import { spaceOfUri } from '../utils/spaceUri.js'
 import { rankDescriptor, challengeLifecycle, LIFECYCLE_LABEL } from '../utils/challenge.js'
 import {
   challengeWindow,
@@ -75,6 +76,11 @@ function LeagueBlock({ uri, value: initial, myName }) {
   const fmt = valueFormatter(substrate, status)
   const total = status ? readingText(status, fmt) : ''
   const pace = status ? paceLine(status, lifecycle, win, fmt) : null
+  // A league held in a group space has a real board TODAY — it is read from
+  // each member's own repo, not the AppView, which can never index a
+  // permissioned record (docs/SPACES.md). So the dark-until-the-consumer
+  // sentence is simply false about it, and the board lives in the sheet.
+  const inSpace = !!spaceOfUri(uri)
 
   // A league read from someone else's repo: bones at the real row heights
   // while it arrives, so the board does not jump when it does.
@@ -122,11 +128,13 @@ function LeagueBlock({ uri, value: initial, myName }) {
       ) : null}
 
       <p className="mt-league-dark mt-meta mt-dim">
-        {joined
-          ? 'Everyone else’s standing isn’t switched on yet.'
-          : v.allowlist?.length
-            ? `${v.allowlist.length} invited. Standings light up when the AppView does.`
-            : 'Open to anyone. Standings light up when the AppView does.'}
+        {inSpace
+          ? 'Members only. The full field is read from each member’s own repo — open the league to see it.'
+          : joined
+            ? 'Everyone else’s standing isn’t switched on yet.'
+            : v.allowlist?.length
+              ? `${v.allowlist.length} invited. Standings light up when the AppView does.`
+              : 'Open to anyone. Standings light up when the AppView does.'}
       </p>
 
       {/* What there is to do with a league is a row, not a run of buttons:
@@ -213,6 +221,11 @@ export default function ChallengesView() {
             ...joinedNotMine.map((u) => ({ uri: u, value: null })),
           ]
 
+  // A league in a group space is scored from the member repos, so the board's
+  // "everyone else lights up when the AppView does" is false as soon as one is
+  // on it (docs/SPACES.md: permissioned data never reaches an index).
+  const anyInSpace = blocks.some((b) => !!spaceOfUri(b.uri))
+
   const board = [
     { k: 'Leagues', v: String(total) },
     { k: 'Running', v: String(active) },
@@ -259,7 +272,9 @@ export default function ChallengesView() {
           <p className="mt-meta mt-dim mt-mt-1">
             {total === 0
               ? 'Start a league and the standings appear here.'
-              : 'Each league on this board shows the one standing this device can derive — yours. Everyone else’s lights up when the AppView does.'}
+              : anyInSpace
+                ? 'A public league shows the one standing this device can derive — yours; everyone else’s lights up when the AppView does. A league held in a group is read from its members’ own repos, so its full field is there now.'
+                : 'Each league on this board shows the one standing this device can derive — yours. Everyone else’s lights up when the AppView does.'}
           </p>
         </InspectorSection>
         <InspectorSection label="This board">
@@ -272,8 +287,8 @@ export default function ChallengesView() {
         </InspectorSection>
         <InspectorSection label="A league">
           <p className="mt-meta mt-dim">
-            A league is a shared goal: everyone competes on an identical metric, and joining clones
-            the template into a public track of your own.
+            A league is a shared goal: everyone competes on an identical metric, and joining clones the template
+            into a track of your own — a public one, or one inside the group when the league is held in a space.
           </p>
         </InspectorSection>
       </Inspector>

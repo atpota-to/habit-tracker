@@ -9,6 +9,7 @@ import {
   saveShareConfig,
   previewTrackerShare,
   isAutoShareEnabled,
+  spaceOf,
 } from '../state/trackerStore.js'
 import { hasConnection } from '../utils/connection.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
@@ -126,6 +127,21 @@ export default function ShareSettings({ tracker }) {
     const next = message.trim()
     if ((cur.value?.share?.message || '') === next) return
     saveShareConfig(cur, { ...share, message: next || undefined })
+  }
+
+  // A track saved in a permissioned space never auto-posts: `maybeAutoShare`
+  // stops on it in the store, and a post is a PUBLIC record that would link to
+  // one nobody outside the space can open. Rule 5 says print the reason rather
+  // than offer a control that does nothing (docs/SPACES.md, the leak rule).
+  if (spaceOf(cur)) {
+    return (
+      <Section label="Sharing" note="posts to your own Bluesky">
+        <p className="mt-copy mt-dim">
+          This track is saved in a space, so it is never posted to Bluesky. An accountability post is public and
+          would link to a record nobody outside the space can open.
+        </p>
+      </Section>
+    )
   }
 
   if (connected) {

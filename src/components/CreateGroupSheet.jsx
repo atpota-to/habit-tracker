@@ -1,22 +1,22 @@
 import { useState, useEffect } from 'react'
-import Sheet from './Sheet.jsx'
-import Section from './grain/Section.jsx'
-import Field, { TextField } from './grain/Field.jsx'
-import Btn from './grain/Btn.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Field, { TextInput, TextArea } from './mt/Field.jsx'
+import Btn from './mt/Btn.jsx'
 import HandleTypeahead from './HandleTypeahead.jsx'
 import { createGroup } from '../state/spaceStore.js'
 import { SPACE_COPY } from '../constants/spaces.js'
 import { pushToast } from '../state/toastStore.js'
 
-// CREATE A GROUP SPACE.
+// CREATE A GROUP SPACE — MULTITRACK §H (a sheet: grab line, head, body, foot).
 //
 // A simplespace space is just (authority, type, skey) — it has no name field —
 // so the name here becomes a descriptor record written INTO the space, which is
 // how members learn what the group is called.
 //
 // Membership is the read perimeter. Unlike the advisory allowlist on a public
-// challenge (which anyone can write a participant record against, and which
-// only the AppView honours), this one is enforced by the space authority: a
+// league (which anyone can write a participant record against, and which only
+// the AppView honours), this one is enforced by the space authority: a
 // non-member's app is never issued a credential, so it cannot read the repos.
 export default function CreateGroupSheet({ open, onClose }) {
   const [name, setName] = useState('')
@@ -53,46 +53,65 @@ export default function CreateGroupSheet({ open, onClose }) {
     <Sheet
       open={open}
       onClose={onClose}
+      scrim={false}
       title="New group"
-      footer={
-        <Btn variant="primary" block onClick={submit} disabled={!canSubmit} loading={submitting}>
-          Create group
-        </Btn>
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Cancel
+        </button>
+      }
+      foot={
+        <>
+          {/* A disabled primary always says why, in the left slot — never in
+              place of the verb (§I). */}
+          <span className="mt-meta mt-dim mt-ellipsis">
+            {name.trim()
+              ? people.length
+                ? `${people.length} ${people.length === 1 ? 'person' : 'people'} invited`
+                : 'Only you, for now'
+              : 'Name it to continue'}
+          </span>
+          <Btn onClick={submit} disabled={!canSubmit}>
+            {submitting ? 'Creating…' : 'Create group'}
+          </Btn>
+        </>
       }
     >
       <Section label="Group">
-        <TextField
-          label="Name"
-          value={name}
-          onChange={setName}
-          placeholder="e.g. Morning run crew"
-          maxLength={100}
-          autoFocus
-        />
-        <TextField
-          label="What it’s for"
-          className="g-mt-4"
-          value={description}
-          onChange={setDescription}
-          placeholder="Optional"
-          multiline
-          rows={3}
-          maxLength={500}
-        />
+        <Field k="Name">
+          <TextInput
+            value={name}
+            onChange={setName}
+            label="Group name"
+            placeholder="Morning run crew"
+            maxLength={100}
+            autoFocus
+          />
+        </Field>
+        <Field k="What it’s for" top>
+          <TextArea
+            value={description}
+            onChange={setDescription}
+            label="What the group is for"
+            placeholder="Optional"
+            rows={3}
+            maxLength={500}
+          />
+        </Field>
       </Section>
 
       <Section label="Members">
-        <p className="g-lede">
+        <p className="mt-copy mt-dim">
           Only these accounts can read what’s logged in the group. You can add and remove people later.
         </p>
-        <div className="g-mt-3">
-          <HandleTypeahead selected={people} onChange={setPeople} />
-        </div>
+        <HandleTypeahead selected={people} onChange={setPeople} />
       </Section>
 
       <Section label="Before you start">
-        <p className="g-lede">{SPACE_COPY.notEncrypted}</p>
-        <p className="g-lede g-mt-3">{SPACE_COPY.alpha}</p>
+        <Group>
+          <Row k="Access" v="Members only" note={SPACE_COPY.notEncrypted} />
+          <Row k="Alpha" v="Testable, not durable" note={SPACE_COPY.alpha} />
+        </Group>
       </Section>
     </Sheet>
   )

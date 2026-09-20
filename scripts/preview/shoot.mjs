@@ -35,7 +35,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execSync } from 'node:child_process'
 
-import { buildFixture, PREVIEW_DID } from './fixture.mjs'
+import { buildFixture, buildSpaceFixture, PREVIEW_DID, SPACE_MEMBERS } from './fixture.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -74,7 +74,7 @@ function loadPlaywright() {
 // ------------------------------------------------------------------------ args
 
 function parseArgs(argv) {
-  const opts = { targets: [], wait: 0, full: false, size: 'phone', theme: 'light', keep: false, steps: [], tag: '' }
+  const opts = { targets: [], wait: 0, full: false, size: 'phone', theme: 'light', keep: false, steps: [], tag: '', spaces: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--wait') opts.wait = Number(argv[++i]) || 0
@@ -86,6 +86,7 @@ function parseArgs(argv) {
     else if (a === '--type') opts.steps.push({ kind: 'type', arg: String(argv[++i] || '') })
     else if (a === '--press') opts.steps.push({ kind: 'press', arg: String(argv[++i] || '') })
     else if (a === '--tag') opts.tag = String(argv[++i] || '').replace(/[^A-Za-z0-9_-]+/g, '-')
+    else if (a === '--spaces') opts.spaces = true
     else if (a === '--keep') opts.keep = true
     else if (a === '--verbose') opts.verbose = true
     else if (a === '-h' || a === '--help') opts.help = true
@@ -114,6 +115,11 @@ Flags
   --full                      full-page screenshot
   --theme light|dark          default light
   --out <dir>                 default scripts/preview/out
+  --spaces                    serve atproto Spaces: the fake BFF reports the space: grant,
+                              the fake PDS answers listSpaces with one private space and one
+                              group (3 members, named "Morning run crew"), and /spaces/read
+                              assembles the group. Off by default — no PDS serves spaces yet,
+                              so the plain run IS the common case.
   --keep                      keep the dev server running on exit (prints the URL)
   --verbose                   echo every console message, page error and failed request
 
@@ -211,6 +217,79 @@ function makeRepo(fixture) {
   }
 }
 
+// An in-memory permissioned side: space -> repo did -> collection -> rows,
+// plus the space list and each space's members. Exactly the three things
+// com.atproto.space.* / com.atproto.simplespace.* are asked for. Null unless
+// --spaces was passed, in which case nothing below ever runs.
+function makeSpaceRepo(sf) {
+  if (!sf) return null
+  const K = (s, d, c) => `${s}\u0000${d}\u0000${c}`
+  const data = new Map()
+  for (const [space, byRepo] of Object.entries(sf.repos)) {
+    for (const [repoDid, byCol] of Object.entries(byRepo)) {
+      for (const [collection, rows] of Object.entries(byCol)) {
+        const m = new Map()
+        for (const r of rows) m.set(r.rkey, { ...r })
+        data.set(K(space, repoDid, collection), m)
+      }
+    }
+  }
+  const spaces = new Map(sf.spaces.map((x) => [x.uri, { ...x }]))
+  const members = new Map(Object.entries(sf.members).map(([u, l]) => [u, l.map((m) => ({ ...m }))]))
+  const col = (s, d, c) => {
+    const k = K(s, d, c)
+    if (!data.has(k)) data.set(k, new Map())
+    return data.get(k)
+  }
+  return {
+    spaceList: () => [...spaces.values()],
+    addSpace(uri, type, skey) {
+      spaces.set(uri, { uri, type, skey })
+      if (!members.has(uri)) members.set(uri, [])
+    },
+    delSpace(uri) {
+      spaces.delete(uri)
+      members.delete(uri)
+    },
+    members: (u) => members.get(u) || [],
+    putMember(u, did, read, write) {
+      const l = members.get(u) || []
+      const i = l.findIndex((m) => m.did === did)
+      if (i >= 0) l[i] = { did, read, write }
+      else l.push({ did, read, write })
+      members.set(u, l)
+    },
+    removeMember(u, did) {
+      members.set(u, (members.get(u) || []).filter((m) => m.did !== did))
+    },
+    list: (s, d, c) => [...col(s, d, c).values()],
+    get: (s, d, c, rkey) => col(s, d, c).get(rkey) || null,
+    put(s, d, c, rkey, value) {
+      const row = { rkey, cid: `bafyreipreviewspace${Date.now().toString(36)}`, collection: c, value }
+      col(s, d, c).set(rkey, row)
+      return row
+    },
+    del: (s, d, c, rkey) => col(s, d, c).delete(rkey),
+    // Every member repo's records in one space — what the backend's credential
+    // dance returns from POST /spaces/read (there is no firehose for this).
+    across(s, collections) {
+      const want = collections && collections.length ? new Set(collections) : null
+      const out = []
+      const dids = new Set()
+      for (const [k, m] of data) {
+        const [sp, repoDid, c] = k.split('\u0000')
+        if (sp !== s) continue
+        dids.add(repoDid)
+        if (want && !want.has(c)) continue
+        for (const r of m.values()) {
+          out.push({ uri: `${sp}/${repoDid}/${c}/${r.rkey}`, cid: r.cid, rkey: r.rkey, did: repoDid, space: sp, collection: c, value: r.value })
+        }
+      }
+      return { records: out, members: [...dids] }
+    },
+  }
+}
+
 const json = (body, status = 200) => ({
   status,
   contentType: 'application/json',
@@ -223,7 +302,72 @@ const ok = (data) => json({ success: true, data })
 // perfectly normal RecordNotFound on an absent singleton.
 const fail = (error, code) => json({ success: false, error, code }, 200)
 
-function handleXrpc(repo, fixture, method, params, body) {
+function handleXrpc(repo, fixture, method, params, body, spaces) {
+  // --- atproto Spaces (only when --spaces): the permissioned repo the app
+  // reaches through the same BFF proxy. Without the flag these fall through to
+  // the default empty success, which is what a PDS with no Spaces support
+  // effectively is — and probeSupport never even gets here, because
+  // /oauth/session reports no `space:` grant.
+  if (spaces && (method.startsWith('com.atproto.space.') || method.startsWith('com.atproto.simplespace.'))) {
+    switch (method) {
+      case 'com.atproto.space.listSpaces':
+        return ok({ spaces: spaces.spaceList() })
+      case 'com.atproto.space.listRecords': {
+        const rows = spaces.list(params.space, params.repo, params.collection)
+        return ok({
+          records: rows.map((r) => ({
+            uri: `${params.space}/${params.repo}/${params.collection}/${r.rkey}`,
+            cid: r.cid,
+            rkey: r.rkey,
+            collection: r.collection || params.collection,
+            value: r.value,
+          })),
+        })
+      }
+      case 'com.atproto.space.getRecord': {
+        const row = spaces.get(params.space, params.repo, params.collection, params.rkey)
+        if (!row) return fail(`Could not locate record: ${params.collection}/${params.rkey}`, 'RecordNotFound')
+        return ok({ uri: `${params.space}/${params.repo}/${params.collection}/${row.rkey}`, cid: row.cid, value: row.value })
+      }
+      case 'com.atproto.space.putRecord':
+      case 'com.atproto.space.createRecord': {
+        const rkey = body.rkey || `preview${Math.random().toString(36).slice(2, 12)}`
+        const row = spaces.put(body.space, body.repo || fixture.did, body.collection, rkey, body.record)
+        return ok({ uri: `${body.space}/${body.repo || fixture.did}/${body.collection}/${rkey}`, cid: row.cid })
+      }
+      case 'com.atproto.space.deleteRecord':
+        spaces.del(body.space, body.repo || fixture.did, body.collection, body.rkey)
+        return ok({})
+      case 'com.atproto.simplespace.createSpace': {
+        const skey = body.skey || `preview${Math.random().toString(36).slice(2, 10)}`
+        const uri = `at://${fixture.did}/space/${body.type}/${skey}`
+        spaces.addSpace(uri, body.type, skey)
+        return ok({ uri })
+      }
+      case 'com.atproto.simplespace.getSpace':
+        return ok({
+          uri: params.space,
+          readPolicy: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
+          writePolicy: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
+          appAccess: { $type: 'com.atproto.simplespace.defs#open' },
+        })
+      case 'com.atproto.simplespace.updateSpace':
+        return ok({})
+      case 'com.atproto.simplespace.deleteSpace':
+        spaces.delSpace(body.space)
+        return ok({})
+      case 'com.atproto.simplespace.putMember':
+        spaces.putMember(body.space, body.did, body.read !== false, body.write !== false)
+        return ok({})
+      case 'com.atproto.simplespace.removeMember':
+        spaces.removeMember(body.space, body.did)
+        return ok({})
+      case 'com.atproto.simplespace.listMembers':
+        return ok({ members: spaces.members(params.space) })
+      default:
+        return ok({})
+    }
+  }
   switch (method) {
     case 'com.atproto.repo.listRecords': {
       const rows = repo.list(params.collection)
@@ -277,13 +421,28 @@ function handleXrpc(repo, fixture, method, params, body) {
   }
 }
 
-function handleBff(repo, fixture, pathname, searchParams, method, postData) {
+function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces) {
   const route = pathname.slice(BFF_PATH.length) || '/'
   if (route === '/oauth/session') {
     return json({
       authenticated: true,
       user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
+      // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
+      // asked for the `space:` OAuth grants. spaceService.probeSupport reads
+      // exactly this before it will even try listSpaces.
+      capabilities: { spaces: !!spaces },
     })
+  }
+  // The one read that can't go through the XRPC proxy: another member's
+  // permissioned repo needs a space credential the confidential backend holds.
+  if (route === '/spaces/read') {
+    if (!spaces) return ok({ records: [], members: [], partial: false, failures: [] })
+    let b = {}
+    try {
+      b = JSON.parse(postData || '{}')
+    } catch {}
+    const out = spaces.across(b.space, b.collections || [])
+    return ok({ records: out.records, members: out.members, partial: false, failures: [] })
   }
   if (route === '/oauth/logout') return json({ success: true })
   if (route === '/oauth/upload-blob') {
@@ -298,7 +457,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData) {
         body = JSON.parse(postData)
       } catch {}
     }
-    return handleXrpc(repo, fixture, xrpc, params, body)
+    return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
   if (route.startsWith('/stripe/')) return json({ success: true, data: { configured: false } })
   if (route.startsWith('/moderation/')) return json({ success: true })
@@ -325,7 +484,7 @@ function serveFont(url) {
   return null
 }
 
-function stubExternal(url, resourceType) {
+function stubExternal(url, resourceType, spaceMembers) {
   if (resourceType === 'stylesheet') return { status: 200, contentType: 'text/css', body: '/* preview stub */' }
   if (resourceType === 'font') return { status: 200, contentType: 'font/woff2', body: '' }
   if (resourceType === 'image') {
@@ -339,7 +498,19 @@ function stubExternal(url, resourceType) {
   if (url.pathname.includes('/xrpc/')) {
     const m = url.pathname.split('/xrpc/')[1] || ''
     if (m.includes('searchActorsTypeahead')) return json({ actors: [] })
-    if (m.includes('getProfiles')) return json({ profiles: [] })
+    if (m.includes('getProfiles')) {
+      // Under --spaces the member list has to read as people, not as truncated
+      // DIDs: answer for the fixture's own group members and nobody else.
+      if (spaceMembers) {
+        const want = url.searchParams.getAll('actors')
+        const profiles = want
+          .map((d) => spaceMembers.find((m2) => m2.did === d))
+          .filter(Boolean)
+          .map((m2) => ({ did: m2.did, handle: m2.handle, displayName: m2.displayName, avatar: undefined }))
+        if (profiles.length) return json({ profiles })
+      }
+      return json({ profiles: [] })
+    }
     return json({})
   }
   return json({})
@@ -423,6 +594,14 @@ async function main() {
 
   const now = new Date()
   const fixture = buildFixture(PREVIEW_DID, now, { theme: opts.theme })
+  // The permissioned side, only when asked for. Off, the app sees a backend
+  // with no `space:` grant — which is every deployment today.
+  const spaceFixture = opts.spaces ? buildSpaceFixture(PREVIEW_DID, now) : null
+  // The signed-in account is in its own group, so it has to resolve too —
+  // otherwise its member row reads as a truncated DID.
+  const spaceProfiles = opts.spaces
+    ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS]
+    : null
 
   const { chromium } = loadPlaywright()
 
@@ -448,6 +627,7 @@ async function main() {
       // A fresh fake PDS per size: a click path that WRITES records must not
       // leave the desktop pass with two of everything the phone pass created.
       const repo = makeRepo(fixture)
+      const spaces = makeSpaceRepo(spaceFixture)
       const context = await browser.newContext({
         viewport: size.viewport,
         deviceScaleFactor: size.deviceScaleFactor,
@@ -494,6 +674,7 @@ async function main() {
           url.searchParams,
           { http: req.method(), header: req.headers()['x-xrpc-method'] },
           req.postData(),
+          spaces,
         )
         await route.fulfill(res)
       })
@@ -504,7 +685,7 @@ async function main() {
         async (route) => {
           const req = route.request()
           const u = new URL(req.url())
-          await route.fulfill(serveFont(u) || stubExternal(u, req.resourceType()))
+          await route.fulfill(serveFont(u) || stubExternal(u, req.resourceType(), spaceProfiles))
         },
       )
 

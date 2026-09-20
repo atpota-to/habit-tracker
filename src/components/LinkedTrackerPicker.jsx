@@ -4,6 +4,7 @@ import Empty from './mt/Empty.jsx'
 import { TextInput } from './mt/Field.jsx'
 import { useTrackers } from '../state/trackerStore.js'
 import { substrateOf, hasActiveGoal, SUBSTRATE_META } from '../constants/kinds.js'
+import { sameRepo } from '../utils/spaceUri.js'
 
 /**
  * Pick a track to stand in for a project step — MULTITRACK §G ("project").
@@ -18,10 +19,14 @@ import { substrateOf, hasActiveGoal, SUBSTRATE_META } from '../constants/kinds.j
  * job).
  *
  * `onPick(tracker)` receives the chosen track; `excludeUris` hides the ones
- * already linked (and the project itself). Both props are unchanged —
- * `ProjectMilestoneBuilder` mounts this with the same two.
+ * already linked (and the project itself).
+ *
+ * `owner` is the record that will STORE the chosen URI (the project). Only
+ * tracks in the same repo are offered: a step in a public project can't link
+ * a track in a private space without publishing that space's URI
+ * (utils/spaceUri.js#sameRepo, docs/SPACES.md's leak rule).
  */
-export default function LinkedTrackerPicker({ onPick, excludeUris = [] }) {
+export default function LinkedTrackerPicker({ onPick, excludeUris = [], owner = null }) {
   const state = useTrackers()
   const [q, setQ] = useState('')
   const query = q.trim().toLowerCase()
@@ -31,6 +36,7 @@ export default function LinkedTrackerPicker({ onPick, excludeUris = [] }) {
       hasActiveGoal(t) &&
       !t.value?.archivedAt &&
       !excludeUris.includes(t.uri) &&
+      sameRepo(t, owner) &&
       (!query || (t.value?.name || '').toLowerCase().includes(query)),
   )
 

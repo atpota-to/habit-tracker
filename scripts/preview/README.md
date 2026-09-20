@@ -69,9 +69,55 @@ entirely from outside the app.
 --press <key>               press a key (Enter, Escape, ArrowRight, t)
 --tag <suffix>              appended to the file name: <name>-<suffix>-<size>.png (keep shots of
                             different click paths apart)
+--spaces                    serve atproto Spaces (off by default — see below)
 --keep                      leave the dev server running and print its URL
 --verbose                   echo every console message, page error, failed request
 -h, --help                  usage
+```
+
+## `--spaces` (atproto Spaces)
+
+Spaces are opt-in because no PDS the app meets today serves them, so the run
+*without* the flag is the common case and stays byte-identical. With
+`--spaces` the harness answers both gates from `docs/SPACES.md`:
+
+- **The backend grant.** `/oauth/session` returns `capabilities: {spaces:true}`,
+  which is the first thing `spaceService.probeSupport` reads.
+- **The PDS.** `com.atproto.space.*` and `com.atproto.simplespace.*` are served
+  from an in-memory permissioned repo (space → member did → collection):
+  `listSpaces`, `listRecords`, `getRecord`, `putRecord`, `deleteRecord`,
+  `createSpace`, `getSpace`, `updateSpace`, `deleteSpace`, `listMembers`,
+  `putMember`, `removeMember`. Writes land and read back, as on the public side.
+- **The credentialed read.** `POST /spaces/read` assembles every member repo in
+  a space, which is how a group's descriptor record (its name) is resolved.
+- **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
+  the two group members, so the member list reads as people, not DIDs.
+
+`fixture.mjs#buildSpaceFixture` supplies two spaces, both anchored on the
+preview account:
+
+| Space | Contents |
+|---|---|
+| `…/space/to.atpota.tracker.personal/self` | **Weight** (number · value, kg, plum) with four days of entries. |
+| `…/space/to.atpota.tracker.group/<tid>` | A `folder` DESCRIPTOR named **Morning run crew** (that is how a group gets a name); a **Crew km** track in each member's own repo; and the league **Crew 400 km** with one participant record per member. Members: you + Rowan + Imani. |
+
+The group's league is what makes `SpaceLeaderboard` shootable: it is the one
+cross-user board that works without the consumer, because the field is
+assembled from the three member repos through `POST /spaces/read` rather than
+from an index. `--spaces --click 'Crew 400 km' /challenges` opens it. The
+group's NAME comes from the folder descriptor, not the league — a group that
+runs a league does not rename itself after it (`spaceService.loadSpaceLabel`).
+
+Those two tracks fold into the ordinary load (`trackerStore.mergeSpaceData`), so
+they also appear on the multitrack — and, correctly, *not* in a public folder's
+member list or a dashboard widget's track picker.
+
+```
+node scripts/preview/shoot.mjs --spaces --size both /settings
+node scripts/preview/shoot.mjs --spaces --click 'New group' /settings
+node scripts/preview/shoot.mjs --spaces --click 'Members of Morning run crew' /settings
+node scripts/preview/shoot.mjs --spaces --click Measure --click 'Next: tune it' \
+  --click 'Save it to Private space' /trackers/new
 ```
 
 ## Targets

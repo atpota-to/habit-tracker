@@ -8,6 +8,7 @@ import Words from './mt/Words.jsx'
 import Field, { TextInput } from './mt/Field.jsx'
 
 import { useTrackers, createFolder, updateFolder, deleteFolder } from '../state/trackerStore.js'
+import { sameRepo } from '../utils/spaceUri.js'
 import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { isTouchDevice } from '../utils/device.js'
 
@@ -28,7 +29,10 @@ const YES_NO = [
 export default function FolderSheet({ open, uri, onClose }) {
   const { trackers, folders } = useTrackers()
   const editing = folders.find((f) => f.uri === uri) || null
-  const active = trackers.filter((t) => !t.value?.archivedAt)
+  // A folder stores its members' at:// URIs, so it can only hold tracks from
+  // its own repo (utils/spaceUri.js#sameRepo). A public folder listing a
+  // permissioned track would publish that track's space and rkey.
+  const active = trackers.filter((t) => !t.value?.archivedAt && sameRepo(t, editing))
 
   const [name, setName] = useState('')
   const [visibility, setVisibility] = useState('unlisted')

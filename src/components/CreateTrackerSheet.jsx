@@ -26,6 +26,7 @@ import { INPUT_METHODS, INPUT_METHOD_META, SUBSTRATE_META, isConnectable } from 
 import { cleanConnection } from '../utils/connection.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
 import { generateRkey } from '../utils/tid.js'
+import { sameRepo } from '../utils/spaceUri.js'
 import { fromStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { labelName, labelOf } from '../utils/labels.js'
@@ -47,6 +48,10 @@ const EMPTY_DRAFT = {
   visibility: 'unlisted',
   engagement: '',
   folderUri: '',
+  // atproto Spaces destination: null = the public repo (the default), or a
+  // space URI to write the track and its entries into a permissioned repo.
+  // Fixed at create — see trackerStore.createTracker and docs/SPACES.md.
+  space: null,
   config: {},
   connection: null,
   // UI-only intent: import the source collection's pre-connection history the
@@ -334,10 +339,14 @@ export default function CreateTrackerSheet({ open, onClose }) {
     if (submitting) return
     setSubmitting(true)
     try {
-      const t = await createTracker(d.substrate, buildFields(d))
+      const t = await createTracker(d.substrate, buildFields(d), { space: d.space || null })
       if (d.folderUri) {
         const folder = (state.folders || []).find((f) => f.uri === d.folderUri)
-        if (folder) toggleFolderMember(folder, t.uri)
+        // Only file it where the folder can actually reach it: a public folder
+        // listing a permissioned track's URI would publish that the record
+        // exists (and where) to the firehose, which is the one thing choosing
+        // a space was meant to avoid (utils/spaceUri.js#sameRepo).
+        if (folder && sameRepo(folder, t)) toggleFolderMember(folder, t.uri)
       }
       if (t?.value?.connection?.collection) {
         // A history import derives EVERY day, so it supersedes the forward

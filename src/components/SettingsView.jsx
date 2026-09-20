@@ -19,6 +19,7 @@ import SupporterSection from './SupporterSection.jsx'
 import ReferralSection from './ReferralSection.jsx'
 import SharingSection from './SharingSection.jsx'
 import ModerationSection from './ModerationSection.jsx'
+import SpacesSection from './SpacesSection.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
 import BackLink from './mt/BackLink.jsx'
@@ -153,6 +154,7 @@ export default function SettingsView() {
       <SharingSection />
       <ReferralSection />
       <ModerationSection />
+      <SpacesSection />
 
       <Section label="Handedness" note="which thumb the app reaches for">
         <Group>

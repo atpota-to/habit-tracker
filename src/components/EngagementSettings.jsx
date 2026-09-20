@@ -1,8 +1,10 @@
-import { Section } from './mt/Row.jsx'
+import Row, { Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
 import { Field } from './mt/Field.jsx'
-import { useTrackers, setTrackerEngagement, setVisibility, getDefaultEngagement } from '../state/trackerStore.js'
+import { useTrackers, setTrackerEngagement, setVisibility, getDefaultEngagement, spaceOf } from '../state/trackerStore.js'
 import { ENGAGEMENT_OPTIONS, engagementLabel } from '../utils/engagement.js'
+import { SPACE_COPY, SPACE_TYPES } from '../constants/spaces.js'
+import { parseSpaceUri } from '../utils/spaceUri.js'
 
 /**
  * SOCIAL — where this track shows up, and who may respond to it.
@@ -36,6 +38,40 @@ export default function EngagementSettings({ tracker }) {
     { id: 'default', label: 'Account default' },
     ...ENGAGEMENT_OPTIONS.map((o) => ({ id: o.value, label: o.label })),
   ]
+
+  // A track saved in a permissioned space settles both questions by membership,
+  // not by a flag: it never reaches the firehose, the feed, a public profile or
+  // the AppView, so visibility has nothing to decide, and a note written on it
+  // is saved into the same space (trackerStore.inferSpace routes `comment`
+  // there). Rule 5: print the reason and the word LOCKED rather than offer two
+  // controls that cannot act. The destination itself is fixed at create.
+  const space = spaceOf(cur)
+  if (space) {
+    const group = parseSpaceUri(space)?.type === SPACE_TYPES.group
+    return (
+      <Section label="Social" note="settled by the space, not by a flag">
+        <div className="mt-group mt-tset-group">
+          <Row
+            k="Visibility"
+            v="Unlisted"
+            lock
+            note="A space never reaches the firehose, the feed or a public profile, so there is nothing here for visibility to decide."
+          />
+          <Row
+            k="Who can reply"
+            v={group ? 'Members of the group' : 'Only you'}
+            lock
+            note={
+              group
+                ? 'A note written on this track is saved into the group too, so the member list is the answer.'
+                : 'Nobody else can read this track, so there is nobody to reply.'
+            }
+          />
+        </div>
+        <div className="mt-note">{SPACE_COPY.notEncrypted}</div>
+      </Section>
+    )
+  }
 
   const note =
     own === 'default'

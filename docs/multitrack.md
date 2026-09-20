@@ -784,10 +784,27 @@ start-with and switch-mid-session word rows.
 
 **App settings (You › Settings).** The existing sections as `Section`s of
 rows: Support the app, Sharing, Referrals, Moderation (default engagement,
-blocked accounts), Handedness (words), Paper (Day · Night words), Colour scheme
+blocked accounts), Private spaces and Groups (atproto Spaces — `SpacesSection`:
+the private space as one row, each group as a row opening `SpaceMembersSheet`,
+`New group` as the Groups section's action word; the caps word ALPHA is the
+Private spaces section's note, never a coloured badge), Handedness (words),
+Paper (Day · Night words), Colour scheme
 (a row that says the scheme no longer changes the look; the twelve ids remain
 selectable for the lexicon), Tab order (`NavOrderEditor` restyled as rows with
 `move`), Achievements, Data (Download my data), Agent access, About (version).
+
+A space is offered as **rows, never option cards**: `SpaceDestination` is a
+`Section` ("Where it's saved" in the wizard, "Run it in" on a league) over a
+`Group` whose chosen row wears `mt-row--on` and the word `Chosen`, with the
+chosen option's own sentence and `SPACE_COPY.notEncrypted` **verbatim** in the
+`mt-note` under the run. Every surface that offers a space prints that
+sentence; nothing in the app ever calls a space encrypted or private from its
+host (`docs/SPACES.md`). Where a space makes a setting inert — Visibility, the
+engagement gate, auto-share to Bluesky — the row prints `LOCKED` and the
+reason (rule 5) rather than offering a control with nothing to act on, and a
+destination is **fixed at create**, so no settings row offers to move a track.
+The Spaces surfaces add no class of their own: they are built from §B.3, §B.4
+and §B.7 alone.
 
 **Login.** Paper, the wordmark line in narrow caps, one `TextInput` for the
 handle with the ink bottom line, `Sign in` ink button, `Create an account`
