@@ -136,8 +136,12 @@ export function openLogComposer(uri, rkey = null) {
 // The Structured (dataset) form composer: a dedicated sheet with a multi-field
 // entry form + note + images. `uri` is the dataset tracker being written to.
 // `rkey` (like openTimeEntry) edits that row instead of writing a new one.
-export function openFormComposer(uri, rkey = null) {
-  open({ type: 'formComposer', uri, rkey })
+// `rkey` edits that row in place. `from` is a DIFFERENT thing: it opens the
+// composer in ADD mode with an earlier row's values already filled in, which
+// is what the dataset solo's "Repeat <day>" word does (Solo-Dataset.dc.html).
+// The write path is unchanged — it is still a new row.
+export function openFormComposer(uri, rkey = null, { from = null } = {}) {
+  open({ type: 'formComposer', uri, rkey, from })
 }
 // The Time session sheet: manual add (no rkey) or edit one session in place.
 // `uri` is the time tracker; `rkey` rides the descriptor (the history.state

@@ -8,18 +8,21 @@
  * never its status; one red, and only for the record dot. No radius, no
  * shadow, no blur, no gradient, no panel, no accent.
  *
- * The file has four parts:
+ * The file has three parts:
  *   1. :root — the day primitives, the type and size scales, motion.
  *   2. :root[data-theme-mode='dark'] — night. Same structure, inverted paper.
  *   3. The label palette — identical in both modes (tape is tape).
- *   4. TRANSITION ALIASES — the old GRAIN names, mapped onto Multitrack
- *      values so screens that have not been converted yet keep rendering.
- *      Deleted by the final sweep (docs/multitrack.md §K.1).
+ *
+ * The GRAIN transition aliases are gone (the final sweep, docs/multitrack.md
+ * §K.1). There is no --u, no --sp-*, no --fs-h1, no --color-*, no --kind-*
+ * and above all no --ac: a derived value reads in ink and a live one carries
+ * the record dot. Nothing may re-add an alias; fix the caller instead.
  *
  * Root attributes, all preserved: data-theme-mode (light|dark),
  * data-color-scheme and data-ui-style (written for the preferences enums —
  * NO CSS keys off them any more; a scheme changes nothing visible and the
- * Settings row says so), data-hand (right|left), data-clock (running).
+ * Settings row says so), data-hand (right|left), data-clock (running — read
+ * by JS only; the shell sizes its own strip).
  */
 
 :root {
@@ -83,21 +86,26 @@
   --foot-h: 56px; /* a sheet's or a page's single-action foot */
   --lane: 90px; /* one track lane in the multitrack (82px on desktop) */
   --lane-s: 62px; /* a lane in a mini multitrack */
-  --label-col: 84px; /* the track-name column left of the lanes (220px desktop) */
+  /* The track-name column left of the lanes. Week.dc.html draws it at 84px
+     with one short word per track ("Run", "Water"); a real name ("Strength
+     log") loses a letter at that width even wrapped, so the phone column is
+     96px — the narrowest that reads. 220px on desktop, below. */
+  --label-col: 96px;
   --insp-w: 320px; /* the desktop inspector column */
   --sheet-w: 420px; /* a sheet on desktop — a right-side panel */
   --sw: 8px; /* an inline label swatch; 10px in a lane label, 12/14px in a head */
+  --jot-gut: 44px; /* the margin-jot timestamp gutter (§D, Jot) */
 
   /* The band pages reserve at the bottom. `Dock` sets it as an inline custom
      property on .mt-app from the rows it actually shows; this is the standing
      fallback (action + zoom + tabs) so a page reserves something sane before
-     the dock has measured, and so unconverted screens keep their reservation. */
+     the dock has measured. */
   --dock-h-base: 100px;
   --dock-h: var(--dock-h-base);
 
-  /* LOAD-BEARING iOS PWA MECHANIC — kept verbatim from GRAIN. Permanent tiny
+  /* LOAD-BEARING iOS PWA MECHANIC. Permanent tiny
      overflow so the document is ALWAYS scrollable and the sticky dock never
-     re-anchors. See src/styles/main/m00-base.css for the full explanation. */
+     re-anchors. See src/styles/main/00-base.css for the full explanation. */
   --scroll-buffer: 24px;
 
   /* ---- motion (§A.5) --------------------------------------------------
@@ -164,157 +172,7 @@
   }
 }
 
-/* ---------------------------------------------------------------------------
- * TRANSITION ALIASES — deleted by the final sweep.
- *
- * docs/multitrack.md §K.1. Every GRAIN custom property that `src/` still
- * references, remapped onto Multitrack values so screens that have not been
- * converted yet keep rendering. Declared once, on the same element the
- * primitives are declared on, so each alias resolves to the active mode's
- * value with no per-mode duplication.
- *
- * NEW CODE MUST NOT REFERENCE ANY NAME BELOW THIS LINE. Use --pa / --tx /
- * --dim / --hr / --grid / --rec / --neg / --label-* and the scales above.
- * ------------------------------------------------------------------------- */
-:root {
-  /* THE UNIT is retired: Multitrack measures in rows (--row, --row-l, --line)
-     and lanes (--lane). Kept at its old value so the unit-based partials and
-     the D3 charts still lay out. */
-  --u: 28px;
-
-  /* Structure. GRAIN's strong hairline is Multitrack's ink line. */
-  --hr2: var(--tx);
-
-  /* THE ACCENT IS GONE. There is no derived-value colour any more: a derived
-     value reads in ink and a live one carries the record dot. Every old
-     accent name resolves to ink (or an ink wash) so nothing turns blue. */
-  --ac: var(--tx);
-  --acs: color-mix(in srgb, var(--tx) 13%, transparent);
-  --acw: color-mix(in srgb, var(--tx) 30%, transparent);
-
-  /* Chrome is paper, so the old opaque chrome wash IS paper. */
-  --band: var(--pa);
-  --neg-w: color-mix(in srgb, var(--neg) 12%, transparent);
-
-  /* Type scale (GRAIN's rem ladder). --fs-micro is a Multitrack token and is
-     NOT aliased here — its 10px is within a hair of GRAIN's 0.64rem. */
-  --fs-label: 0.61rem;
-  --fs-tiny: 0.72rem;
-  --fs-k: 0.82rem;
-  --fs-lede: 0.84rem;
-  --fs-v: 0.88rem;
-  --fs-body: 0.94rem;
-  --fs-h3: 0.98rem;
-  --fs-h2: 1.12rem;
-  --fs-h1: 1.5rem;
-  --fs-hero: 2rem;
-
-  /* Space ladder. */
-  --sp-1: 2px;
-  --sp-2: 4px;
-  --sp-3: 7px;
-  --sp-4: 14px;
-  --sp-5: 28px;
-  --sp-6: 56px;
-
-  --jot-gut: 44px; /* the margin-jot timestamp gutter is 44px in Multitrack */
-  --page-max: 680px;
-  --header-h: env(safe-area-inset-top); /* there is no top chrome to reserve */
-
-  /* Surfaces — there are no panels and no elevation, only paper. */
-  --color-bg: var(--pa);
-  --color-bg-elevated: var(--pa);
-  --color-surface: transparent;
-  --color-surface-2: var(--pr);
-  --color-surface-3: var(--pr);
-
-  --color-border: var(--hr);
-  --color-border-strong: var(--tx);
-  --color-border-accent: var(--acw);
-
-  --color-text: var(--tx);
-  --color-text-secondary: var(--dim);
-  --color-text-muted: var(--dim);
-
-  --color-accent: var(--tx);
-  --color-accent-strong: var(--tx);
-  --color-accent-soft: var(--acs);
-  --color-on-accent: var(--pa);
-
-  --color-data: var(--tx);
-  --color-data-soft: var(--hr);
-
-  --color-positive: var(--tx);
-  --color-positive-soft: transparent;
-  --color-on-positive: var(--pa);
-  --color-negative: var(--neg);
-  --color-negative-soft: var(--neg-w);
-  --color-on-negative: var(--pa);
-  --color-warning: var(--dim);
-  --color-warning-soft: transparent;
-  --color-success: var(--tx);
-  --color-error: var(--neg);
-
-  --color-input-bg: transparent;
-  --color-input-border: var(--tx);
-
-  --color-ring-track: var(--hr);
-  --color-skeleton: var(--hr);
-  --color-skeleton-highlight: var(--grid);
-  --color-overlay: var(--scrim);
-
-  /* Radius is 0 everywhere; the only circle is the record dot. */
-  --radius-sm: 0px;
-  --radius: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-pill: 0px;
-  --radius-tile: 0px;
-
-  /* Depth: there is none. Structure is a rule or an ink line. */
-  --shadow-sm: none;
-  --shadow: none;
-  --shadow-lg: none;
-  --glow-accent: none;
-
-  /* DEPRECATED. Two families, neither of them monospace. */
-  --font-mono: var(--font-sans);
-
-  /* DEPRECATED. Per-substrate colour is retired — a substrate is told apart
-     by its MARK (bar, clip, flag, stack, region), never by a hue. Colour
-     names the TRACK, via --label-*. */
-  --kind-neutral: var(--dim);
-  --kind-neutral-soft: transparent;
-  --kind-number: var(--dim);
-  --kind-number-soft: transparent;
-  --kind-time: var(--dim);
-  --kind-time-soft: transparent;
-  --kind-list: var(--dim);
-  --kind-list-soft: transparent;
-  --kind-dataset: var(--dim);
-  --kind-dataset-soft: transparent;
-  --kind-project: var(--dim);
-  --kind-project-soft: transparent;
-  --kind-game: var(--dim);
-  --kind-game-soft: transparent;
-  --kind-habit: var(--dim);
-  --kind-habit-soft: transparent;
-  --kind-target: var(--dim);
-  --kind-target-soft: transparent;
-  --kind-average: var(--dim);
-  --kind-average-soft: transparent;
-  --kind-logbook: var(--dim);
-  --kind-logbook-soft: transparent;
-}
-
-/* A clock is running: GRAIN's telltale strip took 2u of the dock band and
-   every page reserved it. Kept until the chrome conversion lands — the
-   Multitrack `Dock` sets --dock-h inline on .mt-app and overrides this. */
-:root[data-clock='running'] {
-  --dock-h: calc(var(--dock-h-base) + var(--u) * 2);
-}
-
-/* Bootstrap only. src/styles/main/m00-base.css owns the full element
+/* Bootstrap only. src/styles/main/00-base.css owns the full element
    normalisation; this keeps first paint correct if main.css is late. */
 html {
   background: var(--pa);

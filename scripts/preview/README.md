@@ -45,11 +45,10 @@ entirely from outside the app.
    `tracker-backend-session-<did>`, the `tracker-cache-v2-<did>` store snapshot,
    and the pre-paint theme/hand keys. The app therefore boots **authenticated
    and already painted**, then confirms itself against the fake PDS.
-4. **Readiness.** Waits for the authenticated shell (`.g-dock` / `.g-rail` —
-   the logged-out landing page is `.g-app[data-dock="none"]` and the pre-auth
-   splash is an empty `.g-app`), then for the GRAIN skeleton (`.g-skel--soft`)
-   to be gone, then for a fixture tracker name. It fails loudly if the login
-   page renders.
+4. **Readiness.** Waits for the authenticated shell (`.mt-dock` / `.mt-desk-nav`
+   — the logged-out landing page is `.mt-app[data-dock="none"]` and the pre-auth
+   splash is an empty `.mt-app`), then for the boot skeleton to be gone, then
+   for a fixture tracker name. It fails loudly if the login page renders.
 5. **Failure detection.** Any `console.error`, `pageerror`, a
    `vite-error-overlay`, or an empty `#root` fails the run; the messages are
    printed and the exit code is 1.
@@ -151,8 +150,8 @@ singleton, which drives the running-clock chip and the live band on the home
 screen.
 
 The `color` values (`brick` / `slate` / `mustard` / `moss` / `plum` / `kraft`)
-are written to each tracker record's `color` field. GRAIN ignores it today; it
-is there for the Multitrack rebuild.
+are written to each tracker record's `color` field — the six Multitrack tape
+labels (docs/multitrack.md §A.2).
 
 ## Known limits
 

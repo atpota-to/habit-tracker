@@ -13,6 +13,11 @@ import { windowFor } from '../../../utils/timeline.js'
  * width that has room); the default names the first column and today and
  * leaves the rest to their weekday.
  *
+ * `tagFrom`..`tagTo` are the columns the playhead's NOW tag is drawn across
+ * (it is wider than one column of a phone week). Their labels are left blank:
+ * the tag IS the label there, and two words in one cell read as neither
+ * (§C.1). The tag never gives way to a label.
+ *
  * The window can be moved from here: a horizontal drag on the ruler (the
  * shared pointer engine; release on the left half = the previous window, on
  * the right half = the next) and, with the ruler focused, ← → do the same and
@@ -26,6 +31,8 @@ export function Ruler({
   labelCol,
   label = 'Track',
   labels = 'auto',
+  tagFrom = -1,
+  tagTo = -1,
   onShift,
   onToday,
 }) {
@@ -61,12 +68,17 @@ export function Ruler({
           }
         }}
       >
-        {w.cols.map((c) => (
+        {w.cols.map((c, i) => (
           <div
             key={c.key}
             className={cx('mt-tl-ruler-c', c.today && 'mt-tl-ruler-c--today', c.future && 'mt-tl-ruler-c--future')}
           >
-            {w.zoom === 'day' && !c.major ? '' : labels === 'long' ? c.long || c.label : c.label}
+            {(tagFrom >= 0 && i >= tagFrom && i <= Math.max(tagFrom, tagTo)) ||
+            (w.zoom === 'day' && !c.major)
+              ? ''
+              : labels === 'long'
+                ? c.long || c.label
+                : c.label}
           </div>
         ))}
       </div>

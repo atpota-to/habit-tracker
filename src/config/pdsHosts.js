@@ -8,8 +8,7 @@
  * account-creation flow (choose a handle, agree to terms, pass anti-abuse
  * checks); when the visitor finishes, the host redirects back here signed in.
  *
- * `icon` names map to lucide-react components in PdsHostChooser. `region` is the
- * geographic location of the host's servers (where the account's data lives).
+ * `region` is the geographic location of the host's servers (where the account's data lives).
  */
 export const PDS_HOSTS = [
   {
@@ -17,7 +16,6 @@ export const PDS_HOSTS = [
     name: 'Bluesky',
     host: 'https://bsky.social',
     domain: 'bsky.social',
-    icon: 'Cloud',
     region: 'United States',
     recommended: true,
   },
@@ -26,7 +24,6 @@ export const PDS_HOSTS = [
     name: 'Blacksky',
     host: 'https://blacksky.app',
     domain: 'blacksky.app',
-    icon: 'Users',
     region: 'United States',
   },
   {
@@ -34,7 +31,6 @@ export const PDS_HOSTS = [
     name: 'Eurosky',
     host: 'https://eurosky.social',
     domain: 'eurosky.social',
-    icon: 'Globe',
     region: 'Germany',
   },
   {
@@ -42,7 +38,6 @@ export const PDS_HOSTS = [
     name: 'self-hosted.social',
     host: 'https://selfhosted.social',
     domain: 'selfhosted.social',
-    icon: 'Server',
     region: 'United States',
   },
 ]

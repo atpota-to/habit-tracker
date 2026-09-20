@@ -10,7 +10,7 @@ import { tintFor } from '../../../utils/labels.js'
  * 5px dataset row, a 14px diamond) and the record dot on a live clip.
  *
  * Colour is inherited: the lane carries `data-label` and the palette resolves
- * it to `--mt-label` once (m20-timeline.css), so nothing here names a colour.
+ * it to `--mt-label` once (20-timeline.css), so nothing here names a colour.
  * A time category's tint rides `--mt-tint` — an opacity number derived from
  * the category's order, not a colour.
  *
@@ -43,7 +43,7 @@ export function Mark({ m, color = null, selected = false, onSelect, tabIndex, vf
 
   if (kind === 'bar' || kind === 'clip' || kind === 'region' || kind === 'region-plan' || kind === 'step' || kind === 'game') {
     // `vfill={false}`: the row owns the mark's height, not the mark (a clip in
-    // a 34px day row is 16px, 28px on today — m20-timeline.css). Without it the
+    // a 34px day row is 16px, 28px on today — 20-timeline.css). Without it the
     // inline top/height computed from the lane's fractions would win.
     Object.assign(style, spanStyle(m, INSET[kind] ?? 0), vfill ? vertStyle(m) : {})
   }
@@ -90,7 +90,22 @@ export function Mark({ m, color = null, selected = false, onSelect, tabIndex, vf
     Object.assign(style, spanStyle(m, INSET.row), {
       top: `calc(${PCT(m.y0 ?? 0)} + ${(Number(m.index) || 0) * 9}px)`,
     })
-    if (m.stub) inner = <span className="mt-mark-label">{m.stub}</span>
+    // Two stubs live on a row: the overflow count ("+3"), which sits under
+    // the stack, and the first row's own words (§E.2), which sit BESIDE it —
+    // reversed to its left when `stubEnd`, exactly as a flag's are.
+    if (m.stub) {
+      inner = (
+        <span
+          className={cx(
+            'mt-mark-label',
+            m.stubBeside && 'mt-mark-label--beside',
+            m.stubBeside && m.stubEnd && 'mt-mark-label--end',
+          )}
+        >
+          {m.stub}
+        </span>
+      )
+    }
   }
 
   if (kind === 'diamond' || kind === 'diamond-plan') {

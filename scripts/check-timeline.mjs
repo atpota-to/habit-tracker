@@ -416,9 +416,9 @@ group('totals', () => {
 
 group('kept', () => {
   const s = keptSummary(trackers, entriesByTracker, day(0), NOW)
-  ok(/^\d+ of \d+ so far$/.test(s), `today reads "n of m so far" (${s})`)
+  ok(/^\d+ of \d+ kept so far$/.test(s), `today reads "n of m kept so far" (${s})`)
   const past = keptSummary(trackers, entriesByTracker, day(-2), NOW)
-  ok(/^\d+ of \d+ kept so far$/.test(past), `a past day reads "n of m kept so far" (${past})`)
+  ok(/^\d+ of \d+ kept$/.test(past), `a past day reads "n of m kept" (${past})`)
   const { kept, total } = keptOn(trackers, entriesByTracker, day(-2), NOW)
   ok(total > 0 && kept <= total, 'kept never exceeds the goal-carrying tracks')
   ok(!keptOn(trackers, entriesByTracker, day(0), NOW).total === false, 'the archived track is not counted')

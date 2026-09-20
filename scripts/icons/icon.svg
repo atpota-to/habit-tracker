@@ -1,21 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- GRAIN app icon — the CORE SAMPLE band in miniature (docs/grain.md).
-       Day paper, square corners, no gradient, no shadow: seven day cells —
-       ink = kept, hairline ghost = an empty slot, hairline fill = partial,
-       and TODAY at the right edge wearing the accent ring. This is the home
-       board's most-seen mark, which is what an icon should be.
+  <!-- MULTITRACK app icon (docs/multitrack.md §A). Three lanes of marks with
+       the PLAYHEAD across them and the record dot on top: the one idea of the
+       app in one square. Day paper, square corners, no gradient, no shadow.
        Colours are the day tokens from public/theme.css:
-       paper #DEDCD6 · ink #1D1F1E · strong hairline #ADAAA1 · accent #2E4A6B.
+       paper #ECEBE6 · ink #1B1B1A · rule #D2D0C9 · record #C0392B.
        Source of truth for every raster icon — see render-icons.mjs. -->
-  <rect width="512" height="512" fill="#DEDCD6"/>
-  <g id="strip">
-    <!-- 7 cells: w 44, gap 8, strip 356×192 centred (x 78, y 160) -->
-    <rect x="78"  y="160" width="44" height="192" fill="#1D1F1E"/>
-    <rect x="133" y="163" width="38" height="186" fill="none" stroke="#ADAAA1" stroke-width="6"/>
-    <rect x="182" y="160" width="44" height="192" fill="#1D1F1E"/>
-    <rect x="234" y="160" width="44" height="192" fill="#1D1F1E"/>
-    <rect x="286" y="160" width="44" height="192" fill="#ADAAA1"/>
-    <rect x="338" y="160" width="44" height="192" fill="#1D1F1E"/>
-    <rect x="395" y="165" width="34" height="182" fill="none" stroke="#2E4A6B" stroke-width="10"/>
+  <rect width="512" height="512" fill="#ECEBE6"/>
+  <!-- the two rules between the three lanes -->
+  <g fill="#D2D0C9">
+    <rect x="56" y="206" width="400" height="4"/>
+    <rect x="56" y="306" width="400" height="4"/>
   </g>
+  <!-- marks: bars, a clip, a stack. Nothing right of the playhead — the
+       future is empty paper. -->
+  <g fill="#1B1B1A">
+    <rect x="56"  y="126" width="148" height="56"/>
+    <rect x="226" y="126" width="80"  height="56"/>
+    <rect x="56"  y="226" width="92"  height="56"/>
+    <rect x="170" y="226" width="136" height="56"/>
+    <rect x="56"  y="326" width="250" height="56"/>
+  </g>
+  <!-- the playhead, and the record dot at its head -->
+  <rect x="334" y="104" width="12" height="302" fill="#1B1B1A"/>
+  <circle cx="340" cy="76" r="26" fill="#C0392B"/>
 </svg>

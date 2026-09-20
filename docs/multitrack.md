@@ -49,19 +49,20 @@ The store (`src/state/*`), services, utils (`goals`, `metrics`, `analytics`,
 `navConfig` mirroring, `haptics`), routes and sheet URLs (`utils/sheetRoutes.js`,
 `state/uiStore.js`), the offline-first snapshot and outbox, the OAuth/BFF client,
 lexicons and the consumer. **Multitrack is presentation only: no derivation
-logic changes.** The pointer engine in `grain/useScrub.js` moves to
+logic changes.** The pointer engine moved from the retired GRAIN library to
 `src/components/mt/useScrub.js` unchanged (it is mechanics, not looks).
 
 ### 0.2 What goes
 
-`src/components/grain/*` (every primitive; `useScrub.js` and `spec.js` move to
-`mt/`), `src/styles/main/*.css` (all 15 GRAIN partials, replaced by the `mt-`
-partials in §K), the GRAIN token block of `public/theme.css`, `--color-*`
-compatibility aliases, `--ac`/`--acs`/`--acw` accent tokens, `--u`/the unit
-system, `.g-*` classes, `utils/grain.js` (replace `cx` with `mt/cx.js`), the
-dock with its util shelf and action cell, `SkyKicker`-era leftovers, and every
-lucide icon whose job a word can do. `docs/grain.md` gets a one-paragraph
-"RETIRED" head like `docs/observatory.md`.
+**All of it is gone** (the final sweep; see §K.1): `src/components/grain/*`
+(every primitive — `useScrub.js` and `spec.js` moved to `mt/`), the 15 GRAIN
+stylesheet partials, the GRAIN token block of `public/theme.css`, the
+`--color-*` compatibility aliases, the `--ac`/`--acs`/`--acw` accent tokens,
+`--u` and the unit system, every `.g-*` class, `utils/grain.js` (`cx` is
+`mt/cx.js`), the dock with its util shelf and action cell, the `SkyKicker`-era
+leftovers, and every lucide icon — the dependency itself is uninstalled, along
+with `motion` and `@dnd-kit/*`. `docs/grain.md` carries a "RETIRED" head like
+`docs/observatory.md`.
 
 ---
 
@@ -248,7 +249,7 @@ that adds a class.
 `mt-tl-grid` `mt-tl-gridline`
 `mt-track` `mt-track-label` `mt-track-name` `mt-track-read` `mt-track-live`
 `mt-lane` `mt-lane-drag` (the today column when the lane accepts a drag: a focusable button, not a mark) `mt-lane-fill` (the ink the drag tracks)
-`mt-mark` and its kinds: `mt-mark--bar` `mt-mark--tick` `mt-mark--ghost` `mt-mark--yes` `mt-mark--no` `mt-mark--step` `mt-mark--clip` `mt-mark--flag` `mt-mark--flag-stub` `mt-mark--row` `mt-mark--game` `mt-mark--region` `mt-mark--region-plan` `mt-mark--diamond` `mt-mark--diamond-plan` `mt-mark-label` `mt-mark--live` `mt-mark--backfill` `mt-mark--sel`
+`mt-mark` and its kinds: `mt-mark--bar` `mt-mark--tick` `mt-mark--ghost` `mt-mark--yes` `mt-mark--no` `mt-mark--step` `mt-mark--clip` `mt-mark--flag` `mt-mark--flag-stub` `mt-mark--row` `mt-mark--game` `mt-mark--region` `mt-mark--region-plan` `mt-mark--diamond` `mt-mark--diamond-plan` `mt-mark-label` `mt-mark-label--beside` (a dataset stack's own words) `mt-mark-label--end` `mt-mark--live` `mt-mark--backfill` `mt-mark--sel`
 `mt-playhead` `mt-playhead-tag` `mt-paceline` `mt-goalline`
 `mt-tl-group` (a 24px caps divider between two runs of lanes: a folder, inside the block)
 `mt-tl--mini` (profile / wizard / feed inspector sizes; it draws no mark labels and no NOW tag)
@@ -279,21 +280,22 @@ that adds a class.
 `mt-flex` `mt-col` `mt-grow` `mt-between` `mt-center` `mt-gap-1` (4px) `mt-gap-2` (8px) `mt-gap-3` (14px)
 `mt-mt-1/2/3` `mt-mb-1/2/3` `mt-nowrap` `mt-ellipsis` `mt-right` `mt-sr` (visually hidden)
 
-### B.9 Screens (`m40-screens.css`)
+### B.9 Screens (`40-screens.css`)
 
 Geometry no primitive owns, one delimited block per area (§K). Listed here so
 the vocabulary stays closed; a screen that needs a new one adds it in the same
 change.
 
 Every class below is defined inside its area's delimited block in
-`m40-screens.css` and nowhere else.
+`40-screens.css` and nowhere else.
 
 **chrome + login** — `mt-landing` (the logged-out column) `mt-landing-sec` `mt-landing-tl` (its sample multitrack)
 
 **home (tracks · log · mark)** — `mt-home-main` `mt-home-pad` (the gutter back, for prose inside a flush page)
 `mt-home-filter` `mt-home-folder` `mt-home-addtrack` `mt-home-armed` (the transport's two quiet lines)
 `mt-home-log` `mt-home-older` `mt-home-logfilter` `mt-home-lognames` (the Filter word's wrapping strip)
-`mt-home-pastword` `mt-home-capwords` `mt-home-markrow` `mt-home-editrow` `mt-home-moves` `mt-home-spec`
+`mt-home-filter-r` `mt-home-year` `mt-home-pastword` `mt-home-capwords` `mt-home-markrow` `mt-home-editrow`
+`mt-home-moves` `mt-home-spec`
 
 **solo (number · time)** — `mt-solo-screen` `mt-solo-page` `mt-solo-pagefoot` `mt-solo-head` `mt-solo-head-main`
 `mt-solo-title` `mt-solo-icon` `mt-solo-figure` `mt-solo-lede` `mt-solo-block` `mt-solo-tl` `mt-solo-tlwrap`
@@ -301,17 +303,17 @@ Every class below is defined inside its area's delimited block in
 `mt-solo-cats` `mt-solo-cat` `mt-solo-catbar` `mt-solo-catfill` `mt-solo-foot` `mt-solo-foot-row`
 `mt-solo-spec` `mt-solo-speclines`
 
-**solo (list · dataset · game · project)** — `mt-sb-block` `mt-sb-tl` `mt-sb-lines` `mt-sb-line--titled`
-`mt-sb-linefoot` `mt-sb-more` `mt-sb-lede` `mt-sb-words` `mt-sb-strong` `mt-sb-neg` `mt-sb-sec` `mt-sb-side`
-`mt-sb-best` `mt-sb-lastrows` `mt-sb-vol` `mt-sb-volrow` `mt-sb-volbar` `mt-sb-volfill`
+**solo (list · dataset · game · project)** — `mt-sb-block` `mt-sb-tl` `mt-sb-lines` `mt-sb-oneline`
+`mt-sb-linefoot` `mt-sb-more` `mt-sb-lede` `mt-sb-words` `mt-sb-strong` `mt-sb-side`
+`mt-sb-best` `mt-sb-rows` `mt-sb-rowhead` `mt-sb-row` `mt-sb-vol` `mt-sb-volrow` `mt-sb-volbar` `mt-sb-volfill`
 `mt-sb-proj` `mt-sb-projlane` `mt-sb-steps` `mt-sb-step` `mt-sb-step--press` `mt-sb-steprow`
 `mt-sb-steprow--edit` `mt-sb-stephead` `mt-sb-stepn` `mt-sb-stepmain` `mt-sb-stepnote` `mt-sb-stepdate`
 `mt-sb-stepacts` `mt-sb-stepin` `mt-sb-dia` `mt-sb-dia--done` `mt-sb-cricket` `mt-sb-crickethead`
 `mt-sb-cricketrow` `mt-sb-cricketcell` `mt-sb-crickettarget` `mt-sb-cricketacts` `mt-sb-drafts` `mt-sb-draft`
 `mt-sb-draftmain` `mt-sb-draftimg` `mt-sb-imgs` `mt-sb-img` `mt-sb-picker`
 
-**track settings** — `mt-tset` `mt-tset-head` `mt-tset-title` `mt-tset-icon` `mt-tset-sub` `mt-tset-sub-block`
-`mt-tset-group` `mt-tset-save` `mt-tset-confirm` `mt-tset-foot` `mt-tag` (a boxed narrow-caps tag, the `mt-lock` box with another word)
+**track settings** — `mt-tset` `mt-tset-head` `mt-tset-title` `mt-tset-sub` `mt-tset-sub-block`
+`mt-tset-group` `mt-tset-save` `mt-tset-foot` `mt-tag` (a boxed narrow-caps tag, the `mt-lock` box with another word)
 `mt-kinds` `mt-kind` `mt-kind--on` `mt-goalopts` `mt-goalopt` `mt-goalopt--on` `mt-goalopt-b` `mt-goalopt-n`
 `mt-goalopt-s` `mt-goalopt-x` `mt-gb` `mt-gb-head` `mt-gb-plot` `mt-gb-col` `mt-gb-bar` `mt-gb-fig` `mt-gb-l`
 `mt-gb-line` `mt-gb-linel` `mt-catbar` `mt-catbar-seg` `mt-cat` `mt-cat--add` `mt-cat-tint` `mt-cat-name`
@@ -320,33 +322,36 @@ Every class below is defined inside its area's delimited block in
 
 **create (the wizard and its editors)** — `mt-new-h` `mt-new-lede` `mt-new-optgroup` `mt-new-opt-n` `mt-new-opt-s`
 `mt-new-opt-t` `mt-new-doors` `mt-new-form` `mt-new-name` `mt-new-read` `mt-new-prev` `mt-new-prev-head`
-`mt-new-prev-lane` `mt-new-prev-tl` `mt-new-prev-note` `mt-new-spec` `mt-new-errs` `mt-new-verdict`
+`mt-new-prev-lane` `mt-new-prev-tl` `mt-new-prev-note` `mt-new-goalh` `mt-new-goalsub` `mt-new-spec`
+`mt-new-errs` `mt-new-verdict`
 `mt-ed` `mt-ed-block` `mt-ed-row` `mt-ed-row--field` `mt-ed-row--preset` `mt-ed-row--rollup` `mt-ed-row--step`
 `mt-ed-row--tint` `mt-ed-keys` `mt-ed-pair` `mt-ed-name` `mt-ed-n` `mt-ed-s` `mt-ed-num` `mt-ed-tag`
 `mt-ed-tint` `mt-ed-step-n` `mt-ed-move` `mt-ed-acts` `mt-ed-add` `mt-ed-x`
 
-**feed (sessions)** — `mt-feed` `mt-feed-main` `mt-feed-pad` `mt-feed-hint` `mt-feed-more` `mt-feed-scope`
-`mt-feed-tl` `mt-feed-legend` `mt-feed-key` `mt-feed-key--block` `mt-feed-key--tick` `mt-feed-key--flag`
-`mt-feed-lines` `mt-feed-sel-t` `mt-feed-sel-acts` `mt-feed-x-word` `mt-feed-x-end` `mt-feed-replies`
-`mt-feed-disc` `mt-feed-search` `mt-feed-filters` `mt-feed-desk`
+**feed (sessions)** — `mt-feed` `mt-feed-main` `mt-feed-pad` `mt-feed-more` `mt-feed-scope` `mt-feed-scopewords`
+`mt-feed-tl` `mt-feed-tl--h0` `mt-feed-tl--h1` `mt-feed-tl--h2` `mt-feed-board` `mt-feed-legend` `mt-feed-key`
+`mt-feed-key--block` `mt-feed-key--tick` `mt-feed-key--flag`
+`mt-feed-lines` `mt-feed-sel` `mt-feed-sel-t` `mt-feed-sel-acts` `mt-feed-x-word` `mt-feed-x-end` `mt-feed-replies`
+`mt-feed-showrow` `mt-feed-showend` `mt-feed-footrow` `mt-feed-disc` `mt-feed-search` `mt-feed-filters` `mt-feed-desk`
 
 **you (profile)** — `mt-ident` `mt-you-head` `mt-you-banner` `mt-you-name` `mt-you-bio` `mt-you-counts`
 `mt-you-count` `mt-you-level` `mt-you-xp` `mt-you-xp-fill` `mt-you-tl` `mt-you-recent` `mt-you-pick`
-`mt-you-foot` `mt-you-foot-r` `mt-notif` `mt-notif--unread`
+`mt-you-foot-r` `mt-notif` `mt-notif--unread`
 
 **leagues** — `mt-leagues` `mt-league-scope` `mt-league-name` `mt-league-goal` `mt-league-dark` `mt-league-row`
 `mt-league-row--you` `mt-league-rank` `mt-league-who` `mt-league-fig` `mt-league-pace` `mt-league-title`
 `mt-league-icon` `mt-league-desc` `mt-league-you` `mt-league-bar` `mt-league-bar-fill` `mt-league-invite`
 `mt-league-notes` `mt-league-acts` `mt-league-page` (the same body as a desktop permalink)
-`mt-lb` `mt-lb-page` `mt-lb-head` `mt-lb-row` `mt-lb-row--you` `mt-lb-more`
+`mt-league-row--norank` `mt-league-pagefoot` `mt-league-step` `mt-league-lede`
+`mt-lb` `mt-lb-page` `mt-lb-head` `mt-lb-row` `mt-lb-row--you` `mt-lb-flair` `mt-lb-more`
 
 **charts (insights)** — `mt-charts` `mt-chart` `mt-chart-add` `mt-chart-head` `mt-chart-name` `mt-chart-acts`
-`mt-chart-tools` `mt-chart-fig` `mt-chart-statfig` `mt-chart-body` `mt-chart-lane` `mt-chart-bars`
+`mt-chart-tools` `mt-chart-fig` `mt-chart-body` `mt-chart-lane` `mt-chart-bars`
 `mt-chart-bar` `mt-chart-bar-k` `mt-chart-bar-lane` `mt-chart-bar-fill` `mt-chart-bar-goal` `mt-chart-bar-v`
 `mt-chart-cal` `mt-chart-cells` `mt-chart-cell` `mt-chart-cell--on` `mt-chart-cell--future` `mt-chart-ends`
-`mt-chart-key` `mt-chart-val` `mt-chart-pick` `mt-chart-moves` `mt-chart-editrow`
+`mt-chart-pick` `mt-chart-moves` `mt-chart-editrow`
 
-**app settings + onboarding** — `mt-set` `mt-set-signout` `mt-ob` `mt-ob-head` `mt-ob-opt-name` `mt-ob-foot`
+**app settings + onboarding** — `mt-set` `mt-ob` `mt-ob-head` `mt-ob-opt-name` `mt-ob-foot`
 
 ### B.10 Custom properties on a class
 
@@ -457,9 +462,10 @@ Every primitive is a named default export in its own file plus a barrel
 artboard needs them.
 
 ```
-cx.js                        cx(...classes)  (moved from utils/grain.js)
-useScrub.js                  the pointer engine, moved verbatim from grain/
-spec.js                      serializeSpec / parseSpec / specItems, moved verbatim from grain/
+cx.js                        cx(...classes)  (was utils/grain.js#cx)
+num.js                       clamp / snapToStep / ratio / pct / pctStr / hhmm / initials (was utils/grain.js)
+useScrub.js                  the pointer engine, verbatim from the retired GRAIN library
+spec.js                      serializeSpec / parseSpec / specItems, verbatim from the same
 
 TopBar.jsx    <TopBar title left centre right nav status/>  — `nav` is the desktop word row, `status` the offline/syncing words (plain props; no context)
 BackLink.jsx  <BackLink to onClick>‹ Label</BackLink>
@@ -563,8 +569,8 @@ At **week** zoom (the home): one column per day, lane `--lane` high, a
 | number · toggle | `yes`: a 10px filled square centred; `no`: a 10px 1.5px-outlined square (a logged miss); nothing when unlogged | "kept 5 of 6" |
 | number · rating | `step`: a 3px line at height level/max, width col−8; the words (low…high) on desktop | "okay · 3" |
 | time | `clip`: one per session at day zoom (x by start/end); at week zoom one clip per day, width ∝ minutes / 90 (cap col−6); tint by category index; a running session is `live`: it ends at the playhead and carries the record dot | "2 h 44 wk" and the live "0:42 ●" line |
-| list | `flag`: a 2px stem 30px high + a 10px text stub of the first words; one per entry, x by time; stubs collide → only the first shows text | "3 notes wk" |
-| dataset | `row`: 5px rows stacked from the top, 9px apart, width col−12, one per row logged that day (max 4, then "+n" stub); where a column is 90px or wider (a solo lane, the desktop board) the first row's first text field is drawn as a stub beside the stack ("Squat 3×5 80", Solo-Dataset.dc.html), suppressed on collision like a flag's | "3 sessions wk" |
+| list | `flag`: a 2px stem 30px high + a 10px text stub of the first words; one per entry, x by time. A stub has WIDTH (68px capped, 11px off the stem — `STUB_SPAN` of a phone lane), so `marksFor` places each in turn: to the right of its stem when that box is clear of the last one AND inside the lane, else reversed to its left (`stubEnd`), else it stands down and only the stem is drawn. The mark never moves — the words do, or they go | "3 notes wk" |
+| dataset | `row`: 5px rows stacked from the top, 9px apart, width col−12, one per row logged that day (max 4, then "+n" stub). The first row also carries the first row's first text field ("Squat 3×5 80", Solo-Dataset.dc.html), placed by the same rule a flag's stub is and drawn in the clear band directly above the stack, since a stack's bars run the width of their column. It is painted only where a column has the ~90px the words need — a solo lane (no name column) and any desktop lane; a phone BOARD column is 42px and Week.dc.html draws no text on that lane at all | "3 sessions wk" |
 | game | `game`: a 22px block per session, width 16px + 6px per round (cap col−6), the result letters (W/L/D or score) as its stub | "2 played · 1 won" |
 | project | `region`: a 10px band from `startDate` (or first milestone) to `targetDate` (or now + 30 d), `plan` beyond now at .35 opacity; `diamond` per milestone (14px, rotated square, 2px ink border, filled with the label when done, paper when planned) with `label` alternating above/below | "5 of 9 steps" |
 
@@ -583,9 +589,17 @@ list/dataset/game = a bar of entries, project = the region with diamonds.
 
 A 1px ink line from the ruler to the bottom of the last lane at `nowX`; a
 reversed tag `NOW 14:32` (`.mt-playhead-tag`, narrow caps 10px, paper on ink)
-sits at the top, right-aligned to the line. It is absent when now is outside
-the window (a past week). Columns after today's are `mt-tl-ruler-c--future`
-(labels at `--grid`). The ruler's current column label is 600 ink.
+sits at the top, right-aligned to the line (flipped to its right only near the
+left edge, where the tag would otherwise sit over the track-name column). It is
+absent when now is outside the window (a past week). Columns after today's are
+`mt-tl-ruler-c--future` (labels at `--grid`). The ruler's current column label
+is 600 ink.
+
+**THE TAG WINS.** The tag is wider than one column of a phone week, so the
+ruler leaves the label of every column it lands across BLANK — the tag is the
+label there, and two words in one cell read as neither. `Timeline` works out
+which columns those are and hands `Ruler` a `tagFrom`..`tagTo`; the tag never
+gives way to a label.
 
 ### E.4 Interaction
 
@@ -819,7 +833,7 @@ A grep for each must return nothing under `src/`, `public/theme.css` or
 ## K. Files and ownership
 
 Stylesheet partials, one owner each, concatenated by `scripts/build-main-css.js`
-in name order (the GRAIN partials are deleted):
+in name order (the script reads the folder — nothing is hardcoded):
 
 ```
 00-base.css      reset, fonts, root sizes, --scroll-buffer, keyframes (`mt-fade`, the only one)
@@ -836,25 +850,30 @@ in name order (the GRAIN partials are deleted):
 40-screens.css   screen-specific geometry that no primitive owns (wizard preview, solo heads, feed legend, login)
 ```
 
-### K.1 Transition (until the final sweep)
+### K.1 The transition is complete
 
-The rebuild lands in stages while the app keeps building and booting:
+The rebuild landed in stages while the app kept building and booting. It is
+finished, and this section is kept only so a reader of an old diff knows what
+the staging scaffolding was and that none of it is left:
 
-- The new partials are created with an `m` prefix (`m00-base.css`,
-  `m01-type.css`, `m02-layout.css`, `m03-chrome.css`, `m10-rows.css`,
-  `m11-controls.css`, `m12-mechanics.css`, `m20-timeline.css`, `m21-log.css`,
-  `m30-sheet.css`, `m31-feedback.css`, `m40-screens.css`) so they sort after the
-  GRAIN partials and win the cascade. The GRAIN partials are deleted, and the
-  `m` prefix dropped, in the final sweep.
-- `public/theme.css` is rewritten to §A and ends with a block headed
-  `/* TRANSITION ALIASES — deleted by the final sweep */` that defines the old
-  GRAIN names (`--u`, `--hr2`, `--ac`, `--acs`, `--acw`, `--pr`, `--band`,
-  `--neg-w`, `--fs-*`, `--sp-*`, `--tap`, `--gut`, `--jot-gut`, `--page-max`,
-  `--dock-h-base`, `--header-h`, `--ease-out`, `--dur-*`, `--font-mono`,
-  `--color-*`) on Multitrack values, so unconverted screens still render.
-- `src/components/grain/*` stays on disk until nothing imports it; new code
-  never imports it. `mt/useScrub.js` and `mt/spec.js` are copies, not moves,
-  until the sweep deletes the originals.
+- The partials were created with an `m` prefix so they sorted after the GRAIN
+  ones and won the cascade. The GRAIN partials are deleted and **the `m` is
+  dropped**: the files carry the final names §K lists.
+- `public/theme.css` ended with a `TRANSITION ALIASES` block defining the old
+  GRAIN custom properties on Multitrack values. **It is gone.** There is no
+  `--u`, `--hr2`, `--ac`/`--acs`/`--acw`, `--band`, `--neg-w`, `--sp-*`,
+  `--fs-h1`, `--page-max`, `--header-h`, `--font-mono`, `--color-*` or
+  `--kind-*` anywhere. A caller that wants one is the thing to fix; never
+  re-add an alias.
+- `src/components/grain/` is **deleted**, and so is `src/utils/grain.js`. Its
+  pure helpers live in `src/components/mt/num.js` (`clamp`, `snapToStep`,
+  `ratio`, `pct`, `pctStr`, `hhmm`, `initials`) and `src/components/mt/cx.js`;
+  `useScrub.js` and `spec.js` are the only copies. `src/utils/motion.js` went
+  with the animation library — `prefersReducedMotion` is
+  `src/utils/geom.js`, and page, sheet and toast motion are CSS transitions
+  and the one `mt-fade` keyframe (§A.5). `lucide-react`, `motion`,
+  `@dnd-kit/core`, `@dnd-kit/sortable` and `@dnd-kit/utilities` are removed
+  from `package.json`.
 - `utils/timeline.js` imports only pure utils (`scale`, `duration`, `format`,
   `metrics`, `goals`, `analytics`, `tid`); never `services/` or `state/`.
 - `mt/timeline/index.js` and `mt/log/index.js` are the engines' barrels; the
@@ -862,12 +881,14 @@ The rebuild lands in stages while the app keeps building and booting:
 
 Component ownership during the build: `src/components/mt/**` (primitives and
 the timeline/log engines) is owned by the foundation; feature owners write
-screens only and may add classes **only to `m40-screens.css`** through their own
+screens only and may add classes **only to `40-screens.css`** through their own
 clearly delimited block (`/* ==== <area> ==== */` … `/* ==== end <area> ==== */`),
 or ask for a primitive. Everything in
-`src/components/*.jsx` is rewritten in place under the same file name unless
-this document renames it; `TrackerCard.jsx`, `CoreSample`-based views and
-`Skeletons.jsx` are deleted when nothing imports them.
+`src/components/*.jsx` was rewritten in place under the same file name unless
+this document renames it; `TrackerCard.jsx`, the `CoreSample`-based views,
+`Skeletons.jsx`, `Sheet.jsx`, `SwipeRow.jsx`, `Segmented.jsx`,
+`TrackerGlyph.jsx`, `SubstrateIcon.jsx`, `NsidText.jsx`, `Crossfade.jsx` and
+`FadeImg.jsx` are deleted.
 
 ---
 

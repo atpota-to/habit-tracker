@@ -3,7 +3,7 @@
 // Import these; never inline a magic number in a mechanic. Every value here
 // was found by building docs/grain-rig.html and using it one-handed on a
 // phone: the mechanics changed their skin in Multitrack, not their feel, so
-// the numbers carry over unchanged from `components/grain/constants.js`.
+// the numbers carry over unchanged from the retired GRAIN library.
 //
 // What did NOT carry over: UNIT / TAP_MIN (the 28px unit is retired — sizes
 // live in public/theme.css as --row / --row-l / --line / --lane), COMB_TEETH
@@ -55,13 +55,11 @@ export const HAPTIC = {
   pick: 'select', //      a word picked, a tab switched, a swatch chosen
 }
 
-// Motion — mirrors --ease-out / --dur-sheet / --dur-2 in public/theme.css.
-// JS cannot read a CSS custom property cheaply, so the curve lives here too.
-export const EASE_OUT = [0.22, 1, 0.36, 1]
-export const DUR_1 = 0.06
-export const DUR_2 = 0.12
-export const DUR_3 = 0.18
-export const DUR_SHEET = 0.3
+// Motion is CSS ONLY (§A.5): --ease-out and the --dur-* ladder in
+// public/theme.css, plus the single `mt-fade` keyframe in 00-base.css. There
+// is no animation library in the tree, so no JS mirror of the curve or the
+// durations is needed — anything that wants to time with a transition reads
+// the token from the stylesheet it is written in.
 
 // The one breakpoint. It must agree with hooks/useIsMobile.js
 // (`max-width: 999px`), because sheetRoutes.classifyLocation uses the same

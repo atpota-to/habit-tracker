@@ -7,7 +7,7 @@ import { FINE_1, FINE_1_PX, FINE_2, FINE_2_PX, FLOAT_EDGE_PX, HAPTIC, INTENT_PX 
  * useScrub — the shared pointer-capture engine behind every drag mechanic in
  * Multitrack (Scrub, Tapper's typed path, a Lane that accepts a drag, the
  * ruler's window shift). Moved here VERBATIM from
- * `src/components/grain/useScrub.js`, which ported it from the working rig at
+ * the retired GRAIN library, which ported it from the working rig at
  * `docs/grain-rig.html`: its behaviour is normative (docs/multitrack.md §0.1
  * and §D), so do NOT reimplement pointer handling anywhere else.
  *

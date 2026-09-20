@@ -7,14 +7,16 @@
 // element tree is built with a small helper so the file needs no compile step
 // beyond what Vercel does for edge functions.
 //
-// GRAIN (docs/grain.md): the card is DAY PAPER — flat #DEDCD6, ink type,
-// hairline separation, square corners, no gradient, no glow, no blur. The
-// accent appears only on the big value (a derived value) and on the today
-// cell of the brand strip — the same core-sample mark the app icon wears.
+// MULTITRACK (docs/multitrack.md §A): the card is DAY PAPER — flat #ECEBE6,
+// ink type, a rule for separation, square corners, no gradient, no glow, no
+// blur, NO ACCENT. A derived value reads in ink; the only colour on the card
+// is the record dot at the head of the brand mark's playhead, the same mark
+// the app icon wears.
 //
 // Query params: kind (challenge|log|goal|record|streak|referral|profile|invite),
-// title, subtitle, value, unit, handle, hue (0–360, the scheme's accent hue).
-// All optional; the card degrades to sensible defaults. If anything throws, we
+// title, subtitle, value, unit, handle. `hue` is still accepted from older
+// links and ignored — a scheme changes nothing visible any more (§L). All
+// optional; the card degrades to sensible defaults. If anything throws, we
 // return a 500 and callers fall back (no thumb / plain link).
 
 import { ImageResponse } from '@vercel/og'
@@ -34,28 +36,31 @@ const KIND = {
   profile: 'Profile',
 }
 
-// Grain day tokens (public/theme.css --pa/--tx/--dim/--hr/--hr2).
-const PAPER = '#DEDCD6'
-const INK = '#1D1F1E'
-const DIM = '#5D5F5B'
-const HAIRLINE = '#C5C3BC'
-const HAIRLINE_STRONG = '#ADAAA1'
+// Multitrack day tokens (public/theme.css --pa / --tx / --dim / --hr / --rec).
+const PAPER = '#ECEBE6'
+const INK = '#1B1B1A'
+const DIM = '#6B6A66'
+const HAIRLINE = '#D2D0C9'
+const RECORD = '#C0392B'
 
 const clamp = (s, n) => {
   const v = String(s || '')
   return v.length > n ? `${v.slice(0, n - 1)}…` : v
 }
 
-// The core-sample mark: five day cells, today ringed in the accent — the same
-// strip as the app icon / favicon, at footer scale.
-function strip(accent) {
-  const cell = (style) => el('div', { width: 13, height: 36, ...style })
-  return el('div', { display: 'flex', alignItems: 'center', gap: 3, marginRight: 16 }, [
-    cell({ background: INK }),
-    cell({ border: `3px solid ${HAIRLINE_STRONG}` }),
-    cell({ background: INK }),
-    cell({ background: INK }),
-    cell({ border: `4px solid ${accent}` }),
+// The brand mark: two lanes of marks with the playhead across them and the
+// record dot at its head — the app icon at footer scale. Nothing sits right of
+// the playhead; the future is empty paper.
+function mark() {
+  const bar = (w) => el('div', { width: w, height: 15, background: INK })
+  const lane = (widths) =>
+    el('div', { display: 'flex', alignItems: 'center', gap: 5, height: 15 }, widths.map(bar))
+  return el('div', { display: 'flex', alignItems: 'flex-end', marginRight: 16 }, [
+    el('div', { display: 'flex', flexDirection: 'column', gap: 6 }, [lane([30, 15]), lane([48])]),
+    el('div', { display: 'flex', flexDirection: 'column', alignItems: 'center', marginLeft: 7 }, [
+      el('div', { width: 10, height: 10, borderRadius: 5, background: RECORD }),
+      el('div', { width: 3, height: 44, background: INK }),
+    ]),
   ])
 }
 
@@ -69,10 +74,8 @@ export default function handler(req) {
     const value = clamp(searchParams.get('value') || '', 40)
     const unit = clamp(searchParams.get('unit') || '', 16)
     const handle = clamp(searchParams.get('handle') || '', 40)
-    // Scheme = accent hue only. 212 is sky, the default; 41%/30% reproduces
-    // the day accent seed (#2E4A6B) and keeps any hue readable on day paper.
-    const hue = Math.max(0, Math.min(360, Number(searchParams.get('hue')) || 212))
-    const accent = `hsl(${hue}, 41%, 30%)`
+    // `hue` is read and discarded: older shared links still carry the scheme's
+    // accent hue, and Multitrack has no accent to spend it on (§A.2, §L).
 
     const children = [
       // Kind label — the caps-label voice: dim, tracked, no icon.
@@ -83,16 +86,16 @@ export default function handler(req) {
       subtitle
         ? el('div', { display: 'flex', fontSize: 34, color: DIM, marginTop: 18 }, subtitle)
         : null,
-      // Big value — a DERIVED value, so it reads in the accent (rule 3).
+      // Big value — a derived figure, so it reads in INK. There is no accent.
       value
         ? el('div', { display: 'flex', alignItems: 'baseline', marginTop: 34 }, [
-            el('div', { fontSize: 110, fontWeight: 700, color: accent, lineHeight: 1 }, value),
+            el('div', { fontSize: 110, fontWeight: 700, color: INK, lineHeight: 1 }, value),
             unit ? el('div', { fontSize: 44, color: DIM, marginLeft: 16 }, unit) : null,
           ].filter(Boolean))
         : null,
     ].filter(Boolean)
 
-    // Footer: a hairline, then the strip mark + wordmark left, handle right.
+    // Footer: a rule, then the brand mark + wordmark left, handle right.
     const footer = el('div', {
       position: 'absolute', bottom: 52, left: 72, right: 72,
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -100,7 +103,7 @@ export default function handler(req) {
       fontSize: 30, color: DIM,
     }, [
       el('div', { display: 'flex', alignItems: 'center' }, [
-        strip(accent),
+        mark(),
         el('div', { color: INK, fontWeight: 700 }, 'tracker'),
         el('div', { marginLeft: 12 }, 'on the AT Protocol'),
       ]),

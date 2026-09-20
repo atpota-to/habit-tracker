@@ -6,9 +6,10 @@
 //   - inputMethod: how you record it (per-substrate)
 //   - goal: an optional embedded #goal object (streak | reach | range | limit)
 //
-// Colors reference --kind-* tokens from public/theme.css so cards stay
-// theme-correct; never hardcode a hex. Icon strings are resolved by
-// components/SubstrateIcon.jsx.
+// NO COLOUR AND NO ICONS LIVE HERE. Multitrack retires per-substrate colour
+// (docs/multitrack.md §J): colour names the TRACK, via the six tape labels in
+// `utils/labels.js`, and a substrate is told apart by the MARK it draws — a
+// bar, a clip, a flag, a stack, a region. Icons are words.
 
 export const SUBSTRATES = {
   NUMBER: 'number',
@@ -24,38 +25,26 @@ export const SUBSTRATE_ORDER = ['number', 'time', 'list', 'dataset', 'game', 'pr
 export const SUBSTRATE_META = {
   number: {
     label: 'Number',
-    color: 'var(--kind-number)',
-    soft: 'var(--kind-number-soft)',
     blurb: 'A number per day',
   },
   time: {
     label: 'Time',
-    color: 'var(--kind-time)',
-    soft: 'var(--kind-time-soft)',
     blurb: 'Start / stop the clock',
   },
   list: {
     label: 'List',
-    color: 'var(--kind-list)',
-    soft: 'var(--kind-list-soft)',
     blurb: 'A running log',
   },
   dataset: {
     label: 'Dataset',
-    color: 'var(--kind-dataset)',
-    soft: 'var(--kind-dataset-soft)',
     blurb: 'A form / table',
   },
   game: {
     label: 'Games',
-    color: 'var(--kind-game)',
-    soft: 'var(--kind-game-soft)',
     blurb: 'Scores & matches',
   },
   project: {
     label: 'Project',
-    color: 'var(--kind-project)',
-    soft: 'var(--kind-project-soft)',
     blurb: 'Milestones & goals',
   },
 }
@@ -71,68 +60,57 @@ export const INPUT_METHODS = {
 }
 
 // Per-input presentation metadata — keyed by input-method name (unique across
-// substrates). Drives the Step-1/Step-2 grids. The `icon` strings are inert
-// (Multitrack draws marks, not icons).
+// substrates). Drives the Step-1/Step-2 grids: a label and a blurb, both words.
 export const INPUT_METHOD_META = {
   toggle: {
     substrate: 'number',
     label: 'Yes / No',
     blurb: 'Did I do it',
-    icon: 'ToggleLeft',
   },
   counter: {
     substrate: 'number',
     label: 'Counter',
     blurb: 'Tap to count',
-    icon: 'Plus',
   },
   value: {
     substrate: 'number',
     label: 'Value',
     blurb: 'A number + unit',
-    icon: 'Ruler',
   },
   rating: {
     substrate: 'number',
     label: 'Rating',
     blurb: '1–5 / mood',
-    icon: 'Star',
   },
   clock: {
     substrate: 'time',
     label: 'Clock',
     blurb: 'Start / stop the clock',
-    icon: 'Clock',
   },
   note: {
     substrate: 'list',
     label: 'Note',
     blurb: 'Quick lines',
-    icon: 'PenLine',
   },
   composer: {
     substrate: 'list',
     label: 'Text log',
     blurb: 'A journal',
-    icon: 'NotebookPen',
   },
   choice: {
     substrate: 'list',
     label: 'Choice',
     blurb: 'Pick from a list',
-    icon: 'Tags',
   },
   form: {
     substrate: 'dataset',
     label: 'Form',
     blurb: 'A form / table',
-    icon: 'Table2',
   },
   scorecard: {
     substrate: 'game',
     label: 'Scorecard',
     blurb: 'Rounds & results',
-    icon: 'Trophy',
   },
 }
 
@@ -181,7 +159,6 @@ export const PRESET_CATALOG = [
     id: 'yesno',
     label: 'Yes / No',
     blurb: 'Did I do it',
-    icon: 'ToggleLeft',
     substrate: 'number',
     inputMethod: 'toggle',
     defaults: { polarity: 'good' },
@@ -190,7 +167,6 @@ export const PRESET_CATALOG = [
     id: 'counter',
     label: 'Counter',
     blurb: 'Tap to count',
-    icon: 'Plus',
     substrate: 'number',
     inputMethod: 'counter',
     defaults: { step: 1, scale: 0 },
@@ -199,7 +175,6 @@ export const PRESET_CATALOG = [
     id: 'measurement',
     label: 'Measurement',
     blurb: 'A number + unit',
-    icon: 'Ruler',
     substrate: 'number',
     inputMethod: 'value',
     defaults: { scale: 0 },
@@ -208,7 +183,6 @@ export const PRESET_CATALOG = [
     id: 'rating',
     label: 'Rating',
     blurb: '1–5 / mood',
-    icon: 'Star',
     substrate: 'number',
     inputMethod: 'rating',
     defaults: { rating: { min: 1, max: 5 } },
@@ -217,7 +191,6 @@ export const PRESET_CATALOG = [
     id: 'stopwatch',
     label: 'Timer',
     blurb: 'Start / stop the clock',
-    icon: 'Clock',
     substrate: 'time',
     inputMethod: 'clock',
     defaults: { categories: [] },
@@ -226,7 +199,6 @@ export const PRESET_CATALOG = [
     id: 'choice',
     label: 'Choice',
     blurb: 'Pick from a list',
-    icon: 'Tags',
     substrate: 'list',
     inputMethod: 'choice',
     defaults: { vocabulary: [] },
@@ -235,7 +207,6 @@ export const PRESET_CATALOG = [
     id: 'textlog',
     label: 'Text log',
     blurb: 'A journal',
-    icon: 'NotebookPen',
     substrate: 'list',
     inputMethod: 'composer',
     defaults: {},
@@ -244,7 +215,6 @@ export const PRESET_CATALOG = [
     id: 'multifield',
     label: 'Multi-field',
     blurb: 'A form / table',
-    icon: 'Table2',
     substrate: 'dataset',
     inputMethod: 'form',
     defaults: { fields: [], rollups: [] },
@@ -253,7 +223,6 @@ export const PRESET_CATALOG = [
     id: 'game',
     label: 'Game / score',
     blurb: 'Darts, tennis, golf…',
-    icon: 'Trophy',
     substrate: 'game',
     inputMethod: 'scorecard',
     // A blank scorecard; the create sheet offers ready-made game templates
@@ -270,7 +239,6 @@ export const PRESET_CATALOG = [
     id: 'project',
     label: 'Project',
     blurb: 'Tasks & goals',
-    icon: 'ListChecks',
     substrate: 'project',
     inputMethod: null,
     defaults: { milestones: [] },
@@ -322,8 +290,3 @@ export function goalsForInput(substrate, inputMethod) {
   )
 }
 
-// Inline style that sets a card's --k / --k-soft custom properties.
-export function substrateStyle(substrate) {
-  const m = SUBSTRATE_META[substrate] || SUBSTRATE_META.number
-  return { '--k': m.color, '--k-soft': m.soft }
-}

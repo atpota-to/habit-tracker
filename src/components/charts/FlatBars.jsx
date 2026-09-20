@@ -13,7 +13,7 @@ import { cx } from '../mt/cx.js'
  * ink"), never a second colour.
  *
  * Every colour arrives through `--mt-label`, resolved from `data-label` on the
- * root by `m20-timeline.css`; a row may carry a `tint` (an opacity of that one
+ * root by `20-timeline.css`; a row may carry a `tint` (an opacity of that one
  * colour, §A.2) so a category split stays one hue.
  *
  * @param {Array<{key,label,value,tint?,empty?}>} rows  oldest → newest

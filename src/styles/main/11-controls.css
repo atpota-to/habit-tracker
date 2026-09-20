@@ -72,7 +72,7 @@
   color: var(--tx);
   background: none;
 }
-/* A destructive word stays negative: .mt-neg (m01) would otherwise lose to the
+/* A destructive word stays negative: .mt-neg (01-type.css) would otherwise lose to the
    quiet grey above on specificity alone. */
 .mt-btn--text.mt-neg {
   color: var(--neg);
@@ -152,6 +152,18 @@
   border: 0;
   border-bottom: 1px solid transparent;
   outline: none;
+}
+
+/* A search input draws WebKit's own clear ✕ in browser blue — chrome in a
+   colour the app does not own (§A.2: there is one accent and it is not
+   blue). The input's ink line and the words beside it are the whole control,
+   so the native widget is removed everywhere, not per screen. */
+.mt-input[type='search']::-webkit-search-cancel-button,
+.mt-input[type='search']::-webkit-search-decoration,
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
 }
 .mt-input::placeholder {
   color: var(--dim);

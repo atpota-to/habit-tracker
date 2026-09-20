@@ -13,6 +13,11 @@
 //     centre, right,  nodes (scope words, the Timeline | Log toggle, "+ Track")
 //     act, zoom,      the dock's 72px action row and 40px word row; an
 //                     omitted row collapses and --dock-h shrinks with it
+//     clockStrip,     false suppresses the running-clock strip under the top
+//                     bar. A screen whose OWN transport already carries Stop
+//                     (Tracks and the Log) says so, because the strip would
+//                     then be a second Stop button for the same clock, and
+//                     Week.dc.html and Log.dc.html draw none (§C.1)
 //     page }          'flush' (no gutter: a timeline or a ledger bleeds to
 //                     both edges) or 'insp' (the desktop 1fr | --insp-w grid
 //                     that puts the inspector beside the screen). The shell
@@ -45,6 +50,7 @@ export const EMPTY_CHROME = Object.freeze({
   act: null,
   zoom: null,
   page: null,
+  clockStrip: true,
 })
 
 let state = EMPTY_CHROME

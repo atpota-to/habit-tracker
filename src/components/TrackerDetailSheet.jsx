@@ -53,14 +53,16 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
   const archived = !!tracker?.value?.archivedAt
   const connected = tracker ? hasConnection(tracker) : false
 
+  // The back word names what you are going back TO: the track from its
+  // settings, the board from the track (Settings.dc.html).
   const left = useMemo(
     () =>
       settings ? (
-        <BackLink onClick={() => setView('data')}>Back</BackLink>
+        <BackLink onClick={() => setView('data')}>{tracker?.value?.name || 'Track'}</BackLink>
       ) : (
         <BackLink onClick={onClose}>Tracks</BackLink>
       ),
-    [settings, onClose],
+    [settings, onClose, tracker],
   )
 
   const title = settings ? 'Settings' : `Solo · ${tracker ? soloKind(tracker) : 'Track'}`

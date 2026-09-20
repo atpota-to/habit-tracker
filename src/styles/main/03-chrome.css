@@ -11,7 +11,7 @@
    left the chrome for the You screen (§G).
 
    The dock is STICKY, never fixed: the document is the scroll region and
-   `--scroll-buffer` (m00-base.css) keeps iOS from re-anchoring it. It carries
+   `--scroll-buffer` (00-base.css) keeps iOS from re-anchoring it. It carries
    its own safe-area padding, so `--dock-h` stays the sum of the rows and a
    page adds `env(safe-area-inset-bottom)` exactly once. */
 

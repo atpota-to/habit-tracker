@@ -12,7 +12,6 @@
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
-import { formatDuration } from './duration.js'
 import { deriveGoalStatus } from './goals.js'
 import { dayKey, dayName, hoursSpaced, paceFor, keptOnDate, windowFor, LANE } from './timeline.js'
 
@@ -116,9 +115,12 @@ export function goalClause(tracker) {
   const scale = substrate === 'number' ? scaleOf(tracker) : 0
   const unit = time ? '' : unitOf(tracker)
   const freq = g.cadence?.frequency || 'daily'
+  // A time target is written in the artboards' duration voice — "30 min",
+  // "10 h", "2 h 15" — the same one `utils/timeline.js` gives every reading
+  // and `mt/spec.js#goalLine` gives every spec.
   const amount = (raw) => {
     const real = fromStored(Number(raw) || 0, scale)
-    return time ? formatDuration(real) : `${fmtShort(real, scale)}${unit ? ` ${unit}` : ''}`
+    return time ? hoursSpaced(real) : `${fmtShort(real, scale)}${unit ? ` ${unit}` : ''}`
   }
   if (g.type === 'streak') {
     const times = Number(g.cadence?.timesPerPeriod) || 1

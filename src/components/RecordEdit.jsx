@@ -40,8 +40,10 @@ export default function RecordEdit() {
     )
   }
 
+  // Settings.dc.html's bar reads "‹ Run · SETTINGS": the back word names what
+  // you are going back TO, which is the track, not the noun "track".
   return (
-    <RecordPage title="Settings" kicker="Track">
+    <RecordPage title="Settings" kicker={tracker.value?.name || 'Track'}>
       <TrackerSettings
         tracker={tracker}
         entries={entries}

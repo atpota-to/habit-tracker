@@ -7,6 +7,7 @@ import Ruler from './mt/timeline/Ruler.jsx'
 import Lane from './mt/timeline/Lane.jsx'
 import Playhead from './mt/timeline/Playhead.jsx'
 import LinkedTrackerPicker from './LinkedTrackerPicker.jsx'
+import { useStepsEdit, toggleStepsEdit, closeStepsEdit } from './solo/stepsEdit.js'
 import {
   useTrackers,
   toggleMilestone,
@@ -82,14 +83,18 @@ function StepName({ tracker, m }) {
 export default function ProjectDetail({ tracker }) {
   const { trackers } = useTrackers()
   const now = useMemo(() => new Date(), [])
-  const [editing, setEditing] = useState(false)
+  // Edit mode is shared with the solo's FOOT, which carries the same "Edit
+  // list" word at its right edge (Solo-Project.dc.html), so it lives in a
+  // module store rather than in this component (solo/stepsEdit.js).
+  const editing = useStepsEdit(tracker.uri)
   const [linking, setLinking] = useState(false)
   const [selected, setSelected] = useState(null)
   useEffect(() => {
-    setEditing(false)
+    closeStepsEdit()
     setLinking(false)
     setSelected(null)
   }, [tracker.uri])
+  useEffect(() => closeStepsEdit, [])
 
   const v = tracker.value || {}
   // Not memoised: a LINKED step's completion is derived from another track's
@@ -161,12 +166,11 @@ export default function ProjectDetail({ tracker }) {
       ) : null}
 
       <Section
-        className="mt-sb-sec"
         label="Steps"
         note={ms.length ? `${doneCount} of ${ms.length} done` : undefined}
         action={
           ms.length ? (
-            <Btn variant="text" size="s" onClick={() => setEditing((o) => !o)} aria-pressed={editing}>
+            <Btn variant="text" size="s" onClick={() => toggleStepsEdit(tracker.uri)} aria-pressed={editing}>
               {editing ? 'Done' : 'Edit list'}
             </Btn>
           ) : null
@@ -250,7 +254,7 @@ export default function ProjectDetail({ tracker }) {
                       <Btn
                         variant="text"
                         size="s"
-                        className="mt-sb-neg"
+                        className="mt-neg"
                         onClick={() => removeMilestone(tracker, m.id)}
                         ariaLabel={`Remove the step: ${m.title || 'untitled'}`}
                       >

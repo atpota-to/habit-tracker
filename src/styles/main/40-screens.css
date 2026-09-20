@@ -898,29 +898,21 @@
   }
 }
 
-/* Week.dc.html's label column is 84px and its track names are one short word
-   apiece ("Run", "Water"); a real one ("Strength log") loses a letter at that
-   width even wrapped, so the board's column is 96px — the narrowest that
-   reads. It is set as the property the ruler, the tracks and the playhead all
-   measure from, NOT as Timeline's `labelCol` prop, which would also indent the
-   folder dividers. Desktop keeps the token's 220px.
-
-   A name and its reading then wrap to two lines rather than losing their tail
-   — a reading without its unit is not a reading (§I). The column clips, so
-   nothing can bleed into the lane below. Scoped to the board and the Log; the
-   mini multitracks elsewhere keep their single tidy line. */
-@media (max-width: 999px) {
-  .mt-home-main .mt-tl {
-    --mt-labelcol: 96px;
-  }
-}
-
-.mt-home-main .mt-track-label {
+/* The 96px label column is the token's own phone value now (public/theme.css
+   §A.4), so the board sets nothing: a name and its reading simply wrap to two
+   lines rather than losing their tail — a reading without its unit is not a
+   reading (§I). The column clips, so nothing bleeds into the lane below. The
+   profile's mini board wraps the same way; the feed's decorative lanes keep
+   their single tidy line. */
+.mt-home-main .mt-track-label,
+.mt-you-tl .mt-track-label {
   overflow: hidden;
 }
 
 .mt-home-main .mt-track-name > .mt-ellipsis,
-.mt-home-main .mt-track-read {
+.mt-home-main .mt-track-read,
+.mt-you-tl .mt-track-name > .mt-ellipsis,
+.mt-you-tl .mt-track-read {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -928,11 +920,13 @@
   text-overflow: clip;
 }
 
-.mt-home-main .mt-track-name {
+.mt-home-main .mt-track-name,
+.mt-you-tl .mt-track-name {
   align-items: flex-start;
 }
 
-.mt-home-main .mt-track-name .mt-sw {
+.mt-home-main .mt-track-name .mt-sw,
+.mt-you-tl .mt-track-name .mt-sw {
   margin-top: 2px;
 }
 
@@ -1556,15 +1550,6 @@ button.mt-league-row:active {
   margin-top: 14px;
 }
 
-/* The native search widget draws a browser-blue clear button — chrome in
-   somebody else's colour. The word row and the input's own line are the
-   whole control (§4 rule: widgets are not ours to inherit either). */
-.mt-league-invite input[type='search']::-webkit-search-cancel-button,
-.mt-league-invite input[type='search']::-webkit-search-decoration {
-  -webkit-appearance: none;
-  appearance: none;
-}
-
 .mt-league-invite .mt-row-k {
   display: flex;
   align-items: center;
@@ -1728,14 +1713,6 @@ button.mt-league-row:active {
   }
 }
 
-/* A locked scheme still has to be READ — it names the level that unlocks it.
-   The word row's disabled colour is the rule grey, which is right for a word
-   you will never need and too faint for a sentence, so on this page a locked
-   word is dim. */
-.mt-set .mt-word[aria-disabled='true'] {
-  color: var(--dim);
-}
-
 /* ==== end appsettings ==== */
 
 /* ==== solo-b ==== */
@@ -1764,6 +1741,14 @@ button.mt-league-row:active {
   visibility: hidden;
   overflow: hidden;
   padding: 0;
+}
+
+/* A solo lane has no name column, so its columns clear the ~90px a dataset
+   stack's words need: 20-timeline.css hides them by default (a phone BOARD
+   column is 42px) and the solo turns them back on — Solo-Dataset.dc.html
+   names every session beside its stack. */
+.mt-sb-tl .mt-mark--row .mt-mark-label--beside {
+  display: block;
 }
 
 /* ---- Log lines inside a solo ------------------------------------------------
@@ -1802,13 +1787,6 @@ button.mt-league-row:active {
 
 .mt-sb-strong {
   font-weight: 600;
-}
-
-/* A destructive word. `.mt-neg` and `.mt-btn--text` are both one class deep and
-   the button partial is the later of the two, so the colour is set here, where
-   this file's own place in the cascade settles it. */
-.mt-sb-neg {
-  color: var(--neg);
 }
 
 /* ---- dataset: the volume block (Solo-Dataset.dc.html) ----------------------
@@ -2099,19 +2077,6 @@ button.mt-league-row:active {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-/* A section head carrying an action word: the head grows so a 40px target fits
-   instead of a 44px button overflowing a 30px band. */
-.mt-sb-sec .mt-sec-head {
-  height: auto;
-  min-height: 40px;
-  align-items: center;
-}
-
-.mt-sb-sec .mt-sec-head .mt-btn--text {
-  min-height: 40px;
-  font-size: var(--fs-s);
 }
 
 /* The last session's table (Solo-Dataset.dc.html): a 24px caps head over 30px
@@ -2492,7 +2457,7 @@ button.mt-league-row:active {
 
 /* ---- the tape palette, for the marks this area draws ----------------------
    Colour never arrives inline: the element carries data-label and the palette
-   resolves it, exactly as m10-rows.css does for a swatch. */
+   resolves it, exactly as 10-rows.css does for a swatch. */
 
 .mt-gb-bar[data-label='brick'],
 .mt-catbar-seg[data-label='brick'],
@@ -2545,7 +2510,7 @@ button.mt-league-row:active {
    Solo-Dataset.dc.html (the flat bars, its caps chart head) and Main.dc.html
    (the language). Geometry only: every colour here is a token, and the only
    hue on the whole screen is the track's tape label, resolved from data-label
-   into --mt-label by m20-timeline.css. No card, no panel, no radius, no axis
+   into --mt-label by 20-timeline.css. No card, no panel, no radius, no axis
    furniture. */
 
 /* "+ Report" in the top bar: Week.dc.html's "+ Track" — a 12px narrow-caps
@@ -2586,7 +2551,7 @@ button.mt-league-row:active {
 }
 
 /* The report head's two words (Edit the report · Share to Bluesky).
-   m10-rows.css already drops the 44px box for a word in a section head and
+   10-rows.css already drops the 44px box for a word in a section head and
    puts it in the caps voice; this only keeps the pair together at the right. */
 .mt-chart-acts {
   display: flex;
@@ -3018,7 +2983,7 @@ button.mt-league-row:active {
 .mt-new-form > .mt-group {
   border-top: 0;
 }
-/* (A field with a trailing word takes its third column from m11-controls.css
+/* (A field with a trailing word takes its third column from 11-controls.css
    now — the primitive owns it.) */
 .mt-new-name {
   font-weight: 600;

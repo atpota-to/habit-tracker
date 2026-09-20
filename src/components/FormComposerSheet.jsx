@@ -134,7 +134,7 @@ function FieldControl({ f, value, onChange, disabled }) {
   )
 }
 
-export default function FormComposerSheet({ open, uri, rkey = null, onClose }) {
+export default function FormComposerSheet({ open, uri, rkey = null, from = null, onClose }) {
   const { oauthClient, isAuthenticated, session } = useAuth()
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
@@ -142,6 +142,10 @@ export default function FormComposerSheet({ open, uri, rkey = null, onClose }) {
   const entry = rkey && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === rkey) : null
   const editing = !!entry
   const hasEntry = !!entry
+  // `from` opens in ADD mode with an earlier row's values already in the
+  // fields — the solo foot's "Repeat <day>". It is never edited or deleted:
+  // the sheet writes a NEW row through the same path "+ Row" uses.
+  const seed = !rkey && from && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === from) : null
 
   const [draft, setDraft] = useState({})
   const [note, setNote] = useState('')
@@ -152,11 +156,12 @@ export default function FormComposerSheet({ open, uri, rkey = null, onClose }) {
 
   useEffect(() => {
     if (!open || !tracker) return
-    setDraft(entry ? rowToDraft(fields, entry) : blankDraft(fields))
+    const source = entry || seed
+    setDraft(source ? rowToDraft(fields, source) : blankDraft(fields))
     setNote(entry?.value?.note || '')
     setConfirm(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uri, rkey, hasEntry])
+  }, [open, uri, rkey, from, hasEntry])
 
   useEffect(() => {
     if (open) return undefined
@@ -251,7 +256,7 @@ export default function FormComposerSheet({ open, uri, rkey = null, onClose }) {
         <Btn
           variant="text"
           size="s"
-          className="mt-sb-neg"
+          className="mt-neg"
           onClick={() => (confirm ? remove() : setConfirm(true))}
           disabled={busy}
         >
@@ -320,7 +325,6 @@ export default function FormComposerSheet({ open, uri, rkey = null, onClose }) {
             ) : null
           ) : (
             <Section
-              className="mt-sb-sec"
               label="Images"
               action={
                 <Btn

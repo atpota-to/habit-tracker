@@ -1,5 +1,5 @@
 // Default copy for the Bluesky posts the app composes — accountability logs,
-// challenge invites, and plain referral invites. Pure: returns strings + an
+// league invites, and plain referral invites. Pure: returns strings + an
 // external-embed object. The compose sheet uses these as the *initial* editable
 // message; mentions and the link card are attached at send time (see
 // services/postService.js), so what the user types here stays plain text and the
@@ -64,19 +64,21 @@ export function logCardEmbed({ link, trackerName, event = 'log', valueText, stre
   })
 }
 
-// Default editable body for a challenge invite. Mentions of the invitees are
-// appended as chips by the composer, not baked into this string.
+// Default editable body for a league invite. The record is still a
+// `…challenge` (the lexicon does not move), but every screen calls it a
+// LEAGUE, and this copy was the one place the old noun reached other people.
+// Mentions of the invitees are appended by the composer, not baked in here.
 export function challengeInviteText({ challengeName, unit, goalType } = {}) {
-  const name = challengeName || 'a challenge'
+  const name = challengeName || 'a league'
   const how = goalType === 'streak' ? 'the longest streak' : goalType === 'limit' ? 'staying under the cap' : unit ? `the most ${unit}` : 'the top spot'
-  return `I started a challenge on ${APP_NAME}: “${name}”. Come compete for ${how}.`
+  return `I started a league on ${APP_NAME}: “${name}”. Come compete for ${how}.`
 }
 
 export function challengeCardEmbed({ link, challengeName, description }) {
   return externalEmbed({
     uri: link,
-    title: `${challengeName || 'Challenge'} · ${APP_NAME}`,
-    description: description || `Join this challenge and track together on the AT Protocol.`,
+    title: `${challengeName || 'League'} · ${APP_NAME}`,
+    description: description || `Join this league and track together on the AT Protocol.`,
   })
 }
 

@@ -126,7 +126,7 @@
 }
 
 /* Tape colour for the fill, by the same data-label attribute the swatches
-   use (m10-rows.css). */
+   use (10-rows.css). */
 .mt-scrub-fill[data-label='brick'] {
   background: var(--label-brick);
 }

@@ -271,7 +271,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   } else if (tracker && started && !finished) {
     foot = (
       <>
-        <Btn variant="text" size="s" className="mt-sb-neg" onClick={abandon} disabled={busy}>
+        <Btn variant="text" size="s" className="mt-neg" onClick={abandon} disabled={busy}>
           Discard the match
         </Btn>
         <Btn

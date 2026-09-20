@@ -247,6 +247,9 @@ export default function LogView() {
       ),
       // The Log and the desktop Ledger place their own columns (§C.1).
       page: isMobile ? 'flush' : 'flush insp',
+      // The Log's own transport carries Stop, so the shell's running-clock
+      // strip is not drawn here: Log.dc.html has none (§C.1).
+      clockStrip: false,
       zoom: (
         <>
           {filterWords}

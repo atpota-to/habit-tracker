@@ -81,7 +81,7 @@ native `<select>` (wearing `.mt-input`) is only for lists past about twelve.
 
 `Sw` sizes: `s` 8px in a line, `l` 12px in a head, `xl` 14px in a solo head.
 The colour arrives through `data-label`, resolved by the palette in
-`m10-rows.css` — never as an inline hex, and never on text. The label
+`10-rows.css` — never as an inline hex, and never on text. The label
 vocabulary itself (`labelOf` / `labelVar` / `labelName` / `tintFor`, and the
 legacy-hex mapping) lives in `utils/labels.js`; import it from there, not
 through a primitive.
@@ -117,9 +117,11 @@ iOS zooms) with an ink line under them while focused or filled, and
 
 ## The four mechanics
 
-All of them sit on one pointer engine, `useScrub.js` — moved here verbatim
-from GRAIN, ported from the working rig at `docs/grain-rig.html`. **Never
-reimplement pointer handling.** Every mechanic has a 4px intent threshold so a
+All of them sit on one pointer engine, `useScrub.js` — the one piece of the
+retired GRAIN library that survived, because it is mechanics and not looks
+(it was ported from the working rig at `docs/grain-rig.html`, whose
+pointer-event behaviour is still normative). **Never reimplement pointer
+handling.** Every mechanic has a 4px intent threshold so a
 tap never commits, `touch-action: pan-y` so the page still scrolls from on top
 of it, haptics through `utils/haptics.js`, a keyboard path and a typed
 fallback.
@@ -200,7 +202,6 @@ paper nor ink. `Empty` takes ONE action; a second thing to do is a row.
 ## What is NOT in here
 
 `spec.js` is re-exported (`serializeSpec` / `specItems` / `parseSpec` /
-`goalLine`) but it is **data logic, not looks** — it moved here verbatim
-because the spec is a surface, not because it is visual. Do not edit it
-without the GRAIN copy it was taken from, and prefer deleting that copy to
-letting the two diverge.
+`goalLine`) but it is **data logic, not looks** — it lives here because the
+spec is a surface, not because it is visual. It is the only copy: the GRAIN
+original it was taken from is gone.

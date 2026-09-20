@@ -4,7 +4,8 @@ import Scrub from './mt/Scrub.jsx'
 import { Field, NumberInput, TextInput } from './mt/Field.jsx'
 import { toStored, fromStored, formatStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { hmsToSeconds, formatDuration } from '../utils/duration.js'
+import { hmsToSeconds } from '../utils/duration.js'
+import { hoursSpaced } from '../utils/timeline.js'
 import { PERIOD_LABEL } from '../utils/metrics.js'
 import { REACH_AGG_FOR_INPUT } from '../constants/kinds.js'
 
@@ -96,7 +97,7 @@ function NumRow({ k, unit, note, value, onChange, label, placeholder }) {
 function DurationRow({ k, hours, minutes, onChange }) {
   const secs = hmsToSeconds({ hours, minutes })
   return (
-    <Field k={k} as="div" note={secs > 0 ? `That is ${formatDuration(secs)}.` : 'Set hours, minutes, or both.'}>
+    <Field k={k} as="div" note={secs > 0 ? `That is ${hoursSpaced(secs)}.` : 'Set hours, minutes, or both.'}>
       <span className="mt-flex mt-gap-3">
         <NumberInput value={hours} onChange={(v) => onChange({ targetHours: v })} label="Hours" placeholder="0 h" />
         <NumberInput

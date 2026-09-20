@@ -9,6 +9,8 @@ import { substrateOf, inputMethodOf } from '../../constants/kinds.js'
 import { hasConnection } from '../../utils/connection.js'
 import { addListEntry, addMilestone, toggleMilestone, projectMilestoneStatus } from '../../state/trackerStore.js'
 import { openLogComposer, openFormComposer, openScorecard } from '../../state/uiStore.js'
+import { dayName } from '../../utils/timeline.js'
+import { useStepsEdit, toggleStepsEdit } from './stepsEdit.js'
 
 /**
  * The solo's foot — MULTITRACK §G. ONE place to write, at the thumb:
@@ -16,9 +18,9 @@ import { openLogComposer, openFormComposer, openScorecard } from '../../state/ui
  *   number  → the mechanic its input method calls for (NumberEntryBar)
  *   time    → the transport (ClockBar)
  *   list    → a Jot (note) · "Write" (composer) · the vocabulary (choice)
- *   dataset → "+ Row" and "Fields"
+ *   dataset → "+ Row", "Repeat <day>" and "Fields"
  *   game    → "New match" / "Resume match"
- *   project → "Mark step n done" and "Add a step"
+ *   project → "Mark step n done", "Add a step" and "Edit list"
  *
  * A CONNECTED track has no mechanic: it says where its figures come from
  * instead, because the store refuses a manual write while a collection is
@@ -26,6 +28,7 @@ import { openLogComposer, openFormComposer, openScorecard } from '../../state/ui
  */
 export default function SoloFoot({ tracker, entries = [], onSettings }) {
   const substrate = substrateOf(tracker)
+  const stepsEditing = useStepsEdit(tracker.uri)
   const method = inputMethodOf(tracker)
   const archived = !!tracker.value?.archivedAt
   const connected = hasConnection(tracker)
@@ -82,12 +85,30 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
   }
 
   if (substrate === 'dataset') {
+    // Solo-Dataset.dc.html's foot is "+ Row · Repeat Fri 18 · Fields". Repeat
+    // opens the same composer with the latest row's values already filled in
+    // (`from`, never `rkey`): a new row, not an edit. Absent until there is a
+    // row to repeat.
+    const last = [...entries]
+      .filter((e) => e?.rkey && e?.value?.date)
+      .sort((a, b) => String(a.value.createdAt || '').localeCompare(String(b.value.createdAt || '')))
+      .pop()
     return (
       <div className="mt-solo-foot">
         <div className="mt-solo-foot-row">
           <Btn variant="ink" size="l" onClick={() => openFormComposer(tracker.uri)}>
             + Row
           </Btn>
+          {last ? (
+            <Btn
+              variant="line"
+              size="l"
+              onClick={() => openFormComposer(tracker.uri, null, { from: last.rkey })}
+              ariaLabel={`Add a row filled in from ${dayName(last.value.date)}`}
+            >
+              Repeat {dayName(last.value.date)}
+            </Btn>
+          ) : null}
           <Btn variant="text" size="s" className="mt-right" onClick={onSettings}>
             Fields
           </Btn>
@@ -171,6 +192,20 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
           >
             Add a step
           </Btn>
+          {/* Solo-Project.dc.html's escape word at the right edge: the same
+              edit mode the Steps section's own word drives (solo/stepsEdit.js
+              holds the flag, because body and foot are different subtrees). */}
+          {rows.length ? (
+            <Btn
+              variant="text"
+              size="s"
+              className="mt-right"
+              aria-pressed={stepsEditing}
+              onClick={() => toggleStepsEdit(tracker.uri)}
+            >
+              {stepsEditing ? 'Done' : 'Edit list'}
+            </Btn>
+          ) : null}
         </div>
       </div>
     )

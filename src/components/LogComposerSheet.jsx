@@ -141,7 +141,7 @@ export default function LogComposerSheet({ open, uri, rkey = null, onClose }) {
   const foot = tracker ? (
     <>
       {editing ? (
-        <Btn variant="text" size="s" className="mt-sb-neg" onClick={() => (confirm ? remove() : setConfirm(true))} disabled={busy}>
+        <Btn variant="text" size="s" className="mt-neg" onClick={() => (confirm ? remove() : setConfirm(true))} disabled={busy}>
           {confirm ? 'Delete it for good' : 'Delete this entry'}
         </Btn>
       ) : (
@@ -192,7 +192,6 @@ export default function LogComposerSheet({ open, uri, rkey = null, onClose }) {
             ) : null
           ) : (
             <Section
-              className="mt-sb-sec"
               label="Images"
               action={
                 <Btn

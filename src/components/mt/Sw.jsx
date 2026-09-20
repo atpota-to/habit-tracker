@@ -12,7 +12,7 @@ const SIZE = { s: '', l: 'mt-sw--l', xl: 'mt-sw--xl' }
  * Colour names the track and nothing else (docs/multitrack.md §A.2): a swatch
  * beside a name, a mark in a lane, a clip. It never colours type and never
  * sits behind type. The colour arrives through `data-label`, resolved by the
- * palette in `m10-rows.css` — never as an inline hex. `utils/labels.js` is the
+ * palette in `10-rows.css` — never as an inline hex. `utils/labels.js` is the
  * one place a `color` field is read (it maps legacy GRAIN hexes onto the
  * nearest label by hue), and `public/theme.css` is the one place the six
  * colours exist.

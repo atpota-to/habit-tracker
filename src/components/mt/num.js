@@ -2,7 +2,7 @@
  * The pure maths the mt primitives run inside a pointermove or an rAF tick:
  * zero imports, zero React, zero DOM, side-effect free.
  *
- * Multitrack's replacement for the helper half of `utils/grain.js`
+ * Multitrack's replacement for the helper half of the deleted `utils/grain.js`
  * (docs/multitrack.md §0.2, which retires that file with the GRAIN library);
  * `cx` lives next door in `cx.js`. Nothing here knows about trackers,
  * entries or the store.

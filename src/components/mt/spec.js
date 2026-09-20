@@ -2,10 +2,8 @@
 // lines, and the parser that reads them back. Pure: no React, no store, no
 // services.
 //
-// Moved here VERBATIM from src/components/grain/spec.js (docs/multitrack.md
-// §0.1: spec text is data logic, not looks). The GRAIN copy stays on disk
-// until nothing imports it; do not edit one without the other, and prefer
-// deleting the old one to diverging.
+// Moved here from the retired GRAIN library (docs/multitrack.md §0.1: spec
+// text is data logic, not looks). That copy is gone; this is the only one.
 //
 // Spec text is the signature move of this design. Because a tracker is only ever
 // a handful of decisions, its whole configuration fits on one screen as words —
@@ -85,7 +83,7 @@
 import { fromStored, toStored } from '../../utils/scale.js'
 import { INPUT_METHOD_META, SUBSTRATE_ORDER } from '../../constants/kinds.js'
 import { LABEL_IDS, labelOf } from '../../utils/labels.js'
-import { formatDuration } from '../../utils/duration.js'
+import { hoursSpaced } from '../../utils/timeline.js'
 
 const COLUMN_TYPES = ['number', 'text', 'choice', 'rating', 'duration', 'toggle']
 const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly']
@@ -149,7 +147,9 @@ function basisWords(goal) {
 export function goalLine(goal, scale = 0, substrate = '') {
   if (!goal || !goal.type) return 'none'
   const b = basisWords(goal)
-  const num = (n) => (substrate === 'time' ? formatDuration(Math.max(0, Math.round(n))) : real(n, scale))
+  // A time target is written in the artboards' duration voice — '10 h',
+  // '2 h 15', '30 min' — not the compact '2h 15m'. `parseGoal` reads both.
+  const num = (n) => (substrate === 'time' ? hoursSpaced(Math.max(0, Math.round(n))) : real(n, scale))
   if (goal.type === 'streak') {
     const c = goal.cadence || {}
     const bits = ['streak', c.frequency || 'daily']
@@ -362,14 +362,19 @@ function parseFilter(text) {
 
 // `goal:` line → a #goal object (or null for "none"). Tokens are matched by
 // shape, so an unrecognized word is skipped rather than failing the whole spec.
-// A duration a TIME goal was written with ("10h", "2h 15m", "30m") → seconds,
-// so goalLine's reading round-trips through parseSpec. Nothing else in a spec
-// writes a bare figure with an h/m/s suffix.
+// A duration a TIME goal was written with → seconds, so goalLine's reading
+// round-trips through parseSpec. BOTH voices are accepted: the artboards'
+// spaced one that goalLine now writes ("10 h", "2 h 15", "30 min") and the
+// compact one older specs carry ("10h", "2h 15m", "30m"). Nothing else in a
+// spec writes a bare figure with an h/m/s suffix, and the negative lookahead
+// keeps "8 mean" and "8 sum" from reading as minutes and seconds.
 function secondsWords(text) {
   return String(text || '')
-    .replace(/\b(\d+)\s*h(?:\s+(\d+)\s*m)?\b/gi, (_, h, m) => String(Number(h) * 3600 + (Number(m) || 0) * 60))
-    .replace(/\b(\d+)\s*m\b/gi, (_, m) => String(Number(m) * 60))
-    .replace(/\b(\d+)\s*s\b/gi, (_, x) => String(Number(x)))
+    .replace(/\b(\d+)\s*h(?:\s*(\d+)\s*(?:mins|min|m)?(?!\w))?/gi, (_, h, m) =>
+      String(Number(h) * 3600 + (Number(m) || 0) * 60),
+    )
+    .replace(/\b(\d+)\s*(?:mins|min|m)(?!\w)/gi, (_, m) => String(Number(m) * 60))
+    .replace(/\b(\d+)\s*s(?!\w)/gi, (_, x) => String(Number(x)))
 }
 
 function parseGoal(text, scale, errors) {

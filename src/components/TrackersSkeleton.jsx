@@ -6,7 +6,7 @@ import Skeleton from './mt/Skeleton.jsx'
 //
 // It reuses the timeline's own classes rather than inventing skeleton
 // geometry, which is what keeps it honest: if the lane height or the label
-// column changes in m20-timeline.css, this moves with it.
+// column changes in 20-timeline.css, this moves with it.
 //
 // `lanes` is how many tracks to pretend; `variant="cards"` is the flat list
 // shape a discovery/feed surface loads into (no lanes, just rows).

@@ -78,11 +78,18 @@ export function hoursMins(seconds) {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
 }
 
-/** Seconds → '2 h 44' (the lane reading; the scope word is appended by the caller). */
+/**
+ * Seconds → the artboards' duration voice: '2 h 44', '8 h 05', '10 h' on a
+ * whole hour, '30 min' under one. The scope word ('a week', 'a day') is
+ * appended by the caller. Also the voice a goal's time target is written in
+ * (mt/spec.js#goalLine); mt/spec.js#parseGoal reads it back, and the compact
+ * '2h 15m' too.
+ */
 export function hoursSpaced(seconds) {
   const m = Math.max(0, Math.round((Number(seconds) || 0) / 60))
   const h = Math.floor(m / 60)
   if (!h) return `${m} min`
+  if (!(m % 60)) return `${h} h`
   return `${h} h ${String(m % 60).padStart(2, '0')}`
 }
 
@@ -721,7 +728,7 @@ function listMarks({ tracker, entries, window: w, zoom, name }) {
 
   const list = (dayOnly ? (entries || []).filter((e) => e.value?.date === dayOnly) : entriesInWindow(entries, w)).slice()
   list.sort((a, b) => String(a.value?.createdAt || '').localeCompare(String(b.value?.createdAt || '')))
-  let lastStubX = -1
+  const place = stubPlacer()
   for (const e of list) {
     const idx = zoom === 'day' ? colIndexAt(w, timeOf(e.value?.createdAt) || w.start) : colIndexOfKey(w, e.value?.date)
     if (idx < 0) continue
@@ -729,16 +736,7 @@ function listMarks({ tracker, entries, window: w, zoom, name }) {
     if (!col) continue
     const x0 = xInColumn(w, idx, e.value?.createdAt)
     const text = firstWords(e.value?.title || e.value?.note || e.value?.choice || '')
-    const showStub = x0 - lastStubX > 0.08
-    if (showStub) lastStubX = x0
-    // A stub near the right edge would be cut mid-word by the lane's own clip
-    // ("Staked tom"). If the words have clear room to the LEFT of the stem
-    // they are laid out that way (`stubEnd`, read by the renderer); if
-    // reversing them would land on the stub before it, they stand down — the
-    // same rule §E.2 gives colliding stubs. The mark itself never moves.
-    const nearEdge = x0 > 0.8
-    const stubEnd = showStub && nearEdge && x0 - lastStubX > 0.45
-    const keepStub = showStub && (!nearEdge || stubEnd)
+    const { keep, end } = place(x0, !!text)
     marks.push({
       id: `${tracker.uri}:${e.rkey}`,
       kind: 'flag',
@@ -746,8 +744,8 @@ function listMarks({ tracker, entries, window: w, zoom, name }) {
       x1: x0,
       y0: LANE.flagTop,
       y1: LANE.flagTop + LANE.flagH,
-      stub: keepStub ? text : '',
-      stubEnd,
+      stub: keep ? text : '',
+      stubEnd: end,
       backfill: !!e.value?.backfill,
       entry: e,
       date: e.value?.date,
@@ -757,7 +755,50 @@ function listMarks({ tracker, entries, window: w, zoom, name }) {
   return marks
 }
 
+/**
+ * §E.2 — where a mark's STUB may be drawn, and whether it may be drawn at all.
+ *
+ * A stub is words beside a mark, and words have width: the renderer caps one
+ * at 68px and offsets it 11px from the stem (20-timeline.css), so its box is
+ * roughly 79px of a phone lane's ~294px — `STUB_SPAN` of the lane. Two stubs
+ * whose boxes intersect overprint ("Mulched the…" over "Staked tom…"), and a
+ * stub whose box runs past the lane's right edge is cut mid-word by the
+ * lane's own clip ("Staked tom").
+ *
+ * So each stub is placed in turn: to the RIGHT of its stem when that is clear
+ * of the last placed box AND inside the lane; failing that, reversed to the
+ * LEFT of its stem (`end`, which the renderer right-aligns) when THAT is
+ * clear; failing both, it stands down and only the mark is drawn. The mark
+ * itself never moves — the words do, or they go.
+ *
+ * Returns a stateful placer: call it with each mark's x0 in reading order.
+ */
+const STUB_SPAN = 0.27
+
+function stubPlacer() {
+  let prevEnd = -1
+  return (x0, wanted = true) => {
+    if (!wanted) return { keep: false, end: false }
+    if (x0 >= prevEnd && x0 + STUB_SPAN <= 1) {
+      prevEnd = x0 + STUB_SPAN
+      return { keep: true, end: false }
+    }
+    const left = x0 - STUB_SPAN
+    if (left >= prevEnd && left >= 0) {
+      prevEnd = x0
+      return { keep: true, end: true }
+    }
+    return { keep: false, end: false }
+  }
+}
+
 /* ---- dataset ------------------------------------------------------------- */
+
+/** A dataset row's first text-ish field — what names the row in one word. */
+function rowText(e) {
+  const f = (e?.value?.fields || []).find((x) => x.text || x.choice)
+  return f?.text || f?.choice || ''
+}
 
 function datasetMarks({ tracker, entries, window: w, zoom, name }) {
   const marks = []
@@ -797,11 +838,20 @@ function datasetMarks({ tracker, entries, window: w, zoom, name }) {
     arr.push(e)
     byCol.set(idx, arr)
   }
-  for (const [idx, arr] of byCol) {
+  // §E.2 — a stack's first row carries the first row's first text field beside
+  // it (Solo-Dataset.dc.html draws "Squat 3x5 80" next to every stack).
+  // Without it a dataset lane is anonymous bars and a week reads as less than
+  // it is. Placed by the same rule a list flag's stub is: it stands down
+  // rather than overprint the stack before it or run past the lane's edge, so
+  // a week of adjacent sessions stays legible.
+  const place = stubPlacer()
+  for (const [idx, arr] of [...byCol].sort((a, b) => a[0] - b[0])) {
     const col = w.cols[idx]
     if (!col) continue
     const { x0, x1 } = colSpan(w, idx)
     const shown = arr.slice(0, 4)
+    const lead = firstWords(rowText(arr[0]), 18)
+    const { keep, end } = place(x0, !!lead)
     shown.forEach((e, r) => {
       marks.push({
         id: `${tracker.uri}:${e.rkey}`,
@@ -810,6 +860,7 @@ function datasetMarks({ tracker, entries, window: w, zoom, name }) {
         x1,
         y0: LANE.rowTop,
         index: r,
+        ...(r === 0 && keep ? { stub: lead, stubBeside: true, stubEnd: end } : {}),
         backfill: !!e.value?.backfill,
         entry: e,
         date: e.value?.date,
@@ -1183,14 +1234,16 @@ export function keptOn(trackers, entriesByTracker, date, now = new Date()) {
 }
 
 /**
- * '4 of 6 kept so far' (a past day) / '2 of 6 so far' (today, still running) —
- * the top bar's dim sentence and a Log day head's right-hand caps.
+ * '4 of 6 kept' (a past day, which is finished) / '2 of 6 kept so far' (today,
+ * which is still running) — the top bar's dim sentence and a Log day head's
+ * right-hand caps. The verb stays in both: a count of kept tracks is not a
+ * scolding, and "so far" is what makes today provisional (§I).
  */
 export function keptSummary(trackers, entriesByTracker, date = new Date(), now = new Date()) {
   const key = typeof date === 'string' ? date : dayKey(date)
   const { kept, total } = keptOn(trackers, entriesByTracker, key, now)
   if (!total) return ''
-  return key === dayKey(now) ? `${kept} of ${total} so far` : `${kept} of ${total} kept so far`
+  return key === dayKey(now) ? `${kept} of ${total} kept so far` : `${kept} of ${total} kept`
 }
 
 /* ==========================================================================

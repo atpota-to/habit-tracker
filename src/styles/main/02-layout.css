@@ -13,7 +13,7 @@
   display: flex;
   flex-direction: column;
   /* Mirrors html/#root: the always-scrollable height, so the viewport regime
-     never flips under the sticky dock. See m00-base.css. */
+     never flips under the sticky dock. See 00-base.css. */
   min-height: calc(100dvh + var(--scroll-buffer));
   background: var(--pa);
   color: var(--tx);
@@ -28,6 +28,11 @@
   /* The band the dock occupies (Dock writes --dock-h inline on .mt-app from
      the rows it shows) plus the home indicator. */
   padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  /* Page-to-page motion (§A.5): a plain opacity fade, one --dur-2 long. No
+     pan, no parallax, no blur — a value settles, it does not perform. The
+     shell keys <main> on the pathname, so a route change re-runs this; the
+     reduced-motion block in 00-base.css zeroes it. */
+  animation: mt-fade var(--dur-2) var(--ease-out);
 }
 
 /* Timelines and ledgers place their own columns and bleed to both edges. */

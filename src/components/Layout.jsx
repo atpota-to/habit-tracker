@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
@@ -8,7 +7,6 @@ import { getHand } from '../utils/hand.js'
 import { TABS, displayOrder } from '../utils/navConfig.js'
 import { classifyLocation } from '../utils/sheetRoutes.js'
 import { cx } from './mt/cx.js'
-import { EASE_OUT } from './mt/constants.js'
 import TopBar from './mt/TopBar.jsx'
 import Dock from './mt/Dock.jsx'
 import Tabs from './mt/Tabs.jsx'
@@ -102,13 +100,11 @@ export default function Layout() {
   return <Shell />
 }
 
-// Page-to-page motion: a plain opacity crossfade, one --dur-2 long. No pan, no
-// parallax, no blur — a value settles, it does not perform.
-//
-// Renders <AppRoutes location=…> so the RETAINED exiting element keeps its own
-// (previous) location and renders the OLD page while the new one fades in — the
-// reason this lives above the route boundary (in a stable Shell). mode="wait"
-// keeps the two pages from overlapping in the document scroll flow.
+// Page-to-page motion: a plain opacity fade, one --dur-2 long. No pan, no
+// parallax, no blur — a value settles, it does not perform. The animation is
+// `.mt-page`'s own (02-layout.css, §A.5); keying <main> on the pathname makes
+// a route change re-run it, and 00-base.css's reduced-motion block zeroes it.
+// No animation library is in the tree.
 //
 // `baseLoc` is the location the page tree should resolve to: in sheet-overlay
 // mode the retained background page (so the page underneath a sheet is
@@ -119,27 +115,10 @@ export default function Layout() {
 // children ARE the screen — an insp screen returns its column and its
 // inspector as a fragment and the grid finds both.
 function RoutedPages({ baseLoc, className }) {
-  const reduce = useReducedMotion()
-  if (reduce) {
-    return (
-      <main className={className}>
-        <AppRoutes location={baseLoc} />
-      </main>
-    )
-  }
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.main
-        key={baseLoc.pathname}
-        className={className}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.12, ease: EASE_OUT }}
-      >
-        <AppRoutes location={baseLoc} />
-      </motion.main>
-    </AnimatePresence>
+    <main key={baseLoc.pathname} className={className}>
+      <AppRoutes location={baseLoc} />
+    </main>
   )
 }
 
@@ -174,7 +153,7 @@ function routeTitle(path) {
 // through `hooks/useChrome.js`.
 //
 // STICKY, not fixed — the document is the scroll region and `--scroll-buffer`
-// keeps iOS from reflowing the dock (see m00-base.css).
+// keeps iOS from reflowing the dock (see 00-base.css).
 function Shell({ override }) {
   const location = useLocation()
   const isMobile = useIsMobile()
@@ -212,7 +191,13 @@ function Shell({ override }) {
   const band = desktop ? '0px' : dockH
   // The running-clock strip is in flow under the top bar; anything else that
   // sticks (the Log's column heads, the desktop inspector) has to clear it.
-  const { running } = useClock()
+  // A screen whose own transport already carries Stop declares
+  // `clockStrip: false` and the strip is not drawn there at all (§C.1) —
+  // Week.dc.html and Log.dc.html have none, and on desktop it would duplicate
+  // the inspector's selected-clip block.
+  const { running: clockRunning } = useClock()
+  const showClock = chrome.clockStrip !== false
+  const running = clockRunning && showClock
   // The strip is `min-height: var(--tap)` with a 1px bottom border and
   // `box-sizing: border-box`, so --tap IS its rendered height. Adding the
   // border again pushed everything that sticks under it 1px too low, and a
@@ -284,7 +269,7 @@ function Shell({ override }) {
         {/* One-clock-per-account telltale, in flow directly under the bar:
             shows while a Time session runs anywhere in the app, renders
             nothing when idle. */}
-        <RunningClockChip />
+        {showClock ? <RunningClockChip /> : null}
 
         {/* The boot skeleton IS a multitrack, and a multitrack is flush: it
             places its own columns and bleeds to both edges (§C.1). */}
@@ -390,6 +375,7 @@ function Sheets() {
         open={sheet?.type === 'formComposer'}
         uri={sheet?.type === 'formComposer' ? sheet.uri : null}
         rkey={sheet?.type === 'formComposer' ? sheet.rkey : null}
+        from={sheet?.type === 'formComposer' ? sheet.from : null}
         onClose={closeSheet}
       />
       <GameScorecardSheet

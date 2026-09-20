@@ -6,6 +6,10 @@ import Lane from './Lane.jsx'
 import Playhead from './Playhead.jsx'
 import { ZOOMS, windowFor, nowX as nowXOf } from '../../../utils/timeline.js'
 
+// The playhead tag's width as a fraction of the lanes area — ~62px of the
+// ~294px a 390px phone gives. Geometry, not a token: nothing else measures it.
+const TAG_SPAN = 0.21
+
 /**
  * The multitrack — MULTITRACK §B.5, §C, §E.
  *
@@ -61,6 +65,22 @@ export function Timeline({
   const n = w.cols.length || 1
   const x = nowXOf(w, now)
   const todayCol = w.cols.findIndex((c) => c.today)
+  // The playhead's NOW tag hangs over the ruler. The ruler drops the label of
+  // the column it lands in — the tag IS that column's label — never the other
+  // way round (§C.1). The tag hangs to the LEFT of the line (Playhead flips
+  // it right only near the left edge), so early in a day it covers the column
+  // BEFORE today and later in the day today's own.
+  const tag = playheadLabel ?? (size === 'mini' ? '' : 'NOW')
+  // The tag's own box, as a fraction of the lanes area: roughly 62px of a
+  // phone's ~294px. It hangs to the LEFT of the line, except near the left
+  // edge where Playhead flips it right. A ruler label is left-aligned in its
+  // cell, so a label is hidden when its CELL STARTS inside that box — which
+  // is the pair of columns the tag lands across on a phone week, and the one
+  // column it fits inside elsewhere.
+  const tagLo = !tag || x == null ? null : x < 0.2 ? x : Math.max(0, x - TAG_SPAN)
+  const tagHi = tagLo == null ? null : x < 0.2 ? Math.min(1, x + TAG_SPAN) : x
+  const tagFrom = tagLo == null ? -1 : Math.max(0, Math.ceil(tagLo * n))
+  const tagTo = tagLo == null ? -1 : Math.min(n - 1, Math.ceil(tagHi * n) - 1)
   const col = labelCol == null ? null : Number(labelCol)
   const inset = groupInset == null ? null : Number(groupInset)
   const pinch = useRef(null)
@@ -113,6 +133,8 @@ export function Timeline({
           labelCol={col}
           label={rulerLabel}
           labels={rulerLabelStyle}
+          tagFrom={tagFrom}
+          tagTo={tagTo}
           onShift={onShift}
           onToday={onToday}
         />
@@ -153,11 +175,7 @@ export function Timeline({
         </Fragment>
       ))}
 
-      <Playhead
-        x={x}
-        label={playheadLabel ?? (size === 'mini' ? '' : 'NOW')}
-        inset={col ?? 'var(--mt-labelcol)'}
-      />
+      <Playhead x={x} label={tag} inset={col ?? 'var(--mt-labelcol)'} />
     </div>
   )
 }

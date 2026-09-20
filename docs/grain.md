@@ -1,12 +1,30 @@
-# GRAIN — the design contract
+> # ⚠ RETIRED
+>
+> **GRAIN was superseded by MULTITRACK. Nothing in this file describes the
+> current app.** The final sweep deleted every line of it: `src/components/
+> grain/*`, `src/utils/grain.js`, the fifteen `g-` stylesheet partials and the
+> GRAIN token block of `public/theme.css` are gone, no `g-` class is served,
+> and the tokens it names (`--u`, `--ac`/`--acs`/`--acw`, `--hr2`, `--sp-*`,
+> the `--fs-*` rem ladder, `--color-*`, `--kind-*`) no longer exist. The unit
+> system, the core sample, Strata, the rating comb, the dock's util shelf and
+> its action cell went with them. The two things that survived are mechanics,
+> not looks, and they moved: the pointer engine is
+> `src/components/mt/useScrub.js` and spec text is `src/components/mt/spec.js`.
+>
+> **The binding design contract is now [`multitrack.md`](./multitrack.md)**,
+> with the artboards in [`multitrack/artboards/`](./multitrack/artboards/) as
+> the reference. Build against those; do not follow anything below.
+>
+> This file is kept as the record of a real design era — it is the only place
+> the reasoning behind the mechanics (why the row is the control, why a tap
+> must never commit, why a spec is text) is written down. Read it as history,
+> never as instruction. [`grain-rig.html`](./grain-rig.html) is kept beside it
+> for the same reason: its pointer-event behaviour is still what `useScrub`
+> implements.
 
-**Status: RETIRED, historical only.** MULTITRACK (`docs/multitrack.md`) replaced
-GRAIN the way GRAIN replaced the Observatory, and the code it describes is gone:
-`src/components/grain/*`, `src/utils/grain.js` and the fifteen `g-` stylesheet
-partials were deleted once every screen had been rebuilt, and no `g-` class is
-served any more. Nothing in this file describes the current app; it is kept so
-the reasoning behind the mechanics (the pointer engine, the spec text) can still
-be read. Build against `docs/multitrack.md`.
+---
+
+# GRAIN — the design contract
 
 The original head follows.
 

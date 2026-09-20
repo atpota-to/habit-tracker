@@ -116,7 +116,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
       <Btn
         variant="text"
         size="s"
-        className="mt-sb-neg"
+        className="mt-neg"
         onClick={() => (confirm ? remove() : setConfirm(true))}
         ariaLabel={isMilestone ? 'Mark this step not done' : 'Delete this entry'}
       >

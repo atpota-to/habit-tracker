@@ -13,7 +13,7 @@
 
 /* ---- the tape label, resolved ---------------------------------------------
    The one place a lane's colour is decided. `data-label` also lands on the
-   .mt-sw swatch, which m10-rows.css paints; here it becomes the custom
+   .mt-sw swatch, which 10-rows.css paints; here it becomes the custom
    property every mark inherits. */
 
 [data-label='brick'] {
@@ -376,6 +376,35 @@ button.mt-track-label:active {
   color: var(--dim);
 }
 
+/* The first row's own words (§E.2, Solo-Dataset.dc.html): what the session
+   was, beside its stack instead of three anonymous bars.
+
+   A stack's bars run the WIDTH of their column (Week.dc.html), so the words
+   take the clear band directly above the first bar rather than printing over
+   it; near the lane's right edge marksFor reverses them (`--end`) so the
+   lane's clip cannot cut them mid-word. Same voice and same 68px cap as a
+   flag's stub.
+
+   DRAWN ONLY WHERE A COLUMN HAS ROOM. On a phone BOARD a column is ~42px and
+   Week.dc.html draws no text on the Strength lane at all; a solo lane (which
+   drops the label column) and any desktop lane clear the ~90px the words
+   need, and turn it back on. */
+.mt-mark--row .mt-mark-label--beside {
+  display: none;
+  left: 2px;
+  top: -12px;
+  max-width: 68px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mt-mark--row .mt-mark-label--beside.mt-mark-label--end {
+  left: auto;
+  right: 2px;
+  text-align: right;
+}
+
 /* game — a block per match, 6px wider per round, the result as its stub. */
 .mt-mark--game {
   height: 22px;
@@ -655,6 +684,11 @@ button.mt-track-label:active {
 
   .mt-mark--step .mt-mark-label {
     display: block;
+  }
+
+  .mt-mark--row .mt-mark-label--beside {
+    display: block;
+    max-width: none;
   }
 
   .mt-mark--flag-stub {

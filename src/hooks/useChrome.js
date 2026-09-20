@@ -27,7 +27,7 @@ import { useEffect } from 'react'
 import { setChrome, clearChrome } from '../state/chromeStore.js'
 
 /**
- * @param {{title?, left?, centre?, right?, act?, zoom?, page?}|null} spec
+ * @param {{title?, left?, centre?, right?, act?, zoom?, page?, clockStrip?}|null} spec
  */
 export function useChrome(spec) {
   useEffect(() => {

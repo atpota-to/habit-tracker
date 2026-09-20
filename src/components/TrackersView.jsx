@@ -315,6 +315,10 @@ export default function TrackersView() {
       // The board places its own columns and bleeds to both edges, and the
       // inspector is the page's second column (§C.1, §C.2).
       page: 'flush insp',
+      // The transport under the board already carries Stop for whatever
+      // clock is running, so the shell's strip would be a second Stop for
+      // the same clock. Week.dc.html draws none (§C.1).
+      clockStrip: false,
     }),
     [title, range, summary, statusLine, isMobile, zoom, openChooser]
   )

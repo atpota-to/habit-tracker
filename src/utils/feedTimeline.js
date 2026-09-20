@@ -155,7 +155,7 @@ export function clockOf(item) {
 
 // Fractions of the feed's 74px lane (Feed-Timeline.dc.html): a session block
 // sits 27px down and is 20px tall; a flag's stem and a figure's tick both run
-// 22→52. A tick's fixed 3×30 is the renderer's (m40-screens.css).
+// 22→52. A tick's fixed 3×30 is the renderer's (40-screens.css).
 export const FEED_LANE = {
   blockTop: 27 / 74,
   blockBottom: 47 / 74,

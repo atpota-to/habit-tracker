@@ -9,6 +9,7 @@
 import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { buckets, dailyItemCounts, dailyDurationTotals, fieldSeries, rollupSeries } from './analytics.js'
 import { formatDuration } from './duration.js'
+import { hoursSpaced } from './timeline.js'
 import { formatNum } from './format.js'
 import { fromStored, formatStored } from './scale.js'
 import { TINTS } from './labels.js'
@@ -351,9 +352,11 @@ export function goalWords(tracker, goal) {
   const time = substrate === 'time'
   const scale = goalScaleOf(v, g)
   const { unit } = goalMeasure(tracker, [], g)
+  // A time target reads in the artboards' duration voice ("30 min", "10 h"),
+  // the same one the solo head and the spec use.
   const amount = (raw) => {
     const real = fromStored(Number(raw) || 0, scale)
-    if (time) return formatDuration(Math.round(real))
+    if (time) return hoursSpaced(Math.round(real))
     const n = formatNum(Math.round(real * 100) / 100)
     return unit ? `${n} ${unit}` : n
   }

@@ -31,6 +31,7 @@ jetstream-consumer/    firehose → Supabase AppView worker (social; deploy late
 lexicons/              to.atpota.tracker.* record schemas (source of truth)
 sql/                   Supabase migrations (BFF session tables + AppView tables)
 docs/SETUP.md          how to deploy + configure everything
+docs/multitrack.md     THE DESIGN CONTRACT (binding) + docs/multitrack/artboards/
 ```
 
 - **Auth** uses the **BFF (Backend-for-Frontend)** pattern: the browser never
