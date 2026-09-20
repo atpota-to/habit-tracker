@@ -147,7 +147,7 @@ export default function NumberConfigSettings({ tracker }) {
       ) : null}
 
       {numeric ? (
-        <div className="mt-set-sub-block">
+        <div className="mt-tset-sub-block">
           <div className="mt-caps--s mt-mb-1">Quick figures</div>
           <PresetEditor
             presets={presets}
@@ -164,7 +164,7 @@ export default function NumberConfigSettings({ tracker }) {
       ) : null}
 
       {inputMethod === 'rating' ? (
-        <div className="mt-set-sub-block">
+        <div className="mt-tset-sub-block">
           <div className="mt-caps--s mt-mb-1">Rating</div>
           <RatingRangeEditor
             value={rating}
@@ -178,7 +178,7 @@ export default function NumberConfigSettings({ tracker }) {
       ) : null}
 
       {dirty ? (
-        <div className="mt-set-save">
+        <div className="mt-tset-save">
           <Btn onClick={saveDraft}>Save the input</Btn>
         </div>
       ) : null}

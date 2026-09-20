@@ -1,14 +1,18 @@
 import { useState } from 'react'
-import { Plus, X, ChevronUp, ChevronDown } from 'lucide-react'
-import Btn from './grain/Btn.jsx'
-import { Group } from './grain/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import { TextInput } from './mt/Field.jsx'
 
-// Controlled editor for a Choice vocabulary (string[]) — the fixed set of labels a
-// Choice list (or a choice-typed dataset field) picks from. Add / remove / reorder.
-// `value` is the string array; `onChange(nextArray)`.
-//
-// GRAIN: one 2u row per choice (the row IS the item), a hairline group, and a
-// bare add row underneath. No chips-in-a-box, no radius, no fill.
+/**
+ * A choice list's vocabulary — the fixed set of words a Choice list picks from
+ * (also a choice-typed dataset column). Controlled: `value` is the string
+ * array, `onChange(next)`.
+ *
+ * MULTITRACK: a run of rows on hairlines with the word itself as the row's
+ * input, "Move up · Move down" as words in the left column and "Remove" as a
+ * word at the right (Settings-Categories.dc.html's grammar without the tint),
+ * then a bare add line. No chips, no icons, no drag handle — every move is a
+ * button a keyboard can reach.
+ */
 export default function VocabularyEditor({ value, onChange }) {
   const items = value || []
   const [text, setText] = useState('')
@@ -22,6 +26,7 @@ export default function VocabularyEditor({ value, onChange }) {
     onChange([...items, t])
     setText('')
   }
+  const rename = (i, t) => onChange(items.map((x, j) => (j === i ? t : x)))
   const remove = (i) => onChange(items.filter((_, j) => j !== i))
   const move = (i, dir) => {
     const j = i + dir
@@ -32,55 +37,53 @@ export default function VocabularyEditor({ value, onChange }) {
   }
 
   return (
-    <>
-      {items.length > 0 && (
-        <Group>
+    <div className="mt-ed">
+      {items.length > 0 ? (
+        <div className="mt-group">
           {items.map((it, i) => (
-            <div className="g-u2" key={`${it}-${i}`}>
-              <div className="g-row g-row--pe">
-                <span className="g-k g-trunc">
-                  <b>{it}</b>
-                </span>
-                {/* Flush-packed — a 15px glyph in a 44px target already carries
-                    its own air; gapped marks read as strewn (§C.1). */}
-                <span className="g-inline" style={{ gap: 0 }}>
-                  <Btn iconOnly variant="quiet" icon={<ChevronUp size={15} />} ariaLabel="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
-                  <Btn
-                    iconOnly
-                    variant="quiet"
-                    icon={<ChevronDown size={15} />}
-                    ariaLabel="Move down"
-                    disabled={i === items.length - 1}
-                    onClick={() => move(i, 1)}
-                  />
-                  <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel={`Remove ${it}`} onClick={() => remove(i)} />
-                </span>
-              </div>
+            <div className="mt-ed-row" key={i}>
+              <span className="mt-ed-move">
+                <button type="button" className="mt-word" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${it} up`}>
+                  Up
+                </button>
+                <button
+                  type="button"
+                  className="mt-word"
+                  disabled={i === items.length - 1}
+                  onClick={() => move(i, 1)}
+                  aria-label={`Move ${it} down`}
+                >
+                  Down
+                </button>
+              </span>
+              <TextInput value={it} onChange={(t) => rename(i, t)} label={`Choice ${i + 1}`} maxLength={80} />
+              <span className="mt-ed-acts">
+                <Btn variant="text" size="s" onClick={() => remove(i)} ariaLabel={`Remove ${it}`}>
+                  Remove
+                </Btn>
+              </span>
             </div>
           ))}
-        </Group>
-      )}
-      <div className="g-inline g-mt-3">
-        <input
-          className="g-input g-grow"
+        </div>
+      ) : null}
+      <div className="mt-ed-add">
+        <TextInput
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
-          placeholder="Add a choice (e.g. Run)"
+          onChange={setText}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
+          label="Add a choice"
+          placeholder="Add a choice, such as Run"
           maxLength={80}
-          aria-label="Add a choice"
         />
-        {/* Squared up to 2u — the §B.6 rule only fires inside a form/sheet
-            foot, and a 44px mark beside a 56px input mismatches by 12px. */}
-        <Btn
-          iconOnly
-          icon={<Plus size={16} />}
-          ariaLabel="Add choice"
-          onClick={add}
-          disabled={!text.trim()}
-          style={{ width: 'calc(var(--u) * 2)', height: 'calc(var(--u) * 2)' }}
-        />
+        <Btn variant="line" size="s" onClick={add} disabled={!text.trim()}>
+          Add
+        </Btn>
       </div>
-    </>
+    </div>
   )
 }

@@ -6,7 +6,7 @@ import Sheet from './mt/Sheet.jsx'
 import { goalLine } from './mt/spec.js'
 import useEscapeClose from './settings/useEscapeClose.js'
 import { labelOf } from '../utils/labels.js'
-import { goalPeriods, goalScaleOf, readTarget } from '../utils/trackSettingsView.js'
+import { goalPeriods, goalScaleOf, readTarget, goalEquals, goalWords } from '../utils/trackSettingsView.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { setGoal, clearGoal, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
@@ -101,9 +101,10 @@ export default function GoalSettings({ tracker }) {
   // A project's steps ARE its goal; they are edited in the solo, not here.
   if (substrate === 'project') return null
 
-  const storedWords = goalLine(stored, goalScaleOf(v, stored))
-  const draftWords = goalLine(draft, goalScaleOf(v, draft))
-  const dirty = JSON.stringify(draft ?? null) !== JSON.stringify(stored ?? null)
+  const storedWords = goalWords(tracker, stored)
+  const draftWords = goalWords(tracker, draft)
+  const draftSpec = goalLine(draft, goalScaleOf(v, draft))
+  const dirty = !goalEquals(draft, stored)
 
   const status = stored ? deriveGoalStatus(tracker, entries) : null
 
@@ -119,7 +120,7 @@ export default function GoalSettings({ tracker }) {
       <Group>
         <Row
           k="Goal"
-          v={storedWords === 'none' ? 'No goal — just a record' : storedWords}
+          v={storedWords}
           t="›"
           onClick={() => setOpen(true)}
           ariaLabel="Edit the goal"
@@ -175,7 +176,8 @@ export default function GoalSettings({ tracker }) {
         </div>
 
         <p className="mt-copy mt-mt-3">
-          Reads as <span className="mt-num">{draftWords === 'none' ? 'no goal' : draftWords}</span>.
+          Reads as <span className="mt-num">{draftWords}</span>
+          {draftSpec === 'none' ? null : <span className="mt-dim"> — in a spec, {draftSpec}</span>}.
         </p>
         <p className="mt-copy mt-dim">
           Status is derived from the entries and never stored, so changing the goal re-reads all{' '}

@@ -1,44 +1,34 @@
 import { useMemo } from 'react'
 import { max } from 'd3-array'
-import Bars from '../grain/Bars.jsx'
-import { formatNum } from '../../utils/format.js'
-import { chartUnits, CHART_UNITS_DEFAULT } from './chartHeight.js'
+import FlatBars from './FlatBars.jsx'
+import { capBars, formatNum } from '../../utils/insightsView.js'
 
-// Per-period bars of real values. `bars` = [{ key, label, value }] oldest→newest
-// (from analytics.buckets — the only source of the maths).
-//
-// GRAIN: the flat `Bars` primitive. No grid, no axis furniture, no tick text
-// beyond the first/last period label; ink marks, one accent only if a goal notch
-// is drawn. `color` is accepted for call-site compatibility and ignored.
-export default function BarChart({
-  bars = [],
-  color,
-  height,
-  goal = null,
-  baseline = 'auto',
-  format = formatNum,
-  ariaLabel,
-}) {
-  // d3 still owns the maths: the domain top the bars are drawn against. A null
-  // is an empty period (analytics.fillBuckets), not a zero — d3 skips it.
+/**
+ * Per-period bars of real values — MULTITRACK §G "Charts".
+ *
+ * `bars` = `[{ key, label, value }]` oldest → newest, straight out of
+ * `analytics.buckets`; d3 still owns the domain top. Drawn as FLAT BARS (one
+ * row per period, `Solo-Dataset.dc.html`) in the track's tape label, with the
+ * goal as a dashed ink line. Nothing is rounded, nothing is stacked, there is
+ * no axis furniture and no legend.
+ *
+ * A year of daily buckets is not 365 rows: the chart shows the most recent
+ * `cap` of them and the widget's head says the scope.
+ */
+export default function BarChart({ bars = [], label, goal = null, format = formatNum, cap = 12, ariaLabel }) {
   const top = useMemo(() => max(bars, (b) => (b?.value == null ? undefined : Number(b.value))) ?? 0, [bars])
-  // A chart block is 4u unless the caller asks for another sanctioned size.
-  const units = height == null ? CHART_UNITS_DEFAULT : chartUnits(height)
+  const { rows } = useMemo(() => capBars(bars, cap), [bars, cap])
 
-  if (!bars.length) return <p className="g-lede">No data logged yet.</p>
-
-  const axis = bars.length > 1 ? [bars[0].label, bars[bars.length - 1].label] : [bars[0].label]
+  if (!bars.length) return <p className="mt-meta mt-dim">Nothing logged yet.</p>
 
   return (
-    <Bars
-      data={bars}
+    <FlatBars
+      rows={rows.map((b) => ({ key: b.key, label: b.label || b.key, value: b.value, empty: b.empty }))}
       max={top > 0 ? top : undefined}
-      baseline={baseline}
+      label={label}
       goal={goal}
-      height={`calc(var(--u) * ${units})`}
-      axis={axis}
       format={format}
-      ariaLabel={ariaLabel || 'Bar chart'}
+      ariaLabel={ariaLabel || 'Totals by period'}
     />
   )
 }

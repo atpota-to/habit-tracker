@@ -97,13 +97,18 @@ export default function StructuredDetail({ tracker, entries = [] }) {
   const weekKeys = useMemo(() => (win.cols || []).map((c) => c.key), [win])
   const volume = useMemo(() => {
     if (!valueOfRow) return null
+    const first = weekKeys[0]
+    const last = weekKeys[weekKeys.length - 1]
+    const prevFrom = first ? dayKey(new Date(parseDayKey(first).getTime() - 7 * 864e5)) : null
     const byDay = new Map()
+    let prev = 0
     for (const e of entries) {
       const d = e?.value?.date
-      if (!d || !weekKeys.includes(d)) continue
+      if (!d) continue
       const n = valueOfRow(e)
       if (n == null) continue
-      byDay.set(d, (byDay.get(d) || 0) + n)
+      if (d >= first && d <= last) byDay.set(d, (byDay.get(d) || 0) + n)
+      else if (prevFrom && d >= prevFrom && d < first) prev += n
     }
     const rows = [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0]))
     if (!rows.length) return null
@@ -112,6 +117,7 @@ export default function StructuredDetail({ tracker, entries = [] }) {
     return {
       rows: rows.map(([d, n]) => ({ date: d, label: dayName(parseDayKey(d)), value: n, pct: (n / max) * 100 })),
       total,
+      prev,
     }
   }, [entries, weekKeys, valueOfRow])
 
@@ -119,8 +125,9 @@ export default function StructuredDetail({ tracker, entries = [] }) {
 
   const ordered = useMemo(() => newestFirst(entries), [entries])
   const lastDay = ordered[0]?.value?.date || null
+  // The session reads in the order it was DONE — a workout is a sequence.
   const lastRows = useMemo(
-    () => (lastDay ? ordered.filter((e) => e.value?.date === lastDay) : []),
+    () => (lastDay ? ordered.filter((e) => e.value?.date === lastDay).reverse() : []),
     [ordered, lastDay],
   )
   const namer = namingField(fields)
@@ -163,7 +170,9 @@ export default function StructuredDetail({ tracker, entries = [] }) {
       {volume && measure ? (
         <Section
           label={`${measure.label} this week`}
-          note={`${formatNum(round2(volume.total))}${measure.unit ? ` ${measure.unit}` : ''}`}
+          note={`${formatNum(round2(volume.total))}${measure.unit ? ` ${measure.unit}` : ''}${
+            volume.prev ? ` · last week ${formatNum(round2(volume.prev))}` : ''
+          }`}
         >
           <div className="mt-sb-vol" data-label={label}>
             {volume.rows.map((r) => (
@@ -184,7 +193,7 @@ export default function StructuredDetail({ tracker, entries = [] }) {
           label={`${lastDay === today ? 'Today' : dayName(parseDayKey(lastDay))} · ${lastRows.length} ${lastRows.length === 1 ? 'row' : 'rows'}`}
           note={measure ? measure.label : undefined}
         >
-          <Group>
+          <Group className="mt-sb-lastrows">
             {lastRows.map((e, i) => (
               <Row
                 key={e.rkey}

@@ -114,7 +114,13 @@ function FieldControl({ f, value, onChange, disabled }) {
   if (f.type === 'text') {
     return (
       <Field k={k}>
-        <TextInput value={value || ''} onChange={onChange} maxLength={2000} disabled={disabled} />
+        <TextInput
+          value={value || ''}
+          onChange={onChange}
+          placeholder="Not set"
+          maxLength={2000}
+          disabled={disabled}
+        />
       </Field>
     )
   }
@@ -123,7 +129,7 @@ function FieldControl({ f, value, onChange, disabled }) {
   // other; the track names that unit, and "minutes" stands in when it has not.
   return (
     <Field k={k} k2={f.unit ? undefined : f.type === 'duration' ? 'minutes' : undefined}>
-      <NumberInput value={value || ''} onChange={onChange} disabled={disabled} />
+      <NumberInput value={value || ''} onChange={onChange} placeholder="Not set" disabled={disabled} />
     </Field>
   )
 }
@@ -314,6 +320,7 @@ export default function FormComposerSheet({ open, uri, rkey = null, onClose }) {
             ) : null
           ) : (
             <Section
+              className="mt-sb-sec"
               label="Images"
               action={
                 <Btn

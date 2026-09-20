@@ -1370,3 +1370,1033 @@ button.mt-league-row:active {
 }
 
 /* ==== end appsettings ==== */
+
+/* ==== solo-b ==== */
+
+/* The LIST · DATASET · GAME · PROJECT solo bodies, their composers, the log
+   detail sheet and entry images — docs/multitrack.md §G "Solo", §H;
+   Solo-Project.dc.html, Solo-Dataset.dc.html, Main.dc.html. Geometry only:
+   every colour is a token and every mark paints from --mt-label. */
+
+/* ---- a full-bleed block (the one-track lane at the top of a body) ---------- */
+
+.mt-sb-block {
+  margin: 0 calc(var(--gut) * -1);
+}
+
+/* One track of one: the name column stands down (the solo head already says
+   whose track this is) and the lane takes the whole width. `display: none`
+   would drop the cell OUT of the grid, so it stays an item holding nothing. */
+.mt-sb-tl {
+  --mt-labelcol: 0px;
+  --mt-lane-h: 90px;
+}
+
+.mt-sb-tl .mt-track-label,
+.mt-sb-tl .mt-tl-ruler-l {
+  visibility: hidden;
+  overflow: hidden;
+  padding: 0;
+}
+
+/* ---- Log lines inside a solo ------------------------------------------------
+   A track of one would print the same swatch on every line, so it stands down
+   and the columns close up. */
+
+.mt-sb-lines {
+  --mt-logcols: 56px minmax(0, 1fr) 84px 64px;
+}
+
+.mt-sb-lines .mt-line-track .mt-sw {
+  display: none;
+}
+
+.mt-sb-lines .mt-line-track {
+  gap: 0;
+}
+
+/* A titled page reads in 600 across its cell (the cell has to stay a string:
+   `Line` joins its props into the aria-label). */
+.mt-sb-line--titled .mt-line-track {
+  font-weight: 600;
+}
+
+.mt-sb-linefoot {
+  padding: 2px 0 8px;
+}
+
+.mt-sb-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.mt-sb-strong {
+  font-weight: 600;
+}
+
+/* A destructive word. `.mt-neg` and `.mt-btn--text` are both one class deep and
+   the button partial is the later of the two, so the colour is set here, where
+   this file's own place in the cascade settles it. */
+.mt-sb-neg {
+  color: var(--neg);
+}
+
+/* ---- dataset: the volume block (Solo-Dataset.dc.html) ----------------------
+   52px | bar | 60px, 22px rows, the bar in the track's tape label. */
+
+.mt-sb-volrow {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 60px;
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+  font-size: 12.5px;
+}
+
+.mt-sb-volbar {
+  display: block;
+  height: 10px;
+}
+
+.mt-sb-volfill {
+  display: block;
+  height: 10px;
+  background: var(--mt-label);
+}
+
+/* The quiet line under a table: "Best · Squat 85 kg · Deadlift 125 kg". */
+.mt-sb-best {
+  margin: 8px 0 0;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+/* ---- project: the month ruler and its region (Solo-Project.dc.html) -------- */
+
+.mt-sb-proj {
+  position: relative;
+}
+
+.mt-sb-projlane {
+  position: relative;
+  height: 150px;
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-sb-projlane > .mt-lane {
+  height: 100%;
+}
+
+/* ---- project: the steps table ---------------------------------------------
+   24px | step | 100px, a 26px caps head over 33px rows. */
+
+.mt-sb-stephead,
+.mt-sb-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 100px;
+  align-items: center;
+}
+
+.mt-sb-stephead {
+  height: 26px;
+  border-bottom: 1px solid var(--tx);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-sb-step {
+  width: 100%;
+  min-height: 33px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hr);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.mt-sb-step--press:active {
+  background: var(--pr);
+}
+
+/* In edit mode the row grows a second line of words, so the rule moves to the
+   pair rather than sitting between a step and its own actions. */
+.mt-sb-steprow--edit {
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-sb-steprow--edit .mt-sb-step {
+  border-bottom: 0;
+  min-height: 44px;
+}
+
+.mt-sb-stepn {
+  font-size: var(--fs-meta);
+  color: var(--dim);
+}
+
+.mt-sb-stepmain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-s);
+}
+
+.mt-sb-stepnote {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mt-sb-stepdate {
+  font-size: var(--fs-meta);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A milestone diamond in a row: 9px, a 1.5px ink edge, filled with the tape
+   label when it is done and paper when it is planned. */
+.mt-sb-dia {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--tx);
+  background: var(--pa);
+  transform: rotate(45deg);
+}
+
+.mt-sb-dia--done {
+  background: var(--mt-label);
+}
+
+.mt-sb-stepin {
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+
+.mt-sb-stepacts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  padding-bottom: 2px;
+}
+
+.mt-sb-stepacts .mt-btn--text {
+  min-height: 36px;
+}
+
+.mt-sb-picker {
+  margin-top: 6px;
+}
+
+/* ---- game: the cricket board ----------------------------------------------- */
+
+.mt-sb-crickethead,
+.mt-sb-cricketrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+  align-items: center;
+}
+
+.mt-sb-crickethead {
+  height: 26px;
+  border-bottom: 1px solid var(--tx);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mt-sb-cricketrow {
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-sb-cricketcell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 8px;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+}
+
+.mt-sb-cricketrow > .mt-sb-cricketcell:last-child {
+  justify-content: flex-end;
+}
+
+.mt-sb-cricketcell:disabled {
+  color: var(--dim);
+}
+
+.mt-sb-cricketcell:active:not(:disabled) {
+  background: var(--pr);
+}
+
+.mt-sb-crickettarget {
+  text-align: center;
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+
+.mt-sb-cricketacts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+/* ---- the composers ---------------------------------------------------------- */
+
+.mt-sb-draft {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hr);
+}
+
+.mt-sb-draftimg {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+}
+
+.mt-sb-draftmain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mt-sb-side {
+  margin: 14px 0 2px;
+}
+
+/* One honest sentence at the end of a form — never a paragraph. */
+.mt-sb-lede {
+  margin: 10px 0 0;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+.mt-sb-words {
+  margin: 12px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- entry images ------------------------------------------------------------
+   Square thumbnails in a flush row: no radius, no gap but a hairline's worth. */
+
+.mt-sb-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin-top: 6px;
+}
+
+.mt-sb-img {
+  display: block;
+  width: var(--mt-thumb, 72px);
+  height: var(--mt-thumb, 72px);
+}
+
+.mt-sb-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A section head carrying an action word: the head grows so a 40px target fits
+   instead of a 44px button overflowing a 30px band. */
+.mt-sb-sec .mt-sec-head {
+  height: auto;
+  min-height: 40px;
+  align-items: center;
+}
+
+.mt-sb-sec .mt-sec-head .mt-btn--text {
+  min-height: 40px;
+  font-size: var(--fs-s);
+}
+
+/* The last session's table (Solo-Dataset.dc.html): the exercise names the row,
+   so it reads in ink, and the computed column stays a quiet figure rather than
+   a caps tag. */
+.mt-sb-lastrows .mt-row-k {
+  font-size: var(--fs-s);
+  color: var(--tx);
+}
+
+.mt-sb-lastrows .mt-row-t {
+  font-size: var(--fs-meta);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ==== end solo-b ==== */
+
+/* ==== settings ==== */
+/* Track settings and its editors — MULTITRACK §G "Track settings", §C.4/§C.5.
+   Artboards: Settings.dc.html, Settings-Goal.dc.html, Settings-Fields.dc.html,
+   Settings-Categories.dc.html. Geometry only: every colour is a token. */
+
+/* ---- the screen ---------------------------------------------------------- */
+
+.mt-tset-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--tx);
+}
+.mt-tset-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+/* The one place a track's emoji renders outside the solo head (§J): the row
+   that edits it, and the name beside it here. 14px, never larger. */
+.mt-tset-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+.mt-tset-sub {
+  margin-top: 6px;
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+/* A run of settings. Rows and fields both separate with a rule; the run opens
+   on the ink line and the key column is the row's 118px, so a field and a row
+   read as the same object. */
+.mt-tset-group > .mt-field {
+  grid-template-columns: 118px minmax(0, 1fr);
+  min-height: var(--row);
+  border-top: 1px solid var(--hr);
+  border-bottom: 0;
+}
+.mt-tset-group > .mt-field:first-child {
+  border-top: 0;
+}
+
+/* A block that is not a row — the quick figures, the rating names, the
+   choices. It still separates on a rule, so the run does not break. */
+.mt-tset-sub-block {
+  padding: 12px 0;
+  border-top: 1px solid var(--hr);
+}
+.mt-tset-save {
+  margin-top: 12px;
+}
+.mt-tset-confirm {
+  margin-top: 12px;
+}
+
+.mt-tset-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 56px;
+  margin-top: 18px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tx);
+}
+
+/* ---- the goal editor (Settings-Goal) -------------------------------------- */
+
+/* The kinds as outlined words; the chosen one takes the 2px line. */
+.mt-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.mt-kind {
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--fs-s);
+  color: var(--dim);
+  border: 1px solid var(--hr);
+}
+.mt-kind--on {
+  color: var(--tx);
+  font-weight: 600;
+  border: 2px solid var(--tx);
+}
+
+/* The wizard's stacked form of the same choice (New-3-Goal): the chosen
+   option expands to hold its own parameters. */
+.mt-goalopt {
+  border-bottom: 1px solid var(--hr);
+}
+.mt-goalopt--on {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+  padding-bottom: 6px;
+}
+.mt-goalopt-b {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+}
+.mt-goalopt-n {
+  display: block;
+  font-size: var(--fs-l);
+}
+.mt-goalopt--on .mt-goalopt-n {
+  font-weight: 600;
+}
+.mt-goalopt-s {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-meta);
+  color: var(--dim);
+}
+.mt-goalopt-x {
+  padding: 0 8px 4px;
+}
+
+/* The last four periods read against the goal, with the goal line across. */
+.mt-gb-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.mt-gb-plot {
+  position: relative;
+  margin-top: 6px;
+  border-top: 1px solid var(--tx);
+  border-bottom: 1px solid var(--hr);
+}
+.mt-gb-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+}
+.mt-gb-fig {
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+.mt-gb-bar {
+  width: 64%;
+  background: var(--label-grey);
+}
+.mt-gb-l {
+  height: 18px;
+  line-height: 18px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.mt-gb-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--tx);
+}
+.mt-gb-linel {
+  position: absolute;
+  right: 0;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.06em;
+  color: var(--tx);
+}
+
+/* ---- the emoji sheet ------------------------------------------------------ */
+
+.mt-emoji-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 8px;
+  background: var(--pa);
+  border-bottom: 1px solid var(--tx);
+}
+/* Flush: the cells draw the rules themselves, so a short last row leaves
+   paper rather than a block of rule colour. */
+.mt-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 0;
+  margin-top: 8px;
+  border-left: 1px solid var(--hr);
+  border-bottom: 1px solid var(--hr);
+}
+.mt-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  font-size: 20px;
+  line-height: 1;
+  border-top: 1px solid var(--hr);
+  border-right: 1px solid var(--hr);
+}
+.mt-emoji--on {
+  outline: 2px solid var(--tx);
+  outline-offset: -2px;
+}
+.mt-emoji--trigger {
+  border: 1px solid var(--hr);
+  width: 44px;
+}
+/* The glyph in the Emoji row, at the same 14px the solo head gives it (§J). */
+.mt-emoji-read {
+  font-size: 14px;
+}
+
+/* ---- the categories editor (Settings-Categories) -------------------------- */
+
+.mt-catbar {
+  display: flex;
+  gap: 2px;
+  height: 22px;
+  margin-top: 6px;
+}
+.mt-catbar-seg {
+  background: var(--label-grey);
+  opacity: var(--mt-tint, 1);
+}
+.mt-cat {
+  display: grid;
+  grid-template-columns: 40px 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 56px;
+  border-top: 1px solid var(--hr);
+}
+.mt-group > .mt-cat:first-child {
+  border-top: 0;
+}
+.mt-cat-move {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mt-cat-move .mt-word {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 0;
+}
+.mt-cat-tint {
+  width: 28px;
+  height: 28px;
+  background: var(--label-grey);
+  opacity: var(--mt-tint, 1);
+}
+.mt-cat-name {
+  min-width: 0;
+}
+.mt-cat-n {
+  display: block;
+  font-size: var(--fs-l);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mt-cat-s {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+  color: var(--dim);
+}
+/* A field or rollup row in the schema editor: the move words, the name with
+   what it holds, the type as a boxed tag, and Edit (Settings-Fields). */
+.mt-fld {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 52px;
+  border-top: 1px solid var(--hr);
+}
+.mt-group > div:first-child > .mt-fld {
+  border-top: 0;
+}
+/* A field's own settings, opened in place under its row. */
+.mt-fld-x {
+  padding: 0 0 8px;
+  border-top: 1px solid var(--hr);
+}
+
+/* A boxed narrow-caps tag: the type of a column, the state of a rollup. Same
+   box as .mt-lock, a different word. */
+.mt-tag {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tx);
+  border: 1px solid var(--tx);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+/* The two words at the right of a category stack like the move words, so the
+   name keeps the width on a phone. */
+.mt-cat-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.mt-cat-acts .mt-btn--text {
+  min-height: 22px;
+  font-size: var(--fs-meta);
+}
+
+/* ---- the collection picker and the connection form ------------------------ */
+
+.mt-lex-search {
+  padding: 6px 0 10px;
+  border-top: 1px solid var(--hr);
+}
+
+/* ---- the tape palette, for the marks this area draws ----------------------
+   Colour never arrives inline: the element carries data-label and the palette
+   resolves it, exactly as m10-rows.css does for a swatch. */
+
+.mt-gb-bar[data-label='brick'],
+.mt-catbar-seg[data-label='brick'],
+.mt-cat-tint[data-label='brick'] {
+  background: var(--label-brick);
+}
+.mt-gb-bar[data-label='slate'],
+.mt-catbar-seg[data-label='slate'],
+.mt-cat-tint[data-label='slate'] {
+  background: var(--label-slate);
+}
+.mt-gb-bar[data-label='mustard'],
+.mt-catbar-seg[data-label='mustard'],
+.mt-cat-tint[data-label='mustard'] {
+  background: var(--label-mustard);
+}
+.mt-gb-bar[data-label='moss'],
+.mt-catbar-seg[data-label='moss'],
+.mt-cat-tint[data-label='moss'] {
+  background: var(--label-moss);
+}
+.mt-gb-bar[data-label='plum'],
+.mt-catbar-seg[data-label='plum'],
+.mt-cat-tint[data-label='plum'] {
+  background: var(--label-plum);
+}
+.mt-gb-bar[data-label='kraft'],
+.mt-catbar-seg[data-label='kraft'],
+.mt-cat-tint[data-label='kraft'] {
+  background: var(--label-kraft);
+}
+.mt-gb-bar[data-label='grey'],
+.mt-catbar-seg[data-label='grey'],
+.mt-cat-tint[data-label='grey'] {
+  background: var(--label-grey);
+}
+
+@media (min-width: 1000px) {
+  /* On a page the settings run is a column, not the full desk width: a 118px
+     key against 900px of paper is a line with a hole in it. */
+  .mt-tset {
+    max-width: 720px;
+  }
+}
+/* ==== end settings ==== */
+
+/* ==== insights (charts) ==== */
+
+/* The CHARTS tab — docs/multitrack.md §G "Charts (insights)";
+   Solo-Dataset.dc.html (the flat bars) and Main.dc.html (the language).
+   Geometry only: every colour here is a token, and the only hue on the whole
+   screen is the track's tape label, resolved from data-label into --mt-label
+   by m20-timeline.css. No card, no panel, no radius, no axis furniture. */
+
+/* "+ Report" in the top bar: the artboard's small 1px ink box, in the narrow
+   caps voice the bar speaks. */
+.mt-chart-add {
+  padding: 0 8px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-l);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The report head's two words (Edit · Share to Bluesky). A section head is
+   30px tall, so the words sit in it rather than overflowing it. */
+.mt-chart-acts {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+/* The words sit ON the head's baseline: the box grows upward from the text so
+   the target stays a target without lifting the word off the line. */
+.mt-chart-acts > .mt-btn {
+  height: auto;
+  min-height: 0;
+  padding: 10px 0 0;
+}
+
+/* ---- one widget ------------------------------------------------------------
+   A caps line under a 1px ink rule, the headline figure, then the mark. The
+   rule IS the frame; blocks separate by paper, never by a second border. */
+
+.mt-chart {
+  padding-top: 10px;
+}
+
+.mt-chart + .mt-chart {
+  margin-top: 22px;
+}
+
+.mt-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--tx);
+}
+
+/* The caps line names the track, the mark and the scope. It WRAPS rather than
+   truncating: a reading that ends in an ellipsis is not a reading. */
+.mt-chart-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mt-chart-name > .mt-sw {
+  align-self: center;
+}
+
+.mt-chart-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.mt-chart-fig {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mt-chart-body {
+  margin-top: 10px;
+}
+
+/* The row that adds another chart stands clear of the last mark above it. */
+.mt-chart + .mt-group {
+  margin-top: 18px;
+}
+
+/* A lane inside a widget carries no label column, so it supplies the gutter
+   the page would: it bleeds nowhere and sits flush with the figure above it. */
+.mt-chart-lane {
+  --mt-labelcol: 0px;
+}
+
+/* ---- flat bars -------------------------------------------------------------
+   Solo-Dataset.dc.html: a 58px key, the bar, the figure hard right, 22px to a
+   row. The bar is 10px of the track's tape label; a category split dims it by
+   its tint, which is an opacity of the same one colour (§A.2). */
+
+.mt-chart-bars {
+  display: block;
+}
+
+.mt-chart-bar {
+  display: grid;
+  grid-template-columns: var(--mt-chart-key, 58px) minmax(0, 1fr) var(--mt-chart-val, 64px);
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+  font-size: var(--fs-meta);
+}
+
+.mt-chart-bar-k {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mt-chart-bar-lane {
+  position: relative;
+  display: block;
+  height: 10px;
+}
+
+.mt-chart-bar-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 10px;
+  background: var(--mt-label);
+}
+
+/* The goal is a DASHED INK line across the bars — never a second colour. */
+.mt-chart-bar-goal {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 0;
+  border-left: 1px dashed var(--tx);
+}
+
+.mt-chart-bar-v {
+  text-align: right;
+  font-size: var(--fs-meta);
+}
+
+/* ---- the calendar ----------------------------------------------------------
+   Squares, seven rows, weeks left to right. A logged day is the tape label at
+   one of four tints; a day that passed empty is the grid line; a day in the
+   future is paper. */
+
+.mt-chart-cal {
+  display: block;
+}
+
+.mt-chart-cells {
+  display: grid;
+  grid-auto-flow: column;
+}
+
+.mt-chart-cell {
+  display: block;
+  background: var(--grid);
+}
+
+.mt-chart-cell--on {
+  background: var(--mt-label);
+}
+
+.mt-chart-cell--future {
+  background: transparent;
+}
+
+/* The two month words under the grid — the only axis a calendar gets. */
+.mt-chart-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+/* A stat widget's row pair opens directly under the head's own ink line, so
+   the group does not draw a second one ten pixels below it. */
+.mt-chart-body > .mt-group {
+  border-top: 0;
+}
+
+/* A `stat` widget prints its figure in the ROW PAIR rather than twice: the
+   28px figure rides the row's value cell. */
+.mt-chart-statfig {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+/* ---- the report editor ------------------------------------------------------
+   A chart in the list is a name and three words. */
+
+.mt-chart-editrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.mt-chart-editrow > .mt-row-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tx);
+  font-size: var(--fs-m);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mt-chart-moves {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+/* The track picker: a swatch and a name against the word that says which one
+   is chosen. */
+.mt-chart-pick {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.mt-chart-pick > .mt-row-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tx);
+  font-size: var(--fs-m);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@media (min-width: 1000px) {
+  /* Charts want width, but not 1200px of it: a report reads as a column, and
+     the head's words stay over the marks they act on. */
+  .mt-charts {
+    max-width: 720px;
+  }
+}
+
+/* ==== end insights (charts) ==== */

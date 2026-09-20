@@ -1,18 +1,74 @@
-import { useState, useEffect } from 'react'
-import StructuredFieldBuilder, { serializeFields, numericFieldKeys } from './StructuredFieldBuilder.jsx'
-import RollupEditor, { serializeRollups } from './RollupEditor.jsx'
-import Section from './grain/Section.jsx'
-import Btn from './grain/Btn.jsx'
-import Banner from './grain/Banner.jsx'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { serializeFields, numericFieldKeys } from './StructuredFieldBuilder.jsx'
+import { serializeRollups } from './RollupEditor.jsx'
+import RatingRangeEditor from './RatingRangeEditor.jsx'
+import VocabularyEditor from './VocabularyEditor.jsx'
+import Row, { Group } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import Sheet from './mt/Sheet.jsx'
+import { Field, TextInput } from './mt/Field.jsx'
+import useEscapeClose from './settings/useEscapeClose.js'
+import { fieldDetail, fieldTypeWord, goalWords, lockNote, plural } from '../utils/trackSettingsView.js'
+import { parseRollupExpr } from '../utils/analytics.js'
 import { updateTracker, useTrackers, entriesFor } from '../state/trackerStore.js'
 import { generateRkey } from '../utils/tid.js'
 import { pushToast } from '../state/toastStore.js'
 
-// Post-create schema editor for a dataset. Adding fields/rollups is safe; removing
-// or retyping a field that already has logged values is destructive, so we warn
-// when entries exist. Field/rollup config reuses the create-flow builders.
-//
-// GRAIN: two flat sections — Columns and Computed — no disclosure, no "advanced".
+/**
+ * A dataset's columns and rollups — one row on the settings screen, and the
+ * editor it opens (Settings-Fields.dc.html).
+ *
+ * A row is one set of these fields, so the list reads in row order: a move
+ * word, the name with what it holds, the type as a boxed tag, and Edit, which
+ * opens that field's own settings in place.
+ *
+ * TYPES LOCK ONCE ROWS EXIST. Retyping a column, or changing its decimals or a
+ * rating's bounds, would re-read values already written — so those rows print
+ * LOCKED and the reason (rule 5) while naming, reordering, adding and rollups
+ * stay open forever. Rollups are computed on this device from a whitelisted
+ * expression (`utils/analytics.js#parseRollupExpr`), never stored and never
+ * evaluated as code.
+ */
+const TYPES = [
+  { id: 'number', label: 'Number' },
+  { id: 'text', label: 'Text' },
+  { id: 'choice', label: 'Choice' },
+  { id: 'rating', label: 'Rating' },
+  { id: 'duration', label: 'Duration' },
+  { id: 'toggle', label: 'Yes / no' },
+]
+const TYPE_HELP = {
+  number: 'A figure you can chart and add up.',
+  text: 'Free words — never charted.',
+  choice: 'One of a fixed set.',
+  rating: 'A number inside a range.',
+  duration: 'A length of time.',
+  toggle: 'Counts as 1 or 0.',
+}
+const STEPS = [
+  { id: '0', label: '1' },
+  { id: '1', label: '0.1' },
+  { id: '2', label: '0.01' },
+  { id: '3', label: '0.001' },
+]
+const YESNO = [
+  { id: 'no', label: 'Optional' },
+  { id: 'yes', label: 'Required' },
+]
+
+const newField = () => ({
+  id: generateRkey(),
+  key: '',
+  label: '',
+  type: 'number',
+  unit: '',
+  scale: 0,
+  rating: { min: 1, max: 5, labels: [] },
+  vocabulary: [],
+  required: false,
+})
+
 function fieldsToRows(fields) {
   return (fields || []).map((f) => ({
     id: generateRkey(),
@@ -27,26 +83,106 @@ function fieldsToRows(fields) {
   }))
 }
 function rollupsToRows(rollups) {
-  return (rollups || []).map((r) => ({ id: generateRkey(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
+  return (rollups || []).map((r) => ({
+    id: generateRkey(),
+    key: r.key || '',
+    label: r.label || '',
+    expr: r.expr || '',
+  }))
+}
+
+/** True when the expression parses cleanly against the available keys. */
+function validExpr(expr, keys) {
+  if (!expr || !expr.trim()) return false
+  try {
+    return !!parseRollupExpr(expr, keys)
+  } catch {
+    return false
+  }
 }
 
 export default function StructuredSchemaSettings({ tracker }) {
   useTrackers()
   const v = tracker.value || {}
+  const [open, setOpen] = useState(false)
   const [rows, setRows] = useState(() => fieldsToRows(v.fields))
   const [rollups, setRollups] = useState(() => rollupsToRows(v.rollups))
   const [dirty, setDirty] = useState(false)
+  const [editing, setEditing] = useState(null) // a field row id
+  const [editingRollup, setEditingRollup] = useState(null)
 
-  useEffect(() => {
+  const reset = useCallback(() => {
     const cur = tracker.value || {}
     setRows(fieldsToRows(cur.fields))
     setRollups(rollupsToRows(cur.rollups))
     setDirty(false)
+    setEditing(null)
+    setEditingRollup(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracker.uri])
 
-  const hasEntries = entriesFor(tracker.uri).length > 0
+  useEffect(() => {
+    reset()
+    setOpen(false)
+  }, [reset])
+
+  const close = useCallback(() => {
+    reset()
+    setOpen(false)
+  }, [reset])
+  useEscapeClose(open, close)
+
+  const count = entriesFor(tracker.uri).length
+  const hasEntries = count > 0
   const fieldKeys = numericFieldKeys(rows)
+  const storedFields = v.fields || []
+  const storedRollups = v.rollups || []
+
+  const summary = useMemo(() => {
+    const bits = [plural(storedFields.length, 'field', 'fields')]
+    if (storedRollups.length) bits.push(plural(storedRollups.length, 'rollup', 'rollups'))
+    return bits.join(' · ')
+  }, [storedFields.length, storedRollups.length])
+
+  const patch = (id, p) => {
+    setRows((rs) => rs.map((f) => (f.id === id ? { ...f, ...p } : f)))
+    setDirty(true)
+  }
+  const moveField = (i, dir) => {
+    const j = i + dir
+    if (j < 0 || j >= rows.length) return
+    const next = rows.slice()
+    ;[next[i], next[j]] = [next[j], next[i]]
+    setRows(next)
+    setDirty(true)
+  }
+  const removeField = (id) => {
+    setRows((rs) => rs.filter((f) => f.id !== id))
+    setEditing(null)
+    setDirty(true)
+  }
+  const addField = () => {
+    const f = newField()
+    setRows((rs) => [...rs, f])
+    setEditing(f.id)
+    setDirty(true)
+  }
+
+  const patchRollup = (id, p) => {
+    setRollups((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)))
+    setDirty(true)
+  }
+  const addRollup = () => {
+    const r = { id: generateRkey(), key: '', label: '', expr: '' }
+    setRollups((rs) => [...rs, r])
+    setEditingRollup(r.id)
+    setDirty(true)
+  }
+  const removeRollup = (id) => {
+    setRollups((rs) => rs.filter((r) => r.id !== id))
+    setEditingRollup(null)
+    setDirty(true)
+  }
 
   const save = () => {
     const fields = serializeFields(rows)
@@ -62,46 +198,275 @@ export default function StructuredSchemaSettings({ tracker }) {
       ),
     })
     setDirty(false)
-    pushToast('Saved', 'success')
+    pushToast('Fields saved')
+    setOpen(false)
   }
+
+  const goalRead = goalWords(tracker)
 
   return (
     <>
-      <Section label="Columns">
-        <div className="g-stack">
-          {hasEntries && (
-            <Banner>
-              This tracker has logged rows. Adding a column is safe, but removing or retyping one won’t rewrite entries
-              you have already saved.
-            </Banner>
-          )}
-          <StructuredFieldBuilder
-            fields={rows}
-            onChange={(r) => {
-              setRows(r)
-              setDirty(true)
-            }}
-          />
-        </div>
-      </Section>
+      <Row k="Fields" v={summary} t="›" onClick={() => setOpen(true)} ariaLabel="Edit the fields and rollups" />
 
-      <Section label="Computed">
-        <div className="g-stack">
-          <RollupEditor
-            rollups={rollups}
-            fieldKeys={fieldKeys}
-            onChange={(r) => {
-              setRollups(r)
-              setDirty(true)
-            }}
-          />
-          {dirty && (
-            <Btn variant="primary" onClick={save}>
-              Save schema
-            </Btn>
-          )}
+      <Sheet
+        open={open}
+        onClose={close}
+        title="Fields"
+        left={
+          <button type="button" className="mt-btn--text" onClick={close}>
+            Cancel
+          </button>
+        }
+        right={
+          <button type="button" className="mt-btn--text" onClick={save} disabled={!dirty}>
+            Save
+          </button>
+        }
+        foot={
+          <>
+            <span className="mt-meta mt-dim">
+              {plural(rows.length, 'field', 'fields')} · {plural(rollups.length, 'rollup', 'rollups')}
+            </span>
+            <Btn onClick={dirty ? save : close}>{dirty ? 'Save the fields' : 'Done'}</Btn>
+          </>
+        }
+      >
+        <p className="mt-copy mt-dim">
+          A row is one set of these fields.{' '}
+          {hasEntries
+            ? `Types lock once rows exist (${count} so far); you can still add fields and rollups, rename, and reorder.`
+            : 'Types lock as soon as the first row is written, so set them now.'}
+        </p>
+
+        <div className="mt-gb-head mt-mt-3">
+          <span>Fields · in row order</span>
+          <span>move to reorder</span>
         </div>
-      </Section>
+        <Group>
+          {rows.map((f, i) => {
+            const on = editing === f.id
+            return (
+              <div key={f.id}>
+                <div className="mt-fld">
+                  <span className="mt-cat-move">
+                    <button
+                      type="button"
+                      className="mt-word"
+                      onClick={() => moveField(i, -1)}
+                      disabled={i === 0}
+                      aria-label={`Move ${f.label || 'the field'} up`}
+                    >
+                      up
+                    </button>
+                    <button
+                      type="button"
+                      className="mt-word"
+                      onClick={() => moveField(i, 1)}
+                      disabled={i === rows.length - 1}
+                      aria-label={`Move ${f.label || 'the field'} down`}
+                    >
+                      down
+                    </button>
+                  </span>
+                  <span className="mt-cat-name">
+                    <span className="mt-cat-n">{f.label || 'Unnamed field'}</span>
+                    <span className="mt-cat-s">{fieldDetail(f) || TYPE_HELP[f.type]}</span>
+                  </span>
+                  <span className="mt-tag">{fieldTypeWord(f)}</span>
+                  <button
+                    type="button"
+                    className="mt-btn--text"
+                    onClick={() => setEditing(on ? null : f.id)}
+                    aria-expanded={on}
+                    aria-label={`Edit ${f.label || 'the field'}`}
+                  >
+                    {on ? 'Done' : 'Edit'}
+                  </button>
+                </div>
+
+                {on ? (
+                  <div className="mt-fld-x">
+                    <Field k="Name">
+                      <TextInput
+                        value={f.label}
+                        onChange={(val) => patch(f.id, { label: val })}
+                        label="Field name"
+                        maxLength={40}
+                        placeholder="Weight"
+                        autoFocus
+                      />
+                    </Field>
+                    {hasEntries ? (
+                      <Row
+                        k="Type"
+                        v={fieldTypeWord(f)}
+                        lock
+                        note={lockNote(count, 'Changing what kind of value a column holds')}
+                      />
+                    ) : (
+                      <Field k="Type" as="div" top note={TYPE_HELP[f.type]}>
+                        <Words
+                          ariaLabel="Field type"
+                          value={f.type}
+                          onChange={(t) => patch(f.id, { type: t })}
+                          options={TYPES}
+                        />
+                      </Field>
+                    )}
+                    {f.type === 'number' || f.type === 'duration' ? (
+                      <Field k="Unit">
+                        <TextInput
+                          value={f.unit}
+                          onChange={(val) => patch(f.id, { unit: val })}
+                          label="Unit"
+                          maxLength={16}
+                          placeholder="kg"
+                        />
+                      </Field>
+                    ) : null}
+                    {f.type === 'number' || f.type === 'duration' ? (
+                      hasEntries ? (
+                        <Row
+                          k="Step"
+                          v={String(1 / 10 ** (f.scale || 0))}
+                          lock
+                          note={lockNote(count, 'Changing how many decimals a column carries')}
+                        />
+                      ) : (
+                        <Field k="Step" as="div">
+                          <Words
+                            ariaLabel="Step"
+                            value={String(f.scale || 0)}
+                            onChange={(id) => patch(f.id, { scale: Number(id) || 0 })}
+                            options={STEPS}
+                          />
+                        </Field>
+                      )
+                    ) : null}
+                    {f.type === 'rating' ? (
+                      <div className="mt-tset-sub-block">
+                        <div className="mt-caps--s mt-mb-1">Range</div>
+                        <RatingRangeEditor
+                          value={f.rating}
+                          locked={hasEntries}
+                          onChange={(r) => patch(f.id, { rating: r })}
+                        />
+                      </div>
+                    ) : null}
+                    {f.type === 'choice' ? (
+                      <div className="mt-tset-sub-block">
+                        <div className="mt-caps--s mt-mb-1">Choices</div>
+                        <VocabularyEditor value={f.vocabulary} onChange={(x) => patch(f.id, { vocabulary: x })} />
+                      </div>
+                    ) : null}
+                    <Field k="Required" as="div" note="A row cannot be saved without a required field.">
+                      <Words
+                        ariaLabel="Required"
+                        value={f.required ? 'yes' : 'no'}
+                        onChange={(id) => patch(f.id, { required: id === 'yes' })}
+                        options={YESNO}
+                      />
+                    </Field>
+                    {f.key ? <Row k="Key" v={f.key} note="What entries and rollups reference. It follows the name." /> : null}
+                    <div className="mt-mt-2">
+                      <Btn variant="text" onClick={() => removeField(f.id)}>
+                        Remove this field
+                      </Btn>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
+          <Row k="+ Add a field" v="" onClick={addField} ariaLabel="Add a field" />
+        </Group>
+
+        <div className="mt-gb-head mt-mt-3">
+          <span>Rollups · computed per row</span>
+          <span>+ − × ÷ and fields</span>
+        </div>
+        <Group>
+          {rollups.map((r) => {
+            const on = editingRollup === r.id
+            const ok = validExpr(r.expr, fieldKeys)
+            return (
+              <div key={r.id}>
+                <div className="mt-fld">
+                  <span className="mt-cat-move" />
+                  <span className="mt-cat-name">
+                    <span className="mt-cat-n">{r.label || 'Unnamed rollup'}</span>
+                    <span className="mt-cat-s">{r.expr || 'no expression yet'}</span>
+                  </span>
+                  <span className="mt-tag">{ok ? 'reads' : 'invalid'}</span>
+                  <button
+                    type="button"
+                    className="mt-btn--text"
+                    onClick={() => setEditingRollup(on ? null : r.id)}
+                    aria-expanded={on}
+                    aria-label={`Edit ${r.label || 'the rollup'}`}
+                  >
+                    {on ? 'Done' : 'Edit'}
+                  </button>
+                </div>
+                {on ? (
+                  <div className="mt-fld-x">
+                    <Field k="Name">
+                      <TextInput
+                        value={r.label}
+                        onChange={(val) => patchRollup(r.id, { label: val })}
+                        label="Rollup name"
+                        maxLength={40}
+                        placeholder="Volume"
+                        autoFocus
+                      />
+                    </Field>
+                    <Field
+                      k="Expression"
+                      note={
+                        fieldKeys.length
+                          ? `Fields you can use: ${fieldKeys.join(', ')}.`
+                          : 'Add a numeric field first — a rollup has nothing to read yet.'
+                      }
+                    >
+                      <TextInput
+                        value={r.expr}
+                        onChange={(val) => patchRollup(r.id, { expr: val })}
+                        label="Expression"
+                        placeholder="sets * reps * weight"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                      />
+                    </Field>
+                    <Row k="Reads" v={ok ? 'A valid expression' : 'Not a valid expression yet'} />
+                    <div className="mt-mt-2">
+                      <Btn variant="text" onClick={() => removeRollup(r.id)}>
+                        Remove this rollup
+                      </Btn>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
+          <Row k="+ Add a rollup" v="" onClick={addRollup} ariaLabel="Add a rollup" />
+        </Group>
+        <p className="mt-copy mt-dim mt-mt-2">
+          Rollups are worked out on your device from a whitelisted expression — nothing here runs code from the
+          network.
+        </p>
+
+        <div className="mt-gb-head mt-mt-3">
+          <span>Goal reads</span>
+        </div>
+        <Group>
+          <Row
+            k="Goal"
+            v={goalRead}
+            note="A goal can bind to a numeric field, a rollup, or the row count. Set it in the Goal section."
+          />
+        </Group>
+      </Sheet>
     </>
   )
 }

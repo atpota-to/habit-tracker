@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Btn from './mt/Btn.jsx'
 import Empty from './mt/Empty.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
+import { TextInput } from './mt/Field.jsx'
 import Ruler from './mt/timeline/Ruler.jsx'
 import Lane from './mt/timeline/Lane.jsx'
 import Playhead from './mt/timeline/Playhead.jsx'
@@ -60,13 +61,13 @@ function StepName({ tracker, m }) {
     else if (!t) setTitle(m.title || '')
   }
   return (
-    <input
-      className="mt-input mt-sb-stepin"
+    <TextInput
+      className="mt-sb-stepin"
       value={title}
+      onChange={setTitle}
       maxLength={200}
-      aria-label="Step name"
+      label="Step name"
       placeholder="Name this step"
-      onChange={(e) => setTitle(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -142,6 +143,7 @@ export default function ProjectDetail({ tracker }) {
       ) : null}
 
       <Section
+        className="mt-sb-sec"
         label="Steps"
         action={
           ms.length ? (

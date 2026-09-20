@@ -259,3 +259,85 @@ export function categoryRows(tracker, entries = []) {
 }
 
 export default settingsSummary
+
+// ---------------------------------------------------------------- comparison
+
+const stable = (o) => {
+  if (o == null) return 'null'
+  if (typeof o !== 'object') return JSON.stringify(o)
+  if (Array.isArray(o)) return `[${o.map(stable).join(',')}]`
+  return `{${Object.keys(o)
+    .sort()
+    .filter((k) => o[k] !== undefined)
+    .map((k) => `${k}:${stable(o[k])}`)
+    .join(',')}}`
+}
+
+/**
+ * Are these two goals the same goal?
+ *
+ * Not `JSON.stringify`: key ORDER would make a goal read as edited the moment
+ * the editor rebuilt it, so the Save word lit up on a screen nobody had
+ * touched. Defaults that the reader treats as absent — `direction: 'increase'`
+ * and a `scope` with no `period` — are dropped before comparing, for the same
+ * reason. This decides whether SAVE IS OFFERED and nothing else; what gets
+ * written is exactly what `GoalParamsForm` built.
+ */
+export function goalEquals(a, b) {
+  const canon = (g) => {
+    if (!g || !g.type) return null
+    const out = { ...g }
+    if (out.direction === 'increase') delete out.direction
+    if (out.scope && !out.period) delete out.scope
+    for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k]
+    return out
+  }
+  return stable(canon(a)) === stable(canon(b))
+}
+
+// ---------------------------------------------------------------- goal words
+
+const CADENCE_WORD = { daily: 'a day', weekly: 'a week', monthly: 'a month', yearly: 'a year' }
+const PERIOD_EVERY = { day: 'every day', week: 'every week', month: 'every month', rolling: 'rolling' }
+const AGG_WORD = { latest: 'latest', sum: 'sum', mean: 'average' }
+
+/**
+ * A goal in plain words, with its unit — "Reach 20 km · sum · every week",
+ * "Streak · 3× a week", "Under 2 a day" (Settings.dc.html's Goal row).
+ *
+ * `mt/spec.js#goalLine` writes the same goal in the SPEC grammar, which drops
+ * the unit and reads seconds as seconds because a spec has to parse back. This
+ * is the reading voice; that one is the writing voice, and both stay.
+ */
+export function goalWords(tracker, goal) {
+  const g = goal === undefined ? tracker?.value?.goal : goal
+  if (!g || !g.type) return 'No goal — just a record'
+  const v = tracker?.value || {}
+  const substrate = substrateOf(tracker)
+  const time = substrate === 'time'
+  const scale = goalScaleOf(v, g)
+  const { unit } = goalMeasure(tracker, [], g)
+  const amount = (raw) => {
+    const real = fromStored(Number(raw) || 0, scale)
+    if (time) return formatDuration(Math.round(real))
+    const n = formatNum(Math.round(real * 100) / 100)
+    return unit ? `${n} ${unit}` : n
+  }
+  const freq = g.cadence?.frequency || 'daily'
+
+  if (g.type === 'streak') {
+    const times = Number(g.cadence?.timesPerPeriod) || 1
+    const head = times > 1 ? `Streak · ${times}× ${CADENCE_WORD[freq] || 'a day'}` : `Streak · every ${
+      { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[freq] || 'day'
+    }`
+    return g.cadence?.rate > 0 ? `${head} · ${g.cadence.rate}% forgiving` : head
+  }
+  if (g.type === 'range') return `Between ${amount(g.min ?? 0)} and ${amount(g.max ?? 0)}`
+  if (g.type === 'limit') return `Under ${amount(g.targetValue ?? 0)} ${CADENCE_WORD[freq] || 'a day'}`
+
+  const bits = [`${g.direction === 'decrease' ? 'Down to' : 'Reach'} ${amount(g.targetValue ?? 0)}`]
+  if (g.aggregation && AGG_WORD[g.aggregation]) bits.push(AGG_WORD[g.aggregation])
+  if (g.period && PERIOD_EVERY[g.period]) bits.push(PERIOD_EVERY[g.period])
+  if (g.deadline) bits.push(`by ${String(g.deadline).slice(0, 10)}`)
+  return bits.join(' · ')
+}

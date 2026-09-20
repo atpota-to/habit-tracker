@@ -119,7 +119,18 @@ export default function LogDetailSheet({ open, item, onClose }) {
   )
 
   return (
-    <Sheet open={open} onClose={onClose} scrim={false} title="Log" foot={foot}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      scrim={false}
+      title="Log"
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Close
+        </button>
+      }
+      foot={foot}
+    >
       <div className="mt-sb-lines">
         <Line
           time={item.createdAt ? hhmm(item.createdAt) : ''}

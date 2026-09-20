@@ -1,19 +1,26 @@
-import { Plus, X } from 'lucide-react'
-import Btn from './grain/Btn.jsx'
-import Chip from './grain/Chip.jsx'
-import { Group } from './grain/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import { NumberInput, TextInput } from './mt/Field.jsx'
 import { generateRkey } from '../utils/tid.js'
-import { toStored, fromStored } from '../utils/scale.js'
+import { fromStored, toStored } from '../utils/scale.js'
 
-// Quick-log presets for numeric trackers. Rows hold the REAL (unscaled) value as
-// a string while editing so changing the tracker's `scale` never corrupts them;
-// scaled integers are produced only at save time via serializePresets().
+/**
+ * A number track's quick figures — the one-tap values the Mark sheet offers.
+ *
+ * Rows hold the REAL (unscaled) value as a STRING while editing, so changing
+ * the track's `scale` never corrupts a half-typed figure; scaled integers are
+ * produced only by `serializePresets()` at save time.
+ *
+ * MULTITRACK: a row per figure — its name, its number, and whether it Sets the
+ * day or Adds to it as two words (never a chip, never a switch) — then a bare
+ * "Add a figure" line.
+ */
 
 export function emptyPreset() {
   return { id: generateRkey(), label: '', value: '', op: 'set' }
 }
 
-// stored lexicon presets (scaled ints) -> editable rows (real-number strings)
+/** stored lexicon presets (scaled ints) → editable rows (real-number strings) */
 export function deserializePresets(presets, scale = 0) {
   return (presets || []).map((p) => ({
     id: p.id || generateRkey(),
@@ -24,7 +31,7 @@ export function deserializePresets(presets, scale = 0) {
   }))
 }
 
-// editable rows -> lexicon presets (scaled ints); drops rows with no value
+/** editable rows → lexicon presets (scaled ints); drops rows with no value */
 export function serializePresets(rows, scale = 0) {
   const out = (rows || [])
     .filter((r) => String(r.value).trim() !== '' && Number.isFinite(Number(r.value)))
@@ -37,8 +44,11 @@ export function serializePresets(rows, scale = 0) {
   return out.length ? out : undefined
 }
 
-// GRAIN: one 2u row per preset — name, value, and the op as a word you tap to
-// flip (Set ⇄ Add). No stepper, no select, no card.
+const OPS = [
+  { id: 'set', label: 'Set' },
+  { id: 'add', label: 'Add' },
+]
+
 export default function PresetEditor({ presets, onChange, unit }) {
   const rows = presets || []
   const update = (id, patch) => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)))
@@ -46,49 +56,46 @@ export default function PresetEditor({ presets, onChange, unit }) {
   const add = () => onChange([...rows, emptyPreset()])
 
   return (
-    <>
-      {rows.length > 0 && (
-        <Group>
-          {rows.map((r) => (
-            <div className="g-u2" key={r.id}>
-              <div className="g-row g-row--pe" style={{ gap: 'var(--sp-3)' }}>
-                <input
-                  className="g-input g-grow"
-                  value={r.label}
-                  onChange={(e) => update(r.id, { label: e.target.value })}
-                  placeholder="Name (e.g. Coffee)"
-                  maxLength={40}
-                  aria-label="Preset name"
-                />
-                <input
-                  className="g-input g-num"
-                  style={{ width: 'calc(var(--u) * 3)', flex: 'none' }}
-                  type="number"
-                  inputMode="decimal"
-                  value={r.value}
-                  onChange={(e) => update(r.id, { value: e.target.value })}
-                  placeholder={unit || 'value'}
-                  aria-label={unit ? `Preset value in ${unit}` : 'Preset value'}
-                />
-                <Chip
-                  selected={r.op === 'add'}
-                  onClick={() => update(r.id, { op: r.op === 'add' ? 'set' : 'add' })}
-                  ariaLabel={r.op === 'add' ? 'Adds to today’s value — tap to set instead' : 'Sets today’s value — tap to add instead'}
-                >
-                  {r.op === 'add' ? 'Add' : 'Set'}
-                </Chip>
-                <Btn iconOnly variant="quiet" icon={<X size={15} />} ariaLabel="Remove preset" onClick={() => remove(r.id)} />
-              </div>
+    <div className="mt-ed">
+      {rows.length > 0 ? (
+        <div className="mt-group">
+          {rows.map((r, i) => (
+            <div className="mt-ed-row mt-ed-row--preset" key={r.id}>
+              <TextInput
+                value={r.label}
+                onChange={(v) => update(r.id, { label: v })}
+                label={`Figure ${i + 1} name`}
+                placeholder="Name, such as Coffee"
+                maxLength={40}
+              />
+              <NumberInput
+                value={r.value}
+                onChange={(v) => update(r.id, { value: v })}
+                label={unit ? `Figure ${i + 1} in ${unit}` : `Figure ${i + 1}`}
+                placeholder={unit || 'figure'}
+                className="mt-ed-num"
+              />
+              <Words
+                value={r.op}
+                onChange={(op) => update(r.id, { op })}
+                options={OPS}
+                ariaLabel={`How ${r.label || `figure ${i + 1}`} logs`}
+              />
+              <span className="mt-ed-acts">
+                <Btn variant="text" size="s" onClick={() => remove(r.id)} ariaLabel={`Remove ${r.label || `figure ${i + 1}`}`}>
+                  Remove
+                </Btn>
+              </span>
             </div>
           ))}
-        </Group>
-      )}
-      <div className="g-mt-3">
-        <Btn icon={<Plus size={16} />} onClick={add}>
-          Add preset
+        </div>
+      ) : null}
+      <div className="mt-ed-add">
+        <Btn variant="line" size="s" onClick={add}>
+          Add a figure
         </Btn>
       </div>
-      <p className="g-field-hint">One-tap buttons on Quick Log and the detail view. “Set” overwrites today’s value; “Add” adds to it.</p>
-    </>
+      <p className="mt-note">One tap on the Mark sheet. “Set” replaces the day’s figure; “Add” stacks onto it.</p>
+    </div>
   )
 }

@@ -313,7 +313,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
           {!started ? (
             <Section label="Before the throw">
               {versus ? (
-                <Field k="Opponent" k2="optional">
+                <Field k="Opponent">
                   <TextInput
                     value={opponent}
                     onChange={setOpponent}

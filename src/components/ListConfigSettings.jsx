@@ -1,16 +1,18 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import VocabularyEditor from './VocabularyEditor.jsx'
-import Section from './grain/Section.jsx'
-import Btn from './grain/Btn.jsx'
+import Btn from './mt/Btn.jsx'
 import { updateTracker } from '../state/trackerStore.js'
 import { inputMethodOf } from '../constants/kinds.js'
 import { pushToast } from '../state/toastStore.js'
 
-// Post-create edit surface for a Choice list's vocabulary. Only shown for
-// inputMethod=choice; note/composer lists have no config. Adding choices is always
-// safe; removing one doesn't rewrite past entries (they keep their stored label).
-//
-// GRAIN: flat — the choices are rows, on screen, from the first second.
+/**
+ * A choice list's vocabulary, as a block inside the Input section.
+ *
+ * Rows, not a section of its own: `TrackerSettings` owns the "Input" head.
+ * Nothing here locks — adding a choice is always safe, and removing one leaves
+ * past entries wearing the label they were logged under, which is why the note
+ * says so rather than blocking it.
+ */
 export default function ListConfigSettings({ tracker }) {
   const inputMethod = inputMethodOf(tracker)
   const [vocab, setVocab] = useState(() => tracker.value?.vocabulary || [])
@@ -24,32 +26,31 @@ export default function ListConfigSettings({ tracker }) {
   if (inputMethod !== 'choice') return null
 
   const save = () => {
-    const clean = (vocab || []).map((v) => (v || '').trim()).filter(Boolean)
+    const clean = (vocab || []).map((x) => (x || '').trim()).filter(Boolean)
     updateTracker(tracker, { vocabulary: clean.length ? clean : undefined })
     setDirty(false)
-    pushToast('Saved', 'success')
+    pushToast('Choices saved')
   }
 
   return (
-    <Section label="Choices">
-      <div className="g-stack">
-        <VocabularyEditor
-          value={vocab}
-          onChange={(v) => {
-            setVocab(v)
-            setDirty(true)
-          }}
-        />
-        <p className="g-lede">
-          What this list picks from. Adding is always safe; removing one leaves past entries with the label they were
-          logged under.
-        </p>
-        {dirty && (
-          <Btn variant="primary" onClick={save}>
-            Save choices
-          </Btn>
-        )}
-      </div>
-    </Section>
+    <div className="mt-tset-sub-block">
+      <div className="mt-caps--s mt-mb-1">Choices</div>
+      <VocabularyEditor
+        value={vocab}
+        onChange={(x) => {
+          setVocab(x)
+          setDirty(true)
+        }}
+      />
+      <p className="mt-copy mt-dim mt-mt-2">
+        What this list picks from. Adding is always safe; removing one leaves past entries with the label they were
+        logged under.
+      </p>
+      {dirty ? (
+        <div className="mt-tset-save">
+          <Btn onClick={save}>Save the choices</Btn>
+        </div>
+      ) : null}
+    </div>
   )
 }

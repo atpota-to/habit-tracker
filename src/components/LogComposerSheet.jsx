@@ -192,6 +192,7 @@ export default function LogComposerSheet({ open, uri, rkey = null, onClose }) {
             ) : null
           ) : (
             <Section
+              className="mt-sb-sec"
               label="Images"
               action={
                 <Btn

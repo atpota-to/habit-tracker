@@ -202,11 +202,17 @@ export function namingField(fields = []) {
   return fields.find((f) => f.type === 'text') || null
 }
 
-/** "Squat 85 kg · Deadlift 125 kg" — the best figure each numeric field has held. */
+/**
+ * "Weight 120 kg" — the best figure each numeric field has held. When ANY
+ * numeric field carries a unit the line keeps only those: "Sets 3 · Reps 8" is
+ * a fact about the schema, not a personal best.
+ */
 export function bestPerField(fields = [], entries = []) {
+  const numeric = fields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type))
+  const united = numeric.filter((f) => f.unit)
+  const pool = united.length ? united : numeric
   const out = []
-  for (const f of fields) {
-    if (!NUMERIC_FIELD_TYPES.includes(f.type)) continue
+  for (const f of pool) {
     let best = null
     for (const e of entries) {
       for (const fv of e?.value?.fields || []) {

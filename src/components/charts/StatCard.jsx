@@ -1,20 +1,29 @@
-// A single headline number (total / average / streak / …). Presentational — the
-// value is computed by the widget renderer.
-//
-// GRAIN: the one big readout. `.g-hero-num` in the accent, because a stat is by
-// definition a DERIVED value (rule 3), with the unit and the caption in the two
-// quiet voices. No card, no tint — `color` is accepted for call-site
-// compatibility and deliberately ignored (per-substrate colour is retired).
-// No top margin of its own: the container owns the gap above every chart body.
-export default function StatCard({ value, label, sublabel, color, unit, className }) {
+import Row, { Group } from '../mt/Row.jsx'
+
+/**
+ * A headline figure — total, average, streak, success rate.
+ *
+ * MULTITRACK has no card and no hero ring: a figure and its caption are a ROW
+ * PAIR (§G "Charts", rule 5 — everything is a row). The widget's own head has
+ * already printed the figure large; these two rows say what it is and over
+ * what, in the same grammar as every setting in the app.
+ *
+ * Presentational — the value is computed by the widget renderer
+ * (`utils/insightsView.js#computeStat`).
+ */
+export default function StatCard({ value, label, sublabel, unit }) {
   return (
-    <div className={className}>
-      <div className="g-inline">
-        <span className="g-hero-num g-ac">{value}</span>
-        {unit ? <span className="g-label">{unit}</span> : null}
-      </div>
-      {label ? <div className="g-label g-mt-2">{label}</div> : null}
-      {sublabel ? <div className="g-lede">{sublabel}</div> : null}
-    </div>
+    <Group>
+      <Row
+        k={label || 'Figure'}
+        v={
+          <span className="mt-chart-statfig">
+            <span className="mt-fig mt-num">{value}</span>
+            {unit ? <span className="mt-meta mt-dim">{unit}</span> : null}
+          </span>
+        }
+      />
+      {sublabel ? <Row k="Scope" v={sublabel} /> : null}
+    </Group>
   )
 }
