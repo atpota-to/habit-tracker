@@ -3,8 +3,9 @@ import { cx } from '../mt/cx.js'
 /**
  * FLAT BARS — the one bar mark the Charts tab draws.
  *
- * `Solo-Dataset.dc.html` ("Volume this week · 7,642 kg"): a 52px key, a bar of
- * the track's tape label, the figure hard right, 22px to a row. No axis, no
+ * `Solo-Dataset.dc.html` ("Volume this week · 7,642 kg"): a 52px key in ink, a
+ * bar of the track's tape label, the figure hard right in 60px, 22px to a
+ * row, 12.5px type — the artboard's own grid. No axis, no
  * grid, no rounded end, no gradient, no legend — the row names itself and the
  * figure is printed, so nothing has to be read off a scale.
  *
@@ -20,6 +21,9 @@ import { cx } from '../mt/cx.js'
  * @param {string} label      the tape-label id the bars paint with
  * @param {Function} format   value → the printed figure
  * @param {number|null} goal  a target, in the same units as `value`
+ * @param {import('react').ReactNode} [note]  a quiet caps line under the bars
+ *   — what the chart had to leave out ("the last 12 weeks of 48"), never
+ *   decoration. It sits OUTSIDE the role=img box, so it is read, not swallowed.
  * @param {string} keyCol     the key column's width
  */
 export default function FlatBars({
@@ -28,8 +32,9 @@ export default function FlatBars({
   label,
   format = String,
   goal = null,
-  keyCol = '58px',
-  valueCol = '64px',
+  note = null,
+  keyCol = '52px',
+  valueCol = '60px',
   ariaLabel,
   className,
 }) {
@@ -39,6 +44,7 @@ export default function FlatBars({
   const top = Math.max(Number(max) > 0 ? Number(max) : 0, ...(vals.length ? vals : [0]), goal != null ? goal : 0)
   const width = (v) => (top > 0 && Number.isFinite(Number(v)) ? `${Math.max(0, Math.min(1, Number(v) / top)) * 100}%` : '0%')
   const goalLeft = goal != null && top > 0 ? `${Math.max(0, Math.min(1, goal / top)) * 100}%` : null
+  const cols = `${keyCol} minmax(0, 1fr) ${valueCol}`
 
   // A chart is one image to a screen reader, so its label carries the figures
   // themselves — otherwise the marks say nothing at all.
@@ -49,28 +55,32 @@ export default function FlatBars({
   const label2 = [ariaLabel, spoken].filter(Boolean).join(': ')
 
   return (
-    <div
-      className={cx('mt-chart-bars', className)}
-      data-label={label || 'grey'}
-      role="img"
-      aria-label={label2}
-      style={{ '--mt-chart-key': keyCol, '--mt-chart-val': valueCol }}
-    >
-      {rows.map((r) => (
-        <div className="mt-chart-bar" key={r.key}>
-          <span className="mt-chart-bar-k mt-dim">{r.label}</span>
-          <span className="mt-chart-bar-lane">
-            {r.value == null || r.empty ? null : (
-              <span className="mt-chart-bar-fill" style={r.tint != null ? { width: width(r.value), opacity: r.tint } : { width: width(r.value) }} />
-            )}
-            {goalLeft ? <span className="mt-chart-bar-goal" style={{ left: goalLeft }} /> : null}
-          </span>
-          {/* A period with nothing in it is empty paper, not an em-dash and
-              not a zero: the row still prints its day, so the gap is counted
-              without being scolded (§I). */}
-          <span className="mt-chart-bar-v mt-num">{r.value == null || r.empty ? '' : format(r.value)}</span>
-        </div>
-      ))}
-    </div>
+    <>
+      <div
+        className={cx('mt-chart-bars', className)}
+        data-label={label || 'grey'}
+        role="img"
+        aria-label={label2}
+      >
+        {rows.map((r) => (
+          // The three columns are geometry, so they ride the row inline
+          // (§B: grid templates may, colour and type never).
+          <div className="mt-chart-bar" key={r.key} style={{ gridTemplateColumns: cols }}>
+            <span className="mt-chart-bar-k">{r.label}</span>
+            <span className="mt-chart-bar-lane">
+              {r.value == null || r.empty ? null : (
+                <span className="mt-chart-bar-fill" style={r.tint != null ? { width: width(r.value), opacity: r.tint } : { width: width(r.value) }} />
+              )}
+              {goalLeft ? <span className="mt-chart-bar-goal" style={{ left: goalLeft }} /> : null}
+            </span>
+            {/* A period with nothing in it is empty paper, not an em-dash and
+                not a zero: the row still prints its day, so the gap is counted
+                without being scolded (§I). */}
+            <span className="mt-chart-bar-v">{r.value == null || r.empty ? '' : format(r.value)}</span>
+          </div>
+        ))}
+      </div>
+      {note ? <div className="mt-caps--s mt-mt-1">{note}</div> : null}
+    </>
   )
 }

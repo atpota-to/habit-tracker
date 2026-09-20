@@ -30,6 +30,7 @@ import {
   hasReading,
   projectSeries,
   rangeWord,
+  splitWord,
   timelineZoom,
   usesTimeline,
 } from '../utils/insightsView.js'
@@ -39,7 +40,6 @@ import Timeline from './mt/timeline/Timeline.jsx'
 import LineChart from './charts/LineChart.jsx'
 import BarChart from './charts/BarChart.jsx'
 import CalendarHeatmap from './charts/CalendarHeatmap.jsx'
-import StatCard from './charts/StatCard.jsx'
 import DistributionChart from './charts/DistributionChart.jsx'
 
 /**
@@ -102,9 +102,11 @@ export default function DashboardWidget({ widget, editing, onEdit }) {
       ? `${PERIOD_WORD[cfg.period || 'week'] || 'Weekly'} bars`
       : type === 'stat'
         ? STAT_WORD[cfg.stat || 'total']
-        : asLane
-          ? 'Lane'
-          : TYPE_WORD[type] || 'Days'
+        : type === 'distribution'
+          ? splitWord(substrate)
+          : asLane
+            ? 'Lane'
+            : TYPE_WORD[type] || 'Days'
   // The scope only prints when it says something: a lane names its window, a
   // ranged chart names its range, and "all time" is the silent default (the
   // figure line already reads "over 49 days").
@@ -168,10 +170,10 @@ export default function DashboardWidget({ widget, editing, onEdit }) {
       }
       return <DistributionChart data={distributionByChoice(rawEntries)} label={label} ariaLabel={`${heading} by choice`} />
     }
-    if (type === 'stat') {
-      const s = computeStat(cfg.stat || 'total', entries, scale, projected.unit, tracker, fmtValue, streakEntries)
-      return <StatCard value={s.value} unit={s.unit} label={STAT_WORD[cfg.stat || 'total']} sublabel={s.sublabel} />
-    }
+    // A FIGURE widget is the figure line and nothing else: the head already
+    // names which figure it is, and printing it twice (once at 28px, once in
+    // a row) says nothing the first line did not.
+    if (type === 'stat') return null
     if (type === 'heatmap') {
       const weeks = cfg.rangeDays ? Math.max(4, Math.ceil(cfg.rangeDays / 7)) : 26
       return (
@@ -196,10 +198,18 @@ export default function DashboardWidget({ widget, editing, onEdit }) {
       })
       if (!hasReading(bars)) return <p className="mt-meta mt-dim">Nothing logged yet.</p>
       return (
-        <BarChart bars={bars} label={label} format={isTime ? formatDuration : formatNum} ariaLabel={heading} />
+        <BarChart
+          bars={bars}
+          label={label}
+          period={cfg.period || 'week'}
+          goal={cfg.showGoal ? goalLine : null}
+          format={isTime ? formatDuration : formatNum}
+          ariaLabel={heading}
+        />
       )
     }
-    // line / area on a list or a dataset: one flat bar per day.
+    // The fallback: a substrate the lane path declines (a legacy widget bound
+    // to a project or a game track) still draws one flat bar per day.
     const pts = series(entries, { rangeDays: cfg.rangeDays || 0, scale, fill: true, empty: emptyDay })
     if (!hasReading(pts)) return <p className="mt-meta mt-dim">Nothing logged yet.</p>
     return (
@@ -283,7 +293,7 @@ export default function DashboardWidget({ widget, editing, onEdit }) {
         ) : null}
       </div>
 
-      {headline && type !== 'stat' ? (
+      {headline ? (
         <div className="mt-chart-fig">
           <span className="mt-fig mt-num">{headline.value}</span>
           {headline.unit ? <span className="mt-meta mt-dim">{headline.unit}</span> : null}
@@ -291,7 +301,7 @@ export default function DashboardWidget({ widget, editing, onEdit }) {
         </div>
       ) : null}
 
-      <div className="mt-chart-body">{body}</div>
+      {body ? <div className="mt-chart-body">{body}</div> : null}
     </div>
   )
 }

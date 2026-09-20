@@ -6,7 +6,7 @@ import Words from './mt/Words.jsx'
 import Btn from './mt/Btn.jsx'
 import Sw from './mt/Sw.jsx'
 import DashboardWidget from './DashboardWidget.jsx'
-import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
+import { SUBSTRATE_META, substrateOf, hasActiveGoal } from '../constants/kinds.js'
 import { useTrackers, createWidget, updateWidget, deleteWidget } from '../state/trackerStore.js'
 
 // Charts bind to the data-bearing substrates; a project carries milestones,
@@ -124,6 +124,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
   const substrate = substrateOf(selected)
   const isDataset = substrate === 'dataset'
   const isSplit = substrate === 'list' || substrate === 'time'
+  const goalToDraw = hasActiveGoal(selected)
   const drawsLane = LANE_SUBSTRATES.includes(substrate) && (type === 'line' || type === 'area')
 
   const types = useMemo(() => TYPE_WORDS(substrate, type), [substrate, type])
@@ -144,7 +145,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
       c.period = period
       c.aggregation = aggregation
     }
-    if (type === 'line' || type === 'area') c.showGoal = showGoal || undefined
+    if (type === 'line' || type === 'area' || type === 'bar') c.showGoal = showGoal || undefined
     if (type === 'stat') c.stat = stat
     if (isDataset && type !== 'distribution') {
       const [basis, key] = source.split(':')
@@ -191,6 +192,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
       open={open}
       onClose={onClose}
       scrim={false}
+      scrollResetKey={uri || 'new'}
       title={editing ? 'Chart' : 'New chart'}
       left={
         <button type="button" className="mt-s mt-dim" onClick={onClose}>
@@ -200,16 +202,16 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
       foot={
         <>
           {editing ? (
-            <Btn variant="text" onClick={remove}>
+            <Btn variant="text" onClick={remove} className={confirm ? 'mt-neg' : undefined}>
               {confirm ? 'Remove it from the report' : 'Remove chart'}
             </Btn>
           ) : (
             <Btn variant="text" onClick={onClose}>
-              Leave it
+              Discard it
             </Btn>
           )}
           <Btn onClick={submit} disabled={!trackerUri || saving}>
-            Save widget
+            {editing ? 'Save the chart' : 'Add the chart'}
           </Btn>
         </>
       }
@@ -231,8 +233,9 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
                 <Row
                   key={t.uri}
                   className="mt-chart-pick"
-                  onClick={() => setTrackerUri(t.uri)}
+                  on={on}
                   aria-pressed={on}
+                  onClick={() => setTrackerUri(t.uri)}
                 >
                   <span className="mt-row-k">
                     <Sw label={t} />
@@ -291,9 +294,19 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
         ) : null}
 
         {/* A LANE has no goal line — the timeline engine draws the track's own
-            marks. The stored `showGoal` is left untouched either way. */}
-        {(type === 'line' || type === 'area') && !drawsLane ? (
-          <Field k="Goal line" as="div" top note="Draws the target across the chart as a dashed ink line.">
+            marks — so the row belongs to the bars. The stored `showGoal` is
+            left untouched either way. */}
+        {type === 'bar' || ((type === 'line' || type === 'area') && !drawsLane) ? (
+          <Field
+            k="Goal line"
+            as="div"
+            top
+            note={
+              goalToDraw
+                ? "Draws the goal's target across the bars as a dashed ink line. It is the target itself, not a share of it."
+                : 'This track carries no goal yet, so there is no line to draw. Set one in the track’s own settings.'
+            }
+          >
             <Words
               value={showGoal ? 'yes' : 'no'}
               onChange={(v) => setShowGoal(v === 'yes')}

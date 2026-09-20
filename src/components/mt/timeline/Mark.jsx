@@ -78,7 +78,12 @@ export function Mark({ m, color = null, selected = false, onSelect, tabIndex, vf
 
   if (kind === 'flag') {
     Object.assign(style, { left: `calc(${PCT(m.x0)} - 6px)` }, vfill ? vertStyle(m) : {})
-    inner = m.stub ? <span className="mt-mark--flag-stub">{m.stub}</span> : null
+    // `stubEnd` (set by marksFor near the lane's right edge) lays the words
+    // out to the LEFT of the stem, so the lane's clip cannot cut them
+    // mid-word.
+    inner = m.stub ? (
+      <span className={cx('mt-mark--flag-stub', m.stubEnd && 'mt-mark--flag-stub-end')}>{m.stub}</span>
+    ) : null
   }
 
   if (kind === 'row') {

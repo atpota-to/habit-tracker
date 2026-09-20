@@ -9,6 +9,10 @@ import { windowFor } from '../../../utils/timeline.js'
  * window. Today's label is 600 ink; columns after today are dim (`--future`).
  * At day zoom only every third hour prints a label.
  *
+ * `labels='long'` dates EVERY column (Desktop-Timeline.dc.html does, at a
+ * width that has room); the default names the first column and today and
+ * leaves the rest to their weekday.
+ *
  * The window can be moved from here: a horizontal drag on the ruler (the
  * shared pointer engine; release on the left half = the previous window, on
  * the right half = the next) and, with the ruler focused, ← → do the same and
@@ -21,6 +25,7 @@ export function Ruler({
   window: win,
   labelCol,
   label = 'Track',
+  labels = 'auto',
   onShift,
   onToday,
 }) {
@@ -61,7 +66,7 @@ export function Ruler({
             key={c.key}
             className={cx('mt-tl-ruler-c', c.today && 'mt-tl-ruler-c--today', c.future && 'mt-tl-ruler-c--future')}
           >
-            {w.zoom === 'day' && !c.major ? '' : c.label}
+            {w.zoom === 'day' && !c.major ? '' : labels === 'long' ? c.long || c.label : c.label}
           </div>
         ))}
       </div>

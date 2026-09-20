@@ -5,7 +5,6 @@ import Field, { TextInput } from './mt/Field.jsx'
 import Words from './mt/Words.jsx'
 import Btn from './mt/Btn.jsx'
 import Sw from './mt/Sw.jsx'
-import EmojiPicker from './EmojiPicker.jsx'
 import {
   useTrackers,
   widgetsForDashboard,
@@ -29,7 +28,7 @@ const VISIBILITY = [
 /**
  * The report editor — MULTITRACK §G "Charts", §H.
  *
- * A title line, the emoji row, the honest visibility note, then the report's
+ * A title line, the honest visibility note, then the report's
  * charts as rows moved and removed with WORDS (no drag handle, no trash icon,
  * no menu). The foot carries the one primary action, with the destructive path
  * as the quiet word at its left.
@@ -40,7 +39,6 @@ export default function DashboardSheet({ open, uri, onClose }) {
   const widgets = editing ? widgetsForDashboard(editing.uri) : []
 
   const [title, setTitle] = useState('')
-  const [icon, setIcon] = useState('')
   const [visibility, setVisibility] = useState('unlisted')
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -49,7 +47,6 @@ export default function DashboardSheet({ open, uri, onClose }) {
     if (!open) return
     const v = editing?.value
     setTitle(v?.title || '')
-    setIcon(v?.icon || '')
     setVisibility(v?.visibility === 'public' ? 'public' : 'unlisted')
     setConfirm(false)
     // Seeded from the sheet and the record it edits — not from the record
@@ -61,7 +58,9 @@ export default function DashboardSheet({ open, uri, onClose }) {
     if (!title.trim() || saving) return
     setSaving(true)
     try {
-      const fields = { title: title.trim(), icon: icon || undefined, visibility }
+      // `icon` is not edited here (nothing renders a report's emoji — §J), so
+      // an existing one is carried through rather than dropped.
+      const fields = { title: title.trim(), icon: editing?.value?.icon || undefined, visibility }
       if (editing) await updateDashboard(editing, fields)
       else await createDashboard(fields)
       onClose()
@@ -105,6 +104,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
       open={open}
       onClose={onClose}
       scrim={false}
+      scrollResetKey={uri || 'new'}
       title={editing ? `Report · ${editing.value?.title || 'report'}` : 'New report'}
       left={
         <button type="button" className="mt-s mt-dim" onClick={onClose}>
@@ -119,7 +119,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
             </Btn>
           ) : (
             <Btn variant="text" onClick={onClose}>
-              Leave it
+              Discard it
             </Btn>
           )}
           <Btn onClick={submit} disabled={!title.trim() || saving}>
@@ -139,13 +139,11 @@ export default function DashboardSheet({ open, uri, onClose }) {
         />
       </Field>
 
-      <EmojiPicker value={icon} onChange={setIcon} variant="row" suggestFrom={title} />
-
       <Field
         k="Visibility"
         as="div"
         top
-        note="Every record is public on the network either way. Unlisted only keeps this report off the feed and your profile."
+        note="Every record is public on the network either way. Unlisted only keeps this report off the feed and your profile — and no surface in the app shows anyone else's reports yet."
       >
         <Words value={visibility} onChange={setVisibility} ariaLabel="Report visibility" options={VISIBILITY} />
       </Field>

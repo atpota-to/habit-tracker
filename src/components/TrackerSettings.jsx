@@ -75,8 +75,8 @@ export function configLine(tracker, entries, substrate, method) {
   const meta = SUBSTRATE_META[substrate]
   if (meta) config.push(meta.label)
   const mm = method ? INPUT_METHOD_META[method] : null
-  // Dataset's substrate and its one input method are both "Multi-field";
-  // printing both put a separator between a word and itself.
+  // A substrate whose one input method carries the same word would print a
+  // separator between a word and itself.
   if (mm && mm.label !== meta?.label) config.push(mm.label)
   if (substrate === 'project') {
     const ms = tracker.value?.milestones || []

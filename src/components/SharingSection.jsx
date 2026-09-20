@@ -22,7 +22,7 @@ export default function SharingSection() {
     <Section label="Sharing" note="posts to your own Bluesky">
       <Group>
         <Row>
-          <span className="mt-row-k">Auto-post logs</span>
+          <span className="mt-row-k">Auto-post</span>
           <Words
             value={enabled ? 'on' : 'off'}
             onChange={(v) => setAutoShareEnabled(v === 'on')}

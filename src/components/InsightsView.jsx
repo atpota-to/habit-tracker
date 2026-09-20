@@ -3,6 +3,7 @@ import { useTrackers, widgetsForDashboard } from '../state/trackerStore.js'
 import { openDashboardEdit, openWidgetEdit, openBskyCompose } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useChrome } from '../hooks/useChrome.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
 import { pluralize } from '../utils/format.js'
 import { widgetPostText, widgetCardEmbed } from '../utils/shareText.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
@@ -20,23 +21,47 @@ import Empty from './mt/Empty.jsx'
  * picking "the selected report": every report is on the page, in order, the
  * way every other list in the app is.
  *
+ * The chrome follows §C.1 / §C.2: on a phone the "+ Report" word sits in the
+ * top bar the way `Week.dc.html` puts "+ Track" there; on desktop the bar's
+ * right is the screen's status line ("2 REPORTS · 5 CHARTS") and the action
+ * moves to the desk foot.
+ *
  * The screen owns no maths. Every figure comes from `utils/analytics.js` and
  * `utils/metrics.js` through `utils/insightsView.js`; every write goes through
  * the offline-first store.
  */
 export default function InsightsView() {
-  const { dashboards } = useTrackers()
+  const { dashboards, widgets } = useTrackers()
+  const isMobile = useIsMobile()
+
+  const countLine =
+    dashboards.length > 0
+      ? `${pluralize(dashboards.length, 'report')} · ${pluralize(widgets.length, 'chart')}`
+      : ''
 
   const chrome = useMemo(
     () => ({
       title: 'Charts',
-      right: (
-        <Btn variant="line" size="s" className="mt-chart-add" onClick={() => openDashboardEdit()}>
+      // Week.dc.html's right cluster: the reading, then the small boxed caps
+      // word. On desktop the bar keeps the reading and the action moves to
+      // the desk foot, where it is an ordinary button (§C.2).
+      right: isMobile ? (
+        <>
+          {countLine ? <span className="mt-caps--l">{countLine}</span> : null}
+          <Btn variant="line" size="s" className="mt-chart-add" onClick={() => openDashboardEdit()}>
+            + Report
+          </Btn>
+        </>
+      ) : countLine ? (
+        <span className="mt-caps--l">{countLine}</span>
+      ) : null,
+      act: isMobile ? null : (
+        <Btn variant="line" onClick={() => openDashboardEdit()}>
           + Report
         </Btn>
       ),
     }),
-    []
+    [isMobile, countLine]
   )
   useChrome(chrome)
 
@@ -45,7 +70,7 @@ export default function InsightsView() {
       <Empty
         title="No reports yet"
         copy="A report collects charts of your tracks — a calendar, a week of bars, a headline figure — on one page you can come back to."
-        action={<Btn onClick={() => openDashboardEdit()}>+ Report</Btn>}
+        action={<Btn onClick={() => openDashboardEdit()}>Create a report</Btn>}
       />
     )
   }
@@ -88,7 +113,7 @@ function Report({ dashboard }) {
       action={
         <span className="mt-chart-acts">
           <Btn variant="text" size="s" onClick={() => openDashboardEdit(dashboard.uri)} ariaLabel={`Edit the report ${title}`}>
-            Edit
+            Edit the report
           </Btn>
           {widgets.length > 0 ? (
             <Btn variant="text" size="s" onClick={shareReport} ariaLabel={`Share the report ${title} to Bluesky`}>
@@ -99,7 +124,7 @@ function Report({ dashboard }) {
       }
     >
       {widgets.length === 0 ? (
-        <p className="mt-meta mt-dim mt-mb-2">No charts in this report yet.</p>
+        <p className="mt-copy mt-dim mt-mb-2">No charts in this report yet.</p>
       ) : (
         widgets.map((w) => (
           <DashboardWidget key={w.uri} widget={w} editing onEdit={() => openWidgetEdit(dashboard.uri, w.uri)} />

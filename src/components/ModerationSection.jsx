@@ -35,17 +35,20 @@ export default function ModerationSection() {
   return (
     <Section label="Moderation" note="a gate on this app’s surfaces, not encryption">
       <Group>
-        <Row>
-          <span className="mt-row-k">Who can reply</span>
-          <Words
-            value={def}
-            onChange={setDefaultEngagement}
-            options={ENGAGEMENT_WORDS}
-            ariaLabel="Default engagement"
-          />
-          <span className="mt-row-t" aria-hidden="true" />
-        </Row>
+        <Row k="Who can reply" v={engagementLabel(def)} />
       </Group>
+      {/* Five words do not fit a row's value column, so — exactly as the
+          colour scheme below — the row STATES the choice and the words that
+          change it take the full width under it (§C.5: they wrap, they never
+          become a select). */}
+      <div className="mt-mt-3">
+        <Words
+          value={def}
+          onChange={setDefaultEngagement}
+          options={ENGAGEMENT_WORDS}
+          ariaLabel="Default engagement"
+        />
+      </div>
       <div className="mt-note">
         {HELP[def]} New tracks start here, and each one can say something else in its own settings. Every record
         is public on the network either way.

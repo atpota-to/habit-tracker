@@ -213,7 +213,12 @@ function Shell({ override }) {
   // The running-clock strip is in flow under the top bar; anything else that
   // sticks (the Log's column heads, the desktop inspector) has to clear it.
   const { running } = useClock()
-  const clockH = running ? 'calc(var(--tap) + 1px)' : '0px'
+  // The strip is `min-height: var(--tap)` with a 1px bottom border and
+  // `box-sizing: border-box`, so --tap IS its rendered height. Adding the
+  // border again pushed everything that sticks under it 1px too low, and a
+  // sliver of the scrolled row showed through the gap (the Log's column
+  // heads, most visibly).
+  const clockH = running ? 'var(--tap)' : '0px'
   useEffect(() => {
     const root = document.documentElement
     root.style.setProperty('--dock-h', band)

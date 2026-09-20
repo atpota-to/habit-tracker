@@ -59,6 +59,32 @@
   justify-content: flex-end;
 }
 
+/* An action IN the bar is Week.dc.html's "+ Track": a 12px narrow-caps word
+   in a 1px ink box with 3px 7px of air — not a 36px button filling the 44px
+   bar. One rule, so every screen's bar action ("+ Track", "+ Report",
+   "+ League") speaks with the same voice. The box is small; the target is
+   not — ::after carries the tap area out to the height of the bar. */
+.mt-topbar .mt-btn--line {
+  position: relative;
+  height: auto;
+  min-height: 0;
+  padding: 3px 7px;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-l);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mt-topbar .mt-btn--line::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -10px;
+  bottom: -10px;
+}
+
 /* The screen's name: a NOUN in narrow caps ("WEEK 38", "SOLO · TIME"). Size
    and tracking come from .mt-caps--l / --xl; this only keeps it on one line. */
 .mt-topbar-title {

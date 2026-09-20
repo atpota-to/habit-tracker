@@ -41,7 +41,7 @@ export const SUBSTRATE_META = {
     blurb: 'A running log',
   },
   dataset: {
-    label: 'Multi-field',
+    label: 'Dataset',
     color: 'var(--kind-dataset)',
     soft: 'var(--kind-dataset-soft)',
     blurb: 'A form / table',
@@ -88,7 +88,7 @@ export const INPUT_METHOD_META = {
   },
   value: {
     substrate: 'number',
-    label: 'Measurement',
+    label: 'Value',
     blurb: 'A number + unit',
     icon: 'Ruler',
   },
@@ -100,7 +100,7 @@ export const INPUT_METHOD_META = {
   },
   clock: {
     substrate: 'time',
-    label: 'Timer',
+    label: 'Clock',
     blurb: 'Start / stop the clock',
     icon: 'Clock',
   },
@@ -124,7 +124,7 @@ export const INPUT_METHOD_META = {
   },
   form: {
     substrate: 'dataset',
-    label: 'Multi-field',
+    label: 'Form',
     blurb: 'A form / table',
     icon: 'Table2',
   },

@@ -118,6 +118,9 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
           {bsky ? (
             <Section label="Profile source">
               <div role="radiogroup" aria-label="Profile source">
+                {/* A run of options opens on a 1px ink line, as the wizard's
+                    groups do (New-1-Kind.dc.html). */}
+                <div className="mt-rule" aria-hidden="true" />
                 {MODES.map((m) => {
                   const on = mode === m.id
                   return (
@@ -133,7 +136,7 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
                         <span className="mt-ob-opt-name">{m.label}</span>
                         <span className="mt-meta mt-dim">{m.sub}</span>
                       </span>
-                      <span className="mt-row-t">{on ? 'Chosen' : ''}</span>
+                      <span className="mt-row-t mt-right">{on ? 'Chosen' : ''}</span>
                     </button>
                   )
                 })}

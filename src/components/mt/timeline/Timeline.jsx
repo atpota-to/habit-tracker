@@ -25,6 +25,11 @@ import { ZOOMS, windowFor, nowX as nowXOf } from '../../../utils/timeline.js'
  * @param {object} marksByTrack  { [uri]: Mark[] }
  * @param {Function} [onTapToday]  (uri) => void — a tap in the today column
  *   (a counter steps, a toggle flips: §E.4), distinct from `onTapLane`.
+ * @param {number} [groupInset]  how far a folder divider is indented. The
+ *   label column and the divider are separate measures: a board may widen its
+ *   names without pushing the dividers off the gutter, so this defaults to
+ *   the CSS gutter rather than to `labelCol`.
+ * @param {'auto'|'long'} [rulerLabelStyle]  'long' dates every column.
  */
 export function Timeline({
   zoom = 'week',
@@ -44,9 +49,11 @@ export function Timeline({
   onTapToday,
   onScrub,
   labelCol,
+  groupInset,
   size = 'full',
   rulerLabels = true,
   rulerLabel = 'Track',
+  rulerLabelStyle = 'auto',
   playheadLabel,
   className,
 }) {
@@ -55,6 +62,7 @@ export function Timeline({
   const x = nowXOf(w, now)
   const todayCol = w.cols.findIndex((c) => c.today)
   const col = labelCol == null ? null : Number(labelCol)
+  const inset = groupInset == null ? null : Number(groupInset)
   const pinch = useRef(null)
 
   function onPointerDown(e) {
@@ -104,6 +112,7 @@ export function Timeline({
           now={now}
           labelCol={col}
           label={rulerLabel}
+          labels={rulerLabelStyle}
           onShift={onShift}
           onToday={onToday}
         />
@@ -112,7 +121,7 @@ export function Timeline({
       {(groups || [{ key: '_', label: null, tracks }]).map((g) => (
         <Fragment key={g.key ?? g.label ?? '_'}>
           {g.label ? (
-            <div className="mt-tl-group" style={col != null ? { paddingLeft: `${col}px` } : undefined}>
+            <div className="mt-tl-group" style={inset != null ? { paddingLeft: `${inset}px` } : undefined}>
               {g.label}
             </div>
           ) : null}

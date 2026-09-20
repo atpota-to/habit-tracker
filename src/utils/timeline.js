@@ -180,6 +180,9 @@ export function windowFor(zoom, anchor = new Date(), now = new Date()) {
       end: ce,
       // "Mon 14" for the first column and for today, else the weekday alone.
       label: i === 0 || today ? dayName(cs) : DAY_SHORT[cs.getDay()],
+      // Every column dated, for a ruler wide enough to print it (the desktop
+      // board: Desktop-Timeline.dc.html dates all seven).
+      long: dayName(cs),
       short: DAY_SHORT[cs.getDay()],
       today,
       future: key > todayKey,
@@ -728,6 +731,10 @@ function listMarks({ tracker, entries, window: w, zoom, name }) {
     const text = firstWords(e.value?.title || e.value?.note || e.value?.choice || '')
     const showStub = x0 - lastStubX > 0.08
     if (showStub) lastStubX = x0
+    // A stub near the right edge would be cut mid-word by the lane's own clip
+    // ("Staked tom"), so it is laid out to the LEFT of its stem instead. The
+    // renderer reads `stubEnd`; the words survive either way.
+    const stubEnd = showStub && x0 > 0.78
     marks.push({
       id: `${tracker.uri}:${e.rkey}`,
       kind: 'flag',
@@ -736,6 +743,7 @@ function listMarks({ tracker, entries, window: w, zoom, name }) {
       y0: LANE.flagTop,
       y1: LANE.flagTop + LANE.flagH,
       stub: showStub ? text : '',
+      stubEnd,
       backfill: !!e.value?.backfill,
       entry: e,
       date: e.value?.date,
@@ -917,19 +925,29 @@ function projectMarks({ tracker, window: w, now, name }) {
       aria: ariaOf(name, 'elapsed', `since ${dayName(start)}`),
     })
   }
+  // Names alternate above and below the region, so a name only ever collides
+  // with the previous one on ITS OWN side. When even that is too close (two
+  // steps inside one column) the later name stands down and the step reads as
+  // a diamond alone — the same rule the list's stubs follow.
+  const MIN_GAP = 0.16
+  const lastOn = [-Infinity, -Infinity]
   ms.forEach((m, i) => {
     const at = m.doneAt || m.dueDate
     if (!at) return
     const d = timeOf(at)
     if (!d || d < w.start || d > w.end) return
     const done = !!m.done && !m.trackerUri
+    const x = xOf(d, w)
+    const side = i % 2 === 0 ? 0 : 1
+    const named = x - lastOn[side] > MIN_GAP
+    if (named) lastOn[side] = x
     marks.push({
       id: `${tracker.uri}:ms:${m.id || i}`,
       kind: done ? 'diamond' : 'diamond-plan',
       x0: xOf(d, w),
       x1: xOf(d, w),
       y0: LANE.diamondTop,
-      label: m.title || `Step ${i + 1}`,
+      label: named ? m.title || `Step ${i + 1}` : '',
       above: i % 2 === 0,
       plan: !done,
       milestone: m,

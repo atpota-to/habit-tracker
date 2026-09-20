@@ -19,9 +19,12 @@ import { capBars, formatNum } from '../../utils/insightsView.js'
  */
 export default function LineChart({ points = [], area = false, goal = null, label, format = formatNum, cap = 14, ariaLabel }) {
   const top = useMemo(() => max(points, (p) => (p?.value == null ? undefined : Number(p.value))) ?? 0, [points])
-  const { rows } = useMemo(() => capBars(points, cap), [points, cap])
+  const { rows, of } = useMemo(() => capBars(points, cap), [points, cap])
 
   if (!points.length) return <p className="mt-meta mt-dim">Nothing logged yet.</p>
+
+  // A cap that trims says so: a chart never drops days in silence.
+  const note = of > rows.length ? `the last ${rows.length} days of ${of}` : null
 
   const dayLabel = (p) =>
     p.date instanceof Date ? p.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : p.key
@@ -32,6 +35,7 @@ export default function LineChart({ points = [], area = false, goal = null, labe
       max={top > 0 ? top : undefined}
       label={label}
       goal={goal}
+      note={note}
       format={format}
       ariaLabel={ariaLabel || (area ? 'Daily readings' : 'Daily readings')}
     />

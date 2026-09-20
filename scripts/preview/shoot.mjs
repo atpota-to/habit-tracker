@@ -422,7 +422,7 @@ async function main() {
   mkdirSync(outDir, { recursive: true })
 
   const now = new Date()
-  const fixture = buildFixture(PREVIEW_DID, now)
+  const fixture = buildFixture(PREVIEW_DID, now, { theme: opts.theme })
 
   const { chromium } = loadPlaywright()
 

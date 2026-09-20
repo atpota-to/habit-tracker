@@ -1551,7 +1551,18 @@ button.mt-league-row:active {
    ordinary row groups; the avatar sits in the key column. */
 
 .mt-league-invite .mt-group {
-  margin-top: 8px;
+  /* The search line ends in its own ink underline; a group's opening line
+     8px below it reads as one mistake in two parts. */
+  margin-top: 14px;
+}
+
+/* The native search widget draws a browser-blue clear button — chrome in
+   somebody else's colour. The word row and the input's own line are the
+   whole control (§4 rule: widgets are not ours to inherit either). */
+.mt-league-invite input[type='search']::-webkit-search-cancel-button,
+.mt-league-invite input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .mt-league-invite .mt-row-k {
@@ -1646,21 +1657,25 @@ button.mt-league-row:active {
 
 /* APP SETTINGS + ONBOARDING — docs/multitrack.md §G ("App settings",
    "Onboarding"), artboards Settings.dc.html (the row grammar) and
-   New-1-Kind.dc.html (the option rows).
+   New-1-Kind.dc.html (the wizard bar, the option rows, the foot).
 
    Settings itself needs no geometry of its own: it is Sections of Rows, and
    every one of those is a primitive. What lives here is the ONBOARDING shell,
    which renders outside the app shell (Layout returns it instead) and so owns
-   its own head line and its own foot. */
+   its own bar and its own foot. */
 
-/* The step head: the caps noun at the left, the step count at the right,
-   sitting above the step's title. */
+/* The wizard's bar (New-1-Kind.dc.html: 44px, the way out at the left, the
+   caps noun and the step count at the right, a 1px ink line under it). It
+   sits inside the page's gutter, so the rule insets exactly as a section's
+   ink line does — the app has no full-bleed rules inside a padded page. */
 .mt-ob-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 16px 0 14px;
+  height: var(--topbar-h);
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--tx);
 }
 
 /* The option row's name (New-1-Kind.dc.html: 15px 600 over a 12px dim sub).
@@ -1672,10 +1687,10 @@ button.mt-league-row:active {
   line-height: 1.25;
 }
 
-/* The wizard's foot: 56px, an ink line on top, a quiet word at the left and
-   the one ink action at the right — the artboards' page foot (--foot-h). It
-   is STICKY, never fixed: the document is the scroll region, exactly as the
-   dock is in the shell. */
+/* The wizard's foot: 56px, an ink line on top, the quiet secondary (Back, or
+   the step's status line) at the left and the one ink action at the right —
+   the artboards' page foot (--foot-h). It is STICKY, never fixed: the
+   document is the scroll region, exactly as the dock is in the shell. */
 .mt-ob-foot {
   position: sticky;
   bottom: 0;
@@ -1690,16 +1705,15 @@ button.mt-league-row:active {
   border-top: 1px solid var(--tx);
 }
 
+/* The foot's status line yields to the action beside it rather than pushing
+   it off the edge. */
+.mt-ob-foot > .mt-meta {
+  min-width: 0;
+}
+
 /* A step's content ends on the foot, so it keeps a little air under it. */
 .mt-ob {
   padding-bottom: 24px;
-}
-
-/* Sign out is the one destructive word on the page, so it reads in --neg.
-   It needs a class of its own because .mt-btn--text sets the quiet colour and
-   m11 loads before this file. */
-.mt-set-signout {
-  color: var(--neg);
 }
 
 /* A settings page is a column of rows, and a row is unreadable when its
@@ -2528,23 +2542,52 @@ button.mt-league-row:active {
 /* ==== insights (charts) ==== */
 
 /* The CHARTS tab — docs/multitrack.md §G "Charts (insights)";
-   Solo-Dataset.dc.html (the flat bars) and Main.dc.html (the language).
-   Geometry only: every colour here is a token, and the only hue on the whole
-   screen is the track's tape label, resolved from data-label into --mt-label
-   by m20-timeline.css. No card, no panel, no radius, no axis furniture. */
+   Solo-Dataset.dc.html (the flat bars, its caps chart head) and Main.dc.html
+   (the language). Geometry only: every colour here is a token, and the only
+   hue on the whole screen is the track's tape label, resolved from data-label
+   into --mt-label by m20-timeline.css. No card, no panel, no radius, no axis
+   furniture. */
 
-/* "+ Report" in the top bar: the artboard's small 1px ink box, in the narrow
-   caps voice the bar speaks. */
+/* "+ Report" in the top bar: Week.dc.html's "+ Track" — a 12px narrow-caps
+   word in a 1px ink box with 3px 7px of air, NOT a 36px button filling the
+   44px bar. The box is small; the target is not — ::after carries the tap
+   area out to the height of the bar. */
 .mt-chart-add {
-  padding: 0 8px;
+  position: relative;
+  height: auto;
+  min-height: 0;
+  padding: 3px 7px;
   font-family: var(--font-narrow);
   font-size: var(--fs-caps-l);
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-/* The report head's two words (Edit · Share to Bluesky). A section head is
-   30px tall, so the words sit in it rather than overflowing it. */
+.mt-chart-add::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -10px;
+  bottom: -10px;
+}
+
+/* The report's own name is the strong line on the page: 600 ink caps over an
+   ink rule (Main.dc.html's section heads), so the parent never reads quieter
+   than the widget captions under it. Its action words keep the head's voice. */
+.mt-charts .mt-sec-head {
+  border-bottom: 1px solid var(--tx);
+}
+
+.mt-charts .mt-sec-head > span:first-child {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+/* The report head's two words (Edit the report · Share to Bluesky).
+   m10-rows.css already drops the 44px box for a word in a section head and
+   puts it in the caps voice; this only keeps the pair together at the right. */
 .mt-chart-acts {
   display: flex;
   align-items: flex-end;
@@ -2552,24 +2595,17 @@ button.mt-league-row:active {
   flex-shrink: 0;
 }
 
-/* The words sit ON the head's baseline: the box grows upward from the text so
-   the target stays a target without lifting the word off the line. */
-.mt-chart-acts > .mt-btn {
-  height: auto;
-  min-height: 0;
-  padding: 10px 0 0;
-}
-
 /* ---- one widget ------------------------------------------------------------
-   A caps line under a 1px ink rule, the headline figure, then the mark. The
-   rule IS the frame; blocks separate by paper, never by a second border. */
+   A caps caption, the headline figure, then the mark — Solo-Dataset.dc.html's
+   "Volume this week · 7,642 kg" block, which carries no rule of its own: the
+   report's ink rule is the frame and paper separates the blocks. */
 
 .mt-chart {
-  padding-top: 10px;
+  padding-top: 14px;
 }
 
 .mt-chart + .mt-chart {
-  margin-top: 22px;
+  margin-top: 26px;
 }
 
 .mt-chart-head {
@@ -2577,8 +2613,7 @@ button.mt-league-row:active {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--tx);
+  margin-bottom: 4px;
 }
 
 /* The caps line names the track, the mark and the scope. It WRAPS rather than
@@ -2595,18 +2630,41 @@ button.mt-league-row:active {
   align-self: center;
 }
 
+/* A widget's working words sit IN its caps head, so they speak in the head's
+   voice (narrow caps 10px dim) instead of shouting in 13px sans twice per
+   chart. The word hugs its text; the tap area is carried out around it. */
 .mt-chart-tools {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 14px;
   flex-shrink: 0;
+}
+
+.mt-chart-tools .mt-btn--text {
+  position: relative;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.mt-chart-tools .mt-btn--text::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -12px;
+  bottom: -12px;
 }
 
 .mt-chart-fig {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 2px;
 }
 
 .mt-chart-body {
@@ -2625,9 +2683,10 @@ button.mt-league-row:active {
 }
 
 /* ---- flat bars -------------------------------------------------------------
-   Solo-Dataset.dc.html: a 58px key, the bar, the figure hard right, 22px to a
-   row. The bar is 10px of the track's tape label; a category split dims it by
-   its tint, which is an opacity of the same one colour (§A.2). */
+   Solo-Dataset.dc.html, verbatim: a 52px key in ink, the bar, the figure hard
+   right in 60px, 22px to a row, 10px gaps, 12.5px type. The bar is 10px of the
+   track's tape label; a category split dims it by its tint, which is an
+   opacity of the same one colour (§A.2). */
 
 .mt-chart-bars {
   display: block;
@@ -2635,11 +2694,12 @@ button.mt-league-row:active {
 
 .mt-chart-bar {
   display: grid;
-  grid-template-columns: var(--mt-chart-key, 58px) minmax(0, 1fr) var(--mt-chart-val, 64px);
+  /* The three columns are set inline by FlatBars (52px · 1fr · 60px, or the
+     wider pair a category split asks for): a grid template is geometry. */
   align-items: center;
   gap: 10px;
   height: 22px;
-  font-size: var(--fs-meta);
+  font-size: 12.5px;
 }
 
 .mt-chart-bar-k {
@@ -2673,7 +2733,6 @@ button.mt-league-row:active {
 
 .mt-chart-bar-v {
   text-align: right;
-  font-size: var(--fs-meta);
 }
 
 /* ---- the calendar ----------------------------------------------------------
@@ -2710,20 +2769,6 @@ button.mt-league-row:active {
   margin-top: 4px;
 }
 
-/* A stat widget's row pair opens directly under the head's own ink line, so
-   the group does not draw a second one ten pixels below it. */
-.mt-chart-body > .mt-group {
-  border-top: 0;
-}
-
-/* A `stat` widget prints its figure in the ROW PAIR rather than twice: the
-   28px figure rides the row's value cell. */
-.mt-chart-statfig {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
 /* ---- the report editor ------------------------------------------------------
    A chart in the list is a name and three words. */
 
@@ -2750,7 +2795,7 @@ button.mt-league-row:active {
 }
 
 /* The track picker: a swatch and a name against the word that says which one
-   is chosen. */
+   is chosen. The chosen row's ink 600 is .mt-row--on's, from m10. */
 .mt-chart-pick {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
@@ -2764,6 +2809,10 @@ button.mt-league-row:active {
   font-size: var(--fs-m);
   overflow: hidden;
   white-space: nowrap;
+}
+
+.mt-chart-pick.mt-row--on > .mt-row-k {
+  font-weight: 600;
 }
 
 @media (min-width: 1000px) {

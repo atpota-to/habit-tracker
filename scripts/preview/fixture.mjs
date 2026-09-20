@@ -118,7 +118,10 @@ function rng(seed) {
 
 // -------------------------------------------------------------------- builders
 
-export function buildFixture(did = PREVIEW_DID, now = new Date()) {
+export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
+  // `theme` rides the preferences record so `shoot.mjs --theme dark` is not undone
+  // by SettingsSync applying a light record to the DOM after boot.
+  const themePref = opts.theme === 'dark' ? 'dark' : 'light'
   const nowMs = now.getTime()
   const iso = (d) => new Date(d).toISOString()
   const uriOf = (collection, rkey) => `at://${did}/${collection}/${rkey}`
@@ -532,7 +535,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date()) {
   const preferencesValue = {
     $type: C.preferences,
     hand: 'right',
-    theme: 'light',
+    theme: themePref,
     scheme: 'sky',
     uiStyle: 'default',
     navOrder: ['insights', 'challenges', 'feed', 'profile', 'trackers'],

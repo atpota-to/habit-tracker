@@ -7,14 +7,18 @@ import AtmosphereExplainer from './AtmosphereExplainer.jsx'
 import ProfileStep from './ProfileStep.jsx'
 import PersonaGrid from './PersonaGrid.jsx'
 import PersonaTrackerList from './PersonaTrackerList.jsx'
+import MiniLane, { shapeOf } from './MiniLane.jsx'
 import Row, { Group, Section } from '../mt/Row.jsx'
 import Words from '../mt/Words.jsx'
 import Btn from '../mt/Btn.jsx'
 
-// The steps, and the caps noun each one wears (§I: a caps label is a noun).
+// The steps. The bar wears ONE caps noun with the step count beside it —
+// "GETTING STARTED · 2 OF 5", exactly as the wizard's bar reads "NEW TRACK ·
+// 1 OF 3" (§I, New-1-Kind.dc.html) — so the step's own question is free to be
+// the 22px title underneath instead of repeating the label.
 const STEP = { WELCOME: 0, HOW: 1, PROFILE: 2, PERSONAS: 3, REVIEW: 4, DONE: 5 }
 const FLOW_STEPS = 5 // welcome · how it works · profile · personas · review
-const TITLES = ['Welcome', 'How it works', 'Your profile', 'What do you do', 'Your first tracks', 'Ready']
+const CAPS = 'Getting started'
 
 const YESNO = [
   { id: 'yes', label: 'Yes' },
@@ -180,14 +184,36 @@ export default function Onboarding() {
   }
   const back = () => setStep((s) => Math.max(STEP.WELCOME, s - 1))
 
-  const nextLabel =
-    step === STEP.DONE
-      ? 'Start tracking'
-      : step === STEP.PROFILE && savingProfile
-        ? 'Saving…'
-        : step === STEP.REVIEW && seeding
-          ? 'Adding…'
-          : 'Next'
+  // §I: a button is a VERB WITH ITS OBJECT, and the wizard's own foot reads
+  // "Next: tune it" / "Create track". Each step names where Next goes.
+  const nextLabel = (() => {
+    if (step === STEP.DONE) return 'Start tracking'
+    if (step === STEP.WELCOME) return 'Next: how it works'
+    if (step === STEP.HOW) return 'Next: your profile'
+    if (step === STEP.PROFILE) return savingProfile ? 'Saving…' : 'Next: what you track'
+    if (step === STEP.PERSONAS) return 'Next: your first tracks'
+    if (seeding) return 'Adding…'
+    if (!enabledCount) return 'Finish without tracks'
+    return enabledCount === 1 ? 'Add 1 track' : `Add ${enabledCount} tracks`
+  })()
+
+  // The foot's left slot is the artboards' quiet secondary: Back once there is
+  // somewhere to go back to, and otherwise the step's one-line status
+  // ("Chosen: Measure" / "Run · km · brick · reach 20 a week").
+  const footNote =
+    step === STEP.WELCOME
+      ? 'Five short steps. Skip at any time.'
+      : step === STEP.DONE
+        ? added.presets.length
+          ? `${added.presets.length === 1 ? '1 track' : `${added.presets.length} tracks`}${
+              added.folders.length === 1
+                ? ' · 1 folder'
+                : added.folders.length
+                  ? ` · ${added.folders.length} folders`
+                  : ''
+            } written.`
+          : 'Nothing written.'
+        : null
 
   // NOT a dialog: it IS the document. Layout returns it instead of the shell,
   // it scrolls as the page, and there is deliberately no body-scroll lock.
@@ -195,9 +221,22 @@ export default function Onboarding() {
   return (
     <div className="mt-app" data-dock="none">
       <main className="mt-page mt-ob" aria-label="Getting started">
+        {/* The wizard's bar (New-1-Kind.dc.html): the way out at the left, the
+            caps noun and the step count at the right, a 1px ink line under. */}
         <div className="mt-ob-head">
-          <span className="mt-caps--l mt-ink">{TITLES[step]}</span>
-          <span className="mt-caps--s">{step < STEP.DONE ? `Step ${step + 1} of ${FLOW_STEPS}` : 'Done'}</span>
+          {/* The way out. On the outro there is nothing left to skip — the
+              tracks are written — so the slot is empty and the foot's one
+              action carries you in. */}
+          {step < STEP.DONE ? (
+            <Btn variant="text" onClick={close} ariaLabel="Skip setting up">
+              Skip
+            </Btn>
+          ) : (
+            <span />
+          )}
+          <span className="mt-caps--l mt-ink">
+            {CAPS} · {step < STEP.DONE ? `${step + 1} of ${FLOW_STEPS}` : 'done'}
+          </span>
         </div>
 
         {step === STEP.WELCOME ? (
@@ -216,9 +255,9 @@ export default function Onboarding() {
             ) : null}
             <Section label="What you get">
               <Group>
-                <Row k="Six kinds" v="A habit to a project" />
-                <Row k="Offline" v="Logs now, syncs later" />
-                <Row k="Yours" v="An account you own" />
+                <Row k="Six shapes" v="From a habit to a project" />
+                <Row k="Offline" v="Log now, sync later" />
+                <Row k="Yours" v="An account and records you own" />
               </Group>
             </Section>
           </>
@@ -301,10 +340,24 @@ export default function Onboarding() {
                 : 'No tracks yet. Make one whenever you like — the + Track word is on the Tracks screen.'}
             </p>
             {added.presets.length > 0 ? (
-              <Section label={added.presets.length === 1 ? '1 track' : `${added.presets.length} tracks`}>
+              <Section
+                label={added.presets.length === 1 ? '1 track' : `${added.presets.length} tracks`}
+                note={added.folders.length ? added.folders.join(' · ') : null}
+              >
                 <Group>
                   {added.presets.map((p) => (
-                    <Row key={p.id} k={p.name} v={p.blurb || ''} />
+                    <Row
+                      key={p.id}
+                      // Geometry only: a track's name is not a key, so it
+                      // takes the row and its mark sits beside it.
+                      style={{ gridTemplateColumns: 'minmax(0, 1fr) 96px' }}
+                    >
+                      <span className="mt-col mt-grow">
+                        <span className="mt-ellipsis">{p.name}</span>
+                        {p.blurb ? <span className="mt-meta mt-dim mt-ellipsis">{p.blurb}</span> : null}
+                      </span>
+                      <MiniLane kind={shapeOf(p)} />
+                    </Row>
                   ))}
                 </Group>
               </Section>
@@ -314,14 +367,10 @@ export default function Onboarding() {
       </main>
 
       <div className="mt-ob-foot">
-        {step === STEP.WELCOME ? (
-          <Btn variant="text" onClick={close}>
-            Skip
-          </Btn>
-        ) : step === STEP.DONE ? (
-          // Nothing to go back TO: the tracks are written. The outro's one
-          // action carries you into the app.
-          <span />
+        {/* Nothing to go back TO on the first step or the outro (the tracks
+            are written), so those two carry the status line instead. */}
+        {footNote ? (
+          <span className="mt-meta mt-dim mt-ellipsis">{footNote}</span>
         ) : (
           <Btn variant="text" onClick={back} disabled={savingProfile || seeding}>
             Back

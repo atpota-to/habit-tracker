@@ -354,6 +354,14 @@ button.mt-track-label:active {
   text-overflow: ellipsis;
 }
 
+/* A stub whose stem sits near the lane's right edge is laid out to the LEFT
+   of the stem instead, so the lane's clip cannot cut it mid-word. */
+.mt-mark--flag-stub-end {
+  left: auto;
+  right: 11px;
+  text-align: right;
+}
+
 /* dataset — 5px rows stacked 9px apart, the overflow counted in a stub. */
 .mt-mark--row {
   height: 5px;

@@ -32,6 +32,15 @@ export const TYPE_WORD = {
 
 export const PERIOD_WORD = { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }
 
+/**
+ * The word a split widget's head prints — the SAME word the editor offers, so
+ * the head names the mark the user picked ("Categories" for a time track's
+ * tints, "Choices" for a list's vocabulary).
+ */
+export function splitWord(substrate) {
+  return substrate === 'time' ? 'Categories' : 'Choices'
+}
+
 export const STAT_WORD = {
   total: 'Total',
   average: 'Average',

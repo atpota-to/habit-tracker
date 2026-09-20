@@ -76,6 +76,7 @@ function TracksBoard({
   onScrub,
   onTapToday,
   rulerLabel,
+  rulerLabelStyle,
 }) {
   const onKeyDown = (e) => {
     if (e.defaultPrevented) return
@@ -131,6 +132,7 @@ function TracksBoard({
         onShift={(d) => shift(d)}
         onToday={() => today()}
         rulerLabel={rulerLabel}
+        rulerLabelStyle={rulerLabelStyle}
         playheadLabel={x == null ? '' : `NOW ${hhmm(now)}`}
         className={win.zoom === 'year' ? 'mt-home-year' : undefined}
       />
@@ -359,6 +361,9 @@ export default function TrackersView() {
   // Week.dc.html heads the column "Track"; the wider Desktop-Timeline board
   // has room for the plural.
   const rulerLabel = isMobile ? 'Track' : 'Tracks'
+  // Desktop-Timeline.dc.html dates every column; the phone has room only for
+  // the first and today, which is what the window itself names.
+  const rulerLabelStyle = isMobile ? 'auto' : 'long'
 
   let body
   if (loading) {
@@ -406,6 +411,7 @@ export default function TrackersView() {
         onScrub={onScrub}
         onTapToday={onTapToday}
         rulerLabel={rulerLabel}
+        rulerLabelStyle={rulerLabelStyle}
       />
     )
   }

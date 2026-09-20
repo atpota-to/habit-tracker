@@ -242,7 +242,10 @@ export default function Scrub({
             {blank ? placeholder : fmt(value)}
           </span>
         )}
-        {unit ? <span className="mt-s mt-dim">{unit}</span> : null}
+        {/* While the row still speaks its verb ("Drag to log") there is no
+            figure for a unit to qualify, so the unit stands down — the hint
+            carries it instead (§I: a reading is a figure WITH its unit). */}
+        {unit && !blank ? <span className="mt-s mt-dim">{unit}</span> : null}
       </span>
 
       <span className="mt-scrub-hint">{hint ?? `drag or type · ${range}`}</span>

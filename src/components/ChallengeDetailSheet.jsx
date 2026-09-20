@@ -186,6 +186,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
       : lifecycle === 'active' && win.daysLeft != null
         ? `${win.daysLeft}d left`
         : null
+  const moreRows = !!((session?.did && ended) || (isOwner && local) || joined)
   const goalText = v ? [rankDescriptor(v), v.goal?.type ? goalLine(v.goal, scale, v.substrate) : null].filter(Boolean).join(' · ') : ''
 
   /* ---- the foot: the one thing to do next -------------------------------- */
@@ -220,7 +221,10 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
         loading ? (
           <SkeletonLines n={4} />
         ) : (
-          <Empty title="League" copy="This league’s record couldn’t be read from its repository." />
+          <Empty
+            title="No record"
+            copy="This league’s record couldn’t be read from its repository — it may have been deleted, or its server may be unreachable."
+          />
         )
       ) : (
         <>
@@ -313,7 +317,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
                 </p>
               ) : !binding ? (
                 <div className="mt-league-acts">
-                  <Btn variant="line" size="s" onClick={() => setBinding(true)}>
+                  <Btn variant="text" onClick={() => setBinding(true)}>
                     Bind an existing track instead
                   </Btn>
                 </div>
@@ -386,21 +390,27 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
           </Section>
 
           {/* ---- more: edit, leave, delete, report ------------------------------ */}
+          {/* Nothing here is unconditional — a stranger's open league has no
+              row at all — and an empty Group would draw its ink line over
+              nothing. */}
           <Section label="More">
-            <Group>
-              {session?.did ? (
-                <Row
-                  onClick={shareInvite}
-                  k="Invite"
-                  v={v.allowlist?.length ? 'Invite them on Bluesky' : 'Share the invite on Bluesky'}
-                  t="›"
-                />
+            {moreRows ? (
+              <Group>
+                {/* While the league is open the foot carries the invite word;
+                    once it has closed the foot is empty, so sharing it lives
+                    here instead of nowhere. */}
+                {session?.did && ended ? (
+                  <Row onClick={shareInvite} k="Share" v="Post this league to Bluesky" t="›" />
               ) : null}
               {isOwner && local ? (
                 <Row onClick={() => openChallengeCreate(uri)} k="Edit" v="Name, dates, goal, invitees" t="›" />
               ) : null}
               {joined ? (
-                <Row onClick={() => leaveChallenge(uri)} k="Leave" v="Keeps the track, drops the standing" t="Leave" />
+                <Row
+                  onClick={() => leaveChallenge(uri)}
+                  k="Leave the league"
+                  v="Keeps your track, drops your standing"
+                />
               ) : null}
               {isOwner && local ? (
                 <Row
@@ -413,11 +423,12 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
                     onClose()
                   }}
                   k="Delete"
-                  v={confirmDel ? 'Press again to delete the league' : 'The league record'}
+                  v={confirmDel ? 'Press again to delete the league' : 'The league record — your track stays'}
                   t={<span className="mt-neg">{confirmDel ? 'Confirm' : 'Delete'}</span>}
                 />
               ) : null}
-            </Group>
+              </Group>
+            ) : null}
             {!isOwner ? (
               <div className="mt-league-acts">
                 <ModerationMenu

@@ -21,7 +21,6 @@ import SharingSection from './SharingSection.jsx'
 import ModerationSection from './ModerationSection.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
-import Btn from './mt/Btn.jsx'
 import BackLink from './mt/BackLink.jsx'
 
 const { version, commit, buildTime } = getVersionInfo()
@@ -126,6 +125,12 @@ export default function SettingsView() {
 
   return (
     <div className="mt-set">
+      {/* The artboard's head sub-line: one dim sentence saying what the page
+          is, under the bar's caps noun. */}
+      <p className="mt-meta mt-dim mt-mb-3">
+        Every choice here rides your own preferences record, so it follows you to your other devices.
+      </p>
+
       <SupporterSection />
       <SharingSection />
       <ReferralSection />
@@ -194,13 +199,14 @@ export default function SettingsView() {
 
       <Section label="Data">
         <Group>
-          <Row k="Everything" v="Trackers, entries and folders" />
+          <Row
+            k="Download"
+            v="All your records, as JSON"
+            t="›"
+            onClick={downloadData}
+            ariaLabel="Download my data as JSON"
+          />
         </Group>
-        <div className="mt-mt-3">
-          <Btn variant="line" onClick={downloadData}>
-            Download my data
-          </Btn>
-        </div>
         <div className="mt-note">
           Your records live in your own AT Protocol repository and are world-readable. Unlisted keeps a track
           off this app’s feed and profiles; it is not encryption.
@@ -220,13 +226,19 @@ export default function SettingsView() {
             onClick={onCheckUpdates}
             disabled={checking}
           />
-          <Row k="Onboarding" v="Replay onboarding" t="›" onClick={openOnboarding} />
+          <Row k="Onboarding" v="Walk through setting up again" t="›" onClick={openOnboarding} />
           <Row k="Signed in" v={session?.handle ? `@${session.handle}` : 'You'} />
+          <Row
+            k="Sign out"
+            v="Ends this session on this device"
+            t="›"
+            onClick={logout}
+            ariaLabel="Sign out"
+          />
         </Group>
-        <div className="mt-mt-3">
-          <Btn variant="text" className="mt-set-signout" onClick={logout}>
-            Sign out
-          </Btn>
+        <div className="mt-note">
+          Signing out leaves your records where they are — in your own repository. Sign back in on any device
+          and everything is there.
         </div>
       </Section>
     </div>

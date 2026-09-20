@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Words, Btn, Empty, Row, Section, Group, goalLine } from './mt/index.js'
+import { Words, Btn, Empty, Row, Section, Group, SkeletonLines, goalLine } from './mt/index.js'
 import LeagueStanding from './LeagueStanding.jsx'
 import { useChrome } from '../hooks/useChrome.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
@@ -76,12 +76,19 @@ function LeagueBlock({ uri, value: initial, myName }) {
   const total = status ? readingText(status, fmt) : ''
   const pace = status ? paceLine(status, lifecycle, win, fmt) : null
 
+  // A league read from someone else's repo: bones at the real row heights
+  // while it arrives, so the board does not jump when it does.
   if (!v) {
     return (
-      <Section label={loading ? 'Loading' : 'League'} note={loading ? '' : 'Could not be read'}>
-        <p className="mt-league-goal mt-meta mt-dim">
-          {loading ? 'Reading the record…' : 'This league’s record could not be read from its repository.'}
-        </p>
+      <Section label="League" note={loading ? 'reading the record…' : 'no record'}>
+        {loading ? (
+          <SkeletonLines n={2} />
+        ) : (
+          <p className="mt-league-goal mt-meta mt-dim">
+            This league’s record could not be read from its repository — it may have been deleted, or its server may
+            be unreachable.
+          </p>
+        )}
       </Section>
     )
   }

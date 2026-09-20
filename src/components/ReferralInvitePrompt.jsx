@@ -81,18 +81,25 @@ export default function ReferralInvitePrompt({ onDone, compact }) {
           />
           <span className="mt-row-t" aria-hidden="true" />
         </Row>
-        <Row>
-          <span className="mt-row-k">This invite</span>
-          <span className="mt-flex mt-gap-3">
-            <button type="button" className="mt-word mt-word--on" onClick={accept} disabled={busy}>
-              {busy ? 'Accepting…' : 'Accept'}
-            </button>
-            <button type="button" className="mt-word" onClick={decline} disabled={busy}>
-              Decline
-            </button>
-          </span>
-          <span className="mt-row-t" aria-hidden="true" />
-        </Row>
+        {/* Two reachable rows, not two words in one: accepting writes a
+            record and declining discards the code — each is an action, and
+            an action is a row (§C.4, rule 5). */}
+        <Row
+          k="Accept"
+          v={busy ? 'Writing the record…' : `Credit ${name} for bringing you here`}
+          t="›"
+          onClick={accept}
+          disabled={busy}
+          ariaLabel={`Accept the invite from ${name}`}
+        />
+        <Row
+          k="Decline"
+          v="Keep the credit to yourself"
+          t="›"
+          onClick={decline}
+          disabled={busy}
+          ariaLabel="Decline the invite"
+        />
       </Group>
       <div className="mt-note">
         Accepting credits {name} for bringing you here — that is all it does. It is entirely optional, and

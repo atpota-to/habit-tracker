@@ -1,5 +1,7 @@
 import Row, { Group, Section } from '../mt/Row.jsx'
 import Words from '../mt/Words.jsx'
+import Btn from '../mt/Btn.jsx'
+import MiniLane, { shapeOf } from './MiniLane.jsx'
 
 const YESNO = [
   { id: 'yes', label: 'Yes' },
@@ -16,10 +18,12 @@ const YESNO = [
 //  - folders: Set<string> of persona ids to gather into a folder
 //  - onTogglePreset(id) / onSetGroupAll(personaId, presetIds, enable) / onToggleFolder(personaId)
 //
-// MULTITRACK: rows. Each track is a row with a yes/no pair of words — there is
-// no checkbox and no switch — and each group's head carries one word that
-// takes the lot and files them in a folder. No substrate tag: a track is told
-// apart by its name and its shape.
+// MULTITRACK §G: "Row lists (recommended tracks) with a mini lane per row".
+// Each track is a row carrying the mark it would draw (in grey — the track
+// does not exist yet) and a yes/no pair of words; there is no checkbox and no
+// switch. Each group's head carries one word that takes the lot and files
+// them in a folder. No substrate tag: a track is told apart by its name and
+// its shape.
 export default function PersonaTrackerList({
   groups,
   enabled,
@@ -48,9 +52,9 @@ export default function PersonaTrackerList({
             label={persona.label}
             note={`${onCount} of ${ids.length}`}
             action={
-              <button type="button" className="mt-word" onClick={addAllAsFolder}>
+              <Btn variant="text" onClick={addAllAsFolder}>
                 {allOn ? 'Clear the group' : 'Add all as a folder'}
-              </button>
+              </Btn>
             }
           >
             <Group>
@@ -59,14 +63,16 @@ export default function PersonaTrackerList({
                 return (
                   <Row
                     key={p.id}
-                    // Geometry only: the name takes the row and the words sit
-                    // at the end, because a track's name is not a key.
-                    style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }}
+                    // Geometry only: the name takes the row, the mark it would
+                    // draw sits beside it, and the words end the row — because
+                    // a track's name is not a key.
+                    style={{ gridTemplateColumns: 'minmax(0, 1fr) 96px auto' }}
                   >
                     <span className="mt-col mt-grow">
                       <span className="mt-ellipsis">{p.name}</span>
                       {p.blurb ? <span className="mt-meta mt-dim mt-ellipsis">{p.blurb}</span> : null}
                     </span>
+                    <MiniLane kind={shapeOf(p)} />
                     <Words
                       value={on ? 'yes' : 'no'}
                       onChange={() => onTogglePreset(p.id)}

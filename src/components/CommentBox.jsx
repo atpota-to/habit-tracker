@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import Jot from './mt/Jot.jsx'
 import { Line } from './mt/log/index.js'
 import { postComment } from '../state/trackerStore.js'
+import { timeLabel } from '../utils/format.js'
 import { pushToast } from '../state/toastStore.js'
 
 // Notes on a subject (a league, a track). Your own show at once; other
@@ -23,7 +24,9 @@ export default function CommentBox({ subjectUri, subjectDid, subjectCollection }
     setBusy(true)
     try {
       await postComment({ subjectUri, subjectDid, subjectCollection, text: t })
-      setPosted((p) => [{ text: t }, ...p])
+      // The newest line sits at the BOTTOM, next to the line you type in —
+      // the Log's own order (§F).
+      setPosted((p) => [...p, { text: t, at: new Date().toISOString() }])
       pushToast('Note posted', 'success')
     } catch {
       pushToast('Couldn’t post the note', 'error')
@@ -37,7 +40,10 @@ export default function CommentBox({ subjectUri, subjectDid, subjectCollection }
       {posted.length > 0 ? (
         <div className="mt-log" aria-live="polite">
           {posted.map((c, i) => (
-            <Line key={i} time="You" track={c.text} />
+            /* Every note here is yours (nobody else's are readable yet), so
+               the line is the stamp and the words — "You" on each one would
+               be noise, and `who` would push the words into the dim voice. */
+            <Line key={i} time={timeLabel(c.at)} track={c.text} />
           ))}
         </div>
       ) : null}

@@ -96,11 +96,16 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
       }
       foot={
         <>
-          {/* "Skip" is the first-run word — the post is offered, not asked
-              for. Everywhere else the quiet word is the plain escape. */}
-          <Btn variant="text" onClick={onClose} disabled={posting}>
-            {p.firstRun ? 'Skip this one' : 'Cancel'}
-          </Btn>
+          {/* Cancel is the head's word. The foot's quiet word only exists on
+              a first run, where the post is offered rather than asked for and
+              "skip" means something Cancel does not. */}
+          {p.firstRun ? (
+            <Btn variant="text" onClick={onClose} disabled={posting}>
+              Skip this one
+            </Btn>
+          ) : (
+            <span />
+          )}
           <Btn onClick={post} disabled={posting || (!message.trim() && !mentions.length)}>
             {posting ? 'Posting…' : 'Post to Bluesky'}
           </Btn>
