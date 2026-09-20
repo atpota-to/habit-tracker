@@ -74,7 +74,7 @@ function loadPlaywright() {
 // ------------------------------------------------------------------------ args
 
 function parseArgs(argv) {
-  const opts = { targets: [], wait: 0, full: false, size: 'phone', theme: 'light', keep: false, steps: [], tag: '', spaces: false }
+  const opts = { targets: [], wait: 0, full: false, size: 'phone', theme: 'light', keep: false, steps: [], tag: '', spaces: false, loggedOut: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--wait') opts.wait = Number(argv[++i]) || 0
@@ -92,6 +92,7 @@ function parseArgs(argv) {
       if (m) { i++; opts.safeArea = { top: Number(m[1]), bottom: Number(m[2]) } } else opts.safeArea = { top: 59, bottom: 34 }
     }
     else if (a === '--spaces') opts.spaces = true
+    else if (a === '--logged-out') opts.loggedOut = true
     else if (a === '--keep') opts.keep = true
     else if (a === '--verbose') opts.verbose = true
     else if (a === '-h' || a === '--help') opts.help = true
@@ -125,6 +126,10 @@ Flags
                               group (3 members, named "Morning run crew"), and /spaces/read
                               assembles the group. Off by default — no PDS serves spaces yet,
                               so the plain run IS the common case.
+  --logged-out                no session: the fake BFF says nobody is signed in and nothing is
+                              seeded, so the target renders the LANDING page (its sample week,
+                              the Sign in sheet with --click "Sign in", the hosts with
+                              --click "Create an account")
   --keep                      keep the dev server running on exit (prints the URL)
   --verbose                   echo every console message, page error and failed request
 
@@ -426,9 +431,12 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
   }
 }
 
-function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces) {
+function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false) {
   const route = pathname.slice(BFF_PATH.length) || '/'
   if (route === '/oauth/session') {
+    // --logged-out: what the real BFF says to a browser with no session, so
+    // Layout renders the landing page instead of the shell.
+    if (loggedOut) return json({ authenticated: false })
     return json({
       authenticated: true,
       user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
@@ -646,13 +654,17 @@ async function main() {
 
       // (3) Seed storage before ANY page script runs, so index.html's pre-paint
       //     script and trackerStore's cache read both see a signed-in user.
+      //     Under --logged-out only the pre-paint keys land: no session hint,
+      //     no token, no cache — a first visit.
       await context.addInitScript(
-        ({ did, token, snapshot, mode }) => {
+        ({ did, token, snapshot, mode, loggedOut }) => {
           try {
-            localStorage.setItem('tracker-had-session', '1')
-            localStorage.setItem('tracker-backend-did', did)
-            localStorage.setItem('tracker-backend-session-' + did, token)
-            localStorage.setItem('tracker-cache-v2-' + did, snapshot)
+            if (!loggedOut) {
+              localStorage.setItem('tracker-had-session', '1')
+              localStorage.setItem('tracker-backend-did', did)
+              localStorage.setItem('tracker-backend-session-' + did, token)
+              localStorage.setItem('tracker-cache-v2-' + did, snapshot)
+            }
             localStorage.setItem('tracker-color-mode', mode)
             localStorage.setItem('tracker-color-scheme', 'sky')
             localStorage.setItem('tracker-ui-style', 'default')
@@ -665,6 +677,7 @@ async function main() {
           token: SESSION_TOKEN,
           snapshot: JSON.stringify(fixture.snapshot),
           mode: opts.theme,
+          loggedOut: opts.loggedOut,
         },
       )
 
@@ -680,6 +693,7 @@ async function main() {
           { http: req.method(), header: req.headers()['x-xrpc-method'] },
           req.postData(),
           spaces,
+          opts.loggedOut,
         )
         await route.fulfill(res)
       })
@@ -718,7 +732,7 @@ async function main() {
           console.log(`  note: ${rawTarget} renders as a PAGE at desktop width — sheets are mobile-only.`)
         }
         await gotoTarget(page, origin, target)
-        await waitForApp(page)
+        await waitForApp(page, opts.loggedOut)
         // --safe-area: stand in for the status bar and the home indicator. The
         // app reads every inset through --safe-top / --safe-bottom (theme.css),
         // so overriding the two tokens on :root is exactly what env() would do
@@ -841,18 +855,28 @@ async function gotoTarget(page, origin, target) {
 }
 
 // "Ready" means: the authenticated shell is up (it owns the dock / desktop nav
-// — the logged-out landing page renders `[data-dock="none"]` and the pre-auth
-// splash an empty app shell), and no skeleton is left on screen. On surfaces
-// that list trackers we additionally hold out for a fixture name, so we never
-// shoot the loading state.
+// — the logged-out landing page is `.mt-landing` and the pre-auth splash an
+// empty app shell), and no skeleton is left on screen. On surfaces that list
+// trackers we additionally hold out for a fixture name, so we never shoot the
+// loading state. Under --logged-out "ready" is the landing page itself with
+// its sample week drawn (the sample shares three names with the fixture).
 const FIXTURE_NAME_RE = /Reading time|Garden log|Kitchen reno|Strength log/
 
-async function waitForApp(page) {
+async function waitForApp(page, loggedOut = false) {
   // `attached`, not `visible`: the pre-auth splash IS an empty, zero-height
   // `.mt-app`, so a visibility wait would sit there until it timed out.
   await page.waitForSelector('.mt-app', { state: 'attached', timeout: 30_000 })
-  if (await page.locator('.mt-app[data-dock="none"]').count()) {
-    throw new Error('The login page rendered — the fake /oauth/session was not accepted.')
+  if (loggedOut) {
+    await page.waitForSelector('.mt-landing', { state: 'attached', timeout: 30_000 })
+    await page.waitForFunction((src) => new RegExp(src).test(document.body.textContent || ''), FIXTURE_NAME_RE.source, {
+      timeout: 30_000,
+    })
+    await page.evaluate(() => document.fonts?.ready).catch(() => {})
+    await page.waitForTimeout(250)
+    return
+  }
+  if (await page.locator('.mt-landing').count()) {
+    throw new Error('The landing page rendered — the fake /oauth/session was not accepted.')
   }
   // `attached` again: the dock is display:none at desktop widths (the side
   // rail takes over) and the locator resolves to the dock first.

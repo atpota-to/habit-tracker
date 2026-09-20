@@ -18,12 +18,12 @@ Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 
 - `lexicons/` — `to.atpota.tracker.*` record schemas (the data model; source of truth),
   plus the two `"type": "space"` declarations (`…personal`, `…group`) for atproto Spaces.
-- `src/` — React app: `components/` (incl. `components/mt/` — the Multitrack primitive library every screen is built from, with the timeline engine in `mt/timeline/` and the Log engine in `mt/log/`; nothing in `mt/` imports from state or services), `hooks/useAuth.js`, `hooks/useChrome.js`, `services/`, `utils/` (incl. the pure `utils/timeline.js` and `utils/labels.js`), `state/` (incl. `chromeStore.js` and `timelineStore.js`), `styles/main/*.css` (the 12 Multitrack partials, one owner each — see `docs/multitrack.md` §K).
+- `src/` — React app: `components/` (incl. `components/mt/` — the Multitrack primitive library every screen is built from, with the timeline engine in `mt/timeline/` and the Log engine in `mt/log/`; nothing in `mt/` imports from state or services), `components/landing/` (the logged-out page's pieces), `hooks/useAuth.js`, `hooks/useChrome.js`, `services/`, `utils/` (incl. the pure `utils/timeline.js`, `utils/labels.js` and `utils/landingSample.js`, the landing page's sample week), `state/` (incl. `chromeStore.js` and `timelineStore.js`), `styles/main/*.css` (the 12 Multitrack partials, one owner each — see `docs/multitrack.md` §K).
 - `oauth-client-backend.js` — frontend BFF OAuth client (routes XRPC through `backend/`).
 - `backend/` — confidential OAuth client (`@atproto/oauth-client-node`): `api/oauth/*`, `lib/`. Its own Vercel project.
 - `jetstream-consumer/` — firehose → Supabase worker (registry-driven). Not Vercel; long-running host. Deploy in the social phase.
 - `sql/` — Supabase migrations: `001`/`002` (BFF session tables, required for auth), `010` (AppView tables). All objects live in a dedicated **`trackerapp` Postgres schema** (see Conventions).
-- `scripts/` — `build-main-css.js` (concat `src/styles/main/*.css` → `public/main.css`), `validate-lexicons.js`, `check-timeline.mjs` (asserts the timeline/log engine's pure functions), `preview/` (the headless preview harness: `shoot.mjs` boots the app against a fake BFF with fixture data and screenshots any route or sheet at phone and desktop sizes; `fixture.mjs` is the sample account; `fetch-fonts.mjs` caches the web fonts so shots show the real type; `README.md` has the targets and flags).
+- `scripts/` — `build-main-css.js` (concat `src/styles/main/*.css` → `public/main.css`), `validate-lexicons.js`, `check-timeline.mjs` (asserts the timeline/log engine's pure functions and the landing page's sample week), `preview/` (the headless preview harness: `shoot.mjs` boots the app against a fake BFF with fixture data and screenshots any route or sheet at phone and desktop sizes, or the logged-out landing page with `--logged-out`; `fixture.mjs` is the sample account; `fetch-fonts.mjs` caches the web fonts so shots show the real type; `README.md` has the targets and flags).
 - `public/theme.css` — the Multitrack tokens: paper/ink/dim/rule/grid (`--pa`/`--tx`/`--dim`/`--hr`/`--grid`), the press wash, the scrim, the record dot (`--rec`), `--neg`, the seven tape labels (`--label-brick` … `--label-grey`), two type families (`--font-sans` Archivo, `--font-narrow` Archivo Narrow) and the type, size and motion scales; nothing else lives there. `docs/multitrack.md` — the design contract (binding); `docs/multitrack/artboards/*.dc.html` — the reference artboards (their geometry, type and copy are normative); `docs/grain.md`, `docs/grain-rig.html` and `docs/observatory.md` — RETIRED, historical only. `docs/SETUP.md` — deploy/config; `docs/SPACES.md` — atproto Spaces (private data).
 
 ## Commands
@@ -32,7 +32,7 @@ Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 - `npm run build` — build CSS then `vite build`.
 - `npm run lint:lexicons` — sanity-check the lexicon JSON (record lexicons and the two space declarations).
 - `node scripts/check-timeline.mjs` — a few hundred assertions over `utils/timeline.js` (windows, marks per substrate, the Log, the ledger). Run it after touching the engine.
-- `node scripts/preview/shoot.mjs / /log /feed --size both` — screenshot screens with fixture data (`scripts/preview/README.md`: targets like `detail:Run`, `--click`/`--type`/`--press` steps, `--tag`, `--theme dark`, `--out`). Run `node scripts/preview/fetch-fonts.mjs` once first so the type is real.
+- `node scripts/preview/shoot.mjs / /log /feed --size both` — screenshot screens with fixture data (`scripts/preview/README.md`: targets like `detail:Run`, `--click`/`--type`/`--press` steps, `--tag`, `--theme dark`, `--out`; `/ --logged-out` shoots the landing page). Run `node scripts/preview/fetch-fonts.mjs` once first so the type is real.
 - Backend: `cd backend && npm install`; deploy as a separate Vercel project (Root Directory = `backend/`).
 
 There is no test suite or linter configured beyond those two scripts; a screen is checked by shooting it and reading the PNG against its artboard.
@@ -714,7 +714,13 @@ multitrack with folder dividers, transport and zoom words), Log (`LogView` at
 desktop), `TrackerSettings` + editors, the wizard (`CreateTrackerSheet`: 3 steps
 + spec + connect), Sessions (`FeedView` as a per-person day timeline or a Log),
 You (`ProfileView`/`UserProfileBody`), Leagues (`ChallengesView`), Settings
-(`SettingsView`), Onboarding, Charts (`InsightsView`). The **preview harness**
+(`SettingsView`), Onboarding, Charts (`InsightsView`), and the **Landing**
+(`Login.jsx` + `components/landing/*`, for anyone not signed in): the app is
+the page — a sample week (`utils/landingSample.js`, seven tracks in the store's
+own record shapes, dated relative to now, a clock running on Reading) drawn by
+the real `Timeline` and `Log`, `Sign in` and `Create an account` as the
+transport with the section words in the dock's word row, the handle field in a
+sheet on phone and in the inspector on desktop. The **preview harness**
 (`scripts/preview/`) is how a screen is checked: shoot it at both sizes, read
 the PNG, compare with the artboard.
 

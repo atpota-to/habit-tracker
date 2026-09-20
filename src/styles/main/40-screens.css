@@ -30,34 +30,153 @@
 
 /* ==== chrome + login ==== */
 
-/* The logged-out landing column (docs/multitrack.md §G "Login"). One column,
-   three sections, a mini multitrack each — no bento, no tiles, no hero card.
-   It only needs to breathe: everything on it is already a primitive. */
+/* THE LANDING — the logged-out page (docs/multitrack.md §G "Landing";
+   Landing.dc.html, Landing-Log.dc.html, Desktop-Landing.dc.html).
 
-.mt-landing {
-  max-width: 560px;
-  padding-top: calc(28px + var(--safe-top));
-  padding-bottom: calc(40px + var(--safe-bottom));
+   The app is the page: the sample week fills the first screen under a
+   one-line headline, the dock is the transport with Sign in and Create an
+   account where Stop and + Mark sit, and the sections under the board read
+   the same week down. The page is FLUSH (the board and the Log place their
+   own columns); prose puts the gutter back with mt-landing-pad. It sits
+   outside the shell, so Login.jsx renders the TopBar, the Dock and the desk
+   foot itself — the chrome classes are the shell's own (03-chrome.css). */
+
+.mt-landing,
+.mt-landing-main {
+  min-width: 0;
 }
 
-@media (min-width: 1000px) {
-  .mt-landing {
-    margin: 0 auto;
-    padding-top: calc(56px + var(--safe-top));
-  }
+/* The one-line headline over the board (phone only; on desktop the
+   inspector carries it). */
+.mt-landing-intro {
+  padding: 16px var(--gut) 14px;
+}
+
+/* An auth error, printed where the eye lands. Error copy is the one place
+   --neg is allowed (§A.1). */
+.mt-landing-alert {
+  padding: 0 var(--gut) 12px;
+}
+
+/* A section starts under the sticky bar when a word moves the page to it. */
+.mt-landing-board,
+.mt-landing-sec {
+  scroll-margin-top: calc(var(--topbar-h) + var(--safe-top) + 6px);
+}
+
+/* The line under the board: the day's count in caps at the left, "Read it as
+   a Log ›" at the right — a word that opens something carries › (§J). */
+.mt-landing-kept {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 26px;
+  padding: 0 var(--gut);
+  border-bottom: 1px solid var(--hr);
+}
+
+.mt-landing-kept .mt-btn--text {
+  min-height: 0;
+  height: auto;
+  font-size: var(--fs-meta);
+  color: var(--tx);
+  text-decoration: none;
+}
+
+.mt-landing-pad {
+  padding-left: var(--gut);
+  padding-right: var(--gut);
 }
 
 .mt-landing-sec {
-  margin-top: 32px;
+  margin-top: 28px;
 }
 
-/* A sample multitrack bleeds to the page's edges the way a real one does:
-   the track-label column supplies its own gutter, so the block cancels the
-   page's. */
-.mt-landing-tl {
-  margin-left: calc(var(--gut) * -1);
-  margin-right: calc(var(--gut) * -1);
-  border-top: 1px solid var(--tx);
+/* Running copy keeps a reading measure where the column is wide. */
+.mt-landing-lede {
+  max-width: 560px;
+}
+
+/* The section words (Board · Log · Your data · Kinds): LINKS in the dock's
+   word row, which lends them its caps voice; the one the page is at reads as
+   a chosen word. In the desk foot they wear .mt-desk-nav and aria-current
+   marks the current one the way the shell's active nav word is marked. */
+.mt-landing-nav > a {
+  text-decoration: none;
+}
+
+.mt-desk-nav > a[aria-current='location'] {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+/* The transport's two quiet lines beside Sign in, as beside Stop on Tracks
+   (Week.dc.html). */
+.mt-landing-armed {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+}
+
+.mt-landing-armed > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The board's names wrap to two lines in the phone's 96px label column, as
+   the home board's do (the home block clamps .mt-home-main the same way):
+   "GARDEN LOG" and "STRENGTH LOG" are read in full, never as "GARDEN …". */
+.mt-landing-board .mt-track-label {
+  overflow: hidden;
+}
+
+.mt-landing-board .mt-track-name > .mt-ellipsis,
+.mt-landing-board .mt-track-read {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.mt-landing-board .mt-track-name {
+  align-items: flex-start;
+}
+
+.mt-landing-board .mt-track-name .mt-sw {
+  margin-top: 2px;
+}
+
+/* The pair of buttons at the page's end. */
+.mt-landing-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* The sign-in form: a Field, its typeahead, the buttons. Nothing of its own
+   beyond a block; the sheet's foot or the form's own button is the primary. */
+.mt-landing-form {
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .mt-landing-sec {
+    margin-top: 36px;
+  }
+
+  /* Under the board the prose sections read in a measure, not across the
+     whole column; the Log keeps the column (it has its own gutter). */
+  .mt-landing-sec.mt-landing-pad,
+  .mt-landing-sec > .mt-landing-pad {
+    max-width: 760px;
+  }
 }
 
 /* ==== end chrome + login ==== */
