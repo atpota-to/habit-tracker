@@ -71,7 +71,7 @@ function loadPlaywright() {
 // ------------------------------------------------------------------------ args
 
 function parseArgs(argv) {
-  const opts = { targets: [], wait: 0, full: false, size: 'phone', theme: 'light', keep: false }
+  const opts = { targets: [], wait: 0, full: false, size: 'phone', theme: 'light', keep: false, steps: [], tag: '' }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--wait') opts.wait = Number(argv[++i]) || 0
@@ -79,6 +79,10 @@ function parseArgs(argv) {
     else if (a === '--size') opts.size = String(argv[++i] || 'phone')
     else if (a === '--theme') opts.theme = String(argv[++i] || 'light')
     else if (a === '--out') opts.outDir = resolve(String(argv[++i]))
+    else if (a === '--click') opts.steps.push({ kind: 'click', arg: String(argv[++i] || '') })
+    else if (a === '--type') opts.steps.push({ kind: 'type', arg: String(argv[++i] || '') })
+    else if (a === '--press') opts.steps.push({ kind: 'press', arg: String(argv[++i] || '') })
+    else if (a === '--tag') opts.tag = String(argv[++i] || '').replace(/[^A-Za-z0-9_-]+/g, '-')
     else if (a === '--keep') opts.keep = true
     else if (a === '--verbose') opts.verbose = true
     else if (a === '-h' || a === '--help') opts.help = true
@@ -506,6 +510,37 @@ async function main() {
         }
         await gotoTarget(page, origin, target)
         await waitForApp(page)
+        // Scripted steps (--click / --type / --press), applied to every target
+        // in this run, in order. A click finds a button/link/role by its
+        // accessible name first, then any visible text; `sel:` prefixes a CSS
+        // selector; `nth:<n>:<text>` picks the n-th (0-based) text match.
+        for (const step of opts.steps) {
+          try {
+            if (step.kind === 'press') {
+              await page.keyboard.press(step.arg)
+            } else if (step.kind === 'type') {
+              await page.keyboard.type(step.arg, { delay: 10 })
+            } else {
+              let m = /^nth:(\d+):(.*)$/.exec(step.arg)
+              const nth = m ? Number(m[1]) : 0
+              const text = m ? m[2] : step.arg
+              let loc
+              if (text.startsWith('sel:')) loc = page.locator(text.slice(4)).nth(nth)
+              else {
+                for (const role of ['button', 'link', 'tab', 'radio', 'menuitem']) {
+                  const byRole = page.getByRole(role, { name: text })
+                  if ((await byRole.count()) > nth) { loc = byRole.nth(nth); break }
+                }
+                if (!loc) loc = page.getByText(text, { exact: false }).nth(nth)
+              }
+              await loc.click({ timeout: 4000 })
+            }
+            await page.waitForTimeout(350)
+          } catch (e) {
+            problems.push(tag(`step ${step.kind} "${step.arg}" failed on ${target.path}: ${String(e.message || e).split('\n')[0]}`))
+            break
+          }
+        }
         if (opts.wait) await page.waitForTimeout(opts.wait)
 
         const overlay = await page.locator('vite-error-overlay').count()
@@ -516,7 +551,7 @@ async function main() {
         const rootEmpty = await page.evaluate(() => !document.getElementById('root')?.firstElementChild)
         if (rootEmpty) problems.push(tag(`#root rendered nothing on ${target.path}`))
 
-        const file = join(outDir, `${target.name}-${sizeName}.png`)
+        const file = join(outDir, `${target.name}${opts.tag ? '-' + opts.tag : ''}-${sizeName}.png`)
         await page.screenshot({ path: file, fullPage: opts.full })
         written.push(file)
         console.log(`  ${target.path}  ->  ${file}`)

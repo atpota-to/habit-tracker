@@ -62,7 +62,14 @@ entirely from outside the app.
 --wait <ms>                 extra settle time before the shot
 --full                      full-page screenshot instead of the viewport
 --theme light|dark          default light
---out <dir>                 default scripts/preview/out
+--out <dir>                 default scripts/preview/out (use your own dir when several people shoot at once)
+--click <text>              after load, click the button/link with that accessible name (else the first
+                            visible text match); repeatable, applied in order to every target.
+                            `sel:<css>` clicks a selector; `nth:<n>:<text>` the n-th match (0-based)
+--type <text>               type into the focused element (after a --click on an input)
+--press <key>               press a key (Enter, Escape, ArrowRight, t)
+--tag <suffix>              appended to the file name: <name>-<suffix>-<size>.png (keep shots of
+                            different click paths apart)
 --keep                      leave the dev server running and print its URL
 --verbose                   echo every console message, page error, failed request
 -h, --help                  usage

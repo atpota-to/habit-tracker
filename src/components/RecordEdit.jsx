@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import RecordPage from './RecordPage.jsx'
-import { TrackerSettings } from './TrackerDetailSheet.jsx'
+import { TrackerSettings } from './TrackerSettings.jsx'
 import Btn from './grain/Btn.jsx'
 import EmptyState from './grain/EmptyState.jsx'
 import { useAuth } from '../hooks/useAuth.js'
