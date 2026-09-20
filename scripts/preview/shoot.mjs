@@ -1,0 +1,601 @@
+#!/usr/bin/env node
+// Headless preview harness — screenshot any screen of the app with realistic
+// data and no AT Protocol login.
+//
+//   node scripts/preview/shoot.mjs / /feed /profile
+//   node scripts/preview/shoot.mjs --size both detail:Run log:'Garden log'
+//
+// What it does:
+//   1. starts `npm run dev` on a free port (or reuses $PREVIEW_URL),
+//      with VITE_BACKEND_URL pointing at a SAME-ORIGIN fake BFF path
+//      (http://127.0.0.1:<port>/__bff) so there is no CORS to satisfy;
+//   2. intercepts that path in the browser and answers it from
+//      ./fixture.mjs — /oauth/session says "yes, you're signed in" and
+//      /oauth/proxy is a tiny in-memory PDS (listRecords / getRecord /
+//      describeRepo / putRecord / createRecord / deleteRecord; writes are
+//      accepted, stored and echoed). Every other outbound host (Supabase,
+//      public.api.bsky.app, plc.directory …) gets a harmless empty success;
+//   3. seeds localStorage before the first script runs — the session token,
+//      the `tracker-had-session` boot hint, and the `tracker-cache-v2-<did>`
+//      store snapshot — so the app boots authenticated WITH data;
+//   4. waits for real tracker names (not the skeleton, not the login page)
+//      and writes scripts/preview/out/<name>-<size>.png.
+//
+// Exits non-zero on any console error, page error, unhandled rejection or a
+// Vite error overlay, printing what happened.
+
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { createServer } from 'node:net'
+import { mkdirSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { execSync } from 'node:child_process'
+
+import { buildFixture, PREVIEW_DID } from './fixture.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = resolve(HERE, '../..')
+const OUT_DIR = process.env.PREVIEW_OUT || join(HERE, 'out')
+const BFF_PATH = '/__bff'
+const SESSION_TOKEN = 'preview-harness-session-token'
+
+const SIZES = {
+  phone: { name: 'phone', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  desktop: { name: 'desktop', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
+}
+
+// ------------------------------------------------------------------ playwright
+
+// Playwright may be a local dep, or only installed globally (the browsers
+// themselves live at $PLAYWRIGHT_BROWSERS_PATH either way).
+function loadPlaywright() {
+  const roots = [join(ROOT, 'node_modules/')]
+  try {
+    roots.push(join(execSync('npm root -g', { encoding: 'utf8' }).trim(), '/'))
+  } catch {}
+  roots.push('/opt/node22/lib/node_modules/', '/usr/lib/node_modules/', '/usr/local/lib/node_modules/')
+  for (const root of roots) {
+    for (const pkg of ['playwright', 'playwright-core']) {
+      try {
+        const mod = createRequire(root)(pkg)
+        if (mod?.chromium) return mod
+      } catch {}
+    }
+  }
+  throw new Error(
+    'Could not find playwright. Install it locally (`npm i -D playwright-core`) or globally (`npm i -g playwright`).',
+  )
+}
+
+// ------------------------------------------------------------------------ args
+
+function parseArgs(argv) {
+  const opts = { targets: [], wait: 0, full: false, size: 'phone', theme: 'light', keep: false }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--wait') opts.wait = Number(argv[++i]) || 0
+    else if (a === '--full') opts.full = true
+    else if (a === '--size') opts.size = String(argv[++i] || 'phone')
+    else if (a === '--theme') opts.theme = String(argv[++i] || 'light')
+    else if (a === '--out') opts.outDir = resolve(String(argv[++i]))
+    else if (a === '--keep') opts.keep = true
+    else if (a === '--verbose') opts.verbose = true
+    else if (a === '-h' || a === '--help') opts.help = true
+    else if (a.startsWith('--')) throw new Error(`Unknown flag ${a}`)
+    else opts.targets.push(a)
+  }
+  if (!SIZES[opts.size] && opts.size !== 'both') throw new Error(`--size must be phone | desktop | both`)
+  if (!['light', 'dark'].includes(opts.theme)) throw new Error('--theme must be light | dark')
+  if (!opts.targets.length) opts.targets = ['/']
+  return opts
+}
+
+const USAGE = `
+Usage: node scripts/preview/shoot.mjs [flags] <target> [target…]
+
+Targets
+  /  /feed  /insights  /challenges  /profile  /settings  /leaderboard
+  /trackers/new  /quick-log  /notifications          (URL-addressable sheets)
+  sheet:<path>                                       (open <path> AS a bottom sheet)
+  detail:<Tracker name>   log:<Tracker name>   history:<Tracker name>
+  folder:<Folder name>                               (fixture-name shortcuts)
+
+Flags
+  --size phone|desktop|both   default phone (390x844 @2x / 1280x800 @1x)
+  --wait <ms>                 extra settle time before the shot
+  --full                      full-page screenshot
+  --theme light|dark          default light
+  --out <dir>                 default scripts/preview/out
+  --keep                      keep the dev server running on exit (prints the URL)
+  --verbose                   echo every console message, page error and failed request
+
+Env
+  PREVIEW_URL   reuse an already-running dev server instead of spawning one.
+                It MUST have been started with
+                VITE_BACKEND_URL=<that origin>/__bff
+`.trim()
+
+// ------------------------------------------------------------------- dev server
+
+function freePort() {
+  return new Promise((res, rej) => {
+    const s = createServer()
+    s.on('error', rej)
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address()
+      s.close(() => res(port))
+    })
+  })
+}
+
+async function waitForServer(url, timeoutMs = 90_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(url, { redirect: 'manual' })
+      if (r.status < 500) return true
+    } catch {}
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  return false
+}
+
+async function startDevServer(port) {
+  const origin = `http://127.0.0.1:${port}`
+  const child = spawn('npm', ['run', 'dev', '--', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      // Auth goes through the fake BFF on this very origin (no CORS, no preflight).
+      VITE_USE_BACKEND_OAUTH: 'true',
+      VITE_BACKEND_URL: `${origin}${BFF_PATH}`,
+      VITE_APP_URL: origin,
+      // Supabase stays UNSET on purpose: src/services/supabase.js then exports
+      // null and every AppView read degrades to empty, which is exactly the
+      // app's real "consumer not deployed yet" state. (Requests to *.supabase.co
+      // are stubbed too, in case someone sets these.)
+      VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || '',
+      VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY || '',
+      VITE_PATREON_URL: '',
+      BROWSER: 'none',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let log = ''
+  child.stdout.on('data', (b) => (log += b.toString()))
+  child.stderr.on('data', (b) => (log += b.toString()))
+  child.on('exit', (code) => {
+    if (code) process.stderr.write(`\n[dev server exited ${code}]\n${log}\n`)
+  })
+  const ok = await waitForServer(origin)
+  if (!ok) {
+    child.kill('SIGTERM')
+    throw new Error(`Dev server never came up on ${origin}\n${log}`)
+  }
+  return { origin, child, getLog: () => log }
+}
+
+// --------------------------------------------------------------- the fake PDS
+
+// An in-memory repo keyed collection → rkey → { uri, cid, value }. Writes land
+// here, so anything logged during a preview session reads back consistently.
+function makeRepo(fixture) {
+  const repo = new Map()
+  for (const [collection, rows] of Object.entries(fixture.records)) {
+    const m = new Map()
+    for (const r of rows) m.set(r.uri.split('/').pop(), { ...r })
+    repo.set(collection, m)
+  }
+  const col = (c) => {
+    if (!repo.has(c)) repo.set(c, new Map())
+    return repo.get(c)
+  }
+  return {
+    list: (c) => [...col(c).values()],
+    get: (c, rkey) => col(c).get(rkey) || null,
+    put(c, rkey, value) {
+      const row = { uri: `at://${fixture.did}/${c}/${rkey}`, cid: `bafyreipreview${Date.now().toString(36)}`, value }
+      col(c).set(rkey, row)
+      return row
+    },
+    del: (c, rkey) => col(c).delete(rkey),
+    collections: () => [...repo.entries()].filter(([, m]) => m.size).map(([c]) => c),
+  }
+}
+
+const json = (body, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  headers: { 'cache-control': 'no-store' },
+  body: JSON.stringify(body),
+})
+const ok = (data) => json({ success: true, data })
+// The BFF signals XRPC failures in the BODY (`success:false`), so a 200 here is
+// correct AND keeps the browser from logging "Failed to load resource" for the
+// perfectly normal RecordNotFound on an absent singleton.
+const fail = (error, code) => json({ success: false, error, code }, 200)
+
+function handleXrpc(repo, fixture, method, params, body) {
+  switch (method) {
+    case 'com.atproto.repo.listRecords': {
+      const rows = repo.list(params.collection)
+      const limit = Math.max(1, Math.min(100, Number(params.limit) || 50))
+      // Cursor = the index we got to. One page is usually enough, but the
+      // loaders page until `cursor` is absent, so honour it properly.
+      const start = params.cursor ? Number(params.cursor) || 0 : 0
+      const page = rows.slice(start, start + limit)
+      const next = start + limit < rows.length ? String(start + limit) : undefined
+      return ok({ records: page.map(({ uri, cid, value }) => ({ uri, cid, value })), cursor: next })
+    }
+    case 'com.atproto.repo.getRecord': {
+      const row = repo.get(params.collection, params.rkey)
+      if (!row) return fail(`Could not locate record: ${params.collection}/${params.rkey}`, 'RecordNotFound')
+      return ok({ uri: row.uri, cid: row.cid, value: row.value })
+    }
+    case 'com.atproto.repo.describeRepo':
+      return ok({
+        did: fixture.did,
+        handle: fixture.handle,
+        didDoc: {},
+        collections: repo.collections(),
+        handleIsCorrect: true,
+      })
+    case 'com.atproto.repo.putRecord':
+    case 'com.atproto.repo.createRecord': {
+      const collection = body.collection
+      const rkey = body.rkey || `preview${Math.random().toString(36).slice(2, 12)}`
+      const row = repo.put(collection, rkey, body.record)
+      return ok({ uri: row.uri, cid: row.cid, commit: { cid: row.cid, rev: '1' }, validationStatus: 'valid' })
+    }
+    case 'com.atproto.repo.deleteRecord':
+      repo.del(body.collection, body.rkey)
+      return ok({ commit: { cid: 'bafyreipreviewdel', rev: '1' } })
+    case 'com.atproto.repo.uploadBlob':
+      return ok({ blob: { $type: 'blob', ref: { $link: 'bafkreipreviewblob' }, mimeType: 'image/jpeg', size: 1 } })
+    case 'app.bsky.actor.getProfile':
+      return ok({
+        did: fixture.did,
+        handle: fixture.handle,
+        displayName: fixture.displayName,
+        description: 'Headless preview harness fixture.',
+        followersCount: 0,
+        followsCount: 0,
+        postsCount: 0,
+      })
+    default:
+      // Anything the app grows later: a harmless empty success rather than a
+      // thrown error that would trip the console-error check.
+      return ok({})
+  }
+}
+
+function handleBff(repo, fixture, pathname, searchParams, method, postData) {
+  const route = pathname.slice(BFF_PATH.length) || '/'
+  if (route === '/oauth/session') {
+    return json({
+      authenticated: true,
+      user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
+    })
+  }
+  if (route === '/oauth/logout') return json({ success: true })
+  if (route === '/oauth/upload-blob') {
+    return ok({ blob: { $type: 'blob', ref: { $link: 'bafkreipreviewblob' }, mimeType: 'image/jpeg', size: 1 } })
+  }
+  if (route === '/oauth/proxy') {
+    const xrpc = method.header || ''
+    const params = Object.fromEntries(searchParams.entries())
+    let body = {}
+    if (postData) {
+      try {
+        body = JSON.parse(postData)
+      } catch {}
+    }
+    return handleXrpc(repo, fixture, xrpc, params, body)
+  }
+  if (route.startsWith('/stripe/')) return json({ success: true, data: { configured: false } })
+  if (route.startsWith('/moderation/')) return json({ success: true })
+  return ok({})
+}
+
+// A believable empty answer for whatever third-party host the app reaches for.
+// The type matters: index.html links Google Fonts, and answering a stylesheet
+// with JSON makes the browser log a MIME error we'd then count as a failure.
+function stubExternal(url, resourceType) {
+  if (resourceType === 'stylesheet') return { status: 200, contentType: 'text/css', body: '/* preview stub */' }
+  if (resourceType === 'font') return { status: 200, contentType: 'font/woff2', body: '' }
+  if (resourceType === 'image') {
+    return {
+      status: 200,
+      contentType: 'image/gif',
+      body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+    }
+  }
+  if (url.hostname.endsWith('supabase.co')) return { status: 200, contentType: 'application/json', body: '[]' }
+  if (url.pathname.includes('/xrpc/')) {
+    const m = url.pathname.split('/xrpc/')[1] || ''
+    if (m.includes('searchActorsTypeahead')) return json({ actors: [] })
+    if (m.includes('getProfiles')) return json({ profiles: [] })
+    return json({})
+  }
+  return json({})
+}
+
+// ------------------------------------------------------------------ targeting
+
+// A target string → { name, path, asSheet }.
+function resolveTarget(raw, fixture) {
+  const byName = (kind, label, suffix) => {
+    const list = kind === 'folder' ? fixture.snapshot.folders : fixture.snapshot.trackers
+    const want = label.trim().toLowerCase()
+    const hit = list.find((t) => String(t.value?.name || '').toLowerCase() === want)
+    if (!hit) {
+      const names = list.map((t) => t.value?.name).join(', ')
+      throw new Error(`No ${kind} named "${label}" in the fixture. Have: ${names}`)
+    }
+    const { collection, rkey } = splitUri(hit.uri)
+    return `/profile/${fixture.did}/${collection}/${rkey}${suffix ? `/${suffix}` : ''}`
+  }
+
+  const [head, ...rest] = raw.split(':')
+  const arg = rest.join(':')
+  let path
+  let asSheet = false
+  switch (head) {
+    case 'sheet':
+      path = arg
+      asSheet = true
+      break
+    case 'detail':
+      path = byName('tracker', arg)
+      asSheet = true
+      break
+    case 'log':
+      path = byName('tracker', arg, 'log')
+      asSheet = true
+      break
+    case 'history':
+      path = byName('tracker', arg, 'history')
+      asSheet = true
+      break
+    case 'folder':
+      path = byName('folder', arg)
+      asSheet = true
+      break
+    default:
+      path = raw
+  }
+  if (!path.startsWith('/')) throw new Error(`Target "${raw}" must be a path starting with "/"`)
+  return { name: slug(raw), path, asSheet }
+}
+
+const splitUri = (uri) => {
+  const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(uri)
+  return { did: m[1], collection: m[2], rkey: m[3] }
+}
+
+function slug(s) {
+  const out = s
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/to\.atpota\.tracker\./g, '')
+    .replace(/did:plc:[a-z0-9]+/gi, 'me')
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase()
+  return out || 'home'
+}
+
+// ----------------------------------------------------------------------- main
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2))
+  if (opts.help) {
+    console.log(USAGE)
+    return 0
+  }
+
+  const outDir = opts.outDir || OUT_DIR
+  mkdirSync(outDir, { recursive: true })
+
+  const now = new Date()
+  const fixture = buildFixture(PREVIEW_DID, now)
+  const repo = makeRepo(fixture)
+
+  const { chromium } = loadPlaywright()
+
+  let server = null
+  let origin = process.env.PREVIEW_URL
+  if (origin) {
+    origin = origin.replace(/\/+$/, '')
+    if (!(await waitForServer(origin, 10_000))) throw new Error(`PREVIEW_URL ${origin} is not answering`)
+  } else {
+    const port = await freePort()
+    server = await startDevServer(port)
+    origin = server.origin
+  }
+
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+  const sizes = opts.size === 'both' ? ['phone', 'desktop'] : [opts.size]
+  const problems = []
+  const written = []
+
+  try {
+    for (const sizeName of sizes) {
+      const size = SIZES[sizeName]
+      const context = await browser.newContext({
+        viewport: size.viewport,
+        deviceScaleFactor: size.deviceScaleFactor,
+        isMobile: size.isMobile,
+        hasTouch: size.hasTouch,
+        colorScheme: opts.theme === 'dark' ? 'dark' : 'light',
+        locale: 'en-GB',
+        timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        reducedMotion: 'reduce', // no crossfade mid-shot
+      })
+
+      // (3) Seed storage before ANY page script runs, so index.html's pre-paint
+      //     script and trackerStore's cache read both see a signed-in user.
+      await context.addInitScript(
+        ({ did, token, snapshot, mode }) => {
+          try {
+            localStorage.setItem('tracker-had-session', '1')
+            localStorage.setItem('tracker-backend-did', did)
+            localStorage.setItem('tracker-backend-session-' + did, token)
+            localStorage.setItem('tracker-cache-v2-' + did, snapshot)
+            localStorage.setItem('tracker-color-mode', mode)
+            localStorage.setItem('tracker-color-scheme', 'sky')
+            localStorage.setItem('tracker-ui-style', 'default')
+            localStorage.setItem('tracker-hand', 'right')
+            localStorage.setItem('tracker-notif-seen-' + did, String(Date.now()))
+          } catch {}
+        },
+        {
+          did: fixture.did,
+          token: SESSION_TOKEN,
+          snapshot: JSON.stringify(fixture.snapshot),
+          mode: opts.theme,
+        },
+      )
+
+      // (2) The fake BFF …
+      await context.route(`**${BFF_PATH}/**`, async (route) => {
+        const req = route.request()
+        const url = new URL(req.url())
+        const res = handleBff(
+          repo,
+          fixture,
+          url.pathname,
+          url.searchParams,
+          { http: req.method(), header: req.headers()['x-xrpc-method'] },
+          req.postData(),
+        )
+        await route.fulfill(res)
+      })
+
+      // … and everything that isn't this dev server.
+      await context.route(
+        (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
+        async (route) => {
+          const req = route.request()
+          await route.fulfill(stubExternal(new URL(req.url()), req.resourceType()))
+        },
+      )
+
+      const page = await context.newPage()
+      const tag = (t) => `[${sizeName}] ${t}`
+      page.on('console', (m) => {
+        if (opts.verbose) console.log(`    [console.${m.type()}] ${m.text().slice(0, 400)}`)
+        if (m.type() !== 'error') return
+        const text = m.text()
+        // Vite's own dev noise about a stubbed request isn't an app failure.
+        if (/Failed to load resource/.test(text)) return
+        problems.push(tag(`console.error: ${text}`))
+      })
+      page.on('pageerror', (e) => {
+        if (opts.verbose) console.log(`    [pageerror] ${e.stack || e.message}`)
+        problems.push(tag(`pageerror: ${e.message}`))
+      })
+      page.on('requestfailed', (r) => {
+        if (opts.verbose) console.log(`    [requestfailed] ${r.url()} ${r.failure()?.errorText || ''}`)
+      })
+
+      for (const rawTarget of opts.targets) {
+        const target = resolveTarget(rawTarget, fixture)
+        if (target.asSheet && !size.isMobile) {
+          console.log(`  note: ${rawTarget} renders as a PAGE at desktop width — sheets are mobile-only.`)
+        }
+        await gotoTarget(page, origin, target)
+        await waitForApp(page)
+        if (opts.wait) await page.waitForTimeout(opts.wait)
+
+        const overlay = await page.locator('vite-error-overlay').count()
+        if (overlay) {
+          const text = await page.locator('vite-error-overlay').first().innerText().catch(() => '(overlay)')
+          problems.push(tag(`vite error overlay on ${target.path}: ${text.slice(0, 500)}`))
+        }
+        const rootEmpty = await page.evaluate(() => !document.getElementById('root')?.firstElementChild)
+        if (rootEmpty) problems.push(tag(`#root rendered nothing on ${target.path}`))
+
+        const file = join(outDir, `${target.name}-${sizeName}.png`)
+        await page.screenshot({ path: file, fullPage: opts.full })
+        written.push(file)
+        console.log(`  ${target.path}  ->  ${file}`)
+      }
+
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+    if (server && !opts.keep) server.child.kill('SIGTERM')
+  }
+
+  if (opts.keep && server) console.log(`\nDev server left running at ${server.origin} (VITE_BACKEND_URL=${server.origin}${BFF_PATH})`)
+
+  if (problems.length) {
+    console.error(`\n${problems.length} page error(s):`)
+    for (const p of problems) console.error(`  - ${p}`)
+    return 1
+  }
+  console.log(`\n${written.length} screenshot(s) in ${outDir}`)
+  return 0
+}
+
+// Navigate, opening record permalinks AS SHEETS when asked: classifyLocation
+// only makes a bottom sheet when history state carries a `background` AND the
+// viewport is mobile, so a cold load of /profile/:did/:nsid/:rkey is a PAGE.
+// We reproduce the in-app tap by pushing react-router's own history-state
+// shape ({ usr, key, idx }) and firing popstate.
+async function gotoTarget(page, origin, target) {
+  if (!target.asSheet) {
+    await page.goto(origin + target.path, { waitUntil: 'domcontentloaded' })
+    return
+  }
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' })
+  await waitForApp(page)
+  await page.evaluate((path) => {
+    const idx = (window.history.state?.idx ?? 0) + 1
+    window.history.pushState(
+      { usr: { background: { pathname: '/', search: '' } }, key: 'preview' + idx, idx },
+      '',
+      path,
+    )
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
+  }, target.path)
+  await page.waitForTimeout(350)
+}
+
+// "Ready" means: the authenticated shell is up (it owns the dock / side rail —
+// the logged-out landing page renders `.g-app[data-dock="none"]` and the pre-auth
+// splash an empty `.g-app`), and no GRAIN skeleton (`.g-skel--soft`) is left on
+// screen. On surfaces that list trackers we additionally hold out for a fixture
+// name, so we never shoot the loading state.
+const FIXTURE_NAME_RE = /Reading time|Garden log|Kitchen reno|Strength log/
+
+async function waitForApp(page) {
+  // `attached`, not `visible`: the pre-auth splash IS an empty, zero-height
+  // `.g-app`, so a visibility wait would sit there until it timed out.
+  await page.waitForSelector('.g-app', { state: 'attached', timeout: 30_000 })
+  if (await page.locator('.g-app[data-dock="none"]').count()) {
+    throw new Error('The login page rendered — the fake /oauth/session was not accepted.')
+  }
+  // `attached` again: the dock is display:none at desktop widths (the side
+  // rail takes over) and the locator resolves to the dock first.
+  await page.waitForSelector('.g-dock, .g-rail', { state: 'attached', timeout: 30_000 })
+  await page.waitForFunction(() => !document.querySelector('.g-skel--soft'), null, { timeout: 30_000 })
+  // Tracker names, when this surface has any to show — bounded, because
+  // /settings and /leaderboard legitimately have none.
+  await page
+    .waitForFunction((src) => new RegExp(src).test(document.body.textContent || ''), FIXTURE_NAME_RE.source, {
+      timeout: 4_000,
+    })
+    .catch(() => {})
+  await page.evaluate(() => document.fonts?.ready).catch(() => {})
+  await page.waitForTimeout(250)
+}
+
+main()
+  .then((code) => process.exit(code))
+  .catch((e) => {
+    console.error(e?.stack || String(e))
+    process.exit(1)
+  })

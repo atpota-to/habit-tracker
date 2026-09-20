@@ -1,0 +1,185 @@
+# Headless preview harness
+
+Screenshot any screen of the app, with realistic data, without an AT Protocol
+login. Built so that a later agent rewriting a screen can see what it looks like.
+
+```
+node scripts/preview/shoot.mjs / /feed /profile
+```
+
+Writes `scripts/preview/out/<name>-<size>.png` and exits non-zero if the page
+threw.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `fixture.mjs` | `buildFixture(did, now)` → `{ records, snapshot }`. A whole fake repo, dated **relative to `now`**, so screenshots always look like "this week". Deterministic: same `did` + same `now` ⇒ identical output. |
+| `shoot.mjs` | Starts the dev server, fakes the BFF, seeds storage, drives Chromium, writes PNGs. |
+
+Nothing under `src/`, `backend/` or `lexicons/` is touched — the harness works
+entirely from outside the app.
+
+## How it works
+
+1. **Dev server.** Spawns `npm run dev` on a free port with
+   `VITE_BACKEND_URL=http://127.0.0.1:<port>/__bff` — the fake BFF lives on the
+   app's *own* origin, so there is no CORS and no preflight to satisfy.
+   Set `PREVIEW_URL` to reuse a server you started yourself (it must have been
+   started with that same `VITE_BACKEND_URL`).
+2. **Fake BFF.** A Playwright route on `**/__bff/**`:
+   - `/oauth/session` → `{authenticated: true, user: {did, handle, displayName}}`
+   - `/oauth/proxy` → a tiny in-memory PDS reading the `X-XRPC-Method` header:
+     `com.atproto.repo.listRecords` (paged), `getRecord`, `describeRepo`,
+     `putRecord`, `createRecord`, `deleteRecord`, `uploadBlob`,
+     `app.bsky.actor.getProfile`. **Writes are accepted, stored and echoed**, so
+     anything you log during a preview session reads back consistently — the
+     fixture even reuses the app's `deterministicEntryRkey`, so re-logging a day
+     upserts the fixture's own entry.
+   - anything else under `/__bff/` → an empty success.
+   Every request to a host that is not this dev server (Supabase, Google Fonts,
+   `public.api.bsky.app`, `plc.directory`, …) is answered with a harmless empty
+   result of the right content type.
+3. **Seeded storage.** Before any page script runs, `addInitScript` writes
+   `tracker-had-session`, `tracker-backend-did`,
+   `tracker-backend-session-<did>`, the `tracker-cache-v2-<did>` store snapshot,
+   and the pre-paint theme/hand keys. The app therefore boots **authenticated
+   and already painted**, then confirms itself against the fake PDS.
+4. **Readiness.** Waits for the authenticated shell (`.g-dock` / `.g-rail` —
+   the logged-out landing page is `.g-app[data-dock="none"]` and the pre-auth
+   splash is an empty `.g-app`), then for the GRAIN skeleton (`.g-skel--soft`)
+   to be gone, then for a fixture tracker name. It fails loudly if the login
+   page renders.
+5. **Failure detection.** Any `console.error`, `pageerror`, a
+   `vite-error-overlay`, or an empty `#root` fails the run; the messages are
+   printed and the exit code is 1.
+
+## Flags
+
+```
+--size phone|desktop|both   default phone. phone = 390x844 @2x, touch, isMobile
+                            desktop = 1280x800 @1x
+--wait <ms>                 extra settle time before the shot
+--full                      full-page screenshot instead of the viewport
+--theme light|dark          default light
+--out <dir>                 default scripts/preview/out
+--keep                      leave the dev server running and print its URL
+--verbose                   echo every console message, page error, failed request
+-h, --help                  usage
+```
+
+## Targets
+
+Any number of targets can follow the flags.
+
+**Plain routes** render as pages:
+
+```
+/  /feed  /insights  /challenges  /profile  /settings  /leaderboard
+/profile/<did>/<nsid>/<rkey>          (a record permalink, as a PAGE)
+```
+
+**URL-addressable sheets** open as sheets on a cold load, no extra syntax:
+
+```
+/trackers/new   /quick-log   /quick-log/edit   /notifications
+/settings/blocked   /folder/new   /activity/<did>/<rkey>
+```
+
+**Record sheets.** `src/utils/sheetRoutes.js#classifyLocation` only turns a
+record permalink into a bottom sheet when the history entry carries a
+`background` state *and* the viewport is mobile — i.e. an in-app tap. A cold
+load of the same URL is deliberately a page. To get the sheet, prefix the
+target with `sheet:` and the harness reproduces the in-app tap (it pushes
+react-router's own `{usr, key, idx}` history state and fires `popstate`):
+
+```
+node scripts/preview/shoot.mjs "sheet:/profile/<did>/to.atpota.tracker.number/<rkey>"
+```
+
+Since the fixture's rkeys are generated, there are name shortcuts that look the
+URL up for you (all of them are `sheet:` targets):
+
+```
+detail:Run                 the tracker detail sheet
+detail:"Reading time"
+history:Run                …/history
+log:"Garden log"           …/log  (composer / form / time-entry / scorecard,
+                                   picked by substrate, as sheetRoutes does)
+folder:Body                the folder sheet
+```
+
+Example:
+
+```
+node scripts/preview/shoot.mjs --size both --wait 500 \
+  / /feed detail:Run "detail:Kitchen reno" "log:Garden log" /trackers/new
+```
+
+Output file names are slugified from the target (`/` → `home-phone.png`,
+`detail:Reading time` → `detail-reading-time-phone.png`).
+
+## The fixture
+
+Mirrors `docs/multitrack/artboards/{Week,Log,Solo-Time,Solo-Project,Solo-Dataset}.dc.html`,
+whose "now" is Sat 19 Sep 14:32 — every figure is re-expressed as a whole-day
+offset back from the `now` you pass, with the artboard week reading Mon(−5) …
+Sat(0).
+
+| Tracker | Substrate · input | Colour | Data |
+|---|---|---|---|
+| Reading time | time · clock, categories Fiction / Papers / With kid | `slate` | The Solo-Time session table for the last 7 days + ~7 weeks of depth. Goal: reach 30 min a day (`aggregation: mean`, seconds). |
+| Run | number · value, km, scale 1 | `brick` | 8.0 km on Wed, 6.1 on Fri, 61.1 km over the trailing month. Goal: reach 20 km a week. |
+| Water | number · counter, glasses | `mustard` | 7-8 most days, 3 today. Goal: reach 8 a day. |
+| Garden log | list · note | `moss` | 3 notes this week ("Mulched the beds", "Staked tomatoes", …) + older. |
+| Strength log | dataset · form — exercise / sets / reps / weight + a `volume` rollup | `plum` | 3 sessions this week (Mon / Wed / Fri) from Solo-Dataset, + 6 older. |
+| Mood | number · rating 1-5 (awful…great) | none | Mon-Fri; nothing today, matching Log.dc.html's "Not yet today". |
+| Kitchen reno | project | `kraft` | 9 milestones, 5 done, Solo-Project's dates as offsets. |
+
+Plus folders **Body** (Reading / Run / Water / Mood) and **Home** (Garden /
+Strength / Kitchen), a `preferences` singleton, a `profile` singleton, a
+`progress` singleton, and a **running clock** on Reading time (category
+Papers) started 42 minutes before `now` — the `to.atpota.tracker.timer`
+singleton, which drives the running-clock chip and the live band on the home
+screen.
+
+The `color` values (`brick` / `slate` / `mustard` / `moss` / `plum` / `kraft`)
+are written to each tracker record's `color` field. GRAIN ignores it today; it
+is there for the Multitrack rebuild.
+
+## Known limits
+
+- **Sheets are mobile-only.** At `--size desktop` a `sheet:` / `detail:` target
+  renders as a page (that is the app's own `classifyLocation` rule). The script
+  prints a note when that happens.
+- **No-URL action sheets cannot be opened.** `bskyCompose`, `moderation`,
+  `report`, `achievements`, `dashboardEdit`, `widgetEdit`, `challengeCreate`,
+  `editProfile` and `reconcileTimer` carry non-serializable payloads and have no
+  path (see the table in `sheetRoutes.js`). Screenshotting those needs a click
+  path, not a URL.
+- **The AppView is dark, on purpose.** `VITE_SUPABASE_URL` is left unset, so
+  `src/services/supabase.js` exports `null` and every social read degrades to
+  empty — the feed shows its real "not switched on yet" copy, leaderboards and
+  cross-user notifications are blank. That is the app's genuine state until the
+  jetstream consumer is deployed. Set `VITE_SUPABASE_URL` /
+  `VITE_SUPABASE_ANON_KEY` in the environment if you want the client
+  constructed; requests to `*.supabase.co` are stubbed to `[]` either way.
+- **Run's weekly goal reads as an all-time sum.** `utils/goals.js#deriveReach`
+  only applies `goal.scope`/`period` for `aggregation: 'mean'`, so a
+  `reach`+`sum` goal totals every entry ever. The fixture works around it by
+  giving Run exactly one month of history, so the label ("61.1 / 20 km")
+  happens to be the month figure. This is an app behaviour, not a harness bug.
+- **Strength log's latest row is a bodyweight chin-up**, exactly as
+  Solo-Dataset.dc.html has it, so the `volume` rollup headline (`sets * reps *
+  weight`) reads **0** for that row. That is the app computing a rollup over an
+  absent field, not a broken rollup — the per-row series behind it is fine.
+- **No images.** Entry image blobs are not in the fixture; `getBlob` would have
+  to be stubbed with real bytes. Avatar/banner are omitted from the profile
+  record for the same reason.
+- **Dev server, not a production build.** Screens are rendered by `vite` in dev
+  mode (no service worker, no minification). Layout is identical; a production
+  build would only differ in the PWA shell.
+- **Time zone / weekday.** Everything is relative to the machine's local `now`,
+  so the artboards' Saturday layout only lines up when you run it on a Saturday.
+  The *figures* always match; the weekday labels move.
+- `scripts/preview/out/` is git-ignored.
