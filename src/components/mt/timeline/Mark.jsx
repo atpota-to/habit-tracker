@@ -35,14 +35,17 @@ function vertStyle(m) {
   return { top: PCT(m.y0), height: PCT(Math.max(0, m.y1 - m.y0)) }
 }
 
-export function Mark({ m, color = null, selected = false, onSelect, tabIndex }) {
+export function Mark({ m, color = null, selected = false, onSelect, tabIndex, vfill = true }) {
   if (!m) return null
   const kind = m.kind
   const style = {}
   let inner = null
 
   if (kind === 'bar' || kind === 'clip' || kind === 'region' || kind === 'region-plan' || kind === 'step' || kind === 'game') {
-    Object.assign(style, spanStyle(m, INSET[kind] ?? 0), vertStyle(m))
+    // `vfill={false}`: the row owns the mark's height, not the mark (a clip in
+    // a 34px day row is 16px, 28px on today — m20-timeline.css). Without it the
+    // inline top/height computed from the lane's fractions would win.
+    Object.assign(style, spanStyle(m, INSET[kind] ?? 0), vfill ? vertStyle(m) : {})
   }
 
   if ((kind === 'bar' || kind === 'step') && m.label != null && m.label !== '') {
@@ -65,6 +68,7 @@ export function Mark({ m, color = null, selected = false, onSelect, tabIndex }) 
       left: `calc(${PCT(m.x0)} + 4px + ${(Number(m.index) || 0) * 4.6}px)`,
       top: PCT(m.y0 ?? 0),
     })
+    if (m.stub) inner = <span className="mt-mark--flag-stub">{m.stub}</span>
   }
 
   if (kind === 'yes' || kind === 'no') {
@@ -73,7 +77,7 @@ export function Mark({ m, color = null, selected = false, onSelect, tabIndex }) 
   }
 
   if (kind === 'flag') {
-    Object.assign(style, { left: `calc(${PCT(m.x0)} - 6px)` }, vertStyle(m))
+    Object.assign(style, { left: `calc(${PCT(m.x0)} - 6px)` }, vfill ? vertStyle(m) : {})
     inner = m.stub ? <span className="mt-mark--flag-stub">{m.stub}</span> : null
   }
 

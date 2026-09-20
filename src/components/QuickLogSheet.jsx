@@ -88,6 +88,7 @@ function ValueCell({ tracker, entries }) {
       tape={tracker}
       fine={(max - min) / step > 60}
       hint={targetStored != null ? `target ${formatStored(targetStored, scale)}${v.unit ? ` ${v.unit}` : ''}` : 'drag or type'}
+      placeholder={stored == null ? 'Drag to log' : undefined}
       format={(x) => formatStored(x, scale)}
       parse={(s) => {
         const n = parseFloat(String(s).replace(/[^0-9.eE+-]/g, ''))
@@ -119,6 +120,12 @@ function CounterCell({ tracker, entries }) {
       unit={v.unit || undefined}
       label={v.name}
       onTap={setCount}
+      onTotal={(n) => {
+        const delta = n - written.current
+        written.current = n
+        setCount(n)
+        if (delta) stepCounter(tracker, toStored(delta * step, scale))
+      }}
       onSettle={(n) => {
         const delta = n - written.current
         written.current = n

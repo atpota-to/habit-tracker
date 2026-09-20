@@ -15,7 +15,15 @@
 
 /* ---- the column heads (26px) ----------------------------------------------- */
 
+/* The column heads STICK under the top bar (and under the running-clock strip
+   while it shows): the Log opens scrolled to today at the bottom, so the heads
+   would otherwise never be on screen. Inside a sheet the scroll region is the
+   sheet's own body, whose top IS the head's home. */
 .mt-log-head {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--clock-h, 0px));
+  z-index: 3;
+  background: var(--pa);
   display: grid;
   grid-template-columns: var(--mt-logcols);
   align-items: center;
@@ -26,6 +34,10 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--dim);
+}
+
+.mt-sheet-body .mt-log-head {
+  top: 0;
 }
 
 .mt-log-head > *:nth-child(n + 3) {
@@ -81,7 +93,8 @@ button.mt-line:active {
   background: var(--pr);
 }
 
-.mt-line:focus-visible {
+.mt-line:focus-visible,
+.mt-line--sel {
   outline: 2px solid var(--tx);
   outline-offset: -2px;
 }

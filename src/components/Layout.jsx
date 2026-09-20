@@ -17,8 +17,9 @@ import RouterBridge from './RouterBridge.jsx'
 import { initTrackers, useTrackers } from '../state/trackerStore.js'
 import { initNotifications, useNotifications, unreadCount } from '../state/notificationStore.js'
 import { useSync } from '../state/syncStore.js'
+import { useClock } from '../state/clockStore.js'
 import { useChrome } from '../state/chromeStore.js'
-import { openQuickLog, useUI, closeSheet } from '../state/uiStore.js'
+import { useUI, closeSheet } from '../state/uiStore.js'
 import { useOnboarding } from '../state/onboardingStore.js'
 import Onboarding from './onboarding/Onboarding.jsx'
 import Login from './Login.jsx'
@@ -112,20 +113,32 @@ export default function Layout() {
 // `baseLoc` is the location the page tree should resolve to: in sheet-overlay
 // mode the retained background page (so the page underneath a sheet is
 // preserved), otherwise the real location.
-function RoutedPages({ baseLoc }) {
+//
+// It renders the <main> element itself, so the page classes the chrome spec
+// asks for (`mt-page--flush`, `mt-page--insp`) sit on the element whose
+// children ARE the screen — an insp screen returns its column and its
+// inspector as a fragment and the grid finds both.
+function RoutedPages({ baseLoc, className }) {
   const reduce = useReducedMotion()
-  if (reduce) return <AppRoutes location={baseLoc} />
+  if (reduce) {
+    return (
+      <main className={className}>
+        <AppRoutes location={baseLoc} />
+      </main>
+    )
+  }
   return (
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div
+      <motion.main
         key={baseLoc.pathname}
+        className={className}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.12, ease: EASE_OUT }}
       >
         <AppRoutes location={baseLoc} />
-      </motion.div>
+      </motion.main>
     </AnimatePresence>
   )
 }
@@ -197,15 +210,32 @@ function Shell({ override }) {
   // resolve the same band.
   const [dockH, setDockH] = useState('var(--tabs-h)')
   const band = desktop ? '0px' : dockH
+  // The running-clock strip is in flow under the top bar; anything else that
+  // sticks (the Log's column heads, the desktop inspector) has to clear it.
+  const { running } = useClock()
+  const clockH = running ? 'calc(var(--tap) + 1px)' : '0px'
   useEffect(() => {
     const root = document.documentElement
     root.style.setProperty('--dock-h', band)
     return () => root.style.removeProperty('--dock-h')
   }, [band])
 
-  // A screen that declared nothing at all (every unconverted screen, during
-  // the transition) gets the temporary reach-throughs below.
-  const declared = !!(chrome.title || chrome.left || chrome.centre || chrome.right || chrome.act || chrome.zoom)
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty('--clock-h', clockH)
+    return () => root.style.removeProperty('--clock-h')
+  }, [clockH])
+
+  // §C.1: a screen declares which page shape it wants — `flush` (a timeline
+  // or a ledger places its own columns and bleeds to both edges) and `insp`
+  // (the desktop 1fr | --insp-w grid). The shell owns the class, so no screen
+  // cancels the gutter with a negative margin.
+  const pageSpec = String(chrome.page || '')
+  const pageCls = cx(
+    'mt-page',
+    pageSpec.includes('flush') && 'mt-page--flush',
+    pageSpec.includes('insp') && 'mt-page--insp'
+  )
 
   const tabItems = useMemo(
     () =>
@@ -230,45 +260,19 @@ function Shell({ override }) {
           {t.count > 0 ? <span className="mt-tab-count"> · {t.count > 9 ? '9+' : t.count}</span> : null}
         </Link>
       ))}
-      {/* TODO(multitrack): the You screen will host Notifications, Paper and
-          Settings as rows (§G). Until the profile agent lands that, this word
-          keeps /settings reachable. Delete it then. */}
-      <Link to="/settings" aria-current={basePath === '/settings' ? 'page' : undefined}>
-        Settings
-      </Link>
     </>
   ) : null
-
-  const right = (
-    <>
-      {chrome.right}
-      {/* TODO(multitrack): the same transition reach-through on a phone, shown
-          ONLY while the screen itself declares no chrome — a converted screen
-          owns its own right slot, and the You screen will own both of these
-          words. Delete this block with the desktop one above. */}
-      {!declared && !desktop ? (
-        <>
-          <button type="button" className="mt-word" onClick={openQuickLog}>
-            Mark
-          </button>
-          <Link className="mt-word" to="/settings">
-            Settings
-          </Link>
-        </>
-      ) : null}
-    </>
-  )
 
   return (
     <>
       <RouterBridge />
-      <div className="mt-app" style={{ '--dock-h': band }}>
+      <div className="mt-app" style={{ '--dock-h': band, '--clock-h': clockH }}>
         <TopBar
           desktop={desktop}
-          title={chrome.left ? undefined : chrome.title || routeTitle(basePath)}
+          title={chrome.title || (chrome.left ? undefined : routeTitle(basePath))}
           left={chrome.left}
           centre={chrome.centre}
-          right={right}
+          right={chrome.right}
           status={<Status online={online} pending={pending} syncing={syncing} />}
         />
 
@@ -279,9 +283,11 @@ function Shell({ override }) {
 
         {/* The boot skeleton IS a multitrack, and a multitrack is flush: it
             places its own columns and bleeds to both edges (§C.1). */}
-        <main className={cx('mt-page', override && 'mt-page--flush')}>
-          {override || <RoutedPages baseLoc={baseLoc} />}
-        </main>
+        {override ? (
+          <main className="mt-page mt-page--flush">{override}</main>
+        ) : (
+          <RoutedPages baseLoc={baseLoc} className={pageCls} />
+        )}
 
         {desktop ? (
           <div className="mt-desk-foot">
@@ -348,7 +354,12 @@ function Sheets() {
       <QuickLogSheet open={sheet?.type === 'quicklog'} onClose={closeSheet} />
       <QuickLogEditor open={sheet?.type === 'quicklogEdit'} onClose={closeSheet} />
       <FolderSheet open={sheet?.type === 'folder'} uri={sheet?.type === 'folder' ? sheet.uri : null} onClose={closeSheet} />
-      <CreateChallengeSheet open={sheet?.type === 'challengeCreate'} uri={sheet?.type === 'challengeCreate' ? sheet.uri : null} onClose={closeSheet} />
+      <CreateChallengeSheet
+        open={sheet?.type === 'challengeCreate'}
+        uri={sheet?.type === 'challengeCreate' ? sheet.uri : null}
+        invite={sheet?.type === 'challengeCreate' ? sheet.invite : null}
+        onClose={closeSheet}
+      />
       <ChallengeDetailSheet open={sheet?.type === 'challengeDetail'} uri={sheet?.type === 'challengeDetail' ? sheet.uri : null} onClose={closeSheet} />
       <ActivityDetailSheet
         open={sheet?.type === 'activity'}
@@ -364,8 +375,18 @@ function Sheets() {
         onClose={closeSheet}
       />
       <LogDetailSheet open={sheet?.type === 'log'} item={sheet?.type === 'log' ? sheet.item : null} onClose={closeSheet} />
-      <LogComposerSheet open={sheet?.type === 'logComposer'} uri={sheet?.type === 'logComposer' ? sheet.uri : null} onClose={closeSheet} />
-      <FormComposerSheet open={sheet?.type === 'formComposer'} uri={sheet?.type === 'formComposer' ? sheet.uri : null} onClose={closeSheet} />
+      <LogComposerSheet
+        open={sheet?.type === 'logComposer'}
+        uri={sheet?.type === 'logComposer' ? sheet.uri : null}
+        rkey={sheet?.type === 'logComposer' ? sheet.rkey : null}
+        onClose={closeSheet}
+      />
+      <FormComposerSheet
+        open={sheet?.type === 'formComposer'}
+        uri={sheet?.type === 'formComposer' ? sheet.uri : null}
+        rkey={sheet?.type === 'formComposer' ? sheet.rkey : null}
+        onClose={closeSheet}
+      />
       <GameScorecardSheet
         open={sheet?.type === 'scorecard'}
         uri={sheet?.type === 'scorecard' ? sheet.uri : null}

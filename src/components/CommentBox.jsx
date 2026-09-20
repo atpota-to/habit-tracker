@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Jot from './mt/Jot.jsx'
 import { Line } from './mt/log/index.js'
 import { postComment } from '../state/trackerStore.js'
@@ -9,11 +9,13 @@ import { pushToast } from '../state/toastStore.js'
 // subject's author is notified either way).
 //
 // MULTITRACK §H: the notes are Lines and the composer is a Jot — a 44px stamp
-// gutter and a line of words, Enter commits and clears. The Jot IS the typed
-// path, so there is no send button beside it (docs/multitrack.md §B.4).
+// gutter and a line of words, Enter commits and clears. Enter is the path; the
+// Post word beside it is the visible one, and it commits through the Jot's own
+// handle rather than reading the DOM.
 export default function CommentBox({ subjectUri, subjectDid, subjectCollection }) {
   const [posted, setPosted] = useState([])
   const [busy, setBusy] = useState(false)
+  const jot = useRef(null)
 
   const submit = async (text) => {
     const t = String(text || '').trim()
@@ -40,7 +42,18 @@ export default function CommentBox({ subjectUri, subjectDid, subjectCollection }
         </div>
       ) : null}
 
-      <Jot placeholder="Write a note…" ariaLabel="Write a note" disabled={busy} onCommit={submit} />
+      <Jot
+        ref={jot}
+        placeholder="Write a note…"
+        ariaLabel="Write a note"
+        disabled={busy}
+        onCommit={submit}
+        action={
+          <button type="button" className="mt-btn mt-btn--text mt-btn--s" disabled={busy} onClick={() => jot.current?.commit()}>
+            Post
+          </button>
+        }
+      />
 
       <p className="mt-note">
         Other people’s notes aren’t switched on yet. Anything you write here is public — anyone can read it.

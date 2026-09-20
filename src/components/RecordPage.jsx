@@ -42,7 +42,7 @@ export default function RecordPage({ title, kicker, icon, actions, children }) {
           {kicker && kicker.length <= 16 ? kicker : 'Back'}
         </BackLink>
       ),
-      centre: <span className="mt-caps--l mt-ink mt-ellipsis">{title}</span>,
+      title,
       right: actions,
     }),
     // Keyed on purpose — see the note above.

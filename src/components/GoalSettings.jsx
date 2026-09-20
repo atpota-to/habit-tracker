@@ -103,7 +103,7 @@ export default function GoalSettings({ tracker }) {
 
   const storedWords = goalWords(tracker, stored)
   const draftWords = goalWords(tracker, draft)
-  const draftSpec = goalLine(draft, goalScaleOf(v, draft))
+  const draftSpec = goalLine(draft, goalScaleOf(v, draft), substrate)
   const dirty = !goalEquals(draft, stored)
 
   const status = stored ? deriveGoalStatus(tracker, entries) : null

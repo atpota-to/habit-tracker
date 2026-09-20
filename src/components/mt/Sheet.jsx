@@ -101,6 +101,9 @@ function unwatchKeyboard() {
  * @param {string} [labelledBy]   id of an existing title node, when the head is custom
  * @param {boolean} [scrim=true]
  * @param {boolean} [flush=false] the body drops its gutter (a timeline, a ledger)
+ * @param {*} [scrollResetKey]    the body scrolls back to the top whenever this
+ *   changes — a multi-step sheet (the wizard, a solo swapping to its settings)
+ *   passes its step, so step 2 does not open half-way down step 1.
  */
 export default function Sheet({
   open = false,
@@ -112,6 +115,7 @@ export default function Sheet({
   labelledBy,
   scrim = true,
   flush = false,
+  scrollResetKey,
   className,
   children,
   ...rest
@@ -119,6 +123,7 @@ export default function Sheet({
   const autoId = useId()
   const titleId = labelledBy || `${autoId}-t`
   const panelRef = useRef(null)
+  const bodyRef = useRef(null)
   const returnRef = useRef(null)
   const drag = useRef(null)
 
@@ -153,6 +158,12 @@ export default function Sheet({
       if (back && typeof back.focus === 'function' && document.contains(back)) back.focus()
     }
   }, [open])
+
+  // A view swap inside one sheet starts at the top of the new view.
+  useEffect(() => {
+    if (!open) return
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
+  }, [open, scrollResetKey])
 
   // Page state while it is up.
   useEffect(() => {
@@ -242,7 +253,9 @@ export default function Sheet({
             <span>{right}</span>
           </div>
         ) : null}
-        <div className="mt-sheet-body">{children}</div>
+        <div ref={bodyRef} className="mt-sheet-body">
+          {children}
+        </div>
         {foot ? <div className="mt-sheet-foot">{foot}</div> : null}
       </div>
     </>

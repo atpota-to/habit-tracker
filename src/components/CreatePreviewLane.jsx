@@ -37,10 +37,10 @@ export default function CreatePreviewLane({ draft, reading, caption, pace = null
       </div>
       <div className="mt-tl mt-tl--mini mt-new-prev-tl" style={{ '--mt-labelcol': `${LABEL_COL}px` }}>
         <Track label={name} reading={reading} color={draft.color} labelCol={LABEL_COL}>
-          {/* A picture of the track, not a control: the marks are real
-              buttons, so the whole lane is inert. */}
-          <div className="mt-new-prev-lane" inert="" aria-hidden="true">
-            <Lane marks={marks} color={draft.color} cols={win.cols.length} />
+          {/* A picture of the track, not a control: `decorative` takes the
+              marks out of the tab order, so nothing here needs `inert`. */}
+          <div className="mt-new-prev-lane" aria-hidden="true">
+            <Lane marks={marks} color={draft.color} cols={win.cols.length} decorative />
             {pace ? <PaceLine y={pace.y} /> : null}
           </div>
         </Track>

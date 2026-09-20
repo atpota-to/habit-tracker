@@ -79,6 +79,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       left={left}
       right={tracker ? <SheetScreenControls /> : null}
       foot={foot}
+      scrollResetKey={`${uri || ''}:${view}`}
     >
       {tracker ? (
         settings ? (

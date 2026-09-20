@@ -184,6 +184,9 @@ export default function FeedView() {
       title: 'Sessions',
       centre: tab === 'discover' ? null : <Toggle2 value={view} onChange={pickView} options={VIEWS} ariaLabel="Reading" />,
       right: view === 'log' && tab !== 'discover' ? <span className="mt-caps--s">Imports hidden</span> : null,
+      // The lanes and the Log place their own columns (§C.1); the shell owns
+      // the class, so nothing here cancels a gutter with a negative margin.
+      page: 'flush',
       zoom:
         view === 'log' && tab !== 'discover' ? (
           <>

@@ -2,7 +2,10 @@ import { useState, useEffect } from 'react'
 import { useClock, stopClock } from '../state/clockStore.js'
 import { trackerByUri } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { formatClock, formatDuration } from '../utils/duration.js'
+import { formatDuration } from '../utils/duration.js'
+import { hoursMins } from '../utils/timeline.js'
+import { openDetail } from '../state/uiStore.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
 import { recordPathForUri } from '../utils/sheetRoutes.js'
 import ClockStrip from './mt/ClockStrip.jsx'
 
@@ -25,6 +28,7 @@ import ClockStrip from './mt/ClockStrip.jsx'
 // Renders nothing when no clock is running.
 export default function RunningClockChip() {
   const { running } = useClock()
+  const isMobile = useIsMobile()
   const [, setTick] = useState(0)
 
   useEffect(() => {
@@ -61,13 +65,19 @@ export default function RunningClockChip() {
   // No live region on purpose — the readout ticks every second and would spam
   // screen readers; the link and the Stop button carry the state in their
   // labels. `to` is the track's solo view as a REAL <a> (§D), so long-press,
-  // middle-click and "copy link" all work; the router decides page-vs-sheet.
+  // middle-click and "copy link" all work; on a phone the tap itself opens the
+  // solo as a SHEET, exactly as tapping the track on the board does.
+  //
+  // The elapsed is h:mm ("0:42") — the one elapsed format in the app
+  // (utils/timeline.js#hoursMins), the same figure the dock's transport, the
+  // Log's live line and every artboard print.
   return (
     <ClockStrip
       name={name}
       category={running.category}
-      elapsed={formatClock(secs)}
+      elapsed={hoursMins(secs)}
       to={recordPathForUri(running.trackerUri) || undefined}
+      onOpen={isMobile ? () => openDetail(running.trackerUri) : undefined}
       onStop={stop}
     />
   )

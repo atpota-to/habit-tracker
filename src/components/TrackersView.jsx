@@ -1,11 +1,11 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import Btn from './mt/Btn.jsx'
 import Empty from './mt/Empty.jsx'
 import Row, { Group } from './mt/Row.jsx'
 import Toggle2 from './mt/Toggle2.jsx'
 import Words from './mt/Words.jsx'
-import { Ruler, Track, Lane, Playhead } from './mt/timeline/index.js'
+import { Timeline } from './mt/timeline/index.js'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
 import TracksTransport from './TracksTransport.jsx'
 import RecordChooserSheet from './RecordChooserSheet.jsx'
@@ -56,7 +56,7 @@ const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinu
    The board
    ========================================================================== */
 
-function TracksBoard({ groups, win, now, marksByTrack, readings, scrubs, selected, onSelect, onScrub }) {
+function TracksBoard({ groups, win, now, marksByTrack, readings, scrubs, selected, onSelect, onScrub, onTapToday }) {
   const onKeyDown = (e) => {
     if (e.defaultPrevented) return
     // Arrow keys inside a lane belong to that lane's own figure.
@@ -73,57 +73,46 @@ function TracksBoard({ groups, win, now, marksByTrack, readings, scrubs, selecte
     }
   }
 
-  const cols = win.cols.length || 1
-  const todayCol = win.cols.findIndex((c) => c.today)
   const x = nowX(win, now)
 
+  // The board IS a <Timeline> (§E): the folder dividers ride inside it as
+  // groups, so one ruler, one playhead and the pinch-to-zoom span the lot.
+  const tlGroups = groups.map((g) => ({
+    key: g.key,
+    label: g.name || null,
+    tracks: g.tracks.map((t) => ({
+      uri: t.uri,
+      name: t.value?.name || 'Untitled',
+      reading: readings[t.uri]?.reading,
+      live: readings[t.uri]?.live,
+      color: t.value?.color,
+      // §E.4: a value or a rating DRAGS the today column; a counter and a
+      // yes-or-no TAP it. The two cannot share the column — the drag is a
+      // button over it, and a button swallows the tap.
+      scrub: scrubs[t.uri]?.tap ? null : scrubs[t.uri] || null,
+      tapToday: !!scrubs[t.uri]?.tap,
+    })),
+  }))
+
   return (
-    <div className="mt-tl" onKeyDown={onKeyDown}>
-      <Ruler
+    <div onKeyDown={onKeyDown}>
+      <Timeline
         zoom={win.zoom}
         window={win}
         now={now}
-        label="Track"
+        groups={tlGroups}
+        marksByTrack={marksByTrack}
+        selected={selected}
+        onSelect={onSelect}
+        onScrub={onScrub}
+        onTapToday={onTapToday}
+        onOpenTrack={openDetail}
+        onZoom={setZoom}
         onShift={(d) => shift(d)}
         onToday={() => today()}
+        rulerLabel="Track"
+        playheadLabel={x == null ? '' : `NOW ${hhmm(now)}`}
       />
-
-      {groups.map((g) => (
-        <Fragment key={g.key}>
-          {g.name ? (
-            <div className="mt-home-folder">
-              {g.name}
-            </div>
-          ) : null}
-          {g.tracks.map((t) => {
-            const scrub = scrubs[t.uri] || null
-            return (
-              <Track
-                key={t.uri}
-                label={t.value?.name || 'Untitled'}
-                reading={readings[t.uri]?.reading}
-                live={readings[t.uri]?.live}
-                color={t.value?.color}
-                onOpen={() => openDetail(t.uri)}
-              >
-                <Lane
-                  marks={marksByTrack[t.uri] || []}
-                  color={t.value?.color}
-                  cols={cols}
-                  todayCol={todayCol}
-                  selected={selected}
-                  onSelect={onSelect}
-                  onScrub={scrub ? (v) => onScrub(t.uri, v) : undefined}
-                  scrub={scrub}
-                  ariaLabel={`Log ${t.value?.name || 'this track'} for today — drag or use the arrow keys`}
-                />
-              </Track>
-            )
-          })}
-        </Fragment>
-      ))}
-
-      <Playhead x={x} label={x == null ? null : `NOW ${hhmm(now)}`} />
     </div>
   )
 }
@@ -187,10 +176,11 @@ export default function TrackersView() {
     if (win.zoom !== 'week' || !win.cols.some((c) => c.today)) return out
     for (const t of shown) {
       const s = laneScrub(t, entriesByTracker[t.uri] || [])
-      // §E.4 gives the lane's today column to a VALUE or a RATING. A counter
-      // takes a tap and a yes/no takes a tap, which the lane has no room to
-      // tell apart from selecting a mark — both log from the Mark sheet.
-      if (s && (s.input === 'value' || s.input === 'rating')) out[t.uri] = s
+      if (!s) continue
+      // §E.4: a value or a rating DRAGS in the today column; a counter takes a
+      // tap there (one step) and a yes-or-no a tap (it flips).
+      if (s.input === 'value' || s.input === 'rating') out[t.uri] = s
+      else if (s.input === 'counter' || s.input === 'toggle') out[t.uri] = { ...s, tap: true }
     }
     return out
   }, [shown, entriesByTracker, win])
@@ -218,6 +208,21 @@ export default function TrackersView() {
         return
       }
       logNumber(tracker, value)
+    },
+    [trackers, entriesByTracker]
+  )
+
+  // A tap inside the today column (§E.4) — a counter steps by one, a yes-or-no
+  // flips. The same store calls Quick Log and the Mark sheet make.
+  const onTapToday = useCallback(
+    (uri) => {
+      const tracker = trackers.find((t) => t.uri === uri)
+      if (!tracker) return
+      const entries = entriesByTracker[uri] || []
+      const s = laneScrub(tracker, entries)
+      if (!s) return
+      if (s.input === 'toggle') tapToggle(tracker, entries)
+      else if (s.input === 'counter') stepCounter(tracker, s.step || 1)
     },
     [trackers, entriesByTracker]
   )
@@ -281,6 +286,9 @@ export default function TrackersView() {
       ),
       act: <TracksTransport onChoose={openChooser} desktop={!isMobile} />,
       zoom: zoomWords,
+      // The board places its own columns and bleeds to both edges, and the
+      // inspector is the page's second column (§C.1, §C.2).
+      page: 'flush insp',
     }),
     [title, summary, statusLine, isMobile, zoom, openChooser]
   )
@@ -369,14 +377,14 @@ export default function TrackersView() {
         selected={selected}
         onSelect={onSelect}
         onScrub={onScrub}
+        onTapToday={onTapToday}
       />
     )
   }
 
   return (
     <>
-      <div className="mt-page--insp mt-page--flush mt-home-wrap">
-        <div>
+      <div className="mt-home-main">
           {trackers.length > 0 ? (
             <div className="mt-home-filter">
               {words.length > 1 ? (
@@ -398,21 +406,20 @@ export default function TrackersView() {
               </button>
             </div>
           ) : null}
-          {body}
-        </div>
-
-        {!isMobile || selected ? (
-          <MarkInspector
-            tracker={picked.tracker}
-            mark={picked.mark}
-            entries={picked.tracker ? entriesByTracker[picked.tracker.uri] || [] : []}
-            now={now}
-            onCleared={() => select(null)}
-          />
-        ) : (
-          <span />
-        )}
+        {body}
       </div>
+
+      {!isMobile || selected ? (
+        <MarkInspector
+          tracker={picked.tracker}
+          mark={picked.mark}
+          entries={picked.tracker ? entriesByTracker[picked.tracker.uri] || [] : []}
+          now={now}
+          onCleared={() => select(null)}
+        />
+      ) : (
+        <span />
+      )}
 
       <RecordChooserSheet
         open={chooser}

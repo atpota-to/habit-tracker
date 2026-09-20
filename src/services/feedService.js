@@ -240,6 +240,10 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       fields: e.fields || e.record?.fields || null, // this row's dataset field values
       name: t.name || 'a tracker',
       icon: t.icon || '',
+      // The owner's tape label — the one job colour has in Multitrack. The
+      // column is already selected above; without it every feed line and
+      // inspector swatch draws grey.
+      color: t.color || '',
       unit: t.unit || '',
       scale: t.scale || 0,
       date: e.entry_date,
@@ -247,6 +251,10 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       title: e.title || '',
       note: e.note || '',
       choice: e.choice || '',
+      // A time session's real bounds (sql/022), so the Sessions timeline places
+      // a block where it happened instead of backwards from the write.
+      startedAt: e.started_at || e.record?.startedAt || null,
+      endedAt: e.ended_at || e.record?.endedAt || null,
       images: e.record?.images || [], // attached image blob refs (full record rides the jsonb column)
       createdAt: e.created_at || e.indexed_at,
       indexedAt: e.indexed_at,

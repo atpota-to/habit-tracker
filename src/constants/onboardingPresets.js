@@ -29,6 +29,7 @@
 import { toStored } from '../utils/scale.js'
 import { generateRkey } from '../utils/tid.js'
 import { cleanConnection } from '../utils/connection.js'
+import { LABEL_IDS } from '../utils/labels.js'
 
 const clampScale = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isoNow = () => new Date().toISOString()
@@ -70,6 +71,7 @@ function buildGoal(g, scale = 0) {
 export function buildPresetFields(p) {
   const base = { name: p.name }
   if (p.icon) base.icon = p.icon
+  if (p.color) base.color = p.color
 
   if (p.substrate === 'number') {
     const s = clampScale(p.scale)
@@ -405,14 +407,6 @@ const RAW_PRESETS = {
   'engineer-focus-timer': { substrate: 'time', name: 'Focus timer', icon: '⏱️', categories: ['Deep work', 'Meetings', 'Admin', 'Learning'], blurb: 'Where your day actually goes' },
 }
 
-// Freeze each preset with its own id baked in for convenient lookups.
-export const PRESETS = Object.fromEntries(
-  Object.entries(RAW_PRESETS).map(([id, p]) => [id, { id, ...p }]),
-)
-
-export function getPreset(id) {
-  return PRESETS[id] || null
-}
 
 // ---- personas ----
 // Ordered; each references preset ids (its own + shared essentials). The order
@@ -447,4 +441,28 @@ export const ESSENTIALS = {
   emoji: '✨',
   blurb: 'A simple starter set',
   presetIds: ['gen-water', 'gen-sleep', 'gen-mood', 'gen-meditate', 'gen-steps'],
+}
+
+// ---- tape labels -----------------------------------------------------------
+// A seeded track carries a label like any other (§A.2): they cycle through the
+// six within each persona, so a persona's set reads as a set and no board comes
+// out all grey. The first persona that names a shared preset gives it its
+// label, so the same essential is the same colour whoever picked it.
+const PRESET_COLOR = (() => {
+  const out = {}
+  for (const group of [...PERSONAS, ESSENTIALS]) {
+    ;(group.presetIds || []).forEach((id, i) => {
+      if (!out[id]) out[id] = LABEL_IDS[i % LABEL_IDS.length]
+    })
+  }
+  return out
+})()
+
+// Freeze each preset with its own id and its tape label baked in.
+export const PRESETS = Object.fromEntries(
+  Object.entries(RAW_PRESETS).map(([id, p]) => [id, { id, color: PRESET_COLOR[id] || '', ...p }]),
+)
+
+export function getPreset(id) {
+  return PRESETS[id] || null
 }

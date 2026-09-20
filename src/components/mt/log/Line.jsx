@@ -10,7 +10,9 @@ import Sw from '../Sw.jsx'
  * dim. A selected line expands underneath with its actions (`children`).
  *
  * The expansion cannot live inside the button, so the line is a button plus a
- * sibling block; the pair is the row.
+ * sibling block; the pair is the row. An OPEN line wears `mt-line--sel` — the
+ * 2px ink outline a selected mark wears — so the selection reads even before
+ * the expansion draws.
  */
 export function Line({
   time,
@@ -22,6 +24,7 @@ export function Line({
   live = false,
   open = false,
   onPress,
+  ariaLabel,
   children,
   className,
 }) {
@@ -50,8 +53,8 @@ export function Line({
       {onPress ? (
         <button
           type="button"
-          className={cx('mt-line', live && 'mt-line--live', className)}
-          aria-label={label}
+          className={cx('mt-line', live && 'mt-line--live', open && 'mt-line--sel', className)}
+          aria-label={ariaLabel || label}
           aria-expanded={children ? open : undefined}
           onClick={onPress}
         >

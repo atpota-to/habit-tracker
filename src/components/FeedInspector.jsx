@@ -119,16 +119,10 @@ export default function FeedInspector({ uri, item, onClose, head = 'Selected mar
     }
   }
 
-  // The Jot is the typed path (Enter commits); the button is the second one
-  // every composer in this app keeps, so a reply never needs a keyboard.
-  const submitFromField = () => {
-    const el = jotRef.current?.querySelector('input')
-    if (!el) return
-    const text = el.value
-    if (!text.trim()) return
-    el.value = ''
-    submit(text)
-  }
+  // The Jot is the typed path (Enter commits); the Post word beside it is the
+  // second path every composer keeps, and it commits through the Jot's own
+  // handle rather than reading the DOM.
+  const submitFromField = () => jotRef.current?.commit()
 
   const toggleVisibility = async () => {
     if (!myTracker || !myEntry) return
@@ -265,19 +259,18 @@ export default function FeedInspector({ uri, item, onClose, head = 'Selected mar
 
         {allowed ? (
           <>
-            <div ref={jotRef}>
-              <Jot
-                placeholder={isMine ? 'Add a reply' : `Reply to ${who}`}
-                ariaLabel="Write a reply"
-                disabled={busy}
-                onCommit={submit}
-              />
-            </div>
-            <div className="mt-feed-sel-acts">
-              <Btn size="s" onClick={submitFromField} disabled={busy}>
-                Reply
-              </Btn>
-            </div>
+            <Jot
+              ref={jotRef}
+              placeholder={isMine ? 'Add a reply' : `Reply to ${who}`}
+              ariaLabel="Write a reply"
+              disabled={busy}
+              onCommit={submit}
+              action={
+                <Btn variant="text" size="s" onClick={submitFromField} disabled={busy}>
+                  Post
+                </Btn>
+              }
+            />
           </>
         ) : (
           <p className="mt-meta mt-dim">{engagementBlockedReason(mode) || 'Responses are limited here.'}</p>

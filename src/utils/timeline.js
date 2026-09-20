@@ -1158,14 +1158,14 @@ export function keptOn(trackers, entriesByTracker, date, now = new Date()) {
 }
 
 /**
- * '4 of 6 kept so far' (today) / '5 of 6 kept' (a past day) — the top bar's
- * dim sentence and a Log day head's right-hand caps.
+ * '4 of 6 kept so far' (a past day) / '2 of 6 so far' (today, still running) —
+ * the top bar's dim sentence and a Log day head's right-hand caps.
  */
 export function keptSummary(trackers, entriesByTracker, date = new Date(), now = new Date()) {
   const key = typeof date === 'string' ? date : dayKey(date)
   const { kept, total } = keptOn(trackers, entriesByTracker, key, now)
   if (!total) return ''
-  return key === dayKey(now) ? `${kept} of ${total} so far` : `${kept} of ${total} kept`
+  return key === dayKey(now) ? `${kept} of ${total} so far` : `${kept} of ${total} kept so far`
 }
 
 /* ==========================================================================

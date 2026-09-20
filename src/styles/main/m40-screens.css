@@ -66,12 +66,12 @@
 
 /* SESSIONS — the feed as a timeline and as a Log
    (Feed-Timeline.dc.html, Feed-Log.dc.html, Desktop-FeedLog.dc.html).
-   The timeline and the Log place their own columns, so the screen cancels the
-   page gutter and the pieces that are not a lane or a line put it back. */
+   The timeline and the Log place their own columns, so the screen declares
+   `page: 'flush'` and the pieces that are not a lane or a line put the gutter
+   back. */
 
 .mt-feed {
-  margin-left: calc(var(--gut) * -1);
-  margin-right: calc(var(--gut) * -1);
+  min-width: 0;
 }
 
 .mt-feed-main {
@@ -506,13 +506,11 @@
 /* ==== home (tracks · log · mark) ==== */
 
 /* The Tracks board and the Ledger are FLUSH: they place their own columns and
-   bleed to both edges (docs/multitrack.md §C.1). The shell owns .mt-page and
-   its gutter, so the screen's own wrapper cancels it — the same move the
-   landing page's sample multitrack makes. */
+   bleed to both edges (docs/multitrack.md §C.1). The screen declares
+   `page: 'flush insp'` and the SHELL puts the classes on <main>; nothing here
+   cancels a gutter with a negative margin. */
 
-.mt-home-wrap {
-  margin-left: calc(var(--gut) * -1);
-  margin-right: calc(var(--gut) * -1);
+.mt-home-main {
   min-width: 0;
 }
 
@@ -614,11 +612,40 @@
 /* The Log's word row: the track filter takes the width and scrolls, the
    past-entry word holds the right edge. */
 .mt-home-logfilter {
+  position: relative;
   display: flex;
   align-items: center;
+  gap: 16px;
   flex: 1 1 auto;
   min-width: 0;
-  overflow-x: auto;
+}
+
+/* The names, opened by the Filter word: a wrapping strip against the row —
+   upward out of the dock's word row, downward out of the top bar. It is paper
+   with one ink line, so it reads as part of the chrome, not a menu. */
+.mt-home-lognames {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  z-index: 2;
+  display: block;
+  padding: 10px var(--gut);
+  background: var(--pa);
+  border-top: 1px solid var(--tx);
+  border-bottom: 1px solid var(--hr);
+}
+.mt-topbar .mt-home-lognames {
+  top: 100%;
+  bottom: auto;
+  min-width: 260px;
+  border-top: 0;
+  border-bottom: 1px solid var(--tx);
+}
+.mt-home-lognames .mt-words {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px 18px;
 }
 
 /* In the top bar the same row is one cell of a 1fr auto 1fr grid, so it has
@@ -629,11 +656,7 @@
   }
 }
 
-.mt-home-logfilter .mt-words {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  gap: 0 18px;
-}
+
 
 /* ---- the Mark sheet --------------------------------------------------------
    One row per track: the swatch and the name, and the track's own mechanic
@@ -843,18 +866,6 @@
 
 /* The NOW tag sits at the FOOT of the day rows in Solo-Time.dc.html, right
    against the playhead the DayRows draw. */
-.mt-solo-now {
-  position: absolute;
-  bottom: 6px;
-  width: 0;
-  pointer-events: none;
-}
-
-.mt-solo-now .mt-playhead-tag {
-  top: auto;
-  bottom: 0;
-}
-
 /* ---- the category split ----------------------------------------------------
    Solo-Time.dc.html: 70px | bar | 52px, 24px rows. The bar is the track's tape
    label at the category's tint — an opacity of one colour, never a second
@@ -1072,8 +1083,8 @@
 
 .mt-league-row {
   display: grid;
-  grid-template-columns: 22px 20px minmax(0, 1fr) auto;
-  gap: 8px;
+  grid-template-columns: 22px 20px minmax(0, 1fr) minmax(0, auto);
+  gap: 2px 8px;
   align-items: center;
   width: 100%;
   min-height: var(--tap);
@@ -1112,12 +1123,25 @@ button.mt-league-row:active {
 
 .mt-league-fig {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
+  align-items: center;
+  justify-content: flex-end;
   min-width: 0;
-  max-width: 55%;
+  white-space: nowrap;
   text-align: right;
+}
+
+/* The pace sits on its own line under the name and the reading — the row is
+   two lines when it has one, one line when it does not. */
+.mt-league-pace {
+  grid-column: 3 / -1;
+  min-width: 0;
+}
+
+/* The same league body as a PAGE — a permalink on desktop, where a record is
+   never a sheet (utils/sheetRoutes.js). It is a plain column; the sheet's own
+   foot becomes the page's action row in flow. */
+.mt-league-page {
+  min-width: 0;
 }
 
 /* ---- the league sheet ------------------------------------------------------ */
@@ -1145,10 +1169,26 @@ button.mt-league-row:active {
    that has not happened yet. */
 .mt-league-you {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
   padding: 6px 0 8px;
+}
+/* The figure keeps its unit on its own line; the pace sentence drops under it
+   rather than breaking the reading in two at 390px. */
+.mt-league-you > .mt-fig {
+  white-space: nowrap;
+}
+.mt-league-you > .mt-meta {
+  flex: 1 1 100%;
+  text-align: left;
+}
+@media (min-width: 1000px) {
+  .mt-league-you > .mt-meta {
+    flex: 0 1 auto;
+    text-align: right;
+  }
 }
 
 .mt-league-bar {
@@ -2547,11 +2587,8 @@ button.mt-league-row:active {
 .mt-new-form > .mt-group {
   border-top: 0;
 }
-/* A field with a trailing word ("figures snap to this") takes a third column. */
-.mt-new-form .mt-field:has(> .mt-row-t),
-.mt-ed .mt-field:has(> .mt-row-t) {
-  grid-template-columns: 104px minmax(0, 1fr) auto;
-}
+/* (A field with a trailing word takes its third column from m11-controls.css
+   now — the primitive owns it.) */
 .mt-new-name {
   font-weight: 600;
 }

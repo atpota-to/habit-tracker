@@ -130,16 +130,9 @@ export default function TimeDetail({ tracker, entries = [] }) {
               const rkey = m?.entry?.rkey
               if (rkey) openTimeEntry(tracker.uri, rkey)
             }}
+            playheadLabel="Now"
+            tagAt="bottom"
           />
-          {playX != null ? (
-            <div
-              className="mt-solo-now"
-              style={{ left: `calc(${LABEL_COL}px + (100% - ${LABEL_COL}px) * ${playX})` }}
-              aria-hidden="true"
-            >
-              <span className="mt-playhead-tag">Now</span>
-            </div>
-          ) : null}
         </div>
       </div>
 

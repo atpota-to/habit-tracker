@@ -40,7 +40,7 @@ export default function ProfilePage() {
           Back
         </BackLink>
       ),
-      right: <span className="mt-caps--l mt-ink">{isMe ? 'Your public profile' : 'Profile'}</span>,
+      title: isMe ? 'Your public profile' : 'Profile',
     }),
     [isMe]
   )

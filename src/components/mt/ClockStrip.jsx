@@ -24,15 +24,31 @@ import { cx } from './cx.js'
  * @param {string} elapsed     already formatted ("0:42", "1:05:20")
  * @param {Function} [onStop]
  * @param {string} [to]        the track's solo view
+ * @param {Function} [onOpen]  handles the tap in-app (the solo opens as a
+ *   sheet on a phone); the href stays for a cold load, a long-press and
+ *   "copy link"
  */
-export default function ClockStrip({ name, category, elapsed, onStop, to, className, ...rest }) {
+export default function ClockStrip({ name, category, elapsed, onStop, to, onOpen, className, ...rest }) {
   const label = category ? `${name} · ${category}` : name
 
   return (
     <div className={cx('mt-clock-strip', className)} {...rest}>
       <span className="mt-dot" aria-hidden="true" />
       {to ? (
-        <Link to={to} className="mt-grow mt-ellipsis" aria-label={`Open ${name}, recording ${elapsed}`}>
+        <Link
+          to={to}
+          className="mt-grow mt-ellipsis"
+          aria-label={`Open ${name}, recording ${elapsed}`}
+          onClick={
+            onOpen
+              ? (e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+                  e.preventDefault()
+                  onOpen()
+                }
+              : undefined
+          }
+        >
           {label}
         </Link>
       ) : (

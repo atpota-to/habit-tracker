@@ -75,7 +75,7 @@ function ActorRow({ did }) {
   )
 }
 
-export default function ChallengeDetailSheet({ open, uri, onClose }) {
+export default function ChallengeDetailSheet({ open, uri, onClose, asPage = false }) {
   const { session } = useAuth()
   const { challenges, trackers } = useTrackers()
   const local = challenges.find((c) => c.uri === uri) || null
@@ -186,7 +186,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
       : lifecycle === 'active' && win.daysLeft != null
         ? `${win.daysLeft}d left`
         : null
-  const goalText = v ? [rankDescriptor(v), v.goal?.type ? goalLine(v.goal, scale) : null].filter(Boolean).join(' · ') : ''
+  const goalText = v ? [rankDescriptor(v), v.goal?.type ? goalLine(v.goal, scale, v.substrate) : null].filter(Boolean).join(' · ') : ''
 
   /* ---- the foot: the one thing to do next -------------------------------- */
 
@@ -214,19 +214,8 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
     )
   }
 
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      title={v?.name || 'League'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
-      foot={foot}
-    >
+  const body = (
+    <>
       {!v ? (
         loading ? (
           <SkeletonLines n={4} />
@@ -377,7 +366,7 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
               <Row k="Ranking" v={rankDescriptor(v)} />
               <Row k="Substrate" v={substrateLabel} />
               <Row k="Template" v={v.template?.unit ? `${substrateLabel} · ${v.template.unit}` : substrateLabel} />
-              <Row k="Goal" v={v.goal?.type ? goalLine(v.goal, scale) : 'none'} />
+              <Row k="Goal" v={v.goal?.type ? goalLine(v.goal, scale, v.substrate) : 'none'} />
               <Row k="Invited" v={v.allowlist?.length ? `${v.allowlist.length} people` : 'Open to anyone'} />
               <Row
                 k="Joined"
@@ -446,6 +435,35 @@ export default function ChallengeDetailSheet({ open, uri, onClose }) {
           </Section>
         </>
       )}
+    </>
+  )
+
+  // A league permalink is a PAGE on desktop (utils/sheetRoutes.js only sheets
+  // on mobile), so the same body renders in the page column with its actions
+  // in flow at the foot — RecordView mounts it that way.
+  if (asPage) {
+    return (
+      <div className="mt-league-page">
+        {body}
+        <div className="mt-solo-pagefoot">{foot}</div>
+      </div>
+    )
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      scrim={false}
+      title={v?.name || 'League'}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Close
+        </button>
+      }
+      foot={foot}
+    >
+      {body}
     </Sheet>
   )
 }

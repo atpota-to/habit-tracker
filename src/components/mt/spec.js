@@ -27,6 +27,8 @@
 //   input       toggle | counter | value | rating | clock | note | composer |
 //               choice | form | scorecard    (each implies its substrate)
 //   unit        Free text shown next to every value, e.g. `ml`.
+//   label       The tape label: brick | slate | mustard | moss | plum | kraft
+//               (omit it, or write `none`, for grey).
 //   decimals    0–6. How many decimal places a stored integer carries (the
 //               lexicon's `scale`). ALL numbers in a spec are written as real
 //               values and converted with this.
@@ -65,6 +67,8 @@
 //   goal: limit [<basis>] <number> [daily|weekly|monthly|yearly]
 //
 //   <basis> is `count`, `field <key>` or `rollup <key>` (dataset trackers).
+//   A TIME goal's figures are durations — `10h`, `2h 15m`, `30m` — and read
+//   back as seconds.
 //   Numbers are real values; they become scaled integers via `decimals`, or via
 //   the bound column's own `dp` when the goal binds to a dataset field.
 //
@@ -80,6 +84,8 @@
 
 import { fromStored, toStored } from '../../utils/scale.js'
 import { INPUT_METHOD_META, SUBSTRATE_ORDER } from '../../constants/kinds.js'
+import { LABEL_IDS, labelOf } from '../../utils/labels.js'
+import { formatDuration } from '../../utils/duration.js'
 
 const COLUMN_TYPES = ['number', 'text', 'choice', 'rating', 'duration', 'toggle']
 const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly']
@@ -136,9 +142,14 @@ function basisWords(goal) {
 
 // A #goal object → one readable line. `scale` is the tracker's (or the bound
 // field's) scale, so every number in the line is a real value.
-export function goalLine(goal, scale = 0) {
+//
+// A TIME track's figures are seconds (scale 0), so its target is written as a
+// duration — "reach 10 h a week", never "reach 36000 sum" (§I: a reading is a
+// figure with a unit). Pass the substrate to get that reading.
+export function goalLine(goal, scale = 0, substrate = '') {
   if (!goal || !goal.type) return 'none'
   const b = basisWords(goal)
+  const num = (n) => (substrate === 'time' ? formatDuration(Math.max(0, Math.round(n))) : real(n, scale))
   if (goal.type === 'streak') {
     const c = goal.cadence || {}
     const bits = ['streak', c.frequency || 'daily']
@@ -146,15 +157,15 @@ export function goalLine(goal, scale = 0) {
     if (c.rate > 0) bits.push(`${c.rate}%`)
     return bits.join(' ')
   }
-  if (goal.type === 'range') return `range ${b}${real(goal.min ?? 0, scale)}-${real(goal.max ?? 0, scale)}`
+  if (goal.type === 'range') return `range ${b}${num(goal.min ?? 0)}-${num(goal.max ?? 0)}`
   if (goal.type === 'limit') {
-    return `limit ${b}${real(goal.targetValue ?? 0, scale)} ${goal.cadence?.frequency || 'daily'}`.trim()
+    return `limit ${b}${num(goal.targetValue ?? 0)} ${goal.cadence?.frequency || 'daily'}`.trim()
   }
   // reach
-  const bits = [`reach ${b}${real(goal.targetValue ?? 0, scale)}`.trim()]
+  const bits = [`reach ${b}${num(goal.targetValue ?? 0)}`.trim()]
   if (goal.aggregation) bits.push(goal.aggregation)
   if (goal.direction === 'decrease') bits.push('down')
-  if (goal.startValue != null) bits.push(`from ${real(goal.startValue, scale)}`)
+  if (goal.startValue != null) bits.push(`from ${num(goal.startValue)}`)
   if (goal.deadline) bits.push(`by ${String(goal.deadline).slice(0, 10)}`)
   if (goal.period) bits.push(`per ${goal.period === 'rolling' ? `${goal.rollingWindowDays || 7}d` : goal.period}`)
   if (goal.scope === 'overall') bits.push('overall')
@@ -195,6 +206,7 @@ export function serializeSpec(tracker, substrateHint) {
   put('substrate', substrate)
   put('input', v.inputMethod)
   put('unit', v.unit)
+  put('label', labelOf(v.color))
   if (substrate === 'number' && v.scale) put('decimals', String(v.scale))
   if (v.rating) put('rating', `${v.rating.min ?? 1}-${v.rating.max ?? 5}`)
 
@@ -215,7 +227,7 @@ export function serializeSpec(tracker, substrateHint) {
   for (const f of v.fields || []) put('column', columnLine(f))
   for (const r of v.rollups || []) put('rollup', `${r.label || r.key} = ${r.expr}`)
 
-  put('goal', goalLine(v.goal, goalScale(v)))
+  put('goal', goalLine(v.goal, goalScale(v), substrate))
 
   if (v.connection?.collection) {
     const c = v.connection
@@ -350,8 +362,18 @@ function parseFilter(text) {
 
 // `goal:` line → a #goal object (or null for "none"). Tokens are matched by
 // shape, so an unrecognized word is skipped rather than failing the whole spec.
+// A duration a TIME goal was written with ("10h", "2h 15m", "30m") → seconds,
+// so goalLine's reading round-trips through parseSpec. Nothing else in a spec
+// writes a bare figure with an h/m/s suffix.
+function secondsWords(text) {
+  return String(text || '')
+    .replace(/\b(\d+)\s*h(?:\s+(\d+)\s*m)?\b/gi, (_, h, m) => String(Number(h) * 3600 + (Number(m) || 0) * 60))
+    .replace(/\b(\d+)\s*m\b/gi, (_, m) => String(Number(m) * 60))
+    .replace(/\b(\d+)\s*s\b/gi, (_, x) => String(Number(x)))
+}
+
 function parseGoal(text, scale, errors) {
-  const raw = String(text || '').trim()
+  const raw = secondsWords(String(text || '')).trim()
   if (!raw || /^none\b/i.test(raw) || /^open\b/i.test(raw)) return null
   const words = raw.split(/\s+/)
   const type = words.shift().toLowerCase()
@@ -525,6 +547,9 @@ export function parseSpec(text) {
         'substrate',
         'input',
         'unit',
+        'label',
+        'colour',
+        'color',
         'decimals',
         'scale',
         'rating',
@@ -562,6 +587,11 @@ export function parseSpec(text) {
 
   const config = {}
   if (single.unit) config.unit = single.unit
+  const labelRaw = (single.label ?? single.colour ?? single.color ?? '').trim().toLowerCase()
+  if (labelRaw && labelRaw !== 'none' && labelRaw !== 'grey' && labelRaw !== 'gray') {
+    if (LABEL_IDS.includes(labelRaw)) config.color = labelRaw
+    else errors.push(`label: unknown tape label "${single.label || labelRaw}"`)
+  }
   if (scale) config.scale = scale
 
   if (single.rating) {
@@ -669,6 +699,7 @@ export function parseSpec(text) {
       engagement,
       goal,
       share,
+      color: config.color || '',
       config,
     },
   }

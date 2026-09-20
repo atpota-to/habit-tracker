@@ -6,8 +6,9 @@ import { cx } from './mt/cx.js'
  *
  * The same row serves the Leagues list and the league sheet (MULTITRACK §G
  * "Leagues", drawn in the line grammar of Feed-Log.dc.html): a rank figure, a
- * 20px square avatar, the name, and the figure block at the right with the
- * pace sentence under it. The viewer's own line is 600 — the weight is the
+ * 20px square avatar, the name and the reading hard right, with the pace
+ * sentence on its own line beneath them — at 390px a name and a pace cannot
+ * share a line without one running over the other. The viewer's own line is 600 — the weight is the
  * mark, there is no highlight colour.
  *
  * Presentational: every figure arrives as a string the caller derived.
@@ -30,10 +31,8 @@ export default function LeagueStanding({ rank, name, handle, avatar, total, pace
         {name}
         {handle ? <span className="mt-dim"> @{handle}</span> : null}
       </span>
-      <span className="mt-league-fig">
-        {total ? <span className="mt-num">{total}</span> : null}
-        {pace ? <span className="mt-meta mt-dim mt-ellipsis">{pace}</span> : null}
-      </span>
+      <span className="mt-league-fig">{total ? <span className="mt-num">{total}</span> : null}</span>
+      {pace ? <span className="mt-league-pace mt-meta mt-dim mt-ellipsis">{pace}</span> : null}
     </>
   )
 

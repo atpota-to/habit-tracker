@@ -72,6 +72,11 @@
   color: var(--tx);
   background: none;
 }
+/* A destructive word stays negative: .mt-neg (m01) would otherwise lose to the
+   quiet grey above on specificity alone. */
+.mt-btn--text.mt-neg {
+  color: var(--neg);
+}
 .mt-btn--text:disabled,
 .mt-btn--text[aria-disabled='true'] {
   background: none;
@@ -194,6 +199,11 @@ select.mt-input {
   gap: 10px;
   min-height: var(--row-l);
   border-bottom: 1px solid var(--hr);
+}
+/* A field with a `k2` word after its control ("figures snap to this") has a
+   third child, and it belongs on the same line — not wrapped under it. */
+.mt-field:has(> .mt-row-t) {
+  grid-template-columns: 104px minmax(0, 1fr) auto;
 }
 /* A field whose control is tall (a textarea, a words row with a note) stacks
    its label at the top instead of centring it. */

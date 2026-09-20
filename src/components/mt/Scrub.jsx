@@ -55,6 +55,9 @@ const defaultParse = (s) => {
  * @param {boolean} [fine] @param {boolean} [disabled]
  * @param {string} ariaLabel
  * @param {string} [hint]           overrides "drag or type · 0 to 40"
+ * @param {string} [placeholder]    what the figure says UNTIL the first change
+ *   ("Drag to log"): an unlogged day speaks its verb, never a false 0 (§G).
+ *   The typed input then starts empty.
  */
 export default function Scrub({
   value = 0,
@@ -72,6 +75,7 @@ export default function Scrub({
   disabled = false,
   ariaLabel,
   hint,
+  placeholder,
   className,
   ...rest
 }) {
@@ -85,6 +89,13 @@ export default function Scrub({
   // blur — this latch keeps that from committing the same value twice.
   const closingRef = useRef(false)
   const [typing, setTyping] = useState(false)
+  // An unlogged row reads its verb until something is set on it — by a drag,
+  // a key, a typed figure or the caller writing a value in.
+  const value0 = useRef(value)
+  const [touched, setTouched] = useState(false)
+  const blank = placeholder != null && !touched && value === value0.current
+  const blankRef = useRef(blank)
+  blankRef.current = blank
 
   const fmt = useCallback((v) => (format ? format(v) : String(v)), [format])
 
@@ -94,14 +105,17 @@ export default function Scrub({
       const p = pctStr(v, min, max)
       if (fillRef.current) fillRef.current.style.width = p
       if (tickRef.current) tickRef.current.style.left = p
-      if (figRef.current) figRef.current.textContent = fmt(v)
+      if (figRef.current) figRef.current.textContent = blankRef.current ? placeholder : fmt(v)
       const root = rootRef.current
       if (root) {
         root.setAttribute('aria-valuenow', String(v))
-        root.setAttribute('aria-valuetext', unit ? `${fmt(v)} ${unit}` : fmt(v))
+        root.setAttribute(
+          'aria-valuetext',
+          blankRef.current ? placeholder : unit ? `${fmt(v)} ${unit}` : fmt(v)
+        )
       }
     },
-    [fmt, max, min, unit]
+    [fmt, max, min, placeholder, unit]
   )
 
   const { bind, set } = useScrub({
@@ -115,6 +129,10 @@ export default function Scrub({
     disabled,
     onPaint: (v, meta) => {
       if (meta?.moved) movedRef.current = true
+      if (blankRef.current) {
+        blankRef.current = false
+        setTouched(true)
+      }
       paint(v)
     },
   })
@@ -139,6 +157,8 @@ export default function Scrub({
     const n = p(raw)
     if (n == null || !Number.isFinite(n)) return
     const next = clamp(snapToStep(n, step, min, max), min, max)
+    blankRef.current = false
+    setTouched(true)
     set(next)
     paint(next)
     haptic(HAPTIC.commit)
@@ -174,7 +194,7 @@ export default function Scrub({
       aria-valuemin={typing ? undefined : min}
       aria-valuemax={typing ? undefined : max}
       aria-valuenow={typing ? undefined : value}
-      aria-valuetext={typing ? undefined : unit ? `${fmt(value)} ${unit}` : fmt(value)}
+      aria-valuetext={typing ? undefined : blank ? placeholder : unit ? `${fmt(value)} ${unit}` : fmt(value)}
       onPointerDown={(ev) => {
         movedRef.current = false
         if (!typing) bind.onPointerDown(ev)
@@ -204,7 +224,7 @@ export default function Scrub({
             type="text"
             inputMode="decimal"
             autoFocus
-            defaultValue={fmt(value)}
+            defaultValue={blank ? '' : fmt(value)}
             aria-label={ariaLabel}
             onKeyDown={(ev) => {
               if (ev.key === 'Enter') {
@@ -218,8 +238,8 @@ export default function Scrub({
             onBlur={(ev) => commitTyped(ev.currentTarget.value)}
           />
         ) : (
-          <span ref={figRef} className="mt-num">
-            {fmt(value)}
+          <span ref={figRef} className={cx('mt-num', blank && 'mt-dim')} data-verb={blank ? '' : undefined}>
+            {blank ? placeholder : fmt(value)}
           </span>
         )}
         {unit ? <span className="mt-s mt-dim">{unit}</span> : null}

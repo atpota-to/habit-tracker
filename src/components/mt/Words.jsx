@@ -15,7 +15,9 @@ import { cx } from './cx.js'
  * become a select. There is no switch, no segmented pill, no radio circle.
  *
  * A11y: role="radiogroup" with role="radio" children, `aria-checked`, roving
- * tabindex, and ←/→/↑/↓ (wrapping) plus Home/End to move and select.
+ * tabindex, and ←/→/↑/↓ (wrapping) plus Home/End to move and select. When
+ * `value` matches no option (a legacy stored value), the first enabled option
+ * holds the tab stop, so the group can still be reached.
  *
  * @param {string} value                   the chosen option's id
  * @param {Function} onChange              (id) => void
@@ -30,6 +32,9 @@ export default function Words({ value, onChange, options = [], ariaLabel, classN
     haptic(HAPTIC.pick)
     if (onChange) onChange(opt.id)
   }
+
+  const matched = options.some((o) => o.id === value && !o.disabled)
+  const firstEnabled = options.findIndex((o) => !o.disabled)
 
   const onKeyDown = (ev) => {
     const list = options.filter((o) => !o.disabled)
@@ -58,7 +63,7 @@ export default function Words({ value, onChange, options = [], ariaLabel, classN
       onKeyDown={onKeyDown}
       {...rest}
     >
-      {options.map((o) => {
+      {options.map((o, i) => {
         const on = o.id === value
         return (
           <button
@@ -68,7 +73,7 @@ export default function Words({ value, onChange, options = [], ariaLabel, classN
             aria-checked={on}
             aria-disabled={o.disabled || undefined}
             data-word-id={o.id}
-            tabIndex={on ? 0 : -1}
+            tabIndex={on || (!matched && i === firstEnabled) ? 0 : -1}
             className={cx('mt-word', on && 'mt-word--on')}
             onClick={() => pick(o)}
           >

@@ -52,13 +52,15 @@ export function rangeWord(rangeDays) {
 }
 
 /**
- * A `line`/`area` widget on a NUMBER or TIME track reads as a lane, so it is
- * drawn by the timeline engine instead of a chart (§G). The widget lexicon's
- * `type` enum has no `timeline` member, so nothing is written differently —
- * only the rendering changes.
+ * A `line`/`area` widget reads as a LANE, so it is drawn by the timeline
+ * engine instead of a chart (§G). ANY track is a lane — a list draws flags, a
+ * dataset row stacks — so every substrate but project takes this path. The
+ * widget lexicon's `type` enum has no `timeline` member, so nothing is written
+ * differently; only the rendering changes.
  */
 export function usesTimeline(type, substrate) {
-  return (type === 'line' || type === 'area') && (substrate === 'number' || substrate === 'time')
+  if (type !== 'line' && type !== 'area') return false
+  return substrate === 'number' || substrate === 'time' || substrate === 'list' || substrate === 'dataset'
 }
 
 /** Which window that lane is drawn in: a short range is a week, anything else a year. */

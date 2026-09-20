@@ -76,6 +76,12 @@
   font-size: 20px;
   font-weight: 600;
 }
+/* An unlogged row speaks its VERB, not a figure, so it reads in the quiet
+   voice at row size (§G) — never a false 0 at 20px. */
+.mt-scrub-fig .mt-num[data-verb] {
+  font-size: var(--fs-m);
+  font-weight: 400;
+}
 .mt-scrub-fig .mt-input {
   width: 4.5ch;
   height: auto;
@@ -130,29 +136,55 @@
   width: 100%;
   min-height: var(--tap);
   padding: 0;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  cursor: pointer;
   text-align: left;
 }
-.mt-tapper:active {
+.mt-taps:active {
   background: var(--pr);
 }
-.mt-tapper[aria-disabled='true'] {
+.mt-taps:disabled {
   cursor: default;
+}
+
+/* The reading is the typed door: a word-sized button that becomes an input
+   (§D — every mechanic has a typed fallback). It carries no box of its own. */
+.mt-tapper-fig {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 45%;
+  text-align: right;
+  font-size: var(--fs-m);
+}
+input.mt-tapper-fig {
+  width: 72px;
 }
 
 .mt-taps {
   display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overflow: hidden;
+}
+/* the strip of ticks inside it */
+.mt-taps > span {
+  display: flex;
   align-items: flex-end;
   gap: 1.6px;
   min-height: 14px;
-  flex: 1 1 auto;
   overflow: hidden;
 }
-.mt-taps > i {
+.mt-taps i {
   display: block;
   width: 3px;
   height: 14px;
@@ -160,7 +192,7 @@
   flex-shrink: 0;
 }
 /* An unreached tick: the goal, drawn as empty paper's grid line. */
-.mt-taps > i[data-ghost='true'] {
+.mt-taps i[data-ghost='true'] {
   background: var(--grid);
 }
 
@@ -212,6 +244,11 @@
   align-items: center;
   min-height: var(--tap);
   border-top: 1px solid var(--hr);
+}
+/* A composer that keeps a visible word beside the line ("Post") — the third
+   cell only exists when the caller passes one. */
+.mt-jot:has(> :nth-child(3)) {
+  grid-template-columns: var(--jot-gut) minmax(0, 1fr) auto;
 }
 
 .mt-jot-gut {

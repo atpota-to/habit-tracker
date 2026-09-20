@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import RecordPage from './RecordPage.jsx'
+import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
 import SoloHead from './solo/SoloHead.jsx'
 import SoloBody from './solo/SoloBody.jsx'
 import SoloFoot from './solo/SoloFoot.jsx'
@@ -91,7 +92,7 @@ export default function RecordView() {
   const { actor, nsid, rkey } = useParams()
   const navigate = useNavigate()
   const { session } = useAuth()
-  const { trackers, entriesByTracker } = useTrackers()
+  const { trackers, entriesByTracker, challenges } = useTrackers()
   const did = useResolvedDid(actor)
   const uri = did ? recordUri(did, nsid, rkey) : null
   const isMe = did && did === session?.did
@@ -176,6 +177,18 @@ export default function RecordView() {
             </InspectorSection>
           </Inspector>
         </div>
+      </RecordPage>
+    )
+  }
+
+  // A league permalink: the league's own body, in the page column (§G). The
+  // sheet component renders it in flow when asked; everything it does — join,
+  // bind, invite, the spec — works the same.
+  if (nsid === TRACKER_COLLECTIONS.challenge) {
+    const league = challenges.find((c) => c.uri === uri) || null
+    return (
+      <RecordPage title={league?.value?.name || 'League'} kicker="Leagues" actions={null}>
+        <ChallengeDetailSheet open uri={uri} asPage onClose={() => navigate('/challenges')} />
       </RecordPage>
     )
   }

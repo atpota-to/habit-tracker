@@ -84,7 +84,7 @@ function LeagueBlock({ uri, value: initial, myName }) {
   }
 
   const scale = Number(v.template?.scale) || 0
-  const goalText = [rankDescriptor(v), v.goal?.type ? goalLine(v.goal, scale) : null].filter(Boolean).join(' · ')
+  const goalText = [rankDescriptor(v), v.goal?.type ? goalLine(v.goal, scale, v.substrate) : null].filter(Boolean).join(' · ')
   const when =
     lifecycle === 'upcoming' && win.startsInDays != null
       ? `starts in ${win.startsInDays}d`

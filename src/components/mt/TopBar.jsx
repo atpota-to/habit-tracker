@@ -10,8 +10,9 @@ import { useDesktop } from './useDesktop.js'
  *           centre={<Toggle2 …/>} />
  *
  * Three slots (docs/multitrack.md §C.1, §C.2). Left is the screen's caps
- * title — a NOUN, "WEEK 38", "NEW TRACK · 2 OF 3" — or a node that replaces
- * it (a BackLink). Centre carries the Timeline | Log toggle or the scope
+ * title — a NOUN, "WEEK 38", "NEW TRACK · 2 OF 3" — or a node before it (a
+ * BackLink). A screen may declare BOTH, and then the bar reads "‹ Run ·
+ * SETTINGS" (Settings.dc.html); `left` alone replaces the title. Centre carries the Timeline | Log toggle or the scope
  * words. Right carries the reading, the "+ Track" word and the offline/syncing
  * `status` words. (`nav` is an optional desktop-only slot; the shell does not
  * use it — the five nav words live in `.mt-desk-foot`, per the artboards.)
@@ -27,7 +28,7 @@ import { useDesktop } from './useDesktop.js'
  * chrome registry. `Layout` renders one, fed from `chromeStore`.
  *
  * @param {import('react').ReactNode} [title]   caps text for the left slot
- * @param {import('react').ReactNode} [left]    replaces the title
+ * @param {import('react').ReactNode} [left]    a back link before the title
  * @param {import('react').ReactNode} [centre]
  * @param {import('react').ReactNode} [right]
  * @param {import('react').ReactNode} [nav]     desktop-only nav words
@@ -41,7 +42,8 @@ export default function TopBar({ title, left, centre, right, nav, status, deskto
   return (
     <header className={cx('mt-topbar', className)} {...rest}>
       <div className="mt-topbar-l">
-        {left ?? (title ? <span className="mt-topbar-title mt-caps--l mt-ink">{title}</span> : null)}
+        {left}
+        {title ? <span className="mt-topbar-title mt-caps--l mt-ink">{title}</span> : null}
       </div>
       <div className="mt-topbar-c">{centre}</div>
       <div className="mt-topbar-r">

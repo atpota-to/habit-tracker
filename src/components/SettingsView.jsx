@@ -59,7 +59,7 @@ export default function SettingsView() {
   const chrome = useMemo(
     () => ({
       left: <BackLink to="/profile">You</BackLink>,
-      right: <span className="mt-caps--l mt-ink">Settings</span>,
+      title: 'Settings',
     }),
     []
   )

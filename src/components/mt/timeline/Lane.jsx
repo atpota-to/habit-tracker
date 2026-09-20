@@ -13,8 +13,9 @@ import Mark from './Mark.jsx'
  * Interaction:
  *  - every mark is a focusable button (see Mark) and `onSelect(id, mark)` fires
  *    on tap;
- *  - `onTap(col)` fires when the lane itself is tapped (the today column opens
- *    the track's Mark sheet, per §E.4);
+ *  - `onTap()` fires when the lane itself is tapped (anywhere but a mark);
+ *  - `onTapToday()` fires instead when that tap landed in the TODAY column —
+ *    §E.4's "a counter takes a tap on today, a toggle a tap";
  *  - `onScrub` turns the today column into a drag-or-key figure: the shared
  *    pointer engine (`mt/useScrub.js` — never reimplemented) with its 4px
  *    intent threshold, `touch-action: pan-y` and arrow-key stepping.
@@ -24,6 +25,9 @@ import Mark from './Mark.jsx'
  * @param {number} cols      how many grid columns the window has
  * @param {number} todayCol  index of today's column (-1 when out of window)
  * @param {object} scrub     { value, min, max, step, format } for onScrub
+ * @param {boolean} decorative  draw the marks as a picture: no tab stops, no
+ *   press (a wizard option's mini lane). `tabIndex` is forwarded to every mark
+ *   when given.
  */
 export function Lane({
   marks = [],
@@ -33,9 +37,13 @@ export function Lane({
   selected = null,
   onSelect,
   onTap,
+  onTapToday,
   onScrub,
   scrub = null,
   ariaLabel,
+  tabIndex,
+  decorative = false,
+  vfill = true,
   className,
 }) {
   const fillRef = useRef(null)
@@ -60,6 +68,19 @@ export function Lane({
     fine: true,
   })
 
+  // Which column a lane tap landed in — so a counter can take a tap on today
+  // and the rest of the lane can still open the track (§E.4).
+  const tap = (e) => {
+    if (e.target !== e.currentTarget) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const col = box.width > 0 ? Math.floor(((e.clientX - box.left) / box.width) * n) : -1
+    if (onTapToday && todayCol >= 0 && col === todayCol) {
+      onTapToday(col)
+      return
+    }
+    if (onTap) onTap(col)
+  }
+
   const lines = []
   for (let i = 1; i < n; i++) {
     lines.push(<span key={i} className="mt-tl-gridline" style={{ left: `${(i / n) * 100}%` }} aria-hidden="true" />)
@@ -69,12 +90,20 @@ export function Lane({
     <div
       className={cx('mt-lane', className)}
       data-label={labelOf(color) || 'grey'}
-      onClick={onTap ? (e) => (e.target === e.currentTarget ? onTap() : undefined) : undefined}
-      role={onTap ? 'presentation' : undefined}
+      onClick={onTap || onTapToday ? tap : undefined}
+      role={onTap || onTapToday ? 'presentation' : undefined}
     >
       {lines}
       {marks.map((m) => (
-        <Mark key={m.id} m={m} color={color} selected={selected === m.id} onSelect={onSelect} />
+        <Mark
+          key={m.id}
+          m={m}
+          color={color}
+          selected={selected === m.id}
+          onSelect={decorative ? undefined : onSelect}
+          tabIndex={decorative ? -1 : tabIndex}
+          vfill={vfill}
+        />
       ))}
       {onScrub && todayCol >= 0 ? (
         <button

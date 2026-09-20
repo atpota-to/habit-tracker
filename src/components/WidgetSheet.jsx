@@ -13,12 +13,13 @@ import { useTrackers, createWidget, updateWidget, deleteWidget } from '../state/
 // not datapoints.
 const CHARTABLE = ['number', 'time', 'list', 'dataset']
 
-// The words name the MARK THAT IS DRAWN, not the stored id. A number or time
-// track's `line` draws as a LANE (the timeline engine), so it reads "Lane";
+// The words name the MARK THAT IS DRAWN, not the stored id. A `line` draws as
+// a LANE for any track that has marks — a number's bars, a time track's clips,
+// a list's flags, a dataset's row stacks — so it reads "Lane";
 // `area` is offered only to a widget that already carries it, because the
 // lexicon enum can lose nothing but a new chart should not have two words for
 // one mark.
-const LANE_SUBSTRATES = ['number', 'time']
+const LANE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
 const TYPE_WORDS = (substrate, current) => {
   const daily = LANE_SUBSTRATES.includes(substrate) ? 'Lane' : 'Days'
   const base = [

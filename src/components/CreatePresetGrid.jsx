@@ -26,6 +26,9 @@ import { OPTION_GROUPS, optionMarks } from '../utils/createView.js'
  * @param {Function} onPick        (preset) => void
  * @param {string|null} selectedId the chosen preset's id
  * @param {string} [lede]          the dim sentence over the groups
+ * @param {string[]} [substrates]  when given, only options on these substrates
+ *                                 are offered (the league wizard narrows to
+ *                                 the challenge-eligible ones)
  * @param {string} [moreLabel]     accepted for the league wizard's call
  *                                 signature; there is no "more" group any
  *                                 more — every option is in a named group
@@ -33,9 +36,14 @@ import { OPTION_GROUPS, optionMarks } from '../utils/createView.js'
 const DEFAULT_LEDE =
   'Pick the shape of the mark. Names, units and colours come next, and everything can change later.'
 
-export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEFAULT_LEDE, moreLabel }) {
+export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEFAULT_LEDE, substrates = null, moreLabel }) {
   const ref = useRef(null)
-  const flat = OPTION_GROUPS.flatMap((g) => g.options)
+  const groups = substrates
+    ? OPTION_GROUPS.map((g) => ({ ...g, options: g.options.filter((o) => substrates.includes(o.preset.substrate)) })).filter(
+        (g) => g.options.length
+      )
+    : OPTION_GROUPS
+  const flat = groups.flatMap((g) => g.options)
 
   const pick = (o) => {
     haptic(HAPTIC.pick)
@@ -61,7 +69,7 @@ export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEF
     <>
       {lede ? <p className="mt-copy mt-dim mt-new-lede">{lede}</p> : null}
       <div ref={ref} role="radiogroup" aria-label="What it records" onKeyDown={onKeyDown}>
-        {OPTION_GROUPS.map((g) => (
+        {groups.map((g) => (
           <Fragment key={g.name}>
             <div className="mt-new-optgroup">{g.name}</div>
             {g.options.map((o) => {
@@ -85,8 +93,8 @@ export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEF
                     <span className="mt-new-opt-n">{o.name}</span>
                     <span className="mt-new-opt-s">{o.sub}</span>
                   </button>
-                  <span className="mt-opt-lane" inert="" aria-hidden="true">
-                    <Lane marks={optionMarks(o.mark)} cols={1} />
+                  <span className="mt-opt-lane" aria-hidden="true">
+                    <Lane marks={optionMarks(o.mark)} cols={1} decorative />
                   </span>
                 </div>
               )

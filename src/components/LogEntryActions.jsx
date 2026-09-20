@@ -9,7 +9,15 @@ import {
   toggleMilestone,
 } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { openDetail, openHistory, openLog, openScorecard, openTimeEntry } from '../state/uiStore.js'
+import {
+  openDetail,
+  openFormComposer,
+  openHistory,
+  openLog,
+  openLogComposer,
+  openScorecard,
+  openTimeEntry,
+} from '../state/uiStore.js'
 import { feedItemFor } from '../utils/homeView.js'
 import { substrateOf } from '../constants/kinds.js'
 
@@ -41,8 +49,11 @@ export default function LogEntryActions({ tracker, entry = null, item = null, mi
     if (substrate === 'number') return openHistory(tracker.uri)
     if (substrate === 'time') return openTimeEntry(tracker.uri, entry?.rkey || null)
     if (substrate === 'game') return openScorecard(tracker.uri, entry?.rkey || null)
-    // list + dataset: the log-detail sheet reads the live record by rkey and
-    // carries its own Edit path, which is the only one that can reach a row.
+    // list + dataset: the composer edits that page / that row in place when it
+    // is handed the rkey (state/uiStore.js); with no rkey to edit, the
+    // log-detail sheet reads the record and carries its own Edit path.
+    if (entry?.rkey && substrate === 'list') return openLogComposer(tracker.uri, entry.rkey)
+    if (entry?.rkey && substrate === 'dataset') return openFormComposer(tracker.uri, entry.rkey)
     const it = item || feedItemFor(tracker, entry)
     return it ? openLog(it) : openDetail(tracker.uri)
   }

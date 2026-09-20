@@ -33,6 +33,21 @@
   color: var(--dim);
 }
 
+/* A word button in a section head is a WORD, not a row: it hugs its text and
+   sits on the head's baseline (the artboards' "Edit list", "Share to
+   Bluesky"), so the 44px tap box every other text button carries is dropped
+   here — the head itself is the 30px target's top half and the words sit in a
+   run with the label. */
+.mt-sec-head .mt-btn--text {
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 /* The one quiet sentence beside a section head ("two settings lock once
    entries exist"). Archivo, not narrow, and not shouted. */
 .mt-sec-note {
@@ -52,6 +67,10 @@
 }
 .mt-group > .mt-row:first-child,
 .mt-group > li:first-child > .mt-row {
+  border-top: 0;
+}
+/* A group directly under something that already ends in an ink line. */
+.mt-group--bare {
   border-top: 0;
 }
 
@@ -107,6 +126,15 @@
 .mt-row--press[aria-disabled='true']:active,
 .mt-row--press:disabled:active {
   background: none;
+}
+
+/* A row used as a single choice in a run of them (a track picker, a source):
+   the chosen one reads 600 ink in the key, and the trailing slot may carry the
+   word "Chosen". No tick, no radio, no fill. */
+.mt-row--on .mt-row-k,
+.mt-row--on .mt-row-v {
+  color: var(--tx);
+  font-weight: 600;
 }
 
 .mt-row-k {
@@ -220,7 +248,9 @@
 }
 .mt-word:disabled,
 .mt-word[aria-disabled='true'] {
-  color: var(--hr);
+  /* --dim, not the rule grey: a word that says WHY it is unavailable
+     ("unlocks at level 10") has to be readable. */
+  color: var(--dim);
   cursor: default;
 }
 

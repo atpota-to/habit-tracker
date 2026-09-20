@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { hhmm } from '../../utils/grain.js'
 import { haptic } from '../../utils/haptics.js'
 import { HAPTIC } from './constants.js'
@@ -23,9 +23,14 @@ import { cx } from './cx.js'
  * @param {string|import('react').ReactNode} [stamp]  overrides the live clock
  * @param {number} [maxLength]
  * @param {boolean} [disabled]
+ * A composer that also wants a visible word ("Post", "Reply") passes it as
+ * `action`: it renders beside the line and can commit through the forwarded
+ * ref (`ref.current.commit()` / `.value`), so nothing has to query the DOM.
+ *
  * @param {string} [ariaLabel='Write a line']
+ * @param {import('react').ReactNode} [action]  a word rendered after the input
  */
-export default function Jot({
+const Jot = forwardRef(function Jot({
   placeholder = 'jot…',
   onCommit,
   stamp,
@@ -33,9 +38,10 @@ export default function Jot({
   disabled = false,
   autoFocus = false,
   ariaLabel = 'Write a line',
+  action,
   className,
   ...rest
-}) {
+}, fwd) {
   const [now, setNow] = useState(() => hhmm())
   const ref = useRef(null)
 
@@ -54,6 +60,20 @@ export default function Jot({
     if (onCommit) onCommit(text)
     el.value = ''
   }
+
+  useImperativeHandle(fwd, () => ({
+    commit,
+    focus: () => ref.current?.focus(),
+    get value() {
+      return ref.current?.value || ''
+    },
+    set value(v) {
+      if (ref.current) ref.current.value = v
+    },
+    get input() {
+      return ref.current
+    },
+  }))
 
   return (
     <div className={cx('mt-jot', className)} {...rest}>
@@ -76,6 +96,9 @@ export default function Jot({
           }
         }}
       />
+      {action}
     </div>
   )
-}
+})
+
+export default Jot

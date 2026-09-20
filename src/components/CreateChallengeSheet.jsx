@@ -20,7 +20,7 @@ import { buildFields } from './CreateTrackerSheet.jsx'
 import { useTrackers, createChallenge, updateChallenge } from '../state/trackerStore.js'
 import { openBskyCompose } from '../state/uiStore.js'
 import { useAuth } from '../hooks/useAuth.js'
-import { isChallengeEligible, substrateOf, SUBSTRATE_META } from '../constants/kinds.js'
+import { isChallengeEligible, substrateOf, SUBSTRATE_META, SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { rankDescriptor } from '../utils/challenge.js'
 import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
@@ -89,7 +89,11 @@ function OptionRow({ title, sub, on, disabled, onClick }) {
   )
 }
 
-export default function CreateChallengeSheet({ open, uri, onClose }) {
+// Only the substrates a league can actually rank (constants/kinds.js's own
+// predicate, asked of each substrate rather than of a tracker).
+const CHALLENGE_SUBSTRATES = SUBSTRATE_ORDER.filter((sub) => isChallengeEligible({ substrate: sub }))
+
+export default function CreateChallengeSheet({ open, uri, invite = null, onClose }) {
   const { challenges, trackers } = useTrackers()
   const { session } = useAuth()
   const editing = challenges.find((c) => c.uri === uri) || null
@@ -155,13 +159,15 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       setIcon('')
       setStartDate(plusDays(0))
       setEndDate(plusDays(30))
-      setInvited([])
+      // "Invite to a league" from someone's profile opens the wizard with them
+      // already on the list (state/uiStore.js#openChallengeCreate).
+      setInvited(invite?.did ? [{ did: invite.did, handle: invite.handle || invite.did }] : [])
       setGoal(null)
       setVisibility('public')
       setSourceUri('')
       setDraft({ substrate: null, inputMethod: null, config: {} })
     }
-  }, [open, uri])
+  }, [open, uri, invite?.did, invite?.handle])
 
   const sourceTracker = trackers.find((t) => t.uri === sourceUri) || null
   const eligible = trackers.filter((t) => !t.value?.archivedAt && isChallengeEligible(t))
@@ -390,8 +396,8 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         <CreatePresetGrid
           onPick={pickPreset}
           selectedId={draft.presetId}
+          substrates={CHALLENGE_SUBSTRATES}
           lede="What does a mark record? Everyone who joins clones this."
-          moreLabel="More ways to measure"
         />
       ) : null}
 
@@ -512,7 +518,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
             <Group>
               <Row k="Metric" v={SUBSTRATE_META[substrate]?.label || 'Track'} />
               <Row k="Ranks by" v={rankDescriptor({ substrate, goal, template: { unit: metric.unit } })} />
-              <Row k="Goal" v={goal?.type ? goalLine(goal, metric.scale) : 'none'} />
+              <Row k="Goal" v={goal?.type ? goalLine(goal, metric.scale, substrate) : 'none'} />
               {needsColumns ? (
                 <Row k="Columns" v="Add a column before creating it" t={<span className="mt-neg">Needed</span>} />
               ) : null}

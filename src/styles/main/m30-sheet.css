@@ -49,6 +49,12 @@
 .mt-sheet[hidden] {
   display: none;
 }
+
+/* Focus mode full-screens the logging surface: the chrome is gone (m03), so
+   the sheet takes the whole viewport rather than stopping at 88dvh. */
+html.focus-mode .mt-sheet {
+  max-height: calc(100dvh - var(--kb, 0px));
+}
 /* While it is closing (or faded out under reduced motion) it must not eat
    taps meant for the page underneath. */
 .mt-sheet:not(.mt-sheet--open) {
@@ -90,6 +96,18 @@
 .mt-sheet-head > :last-child {
   text-align: right;
   justify-self: end;
+}
+/* The three slots share one 44px line: the words at the sides never wrap, and
+   a long caps title ellipsises rather than pushing them onto a second line. */
+.mt-sheet-head > :first-child,
+.mt-sheet-head > :last-child {
+  white-space: nowrap;
+}
+.mt-sheet-head > h2 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .mt-sheet-body {

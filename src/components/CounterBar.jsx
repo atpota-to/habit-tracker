@@ -1,5 +1,5 @@
 import Tapper from './mt/Tapper.jsx'
-import { stepCounter } from '../state/trackerStore.js'
+import { stepCounter, logNumber } from '../state/trackerStore.js'
 import { toStored, fromStored } from '../utils/scale.js'
 import { todayValueScaled } from '../utils/metrics.js'
 import { paceFor } from '../utils/timeline.js'
@@ -8,6 +8,10 @@ import { paceFor } from '../utils/timeline.js'
  * The counter's mechanic — TAP TEMPO (MULTITRACK §D). The row IS the counter:
  * tap it once per rep and the count draws as the same 3×14px ticks the lane
  * draws, with ghost ticks up to the goal. There is no stepper and no +/−.
+ *
+ * The reading at the right is the typed path (§D): tap it and type the total
+ * — a miscount is corrected without clearing the day, and that one write is a
+ * plain `logNumber` of the day's figure.
  *
  * Every write still runs through the store's SERIALIZED `stepCounter`: rapid
  * taps accumulate against the prior tap's running value, never a post-await
@@ -36,6 +40,10 @@ export default function CounterBar({ tracker, entries, note, onLogged }) {
       unit={v.unit}
       label={v.name || 'Count'}
       onTap={tap}
+      onTotal={async (n) => {
+        const res = await logNumber(tracker, toStored(n, scale), { note: note || undefined })
+        if (res?.ok !== false) onLogged?.()
+      }}
       ariaLabel={`${v.name || 'Count'}, tap once per ${v.unit || 'count'}`}
     />
   )

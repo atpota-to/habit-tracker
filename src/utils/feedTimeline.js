@@ -15,7 +15,6 @@
 
 import { fromStored } from './scale.js'
 import { formatReading } from './format.js'
-import { formatDuration } from './duration.js'
 import { buildFeed } from './feed.js'
 import { dayKey, dayName, parseDayKey, windowFor, xOf, hoursMins, runningTotal } from './timeline.js'
 
@@ -79,7 +78,9 @@ function words(s, max = 22) {
 export function feedEntryText(item) {
   if (!item) return ''
   if (item.type === 'milestone') return words(item.title || 'step done', 26)
-  if (item.substrate === 'time') return formatDuration(item.value || 0)
+  // ONE elapsed format in the app: h:mm, as the artboards print it and as the
+  // personal Log's own entryText writes it (utils/timeline.js#hoursMins).
+  if (item.substrate === 'time') return hoursMins(item.value || 0)
   if (item.substrate === 'list') return words(item.choice || item.title || item.note || 'a note', 26)
   if (item.substrate === 'dataset') {
     const f = (item.fields || []).find((x) => x && (x.text || x.choice))

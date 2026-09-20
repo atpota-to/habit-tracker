@@ -37,6 +37,9 @@ import Sw from './Sw.jsx'
  * @param {import('react').ReactNode} [note]   the explanation under the row
  * @param {string} [swatch]                    a tape-label id, drawn before the value
  * @param {boolean} [large]                    the 52px form with a 104px key column
+ * @param {boolean} [on]                       this row IS the choice in a run
+ *   of them: the key reads 600 ink and `aria-pressed` says so. `t="Chosen"`
+ *   adds the word.
  * @param {boolean} [disabled]
  * @param {string} [ariaLabel]
  */
@@ -51,6 +54,7 @@ const Row = forwardRef(function Row(
     note,
     swatch,
     large = false,
+    on = false,
     disabled = false,
     ariaLabel,
     className,
@@ -60,7 +64,7 @@ const Row = forwardRef(function Row(
   ref
 ) {
   const press = !disabled && (!!to || !!onClick)
-  const cls = cx('mt-row', large && 'mt-row--l', press && 'mt-row--press', className)
+  const cls = cx('mt-row', large && 'mt-row--l', press && 'mt-row--press', on && 'mt-row--on', className)
 
   const body = children ?? (
     <>
@@ -82,7 +86,7 @@ const Row = forwardRef(function Row(
   let el
   if (!disabled && to) {
     el = (
-      <Link ref={ref} to={to} className={cls} aria-label={ariaLabel} onClick={onClick} {...rest}>
+      <Link ref={ref} to={to} className={cls} aria-label={ariaLabel} aria-current={on ? 'true' : undefined} onClick={onClick} {...rest}>
         {body}
       </Link>
     )
@@ -93,6 +97,7 @@ const Row = forwardRef(function Row(
         type="button"
         className={cls}
         aria-label={ariaLabel}
+        aria-pressed={on ? true : undefined}
         onClick={onClick}
         disabled={disabled}
         {...rest}
@@ -123,10 +128,13 @@ const Row = forwardRef(function Row(
  * rows: the line IS the separator.
  *
  * `as="ul"` for a list of data (the rows then live in <li>s).
+ *
+ * `bare` drops that opening line, for a group that follows something which
+ * already ends in one (a section head's rule, a chart block).
  */
-export function Group({ as: Tag = 'div', className, children, ...rest }) {
+export function Group({ as: Tag = 'div', bare = false, className, children, ...rest }) {
   return (
-    <Tag className={cx('mt-group', className)} {...rest}>
+    <Tag className={cx('mt-group', bare && 'mt-group--bare', className)} {...rest}>
       {children}
     </Tag>
   )

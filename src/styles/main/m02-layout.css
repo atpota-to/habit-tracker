@@ -173,7 +173,8 @@
 @media (min-width: 1000px) {
   .mt-insp {
     position: sticky;
-    top: var(--topbar-h);
+    /* Under the top bar, and under the running-clock strip while it shows. */
+    top: calc(var(--topbar-h) + var(--clock-h, 0px));
     border-left: 1px solid var(--tx);
     padding: 18px 22px;
   }

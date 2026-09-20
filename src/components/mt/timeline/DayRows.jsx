@@ -13,6 +13,9 @@ import Playhead from './Playhead.jsx'
  * @param {object} marksByDay  { [dayKey]: Mark[] }
  * @param {number} nowX  now's fraction across the hour window (null when
  *   outside — a past week draws no playhead)
+ * @param {string} [playheadLabel]  the NOW tag ('' for a bare line)
+ * @param {'top'|'bottom'} [tagAt='bottom']  which end of the line the tag sits
+ *   at — Solo-Time.dc.html puts it under the last day row
  */
 export function DayRows({
   days = [],
@@ -23,6 +26,8 @@ export function DayRows({
   selected = null,
   onSelect,
   onOpenDay,
+  playheadLabel = '',
+  tagAt = 'bottom',
 }) {
   return (
     <div className="mt-dayrows">
@@ -45,10 +50,11 @@ export function DayRows({
             cols={0}
             selected={selected}
             onSelect={onSelect}
+            vfill={false}
           />
         </div>
       ))}
-      {nowX != null ? <Playhead x={nowX} label="" inset={labelCol} /> : null}
+      {nowX != null ? <Playhead x={nowX} label={playheadLabel} inset={labelCol} tagAt={tagAt} /> : null}
     </div>
   )
 }

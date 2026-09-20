@@ -195,14 +195,13 @@ export default function NumberEntryBar({ tracker, entries }) {
     if (res?.ok !== false) clearNote()
   }
 
-  // An unlogged day speaks its verb: a bold "0" would claim a reading that was
-  // never taken (§G).
-  const hint =
-    todayValueScaled(entries) == null
-      ? 'drag or type to log today'
-      : isSum
-        ? 'running total today'
-        : 'today'
+  // An unlogged day speaks its VERB in the figure itself: a bold "0" would
+  // claim a reading that was never taken (§G). The Scrub prints the
+  // placeholder until the row is touched, and the hint says the range.
+  const unlogged = todayValueScaled(entries) == null
+  const targetHint =
+    targetScaled != null ? `target ${fmtShort(fromStored(targetScaled, scale), scale)}${v.unit ? ` ${v.unit}` : ''}` : 'drag or type'
+  const hint = unlogged ? targetHint : isSum ? 'running total today' : 'today'
 
   return (
     <div className="mt-solo-foot">
@@ -234,6 +233,7 @@ export default function NumberEntryBar({ tracker, entries }) {
         parse={parse}
         onCommit={commit}
         hint={hint}
+        placeholder={unlogged ? 'Drag to log' : undefined}
         ariaLabel={`${v.name || 'Today'} — today's figure${v.unit ? ` in ${v.unit}` : ''}`}
       />
     </div>

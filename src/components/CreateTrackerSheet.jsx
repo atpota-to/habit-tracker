@@ -207,6 +207,8 @@ function draftFromSpec(res) {
     presetId: preset?.id || null,
     name: v.name || '',
     description: v.description || '',
+    // `label: brick` — the tape label round-trips through a spec (mt/spec.js).
+    color: v.color || '',
     visibility: v.visibility === 'public' ? 'public' : 'unlisted',
     engagement: v.engagement || '',
     config,
@@ -219,6 +221,7 @@ const SPEC_PLACEHOLDER = `name: Run
 substrate: number
 input: value
 unit: km
+label: brick
 decimals: 1
 preset: Easy = 3
 preset: Long = 10
@@ -619,7 +622,7 @@ function specReadBack(d) {
   if ((d.config.vocabulary || []).length) out.push(['choices', d.config.vocabulary.join(' · ')])
   const columns = serializeFields(d.config.fields || [])
   if (columns.length) out.push(['columns', columns.map((f) => f.label).join(' · ')])
-  if (d.goal) out.push(['goal', goalLine(d.goal, scale)])
+  if (d.goal) out.push(["goal", goalLine(d.goal, scale, d.substrate)])
   if (d.connection?.collection) out.push(['connection', `${d.connection.collection} · ${d.connection.metric || 'count'}`])
   out.push(['visibility', d.visibility])
   return out

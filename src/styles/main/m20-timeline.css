@@ -52,6 +52,22 @@
   --mt-lane-h: var(--lane-s);
 }
 
+/* A folder divider inside the block: 24px of caps between two runs of lanes
+   (Week.dc.html). It is part of the multitrack, so the ruler, the playhead and
+   the pinch still span the lot. */
+.mt-tl-group {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding-left: var(--gut);
+  border-bottom: 1px solid var(--hr);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
 /* ---- the ruler (28px) ------------------------------------------------------ */
 
 .mt-tl-ruler {
@@ -478,6 +494,8 @@ button.mt-track-label:active {
 .mt-playhead-tag {
   position: absolute;
   top: 0;
+  /* Right-aligned TO THE LINE, so the tag hangs left and never runs past the
+     block's right edge (Week.dc.html). */
   right: 0;
   display: flex;
   align-items: center;
@@ -490,6 +508,19 @@ button.mt-track-label:active {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+/* Near the left edge, hanging left would put the tag over the track-label
+   column; there it sits to the right of the line instead. */
+.mt-playhead-tag[data-side='right'] {
+  right: auto;
+  left: 0;
+}
+
+/* Solo-Time.dc.html hangs the tag under the last day row, not over the ruler. */
+.mt-playhead-tag[data-at='bottom'] {
+  top: auto;
+  bottom: 0;
 }
 
 /* ---- the pace and goal lines ----------------------------------------------- */
@@ -618,4 +649,12 @@ button.mt-track-label:active {
     padding: 0 6px;
     font-size: var(--fs-caps);
   }
+}
+
+/* A mini multitrack draws NO mark labels — the figure belongs to the screen
+   that owns the lane, not to a 62px picture of it (§D). Last in the file so it
+   beats the per-kind label rules above, desktop ones included. */
+.mt-tl--mini .mt-mark-label,
+.mt-tl--mini .mt-mark--flag-stub {
+  display: none;
 }

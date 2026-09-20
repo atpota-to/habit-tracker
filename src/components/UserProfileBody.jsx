@@ -358,7 +358,7 @@ export default function UserProfileBody({
       {!isMe ? (
         <div className="mt-you-foot">
           <FollowButton did={did} variant="ink" size="m" />
-          <Btn variant="line" onClick={() => openChallengeCreate()}>
+          <Btn variant="line" onClick={() => openChallengeCreate(null, { invite: { did, handle } })}>
             Invite to a league
           </Btn>
           {!hideModeration ? (

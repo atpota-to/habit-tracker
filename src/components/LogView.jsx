@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { cx } from './mt/cx.js'
 import Btn from './mt/Btn.jsx'
 import Empty from './mt/Empty.jsx'
 import Toggle2 from './mt/Toggle2.jsx'
@@ -78,6 +79,7 @@ export default function LogView() {
   const [trackFilter, setTrackFilter] = useState('all')
   // 'past' = which track to write a past entry on, 'time' = which clock to run.
   const [chooser, setChooser] = useState(null)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [cell, setCell] = useState(null)
 
   // A running clock grows the live line every second; otherwise the Log only
@@ -157,15 +159,45 @@ export default function LogView() {
       ]}
     />
   )
+  // Log.dc.html's word row is two words — "All tracks · Filter" — not every
+  // track name: seven names do not fit a 390px row. The first word reads the
+  // scope (and clears it); Filter opens the names as a wrapping Words strip
+  // against the row.
+  const current = filterOptions.find((o) => o.id === trackFilter) || filterOptions[0]
   const filterWords = (
     <span className="mt-home-logfilter">
-      <Words
-        value={trackFilter}
-        onChange={setTrackFilter}
-        options={filterOptions}
-        ariaLabel="Which tracks the Log shows"
-        className={isMobile ? undefined : 'mt-home-capwords'}
-      />
+      <button
+        type="button"
+        className="mt-word"
+        aria-pressed={trackFilter === 'all'}
+        onClick={() => {
+          setTrackFilter('all')
+          setFilterOpen(false)
+        }}
+      >
+        {trackFilter === 'all' ? 'All tracks' : current?.label || 'All tracks'}
+      </button>
+      <button
+        type="button"
+        className={cx('mt-word', filterOpen && 'mt-word--on')}
+        aria-expanded={filterOpen}
+        onClick={() => setFilterOpen((v) => !v)}
+      >
+        Filter
+      </button>
+      {filterOpen ? (
+        <span className="mt-home-lognames">
+          <Words
+            value={trackFilter}
+            onChange={(id) => {
+              setTrackFilter(id)
+              setFilterOpen(false)
+            }}
+            options={filterOptions}
+            ariaLabel="Which tracks the Log shows"
+          />
+        </span>
+      ) : null}
     </span>
   )
 
@@ -198,6 +230,8 @@ export default function LogView() {
           )}
         </>
       ),
+      // The Log and the desktop Ledger place their own columns (§C.1).
+      page: isMobile ? 'flush' : 'flush insp',
       zoom: (
         <>
           {filterWords}
@@ -207,7 +241,7 @@ export default function LogView() {
         </>
       ),
     }),
-    [title, isMobile, filterOptions, trackFilter, openPast, openTimePick, statusLine]
+    [title, isMobile, filterOptions, trackFilter, filterOpen, openPast, openTimePick, statusLine]
   )
   useChrome(chrome)
 
@@ -284,7 +318,7 @@ export default function LogView() {
 
   if (loading) {
     return (
-      <div className="mt-home-wrap">
+      <div className="mt-home-main">
         <TrackersSkeleton lanes={5} />
       </div>
     )
@@ -293,8 +327,7 @@ export default function LogView() {
   if (!isMobile) {
     return (
       <>
-        <div className="mt-page--insp mt-page--flush mt-home-wrap">
-          <div>
+        <div className="mt-home-main">
             {ledger && ledger.rows.length ? (
               <Ledger
                 tracks={ledger.tracks}
@@ -312,20 +345,19 @@ export default function LogView() {
                 />
               </div>
             )}
-            <p className="mt-home-pad mt-meta mt-dim">
-              Days down, tracks across. Click a cell to read it. A day holds one figure per track: logging it again
-              rewrites the day.
-            </p>
-          </div>
-
-          <CellInspector
-            tracker={cellTracker}
-            cell={cell}
-            entries={cellTracker ? entriesByTracker[cellTracker.uri] || [] : []}
-            now={now}
-            onCleared={() => setCell(null)}
-          />
+          <p className="mt-home-pad mt-meta mt-dim">
+            Days down, tracks across. Click a cell to read it. A day holds one figure per track: logging it again
+            rewrites the day.
+          </p>
         </div>
+
+        <CellInspector
+          tracker={cellTracker}
+          cell={cell}
+          entries={cellTracker ? entriesByTracker[cellTracker.uri] || [] : []}
+          now={now}
+          onCleared={() => setCell(null)}
+        />
 
         <RecordChooserSheet
           open={!!chooser}
@@ -345,7 +377,7 @@ export default function LogView() {
 
   return (
     <>
-      <div className="mt-home-wrap mt-home-log">
+      <div className="mt-home-main mt-home-log">
         <div className="mt-home-older">
           <button type="button" className="mt-btn mt-btn--text mt-btn--s" onClick={() => setWeeksBack((w) => w + 1)}>
             Show older
