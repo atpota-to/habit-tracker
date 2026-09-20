@@ -69,6 +69,9 @@ entirely from outside the app.
 --press <key>               press a key (Enter, Escape, ArrowRight, t)
 --tag <suffix>              appended to the file name: <name>-<suffix>-<size>.png (keep shots of
                             different click paths apart)
+--safe-area [top,bottom]    stand in for a notch phone: sets --safe-top/--safe-bottom (default 59,34,
+                            an iPhone 15 Pro) and tints the two bands iOS would cover, so a top bar
+                            or a foot that hides under the status bar or the home indicator shows
 --spaces                    serve atproto Spaces (off by default — see below)
 --keep                      leave the dev server running and print its URL
 --verbose                   echo every console message, page error, failed request

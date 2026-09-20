@@ -12,8 +12,8 @@
 
    The dock is STICKY, never fixed: the document is the scroll region and
    `--scroll-buffer` (00-base.css) keeps iOS from re-anchoring it. It carries
-   its own safe-area padding, so `--dock-h` stays the sum of the rows and a
-   page adds `env(safe-area-inset-bottom)` exactly once. */
+   its own inset padding (`--safe-bottom`), so `--dock-h` stays the sum of the
+   rows and a page adds the inset exactly once. */
 
 /* ---- top bar --------------------------------------------------------------
    44px, paper, one ink line under it. Sticky so the title and the Timeline |
@@ -26,8 +26,11 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  height: var(--topbar-h);
-  padding: 0 var(--gut);
+  /* The bar owns the status-bar inset: it grows by --safe-top and paints
+     paper under the clock and the Dynamic Island, so nothing scrolls under
+     iOS's chrome (the old GRAIN head did the same with --header-h). */
+  height: calc(var(--topbar-h) + var(--safe-top));
+  padding: var(--safe-top) var(--gut) 0;
   background: var(--pa);
   border-bottom: 1px solid var(--tx);
   /* Keep the bar on its own compositor layer so a fast scroll cannot smear
@@ -168,7 +171,7 @@ button.mt-toggle::after {
 
 .mt-clock-strip {
   position: sticky;
-  top: var(--topbar-h);
+  top: calc(var(--topbar-h) + var(--safe-top));
   z-index: 19;
   display: flex;
   align-items: center;
@@ -207,7 +210,7 @@ button.mt-toggle::after {
   z-index: 20;
   background: var(--pa);
   border-top: 1px solid var(--tx);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--safe-bottom);
   transform: translateZ(0);
 }
 
@@ -378,4 +381,9 @@ html.focus-mode .mt-clock-strip,
 html.focus-mode .mt-dock,
 html.focus-mode .mt-desk-foot {
   display: none;
+}
+/* With the bar gone the page would start under the status bar; the inset
+   the bar carried moves to the page. */
+html.focus-mode .mt-page {
+  padding-top: var(--safe-top);
 }

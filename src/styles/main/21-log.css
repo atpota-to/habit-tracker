@@ -21,7 +21,7 @@
    sheet's own body, whose top IS the head's home. */
 .mt-log-head {
   position: sticky;
-  top: calc(var(--topbar-h) + var(--clock-h, 0px));
+  top: calc(var(--topbar-h) + var(--safe-top) + var(--clock-h, 0px));
   z-index: 3;
   background: var(--pa);
   display: grid;

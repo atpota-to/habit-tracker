@@ -167,6 +167,7 @@ metric of the web font.
 | `--dock-h-base` | `100px` | the standing `--dock-h` fallback (action + zoom + tabs) a page reserves before `Dock` has measured |
 | `--dock-h` | set by `Dock` | the band pages reserve at the bottom = the sum of the rows it shows |
 | `--scroll-buffer` | `24px` | LOAD-BEARING iOS PWA overflow (keep from GRAIN, verbatim comment) |
+| `--safe-top` / `--safe-bottom` | `env(safe-area-inset-top, 0px)` / `env(safe-area-inset-bottom, 0px)` | the device's own insets (the status bar and the home indicator; `viewport-fit=cover` puts the page under both). The top bar, the onboarding head and a full-height sheet grow by `--safe-top`; the dock, every foot and the toaster pad by `--safe-bottom`; every sticky offset under the bar adds `--safe-top`. Nothing reads `env()` directly, so the preview harness's `--safe-area` can stand in for a notch phone. |
 | `--sw` | `8px` | a swatch in a line; `10px` in a lane label; `12px` in a head; `14px` in a solo head |
 | `--jot-gut` | `44px` | the margin-jot timestamp gutter (§D, `Jot`) |
 
