@@ -11,8 +11,13 @@
 //   { title,          caps text for the top bar's left slot ("WEEK 38")
 //     left,           a node that REPLACES the title (a <BackLink/>)
 //     centre, right,  nodes (scope words, the Timeline | Log toggle, "+ Track")
-//     act, zoom }     the dock's 72px action row and 40px word row; an
+//     act, zoom,      the dock's 72px action row and 40px word row; an
 //                     omitted row collapses and --dock-h shrinks with it
+//     page }          'flush' (no gutter: a timeline or a ledger bleeds to
+//                     both edges) or 'insp' (the desktop 1fr | --insp-w grid
+//                     that puts the inspector beside the screen). The shell
+//                     puts `mt-page--flush` / `mt-page--insp` on <main>, so a
+//                     screen never cancels the gutter with a negative margin.
 //
 // THIS STORE HOLDS REACT NODES, never serialized state. It is a plain
 // `useSyncExternalStore` module like every other store in this folder, so a
@@ -39,6 +44,7 @@ export const EMPTY_CHROME = Object.freeze({
   right: null,
   act: null,
   zoom: null,
+  page: null,
 })
 
 let state = EMPTY_CHROME
