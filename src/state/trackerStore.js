@@ -28,6 +28,11 @@ import { openBskyCompose } from './uiStore.js'
 import { sendComposedPost } from '../services/postService.js'
 import { logPostText, logCardEmbed } from '../utils/shareText.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
+import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri } from '../utils/spaceUri.js'
+import { challengeProgressFor } from '../utils/challenge.js'
+import * as spaceSvc from '../services/spaceService.js'
+import { getSpaceState, allSpaceUris, subscribeSpaces } from './spaceStore.js'
+import { spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
@@ -215,8 +220,15 @@ export async function load() {
     } else {
       runningTimer = timerFromRec
     }
-    const timerConflicts = findSessionConflicts(entriesByTracker)
-    set({ status: 'ready', trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, timerConflicts, error: null })
+    // atproto Spaces: anything the user keeps in a permissioned repo is invisible
+    // to the reads above (different namespace, no firehose), so it's loaded
+    // separately and merged. The merge is additive and total-failure-tolerant —
+    // if the PDS stopped serving spaces, or a group was deleted out from under
+    // us, the public-repo load still lands intact.
+    const merged = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations })
+
+    const timerConflicts = findSessionConflicts(merged.entriesByTracker)
+    set({ status: 'ready', trackers: merged.trackers, entriesByTracker: merged.entriesByTracker, folders: merged.folders, challenges: merged.challenges, participations: merged.participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, timerConflicts, error: null })
     persist()
     // If we arrived through someone's invite link, resolve who invited us so the
     // UI can OFFER to accept the referral — but don't write anything yet. The
@@ -232,6 +244,73 @@ export async function load() {
     if (state.status !== 'ready') set({ status: 'error', error: e.message })
   }
 }
+/**
+ * Fold every reachable space's trackers/entries/folders into a public-repo load.
+ *
+ * Records from a space look identical to public ones downstream — same object
+ * shape, same sort — they just carry a `space` field and a space-form `uri`.
+ * That's what lets the rest of the app stay unaware of where data lives, and
+ * why every write path can infer its destination from a parent URI.
+ *
+ * Spaces are read sequentially-ish (one bundle per space, in parallel) and each
+ * bundle swallows its own failures: an unreachable space costs you that space's
+ * data, never the load.
+ */
+// The space probe runs in parallel with the first tracker load, so that load
+// usually lands before we know which spaces exist. Re-run it whenever the set
+// changes — which also covers creating a private space or joining a group
+// mid-session, without every one of those call sites remembering to refresh.
+let _lastSpaceKey = null
+subscribeSpaces(() => {
+  if (!agent || !did) return
+  const st = getSpaceState()
+  if (st.status === 'checking') return
+  const key = `${st.supported}:${allSpaceUris().join('|')}`
+  if (key === _lastSpaceKey) return
+  const first = _lastSpaceKey === null
+  _lastSpaceKey = key
+  // Nothing to fold in on the first settle if there are no spaces: the load
+  // already running covers it.
+  if (first && !allSpaceUris().length) return
+  load()
+})
+
+async function mergeSpaceData(base) {
+  const spaceState = getSpaceState()
+  if (!spaceState.supported) return base
+  const uris = allSpaceUris()
+  if (!uris.length) return base
+
+  let bundles = []
+  try {
+    bundles = await Promise.all(uris.map((uri) => spaceSvc.loadSpaceBundle(agent, did, uri)))
+  } catch {
+    return base
+  }
+
+  const trackers = [...base.trackers]
+  const folders = [...base.folders]
+  const challenges = [...base.challenges]
+  const participations = [...base.participations]
+  const entriesByTracker = { ...base.entriesByTracker }
+  for (const b of bundles) {
+    trackers.push(...b.trackers)
+    folders.push(...b.folders)
+    challenges.push(...b.challenges)
+    participations.push(...b.participations)
+    for (const [uri, entries] of Object.entries(b.entriesByTracker)) {
+      entriesByTracker[uri] = entries
+    }
+  }
+  // Same ordering rule as loadAllTrackers, applied to the union.
+  trackers.sort((a, b) =>
+    String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(
+      String(a.value?.updatedAt || a.value?.createdAt || ''),
+    ),
+  )
+  return { trackers, entriesByTracker, folders, challenges, participations }
+}
+
 export const refresh = resync
 
 // ---- auto-tracking sync (materialize connected sources into real entries) ----
@@ -307,7 +386,7 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     for (const d of deletes) {
       nextAuto.delete(d)
       const rkey = await deterministicEntryRkey(cur.uri, d)
-      await enqueueDelete(collection, rkey)
+      await enqueueDelete(collection, rkey, spaceOf(cur))
     }
     for (const { date, value, backfill } of puts) {
       const rkey = await deterministicEntryRkey(cur.uri, date)
@@ -444,8 +523,19 @@ async function _drainOutbox() {
   let reload = false
   for (const op of ops) {
     try {
+      // An op carrying a `space` is a write into a permissioned repo (atproto
+      // Spaces): same CRUD, a different namespace, and one extra `space` arg.
+      // Everything else about the queue — coalescing, retry, the 4xx drop — is
+      // identical, which is the whole point of routing here rather than giving
+      // spaces their own queue.
       if (op.type === 'put') {
-        await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
+        if (op.space) {
+          await agent.com.atproto.space.putRecord({ space: op.space, repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
+        } else {
+          await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
+        }
+      } else if (op.space) {
+        await agent.com.atproto.space.deleteRecord({ space: op.space, repo: did, collection: op.collection, rkey: op.rkey })
       } else {
         await agent.com.atproto.repo.deleteRecord({ repo: did, collection: op.collection, rkey: op.rkey })
       }
@@ -484,16 +574,53 @@ async function enqueue(op) {
   await bumpPending()
   scheduleFlush()
 }
-const enqueuePut = (collection, rkey, record) =>
-  enqueue({ key: outbox.opKey(did, collection, rkey), did, type: 'put', collection, rkey, record, ts: Date.now() })
-const enqueueDelete = (collection, rkey) =>
-  enqueue({ key: outbox.opKey(did, collection, rkey), did, type: 'delete', collection, rkey, ts: Date.now() })
+// ---- atproto Spaces routing ----
+// A tracker that lives in a permissioned space has a space-form at:// URI, and
+// every record hanging off it names that URI. So instead of threading a `space`
+// argument through fifty write sites, a record's destination is READ OFF the
+// parent it already points at. Records with no parent (preferences, progress,
+// the running-timer singleton) stay in the public repo, which is where those
+// personal UI records belong.
+const PARENT_URI_FIELDS = ['tracker', 'challenge', 'subject']
+
+/** The space a tracker lives in, or null for the public repo. */
+export function spaceOf(tracker) {
+  return tracker?.space || spaceOfUri(tracker?.uri) || null
+}
+
+/** The space a record should be written to, inferred from its parent. */
+function inferSpace(collection, record) {
+  for (const field of PARENT_URI_FIELDS) {
+    const parent = record?.[field]
+    if (typeof parent !== 'string') continue
+    const space = spaceOfUri(parent)
+    if (!space) continue
+    // Follow the parent only into a space whose type actually declares this
+    // collection. A dashboard widget charting a private tracker, for instance,
+    // stays a personal report record in the public repo: `dashboard.widget`
+    // isn't in the space's collections, so the OAuth grant wouldn't cover it
+    // and the write would be refused.
+    const type = parseSpaceUri(space)?.type
+    return type && spaceAcceptsCollection(type, collection) ? space : null
+  }
+  return null
+}
+
+// `space` is optional on all three: pass an atproto Spaces URI to write into a
+// permissioned repo instead of the public one. It rides the op so the drain can
+// pick the namespace, and it is part of the coalescing key.
+const enqueuePut = (collection, rkey, record, space = null) => {
+  const dest = space || inferSpace(collection, record)
+  return enqueue({ key: outbox.opKey(did, collection, rkey, dest), did, type: 'put', collection, rkey, record, space: dest, ts: Date.now() })
+}
+const enqueueDelete = (collection, rkey, space = null) =>
+  enqueue({ key: outbox.opKey(did, collection, rkey, space), did, type: 'delete', collection, rkey, space, ts: Date.now() })
 // Bulk variant: one IndexedDB transaction + one pending-count refresh, for
 // cascades (deleting a tracker enqueues an op per entry record).
-async function enqueueDeletes(collection, rkeys) {
+async function enqueueDeletes(collection, rkeys, space = null) {
   if (!rkeys.length) return
   try {
-    await outbox.addOps(rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey), did, type: 'delete', collection, rkey, ts: Date.now() })))
+    await outbox.addOps(rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey, space), did, type: 'delete', collection, rkey, space, ts: Date.now() })))
   } catch {
     pushToast('Couldn’t queue an offline change.', 'error')
     return
@@ -612,6 +739,12 @@ async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled
     if (!share?.enabled) return
     if (state.preferences?.value?.autoShareEnabled === false) return // global pause
     if (hasConnection(cur) || cur.value?.archivedAt) return
+    // A tracker kept in a permissioned space must never auto-post to Bluesky.
+    // The whole point of putting it there was to keep it off the public
+    // network, and an accountability post would publish both the activity and
+    // the fact that it's being tracked privately. This is a hard stop, not a
+    // default: it ignores the tracker's own `share` config.
+    if (spaceOf(cur)) return
     const entries = state.entriesByTracker[tracker.uri] || []
     const trigger = share.trigger || 'cadence'
     let fire = false
@@ -674,6 +807,9 @@ async function maybeAutoShareMilestone(tracker) {
     if (!share?.enabled) return
     if (state.preferences?.value?.autoShareEnabled === false) return
     if (cur.value?.archivedAt) return
+    // Same hard stop as maybeAutoShare: nothing in a permissioned space is ever
+    // announced on the public network.
+    if (spaceOf(cur)) return
     const ms = cur.value?.milestones || []
     const done = ms.filter((m) => m.done).length
     const total = ms.length || 1
@@ -809,7 +945,7 @@ export async function clearDay(tracker, date) {
   _counterState.delete(`${tracker.uri}::${d}`)
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((x) => x.value?.date !== d) } })
   persist()
-  await enqueueDelete(collection, rkey)
+  await enqueueDelete(collection, rkey, spaceOf(tracker))
 }
 
 // Edit an existing datapoint in place: overwrite the day's `value` (a scaled
@@ -1026,7 +1162,7 @@ export async function deleteTimeEntry(tracker, entry) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
   persist()
-  await enqueueDelete(collection, entry.rkey)
+  await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
 }
 
 // ---- Running clock (the ONE global timer; a PDS singleton, rkey 'self') --------
@@ -1237,7 +1373,7 @@ export async function deleteListEntry(tracker, entry) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
   persist()
-  await enqueueDelete(collection, entry.rkey)
+  await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
 }
 
 // ---- Dataset rows (structured multi-field entries; many per day; TID rkey) ----
@@ -1299,7 +1435,7 @@ export async function deleteRow(tracker, entry) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
   persist()
-  await enqueueDelete(collection, entry.rkey)
+  await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
 }
 
 // ---- Game sessions (score matches; many per day; TID rkey; live round edits) ----
@@ -1442,7 +1578,7 @@ export async function deleteGameSession(tracker, session) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== session.rkey) } })
   persist()
-  await enqueueDelete(collection, session.rkey)
+  await enqueueDelete(collection, session.rkey, spaceOf(tracker))
 }
 export const cancelGameSession = deleteGameSession
 
@@ -1675,11 +1811,29 @@ export function projectPercent(project) {
 // (number/list/dataset/project); the in-memory object carries `substrate`.
 // `fields` already holds inputMethod / goal / fields[] / rollups / … shaped by the
 // create sheet.
-export async function createTracker(substrate, fields) {
+/**
+ * Create a tracker.
+ *
+ * `opts.space` is an atproto Spaces URI: pass one and the tracker (and every
+ * entry logged against it) is written to that permissioned repo instead of the
+ * public one. Omit it — the default — and nothing changes: the tracker goes to
+ * the public repo and onto the firehose as before.
+ *
+ * A tracker's destination is fixed at create. Moving one later would rewrite its
+ * own at:// URI and every URI pointing at it (folder members, dashboard widgets,
+ * challenge templates, linked milestones), so the app doesn't offer it.
+ */
+export async function createTracker(substrate, fields, opts = {}) {
   const collection = svc.TRACKER_COLLECTIONS[substrate]
+  const space = opts.space || null
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, visibility: 'unlisted', ...fields, createdAt: t0, updatedAt: t0 }
+  // A tracker inside a space is already behind a membership perimeter, and the
+  // app's broadcast surfaces (feed, public profiles, AppView) can't see it at
+  // all — it never reaches the firehose. Stamping 'public' there would be a lie
+  // the spec text would repeat back, so a space tracker is always unlisted.
+  if (space) record.visibility = 'unlisted'
   // New trackers inherit the account-wide engagement default (unless the create
   // flow set one explicitly). 'everyone' is the implicit default, so only a
   // stricter default is stamped — keeping records clean and the gate honest.
@@ -1687,10 +1841,17 @@ export async function createTracker(substrate, fields) {
     const def = state.preferences?.value?.defaultEngagement
     if (def && def !== 'everyone') record.engagement = def
   }
-  const tracker = { substrate, uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  const tracker = {
+    substrate,
+    uri: space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey),
+    cid: null,
+    rkey,
+    ...(space ? { space } : {}),
+    value: record,
+  }
   set({ trackers: [tracker, ...state.trackers] })
   persist()
-  await enqueuePut(collection, rkey, record)
+  await enqueuePut(collection, rkey, record, space)
   return tracker
 }
 
@@ -1733,7 +1894,7 @@ export async function updateTracker(tracker, fields) {
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
   set({ trackers: state.trackers.map((t) => (t.uri === tracker.uri ? { ...t, value: record } : t)) })
   persist()
-  await enqueuePut(collection, tracker.rkey, record)
+  await enqueuePut(collection, tracker.rkey, record, spaceOf(cur))
 }
 // Add or replace the tracker's embedded goal object.
 export function setGoal(tracker, goal) {
@@ -1772,17 +1933,18 @@ export function setVisibility(tracker, visibility) {
 
 export async function deleteTracker(tracker) {
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
+  const space = spaceOf(tracker)
   const entries = state.entriesByTracker[tracker.uri] || []
   const nextE = { ...state.entriesByTracker }
   delete nextE[tracker.uri]
   set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
   persist()
-  await enqueueDelete(collection, tracker.rkey)
+  await enqueueDelete(collection, tracker.rkey, space)
   // Also delete the tracker's entry records — they're world-readable PDS records
   // that would otherwise orphan in the repo (and keep resurfacing on reload).
   // One bulk transaction: per-op enqueues would be O(N) IDB round-trips and
   // widen the window where closing the app strands un-enqueued deletes.
-  await enqueueDeletes(svc.TRACKER_COLLECTIONS.entry, entries.map((e) => e.rkey).filter(Boolean))
+  await enqueueDeletes(svc.TRACKER_COLLECTIONS.entry, entries.map((e) => e.rkey).filter(Boolean), space)
   // Drop the deleted tracker from any folder that referenced it.
   const affected = state.folders.filter((f) => (f.value?.members || []).includes(tracker.uri))
   for (const f of affected) {
@@ -1832,15 +1994,33 @@ export async function deleteFolder(folder) {
 }
 
 // ---- challenge mutations (created by me) + participation (challenges I joined) ----
-export async function createChallenge(fields = {}) {
+/**
+ * Create a challenge.
+ *
+ * `opts.space` puts it in a group space: the challenge record, everyone's
+ * participant records, their cloned trackers and their entries all live in that
+ * permissioned repo, so only members can read the field. Without it, nothing
+ * changes — a public challenge on the public network, as before.
+ */
+export async function createChallenge(fields = {}, opts = {}) {
   const collection = svc.TRACKER_COLLECTIONS.challenge
+  const space = opts.space || null
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, visibility: 'public', ...fields, createdAt: t0, updatedAt: t0 }
-  const challenge = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  // A challenge inside a space can't reach the feed or the AppView at all, so
+  // 'public' would describe a reach it doesn't have.
+  if (space) record.visibility = 'unlisted'
+  const challenge = {
+    uri: space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey),
+    cid: null,
+    rkey,
+    ...(space ? { space } : {}),
+    value: record,
+  }
   set({ challenges: [challenge, ...state.challenges] })
   persist()
-  await enqueuePut(collection, rkey, record)
+  await enqueuePut(collection, rkey, record, space)
   return challenge
 }
 
@@ -1850,14 +2030,14 @@ export async function updateChallenge(challenge, fields = {}) {
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
   set({ challenges: state.challenges.map((c) => (c.uri === challenge.uri ? { ...c, value: record } : c)) })
   persist()
-  await enqueuePut(collection, challenge.rkey, record)
+  await enqueuePut(collection, challenge.rkey, record, spaceOf(cur))
 }
 
 export async function deleteChallenge(challenge) {
   const collection = svc.TRACKER_COLLECTIONS.challenge
   set({ challenges: state.challenges.filter((c) => c.uri !== challenge.uri) })
   persist()
-  await enqueueDelete(collection, challenge.rkey)
+  await enqueueDelete(collection, challenge.rkey, spaceOf(challenge))
 }
 
 // Join a challenge by writing a participant record to my own repo, binding one
@@ -1867,6 +2047,10 @@ export async function deleteChallenge(challenge) {
 // `trackerKind` field); `joinedVia` records clone vs bind.
 export async function joinChallenge({ challengeUri, trackerUri, substrate, joinedVia, displayName }) {
   const collection = svc.TRACKER_COLLECTIONS.challengeParticipant
+  // Joining a group challenge writes the participant record into the same
+  // space the challenge lives in — otherwise it would announce on the public
+  // firehose that you joined something private, and name the group's URI.
+  const space = spaceOfUri(challengeUri)
   const rkey = await deterministicRkey(`${did}|${challengeUri}`)
   const record = {
     $type: collection,
@@ -1877,11 +2061,17 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
   }
   if (joinedVia) record.joinedVia = joinedVia
   if (displayName) record.displayName = displayName
-  const participation = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  const participation = {
+    uri: space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey),
+    cid: null,
+    rkey,
+    ...(space ? { space } : {}),
+    value: record,
+  }
   const others = state.participations.filter((p) => p.value?.challenge !== challengeUri)
   set({ participations: [participation, ...others] })
   persist()
-  await enqueuePut(collection, rkey, record)
+  await enqueuePut(collection, rkey, record, space)
   return participation
 }
 
@@ -1909,7 +2099,12 @@ export async function joinChallengeByClone(challenge, displayName) {
     record.startDate = nowIso()
   }
   if (v.goal && v.goal.type) record.goal = v.goal
-  const tracker = await createTracker(substrate, record)
+  // The clone lands wherever the challenge lives: a public challenge gets a
+  // public tracker (so the AppView can score it), a group challenge gets one
+  // inside the group space (so only members can).
+  const space = spaceOf(challenge)
+  if (space) record.visibility = 'unlisted'
+  const tracker = await createTracker(substrate, record, { space })
   // Backlink to the challenge as the copy source (parity with copyTracker).
   await updateTracker(tracker, { source: { uri: challenge.uri } })
   await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
@@ -1922,7 +2117,7 @@ export async function leaveChallenge(challengeUri) {
   if (!mine) return
   set({ participations: state.participations.filter((p) => p.uri !== mine.uri) })
   persist()
-  await enqueueDelete(collection, mine.rkey)
+  await enqueueDelete(collection, mine.rkey, spaceOf(mine))
 }
 
 // ---- comments (reply on a tracker/entry/challenge) ----
@@ -2099,6 +2294,16 @@ export async function deleteDashboard(dashboard) {
 // Create a widget, then append its URI to the parent dashboard's ordered list.
 export async function createWidget(dashboardUri, fields = {}) {
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
+  // A widget is a personal report record in the PUBLIC repo, and it stores the
+  // at:// URI of the tracker it charts. For a tracker in a permissioned space
+  // that URI names the space and the record — so publishing the widget would
+  // broadcast both the existence of the private tracker and where to find it.
+  // Charting private trackers needs dashboards that live in the space too;
+  // until then this is refused rather than quietly leaked. See docs/SPACES.md.
+  if (fields.tracker && spaceOfUri(fields.tracker)) {
+    pushToast('Trackers in a private space can’t be added to a dashboard yet.', 'error')
+    return null
+  }
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, dashboard: dashboardUri, ...fields, createdAt: t0, updatedAt: t0 }
@@ -2390,29 +2595,9 @@ export function challengeSelfProgress(challenge) {
   if (!mine) return null
   const tracker = state.trackers.find((t) => t.uri === mine.value?.tracker)
   if (!tracker) return null
-  const start = v.startDate ? String(v.startDate).slice(0, 10) : '0000-00-00'
-  const end = v.endDate ? String(v.endDate).slice(0, 10) : '9999-12-31'
-  if (substrateOf(tracker) === 'project') {
-    const ms = tracker.value?.milestones || []
-    const total = ms.length
-    const done = ms.filter((m) => m.done && !m.trackerUri).length
-    return {
-      type: 'project',
-      met: total > 0 && done >= total,
-      progress: total ? done / total : null,
-      current: done,
-      target: total,
-      unit: 'milestones',
-      label: `${done} / ${total} milestones`,
-      indeterminate: false,
-    }
-  }
-  const within = (entriesFor(tracker.uri) || []).filter((e) => {
-    const d = e.value?.date
-    return d != null && d >= start && d <= end
-  })
-  const shim = v.goal && v.goal.type ? { ...tracker, value: { ...tracker.value, goal: v.goal } } : tracker
-  return deriveGoalStatus(shim, within)
+  // The scoring itself is pure and shared with the group-space leaderboard, so
+  // your own number and everyone else's come out of the same function.
+  return challengeProgressFor(v, tracker, entriesFor(tracker.uri), { substrateOf, deriveGoalStatus })
 }
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []

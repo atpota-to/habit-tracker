@@ -32,6 +32,9 @@
 //               values and converted with this.
 //   rating      `<low>-<high>`, e.g. `1-5`.
 //   bounds      Any of `min <n>`, `max <n>`, `step <n>`, separated by `·` or `,`.
+//   saved in    Where the record lives: `public network`, or the space it's in
+//               (atproto Spaces). READ-ONLY — a pasted spec never moves a
+//               tracker into a space; see the parse note below.
 //   visibility  public | unlisted
 //   engagement  everyone | followers | following | mutuals | nobody | default
 //   share       `off` · `every <n> logs` · `on goal` · `on record` · `on streak`
@@ -81,6 +84,7 @@
 //   onto a record. `ok` is false only when no substrate could be determined.
 
 import { fromStored, toStored } from '../../utils/scale.js'
+import { shortSpaceLabel } from '../../utils/spaceUri.js'
 import { INPUT_METHOD_META, SUBSTRATE_ORDER } from '../../constants/kinds.js'
 import { LABEL_IDS, labelOf } from '../../utils/labels.js'
 import { hoursSpaced } from '../../utils/timeline.js'
@@ -240,6 +244,14 @@ export function serializeSpec(tracker, substrateHint) {
     }
   }
 
+  // Where the record actually lives comes off the tracker, not its value — a
+  // record in a permissioned repo is otherwise indistinguishable from a public
+  // one, and "unlisted" alone would understate it by a mile.
+  // Only printed when it says something: the public repo is the default and
+  // the only possibility for most accounts, so a "saved in: public network"
+  // line on every spec would be a line of noise.
+  const space = tracker?.space || null
+  if (space) put('saved in', shortSpaceLabel(space) || 'a private space')
   put('visibility', v.visibility === 'public' ? 'public' : 'unlisted')
   if (v.engagement) put('engagement', v.engagement)
 
@@ -568,6 +580,11 @@ export function parseSpec(text) {
       ].includes(key)
     ) {
       single[key] = value
+    } else if (key === 'saved in') {
+      // Recognised so a copied spec round-trips without an error, and
+      // deliberately inert: a spec is text anyone can paste, and honouring it
+      // would let a pasted line write into a space the pasting user may not
+      // even be in. Where a tracker is saved is chosen in the create flow.
     } else {
       errors.push(`unknown line "${key}"`)
     }

@@ -24,8 +24,25 @@ for (const f of files) {
   if (!doc.id || !doc.id.startsWith('to.atpota.tracker.')) problems.push('id must start with to.atpota.tracker.')
   if (`${doc.id}.json` !== f) problems.push(`filename should match id (${doc.id}.json)`)
   const main = doc.defs && doc.defs.main
-  if (!main || main.type !== 'record') problems.push('defs.main.type must be "record"')
-  else {
+  // Two shapes live in this directory: record lexicons (the tracker data model)
+  // and `space` type declarations (atproto Spaces, proposal 0016 — the NSID a
+  // permissioned space is addressed by). They validate differently.
+  if (!main || (main.type !== 'record' && main.type !== 'space')) {
+    problems.push('defs.main.type must be "record" or "space"')
+  } else if (main.type === 'space') {
+    if (!main.key) problems.push('defs.main.key is required')
+    if (typeof main.name !== 'string' || !main.name.trim()) {
+      problems.push('space declarations need a human-readable `name` (shown on the OAuth consent screen)')
+    }
+    if (!Array.isArray(main.collections) || main.collections.length === 0) {
+      problems.push('space declarations need a non-empty `collections` array')
+    } else if (main.collections.includes('*')) {
+      problems.push('`collections` may not contain a wildcard')
+    } else {
+      const bad = main.collections.filter((c) => typeof c !== 'string' || c.split('.').length < 3)
+      if (bad.length) problems.push(`collections must be NSIDs (bad: ${bad.join(', ')})`)
+    }
+  } else {
     if (!main.key) problems.push('defs.main.key is required')
     const req = (main.record && main.record.required) || []
     if (!req.includes('createdAt')) problems.push('record.required must include createdAt')

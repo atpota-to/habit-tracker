@@ -28,3 +28,60 @@ export function challengeLifecycle(value, now = new Date()) {
 }
 
 export const LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 'Ended' }
+
+// ---- scoring one participant ----
+
+/**
+ * One participant's standing in a challenge, from their bound tracker and the
+ * entries they logged inside the challenge window.
+ *
+ * Pure, so it scores YOU from the local store and everyone else from records
+ * pulled out of a group space — same engine, same numbers, wherever the data
+ * came from. Returns the `deriveGoalStatus` shape, or a project-shaped summary.
+ */
+export function challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus }) {
+  if (!challengeValue || !tracker) return null
+  const start = challengeValue.startDate ? String(challengeValue.startDate).slice(0, 10) : '0000-00-00'
+  const end = challengeValue.endDate ? String(challengeValue.endDate).slice(0, 10) : '9999-12-31'
+
+  if (substrateOf(tracker) === 'project') {
+    const ms = tracker.value?.milestones || []
+    const total = ms.length
+    // Linked milestones derive their completion from another tracker, which may
+    // not be in the space at all — only manual ones are counted, matching the
+    // local self-progress path and the XP rules.
+    const done = ms.filter((m) => m.done && !m.trackerUri).length
+    return {
+      type: 'project',
+      met: total > 0 && done >= total,
+      progress: total ? done / total : null,
+      current: done,
+      target: total,
+      unit: 'milestones',
+      label: `${done} / ${total} milestones`,
+      indeterminate: false,
+    }
+  }
+
+  const within = (entries || []).filter((e) => {
+    const d = e.value?.date
+    return d != null && d >= start && d <= end
+  })
+  // The challenge's goal overrides the tracker's own, so everyone is measured
+  // against the same objective even if they bound a tracker with a different one.
+  const goal = challengeValue.goal
+  const shim = goal && goal.type ? { ...tracker, value: { ...tracker.value, goal } } : tracker
+  return deriveGoalStatus(shim, within)
+}
+
+/** Rank participants by progress, most-complete first. Ties keep input order. */
+export function rankParticipants(rows) {
+  return [...rows].sort((a, b) => {
+    const ap = a.status?.progress
+    const bp = b.status?.progress
+    if (ap == null && bp == null) return 0
+    if (ap == null) return 1
+    if (bp == null) return -1
+    return bp - ap
+  })
+}

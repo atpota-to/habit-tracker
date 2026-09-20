@@ -16,20 +16,21 @@ Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 
 ## Repository layout
 
-- `lexicons/` — `to.atpota.tracker.*` record schemas (the data model; source of truth).
+- `lexicons/` — `to.atpota.tracker.*` record schemas (the data model; source of truth),
+  plus the two `"type": "space"` declarations (`…personal`, `…group`) for atproto Spaces.
 - `src/` — React app: `components/` (incl. `components/mt/` — the Multitrack primitive library every screen is built from, with the timeline engine in `mt/timeline/` and the Log engine in `mt/log/`; nothing in `mt/` imports from state or services), `hooks/useAuth.js`, `hooks/useChrome.js`, `services/`, `utils/` (incl. the pure `utils/timeline.js` and `utils/labels.js`), `state/` (incl. `chromeStore.js` and `timelineStore.js`), `styles/main/*.css` (the 12 Multitrack partials, one owner each — see `docs/multitrack.md` §K).
 - `oauth-client-backend.js` — frontend BFF OAuth client (routes XRPC through `backend/`).
 - `backend/` — confidential OAuth client (`@atproto/oauth-client-node`): `api/oauth/*`, `lib/`. Its own Vercel project.
 - `jetstream-consumer/` — firehose → Supabase worker (registry-driven). Not Vercel; long-running host. Deploy in the social phase.
 - `sql/` — Supabase migrations: `001`/`002` (BFF session tables, required for auth), `010` (AppView tables). All objects live in a dedicated **`trackerapp` Postgres schema** (see Conventions).
 - `scripts/` — `build-main-css.js` (concat `src/styles/main/*.css` → `public/main.css`), `validate-lexicons.js`, `check-timeline.mjs` (asserts the timeline/log engine's pure functions), `preview/` (the headless preview harness: `shoot.mjs` boots the app against a fake BFF with fixture data and screenshots any route or sheet at phone and desktop sizes; `fixture.mjs` is the sample account; `fetch-fonts.mjs` caches the web fonts so shots show the real type; `README.md` has the targets and flags).
-- `public/theme.css` — the Multitrack tokens: paper/ink/dim/rule/grid (`--pa`/`--tx`/`--dim`/`--hr`/`--grid`), the press wash, the scrim, the record dot (`--rec`), `--neg`, the seven tape labels (`--label-brick` … `--label-grey`), two type families (`--font-sans` Archivo, `--font-narrow` Archivo Narrow) and the type, size and motion scales; nothing else lives there. `docs/multitrack.md` — the design contract (binding); `docs/multitrack/artboards/*.dc.html` — the reference artboards (their geometry, type and copy are normative); `docs/grain.md`, `docs/grain-rig.html` and `docs/observatory.md` — RETIRED, historical only. `docs/SETUP.md` — deploy/config.
+- `public/theme.css` — the Multitrack tokens: paper/ink/dim/rule/grid (`--pa`/`--tx`/`--dim`/`--hr`/`--grid`), the press wash, the scrim, the record dot (`--rec`), `--neg`, the seven tape labels (`--label-brick` … `--label-grey`), two type families (`--font-sans` Archivo, `--font-narrow` Archivo Narrow) and the type, size and motion scales; nothing else lives there. `docs/multitrack.md` — the design contract (binding); `docs/multitrack/artboards/*.dc.html` — the reference artboards (their geometry, type and copy are normative); `docs/grain.md`, `docs/grain-rig.html` and `docs/observatory.md` — RETIRED, historical only. `docs/SETUP.md` — deploy/config; `docs/SPACES.md` — atproto Spaces (private data).
 
 ## Commands
 
 - `npm run dev` — build CSS then start Vite (:3000).
 - `npm run build` — build CSS then `vite build`.
-- `npm run lint:lexicons` — sanity-check the lexicon JSON.
+- `npm run lint:lexicons` — sanity-check the lexicon JSON (record lexicons and the two space declarations).
 - `node scripts/check-timeline.mjs` — a few hundred assertions over `utils/timeline.js` (windows, marks per substrate, the Log, the ledger). Run it after touching the engine.
 - `node scripts/preview/shoot.mjs / /log /feed --size both` — screenshot screens with fixture data (`scripts/preview/README.md`: targets like `detail:Run`, `--click`/`--type`/`--press` steps, `--tag`, `--theme dark`, `--out`). Run `node scripts/preview/fetch-fonts.mjs` once first so the type is real.
 - Backend: `cd backend && npm install`; deploy as a separate Vercel project (Root Directory = `backend/`).
@@ -141,6 +142,14 @@ opts into (challenges, shared trackers) and their own views read regardless. App
 reads are permissive (the data is already public on the firehose). Some contexts
 (joining a challenge, sharing a tracker) imply sharing, so those flows shouldn't
 offer 'unlisted'. Surface this honestly in user-facing copy.
+
+**The one exception is a space** (atproto Spaces / permissioned data — see below
+and `docs/SPACES.md`): a record written to a permissioned repo is genuinely off
+the firehose, so no relay, AppView or other app crawls it. It is still **access
+control, not encryption** — the PDS and every app a member signs in to read it in
+clear — so the honesty rule gets *stricter* there, not looser. Never call a space
+encrypted or private-from-your-host; `SPACE_COPY.notEncrypted` is the one
+sentence every surface offering a space must show.
 
 ## Frontend state & offline
 
@@ -764,6 +773,41 @@ sessions score **per active-day** (de-duped `(tracker,date)`) in BOTH
 can't be farmed. The consumer indexes the new collection + promotes
 `started_at`/`ended_at`/`categories`; MCP gains `log_session`. Cross-user
 surfaces stay dark until the consumer deploys, as usual.
+
+**atproto Spaces (private data)** — initial support for the permissioned-data
+extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data),
+alpha). Read `docs/SPACES.md` before touching anything space-related. The default
+is unchanged: trackers go to the public repo and onto the firehose. Two space type
+declarations (`"type": "space"` lexicons, which `validate-lexicons.js` now also
+checks): **`…personal`** (skey `self`, one private space per account) and
+**`…group`** (skey TID, a shared space per group/challenge). `src/utils/spaceUri.js`
+owns the `at://{authority}/space/{type}/{skey}[/{did}/{coll}/{rkey}]` form — parse
+with it, never by hand. `spaceService` wraps `com.atproto.space.*` +
+`com.atproto.simplespace.*` through the existing BFF agent; `spaceStore` holds
+capability + membership and is one-directional so `trackerStore` can import it.
+**Writes ride the existing outbox:** a record's destination is *inferred from the
+parent it already names* (`trackerStore.inferSpace` — a tracker in a space has a
+space-form `uri`, entries carry `tracker`, participants carry `challenge`), the op
+gained a `space` field the drain switches on, and `space` is part of the
+coalescing key. A record only follows its parent into a space whose type
+**declares** that collection. A tracker's destination is **fixed at create**
+(moving one would rewrite its URI and every URI referencing it). Reading your own
+repo in a space is an OAuth-only call; reading *another member's* needs a
+DPoP-bound space credential, so that runs in the backend
+(`backend/lib/spaces.js` → `POST /spaces/read`) — there is **no firehose for
+permissioned data**, so the consumer/AppView can never index any of it, which is
+also why the **private group challenge leaderboard works today** while the public
+one still waits on the consumer. The backend doesn't upgrade to the alpha SDK:
+space NSIDs pass through raw via the OAuth session's `fetchHandler`. The `space:`
+OAuth grant is **env-gated** (`ENABLE_SPACES`, default off — an AS that doesn't
+know the scope syntax can reject the whole authorize request), and PDS support is
+probed and cached. **The leak rule:** a public record storing a private record's
+at:// URI publishes that space and its contents, so `utils/spaceUri.js#sameRepo`
+gates every cross-reference (folders, dashboard widgets, linked milestones), the
+feed's public stand-in excludes space trackers, and auto-share to Bluesky is a
+**hard stop** for anything in a space. Deferred: Insights on private trackers
+(needs in-space dashboards), XP from space activity (would break the SQL⇄JS
+parity contract), incremental `listRepoOps` sync, moving a tracker between repos.
 
 Deferred: consumer deploy (now covering `…follow`/`…like`/`…progress`/`…referral`/
 `…block` + `…time` + the `trackerapp_levels`/`trackerapp_referrals` views), an
