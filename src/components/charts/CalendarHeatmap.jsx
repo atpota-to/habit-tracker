@@ -72,7 +72,7 @@ export default function CalendarHeatmap({ cells = [], label, ariaLabel }) {
                   className={
                     c.future ? 'mt-chart-cell mt-chart-cell--future' : tint ? 'mt-chart-cell mt-chart-cell--on' : 'mt-chart-cell'
                   }
-                  style={tint ? { opacity: tint } : undefined}
+                  style={tint ? { '--mt-tint': tint } : undefined}
                   title={`${c.key}${c.value != null ? ` · ${formatNum(c.value)}` : ''}`}
                 />
               )

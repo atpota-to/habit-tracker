@@ -35,8 +35,18 @@ import { substrateOf } from '../constants/kinds.js'
  *                             aggregate mark or a milestone line
  * @param {object} [item]      the feed row (utils/feed.js), when the caller has one
  * @param {string} [milestoneId]
+ * @param {Function} [onEditNumber]  (date) => void — the caller owns a day
+ *   editor already (HistorySheet), so Edit seeds THAT with the line's day
+ *   instead of opening the history sheet a second time.
  */
-export default function LogEntryActions({ tracker, entry = null, item = null, milestoneId = null, onDone }) {
+export default function LogEntryActions({
+  tracker,
+  entry = null,
+  item = null,
+  milestoneId = null,
+  onEditNumber = null,
+  onDone,
+}) {
   const [confirming, setConfirming] = useState(false)
   useEffect(() => setConfirming(false), [entry?.rkey, item?.id, milestoneId])
 
@@ -46,7 +56,10 @@ export default function LogEntryActions({ tracker, entry = null, item = null, mi
 
   const edit = () => {
     if (milestoneId) return openDetail(tracker.uri)
-    if (substrate === 'number') return openHistory(tracker.uri)
+    if (substrate === 'number') {
+      if (onEditNumber && date) return onEditNumber(date)
+      return openHistory(tracker.uri)
+    }
     if (substrate === 'time') return openTimeEntry(tracker.uri, entry?.rkey || null)
     if (substrate === 'game') return openScorecard(tracker.uri, entry?.rkey || null)
     // list + dataset: the composer edits that page / that row in place when it

@@ -13,7 +13,7 @@ import { pushToast } from '../state/toastStore.js'
 // and the trailing word is the verb: Save. Who made it, how often it has been
 // saved and what it is for read as the quiet note under the row. Saving
 // copies the record into your own repo with a backlink to the original.
-export default function DiscoverTrackerCard({ item }) {
+export default function DiscoverTrackRow({ item }) {
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   // The discovery view's `kind` column stores the substrate now.

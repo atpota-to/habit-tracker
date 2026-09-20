@@ -34,8 +34,12 @@
   flex-direction: column;
   /* --kb is the visual-viewport keyboard inset, written by the Sheet while
      one is open (floor 120px) so a bottom-anchored foot stays above the
-     keyboard instead of under it. */
+     keyboard instead of under it. The panel is anchored to the LAYOUT
+     viewport's bottom, so the inset has to come off the panel's own content
+     box (the padding) as well as off its height — without the padding the
+     foot sits behind the keyboard however short the panel is. */
   max-height: calc(88dvh - var(--kb, 0px));
+  padding-bottom: var(--kb, 0px);
   background: var(--pa);
   color: var(--tx);
   border-top: 1px solid var(--tx);

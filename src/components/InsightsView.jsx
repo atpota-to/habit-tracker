@@ -11,6 +11,7 @@ import DashboardWidget from './DashboardWidget.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Empty from './mt/Empty.jsx'
+import Inspector, { InspectorSection } from './mt/Inspector.jsx'
 
 /**
  * CHARTS — MULTITRACK §G "Charts (insights)".
@@ -39,6 +40,8 @@ export default function InsightsView() {
       ? `${pluralize(dashboards.length, 'report')} · ${pluralize(widgets.length, 'chart')}`
       : ''
 
+  const hasReports = dashboards.length > 0
+
   const chrome = useMemo(
     () => ({
       title: 'Charts',
@@ -60,8 +63,11 @@ export default function InsightsView() {
           + Report
         </Btn>
       ),
+      // §C.2: the reports keep their column and what is on the page is read
+      // beside them, rather than half the paper standing empty.
+      page: isMobile || !hasReports ? undefined : 'insp',
     }),
-    [isMobile, countLine]
+    [isMobile, countLine, hasReports]
   )
   useChrome(chrome)
 
@@ -75,12 +81,52 @@ export default function InsightsView() {
     )
   }
 
+  const charted = new Set(widgets.map((w) => w.value?.tracker).filter(Boolean)).size
+  const page = [
+    { k: 'Reports', v: String(dashboards.length) },
+    { k: 'Charts', v: String(widgets.length) },
+    { k: 'Tracks charted', v: String(charted) },
+  ]
+
   return (
-    <div className="mt-charts">
-      {dashboards.map((d) => (
-        <Report key={d.uri} dashboard={d} />
-      ))}
-    </div>
+    <>
+      <div className="mt-charts">
+        {dashboards.map((d) => (
+          <Report key={d.uri} dashboard={d} />
+        ))}
+      </div>
+
+      {isMobile ? (
+        <span />
+      ) : (
+        <Inspector>
+          <InspectorSection label="Reports">
+            {dashboards.map((d) => (
+              <div key={d.uri} className="mt-between mt-meta">
+                <span className="mt-ink mt-ellipsis">{d.value?.title || 'Untitled report'}</span>
+                <span className="mt-dim mt-nowrap">
+                  {pluralize(widgetsForDashboard(d.uri).length, 'chart')}
+                </span>
+              </div>
+            ))}
+          </InspectorSection>
+          <InspectorSection label="This page">
+            {page.map((f) => (
+              <div key={f.k} className="mt-between mt-meta">
+                <span className="mt-dim">{f.k}</span>
+                <span className="mt-ink">{f.v}</span>
+              </div>
+            ))}
+          </InspectorSection>
+          <InspectorSection label="Where it lives">
+            <p className="mt-meta mt-dim">
+              A report and its charts are records in your own repository, like every track. Nothing
+              here is computed by a server.
+            </p>
+          </InspectorSection>
+        </Inspector>
+      )}
+    </>
   )
 }
 

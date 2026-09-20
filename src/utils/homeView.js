@@ -176,6 +176,26 @@ export function groupTracks(trackers, folders, folderUri = null) {
   return groups
 }
 
+/**
+ * The archived tracks, newest archive first. `groupTracks` draws the LIVE
+ * board and drops these on purpose; the home screen reads them separately so
+ * an archived track (and the Unarchive row inside it) stays reachable.
+ */
+export function archivedTracks(trackers) {
+  return (trackers || [])
+    .filter((t) => t.value?.archivedAt)
+    .slice()
+    .sort((a, b) => String(b.value?.archivedAt || '').localeCompare(String(a.value?.archivedAt || '')))
+}
+
+/** Does a track's name or description hold every word of the query? */
+export function matchesQuery(tracker, query) {
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) return true
+  const hay = `${tracker?.value?.name || ''} ${tracker?.value?.description || ''}`.toLowerCase()
+  return q.split(/\s+/).every((w) => hay.includes(w))
+}
+
 /** The folder filter's words: All · <folder names>. Empty when there are none. */
 export function folderWords(folders) {
   const list = (folders || []).filter((f) => (f.value?.members || []).length > 0)

@@ -24,7 +24,8 @@ import Mark from './Mark.jsx'
  * @param {string} color     the track's tape-label id (null ⇒ grey)
  * @param {number} cols      how many grid columns the window has
  * @param {number} todayCol  index of today's column (-1 when out of window)
- * @param {object} scrub     { value, min, max, step, format } for onScrub
+ * @param {object} scrub     { value, min, max, step, format?, unit? } for onScrub;
+ *   `format`/`unit` only spell the value the handle announces (role=slider)
  * @param {boolean} decorative  draw the marks as a picture: no tab stops, no
  *   press (a wizard option's mini lane). `tabIndex` is forwarded to every mark
  *   when given.
@@ -47,10 +48,19 @@ export function Lane({
   className,
 }) {
   const fillRef = useRef(null)
+  const dragRef = useRef(null)
   const n = Math.max(1, Number(cols) || 1)
   const min = scrub?.min ?? 0
   const max = scrub?.max ?? 100
   const step = scrub?.step ?? 1
+  // The handle is a slider, so it must SAY the value it is setting: the
+  // reading a screen reader speaks while the drag or an arrow key moves it
+  // (mt/Scrub.jsx does the same, §D.3). `scrub.format`/`scrub.unit` are
+  // optional — without them the figure is spoken bare.
+  const readingOf = (v) => {
+    const text = scrub?.format ? scrub.format(v) : String(v)
+    return scrub?.unit ? `${text} ${scrub.unit}` : text
+  }
 
   const { bind, dragging } = useScrub({
     min,
@@ -61,9 +71,17 @@ export function Lane({
     onCommit: (v) => onScrub && onScrub(v),
     onPaint: (v) => {
       const el = fillRef.current
-      if (!el) return
-      const span = max - min || 1
-      el.style.height = `${Math.max(0, Math.min(1, (v - min) / span)) * 100}%`
+      if (el) {
+        const span = max - min || 1
+        el.style.height = `${Math.max(0, Math.min(1, (v - min) / span)) * 100}%`
+      }
+      // Paint the spoken value from the same frame that paints the fill, so
+      // the reading is announced while the drag is still happening.
+      const btn = dragRef.current
+      if (btn) {
+        btn.setAttribute('aria-valuenow', String(v))
+        btn.setAttribute('aria-valuetext', readingOf(v))
+      }
     },
     fine: true,
   })
@@ -109,9 +127,19 @@ export function Lane({
         <button
           type="button"
           {...bind}
+          ref={(el) => {
+            dragRef.current = el
+            bind.ref.current = el
+          }}
           className="mt-lane-drag"
           data-dragging={dragging ? '' : undefined}
           style={{ left: `${(todayCol / n) * 100}%`, width: `${(1 / n) * 100}%` }}
+          role="slider"
+          aria-orientation="vertical"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={scrub?.value ?? 0}
+          aria-valuetext={readingOf(scrub?.value ?? 0)}
           aria-label={ariaLabel || 'Log today — drag or use the arrow keys'}
         >
           <span

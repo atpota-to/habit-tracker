@@ -525,9 +525,36 @@ export default function FeedView() {
           {tab === 'discover' || isMobile
             ? null
             : inspector || (
+                /* §C.2: the column reads selection, then the window's own
+                   figures, then what the marks mean — never one hint over
+                   320px of empty paper. */
                 <Inspector>
                   <InspectorSection label="Selected mark">
                     <p className="mt-meta mt-dim">Choose a line to read it, note it or reply.</p>
+                  </InspectorSection>
+                  <InspectorSection label={windowWord}>
+                    {[
+                      { k: 'Marks', v: `${theirWin.length + myWin.length}` },
+                      { k: 'Yours', v: `${myWin.length}` },
+                      { k: 'People', v: `${lanes.length}` },
+                    ].map((f) => (
+                      <div key={f.k} className="mt-between mt-meta">
+                        <span className="mt-dim">{f.k}</span>
+                        <span className="mt-ink">{f.v}</span>
+                      </div>
+                    ))}
+                  </InspectorSection>
+                  <InspectorSection label="Marks">
+                    {[
+                      { k: 'block', c: 'mt-feed-key--block', w: 'a timed session' },
+                      { k: 'tick', c: 'mt-feed-key--tick', w: 'a logged figure' },
+                      { k: 'flag', c: 'mt-feed-key--flag', w: 'a note or a row' },
+                    ].map((l) => (
+                      <div key={l.k} className="mt-flex mt-gap-2 mt-meta mt-dim">
+                        <span className={`mt-feed-key ${l.c}`} aria-hidden="true" />
+                        {l.w}
+                      </div>
+                    ))}
                   </InspectorSection>
                 </Inspector>
               )}

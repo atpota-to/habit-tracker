@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Sheet from './mt/Sheet.jsx'
 import BackLink from './mt/BackLink.jsx'
+import Btn from './mt/Btn.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import SoloHead from './solo/SoloHead.jsx'
 import SoloBody from './solo/SoloBody.jsx'
@@ -21,7 +22,8 @@ export { TrackerSettings, configLine, specItems }
  *
  * On a phone it is a sheet (the record permalink in overlay mode); on desktop
  * the same three parts render as a page in `RecordView`. The head reads
- * "‹ Tracks" and "SOLO · <KIND>", with the two screen words at the right; the
+ * "‹ Tracks" and "SOLO · <KIND>", with the boxed Settings word at the right
+ * (the two screen words instead on a TIME solo, where a clock runs); the
  * body is the substrate's own reading; the foot is the ONE place to write.
  *
  * The last row of every solo is "Settings ›", which swaps the body for
@@ -67,6 +69,24 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
 
   const title = settings ? 'Settings' : `Solo · ${tracker ? soloKind(tracker) : 'Track'}`
 
+  // The head's right slot says the same thing in both presentations of this
+  // screen: the boxed Settings word the desktop page prints. The two screen
+  // words belong to a running clock, so only a TIME solo carries them — a
+  // Run, a Mood or a Garden log has nothing to keep the screen awake for.
+  const right =
+    !tracker || settings ? null : substrate === 'time' ? (
+      <SheetScreenControls />
+    ) : (
+      <Btn
+        variant="line"
+        size="s"
+        onClick={() => setView('settings')}
+        ariaLabel="Open this track's settings"
+      >
+        Settings
+      </Btn>
+    )
+
   const foot =
     tracker && !settings ? (
       <SoloFoot tracker={tracker} entries={entries} onSettings={() => setView('settings')} />
@@ -79,7 +99,7 @@ export default function TrackerDetailSheet({ open, uri, onClose }) {
       scrim={false}
       title={title}
       left={left}
-      right={tracker ? <SheetScreenControls /> : null}
+      right={right}
       foot={foot}
       scrollResetKey={`${uri || ''}:${view}`}
     >

@@ -22,6 +22,8 @@ import ModerationSection from './ModerationSection.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
 import BackLink from './mt/BackLink.jsx'
+import Inspector, { InspectorSection } from './mt/Inspector.jsx'
+import { useIsMobile } from '../hooks/useIsMobile.js'
 
 const { version, commit, buildTime } = getVersionInfo()
 
@@ -55,12 +57,18 @@ export default function SettingsView() {
   const { level, referralPerks } = useLeveling()
   const [checking, setChecking] = useState(false)
 
+  const isMobile = useIsMobile()
+
   const chrome = useMemo(
     () => ({
       left: <BackLink to="/profile">You</BackLink>,
       title: 'Settings',
+      // §C.2: at desktop widths the rows keep their column and the account
+      // they belong to is read beside them, rather than half the paper
+      // standing empty.
+      page: isMobile ? undefined : 'insp',
     }),
-    []
+    [isMobile]
   )
   useChrome(chrome)
 
@@ -123,7 +131,17 @@ export default function SettingsView() {
   })
   const schemeLabel = COLOR_SCHEMES.find((s) => s.id === scheme)?.label || 'Sky'
 
+  const account = [
+    { k: 'Signed in', v: session?.handle ? `@${session.handle}` : 'You' },
+    { k: 'Level', v: level ? `Level ${level}` : '—' },
+    { k: 'Paper', v: theme === 'dark' ? 'Night' : 'Day' },
+    { k: 'Hand', v: hand === 'left' ? 'Left' : 'Right' },
+    ...(isHapticsSupported() ? [{ k: 'Haptics', v: hapticsOn ? 'On' : 'Off' }] : []),
+    { k: 'Version', v: `v${version}${commit && commit !== 'dev' ? ` · ${commit}` : ''}` },
+  ]
+
   return (
+    <>
     <div className="mt-set">
       {/* The artboard's head sub-line: one dim sentence saying what the page
           is, under the bar's caps noun. */}
@@ -242,5 +260,34 @@ export default function SettingsView() {
         </div>
       </Section>
     </div>
+
+    {isMobile ? (
+      <span />
+    ) : (
+      <Inspector>
+        <InspectorSection label="Account">
+          <div className="mt-h mt-mt-1">{session?.displayName || session?.handle || 'You'}</div>
+          <p className="mt-meta mt-dim mt-mt-1">
+            Every choice on this page rides your own preferences record, so it follows you to your
+            other devices.
+          </p>
+        </InspectorSection>
+        <InspectorSection label="As it stands">
+          {account.map((f) => (
+            <div key={f.k} className="mt-between mt-meta">
+              <span className="mt-dim">{f.k}</span>
+              <span className="mt-ink">{f.v}</span>
+            </div>
+          ))}
+        </InspectorSection>
+        <InspectorSection label="Your records">
+          <p className="mt-meta mt-dim">
+            Your records live in your own AT Protocol repository and are world-readable. Unlisted
+            keeps a track off this app’s feed and profiles; it is not encryption.
+          </p>
+        </InspectorSection>
+      </Inspector>
+    )}
+    </>
   )
 }

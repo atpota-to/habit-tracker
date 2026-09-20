@@ -254,10 +254,13 @@ function ConnectionSettings({ tracker }) {
 
 // ---------------------------------------------------------------- the screen
 
+// Off or Full, and nothing between: the mark sheet always draws the track's
+// own mechanic (§H), so there is no one-tap button to offer. A row that
+// changes nothing is worse than no row. The stored 'square' size still reads
+// as Full, so an arrangement made before this stays valid.
 const QUICKLOG = [
   { id: 'off', label: 'Off' },
   { id: 'full', label: 'Full' },
-  { id: 'square', label: 'One tap' },
 ]
 
 export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm }) {
@@ -453,15 +456,11 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
               k="Quick log"
               as="div"
               top
-              note={
-                qlMode === 'square' && substrate === 'number' && !(v.presets && v.presets.length)
-                  ? 'A one-tap button needs a quick figure above it to log an amount.'
-                  : 'Whether this track appears in the mark sheet. Full shows the mechanic; one tap is a single button.'
-              }
+              note="Whether this track appears in the mark sheet. It shows the track's own mechanic there — a drag, a count, the words — so there is nothing else to set."
             >
               <Words
                 ariaLabel="Quick log"
-                value={qlMode}
+                value={qlMode === 'off' ? 'off' : 'full'}
                 onChange={(id) => setQuickLogMode(tracker.uri, id)}
                 options={QUICKLOG}
               />

@@ -16,7 +16,14 @@ import { useLeveling } from '../hooks/useLeveling.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import { useTrackers, savePreferences } from '../state/trackerStore.js'
 import { useNotifications, unreadCount } from '../state/notificationStore.js'
-import { openAchievements, openEditProfile, openNotifications, openUserProfile, openDetail } from '../state/uiStore.js'
+import {
+  openAchievements,
+  openEditProfile,
+  openNotifications,
+  openQuickLog,
+  openUserProfile,
+  openDetail,
+} from '../state/uiStore.js'
 import { loadFollowCounts, loadSupporterSet } from '../services/feedService.js'
 import { supabase } from '../services/supabase.js'
 import { effectiveProfile } from '../utils/profile.js'
@@ -61,10 +68,19 @@ export default function ProfileView() {
             .join(' · ')}
         </span>
       ),
+      // The Mark sheet is the app's one write-from-anywhere surface. Tracks
+      // and the Log carry it in their transport; You is the tab that is
+      // always there, so it carries it too — otherwise /quick-log is a live
+      // URL nothing on this half of the app links to.
       act: (
-        <Btn variant="line" onClick={openEditProfile}>
-          Edit profile
-        </Btn>
+        <>
+          <Btn variant="line" onClick={openEditProfile}>
+            Edit profile
+          </Btn>
+          <Btn variant="line" onClick={openQuickLog}>
+            + Mark
+          </Btn>
+        </>
       ),
     }),
     [isMobile, trackCount, level, now]

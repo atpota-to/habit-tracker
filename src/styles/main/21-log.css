@@ -189,7 +189,7 @@ button.mt-line:active {
 .mt-ledger {
   --mt-ledgercols: 84px repeat(7, minmax(0, 1fr)) 64px;
   padding: 0 var(--gut);
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
 }
 
 .mt-ledger-head {
@@ -296,7 +296,7 @@ button.mt-line:active {
 
 .mt-corr {
   font-family: var(--font-narrow);
-  font-size: 9px;
+  font-size: var(--fs-caps-s);
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;

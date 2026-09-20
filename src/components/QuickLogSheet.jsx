@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import Sheet from './mt/Sheet.jsx'
-import Row, { Group } from './mt/Row.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Sw from './mt/Sw.jsx'
 import Words from './mt/Words.jsx'
@@ -18,6 +18,7 @@ import {
   stepCounter,
   tapToggle,
   toggleMilestone,
+  untapToggle,
 } from '../state/trackerStore.js'
 import { useClock, startClock, stopClock } from '../state/clockStore.js'
 import {
@@ -30,6 +31,8 @@ import {
 import { pushToast } from '../state/toastStore.js'
 import { useAuth } from '../hooks/useAuth.js'
 
+import { HAPTIC } from './mt/constants.js'
+import { haptic } from '../utils/haptics.js'
 import { inputMethodOf, substrateOf } from '../constants/kinds.js'
 import { hasConnection } from '../utils/connection.js'
 import { formatDuration } from '../utils/duration.js'
@@ -149,20 +152,35 @@ function ToggleCell({ tracker, entries }) {
   const stored = todayValueScaled(entries)
   const value = stored == null ? null : stored >= 1 ? 'yes' : 'no'
   return (
-    <Words
-      value={value}
-      ariaLabel={`Did you keep ${tracker.value?.name || 'this'} today?`}
-      options={[
-        { id: 'yes', label: 'Yes' },
-        { id: 'no', label: 'No' },
-      ]}
-      onChange={(id) => {
-        if (id === 'yes') tapToggle(tracker, entries)
-        // A recorded miss, not an erased day: the lane draws it as the
-        // outlined square and the Log counts it.
-        else logNumber(tracker, 0)
-      }}
-    />
+    <span className="mt-flex mt-gap-2">
+      <Words
+        value={value}
+        ariaLabel={`Did you keep ${tracker.value?.name || 'this'} today?`}
+        options={[
+          { id: 'yes', label: 'Yes' },
+          { id: 'no', label: 'No' },
+        ]}
+        onChange={(id) => {
+          if (id === 'yes') tapToggle(tracker, entries)
+          // A recorded miss, not an erased day: the lane draws it as the
+          // outlined square and the Log counts it.
+          else logNumber(tracker, 0)
+        }}
+      />
+      {stored == null ? null : (
+        // Yes and No both WRITE a record. Erasing the day — leaving no record
+        // at all — is its own word, so a day logged by mistake can be taken
+        // back rather than only flipped to a miss.
+        <button
+          type="button"
+          className="mt-btn mt-btn--text mt-btn--s"
+          onClick={() => untapToggle(tracker, entries)}
+          aria-label={`Erase today on ${tracker.value?.name || 'this track'}`}
+        >
+          Erase the day
+        </button>
+      )}
+    </span>
   )
 }
 
@@ -234,12 +252,14 @@ function TimeCell({ tracker, running, did }) {
   const cats = Array.isArray(tracker.value?.categories) ? tracker.value.categories : []
 
   const stop = async () => {
+    haptic(HAPTIC.clockStop)
     const logged = elapsedSeconds(running?.startedAt)
     const res = await stopClock()
     if (res?.ok) pushToast(`Logged ${formatDuration(logged)}`, 'info', 2500)
   }
 
   const start = (category) => {
+    haptic(HAPTIC.clockStart)
     writeLastClock(did, tracker.uri)
     startClock(tracker, { category: category || cats[0] || null })
   }
@@ -337,14 +357,26 @@ export default function QuickLogSheet({ open, onClose }) {
   const layout = resolveLayout(normalizeQuickLog(preferences?.value?.quickLog), active)
   const byUri = Object.fromEntries(active.map((t) => [t.uri, t]))
   // A folder is an arrangement of the Quick Log, not a second screen: its
-  // tracks keep their place in the run.
-  const rows = layout
-    .flatMap((it) => (it.type === 'folder' ? it.items || [] : [it]))
-    .map((it) => byUri[it.uri])
-    .filter(Boolean)
+  // name heads its tracks, and they keep the place the user put them in. An
+  // unnamed run is everything between two folders.
+  const blocks = []
+  for (const it of layout) {
+    if (it.type === 'folder') {
+      const tracks = (it.items || []).map((c) => byUri[c.uri]).filter(Boolean)
+      if (tracks.length) blocks.push({ key: it.id, label: it.name || 'Folder', tracks })
+      continue
+    }
+    const t = byUri[it.uri]
+    if (!t) continue
+    const last = blocks[blocks.length - 1]
+    if (last && last.label == null) last.tracks.push(t)
+    else blocks.push({ key: `run-${blocks.length}`, label: null, tracks: [t] })
+  }
+  const rows = blocks.flatMap((b) => b.tracks)
 
   const runningTracker = running ? byUri[running.trackerUri] : null
   const stop = async () => {
+    haptic(HAPTIC.clockStop)
     const logged = elapsedSeconds(running?.startedAt)
     const res = await stopClock()
     if (res?.ok) pushToast(`Logged ${formatDuration(logged)}`, 'info', 2500)
@@ -376,36 +408,51 @@ export default function QuickLogSheet({ open, onClose }) {
           action={<Btn onClick={openCreate}>+ Track</Btn>}
         />
       ) : (
-        <Group>
+        <>
           {running ? (
-            <Row className="mt-home-markrow">
-              <span className="mt-row-k">
-                <Sw label={runningTracker} />
-                <span className="mt-ellipsis">{runningTracker?.value?.name || 'Recording'}</span>
-              </span>
-              <span className="mt-row-v">
-                <span className="mt-flex mt-gap-2">
-                  <Btn variant="rec" size="s" onClick={stop} ariaLabel="Stop the running clock">
-                    {`Stop ${clockReading(elapsedSeconds(running.startedAt))}`}
-                  </Btn>
-                  {running.category ? <span className="mt-meta mt-dim">{running.category}</span> : null}
+            <Group>
+              <Row className="mt-home-markrow">
+                <span className="mt-row-k">
+                  <Sw label={runningTracker} />
+                  <span className="mt-ellipsis">{runningTracker?.value?.name || 'Recording'}</span>
                 </span>
-              </span>
-            </Row>
+                <span className="mt-row-v">
+                  <span className="mt-flex mt-gap-2">
+                    <Btn variant="rec" size="s" onClick={stop} ariaLabel="Stop the running clock">
+                      {`Stop ${clockReading(elapsedSeconds(running.startedAt))}`}
+                    </Btn>
+                    {running.category ? <span className="mt-meta mt-dim">{running.category}</span> : null}
+                  </span>
+                </span>
+              </Row>
+            </Group>
           ) : null}
 
-          {rows
-            .filter((t) => !(running && t.uri === running.trackerUri))
-            .map((t) => (
-              <MarkRow
-                key={t.uri}
-                tracker={t}
-                entries={entriesByTracker[t.uri] || []}
-                running={running}
-                did={session?.did}
-              />
-            ))}
-        </Group>
+          {blocks.map((b, i) => {
+            const tracks = b.tracks.filter((t) => !(running && t.uri === running.trackerUri))
+            if (!tracks.length) return null
+            const group = (
+              <Group bare={!b.label && (i > 0 || !!running)}>
+                {tracks.map((t) => (
+                  <MarkRow
+                    key={t.uri}
+                    tracker={t}
+                    entries={entriesByTracker[t.uri] || []}
+                    running={running}
+                    did={session?.did}
+                  />
+                ))}
+              </Group>
+            )
+            return b.label ? (
+              <Section key={b.key} label={b.label}>
+                {group}
+              </Section>
+            ) : (
+              <div key={b.key}>{group}</div>
+            )
+          })}
+        </>
       )}
     </Sheet>
   )

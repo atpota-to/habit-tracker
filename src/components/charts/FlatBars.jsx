@@ -69,7 +69,12 @@ export default function FlatBars({
             <span className="mt-chart-bar-k">{r.label}</span>
             <span className="mt-chart-bar-lane">
               {r.value == null || r.empty ? null : (
-                <span className="mt-chart-bar-fill" style={r.tint != null ? { width: width(r.value), opacity: r.tint } : { width: width(r.value) }} />
+                // A split's tint rides --mt-tint, the one channel §B.10
+                // sanctions for it; the stylesheet turns it into opacity.
+                <span
+                  className="mt-chart-bar-fill"
+                  style={r.tint != null ? { width: width(r.value), '--mt-tint': r.tint } : { width: width(r.value) }}
+                />
               )}
               {goalLeft ? <span className="mt-chart-bar-goal" style={{ left: goalLeft }} /> : null}
             </span>

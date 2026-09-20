@@ -56,6 +56,11 @@ export default function ListDetail({ tracker, entries = [] }) {
 
   const open = (e) => openLog(logItemFor(tracker, e))
 
+  // §E.3: the playhead carries a reversed NOW tag, and the ruler blanks the
+  // labels it lands across. Without the tag the line strikes through a day's
+  // own words, so every solo speaks it, whatever the substrate.
+  const nowTag = `Now ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+
   return (
     <>
       <div className="mt-sb-block">
@@ -75,7 +80,7 @@ export default function ListDetail({ tracker, entries = [] }) {
           }}
           onShift={(d) => setAnchor((a) => shiftAnchor('week', a, d))}
           onToday={() => setAnchor(now)}
-          playheadLabel=""
+          playheadLabel={nowTag}
         />
       </div>
 

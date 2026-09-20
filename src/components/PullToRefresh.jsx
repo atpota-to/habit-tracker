@@ -142,10 +142,8 @@ export default function PullToRefresh({ onRefresh, children }) {
         </span>
       </div>
       <div
-        style={{
-          transform: `translateY(${pull}px)`,
-          transition: settling ? 'transform 0.18s var(--ease-out)' : 'none',
-        }}
+        className={settling ? 'mt-home-pull--settling' : undefined}
+        style={{ transform: `translateY(${pull}px)` }}
       >
         {children}
       </div>

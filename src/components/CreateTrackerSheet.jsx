@@ -409,14 +409,13 @@ export default function CreateTrackerSheet({ open, onClose }) {
     // A project carries no goal of its own (its steps are the goal), so step 2
     // is its last step and the primary creates it.
     const noGoalStep = substrate === 'project'
+    // The primary keeps its VERB at every step (New-1-Kind / 2-Tune / 3-Goal
+    // all print one); what is missing is said in the LEFT slot, beside the
+    // draft's read-back, never in place of the verb.
     foot = (
       <>
-        {noGoalStep ? (
-          // The blocker is already the button's word; the left says the draft
-          // back instead of repeating it.
-          <span className="mt-meta mt-dim mt-ellipsis">{summary}</span>
-        ) : blocker ? (
-          <span className="mt-meta mt-dim">{blocker}</span>
+        {noGoalStep || blocker ? (
+          <span className="mt-meta mt-dim mt-ellipsis">{blocker || summary}</span>
         ) : (
           <Btn variant="text" onClick={() => submit()} disabled={submitting}>
             {submitting ? 'Creating…' : willImport ? 'Create and import' : 'Create without a goal'}
@@ -424,7 +423,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
         )}
         {noGoalStep ? (
           <Btn onClick={() => submit()} disabled={!canSubmit || submitting}>
-            {submitting ? 'Creating…' : blocker || 'Create track'}
+            {submitting ? 'Creating…' : willImport ? 'Create and import' : 'Create track'}
           </Btn>
         ) : (
           <Btn onClick={toGoal}>Next: a goal</Btn>
@@ -432,11 +431,13 @@ export default function CreateTrackerSheet({ open, onClose }) {
       </>
     )
   } else if (view === 'goal') {
+    // New-3-Goal.dc.html line 62: the spec line at the left, "Create track" at
+    // the right. A blocker replaces the read-back, never the verb.
     foot = (
       <>
-        <span className="mt-meta mt-dim mt-ellipsis">{summary}</span>
+        <span className="mt-meta mt-dim mt-ellipsis">{blocker || summary}</span>
         <Btn onClick={() => submit()} disabled={!canSubmit || submitting}>
-          {submitting ? 'Creating…' : blocker || (willImport ? 'Create and import' : 'Create track')}
+          {submitting ? 'Creating…' : willImport ? 'Create and import' : 'Create track'}
         </Btn>
       </>
     )

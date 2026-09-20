@@ -164,9 +164,31 @@ metric of the web font.
 | `--label-col` | `96px` phone, `220px` desktop | the track-name column left of the lanes (the artboard drew 84px; real names need two lines at 11px caps, so the token is 96px and a label wraps to two lines rather than clipping) |
 | `--insp-w` | `320px` | the desktop inspector column (`340px` for the feed) |
 | `--sheet-w` | `420px` | a sheet on desktop (a right-side panel) |
+| `--dock-h-base` | `100px` | the standing `--dock-h` fallback (action + zoom + tabs) a page reserves before `Dock` has measured |
 | `--dock-h` | set by `Dock` | the band pages reserve at the bottom = the sum of the rows it shows |
 | `--scroll-buffer` | `24px` | LOAD-BEARING iOS PWA overflow (keep from GRAIN, verbatim comment) |
 | `--sw` | `8px` | a swatch in a line; `10px` in a lane label; `12px` in a head; `14px` in a solo head |
+| `--jot-gut` | `44px` | the margin-jot timestamp gutter (§D, `Jot`) |
+
+Besides the three parts above, `public/theme.css` may carry one bootstrap
+block: `html { background/color/font-family }` and `html, body { margin/padding }`,
+so first paint is right if `main.css` is late. `00-base.css` owns the real reset.
+
+**`--tap` is the floor for what a finger touches, not for what the eye reads.**
+A word, a swatch, a mark and a tick are drawn at their true size and given the
+44px through a TRANSPARENT `::after` box centred on them (`.mt-word`,
+`.mt-toggle > *`, `.mt-swatch`, `.mt-mark`), so the artboards' geometry is
+unchanged and the thumb still lands. Never buy a touch target with padding or
+height on those. A mark's box stops at 28px, not 44: a full one would reach
+into the neighbouring lane, and a rating line or a dataset row (several to a
+lane) grows sideways only, to 12px. Two words stacked in one row (the `up` /
+`down` pair) split the 44 between them, 22px each. Where a control has a box
+of its own — a row, an input, a button inside a row — the floor is real
+height: `.mt-input`, `.mt-sb-step` (the Solo-Project artboard's static mock
+draws 33px; a pressable row is `--tap`) and `.mt-sb-stepin` all stand at
+`--tap`. A `.mt-btn` is the one exception: it sits INSIDE a row that already
+clears the floor, so `mt-btn--s` 36px and `mt-btn--m` 40px stand as §B.4
+defines them.
 
 ### A.5 Motion
 
@@ -220,7 +242,7 @@ that adds a class.
 `mt-sec` `mt-sec-head` `mt-sec-note`
 `mt-row` `mt-row--l` `mt-row-k` `mt-row-v` `mt-row-t` (trailing tag/word) `mt-row--press` (pressable)
 `mt-row--on` (the row IS the choice in a run of them: the key 600 ink, an optional trailing "Chosen")
-`mt-lock` (the boxed LOCKED tag) `mt-note` (the 11.5px explanation under a row)
+`mt-lock` (the boxed LOCKED tag) `mt-note` (the 11px explanation under a row)
 `mt-group` (a run of rows, hairline between) `mt-group--bare` (no opening ink line: a group under one)
 `mt-rule` (1px ink line) `mt-hr` (1px rule)
 `mt-opt` `mt-opt--on` (a wizard option row with its mini lane) `mt-opt-lane` `mt-opt-hit` (its full-row button, under the lane)
@@ -249,7 +271,7 @@ that adds a class.
 `mt-tl-grid` `mt-tl-gridline`
 `mt-track` `mt-track-label` `mt-track-name` `mt-track-read` `mt-track-live`
 `mt-lane` `mt-lane-drag` (the today column when the lane accepts a drag: a focusable button, not a mark) `mt-lane-fill` (the ink the drag tracks)
-`mt-mark` and its kinds: `mt-mark--bar` `mt-mark--tick` `mt-mark--ghost` `mt-mark--yes` `mt-mark--no` `mt-mark--step` `mt-mark--clip` `mt-mark--flag` `mt-mark--flag-stub` `mt-mark--row` `mt-mark--game` `mt-mark--region` `mt-mark--region-plan` `mt-mark--diamond` `mt-mark--diamond-plan` `mt-mark-label` `mt-mark-label--beside` (a dataset stack's own words) `mt-mark-label--end` `mt-mark--live` `mt-mark--backfill` `mt-mark--sel`
+`mt-mark` and its kinds: `mt-mark--bar` `mt-mark--tick` `mt-mark--ghost` `mt-mark--yes` `mt-mark--no` `mt-mark--step` `mt-mark--clip` `mt-mark--flag` `mt-mark--flag-stub` `mt-mark--flag-stub-end` `mt-mark--row` `mt-mark--game` `mt-mark--region` `mt-mark--region-plan` `mt-mark--diamond` `mt-mark--diamond-plan` `mt-mark-label` `mt-mark-label--beside` (a dataset stack's own words) `mt-mark-label--end` `mt-mark--live` `mt-mark--backfill` `mt-mark--sel`
 `mt-playhead` `mt-playhead-tag` `mt-paceline` `mt-goalline`
 `mt-tl-group` (a 24px caps divider between two runs of lanes: a folder, inside the block)
 `mt-tl--mini` (profile / wizard / feed inspector sizes; it draws no mark labels and no NOW tag)
@@ -292,7 +314,7 @@ Every class below is defined inside its area's delimited block in
 **chrome + login** — `mt-landing` (the logged-out column) `mt-landing-sec` `mt-landing-tl` (its sample multitrack)
 
 **home (tracks · log · mark)** — `mt-home-main` `mt-home-pad` (the gutter back, for prose inside a flush page)
-`mt-home-filter` `mt-home-folder` `mt-home-addtrack` `mt-home-armed` (the transport's two quiet lines)
+`mt-home-filter` `mt-home-pull--settling` (pull-to-refresh's settle back) `mt-home-addtrack` `mt-home-armed` (the transport's two quiet lines)
 `mt-home-log` `mt-home-older` `mt-home-logfilter` `mt-home-lognames` (the Filter word's wrapping strip)
 `mt-home-filter-r` `mt-home-year` `mt-home-pastword` `mt-home-capwords` `mt-home-markrow` `mt-home-editrow`
 `mt-home-moves` `mt-home-spec`
@@ -321,7 +343,7 @@ Every class below is defined inside its area's delimited block in
 `mt-emoji--trigger` `mt-emoji-grid` `mt-emoji-search` `mt-emoji-read` `mt-lex-search` `mt-conn` `mt-conn-filters`
 
 **create (the wizard and its editors)** — `mt-new-h` `mt-new-lede` `mt-new-optgroup` `mt-new-opt-n` `mt-new-opt-s`
-`mt-new-opt-t` `mt-new-doors` `mt-new-form` `mt-new-name` `mt-new-read` `mt-new-prev` `mt-new-prev-head`
+`mt-new-doors` `mt-new-form` `mt-new-name` `mt-new-read` `mt-new-prev` `mt-new-prev-head`
 `mt-new-prev-lane` `mt-new-prev-tl` `mt-new-prev-note` `mt-new-goalh` `mt-new-goalsub` `mt-new-spec`
 `mt-new-errs` `mt-new-verdict`
 `mt-ed` `mt-ed-block` `mt-ed-row` `mt-ed-row--field` `mt-ed-row--preset` `mt-ed-row--rollup` `mt-ed-row--step`

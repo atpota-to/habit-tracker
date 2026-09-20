@@ -59,7 +59,13 @@ export function Mark({ m, color = null, selected = false, onSelect, tabIndex, vf
   if (kind === 'game') {
     style.width = `calc(16px + ${Math.max(0, Number(m.count) || 0) * 6}px)`
     style.maxWidth = `calc(${PCT(Math.max(0, (m.x1 ?? m.x0) - m.x0))} - 6px)`
-    if (m.stub) inner = <span className="mt-mark-label">{m.stub}</span>
+    // The result letter sits beside the block, and in the LAST column there is
+    // nothing to its right but the lane's clip — so there it reverses to the
+    // block's left, the way a flag's stub does (§E.2 stubEnd).
+    const atEnd = (m.x1 ?? m.x0) >= 0.999
+    if (m.stub) {
+      inner = <span className={cx('mt-mark-label', atEnd && 'mt-mark-label--end')}>{m.stub}</span>
+    }
   }
 
   if (kind === 'tick') {
@@ -109,7 +115,14 @@ export function Mark({ m, color = null, selected = false, onSelect, tabIndex, vf
   }
 
   if (kind === 'diamond' || kind === 'diamond-plan') {
-    Object.assign(style, { left: `calc(${PCT(m.x0)} - 7px)`, top: PCT(m.y0 ?? 0) })
+    // The 14px box is centred on its date, so a milestone on the lane's first
+    // or last day would hang 7px past the edge and be cut in half — and with
+    // it the name, which `labelEnd` right-aligns to the box. Clamping the box
+    // inside the lane keeps both whole.
+    Object.assign(style, {
+      left: `max(0px, min(calc(${PCT(m.x0)} - 7px), calc(100% - 14px)))`,
+      top: PCT(m.y0 ?? 0),
+    })
     // The rotated square is the button's own ::before, so the label stays level.
     inner = m.label ? (
       <span

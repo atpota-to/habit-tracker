@@ -9,7 +9,7 @@ import Field, { TextInput } from './mt/Field.jsx'
 import { Log } from './mt/log/index.js'
 import LogEntryActions from './LogEntryActions.jsx'
 
-import { useTrackers, logNumber } from '../state/trackerStore.js'
+import { useTrackers, editDay, logNumber } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
 
 import { inputMethodOf, substrateOf } from '../constants/kinds.js'
@@ -28,10 +28,13 @@ import { keptDays } from '../utils/homeView.js'
 // sheet's foot carries the two things you do here (§C.3): show more weeks at
 // the left, write a past day at the right.
 //
-// Number tracks own a DAY (the deterministic per-day rkey), so a past day is
-// picked and upserted with `logNumber(tracker, value, { date })`. Everything
-// else appends a timestamped record, and its own composer is the only place
-// that can write one — so this sheet points at it rather than pretending.
+// Number tracks own a DAY (the deterministic per-day rkey). A day with nothing
+// on it is written with `logNumber(tracker, value, { date })`; a day that
+// already has a figure is REWRITTEN with `editDay`, which keeps the record's
+// createdAt and visibility, keeps `backfill` on imported history and does not
+// fire an auto-share for a day you are only correcting. Everything else
+// appends a timestamped record, and its own composer is the only place that
+// can write one — so this sheet points at it rather than pretending.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const WEEK_MS = 7 * 86400000
@@ -160,12 +163,27 @@ export default function HistorySheet({ open, uri, onClose }) {
   const isNumber = tracker ? substrateOf(tracker) === 'number' : false
   const todayKey = dayKey(now)
 
+  // Seed the day editor from a line already on the page — the Edit word under
+  // a selected line. A day that exists is edited, not re-logged.
+  const editDate = (date) => {
+    const existing = entries.find((e) => e.value?.date === date)
+    setDraft({
+      date,
+      value: Number.isFinite(existing?.value?.value) ? existing.value.value : 0,
+      note: existing?.value?.note || '',
+    })
+  }
+
   const write = async () => {
     if (!tracker || !draft || saving) return
     if (!draft.date || draft.date > todayKey) return
     setSaving(true)
     try {
-      const res = await logNumber(tracker, draft.value, { date: draft.date, note: draft.note.trim() || undefined })
+      const existing = entries.some((e) => e.value?.date === draft.date)
+      const note = draft.note.trim()
+      const res = existing
+        ? await editDay(tracker, draft.date, draft.value, { note })
+        : await logNumber(tracker, draft.value, { date: draft.date, note: note || undefined })
       if (res?.ok !== false) setDraft(null)
     } finally {
       setSaving(false)
@@ -180,7 +198,7 @@ export default function HistorySheet({ open, uri, onClose }) {
           Never mind
         </Btn>
         <Btn onClick={write} disabled={saving || !draft.date || draft.date > todayKey}>
-          {`Write ${dayName(parseDayKey(draft.date))}`}
+          {`${entries.some((e) => e.value?.date === draft.date) ? 'Rewrite' : 'Write'} ${dayName(parseDayKey(draft.date))}`}
         </Btn>
       </>
     )
@@ -264,6 +282,7 @@ export default function HistorySheet({ open, uri, onClose }) {
                     entry={line.type === 'milestone' ? null : entry || null}
                     item={line.item}
                     milestoneId={line.type === 'milestone' ? line.item?.milestoneId : null}
+                    onEditNumber={isNumber ? editDate : null}
                     onDone={() => setSelected(null)}
                   />
                 )

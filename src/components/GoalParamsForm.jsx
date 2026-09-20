@@ -67,7 +67,15 @@ const SCOPES = [
 ]
 const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
 
-const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
+// The deadline is typed, not picked (§J bans picker wheels and an icon doing
+// a word's job), so the parser is the guard: anything that is not a real
+// year-month-day is simply no deadline.
+const dateToIso = (d) => {
+  const s = String(d || '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined
+  const t = new Date(`${s}T00:00:00`)
+  return Number.isNaN(t.getTime()) ? undefined : t.toISOString()
+}
 const isoToDate = (iso) => {
   if (!iso) return ''
   const d = new Date(iso)
@@ -171,7 +179,8 @@ export default function GoalParamsForm({
           g.scope = 'current'
         }
       }
-      if (f.deadline) g.deadline = dateToIso(f.deadline)
+      const deadline = dateToIso(f.deadline)
+      if (deadline) g.deadline = deadline
       return g
     }
     if (type === 'range') {
@@ -388,8 +397,19 @@ export default function GoalParamsForm({
             ) : null}
           </>
         )}
-        <Field k="Deadline" note="Optional. A date the goal is read against.">
-          <TextInput type="date" value={form.deadline} onChange={(v) => set({ deadline: v })} label="Deadline" />
+        <Field
+          k="Deadline"
+          k2="year-month-day"
+          note="Optional. A date the goal is read against — type it as 2026-10-31."
+        >
+          <TextInput
+            value={form.deadline}
+            onChange={(v) => set({ deadline: v })}
+            label="Deadline, as year-month-day"
+            placeholder="2026-10-31"
+            inputMode="numeric"
+            maxLength={10}
+          />
         </Field>
         {/* The wizard (rows) says the pace here, inside the chosen option
             (New-3-Goal.dc.html). In Settings the editor's own "Reads as …"

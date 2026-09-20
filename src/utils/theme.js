@@ -3,8 +3,8 @@
 //   • color mode   → data-theme-mode='light'|'dark' = DAY / NIGHT PAPER. The
 //     CHOICE is two-state and the toggle is one tap between them. There is no
 //     'system'/auto option: an account that never chose (no pin stored) simply
-//     gets the clock's paper (light 08:00–18:30 — the thresholds still live in
-//     utils/sky.js) until the first explicit choice pins one. 'system'
+//     gets the clock's paper (light 08:00–18:30 — the two thresholds are
+//     clockMode below) until the first explicit choice pins one. 'system'
 //     survives ONLY as a legacy stored value (old devices' synced preferences
 //     records, the preserved lexicon enum): it means "no pin" and resolves
 //     through the clock.
@@ -24,7 +24,6 @@
 
 import { DEFAULT_SCHEME, SCHEME_IDS } from '../constants/schemes.js'
 import { DEFAULT_UI_STYLE, UI_STYLE_IDS } from '../constants/uiStyles.js'
-import { skyAt } from './sky.js'
 
 const MODE_KEY = 'tracker-color-mode'
 const SCHEME_KEY = 'tracker-color-scheme'
@@ -189,8 +188,16 @@ export function initUiStyle() {
 }
 
 // Day or night, by the user's local clock (the unpinned default's authority).
+// The almanac the Observatory's sky drew is gone with it; what refreshAutoTheme
+// ever read from it was this pair of local-time thresholds — daytime paper from
+// 08:00 until 18:30, night paper the rest of the day.
+const LIGHT_START = 8 * 60 // 08:00
+const LIGHT_END = 18 * 60 + 30 // 18:30
+
 function clockMode() {
-  return skyAt(new Date()).mode
+  const now = new Date()
+  const m = now.getHours() * 60 + now.getMinutes()
+  return m >= LIGHT_START && m < LIGHT_END ? 'light' : 'dark'
 }
 
 // Apply the saved/clock mode on boot. App.jsx's minute tick (refreshAutoTheme)

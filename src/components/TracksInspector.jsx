@@ -73,8 +73,21 @@ export function markFigure(tracker, mark) {
  * @param {object|null} tracker   the selected mark's track
  * @param {object|null} mark      from utils/timeline.js#marksFor
  */
-export function MarkInspector({ tracker, mark, entries = [], now = new Date(), onCleared }) {
+export function MarkInspector({
+  tracker,
+  mark,
+  entries = [],
+  now = new Date(),
+  onCleared,
+  // With nothing selected the column still reads a track — the one a clock is
+  // running on, else the first on the board — so §C.2's three blocks
+  // (selection, this week, spec) are all there instead of one hint over
+  // 320px of empty paper.
+  fallback = null,
+  fallbackEntries = [],
+}) {
   if (!tracker) {
+    const name = fallback?.value?.name || ''
     return (
       <Inspector>
         <InspectorSection label="Selected">
@@ -82,6 +95,27 @@ export function MarkInspector({ tracker, mark, entries = [], now = new Date(), o
             Tap a mark to read it here. Drag the ruler to move the window, or press T for today.
           </p>
         </InspectorSection>
+        {fallback ? (
+          <>
+            <InspectorSection label={`This week · ${name}`}>
+              {weekFigures(fallback, fallbackEntries, now).map((f) => (
+                <div key={f.key} className="mt-between mt-meta">
+                  <span className="mt-dim">{f.label}</span>
+                  <span className="mt-ink">{f.value}</span>
+                </div>
+              ))}
+            </InspectorSection>
+            <InspectorSection label={`Spec · ${name}`}>
+              <div className="mt-home-spec">
+                {specLines(fallback).map((sp) => (
+                  <div key={sp.key}>
+                    <span className="mt-dim">{sp.label}:</span> {sp.value}
+                  </div>
+                ))}
+              </div>
+            </InspectorSection>
+          </>
+        ) : null}
       </Inspector>
     )
   }

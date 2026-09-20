@@ -114,6 +114,11 @@ export default function GameDetail({ tracker, entries = [] }) {
     return `${formatNum(mine)}${versus && opp != null ? ` — ${formatNum(opp)}` : ''}`
   }
 
+
+  // §E.3: the playhead carries a reversed NOW tag, and the ruler blanks the
+  // labels it lands across. Without it the line strikes through a day's words.
+  const nowTag = `Now ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+
   return (
     <>
       <div className="mt-sb-block">
@@ -133,7 +138,7 @@ export default function GameDetail({ tracker, entries = [] }) {
           }}
           onShift={(d) => setAnchor((a) => shiftAnchor('week', a, d))}
           onToday={() => setAnchor(now)}
-          playheadLabel=""
+          playheadLabel={nowTag}
         />
       </div>
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
+import DiscoverTrackRow from './DiscoverTrackRow.jsx'
 import { Words, Group, Empty, SkeletonLines, TextInput } from './mt/index.js'
 import { SUBSTRATE_ORDER, SUBSTRATE_META } from '../constants/kinds.js'
 import { loadDiscoverTrackers, isDiscoveryConfigured } from '../services/discoveryService.js'
@@ -102,7 +102,7 @@ export default function DiscoverView({ sort = 'popular', onSortChange }) {
         <Group as="ul">
           {items.map((it) => (
             <li key={it.uri}>
-              <DiscoverTrackerCard item={it} />
+              <DiscoverTrackRow item={it} />
             </li>
           ))}
         </Group>

@@ -168,6 +168,10 @@ export default function StructuredDetail({ tracker, entries = [] }) {
 
   const open = (e) => openFormComposer(tracker.uri, e.rkey)
 
+  // §E.3: the playhead carries a reversed NOW tag, and the ruler blanks the
+  // labels it lands across. Without it the line strikes through a day's words.
+  const nowTag = `Now ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+
   return (
     <>
       <div className="mt-sb-block">
@@ -187,7 +191,7 @@ export default function StructuredDetail({ tracker, entries = [] }) {
           }}
           onShift={(d) => setAnchor((a) => shiftAnchor('week', a, d))}
           onToday={() => setAnchor(now)}
-          playheadLabel=""
+          playheadLabel={nowTag}
         />
       </div>
 

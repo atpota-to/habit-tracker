@@ -31,11 +31,25 @@
   /* An ink button presses by lifting its ink a step, never by moving. */
   background: color-mix(in srgb, var(--tx) 84%, var(--pa));
 }
+/* Disablement is drawn in the two inks, never in a third resting fill
+   (§A.1): the rectangle keeps paper type on a quieter ink. Fading the whole
+   button instead put paper on a 38% wash — about 2.5:1, the least legible
+   text in the app, and it is the first thing a new user meets on the
+   wizard's foot. The word has to stay readable while the button says no. */
 .mt-btn:disabled,
 .mt-btn[aria-disabled='true'] {
-  color: var(--hr);
-  background: color-mix(in srgb, var(--tx) 38%, var(--pa));
+  background: color-mix(in srgb, var(--tx) 62%, var(--pa));
   cursor: default;
+}
+/* An outlined or text button has no fill to quieten: its box fades and the
+   word stays in the dim ink, which clears AA on paper. */
+.mt-btn--line:disabled,
+.mt-btn--line[aria-disabled='true'],
+.mt-btn--text:disabled,
+.mt-btn--text[aria-disabled='true'] {
+  background: none;
+  color: var(--dim);
+  border-color: var(--hr);
 }
 
 /* Outline — the secondary action beside an ink one. */
@@ -80,7 +94,7 @@
 .mt-btn--text:disabled,
 .mt-btn--text[aria-disabled='true'] {
   background: none;
-  color: var(--hr);
+  color: var(--dim);
   text-decoration: none;
 }
 
@@ -143,7 +157,9 @@
 .mt-input {
   width: 100%;
   min-width: 0;
-  height: 32px;
+  /* The line of type is the control, so the control is a thumb tall: --tap,
+     inside the 52px --row-l of a field row. */
+  height: var(--tap);
   padding: 0;
   font-family: var(--font-sans);
   font-size: var(--fs-input);
@@ -165,6 +181,15 @@ input[type='search']::-webkit-search-decoration {
   -webkit-appearance: none;
   appearance: none;
 }
+/* A date input draws WebKit's calendar glyph at its right — an icon doing a
+   word's job (§J). The key beside the field already names the date, and the
+   day is typed, so the glyph goes. */
+.mt-input::-webkit-calendar-picker-indicator {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .mt-input::placeholder {
   color: var(--dim);
 }
@@ -250,6 +275,7 @@ select.mt-input {
   object-fit: cover;
   overflow: hidden;
 }
+/* Kept: part of the closed §B.7 vocabulary. No caller today. */
 .mt-avatar--l {
   --mt-av: 56px;
 }

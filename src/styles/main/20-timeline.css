@@ -220,6 +220,31 @@ button.mt-track-label:active {
   opacity: var(--mt-tint, 1);
 }
 
+/* A mark is drawn at its true size and HIT at a thumb's size: a transparent
+   box, centred on the mark, carries the touch target. 28px, not --tap: a full
+   44px would reach into the neighbouring lane at --lane 90px with three
+   stacked rows. Flags keep their own ::before expansion (their ::after IS the
+   stem). */
+.mt-mark:not(.mt-mark--flag)::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 50%;
+  height: max(100%, 28px);
+  transform: translateY(-50%);
+}
+
+/* A rating line and a dataset row stack several to a lane, so they grow
+   sideways only and stop at 12px so the rows above and below stay separately
+   hittable. */
+.mt-mark.mt-mark--step::after,
+.mt-mark.mt-mark--row::after {
+  left: -4px;
+  right: -4px;
+  height: max(100%, 12px);
+}
+
 .mt-mark:focus-visible {
   outline: 2px solid var(--tx);
   outline-offset: 1px;
@@ -419,6 +444,15 @@ button.mt-track-label:active {
   font-size: var(--fs-micro);
   color: var(--tx);
   white-space: nowrap;
+}
+
+/* In the lane's last column there is nothing right of the block but the
+   clip, so the letter reverses to its left (§E.2's stubEnd rule). */
+.mt-mark--game .mt-mark-label--end {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 4px;
 }
 
 /* project — a band from the start to the due date, planned beyond now. */
@@ -679,7 +713,7 @@ button.mt-track-label:active {
   .mt-mark--flag-stub,
   .mt-mark--step .mt-mark-label,
   .mt-mark--row .mt-mark-label {
-    font-size: 11px;
+    font-size: var(--fs-caps);
   }
 
   .mt-mark--step .mt-mark-label {

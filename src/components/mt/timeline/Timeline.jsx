@@ -79,7 +79,11 @@ export function Timeline({
   // column it fits inside elsewhere.
   const tagLo = !tag || x == null ? null : x < 0.2 ? x : Math.max(0, x - TAG_SPAN)
   const tagHi = tagLo == null ? null : x < 0.2 ? Math.min(1, x + TAG_SPAN) : x
-  const tagFrom = tagLo == null ? -1 : Math.max(0, Math.ceil(tagLo * n))
+  // Flipped right, the tag starts ON the line, so the column the playhead sits
+  // IN is the first one it covers (its label is left-aligned, well left of the
+  // line, and would print under the tag). Hanging left, the box already begins
+  // a column early, so the first WHOLE column inside it is the first to go.
+  const tagFrom = tagLo == null ? -1 : Math.max(0, x < 0.2 ? Math.floor(tagLo * n) : Math.ceil(tagLo * n))
   const tagTo = tagLo == null ? -1 : Math.min(n - 1, Math.ceil(tagHi * n) - 1)
   const col = labelCol == null ? null : Number(labelCol)
   const inset = groupInset == null ? null : Number(groupInset)

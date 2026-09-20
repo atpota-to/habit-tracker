@@ -662,11 +662,18 @@ function timeMarks({ tracker, entries, window: w, zoom, now, name, running }) {
 
   // 90 minutes fills a day column; a month column takes a month of them.
   const full = zoom === 'year' ? 90 * 60 * 30 : 90 * 60
+  const nowFrac = nowX(w, now)
   for (const [i, t] of totals) {
     const col = w.cols[i]
     if (!col) continue
     const { x0, w: cw } = colSpan(w, i)
     const frac = Math.max(0.08, Math.min(1, t.secs / full))
+    // A running clip ends AT the playhead (§0 rule 1) — otherwise a saturated
+    // day fills its column to the edge and pushes the record dot off screen.
+    const end =
+      t.live && nowFrac != null
+        ? Math.max(x0 + 0.002, Math.min(x0 + cw * frac, nowFrac))
+        : x0 + cw * frac
     let dom = null
     let best = -1
     for (const [c, s] of t.cats) {
@@ -679,7 +686,7 @@ function timeMarks({ tracker, entries, window: w, zoom, now, name, running }) {
       id: `${tracker.uri}:${col.key}`,
       kind: 'clip',
       x0,
-      x1: x0 + cw * frac,
+      x1: end,
       y0: LANE.clipTop,
       y1: LANE.clipTop + LANE.clipH,
       tint: tintOf(dom),

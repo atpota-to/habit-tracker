@@ -116,6 +116,24 @@
   cursor: pointer;
   white-space: nowrap;
 }
+/* Drawn at 12px caps inside the 44px bar, hit at --tap: the transparent box
+   carries the touch target and the bar keeps its artboard height. Toggle2
+   puts .mt-toggle on each WORD (the pair's own wrapper is .mt-flex), so the
+   box goes on the link or the button, never on a container. */
+a.mt-toggle,
+button.mt-toggle {
+  position: relative;
+}
+a.mt-toggle::after,
+button.mt-toggle::after {
+  content: '';
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  top: 50%;
+  height: var(--tap);
+  transform: translateY(-50%);
+}
 
 .mt-toggle--on {
   color: var(--tx);

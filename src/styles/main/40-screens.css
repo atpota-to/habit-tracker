@@ -313,7 +313,7 @@
   gap: 8px;
   margin-top: 4px;
   min-width: 0;
-  font-size: 18px;
+  font-size: var(--fs-h);
   font-weight: 600;
 }
 
@@ -479,7 +479,7 @@
 }
 
 .mt-you-name {
-  font-size: 20px;
+  font-size: var(--fs-h);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -683,19 +683,11 @@
   overflow-x: auto;
 }
 
-/* A folder inside the multitrack is a 24px caps divider line carrying its
-   name, not a screen of its own (§G "Tracks"). */
-.mt-home-folder {
-  display: flex;
-  align-items: center;
-  height: 24px;
-  padding-left: var(--gut);
-  border-bottom: 1px solid var(--hr);
-  font-family: var(--font-narrow);
-  font-size: var(--fs-caps-s);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--dim);
+/* Pull to refresh: the sheet of content that follows the finger. The travel
+   is inline (geometry); the settle back to zero is a class, so the duration
+   is the token and not a literal in the JSX. */
+.mt-home-pull--settling {
+  transition: transform var(--dur-3) var(--ease-out);
 }
 
 /* The transport's two quiet lines beside the record button: the state word
@@ -715,21 +707,14 @@
   text-overflow: ellipsis;
 }
 
-/* "+ Track" in the top bar: the artboard's small 1px ink box, in the narrow
-   caps voice the bar speaks. The button keeps its own height, so the target
-   stays a target. */
-.mt-home-addtrack {
-  padding: 0 8px;
-  font-family: var(--font-narrow);
-  font-size: var(--fs-caps-l);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
+/* "+ Track" lives in the top bar's right cluster (Week.dc.html line 22) and
+   wears the one shared bar-action rule in 03-chrome.css, so this screen adds
+   nothing of its own for it. */
 
 /* The inspector's spec block: a dozen key: value lines you can read, copy and
    paste back into create (Desktop-Timeline.dc.html). */
 .mt-home-spec {
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
   line-height: 1.6;
 }
 
@@ -971,7 +956,8 @@
 }
 
 /* The tracker's emoji renders HERE and nowhere else (§J), at 14px beside the
-   name — never in a lane, a line or a tab. */
+   name — never in a lane, a line or a tab. The size is a literal because it
+   sizes a GLYPH, not type: it is not a step on the §A.3 scale. */
 .mt-solo-icon {
   flex-shrink: 0;
   font-size: 14px;
@@ -1436,7 +1422,8 @@ button.mt-league-row:active {
   margin: 0;
 }
 
-/* The league's emoji, beside its name in the head and nowhere else (§J). */
+/* The league's emoji, beside its name in the head and nowhere else (§J).
+   A literal because it sizes a glyph, not type (§A.3). */
 .mt-league-icon {
   font-size: 14px;
 }
@@ -1505,7 +1492,7 @@ button.mt-league-row:active {
 }
 .mt-league-lede {
   margin: 6px 0 0;
-  font-size: 12.5px;
+  font-size: var(--fs-s);
   line-height: 1.45;
 }
 
@@ -1629,7 +1616,7 @@ button.mt-league-row:active {
 /* The equipped badge is content, not chrome, and rides beside the figure at
    12px (§J's one emoji exception). */
 .mt-lb-flair {
-  font-size: 12px;
+  font-size: var(--fs-meta);
 }
 
 .mt-lb-more {
@@ -1792,13 +1779,19 @@ button.mt-league-row:active {
 /* ---- dataset: the volume block (Solo-Dataset.dc.html) ----------------------
    52px | bar | 60px, 22px rows, the bar in the track's tape label. */
 
+/* The block itself draws nothing: it exists to carry data-label, which the
+   palette below resolves into --mt-label for the bars inside it. */
+.mt-sb-vol {
+  display: block;
+}
+
 .mt-sb-volrow {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) 60px;
   align-items: center;
   gap: 10px;
   height: 22px;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
 }
 
 .mt-sb-volbar {
@@ -1837,7 +1830,13 @@ button.mt-league-row:active {
 }
 
 /* ---- project: the steps table ---------------------------------------------
-   24px | step | 100px, a 26px caps head over 33px rows. */
+   24px | step | 100px, a 26px caps head over --tap rows. */
+
+/* Like .mt-sb-vol: no geometry of its own, it carries data-label for the
+   diamonds in the rows below. */
+.mt-sb-steps {
+  display: block;
+}
 
 .mt-sb-stephead,
 .mt-sb-step {
@@ -1858,7 +1857,8 @@ button.mt-league-row:active {
 
 .mt-sb-step {
   width: 100%;
-  min-height: 33px;
+  /* The artboard's static mock draws 33px; a pressable row is --tap. */
+  min-height: var(--tap);
   padding: 0;
   margin: 0;
   border: 0;
@@ -1900,7 +1900,7 @@ button.mt-league-row:active {
 .mt-sb-stepnote {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--fs-caps);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -1929,8 +1929,8 @@ button.mt-league-row:active {
 }
 
 .mt-sb-stepin {
-  height: 30px;
-  min-height: 30px;
+  height: var(--tap);
+  min-height: var(--tap);
   padding: 0;
 }
 
@@ -1942,15 +1942,15 @@ button.mt-league-row:active {
   padding-bottom: 2px;
 }
 
-.mt-sb-stepacts .mt-btn--text {
-  min-height: 36px;
-}
-
 .mt-sb-picker {
   margin-top: 6px;
 }
 
 /* ---- game: the cricket board ----------------------------------------------- */
+
+.mt-sb-cricket {
+  display: block;
+}
 
 .mt-sb-crickethead,
 .mt-sb-cricketrow {
@@ -2013,6 +2013,11 @@ button.mt-league-row:active {
 }
 
 /* ---- the composers ---------------------------------------------------------- */
+
+/* The run of drafts under a composer: one .mt-sb-draft to a line. */
+.mt-sb-drafts {
+  display: block;
+}
 
 .mt-sb-draft {
   display: grid;
@@ -2077,6 +2082,11 @@ button.mt-league-row:active {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* The table's wrapper: no geometry, it carries data-label for its rows. */
+.mt-sb-rows {
+  display: block;
 }
 
 /* The last session's table (Solo-Dataset.dc.html): a 24px caps head over 30px
@@ -2206,7 +2216,12 @@ button.mt-league-row:active {
 }
 
 /* The wizard's stacked form of the same choice (New-3-Goal): the chosen
-   option expands to hold its own parameters. */
+   option expands to hold its own parameters. The radiogroup around them is
+   the column they stack in. */
+.mt-goalopts {
+  display: flex;
+  flex-direction: column;
+}
 .mt-goalopt {
   border-bottom: 1px solid var(--hr);
 }
@@ -2238,7 +2253,12 @@ button.mt-league-row:active {
   padding: 0 8px 4px;
 }
 
-/* The last four periods read against the goal, with the goal line across. */
+/* The goal block: the last four periods read against the goal. */
+.mt-gb {
+  display: block;
+}
+
+/* Its head, with the goal line across. */
 .mt-gb-head {
   display: flex;
   align-items: baseline;
@@ -2267,7 +2287,7 @@ button.mt-league-row:active {
   padding-bottom: 4px;
 }
 .mt-gb-fig {
-  font-size: 11px;
+  font-size: var(--fs-caps);
   margin-bottom: 3px;
 }
 .mt-gb-bar {
@@ -2283,12 +2303,15 @@ button.mt-league-row:active {
   text-transform: uppercase;
   color: var(--dim);
 }
+/* The target across the last four periods. DASHED, like .mt-goalline on a
+   lane (20-timeline.css): a solid ink line at this width reads as a table
+   rule cutting the figures, not as the thing being aimed at. */
 .mt-gb-line {
   position: absolute;
   left: 0;
   right: 0;
-  height: 1px;
-  background: var(--tx);
+  height: 0;
+  border-top: 1px dashed var(--tx);
 }
 .mt-gb-linel {
   position: absolute;
@@ -2325,6 +2348,8 @@ button.mt-league-row:active {
   justify-content: center;
   min-width: 44px;
   height: 44px;
+  /* A literal: this sizes the emoji GLYPH in a picker cell, not type, so it
+     is not a step on the §A.3 scale. */
   font-size: 20px;
   line-height: 1;
   border-top: 1px solid var(--hr);
@@ -2338,7 +2363,8 @@ button.mt-league-row:active {
   border: 1px solid var(--hr);
   width: 44px;
 }
-/* The glyph in the Emoji row, at the same 14px the solo head gives it (§J). */
+/* The glyph in the Emoji row, at the same 14px the solo head gives it (§J).
+   A literal because it sizes a glyph, not type (§A.3). */
 .mt-emoji-read {
   font-size: 14px;
 }
@@ -2367,6 +2393,11 @@ button.mt-league-row:active {
 .mt-group > .mt-cat:first-child {
   border-top: 0;
 }
+/* The add row carries no tint square and no reading, so it stands at the
+   touch floor the artboard draws it at rather than a category's 56px. */
+.mt-cat--add {
+  min-height: var(--tap);
+}
 .mt-cat-move {
   display: flex;
   flex-direction: column;
@@ -2379,6 +2410,13 @@ button.mt-league-row:active {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   border-bottom: 0;
+}
+/* Two words stacked 2px apart cannot each take a 44px box without swallowing
+   the other, so the pair splits it: 22px each, the stack is a thumb. */
+.mt-cat-move .mt-word::after {
+  left: -10px;
+  right: -10px;
+  height: 22px;
 }
 .mt-cat-tint {
   width: 28px;
@@ -2441,14 +2479,20 @@ button.mt-league-row:active {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  /* The words keep their own --tap boxes, so the stack needs no gap. */
+  gap: 0;
 }
 .mt-cat-acts .mt-btn--text {
-  min-height: 22px;
   font-size: var(--fs-meta);
+  line-height: 1.15;
 }
 
 /* ---- the collection picker and the connection form ------------------------ */
+
+.mt-conn,
+.mt-conn-filters {
+  display: block;
+}
 
 .mt-lex-search {
   padding: 6px 0 10px;
@@ -2649,7 +2693,7 @@ button.mt-league-row:active {
 
 /* ---- flat bars -------------------------------------------------------------
    Solo-Dataset.dc.html, verbatim: a 52px key in ink, the bar, the figure hard
-   right in 60px, 22px to a row, 10px gaps, 12.5px type. The bar is 10px of the
+   right in 60px, 22px to a row, 10px gaps, 12px type. The bar is 10px of the
    track's tape label; a category split dims it by its tint, which is an
    opacity of the same one colour (§A.2). */
 
@@ -2664,7 +2708,7 @@ button.mt-league-row:active {
   align-items: center;
   gap: 10px;
   height: 22px;
-  font-size: 12.5px;
+  font-size: var(--fs-meta);
 }
 
 .mt-chart-bar-k {
@@ -2685,6 +2729,9 @@ button.mt-league-row:active {
   left: 0;
   height: 10px;
   background: var(--mt-label);
+  /* A split's share of the bar is an opacity of the one label (§A.2), set
+     through --mt-tint exactly as a mark's is — never inline. */
+  opacity: var(--mt-tint, 1);
 }
 
 /* The goal is a DASHED INK line across the bars — never a second colour. */
@@ -2721,6 +2768,7 @@ button.mt-league-row:active {
 
 .mt-chart-cell--on {
   background: var(--mt-label);
+  opacity: var(--mt-tint, 1);
 }
 
 .mt-chart-cell--future {
@@ -2805,11 +2853,11 @@ button.mt-league-row:active {
 .mt-new-h {
   margin: 16px 0 0;
 }
-/* The dim sentence under a wizard title: 12.5px, not the 14px of running
-   copy — New-1-Kind / New-Spec set it themselves. */
+/* The dim sentence under a wizard title: 13px, a step under the 14px of
+   running copy — New-1-Kind / New-Spec set it themselves. */
 .mt-new-lede {
   margin: 6px 0 10px;
-  font-size: 12.5px;
+  font-size: var(--fs-s);
   line-height: 1.45;
   color: var(--dim);
 }
@@ -2818,7 +2866,7 @@ button.mt-league-row:active {
    artboard draws (New-3-Goal), not another 22px screen title. */
 .mt-new-goalh {
   margin: 10px 0 0;
-  font-size: 16px;
+  font-size: var(--fs-input);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -2845,10 +2893,6 @@ button.mt-league-row:active {
 }
 .mt-new-optgroup:not(:first-child) {
   margin-top: 14px;
-}
-.mt-new-opt-t {
-  display: block;
-  min-width: 0;
 }
 .mt-new-opt-n {
   display: block;
@@ -2965,7 +3009,7 @@ button.mt-league-row:active {
 }
 .mt-new-prev-note {
   margin: 6px 0 0;
-  font-size: 11px;
+  font-size: var(--fs-caps);
   line-height: 1.45;
   color: var(--dim);
 }
@@ -3079,6 +3123,13 @@ button.mt-league-row:active {
   padding: 0;
   border-bottom: 0;
 }
+/* The stacked pair splits the 44px between them, as the categories editor's
+   move words do: 22px each, so neither swallows the other. */
+.mt-ed-move .mt-word::after {
+  left: -10px;
+  right: -10px;
+  height: 22px;
+}
 .mt-ed-tint {
   width: 28px;
   height: 28px;
@@ -3166,6 +3217,10 @@ button.mt-league-row:active {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 14px;
+}
+/* The editors' own wrapper: a column of .mt-ed-row runs. */
+.mt-ed {
+  display: block;
 }
 /* An editor mounted as a block of its own, under a caps head. */
 .mt-ed-block {

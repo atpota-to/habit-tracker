@@ -24,7 +24,7 @@ export default function Toaster() {
   return (
     <div className="mt-toaster" aria-live="polite" role="status">
       {toasts.map((t) => (
-        <div key={t.id} className={cx('mt-toast', TONE[t.type])} data-tone={t.type || undefined}>
+        <div key={t.id} className={cx('mt-toast', TONE[t.type])}>
           <button type="button" className="mt-grow" onClick={() => dismissToast(t.id)}>
             {t.message}
           </button>

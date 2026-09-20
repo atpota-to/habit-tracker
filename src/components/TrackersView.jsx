@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Btn from './mt/Btn.jsx'
 import Empty from './mt/Empty.jsx'
 import Row, { Group } from './mt/Row.jsx'
+import Field, { TextInput } from './mt/Field.jsx'
 import Toggle2 from './mt/Toggle2.jsx'
 import Words from './mt/Words.jsx'
 import { Timeline } from './mt/timeline/index.js'
@@ -35,13 +36,16 @@ import {
 } from '../utils/timeline.js'
 import {
   ZOOM_WORDS,
+  archivedTracks,
   elapsedSeconds,
   folderWords,
   groupTracks,
   laneScrub,
+  matchesQuery,
   windowRange,
   writeLastClock,
 } from '../utils/homeView.js'
+import { formatStored } from '../utils/scale.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TRACKS — the multitrack (docs/multitrack.md §G "Tracks", Week.dc.html).
@@ -153,6 +157,12 @@ export default function TrackersView() {
 
   const [folderUri, setFolderUri] = useState(null)
   const [chooser, setChooser] = useState(false)
+  // The board is the live tracks; a search narrows it by name or description
+  // and the archived run hangs under it, so an archived track (and the
+  // Unarchive row in its settings) is never more than two taps away.
+  const [query, setQuery] = useState('')
+  const [finding, setFinding] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
 
   // The playhead re-renders once a minute; while a clock runs the live clip
   // grows with it, so the tick tightens to a second. Both intervals are
@@ -167,7 +177,14 @@ export default function TrackersView() {
 
   const win = useMemo(() => windowFor(zoom, anchor, now), [zoom, anchor, now])
 
-  const groups = useMemo(() => groupTracks(trackers, folders, folderUri), [trackers, folders, folderUri])
+  const allGroups = useMemo(() => groupTracks(trackers, folders, folderUri), [trackers, folders, folderUri])
+  const groups = useMemo(() => {
+    if (!query.trim()) return allGroups
+    return allGroups
+      .map((g) => ({ ...g, tracks: g.tracks.filter((t) => matchesQuery(t, query)) }))
+      .filter((g) => g.tracks.length > 0)
+  }, [allGroups, query])
+  const archived = useMemo(() => archivedTracks(trackers).filter((t) => matchesQuery(t, query)), [trackers, query])
   const shown = useMemo(() => groups.flatMap((g) => g.tracks), [groups])
 
   const marksByTrack = useMemo(() => {
@@ -202,7 +219,9 @@ export default function TrackersView() {
       if (!s) continue
       // §E.4: a value or a rating DRAGS in the today column; a counter takes a
       // tap there (one step) and a yes-or-no a tap (it flips).
-      if (s.input === 'value' || s.input === 'rating') out[t.uri] = s
+      if (s.input === 'value' || s.input === 'rating')
+        // What the handle SAYS while it is dragged (Lane draws role=slider).
+        out[t.uri] = { ...s, format: (x) => formatStored(x, s.scale), unit: t.value?.unit || null }
       else if (s.input === 'counter' || s.input === 'toggle') out[t.uri] = { ...s, tap: true }
     }
     return out
@@ -302,11 +321,15 @@ export default function TrackersView() {
       centre: isMobile ? toggle : zoomWords,
       // The reading holds the bar's right edge on both sizes: the day's count
       // on a phone (Week.dc.html), the whole status line on desktop
-      // (Desktop-Timeline.dc.html). "+ Track" is a word in the filter row.
+      // (Desktop-Timeline.dc.html). "+ Track" is the boxed word beside it, as
+      // the artboard draws it and as Leagues and Charts draw theirs.
       right: isMobile ? (
-        summary ? (
-          <span className="mt-caps mt-dim mt-ellipsis">{summary}</span>
-        ) : null
+        <>
+          {summary ? <span className="mt-caps mt-dim mt-ellipsis">{summary}</span> : null}
+          <Btn variant="line" size="s" onClick={openCreate}>
+            + Track
+          </Btn>
+        </>
       ) : (
         <span className="mt-caps mt-dim mt-nowrap">{statusLine}</span>
       ),
@@ -334,6 +357,13 @@ export default function TrackersView() {
     }
     return { tracker: null, mark: null }
   }, [selected, shown, marksByTrack])
+
+  // With no mark selected the inspector still reads a track: the one the
+  // clock is running on, else the first on the board (§C.2).
+  const standing = useMemo(
+    () => (runningTimer ? shown.find((t) => t.uri === runningTimer.trackerUri) : null) || shown[0] || null,
+    [shown, runningTimer],
+  )
 
   /* ---- the time tracks the Record button can arm ---- */
 
@@ -395,6 +425,16 @@ export default function TrackersView() {
         </Group>
       </div>
     )
+  } else if (shown.length === 0 && query.trim()) {
+    body = (
+      <div className="mt-home-pad">
+        <Empty
+          title="No track by that name"
+          copy={`Nothing live matches \u201c${query.trim()}\u201d. Archived tracks are listed under the board.`}
+          action={<Btn variant="line" onClick={() => setQuery('')}>Clear the search</Btn>}
+        />
+      </div>
+    )
   } else if (shown.length === 0) {
     body = (
       <div className="mt-home-pad">
@@ -439,19 +479,69 @@ export default function TrackersView() {
                 <button
                   type="button"
                   className="mt-btn mt-btn--text mt-btn--s mt-home-pastword"
-                  onClick={() => openFolder(folderUri)}
+                  onClick={() => {
+                    setFinding((f) => {
+                      if (f) setQuery('')
+                      return !f
+                    })
+                  }}
+                  aria-expanded={finding}
                 >
-                  {folderUri ? 'Edit the folder' : '+ Folder'}
+                  {finding ? 'Close the search' : 'Find a track'}
                 </button>
-                {isMobile ? (
-                  <Btn variant="line" size="s" className="mt-home-addtrack" onClick={openCreate}>
-                    + Track
-                  </Btn>
-                ) : null}
+                {finding ? null : (
+                  <button
+                    type="button"
+                    className="mt-btn mt-btn--text mt-btn--s mt-home-pastword"
+                    onClick={() => openFolder(folderUri)}
+                  >
+                    {folderUri ? 'Edit the folder' : '+ Folder'}
+                  </button>
+                )}
               </span>
             </div>
           ) : null}
+        {finding ? (
+          <div className="mt-home-pad">
+            <Field k="Find">
+              <TextInput
+                value={query}
+                onChange={setQuery}
+                placeholder="A name or a description"
+                label="Find a track by name or description"
+                autoFocus
+              />
+            </Field>
+          </div>
+        ) : null}
         {body}
+        {archived.length > 0 ? (
+          <div className="mt-home-pad">
+            <Group>
+              <Row
+                k="Archived"
+                v={`${archived.length} ${archived.length === 1 ? 'track' : 'tracks'}`}
+                t={showArchived ? 'Hide them' : 'Show them'}
+                onClick={() => setShowArchived((v) => !v)}
+                aria-expanded={showArchived}
+                note={showArchived ? undefined : 'They keep every record. Open one to read it or bring it back.'}
+              />
+              {showArchived
+                ? archived.map((t) => (
+                    <Row
+                      key={t.uri}
+                      k={SUBSTRATE_META[substrateOf(t)]?.label || ''}
+                      v={t.value?.name || 'Untitled'}
+                      swatch={t.value?.color}
+                      t="›"
+                      onClick={() => openDetail(t.uri)}
+                      ariaLabel={`Open ${t.value?.name || 'this archived track'}`}
+                    />
+                  ))
+                : null}
+            </Group>
+          </div>
+        ) : null}
       </div>
 
       {!isMobile || selected ? (
@@ -459,6 +549,8 @@ export default function TrackersView() {
           tracker={picked.tracker}
           mark={picked.mark}
           entries={picked.tracker ? entriesByTracker[picked.tracker.uri] || [] : []}
+          fallback={standing}
+          fallbackEntries={standing ? entriesByTracker[standing.uri] || [] : []}
           now={now}
           onCleared={() => select(null)}
         />

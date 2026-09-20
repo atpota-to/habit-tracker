@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Words, Btn, Empty, Row, Section, Group, SkeletonLines, goalLine } from './mt/index.js'
+import { Words, Btn, Empty, Row, Section, Group, SkeletonLines, goalLine, Inspector, InspectorSection } from './mt/index.js'
 import LeagueStanding from './LeagueStanding.jsx'
 import { useChrome } from '../hooks/useChrome.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
@@ -193,6 +193,9 @@ export default function ChallengesView() {
       ),
       right: isMobile ? add : countLine ? <span className="mt-caps--l">{countLine}</span> : null,
       act: isMobile ? null : add,
+      // §C.2: the board keeps its column and what it adds up to is read
+      // beside it, rather than half the paper standing empty.
+      page: isMobile ? undefined : 'insp',
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMobile, countLine])
@@ -210,7 +213,15 @@ export default function ChallengesView() {
             ...joinedNotMine.map((u) => ({ uri: u, value: null })),
           ]
 
+  const board = [
+    { k: 'Leagues', v: String(total) },
+    { k: 'Running', v: String(active) },
+    { k: 'Joined', v: String(joinedUris.length) },
+    { k: 'Yours', v: String(challenges.length) },
+  ]
+
   return (
+    <>
     <div className="mt-leagues">
       {empty ? null : (
         <div className="mt-league-scope">
@@ -238,5 +249,35 @@ export default function ChallengesView() {
         blocks.map((b) => <LeagueBlock key={b.uri} uri={b.uri} value={b.value} myName={myName} />)
       )}
     </div>
+
+    {isMobile ? (
+      <span />
+    ) : (
+      <Inspector>
+        <InspectorSection label="Standings">
+          <div className="mt-h mt-mt-1">{myName}</div>
+          <p className="mt-meta mt-dim mt-mt-1">
+            {total === 0
+              ? 'Start a league and the standings appear here.'
+              : 'Each league on this board shows the one standing this device can derive — yours. Everyone else’s lights up when the AppView does.'}
+          </p>
+        </InspectorSection>
+        <InspectorSection label="This board">
+          {board.map((f) => (
+            <div key={f.k} className="mt-between mt-meta">
+              <span className="mt-dim">{f.k}</span>
+              <span className="mt-ink">{f.v}</span>
+            </div>
+          ))}
+        </InspectorSection>
+        <InspectorSection label="A league">
+          <p className="mt-meta mt-dim">
+            A league is a shared goal: everyone competes on an identical metric, and joining clones
+            the template into a public track of your own.
+          </p>
+        </InspectorSection>
+      </Inspector>
+    )}
+    </>
   )
 }

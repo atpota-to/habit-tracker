@@ -9,7 +9,7 @@ import Timeline from './mt/timeline/Timeline.jsx'
 import Line from './mt/log/Line.jsx'
 import FollowButton from './FollowButton.jsx'
 import FeedActivityCard from './FeedActivityCard.jsx'
-import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
+import DiscoverTrackRow from './DiscoverTrackRow.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import LevelBadge from './LevelBadge.jsx'
 import { useMinute } from './profile/useMinute.js'
@@ -413,7 +413,7 @@ export default function UserProfileBody({ did, actor, tab, active = true }) {
         ) : (
           <Group>
             {publicTrackers.map((t) => (
-              <DiscoverTrackerCard key={t.uri} item={t} />
+              <DiscoverTrackRow key={t.uri} item={t} />
             ))}
           </Group>
         )

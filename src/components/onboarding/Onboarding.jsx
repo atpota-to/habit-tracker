@@ -156,8 +156,11 @@ export default function Onboarding() {
     const folderDefs = groups
       .filter((g) => folders.has(g.persona.id))
       .map((g) => ({
+        // No icon: a folder is a caps divider on the board and a word in the
+        // filter — nothing in Multitrack draws a folder's emoji, and nothing
+        // can edit one, so seeding a field no surface reads would write data
+        // the user cannot see or change.
         name: g.persona.label,
-        icon: g.persona.emoji,
         ids: g.presets.filter((p) => enabled.has(p.id)).map((p) => p.id),
       }))
       .filter((g) => g.ids.length >= 2)

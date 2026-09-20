@@ -74,6 +74,7 @@
   justify-content: center;
 }
 
+/* Kept: part of the closed §B.8 utility vocabulary. No caller today. */
 .mt-gap-1 {
   gap: 4px;
 }
@@ -116,7 +117,8 @@
   text-align: right;
 }
 
-/* Visually hidden, still read. */
+/* Visually hidden, still read. Kept: part of the closed §B.8 vocabulary —
+   everything on screen labels itself with aria-label today. */
 .mt-sr {
   position: absolute;
   width: 1px;
