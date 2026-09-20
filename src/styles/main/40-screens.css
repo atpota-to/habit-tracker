@@ -36,14 +36,14 @@
 
 .mt-landing {
   max-width: 560px;
-  padding-top: 28px;
-  padding-bottom: calc(40px + env(safe-area-inset-bottom));
+  padding-top: calc(28px + var(--safe-top));
+  padding-bottom: calc(40px + var(--safe-bottom));
 }
 
 @media (min-width: 1000px) {
   .mt-landing {
     margin: 0 auto;
-    padding-top: 56px;
+    padding-top: calc(56px + var(--safe-top));
   }
 }
 
@@ -95,7 +95,7 @@
 
 .mt-feed-scope {
   position: sticky;
-  top: calc(var(--topbar-h) + var(--clock-h, 0px));
+  top: calc(var(--topbar-h) + var(--safe-top) + var(--clock-h, 0px));
   z-index: 5;
   display: flex;
   align-items: center;
@@ -129,7 +129,7 @@
    is a phone thing: on desktop the scopes are in the bar). */
 @media (max-width: 999px) {
   .mt-feed .mt-log-head {
-    top: calc(var(--topbar-h) + var(--clock-h, 0px) + 32px);
+    top: calc(var(--topbar-h) + var(--safe-top) + var(--clock-h, 0px) + 32px);
   }
 }
 
@@ -427,7 +427,7 @@
     align-items: start;
     /* The artboard is one screen: the reading fills the height between the
        bar and the foot, so the column's ink edge runs the whole way. */
-    min-height: calc(100vh - var(--topbar-h) - var(--foot-h) - var(--clock-h, 0px));
+    min-height: calc(100vh - var(--topbar-h) - var(--safe-top) - var(--foot-h) - var(--clock-h, 0px));
   }
 
   /* The column's ink edge belongs to the COLUMN, not to what is in it: the
@@ -449,7 +449,7 @@
      reply line and "Profile ›" stay reachable. */
   .mt-feed-desk > .mt-insp {
     border-left: 0;
-    max-height: calc(100vh - var(--topbar-h) - var(--clock-h, 0px) - var(--foot-h));
+    max-height: calc(100vh - var(--topbar-h) - var(--safe-top) - var(--clock-h, 0px) - var(--foot-h));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -726,7 +726,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  min-height: calc(100dvh - var(--topbar-h) - var(--dock-h) - 32px);
+  min-height: calc(100dvh - var(--topbar-h) - var(--safe-top) - var(--dock-h) - var(--safe-bottom) - 32px);
 }
 
 .mt-home-older {
@@ -1652,7 +1652,10 @@ button.mt-league-row:active {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  height: var(--topbar-h);
+  /* The wizard replaces the shell, so its head carries the status-bar inset
+     the top bar would have. */
+  height: calc(var(--topbar-h) + var(--safe-top));
+  padding-top: var(--safe-top);
   margin-bottom: 16px;
   border-bottom: 1px solid var(--tx);
 }
@@ -1678,8 +1681,8 @@ button.mt-league-row:active {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  height: calc(var(--foot-h) + env(safe-area-inset-bottom));
-  padding: 0 var(--gut) env(safe-area-inset-bottom);
+  height: calc(var(--foot-h) + var(--safe-bottom));
+  padding: 0 var(--gut) var(--safe-bottom);
   background: var(--pa);
   border-top: 1px solid var(--tx);
 }

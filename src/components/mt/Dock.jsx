@@ -11,7 +11,7 @@ import { cx } from './cx.js'
  *
  * STICKY, NEVER FIXED. The document is the scroll region and `--scroll-buffer`
  * keeps iOS from re-anchoring it — see 00-base.css for the full mechanic.
- * The dock adds `env(safe-area-inset-bottom)` as its own padding, so
+ * The dock adds the home-indicator inset (`--safe-bottom`) as its own padding, so
  * `--dock-h` stays the sum of the ROWS and every page adds the safe area once.
  *
  * HOW --dock-h IS SET. §C.1 says the dock sets it as an inline custom property

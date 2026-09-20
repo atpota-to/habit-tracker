@@ -27,7 +27,7 @@
   padding-right: var(--gut);
   /* The band the dock occupies (Dock writes --dock-h inline on .mt-app from
      the rows it shows) plus the home indicator. */
-  padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--dock-h) + var(--safe-bottom));
   /* Page-to-page motion (§A.5): a plain opacity fade, one --dur-2 long. No
      pan, no parallax, no blur — a value settles, it does not perform. The
      shell keys <main> on the pathname, so a route change re-runs this; the
@@ -44,7 +44,7 @@
 /* A page that supplies its own bottom furniture (a sticky foot) and does not
    want the dock reservation doubled. */
 .mt-app[data-dock='none'] .mt-page {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--safe-bottom);
 }
 
 /* ---- utilities (§B.8) — geometry only ------------------------------------
@@ -181,7 +181,7 @@
   .mt-insp {
     position: sticky;
     /* Under the top bar, and under the running-clock strip while it shows. */
-    top: calc(var(--topbar-h) + var(--clock-h, 0px));
+    top: calc(var(--topbar-h) + var(--safe-top) + var(--clock-h, 0px));
     border-left: 1px solid var(--tx);
     padding: 18px 22px;
   }

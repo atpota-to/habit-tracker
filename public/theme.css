@@ -107,6 +107,12 @@
      overflow so the document is ALWAYS scrollable and the sticky dock never
      re-anchors. See src/styles/main/00-base.css for the full explanation. */
   --scroll-buffer: 24px;
+  /* The device's own insets: the iOS status bar / Dynamic Island above and
+     the home indicator below (viewport-fit=cover puts the page under both).
+     Every offset in the app reads these two, never env() directly, so the
+     preview harness can stand in for a notch phone by overriding them. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 
   /* ---- motion (§A.5) --------------------------------------------------
      Animatable properties are exhaustively: opacity, transform:

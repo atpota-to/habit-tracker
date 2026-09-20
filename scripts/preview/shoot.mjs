@@ -86,6 +86,11 @@ function parseArgs(argv) {
     else if (a === '--type') opts.steps.push({ kind: 'type', arg: String(argv[++i] || '') })
     else if (a === '--press') opts.steps.push({ kind: 'press', arg: String(argv[++i] || '') })
     else if (a === '--tag') opts.tag = String(argv[++i] || '').replace(/[^A-Za-z0-9_-]+/g, '-')
+    else if (a === '--safe-area') {
+      // A notch phone's insets: iPhone 15 Pro is 59pt above, 34pt below.
+      const m = /^(\d+),(\d+)$/.exec(String(argv[i + 1] || ''))
+      if (m) { i++; opts.safeArea = { top: Number(m[1]), bottom: Number(m[2]) } } else opts.safeArea = { top: 59, bottom: 34 }
+    }
     else if (a === '--spaces') opts.spaces = true
     else if (a === '--keep') opts.keep = true
     else if (a === '--verbose') opts.verbose = true
@@ -714,6 +719,18 @@ async function main() {
         }
         await gotoTarget(page, origin, target)
         await waitForApp(page)
+        // --safe-area: stand in for the status bar and the home indicator. The
+        // app reads every inset through --safe-top / --safe-bottom (theme.css),
+        // so overriding the two tokens on :root is exactly what env() would do
+        // on the device; the tinted bands show what iOS would cover.
+        if (opts.safeArea) {
+          await page.evaluate(({ top, bottom }) => {
+            const r = document.documentElement
+            r.style.setProperty('--safe-top', top + 'px')
+            r.style.setProperty('--safe-bottom', bottom + 'px')
+          }, opts.safeArea)
+          await page.waitForTimeout(120)
+        }
         // Scripted steps (--click / --type / --press), applied to every target
         // in this run, in order. A click finds a button/link/role by its
         // accessible name first, then any visible text; `sel:` prefixes a CSS
@@ -762,6 +779,19 @@ async function main() {
         const rootEmpty = await page.evaluate(() => !document.getElementById('root')?.firstElementChild)
         if (rootEmpty) problems.push(tag(`#root rendered nothing on ${target.path}`))
 
+        if (opts.safeArea) {
+          await page.evaluate(({ top, bottom }) => {
+            document.querySelectorAll('[data-preview-overlay]').forEach((n) => n.remove())
+            const band = (css) => {
+              const d = document.createElement('div')
+              d.setAttribute('data-preview-overlay', '')
+              d.setAttribute('style', 'position:fixed;left:0;right:0;z-index:2147483647;pointer-events:none;background:rgba(192,57,43,.28);' + css)
+              document.body.appendChild(d)
+            }
+            band('top:0;height:' + top + 'px')
+            band('bottom:0;height:' + bottom + 'px')
+          }, opts.safeArea)
+        }
         const file = join(outDir, `${target.name}${opts.tag ? '-' + opts.tag : ''}-${sizeName}.png`)
         await page.screenshot({ path: file, fullPage: opts.full })
         written.push(file)
