@@ -599,24 +599,32 @@ async function gotoTarget(page, origin, target) {
   await page.waitForTimeout(350)
 }
 
-// "Ready" means: the authenticated shell is up (it owns the dock / side rail —
-// the logged-out landing page renders `.g-app[data-dock="none"]` and the pre-auth
-// splash an empty `.g-app`), and no GRAIN skeleton (`.g-skel--soft`) is left on
-// screen. On surfaces that list trackers we additionally hold out for a fixture
+// "Ready" means: the authenticated shell is up (it owns the dock / desktop nav
+// — the logged-out landing page renders `[data-dock="none"]` and the pre-auth
+// splash an empty app shell), and no skeleton is left on screen. Both the
+// MULTITRACK shell (`.mt-app` / `.mt-dock` / `.mt-desk-nav`) and the GRAIN one
+// (`.g-app` / `.g-dock` / `.g-rail`) are accepted while the rebuild is in
+// flight (docs/multitrack.md §K.1). On surfaces that list trackers we additionally hold out for a fixture
 // name, so we never shoot the loading state.
 const FIXTURE_NAME_RE = /Reading time|Garden log|Kitchen reno|Strength log/
 
 async function waitForApp(page) {
   // `attached`, not `visible`: the pre-auth splash IS an empty, zero-height
   // `.g-app`, so a visibility wait would sit there until it timed out.
-  await page.waitForSelector('.g-app', { state: 'attached', timeout: 30_000 })
-  if (await page.locator('.g-app[data-dock="none"]').count()) {
+  await page.waitForSelector('.mt-app, .g-app', { state: 'attached', timeout: 30_000 })
+  if (await page.locator('.mt-app[data-dock="none"], .g-app[data-dock="none"]').count()) {
     throw new Error('The login page rendered — the fake /oauth/session was not accepted.')
   }
   // `attached` again: the dock is display:none at desktop widths (the side
   // rail takes over) and the locator resolves to the dock first.
-  await page.waitForSelector('.g-dock, .g-rail', { state: 'attached', timeout: 30_000 })
-  await page.waitForFunction(() => !document.querySelector('.g-skel--soft'), null, { timeout: 30_000 })
+  await page.waitForSelector('.mt-dock, .mt-desk-nav, .g-dock, .g-rail', { state: 'attached', timeout: 30_000 })
+  // The page-level boot skeleton only (a screen's own inner bones may legitimately
+  // outlive it): GRAIN's `.g-skel--soft`, Multitrack's aria-hidden multitrack.
+  await page.waitForFunction(
+    () => !document.querySelector('.g-skel--soft, .mt-page > .mt-tl[aria-hidden="true"]'),
+    null,
+    { timeout: 30_000 }
+  )
   // Tracker names, when this surface has any to show — bounded, because
   // /settings and /leaderboard legitimately have none.
   await page
