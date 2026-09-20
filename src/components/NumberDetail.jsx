@@ -7,11 +7,8 @@ import PaceLine from './mt/timeline/PaceLine.jsx'
 import Line from './mt/log/Line.jsx'
 import { openHistory } from '../state/uiStore.js'
 import { useClock } from '../state/trackerStore.js'
-import { inputMethodOf, substrateOf } from '../constants/kinds.js'
+import { inputMethodOf } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
-import { dayLabel } from '../utils/format.js'
-import { series as analyticsSeries } from '../utils/analytics.js'
-import { lastNDays } from '../utils/metrics.js'
 import { dayKey, dayName, marksFor, paceFor, shiftAnchor, windowFor } from '../utils/timeline.js'
 import { fmtReal, fmtShort, paceLineY, weekNumberFigures } from '../utils/soloView.js'
 
@@ -29,102 +26,6 @@ import { fmtReal, fmtShort, paceLineY, weekNumberFigures } from '../utils/soloVi
  *
  * The MECHANIC is not here: it lives once, in the solo's foot, at the thumb.
  */
-
-// ---- shared readers other bodies still import -------------------------------
-// (ListDetail, StructuredDetail, GameDetail, TrackerSettings and
-// DashboardWidget read these; they are pure apart from the two little
-// components, which are now rows.)
-
-export const RANGE_LABEL = { week: 'Last 7 days', month: 'Last 30 days', year: 'Last year' }
-
-/** Both ends of a chart axis in one vocabulary — absolute at both ends. */
-export function axisEnds(bars) {
-  if (!bars.length) return []
-  const fmt = (key) => {
-    const d = new Date(`${key}T00:00:00`)
-    return Number.isNaN(d.getTime()) ? String(key) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  }
-  const a = fmt(bars[0].key)
-  const b = fmt(bars[bars.length - 1].key)
-  return a === b ? [a] : [a, b]
-}
-
-/** A run of reading rows under a block. */
-export function StatRows({ items = [], top = true }) {
-  const rows = items.filter(Boolean)
-  if (!rows.length) return null
-  return (
-    <Group>
-      {rows.map((s) => (
-        <Row key={s.label} k={s.label} v={s.val} />
-      ))}
-    </Group>
-  )
-}
-
-/**
- * A track's goal reading. Renders NOTHING for an open track (no goal). A goal
- * is a figure, never a colour: there is no success green here and no progress
- * bar — the lane's pace line is where "how far" is drawn.
- */
-export function GoalStatus({ status, fmt }) {
-  if (!status || status.type === 'none') return null
-  if (status.indeterminate) {
-    return (
-      <Group>
-        <Row k="Goal" v="Waiting for data" />
-      </Group>
-    )
-  }
-  const cur = Number(status.current)
-  const tgt = Number(status.target)
-  const paired =
-    typeof fmt === 'function' &&
-    (status.type === 'reach' || status.type === 'limit') &&
-    Number.isFinite(cur) &&
-    Number.isFinite(tgt) &&
-    tgt > 0
-      ? `${fmt(cur)} of ${fmt(tgt)}${status.unit ? ` ${status.unit}` : ''}`
-      : null
-  return (
-    <Group>
-      <Row k={status.met ? 'Goal met' : 'Goal'} v={paired || status.label || status.type} />
-    </Group>
-  )
-}
-
-/** lastNDays' 'hit'|'miss'|'none' → the kept/missed/none vocabulary. */
-export function dayStates(entries, n = 28) {
-  return lastNDays(entries, n).map((d) => ({
-    date: d.date,
-    today: d.today,
-    state: d.state === 'hit' ? 'kept' : d.state === 'miss' ? 'missed' : 'none',
-  }))
-}
-
-/**
- * What an unlogged day is worth to a chart of this track. A COUNT (a toggle, a
- * counter, list rows, time sessions) is a real zero on a day nothing happened;
- * a MEASURE (a weight, a mood rating, a dataset field) is a GAP.
- */
-export function emptyDayValue(tracker) {
-  const substrate = substrateOf(tracker)
-  if (substrate === 'list' || substrate === 'time') return 0
-  if (substrate === 'number') return ['toggle', 'counter'].includes(inputMethodOf(tracker)) ? 0 : null
-  return null
-}
-
-/** Daily series → bar data. Real (unscaled) values, oldest → newest, one point per day. */
-export function barsFor(entries, { rangeDays = 30, scale = 0, empty = 0 } = {}) {
-  return analyticsSeries(entries, { rangeDays, scale, fill: true, empty }).map((p) => ({
-    key: p.key,
-    label: dayLabel(p.key),
-    value: p.value,
-    empty: p.empty,
-  }))
-}
-
-export const hasReading = (bars) => bars.some((b) => !b.empty)
 
 // ---- the body ----------------------------------------------------------------
 
@@ -177,6 +78,9 @@ export default function NumberDetail({ tracker, entries = [] }) {
   const unit = tracker.value?.unit || ''
   const isRating = (inputMethodOf(tracker) || 'value') === 'rating'
   const paceLabel = pace != null ? `${fmtShort(pace, scale)}${unit ? ` ${unit}` : ''} a day` : null
+  // §E.3: the playhead carries a reversed NOW tag. It is absent when the
+  // window is a past week, which the engine handles by drawing no playhead.
+  const nowTag = `Now ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 
   return (
     <>
@@ -195,11 +99,11 @@ export default function NumberDetail({ tracker, entries = [] }) {
             onSelect={(id) => setSelected((s) => (s === id ? null : id))}
             onShift={(d) => setAnchor((a) => shiftAnchor('week', a, d))}
             onToday={() => setAnchor(now)}
-            playheadLabel=""
+            playheadLabel={nowTag}
           />
           {paceY != null ? (
             <div className="mt-solo-pace" aria-hidden="true">
-              <PaceLine y={paceY} label={paceLabel} goal />
+              <PaceLine y={paceY} goal />
             </div>
           ) : null}
         </div>
@@ -208,7 +112,7 @@ export default function NumberDetail({ tracker, entries = [] }) {
       <Section label="This week" className="mt-solo-week">
         <Group>
           {week.kept != null ? (
-            <Row k="Kept" v={`${week.kept} kept · ${week.short} short`} t={`of ${week.days}`} />
+            <Row k="Kept" v={`${week.kept} of ${week.days} days · ${week.short} short`} />
           ) : null}
           {/* Six moods do not add up to twenty: a rating averages, everything
               else totals. */}
@@ -220,6 +124,9 @@ export default function NumberDetail({ tracker, entries = [] }) {
             <Row k="Total" v={week.total} />
           )}
           {week.best ? <Row k="Best day" v={week.best} /> : null}
+          {/* The dashed line across the lane, said in words: a figure over a
+              bar would sit on top of the bar it is measuring. */}
+          {paceLabel ? <Row k="Pace" v={paceLabel} /> : null}
         </Group>
       </Section>
 
@@ -227,7 +134,7 @@ export default function NumberDetail({ tracker, entries = [] }) {
         {lines.length === 0 ? (
           <Empty
             title="Nothing logged this week"
-            copy="Drag the row at the foot of this screen to log today, or open the day history to fill a day you missed."
+            copy="Log today at the foot of this screen, or open the day history to fill a day you missed."
             action={
               <Btn variant="line" size="s" onClick={() => openHistory(tracker.uri)}>
                 Open the day history

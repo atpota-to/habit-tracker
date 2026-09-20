@@ -84,10 +84,18 @@ function ValueCell({ tracker, entries }) {
       max={max}
       step={step}
       target={targetStored}
-      unit={v.unit || undefined}
+      // An unlogged day speaks its verb, and a verb takes no unit: "Drag to
+      // log km" is not a sentence. The hint under it carries the unit.
+      unit={stored == null ? undefined : v.unit || undefined}
       tape={tracker}
       fine={(max - min) / step > 60}
-      hint={targetStored != null ? `target ${formatStored(targetStored, scale)}${v.unit ? ` ${v.unit}` : ''}` : 'drag or type'}
+      hint={
+        targetStored != null
+          ? `target ${formatStored(targetStored, scale)}${v.unit ? ` ${v.unit}` : ''}`
+          : v.unit
+            ? `drag or type · ${v.unit}`
+            : 'drag or type'
+      }
       placeholder={stored == null ? 'Drag to log' : undefined}
       format={(x) => formatStored(x, scale)}
       parse={(s) => {
@@ -202,7 +210,7 @@ function NoteCell({ tracker }) {
   const busy = useRef(false)
   return (
     <Jot
-      placeholder="a line…"
+      placeholder="Write a line"
       maxLength={3000}
       ariaLabel={`Write a line to ${tracker.value?.name || 'this track'}`}
       onCommit={async (text) => {

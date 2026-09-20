@@ -88,6 +88,13 @@ export default function GameDetail({ tracker, entries = [] }) {
       .filter((n) => Number.isFinite(n))
   }, [finished, scoring, scoreScale])
   const best = totals.length ? (scoring?.direction === 'low' ? Math.min(...totals) : Math.max(...totals)) : null
+  // A reading carries its unit (§I). The scored column names it: its own unit
+  // when it has one, else the column's name ("121 points").
+  const scoreWord = (() => {
+    const f = roundFields.find((x) => x.key === scoring?.key)
+    if (scoring?.aggregation === 'count') return 'rounds'
+    return f?.unit || (f?.label ? String(f.label).toLowerCase() : '')
+  })()
 
   const h2h = useMemo(() => headToHead(finished).filter((r) => r.opponent), [finished])
 
@@ -131,13 +138,13 @@ export default function GameDetail({ tracker, entries = [] }) {
       </div>
 
       {entries.length ? (
-        <Section label="Record">
+        <Section label="Record" note="all time">
           <Group>
             <Row k="Played" v={`${entries.length} ${entries.length === 1 ? 'match' : 'matches'}`} t={unfinished ? `${unfinished} unfinished` : undefined} />
             {versus && (decisive || draws) ? (
               <Row k="Won–lost" v={`${wins}–${losses}${draws ? `–${draws}` : ''}`} t={winPct != null ? `${winPct}% won` : undefined} />
             ) : null}
-            {best != null ? <Row k="Best" v={formatNum(best)} /> : null}
+            {best != null ? <Row k="Best" v={`${formatNum(best)}${scoreWord ? ` ${scoreWord}` : ''}`} /> : null}
           </Group>
         </Section>
       ) : null}

@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Sw from '../mt/Sw.jsx'
-import { configLine } from '../TrackerSettings.jsx'
 import { useClock } from '../../state/trackerStore.js'
-import { substrateOf, inputMethodOf } from '../../constants/kinds.js'
-import { goalClause, soloFigure } from '../../utils/soloView.js'
+import { soloFigure, specLine } from '../../utils/soloView.js'
 
 /**
  * The solo head — MULTITRACK §G "Solo (detail)", Solo-Time.dc.html.
@@ -14,15 +12,14 @@ import { goalClause, soloFigure } from '../../utils/soloView.js'
  * where there is one ("5 of 9", "14.2 of 20"). The slot is SILENT when there
  * is no reading: no em-dash, no false zero.
  *
- * The spec line is `configLine` (the same clauses the settings screen names)
- * plus the goal clause — "Time · clock · 3 categories · goal 30 min a day".
+ * The spec line is `soloView.specLine` — substrate, input method, what the
+ * track is made of and its goal: "Time · clock · Fiction, Papers, With kid ·
+ * goal 30m a day" (Solo-Time.dc.html).
  *
  * Presentational apart from the two pure readers it calls; it never writes.
  */
 export default function SoloHead({ tracker, entries = [], now }) {
   const v = tracker?.value || {}
-  const substrate = substrateOf(tracker)
-  const method = inputMethodOf(tracker)
   const { running } = useClock()
   const mine = running && tracker && running.trackerUri === tracker.uri ? running : null
 
@@ -35,19 +32,7 @@ export default function SoloHead({ tracker, entries = [], now }) {
     return () => clearInterval(id)
   }, [mine])
 
-  const spec = useMemo(() => {
-    if (!tracker) return ''
-    let clauses = []
-    try {
-      const cl = configLine(tracker, entries, substrate, method)
-      clauses = typeof cl === 'string' ? [cl] : [...(cl?.config || []), ...(cl?.status || [])]
-    } catch {
-      clauses = []
-    }
-    const goal = goalClause(tracker)
-    if (goal) clauses.push(goal)
-    return clauses.filter(Boolean).join(' · ')
-  }, [tracker, entries, substrate, method])
+  const spec = useMemo(() => specLine(tracker), [tracker])
 
   const figure = useMemo(() => {
     if (!tracker) return null
@@ -71,7 +56,6 @@ export default function SoloHead({ tracker, entries = [], now }) {
           ) : null}
           <span className="mt-h mt-ellipsis">{v.name || 'Untitled track'}</span>
         </div>
-        {spec ? <div className="mt-solo-spec">{spec}</div> : null}
       </div>
       {figure ? (
         <div className="mt-solo-figure">
@@ -79,6 +63,9 @@ export default function SoloHead({ tracker, entries = [], now }) {
           {figure.sub ? <span className="mt-caps--s">{figure.sub}</span> : null}
         </div>
       ) : null}
+      {/* The spec line runs the FULL width under both, as Solo-Time.dc.html
+          draws it — a figure block must not squeeze it into three lines. */}
+      {spec ? <div className="mt-solo-spec">{spec}</div> : null}
     </div>
   )
 }

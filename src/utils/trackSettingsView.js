@@ -6,12 +6,7 @@
 // settings rows print. The real derivation lives in `utils/goals.js`,
 // `utils/metrics.js` and `utils/analytics.js` and is only ever READ from here.
 
-import {
-  SUBSTRATE_META,
-  INPUT_METHOD_META,
-  substrateOf,
-  inputMethodOf,
-} from '../constants/kinds.js'
+import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { buckets, dailyItemCounts, dailyDurationTotals, fieldSeries, rollupSeries } from './analytics.js'
 import { formatDuration } from './duration.js'
 import { formatNum } from './format.js'
@@ -37,17 +32,18 @@ export function firstEntryDay(entries) {
 
 /**
  * The one dim sentence under the track's name on the settings screen —
- * "Number · km · 71 entries since Jun 2 · public · every setting is a row".
+ * "Number · km · 71 entries since Jun 2 · public · every setting is a row"
+ * (Settings.dc.html, verbatim). The INPUT METHOD is deliberately not in it:
+ * the artboard prints the substrate and what it counts in, and the Input
+ * section names the method one screen-inch below — saying it twice made the
+ * line wrap on a phone.
  */
 export function settingsSummary(tracker, entries = []) {
   const v = tracker?.value || {}
   const substrate = substrateOf(tracker)
-  const method = inputMethodOf(tracker)
   const out = []
   const meta = SUBSTRATE_META[substrate]
   if (meta) out.push(meta.label)
-  const mm = method ? INPUT_METHOD_META[method] : null
-  if (mm && mm.label !== meta?.label) out.push(mm.label)
   if (v.unit) out.push(v.unit)
   else if ((v.categories || []).length) out.push(plural(v.categories.length, 'category', 'categories'))
   else if ((v.fields || []).length) out.push(plural(v.fields.length, 'field', 'fields'))
@@ -173,6 +169,26 @@ export function goalPeriods(tracker, entries = [], goal = null, n = 4) {
   }
 }
 
+const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
+
+/**
+ * "2.9 km a day" — what a periodic sum goal works out to on the pace line, or
+ * '' when the goal has no per-day reading (a streak, a latest/mean target, a
+ * duration, an all-time total). Settings-Goal.dc.html prints it as the tail of
+ * the "Reads as …" sentence, so the editor says it ONCE.
+ */
+export function paceWords(tracker, goal) {
+  if (!goal || goal.type !== 'reach' || goal.aggregation !== 'sum') return ''
+  if (!goal.period || !PER_DAY[goal.period] || goal.period === 'day') return ''
+  if (substrateOf(tracker) === 'time') return ''
+  const v = tracker?.value || {}
+  const target = fromStored(Number(goal.targetValue) || 0, goalScaleOf(v, goal))
+  const per = target / PER_DAY[goal.period]
+  if (!Number.isFinite(per) || per <= 0) return ''
+  const { unit } = goalMeasure(tracker, [], goal)
+  return `${formatNum(Math.round(per * 10) / 10)}${unit ? ` ${unit}` : ''} a day`
+}
+
 /** "8.0 km" — a target with its unit, in the measure's own voice. */
 export function readTarget(fmt, unit, value) {
   if (value == null) return ''
@@ -194,7 +210,14 @@ const FIELD_TYPE_WORD = {
 /** The type tag printed at the right of a field row (Settings-Fields). */
 export const fieldTypeWord = (f) => FIELD_TYPE_WORD[f?.type] || 'number'
 
-/** The dim line under a field's name — "kg · step 0.5 · required". */
+/**
+ * The dim line under a field's name — "kg · step 0.5 · required".
+ *
+ * A field with nothing to say falls back to the KEY it is stored and
+ * referenced under (what a rollup expression writes), not to a sentence about
+ * its type: four rows repeating "A figure you can chart and add up" told the
+ * reader nothing the type tag at the right had not already said.
+ */
 export function fieldDetail(f) {
   if (!f) return ''
   const bits = []
@@ -203,6 +226,7 @@ export function fieldDetail(f) {
   if (f.type === 'rating') bits.push(`${f.min ?? 1} to ${f.max ?? 5}`)
   if (f.type === 'choice') bits.push((f.vocabulary || []).join(' · ') || 'no choices yet')
   if (f.required) bits.push('required')
+  if (!bits.length && f.key) bits.push(f.key)
   return bits.join(' · ')
 }
 
@@ -246,9 +270,13 @@ export function categoryRows(tracker, entries = []) {
 
   const rows = cats.map((label, i) => {
     const secs = week.get(label) || 0
+    const tint = TINTS[Math.min(i, TINTS.length - 1)]
     return {
       label,
-      tint: TINTS[Math.min(i, TINTS.length - 1)],
+      tint,
+      // Settings-Categories.dc.html names the tint in words, because the
+      // square beside it cannot say how strong it is: "full tint" · "70% tint".
+      tintWord: tint >= 1 ? 'full tint' : `${Math.round(tint * 100)}% tint`,
       sessions: all.get(label) || 0,
       seconds: secs,
       pct: weekTotal ? secs / weekTotal : 0,
@@ -278,10 +306,14 @@ const stable = (o) => {
  *
  * Not `JSON.stringify`: key ORDER would make a goal read as edited the moment
  * the editor rebuilt it, so the Save word lit up on a screen nobody had
- * touched. Defaults that the reader treats as absent — `direction: 'increase'`
- * and a `scope` with no `period` — are dropped before comparing, for the same
- * reason. This decides whether SAVE IS OFFERED and nothing else; what gets
- * written is exactly what `GoalParamsForm` built.
+ * touched. The same went for keys the reader IGNORES for that kind of goal
+ * but an older writer left behind — `basis: 'value'` (only a dataset binds a
+ * basis) and a `cadence` on a reach or range goal (`utils/goals.js` reads a
+ * cadence for streak and limit only). Defaults the reader treats as absent —
+ * `direction: 'increase'`, a `scope` with no `period` — go the same way.
+ *
+ * This decides whether SAVE IS OFFERED and nothing else; what gets written is
+ * exactly what `GoalParamsForm` built.
  */
 export function goalEquals(a, b) {
   const canon = (g) => {
@@ -289,6 +321,8 @@ export function goalEquals(a, b) {
     const out = { ...g }
     if (out.direction === 'increase') delete out.direction
     if (out.scope && !out.period) delete out.scope
+    if (out.basis === 'value') delete out.basis
+    if (out.cadence && (out.type === 'reach' || out.type === 'range')) delete out.cadence
     for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k]
     return out
   }

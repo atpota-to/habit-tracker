@@ -13,8 +13,10 @@ import {
   deleteListEntry,
   deleteRow,
   deleteTimeEntry,
+  restoreEntry,
 } from '../state/trackerStore.js'
 import { openDetail, openHistory, openLogComposer, openFormComposer, openTimeEntry } from '../state/uiStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { fromStored } from '../utils/scale.js'
 import { formatDuration } from '../utils/duration.js'
 import { formatReading, dayLabel, timeLabel } from '../utils/format.js'
@@ -50,7 +52,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
   const [confirm, setConfirm] = useState(false)
   useEffect(() => setConfirm(false), [item?.id])
 
-  if (!item) return <Sheet open={open} onClose={onClose} scrim={false} title="Log" />
+  if (!item) return <Sheet open={open} onClose={onClose} scrim={false} title="Entry" />
 
   const tracker = trackers.find((t) => t.uri === item.uri) || null
   const isMilestone = item.type === 'milestone'
@@ -85,11 +87,17 @@ export default function LogDetailSheet({ open, item, onClose }) {
       onClose()
       return
     }
+    // The record as it stands, kept BEFORE the delete so the undo can put the
+    // same one back (`restoreEntry` re-enqueues the whole value).
+    const doomed = liveEntry
     if (isMilestone) await toggleMilestone(tracker, item.milestoneId)
-    else if (substrate === 'time') await deleteTimeEntry(tracker, liveEntry || { rkey: item.rkey })
-    else if (substrate === 'list') await deleteListEntry(tracker, liveEntry || { rkey: item.rkey })
-    else if (substrate === 'dataset') await deleteRow(tracker, liveEntry || { rkey: item.rkey })
+    else if (substrate === 'time') await deleteTimeEntry(tracker, doomed || { rkey: item.rkey })
+    else if (substrate === 'list') await deleteListEntry(tracker, doomed || { rkey: item.rkey })
+    else if (substrate === 'dataset') await deleteRow(tracker, doomed || { rkey: item.rkey })
     else await clearDay(tracker, item.date)
+    if (!isMilestone && isTid && doomed?.value) {
+      pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, doomed) })
+    }
     onClose()
   }
 
@@ -123,7 +131,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
       open={open}
       onClose={onClose}
       scrim={false}
-      title="Log"
+      title={isMilestone ? 'Step' : 'Entry'}
       left={
         <button type="button" className="mt-s mt-dim" onClick={onClose}>
           Close
@@ -131,7 +139,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
       }
       foot={foot}
     >
-      <div className="mt-sb-lines">
+      <div className="mt-sb-oneline">
         <Line
           time={item.createdAt ? hhmm(item.createdAt) : ''}
           swatch={v.color || null}
@@ -139,6 +147,10 @@ export default function LogDetailSheet({ open, item, onClose }) {
           entry={reading}
         />
       </div>
+
+      {words ? <p className="mt-copy mt-sb-words">{words}</p> : null}
+      {note && note !== words ? <p className="mt-copy mt-sb-words">{note}</p> : null}
+      {isTid && images.length ? <EntryImages did={session?.did} images={images} size={96} /> : null}
 
       <Section label="Detail">
         <Group>
@@ -153,14 +165,6 @@ export default function LogDetailSheet({ open, item, onClose }) {
           {choice ? <Row k={substrate === 'time' ? 'Category' : 'Choice'} v={choice} /> : null}
         </Group>
       </Section>
-
-      {words ? <p className="mt-copy mt-sb-words">{words}</p> : null}
-      {note && note !== words ? <p className="mt-copy mt-sb-words">{note}</p> : null}
-      {isTid && images.length ? (
-        <Section label="Images">
-          <EntryImages did={session?.did} images={images} size={96} />
-        </Section>
-      ) : null}
 
       <Section>
         <Group>

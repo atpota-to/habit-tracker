@@ -136,6 +136,21 @@ export default function RecordView() {
               <p className="mt-copy mt-solo-lede">{ownTracker.value.description}</p>
             ) : null}
             <SoloBody tracker={ownTracker} entries={entries} />
+
+            {/* The page's action row — the solo's ONE place to write. It stays
+                IN FLOW rather than riding the chrome store: the desk foot is
+                56px and centred, and a Scrub or a transport needs the width of
+                the column. */}
+            {isMe ? (
+              <div className="mt-solo-pagefoot">
+                <SoloFoot
+                  tracker={ownTracker}
+                  entries={entries}
+                  onSettings={() => navigate(recordPathForUri(uri, 'edit'))}
+                />
+              </div>
+            ) : null}
+
             <Section>
               <Group>
                 <Row
@@ -147,19 +162,6 @@ export default function RecordView() {
                 />
               </Group>
             </Section>
-            <RecordBody nsid={nsid} value={ownTracker.value} />
-            {/* The page's action row. It stays IN FLOW rather than riding the
-                chrome store: the foot's props change every time you log, and a
-                node handed to the chrome is captured, not re-rendered. */}
-            {isMe ? (
-              <div className="mt-solo-pagefoot">
-                <SoloFoot
-                  tracker={ownTracker}
-                  entries={entries}
-                  onSettings={() => navigate(recordPathForUri(uri, 'edit'))}
-                />
-              </div>
-            ) : null}
           </div>
           <Inspector>
             <InspectorSection label="This week">

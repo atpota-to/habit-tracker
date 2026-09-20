@@ -31,7 +31,11 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
   const connected = hasConnection(tracker)
 
   const [step, setStep] = useState('')
-  useEffect(() => setStep(''), [tracker.uri])
+  const [adding, setAdding] = useState(false)
+  useEffect(() => {
+    setStep('')
+    setAdding(false)
+  }, [tracker.uri])
 
   if (connected) {
     return (
@@ -58,7 +62,7 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
       return (
         <div className="mt-solo-foot">
           <div className="mt-solo-foot-row">
-            <Btn variant="ink" block onClick={() => openLogComposer(tracker.uri)}>
+            <Btn variant="ink" size="l" onClick={() => openLogComposer(tracker.uri)}>
               Write an entry
             </Btn>
           </div>
@@ -81,10 +85,10 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
     return (
       <div className="mt-solo-foot">
         <div className="mt-solo-foot-row">
-          <Btn variant="ink" onClick={() => openFormComposer(tracker.uri)}>
+          <Btn variant="ink" size="l" onClick={() => openFormComposer(tracker.uri)}>
             + Row
           </Btn>
-          <Btn variant="text" size="s" onClick={onSettings}>
+          <Btn variant="text" size="s" className="mt-right" onClick={onSettings}>
             Fields
           </Btn>
         </div>
@@ -97,7 +101,7 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
     return (
       <div className="mt-solo-foot">
         <div className="mt-solo-foot-row">
-          <Btn variant="ink" onClick={() => openScorecard(tracker.uri, live)}>
+          <Btn variant="ink" size="l" onClick={() => openScorecard(tracker.uri, live)}>
             {live ? 'Resume the match' : 'New match'}
           </Btn>
         </div>
@@ -117,36 +121,57 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
     }
     return (
       <div className="mt-solo-foot">
-        <div className="mt-solo-foot-row">
-          <input
-            className="mt-input mt-grow"
-            placeholder="Name a step"
-            value={step}
-            maxLength={200}
-            aria-label="Add a step"
-            onChange={(e) => setStep(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                add()
-              }
-            }}
-          />
-          <Btn variant="line" size="s" onClick={add} disabled={!step.trim()}>
-            Add a step
-          </Btn>
-        </div>
-        {next ? (
+        {/* Solo-Project.dc.html's foot is one 72px row of words; the name
+            field is the second line only while a step is being named, and
+            Enter still commits it. */}
+        {adding ? (
           <div className="mt-solo-foot-row">
+            <input
+              className="mt-input mt-grow"
+              placeholder="Name a step"
+              value={step}
+              maxLength={200}
+              aria-label="Name a step"
+              autoFocus
+              onChange={(e) => setStep(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  add()
+                } else if (e.key === 'Escape') {
+                  setAdding(false)
+                  setStep('')
+                }
+              }}
+            />
+            <Btn variant="line" size="s" onClick={add} disabled={!step.trim()}>
+              Add it
+            </Btn>
+          </div>
+        ) : null}
+        <div className="mt-solo-foot-row">
+          {next ? (
             <Btn
               variant="ink"
+              size="l"
               onClick={() => toggleMilestone(tracker, next.id)}
               ariaLabel={`Mark step ${openIdx + 1} done — ${next.title || 'untitled'}`}
             >
               Mark step {openIdx + 1} done
             </Btn>
-          </div>
-        ) : null}
+          ) : null}
+          <Btn
+            variant="line"
+            size="l"
+            aria-expanded={adding}
+            onClick={() => {
+              setAdding((a) => !a)
+              setStep('')
+            }}
+          >
+            Add a step
+          </Btn>
+        </div>
       </div>
     )
   }

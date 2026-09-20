@@ -93,6 +93,14 @@ export default function TimeDetail({ tracker, entries = [] }) {
 
   const status = deriveGoalStatus(tracker, entries)
   const conflict = conflicts.find((c) => c.trackerUri === tracker.uri)
+  // "Today · 1 h 32 · goal met" — one caps line (Solo-Time.dc.html).
+  const todayLabel = [
+    'Today',
+    todaySecs ? hoursSpaced(todaySecs) : null,
+    status?.type !== 'none' && status?.met ? 'goal met' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <>
@@ -150,7 +158,7 @@ export default function TimeDetail({ tracker, entries = [] }) {
                       style={{ width: `${(c.seconds / catMax) * 100}%`, '--mt-tint': tintFor(label, i) }}
                     />
                   </span>
-                  <span className="mt-num mt-right">{hoursMins(c.seconds)}</span>
+                  <span className="mt-right">{hoursMins(c.seconds)}</span>
                 </div>
               )
             })}
@@ -158,10 +166,7 @@ export default function TimeDetail({ tracker, entries = [] }) {
         </Section>
       ) : null}
 
-      <Section
-        label={todaySecs ? `Today · ${hoursSpaced(todaySecs)}` : 'Today'}
-        note={status?.type !== 'none' && status?.met ? 'goal met' : undefined}
-      >
+      <Section label={todayLabel}>
         {sessions.length === 0 && !mine ? (
           <Empty title="Nothing tracked yet today" copy="Start the clock at the foot of this screen, or add a past session." />
         ) : (
@@ -173,6 +178,9 @@ export default function TimeDetail({ tracker, entries = [] }) {
                 swatch={tracker.value?.color || null}
                 track={s.category || 'Uncategorised'}
                 entry={hoursMins(s.seconds)}
+                ariaLabel={`Edit the ${hoursMins(s.seconds)} ${s.category || 'uncategorised'} session, ${hhmm(
+                  s.startedAt,
+                )} to ${hhmm(s.endedAt)}`}
                 onPress={() => openTimeEntry(tracker.uri, s.rkey)}
               />
             ))}

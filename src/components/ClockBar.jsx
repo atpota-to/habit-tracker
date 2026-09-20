@@ -56,7 +56,13 @@ export default function ClockBar({ tracker }) {
 
   const name = tracker.value?.name || 'Session'
   const addPast = (
-    <Btn variant="text" size="s" onClick={() => openTimeEntry(tracker.uri)} ariaLabel="Add a past session">
+    <Btn
+      variant="text"
+      size="s"
+      className="mt-right"
+      onClick={() => openTimeEntry(tracker.uri)}
+      ariaLabel="Add a past session"
+    >
       Add past
     </Btn>
   )
@@ -92,7 +98,7 @@ export default function ClockBar({ tracker }) {
           {addPast}
         </div>
         <div className="mt-solo-foot-row">
-          <Btn variant="rec" size="l" onClick={stop} ariaLabel={`Stop recording ${name}`}>
+          <Btn variant="stop" size="l" onClick={stop} ariaLabel={`Stop recording ${name}`}>
             Stop {hoursMins(secs)}
           </Btn>
           {confirmCancel ? (

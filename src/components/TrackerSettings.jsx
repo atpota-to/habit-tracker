@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
+import Sheet from './mt/Sheet.jsx'
 import Words from './mt/Words.jsx'
 import Swatches from './mt/Swatches.jsx'
 import Sw from './mt/Sw.jsx'
 import { Field, TextInput } from './mt/Field.jsx'
 import { specItems as mtSpecItems, serializeSpec } from './mt/spec.js'
 import EmojiPicker from './EmojiPicker.jsx'
+import useEscapeClose from './settings/useEscapeClose.js'
 import GoalSettings from './GoalSettings.jsx'
 import ShareSettings from './ShareSettings.jsx'
 import EngagementSettings from './EngagementSettings.jsx'
@@ -24,7 +26,6 @@ import {
 } from '../constants/kinds.js'
 import {
   useTrackers,
-  setVisibility,
   toggleArchive,
   deleteTracker,
   updateTracker,
@@ -241,20 +242,18 @@ function ConnectionSettings({ tracker }) {
         </>
       ) : null}
 
-      <p className="mt-copy mt-dim mt-mt-2">
-        A connected track reads its figures from another record type in your PDS; logging by hand is off while it is
-        connected, and disconnecting keeps everything already written.
-      </p>
+      {connected || editing ? (
+        <p className="mt-copy mt-dim mt-mt-2">
+          While a track is connected its figures come from that collection, so logging by hand is off. Disconnecting
+          keeps everything already written.
+        </p>
+      ) : null}
     </Section>
   )
 }
 
 // ---------------------------------------------------------------- the screen
 
-const VISIBILITY = [
-  { id: 'unlisted', label: 'Unlisted' },
-  { id: 'public', label: 'Public' },
-]
 const QUICKLOG = [
   { id: 'off', label: 'Off' },
   { id: 'full', label: 'Full' },
@@ -295,6 +294,11 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
     updateTracker(tracker, { description: next || undefined })
   }
 
+  // Escape closes the confirm, not the screen it stands on (the shared
+  // backdrop only owns the sheets in the uiStore registry).
+  const closeConfirm = useCallback(() => setConfirm(false), [setConfirm])
+  useEscapeClose(!!confirm, closeConfirm)
+
   const spec = useMemo(() => specItems(tracker), [tracker])
   const copySpec = async () => {
     try {
@@ -324,11 +328,6 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
       <div className="mt-tset-head">
         <div className="mt-tset-title">
           <Sw label={tracker} size="xl" />
-          {v.icon ? (
-            <span className="mt-tset-icon" aria-hidden="true">
-              {v.icon}
-            </span>
-          ) : null}
           <span className="mt-h mt-ellipsis">{v.name || 'Untitled track'}</span>
         </div>
         <div className="mt-tset-sub">{settingsSummary(tracker, list)}</div>
@@ -376,24 +375,16 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
             substrate={substrate}
             suggestFrom={`${name} ${desc}`}
           />
-          <Field k="Tape label" as="div" note="The one colour in the app. It names the track — never its status.">
+          <Field
+            k="Tape label"
+            as="div"
+            top
+            note="The one colour in the app. It names the track — never its status."
+          >
             <Swatches
               value={labelOf(tracker) || 'grey'}
               onChange={(id) => updateTracker(tracker, { color: id === 'grey' ? undefined : id })}
               allowNone
-            />
-          </Field>
-          <Field
-            k="Visibility"
-            as="div"
-            top
-            note="Every record is public on the network either way. Unlisted only keeps this track off the feed and your profile."
-          >
-            <Words
-              ariaLabel="Visibility"
-              value={v.visibility === 'public' ? 'public' : 'unlisted'}
-              onChange={(id) => setVisibility(tracker, id)}
-              options={VISIBILITY}
             />
           </Field>
         </div>
@@ -442,11 +433,13 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
           <Row
             k="Input method"
             v={methodLabel}
-            lock={locked}
+            lock={locked && substrate !== 'project'}
             note={
-              locked
-                ? lockNote(count, 'Changing how a figure is read')
-                : 'How a mark is written. It locks as soon as the first entry exists.'
+              substrate === 'project'
+                ? 'A project is a set of steps, so there is no other way to write a mark on it.'
+                : locked
+                  ? lockNote(count, 'Changing how a figure is read')
+                  : 'How a mark is written. It locks as soon as the first entry exists.'
             }
           />
 
@@ -486,6 +479,7 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
       {/* ---- Spec ---- */}
       <Section
         label="Spec"
+        note={`${plural(spec.length, 'line', 'lines')} · paste to rebuild`}
         action={
           <button type="button" className="mt-btn--text" onClick={copySpec}>
             Copy spec
@@ -497,9 +491,6 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
             <Row key={i.key} k={i.label} v={i.value} />
           ))}
         </Group>
-        <p className="mt-copy mt-dim mt-mt-2">
-          {plural(spec.length, 'line', 'lines')}. Paste them into a new track to rebuild this one.
-        </p>
       </Section>
 
       {/* ---- More ---- */}
@@ -540,18 +531,25 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
           />
         </Group>
 
-        {confirm ? (
-          <div className="mt-tset-confirm">
-            <p className="mt-copy mt-neg">
-              Deleting {v.name || 'this track'} also deletes {count ? plural(count, 'entry', 'entries') : 'nothing else'}
-              . This cannot be undone.
-            </p>
-            <div className="mt-flex mt-gap-2 mt-mt-2">
+        {/* The confirm is a SHEET with the count in the button (§G "More"), so
+            the irreversible tap is never one thumb-width from Export. */}
+        <Sheet
+          open={!!confirm}
+          onClose={() => setConfirm(false)}
+          title={`Delete · ${v.name || 'Track'}`}
+          left={
+            <button type="button" className="mt-btn--text" onClick={() => setConfirm(false)}>
+              Cancel
+            </button>
+          }
+          foot={
+            <>
               <Btn variant="text" onClick={() => setConfirm(false)}>
                 Keep it
               </Btn>
               <Btn
                 onClick={async () => {
+                  setConfirm(false)
                   await deleteTracker(tracker)
                   onClose()
                 }}
@@ -559,9 +557,18 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
                 Delete {v.name || 'the track'}
                 {count ? ` and ${plural(count, 'entry', 'entries')}` : ''}
               </Btn>
-            </div>
-          </div>
-        ) : null}
+            </>
+          }
+        >
+          <p className="mt-copy mt-neg">
+            Deleting {v.name || 'this track'} also deletes{' '}
+            {count ? plural(count, 'entry', 'entries') : 'nothing else'}. This cannot be undone.
+          </p>
+          <p className="mt-copy mt-dim mt-mt-2">
+            The records go from your repository. The AppView drops them when it sees the deletes, and anything already
+            posted to Bluesky stays where it is.
+          </p>
+        </Sheet>
       </Section>
 
       <div className="mt-tset-foot">

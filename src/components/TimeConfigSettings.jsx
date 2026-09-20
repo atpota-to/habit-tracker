@@ -6,7 +6,7 @@ import { TextInput } from './mt/Field.jsx'
 import useEscapeClose from './settings/useEscapeClose.js'
 import { labelOf, TINTS } from '../utils/labels.js'
 import { formatDuration } from '../utils/duration.js'
-import { categoryRows, plural } from '../utils/trackSettingsView.js'
+import { categoryRows, goalWords, plural } from '../utils/trackSettingsView.js'
 import { updateTracker, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 
@@ -70,9 +70,14 @@ export default function TimeConfigSettings({ tracker }) {
     const next = cats.slice()
     ;[next[i], next[j]] = [next[j], next[i]]
     setCats(next)
+    // The open rename follows the ROW, not the index it used to sit at.
+    setRenaming((r) => (r === i ? j : r === j ? i : r))
   }
   const rename = (i, value) => setCats(cats.map((c, j) => (j === i ? clampLabel(value) : c)))
-  const remove = (i) => setCats(cats.filter((_, j) => j !== i))
+  const remove = (i) => {
+    setCats(cats.filter((_, j) => j !== i))
+    setRenaming(null)
+  }
   const add = () => {
     const t = clampLabel(text).trim()
     if (!t || cats.includes(t) || cats.length >= MAX_CATEGORIES) {
@@ -135,9 +140,14 @@ export default function TimeConfigSettings({ tracker }) {
             ))}
         </div>
 
-        <div className="mt-group mt-mt-3">
+        <div className="mt-gb-head mt-mt-3">
+          <span>Categories · in tint order</span>
+          <span>move to reorder</span>
+        </div>
+        <div className="mt-group">
           {cats.map((c, i) => {
-            const s = stats.rows[i] || { sessions: 0, seconds: 0, tint: 1 }
+            const s = stats.rows[i] || { sessions: 0, seconds: 0, tint: 1, tintWord: 'full tint' }
+            const open = renaming === i
             return (
               <div className="mt-cat" key={`${c}-${i}`}>
                 <span className="mt-cat-move">
@@ -167,11 +177,10 @@ export default function TimeConfigSettings({ tracker }) {
                   aria-hidden="true"
                 />
                 <span className="mt-cat-name">
-                  {renaming === i ? (
+                  {open ? (
                     <TextInput
                       value={c}
                       onChange={(val) => rename(i, val)}
-                      onBlur={() => setRenaming(null)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault()
@@ -185,24 +194,27 @@ export default function TimeConfigSettings({ tracker }) {
                     <>
                       <span className="mt-cat-n">{c}</span>
                       <span className="mt-cat-s">
-                        {s.seconds ? `${formatDuration(s.seconds)} · ` : ''}
-                        {plural(s.sessions, 'session', 'sessions')} · {Math.round((s.tint || 1) * 100)}%
+                        {s.tintWord} · {plural(s.sessions, 'session', 'sessions')}
                       </span>
                     </>
                   )}
                 </span>
+                <span className="mt-s mt-nowrap">{s.seconds ? formatDuration(s.seconds) : ''}</span>
                 <span className="mt-cat-acts">
                   <button
                     type="button"
                     className="mt-btn--text"
-                    onClick={() => setRenaming(renaming === i ? null : i)}
-                    aria-label={`Rename ${c}`}
+                    onClick={() => setRenaming(open ? null : i)}
+                    aria-expanded={open}
+                    aria-label={open ? `Done renaming ${c}` : `Rename ${c}`}
                   >
-                    Rename
+                    {open ? 'Done' : 'Rename'}
                   </button>
-                  <button type="button" className="mt-btn--text" onClick={() => remove(i)} aria-label={`Remove ${c}`}>
-                    Remove
-                  </button>
+                  {open ? (
+                    <button type="button" className="mt-btn--text" onClick={() => remove(i)} aria-label={`Remove ${c}`}>
+                      Remove
+                    </button>
+                  ) : null}
                 </span>
               </div>
             )
@@ -226,6 +238,7 @@ export default function TimeConfigSettings({ tracker }) {
                 placeholder="Add a category"
               />
             </span>
+            <span className="mt-meta mt-dim mt-nowrap">up to six tints</span>
             <span className="mt-cat-acts">
               <Btn variant="line" size="s" onClick={add} disabled={!text.trim()}>
                 Add
@@ -233,7 +246,6 @@ export default function TimeConfigSettings({ tracker }) {
             </span>
           </div>
         </div>
-        <p className="mt-note">Up to six tints; a seventh category keeps the faintest one.</p>
 
         <div className="mt-group mt-tset-group mt-mt-3">
           <Row k="Start with" v="The last one used" />
@@ -242,6 +254,7 @@ export default function TimeConfigSettings({ tracker }) {
             v="Splits the clip"
             note="Switching category while the clock runs stops the session and starts a new one, so each clip keeps the category it was recorded under."
           />
+          <Row k="Goal" v={goalWords(tracker)} note="Sessions are summed per day. Set it in the Goal section." />
         </div>
 
         <p className="mt-copy mt-dim mt-mt-2">

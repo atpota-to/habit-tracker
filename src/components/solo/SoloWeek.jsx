@@ -3,8 +3,8 @@ import Row, { Group } from '../mt/Row.jsx'
 import { substrateOf } from '../../constants/kinds.js'
 import { durationByCategory } from '../../utils/analytics.js'
 import { labelOf, tintFor } from '../../utils/labels.js'
-import { dayKey, hoursMins, hoursSpaced, windowFor } from '../../utils/timeline.js'
-import { weekNumberFigures } from '../../utils/soloView.js'
+import { dayKey, hoursMins, hoursSpaced, paceFor, windowFor } from '../../utils/timeline.js'
+import { fmtShort, weekNumberFigures } from '../../utils/soloView.js'
 
 /**
  * "This week" for one track — the inspector block of `Desktop-Timeline.dc.html`
@@ -26,11 +26,18 @@ export default function SoloWeek({ tracker, entries = [], now = new Date() }) {
 
   if (substrate === 'number') {
     const week = weekNumberFigures(tracker, entries, win, now)
+    const pace = paceFor(tracker)
+    const scale = tracker.value?.scale || 0
+    const unit = tracker.value?.unit || ''
+    const paceLabel = pace != null ? `${fmtShort(pace, scale)}${unit ? ` ${unit}` : ''} a day` : null
     return (
       <Group>
-        {week.kept != null ? <Row k="Kept" v={`${week.kept} kept · ${week.short} short`} t={`of ${week.days}`} /> : null}
+        {week.kept != null ? (
+          <Row k="Kept" v={`${week.kept} of ${week.days} days · ${week.short} short`} />
+        ) : null}
         <Row k="Total" v={week.total} />
         {week.best ? <Row k="Best day" v={week.best} /> : null}
+        {paceLabel ? <Row k="Pace" v={paceLabel} /> : null}
       </Group>
     )
   }
@@ -55,7 +62,7 @@ export default function SoloWeek({ tracker, entries = [], now = new Date() }) {
                     style={{ width: `${(c.seconds / max) * 100}%`, '--mt-tint': tintFor(label, i) }}
                   />
                 </span>
-                <span className="mt-num mt-right">{hoursMins(c.seconds)}</span>
+                <span className="mt-right">{hoursMins(c.seconds)}</span>
               </div>
             )
           })}

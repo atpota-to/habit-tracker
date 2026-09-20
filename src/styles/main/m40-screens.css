@@ -527,7 +527,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  height: 32px;
+  min-height: var(--tap);
   padding: 0 var(--gut);
   border-bottom: 1px solid var(--hr);
 }
@@ -718,6 +718,80 @@
   text-overflow: ellipsis;
 }
 
+
+/* At YEAR zoom a column is a month, and §E.2 draws a project as "the region
+   with diamonds" — no step names: nine of them inside two months overlap into
+   mush. The diamonds still read, and the step is named in the inspector and
+   in the solo. */
+.mt-home-year .mt-mark--diamond .mt-mark-label,
+.mt-home-year .mt-mark--diamond-plan .mt-mark-label {
+  display: none;
+}
+
+/* The filter row's right edge: the folder word and "+ Track" (Week.dc.html's
+   ink box, moved out of the 390px top bar, where the window's name, the
+   Timeline | Log toggle and the day's reading already sit). */
+.mt-home-filter-r {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+/* Desktop-Timeline.dc.html draws the track list as its own column, closed by
+   a 1px ink rule the whole height of the board — one line, so a folder
+   divider does not break it. The phone board has no room for one. */
+@media (min-width: 1000px) {
+  .mt-home-main .mt-tl::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--mt-labelcol);
+    width: 1px;
+    background: var(--tx);
+    pointer-events: none;
+  }
+}
+
+/* Week.dc.html's label column is 84px and its track names are one short word
+   apiece ("Run", "Water"); a real one ("Strength log") loses a letter at that
+   width even wrapped, so the board's column is 96px — the narrowest that
+   reads. It is set as the property the ruler, the tracks and the playhead all
+   measure from, NOT as Timeline's `labelCol` prop, which would also indent the
+   folder dividers. Desktop keeps the token's 220px.
+
+   A name and its reading then wrap to two lines rather than losing their tail
+   — a reading without its unit is not a reading (§I). The column clips, so
+   nothing can bleed into the lane below. Scoped to the board and the Log; the
+   mini multitracks elsewhere keep their single tidy line. */
+@media (max-width: 999px) {
+  .mt-home-main .mt-tl {
+    --mt-labelcol: 96px;
+  }
+}
+
+.mt-home-main .mt-track-label {
+  overflow: hidden;
+}
+
+.mt-home-main .mt-track-name > .mt-ellipsis,
+.mt-home-main .mt-track-read {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.mt-home-main .mt-track-name {
+  align-items: flex-start;
+}
+
+.mt-home-main .mt-track-name .mt-sw {
+  margin-top: 2px;
+}
+
 /* ==== end home (tracks · log · mark) ==== */
 
 /* ==== solo-a ==== */
@@ -736,16 +810,18 @@
    edges. */
 
 .mt-solo-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 14px;
   margin: 0 calc(var(--gut) * -1);
   padding: 14px var(--gut) 10px;
   border-bottom: 1px solid var(--tx);
 }
 
 .mt-solo-head-main {
+  grid-column: 1;
+  grid-row: 1;
   min-width: 0;
 }
 
@@ -765,6 +841,8 @@
 }
 
 .mt-solo-spec {
+  grid-column: 1 / -1;
+  grid-row: 2;
   margin-top: 6px;
   font-size: var(--fs-meta);
   line-height: 1.35;
@@ -772,6 +850,8 @@
 }
 
 .mt-solo-figure {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -841,6 +921,7 @@
   pointer-events: none;
 }
 
+
 /* ---- the time solo's seven day rows ---------------------------------------- */
 
 .mt-solo-days {
@@ -851,6 +932,13 @@
    cells beside it — the artboard places them free of the grid. */
 .mt-solo-days .mt-tl-ruler-c {
   overflow: visible;
+}
+
+/* A WEEK ruler greys the days that have not happened; an HOUR ruler of today
+   does not — Solo-Time.dc.html prints every hour of the band in dim, and the
+   playhead is what says where now is. */
+.mt-solo-days .mt-tl-ruler-c--future {
+  color: var(--dim);
 }
 
 /* The hour grid behind the rows — one line every third hour, matching the
@@ -864,8 +952,12 @@
   pointer-events: none;
 }
 
-/* The NOW tag sits at the FOOT of the day rows in Solo-Time.dc.html, right
-   against the playhead the DayRows draw. */
+/* The NOW tag sits at the FOOT of the day rows in Solo-Time.dc.html, 6px off
+   the band's bottom edge, right against the playhead the DayRows draw. */
+.mt-solo-days .mt-playhead-tag[data-at='bottom'] {
+  bottom: 6px;
+}
+
 /* ---- the category split ----------------------------------------------------
    Solo-Time.dc.html: 70px | bar | 52px, 24px rows. The bar is the track's tape
    label at the category's tint — an opacity of one colour, never a second
@@ -938,8 +1030,15 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px 10px;
   min-width: 0;
+}
+
+/* Solo-Time / Solo-Project / Solo-Dataset all put the quiet escape ("Add
+   past", "Fields", "Edit list") hard right of the transport row. The dock's
+   action row marks the same thing the same way (m03). */
+.mt-solo-foot-row > .mt-right {
+  margin-inline-start: auto;
 }
 
 .mt-solo-foot .mt-scrub,
@@ -993,6 +1092,14 @@
 .mt-solo-pagefoot {
   margin-top: 18px;
   border-top: 1px solid var(--tx);
+}
+
+/* A mechanic does not want a 900px column: a tap strip with its reading at
+   the far end reads as two unrelated things. Phone width is the measure. */
+.mt-solo-pagefoot .mt-scrub,
+.mt-solo-pagefoot .mt-tapper,
+.mt-solo-pagefoot .mt-jot {
+  max-width: 560px;
 }
 
 /* ==== end solo-a ==== */
@@ -1455,10 +1562,10 @@ button.mt-league-row:active {
   gap: 0;
 }
 
-/* A titled page reads in 600 across its cell (the cell has to stay a string:
-   `Line` joins its props into the aria-label). */
-.mt-sb-line--titled .mt-line-track {
-  font-weight: 600;
+/* One line standing alone (the log detail sheet's head): the same columns, but
+   the swatch stays — here it is the only thing naming the track. */
+.mt-sb-oneline {
+  --mt-logcols: 56px minmax(0, 1fr) 84px 64px;
 }
 
 .mt-sb-linefoot {
@@ -1787,18 +1894,44 @@ button.mt-league-row:active {
   font-size: var(--fs-s);
 }
 
-/* The last session's table (Solo-Dataset.dc.html): the exercise names the row,
-   so it reads in ink, and the computed column stays a quiet figure rather than
-   a caps tag. */
-.mt-sb-lastrows .mt-row-k {
-  font-size: var(--fs-s);
-  color: var(--tx);
+/* The last session's table (Solo-Dataset.dc.html): a 24px caps head over 30px
+   rows, the naming column at 1fr and every figure column right-aligned. The
+   template itself is geometry, so the JSX sets grid-template-columns inline —
+   one template shared by the head and every row. */
+.mt-sb-rowhead,
+.mt-sb-row {
+  display: grid;
+  align-items: center;
+  gap: 8px;
 }
 
-.mt-sb-lastrows .mt-row-t {
-  font-size: var(--fs-meta);
-  letter-spacing: 0;
-  text-transform: none;
+.mt-sb-rowhead {
+  height: 24px;
+  border-bottom: 1px solid var(--tx);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.mt-sb-row {
+  width: 100%;
+  min-height: 30px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hr);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-s);
+  text-align: left;
+}
+
+.mt-sb-row:active {
+  background: var(--pr);
 }
 
 /* ==== end solo-b ==== */
@@ -1820,18 +1953,15 @@ button.mt-league-row:active {
   gap: 10px;
   min-width: 0;
 }
-/* The one place a track's emoji renders outside the solo head (§J): the row
-   that edits it, and the name beside it here. 14px, never larger. */
-.mt-tset-icon {
-  font-size: 14px;
-  line-height: 1;
-}
 .mt-tset-sub {
   margin-top: 6px;
   font-size: var(--fs-meta);
   line-height: 1.45;
   color: var(--dim);
 }
+
+/* The head is the swatch and the name ONLY (Settings.dc.html): a track's
+   emoji belongs to the solo head, and the Emoji row below edits it. */
 
 /* A run of settings. Rows and fields both separate with a rule; the run opens
    on the ink line and the key column is the row's 118px, so a field and a row
@@ -1853,9 +1983,6 @@ button.mt-league-row:active {
   border-top: 1px solid var(--hr);
 }
 .mt-tset-save {
-  margin-top: 12px;
-}
-.mt-tset-confirm {
   margin-top: 12px;
 }
 
@@ -2045,7 +2172,8 @@ button.mt-league-row:active {
 }
 .mt-cat {
   display: grid;
-  grid-template-columns: 40px 28px minmax(0, 1fr) auto;
+  /* move · tint · name · this week · Rename (Settings-Categories.dc.html) */
+  grid-template-columns: 40px 28px minmax(0, 1fr) auto auto;
   gap: 10px;
   align-items: center;
   min-height: 56px;
@@ -2062,6 +2190,7 @@ button.mt-league-row:active {
 .mt-cat-move .mt-word {
   font-family: var(--font-narrow);
   font-size: var(--fs-caps-s);
+  line-height: 1.15;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   border-bottom: 0;

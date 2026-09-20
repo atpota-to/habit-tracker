@@ -9,7 +9,7 @@
 // Readings follow §I — a figure with a unit and a scope, misses counted and
 // never scolded.
 
-import { SUBSTRATE_META, substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
+import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
 import { formatDuration } from './duration.js'
@@ -36,9 +36,69 @@ export function fmtShort(n, scale = 0) {
 
 /* ---- the head ------------------------------------------------------------- */
 
-/** "TIME" · "NUMBER" · "PROJECT" — the caps word after SOLO in the head. */
+/**
+ * "TIME" · "NUMBER" · "PROJECT" — the caps word after SOLO in the head
+ * (§I: caps labels are nouns). The substrate's own name, not its marketing
+ * label: the six words of §0 are the ones the rest of the contract uses.
+ */
+const KIND_WORD = {
+  number: 'Number',
+  time: 'Time',
+  list: 'List',
+  dataset: 'Dataset',
+  game: 'Game',
+  project: 'Project',
+}
+
 export function soloKind(tracker) {
-  return SUBSTRATE_META[substrateOf(tracker)]?.label || 'Track'
+  return KIND_WORD[substrateOf(tracker)] || 'Track'
+}
+
+/**
+ * The solo head's spec line — Solo-Time.dc.html: "Time · clock · Fiction,
+ * Papers, With kid · goal 30 min a day". Substrate, input method, the one
+ * clause that says what this track is made of, and the goal. Dim, 12px, and
+ * never longer than it has to be: a track with no unit, no categories and no
+ * goal reads "Number · counter".
+ */
+export function specLine(tracker) {
+  if (!tracker) return ''
+  const substrate = substrateOf(tracker)
+  const v = tracker.value || {}
+  const out = [KIND_WORD[substrate] || 'Track']
+
+  // The input method by its own name (the vocabulary of §E.2: "number ·
+  // value", "number · counter", "time"), lowercase like the artboard's
+  // "clock". A project has none.
+  const method = inputMethodOf(tracker)
+  if (method && substrate !== 'project') out.push(String(method).toLowerCase())
+
+  if (substrate === 'time') {
+    const cats = (v.categories || []).filter(Boolean)
+    if (cats.length) out.push(cats.length > 3 ? `${cats.slice(0, 3).join(', ')} +${cats.length - 3}` : cats.join(', '))
+  } else if (substrate === 'list') {
+    const vocab = (v.vocabulary || []).filter(Boolean)
+    if (vocab.length) out.push(vocab.length > 3 ? `${vocab.slice(0, 3).join(', ')} +${vocab.length - 3}` : vocab.join(', '))
+  } else if (substrate === 'dataset') {
+    const n = (v.fields || []).length
+    if (n) out.push(`${n} ${n === 1 ? 'field' : 'fields'}`)
+  } else if (substrate === 'project') {
+    const n = (v.milestones || []).length
+    if (n) out.push(`${n} ${n === 1 ? 'step' : 'steps'}`)
+  } else if (substrate === 'number') {
+    if (method === 'rating') {
+      const r = v.rating || {}
+      const min = Number.isFinite(Number(r.min)) ? Number(r.min) : 1
+      const max = Number.isFinite(Number(r.max)) ? Number(r.max) : 5
+      out.push(`${min} to ${max}`)
+    } else if (v.unit) {
+      out.push(v.unit)
+    }
+  }
+
+  const goal = goalClause(tracker)
+  if (goal) out.push(goal)
+  return out.join(' · ')
 }
 
 const CADENCE_WORD = { daily: 'a day', weekly: 'a week', monthly: 'a month', yearly: 'a year' }
@@ -67,9 +127,10 @@ export function goalClause(tracker) {
   }
   if (g.type === 'range') return `goal ${amount(g.min ?? 0)} to ${amount(g.max ?? 0)}`
   if (g.type === 'limit') return `goal under ${amount(g.targetValue ?? 0)} ${CADENCE_WORD[freq] || 'a day'}`
-  // reach — a sum spreads over its cadence, a latest/mean target does not.
+  // reach — a sum spreads over its cadence, and so does a MEAN (30 minutes a
+  // day, averaged): only a `latest` target stands on its own.
   const head = `goal ${amount(g.targetValue ?? 0)}`
-  return g.aggregation === 'sum' ? `${head} ${CADENCE_WORD[freq] || 'a day'}` : head
+  return g.aggregation === 'latest' ? head : `${head} ${CADENCE_WORD[freq] || 'a day'}`
 }
 
 /**

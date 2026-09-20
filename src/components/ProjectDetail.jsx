@@ -66,7 +66,7 @@ function StepName({ tracker, m }) {
       value={title}
       onChange={setTitle}
       maxLength={200}
-      label="Step name"
+      label={`Rename the step: ${m.title || 'untitled'}`}
       placeholder="Name this step"
       onBlur={commit}
       onKeyDown={(e) => {
@@ -117,8 +117,23 @@ export default function ProjectDetail({ tracker }) {
   /* ---- the steps ----------------------------------------------------------- */
 
   const openIdx = ms.findIndex((m) => !m.done && !m.linked)
+  const doneCount = ms.filter((m) => m.done).length
   const anyLinked = ms.some((m) => m.linked)
   const linkedUris = ms.map((m) => m.trackerUri).filter(Boolean)
+
+  // "6 weeks left" — the artboard prints the run-out beside the count; a due
+  // date already past says so rather than counting backwards.
+  const due = (() => {
+    if (!v.targetDate) return ''
+    const end = new Date(v.targetDate)
+    if (Number.isNaN(end.getTime())) return ''
+    const days = Math.round((end - now) / 864e5)
+    if (days < 0) return `${-days} ${-days === 1 ? 'day' : 'days'} over`
+    if (days === 0) return 'due today'
+    if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} left`
+    const weeks = Math.round(days / 7)
+    return `${weeks} weeks left`
+  })()
 
   return (
     <>
@@ -136,15 +151,19 @@ export default function ProjectDetail({ tracker }) {
         </div>
       </div>
 
-      {pace.hasPace && !indeterminate ? (
+      {(pace.hasPace && !indeterminate) || due ? (
         <Group>
-          <Row k="Pace" v={pace.onPace ? 'On track' : 'Behind'} t={`${Math.round(percent * 100)}% done`} />
+          {pace.hasPace && !indeterminate ? (
+            <Row k="Pace" v={pace.onPace ? 'On track' : 'Behind'} t={`${Math.round(percent * 100)}% done`} />
+          ) : null}
+          {due ? <Row k="Due" v={shortDate(v.targetDate)} t={due} /> : null}
         </Group>
       ) : null}
 
       <Section
         className="mt-sb-sec"
         label="Steps"
+        note={ms.length ? `${doneCount} of ${ms.length} done` : undefined}
         action={
           ms.length ? (
             <Btn variant="text" size="s" onClick={() => setEditing((o) => !o)} aria-pressed={editing}>
@@ -253,9 +272,15 @@ export default function ProjectDetail({ tracker }) {
       </Section>
 
       <Section label="Link a step to a track">
-        <Btn variant="text" size="s" onClick={() => setLinking((o) => !o)} aria-expanded={linking}>
-          {linking ? 'Cancel the link' : 'Stand a step on a track with a goal'}
-        </Btn>
+        <Group>
+          <Row
+            k="Linked step"
+            v={linking ? 'Cancel the link' : 'Stand a step on a track with a goal'}
+            t="›"
+            onClick={() => setLinking((o) => !o)}
+            aria-expanded={linking}
+          />
+        </Group>
         {linking ? (
           <LinkedTrackerPicker
             excludeUris={[tracker.uri, ...linkedUris]}

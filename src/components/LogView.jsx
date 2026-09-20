@@ -18,7 +18,6 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { startClock } from '../state/clockStore.js'
 import {
-  openCreate,
   openDetail,
   openFormComposer,
   openHistory,
@@ -31,13 +30,24 @@ import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import {
   dayKey,
   dayName,
+  keptOn,
   labelForWindow,
   ledgerRows,
   logLines,
   notYetToday,
   windowFor,
 } from '../utils/timeline.js'
-import { ledgerTotals, ledgerUnit, monthTitle, monthWindow, writeLastClock } from '../utils/homeView.js'
+import {
+  groupTracks,
+  keptDays,
+  ledgerCells,
+  ledgerTotals,
+  ledgerUnit,
+  monthSpan,
+  monthTitle,
+  monthWindow,
+  writeLastClock,
+} from '../utils/homeView.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LOG — the same records read down the page (docs/multitrack.md §F, Log.dc.html).
@@ -70,7 +80,7 @@ function openPastEntry(tracker) {
 }
 
 export default function LogView() {
-  const { status, trackers, entriesByTracker, runningTimer } = useTrackers()
+  const { status, trackers, folders, entriesByTracker, runningTimer } = useTrackers()
   const { session } = useAuth()
   const isMobile = useIsMobile()
 
@@ -103,8 +113,10 @@ export default function LogView() {
     return dayKey(addDays(week.start, -7 * weeksBack))
   }, [now, weeksBack])
 
+  // A finished day reads "5 of 6 kept"; today reads "2 of 6 so far"
+  // (Log.dc.html). The engine writes both as "… so far".
   const days = useMemo(
-    () => logLines(scoped, entriesByTracker, { from, to: dayKey(now), now, runningTimer }),
+    () => keptDays(logLines(scoped, entriesByTracker, { from, to: dayKey(now), now, runningTimer })),
     [scoped, entriesByTracker, from, now, runningTimer]
   )
 
@@ -144,7 +156,10 @@ export default function LogView() {
 
   // A STRING in the dep list, not the Date: the chrome re-registers only when
   // the words change.
-  const statusLine = `Now ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${dayName(now)}`
+  const todayKept = useMemo(() => keptOn(active, entriesByTracker, dayKey(now), now), [active, entriesByTracker, now])
+  const statusLine = `Now ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${dayName(now)}${
+    todayKept.total ? ` · ${todayKept.kept} of ${todayKept.total} goals kept today` : ''
+  }`
 
   const openPast = useCallback(() => setChooser('past'), [])
   const openTimePick = useCallback(() => setChooser('time'), [])
@@ -164,6 +179,9 @@ export default function LogView() {
   // scope (and clears it); Filter opens the names as a wrapping Words strip
   // against the row.
   const current = filterOptions.find((o) => o.id === trackFilter) || filterOptions[0]
+  // The span the Ledger is showing, stated rather than offered as a control
+  // there is no picker behind (Desktop-Log.dc.html reads "Sep 1 to 19").
+  const ledgerSpan = monthSpan(monthWin, now)
   const filterWords = (
     <span className="mt-home-logfilter">
       <button
@@ -185,6 +203,9 @@ export default function LogView() {
       >
         Filter
       </button>
+      {isMobile ? null : (
+        <span className="mt-caps mt-dim mt-nowrap">{ledgerSpan}</span>
+      )}
       {filterOpen ? (
         <span className="mt-home-lognames">
           <Words
@@ -213,13 +234,7 @@ export default function LogView() {
         </>
       ),
       centre: isMobile ? toggle : filterWords,
-      right: isMobile ? (
-        <Btn variant="line" size="s" className="mt-home-addtrack" onClick={openCreate}>
-          + Track
-        </Btn>
-      ) : (
-        <span className="mt-caps mt-dim mt-nowrap">{statusLine}</span>
-      ),
+      right: isMobile ? null : <span className="mt-caps mt-dim mt-nowrap">{statusLine}</span>,
       act: (
         <>
           <TracksTransport onChoose={openTimePick} desktop={!isMobile} />
@@ -300,15 +315,29 @@ export default function LogView() {
 
   /* ---- the desktop ledger ---- */
 
+  // The Ledger's columns read in the same order as the board's lanes (folders
+  // first, in the user's order), so the two readings of one record line up.
+  const columns = useMemo(() => {
+    if (isMobile) return []
+    const ordered = groupTracks(scoped, folders).flatMap((g) => g.tracks)
+    const seen = new Set(ordered.map((t) => t.uri))
+    return [...ordered, ...scoped.filter((t) => !seen.has(t.uri))]
+  }, [isMobile, scoped, folders])
+
   const ledger = useMemo(() => {
     if (isMobile) return null
-    const rows = ledgerRows(scoped, entriesByTracker, { window: monthWin, now })
+    // The unit lives in the column head ("glasses · goal 8"), so a cell is the
+    // figure alone (Desktop-Log.dc.html).
+    const rows = ledgerRows(columns, entriesByTracker, { window: monthWin, now }).map((r) => ({
+      ...r,
+      cells: r.cells.map((c, i) => ledgerCells(columns[i], [c])[0]),
+    }))
     return {
       rows,
-      tracks: scoped.map((t) => ({ uri: t.uri, name: t.value?.name || 'Untitled', unit: ledgerUnit(t), color: t.value?.color })),
-      totals: ledgerTotals(scoped, entriesByTracker, { window: monthWin, now }),
+      tracks: columns.map((t) => ({ uri: t.uri, name: t.value?.name || 'Untitled', unit: ledgerUnit(t), color: t.value?.color })),
+      totals: ledgerTotals(columns, entriesByTracker, { window: monthWin, now }),
     }
-  }, [isMobile, scoped, entriesByTracker, monthWin, now])
+  }, [isMobile, columns, entriesByTracker, monthWin, now])
 
   const cellTracker = cell ? trackers.find((t) => t.uri === cell.trackerUri) : null
 

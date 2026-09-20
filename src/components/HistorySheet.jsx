@@ -17,14 +17,16 @@ import { hasConnection } from '../utils/connection.js'
 import { formatStored, toStored } from '../utils/scale.js'
 import { todayValueScaled } from '../utils/metrics.js'
 import { dayKey, dayName, logLines, paceFor, parseDayKey } from '../utils/timeline.js'
+import { keptDays } from '../utils/homeView.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HISTORY — the Log for ONE track (docs/multitrack.md §H).
 //
 // The same grammar the Log tab reads in, scoped to a single track: eight weeks
 // by default, oldest at the top, today at the bottom, a day head that counts
-// what was kept, and a selected line that expands with Edit · Delete. Under it,
-// the path this sheet has always carried: write a figure onto a past day.
+// what was kept, and a selected line that expands with Edit · Delete. The
+// sheet's foot carries the two things you do here (§C.3): show more weeks at
+// the left, write a past day at the right.
 //
 // Number tracks own a DAY (the deterministic per-day rkey), so a past day is
 // picked and upserted with `logNumber(tracker, value, { date })`. Everything
@@ -43,18 +45,10 @@ function lastDays(n, now) {
   return out
 }
 
-function PastDay({ tracker, entries, now, onDone }) {
+/** The scaled bounds a past day's figure is written over. */
+function pastBounds(tracker, entries) {
   const v = tracker.value || {}
   const scale = v.scale || 0
-  const input = inputMethodOf(tracker)
-  const [date, setDate] = useState(dayKey(now))
-  const [note, setNote] = useState('')
-  const [value, setValue] = useState(0)
-  const [saving, setSaving] = useState(false)
-
-  const taken = (entries || []).some((e) => e.value?.date === date)
-  const today = dayKey(now)
-
   const one = toStored(1, scale) || 1
   const target = paceFor(tracker)
   const targetStored = target != null ? toStored(target, scale) : null
@@ -64,25 +58,28 @@ function PastDay({ tracker, entries, now, onDone }) {
   if (max == null) max = Math.ceil(Math.max(targetStored || 0, todayValueScaled(entries) || 0, one * 10) * 1.5)
   if (max <= min) max = min + one
   const step = Number.isFinite(cfg.step) && cfg.step > 0 ? cfg.step : Math.max(1, Math.round((max - min) / 100))
+  return { scale, min, max, step, target: targetStored }
+}
 
-  const save = async (next) => {
-    if (saving || !date || date > today) return
-    setSaving(true)
-    try {
-      const res = await logNumber(tracker, next ?? value, { date, note: note.trim() || undefined })
-      if (res?.ok !== false) onDone()
-    } finally {
-      setSaving(false)
-    }
-  }
+function PastDay({ tracker, entries, now, draft, onDraft }) {
+  const v = tracker.value || {}
+  const input = inputMethodOf(tracker)
+  const { scale, min, max, step, target } = pastBounds(tracker, entries)
+  const today = dayKey(now)
+  const taken = (entries || []).some((e) => e.value?.date === draft.date)
 
   return (
     <div className="mt-mb-3">
       <Field k="Day" as="div">
-        <Words value={date} onChange={setDate} options={lastDays(7, now)} ariaLabel="Which day" />
+        <Words
+          value={draft.date}
+          onChange={(date) => onDraft({ date })}
+          options={lastDays(7, now)}
+          ariaLabel="Which day"
+        />
       </Field>
       <Field k="Or a date">
-        <TextInput type="date" value={date} onChange={setDate} max={today} label="A date" />
+        <TextInput type="date" value={draft.date} onChange={(date) => onDraft({ date })} max={today} label="A date" />
       </Field>
       {taken ? (
         <div className="mt-note">That day already has a figure. Saving rewrites it — a day holds one.</div>
@@ -91,8 +88,8 @@ function PastDay({ tracker, entries, now, onDone }) {
       {input === 'toggle' ? (
         <Field k="Kept" as="div">
           <Words
-            value={value >= 1 ? 'yes' : 'no'}
-            onChange={(id) => setValue(id === 'yes' ? 1 : 0)}
+            value={draft.value >= 1 ? 'yes' : 'no'}
+            onChange={(id) => onDraft({ value: id === 'yes' ? 1 : 0 })}
             options={[
               { id: 'yes', label: 'Yes' },
               { id: 'no', label: 'No' },
@@ -103,11 +100,11 @@ function PastDay({ tracker, entries, now, onDone }) {
       ) : (
         <Field k="Figure" as="div">
           <Scrub
-            value={value}
+            value={draft.value}
             min={min}
             max={max}
             step={step}
-            target={targetStored}
+            target={target}
             unit={v.unit || undefined}
             tape={tracker}
             fine={(max - min) / step > 60}
@@ -116,24 +113,15 @@ function PastDay({ tracker, entries, now, onDone }) {
               const n = parseFloat(String(s).replace(/[^0-9.eE+-]/g, ''))
               return Number.isFinite(n) ? toStored(n, scale) : null
             }}
-            onChange={setValue}
+            onChange={(value) => onDraft({ value })}
             ariaLabel={`The figure for ${v.name || 'this track'}`}
           />
         </Field>
       )}
 
       <Field k="Note">
-        <TextInput value={note} onChange={setNote} placeholder="Optional" label="Note" />
+        <TextInput value={draft.note} onChange={(note) => onDraft({ note })} placeholder="Optional" label="Note" />
       </Field>
-
-      <div className="mt-flex mt-gap-3 mt-mt-2">
-        <Btn variant="text" onClick={onDone}>
-          Never mind
-        </Btn>
-        <Btn onClick={() => save()} disabled={saving || !date || date > today}>
-          {`Write ${dayName(parseDayKey(date))}`}
-        </Btn>
-      </div>
     </div>
   )
 }
@@ -145,26 +133,73 @@ export default function HistorySheet({ open, uri, onClose }) {
 
   const [weeks, setWeeks] = useState(8)
   const [selected, setSelected] = useState(null)
-  const [adding, setAdding] = useState(false)
+  const [draft, setDraft] = useState(null)
+  const [saving, setSaving] = useState(false)
   const now = useMemo(() => new Date(), [open, uri]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setWeeks(8)
     setSelected(null)
-    setAdding(false)
+    setDraft(null)
+    setSaving(false)
   }, [uri, open])
 
+  // A finished day reads "1 of 1 kept"; today reads "1 of 1 so far" (§F).
   const days = useMemo(() => {
     if (!tracker) return []
-    return logLines([tracker], { [tracker.uri]: entries }, {
-      from: dayKey(new Date(now.getTime() - weeks * WEEK_MS)),
-      to: dayKey(now),
-      now,
-    })
+    return keptDays(
+      logLines([tracker], { [tracker.uri]: entries }, {
+        from: dayKey(new Date(now.getTime() - weeks * WEEK_MS)),
+        to: dayKey(now),
+        now,
+      })
+    )
   }, [tracker, entries, weeks, now])
 
   const readOnly = tracker ? hasConnection(tracker) : false
   const isNumber = tracker ? substrateOf(tracker) === 'number' : false
+  const todayKey = dayKey(now)
+
+  const write = async () => {
+    if (!tracker || !draft || saving) return
+    if (!draft.date || draft.date > todayKey) return
+    setSaving(true)
+    try {
+      const res = await logNumber(tracker, draft.value, { date: draft.date, note: draft.note.trim() || undefined })
+      if (res?.ok !== false) setDraft(null)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  let foot = null
+  if (tracker && draft) {
+    foot = (
+      <>
+        <Btn variant="text" onClick={() => setDraft(null)}>
+          Never mind
+        </Btn>
+        <Btn onClick={write} disabled={saving || !draft.date || draft.date > todayKey}>
+          {`Write ${dayName(parseDayKey(draft.date))}`}
+        </Btn>
+      </>
+    )
+  } else if (tracker) {
+    foot = (
+      <>
+        <Btn variant="text" onClick={() => setWeeks((w) => w + 8)}>
+          Show 8 more weeks
+        </Btn>
+        {readOnly ? null : isNumber ? (
+          <Btn onClick={() => setDraft({ date: todayKey, value: 0, note: '' })}>Add a past entry</Btn>
+        ) : (
+          <Btn variant="line" onClick={() => openDetail(tracker.uri)}>
+            Write on the track
+          </Btn>
+        )}
+      </>
+    )
+  }
 
   return (
     <Sheet
@@ -185,34 +220,28 @@ export default function HistorySheet({ open, uri, onClose }) {
           </button>
         ) : null
       }
-      foot={
-        tracker && !readOnly && !adding ? (
-          isNumber ? (
-            <Btn onClick={() => setAdding(true)}>Add a past entry</Btn>
-          ) : (
-            <Btn variant="line" onClick={() => openDetail(tracker.uri)}>
-              Write on the track
-            </Btn>
-          )
-        ) : null
-      }
+      foot={foot}
     >
       {!tracker ? null : (
         <>
-          <div className="mt-home-pad">
-            {readOnly ? (
-              <p className="mt-copy mt-dim">
-                {`This track reads itself from ${tracker.value.connection.collection}. Its history is written by the sync, not by hand.`}
-              </p>
-            ) : null}
-            {adding ? <PastDay tracker={tracker} entries={entries} now={now} onDone={() => setAdding(false)} /> : null}
-            <div className="mt-flex mt-gap-3">
-              <button type="button" className="mt-btn mt-btn--text mt-btn--s" onClick={() => setWeeks((w) => w + 8)}>
-                Show older
-              </button>
-              <span className="mt-caps mt-caps--s mt-dim">{`last ${weeks} weeks`}</span>
+          {readOnly || draft ? (
+            <div className="mt-home-pad">
+              {readOnly ? (
+                <p className="mt-copy mt-dim">
+                  {`This track reads itself from ${tracker.value.connection.collection}. Its history is written by the sync, not by hand.`}
+                </p>
+              ) : null}
+              {draft ? (
+                <PastDay
+                  tracker={tracker}
+                  entries={entries}
+                  now={now}
+                  draft={draft}
+                  onDraft={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+                />
+              ) : null}
             </div>
-          </div>
+          ) : null}
 
           {days.length === 0 ? (
             <div className="mt-home-pad">

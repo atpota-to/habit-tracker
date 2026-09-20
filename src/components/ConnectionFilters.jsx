@@ -51,41 +51,45 @@ export default function ConnectionFilters({ collection, filters = [], onChange }
       {filters.map((f, i) => {
         const op = f.op || 'eq'
         return (
-          <div className="mt-group mt-tset-group mt-mt-2" key={i}>
-            <Field k={`Field ${i + 1}`}>
-              <TextInput
-                value={f.path || ''}
-                onChange={(val) => setRow(i, { path: val.trim() })}
-                label={`Condition ${i + 1} field path`}
-                placeholder="embed.$type"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-            </Field>
-            <Field k="Test" as="div" top note={OP_HELP[op]}>
-              <Words
-                ariaLabel={`Test for condition ${i + 1}`}
-                value={op}
-                onChange={(next) => setRow(i, { op: next })}
-                options={FILTER_OPS.map((o) => ({ id: o.op, label: o.label }))}
-              />
-            </Field>
-            {needsValue(op) ? (
-              <Field k="Value">
+          <div key={i}>
+            <div className="mt-group mt-tset-group mt-mt-2">
+              <Field k={`Field ${i + 1}`}>
                 <TextInput
-                  value={f.equals || ''}
-                  onChange={(val) => setRow(i, { equals: val })}
-                  label={`Condition ${i + 1} value`}
-                  placeholder="app.bsky.embed.external"
+                  value={f.path || ''}
+                  onChange={(val) => setRow(i, { path: val.trim() })}
+                  label={`Condition ${i + 1} field path`}
+                  placeholder="embed.$type"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                 />
               </Field>
-            ) : null}
-            <Field k="" as="div">
+              <Field k="Test" as="div" top note={OP_HELP[op]}>
+                <Words
+                  ariaLabel={`Test for condition ${i + 1}`}
+                  value={op}
+                  onChange={(next) => setRow(i, { op: next })}
+                  options={FILTER_OPS.map((o) => ({ id: o.op, label: o.label }))}
+                />
+              </Field>
+              {needsValue(op) ? (
+                <Field k="Value">
+                  <TextInput
+                    value={f.equals || ''}
+                    onChange={(val) => setRow(i, { equals: val })}
+                    label={`Condition ${i + 1} value`}
+                    placeholder="app.bsky.embed.external"
+                  />
+                </Field>
+              ) : null}
+            </div>
+            {/* Removing a condition is not a setting, so it is a word under the
+                run rather than a row with an empty key. */}
+            <div className="mt-mt-2">
               <Btn variant="text" onClick={() => removeRow(i)} ariaLabel={`Remove condition ${i + 1}`}>
                 Remove this condition
               </Btn>
-            </Field>
+            </div>
           </div>
         )
       })}

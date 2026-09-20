@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Empty from './mt/Empty.jsx'
-import Row, { Group, Section } from './mt/Row.jsx'
+import { Section } from './mt/Row.jsx'
 import Timeline from './mt/timeline/Timeline.jsx'
 import LogDay from './mt/log/LogDay.jsx'
 import Line from './mt/log/Line.jsx'
@@ -11,7 +11,10 @@ import { formatNum } from '../utils/format.js'
 import { dayKey, dayName, marksFor, parseDayKey, shiftAnchor, windowFor } from '../utils/timeline.js'
 import {
   NUMERIC_FIELD_TYPES,
+  bestByName,
   bestPerField,
+  fieldFigure,
+  fieldHead,
   groupByDay,
   hhmm,
   namingField,
@@ -27,9 +30,10 @@ import {
  *   the lane at week zoom (row stacks)
  *   → "Volume this week" — the first rollup, else the first numeric field —
  *     as one flat bar per session day, drawn in the track's tape label
- *   → the LAST session's rows as a table of Rows (the field that names a row
- *     at the left, its figures at the right, the rollup as the trailing word)
- *   → the best each numeric field has held, as one quiet line
+ *   → the LAST session's rows as a real TABLE: the field that names a row at
+ *     the left, then one right-aligned column per other field with its unit
+ *     named once in the head, then the rollup in the quiet voice
+ *   → the best each named row has reached, as one quiet line
  *   → every session as a Log line under its day head
  *
  * Tapping a row opens the form composer on it. Writing happens once, in the
@@ -131,7 +135,20 @@ export default function StructuredDetail({ tracker, entries = [] }) {
     [ordered, lastDay],
   )
   const namer = namingField(fields)
-  const best = useMemo(() => bestPerField(fields, entries), [fields, entries])
+  // The columns the table draws beside the name, in schema order. Past four
+  // of them (the rollup included) a 390px line is a smear, so the rows fall
+  // back to one joined figure line.
+  const cols = useMemo(() => fields.filter((f) => f.key !== namer?.key), [fields, namer])
+  const asTable = cols.length > 0 && cols.length + (measure ? 1 : 0) <= 4
+  // Geometry, so it rides an inline grid template (§B): the naming column
+  // takes what is left and every figure column is at least 52px wide.
+  const tpl = asTable
+    ? `minmax(0, 1fr) repeat(${cols.length + (measure ? 1 : 0)}, minmax(52px, auto))`
+    : 'minmax(0, 1fr) auto'
+  const best = useMemo(() => {
+    const named = bestByName(fields, entries)
+    return named.length ? named : bestPerField(fields, entries)
+  }, [fields, entries])
 
   const days = useMemo(() => groupByDay(ordered, now), [ordered, now])
   const today = dayKey(now)
@@ -140,6 +157,13 @@ export default function StructuredDetail({ tracker, entries = [] }) {
     if (!measure) return ''
     const n = valueOfRow(e)
     return n == null ? '' : `${formatNum(round2(n))}${measure.unit ? ` ${measure.unit}` : ''}`
+  }
+
+  // In the table the column head names the unit once, so the cell is bare.
+  const rollupFigure = (e) => {
+    if (!measure) return ''
+    const n = valueOfRow(e)
+    return n == null ? '' : formatNum(round2(n))
   }
 
   const open = (e) => openFormComposer(tracker.uri, e.rkey)
@@ -190,21 +214,55 @@ export default function StructuredDetail({ tracker, entries = [] }) {
 
       {lastRows.length ? (
         <Section
-          label={`${lastDay === today ? 'Today' : dayName(parseDayKey(lastDay))} · ${lastRows.length} ${lastRows.length === 1 ? 'row' : 'rows'}`}
-          note={measure ? measure.label : undefined}
+          label={`${lastDay === today ? 'Today' : dayName(parseDayKey(lastDay))} · ${lastRows.length} ${
+            lastRows.length === 1 ? 'row' : 'rows'
+          }`}
         >
-          <Group className="mt-sb-lastrows">
-            {lastRows.map((e, i) => (
-              <Row
-                key={e.rkey}
-                k={(namer ? rowLine([namer], e) : '') || `Row ${i + 1}`}
-                v={rowLine(fields, e, { skipKey: namer?.key }) || '—'}
-                t={rollupOf(e)}
-                onClick={() => open(e)}
-                ariaLabel={`Edit this row — ${rowLine(fields, e) || 'empty'}`}
-              />
-            ))}
-          </Group>
+          <div className="mt-sb-rows">
+            <div className="mt-sb-rowhead" style={{ gridTemplateColumns: tpl }}>
+              <span className="mt-ellipsis">{namer ? fieldHead(namer) : 'Row'}</span>
+              {asTable ? (
+                cols.map((f) => (
+                  <span key={f.key} className="mt-right">
+                    {fieldHead(f)}
+                  </span>
+                ))
+              ) : (
+                <span className="mt-right">{measure ? measure.label : 'Row'}</span>
+              )}
+              {asTable && measure ? (
+                <span className="mt-right">{measure.label}{measure.unit ? ` (${measure.unit})` : ''}</span>
+              ) : null}
+            </div>
+            {lastRows.map((e, i) => {
+              const byKey = {}
+              for (const fv of e.value?.fields || []) byKey[fv.key] = fv
+              return (
+                <button
+                  key={e.rkey}
+                  type="button"
+                  className="mt-sb-row"
+                  style={{ gridTemplateColumns: tpl }}
+                  onClick={() => open(e)}
+                  aria-label={`Edit this row — ${rowLine(fields, e) || 'empty'}`}
+                >
+                  <span className="mt-ellipsis">{(namer ? rowLine([namer], e) : '') || `Row ${i + 1}`}</span>
+                  {asTable ? (
+                    cols.map((f) => (
+                      <span key={f.key} className="mt-right mt-ellipsis">
+                        {fieldFigure(f, byKey[f.key]) || <span className="mt-dim">—</span>}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="mt-right mt-ellipsis">{rowLine(fields, e, { skipKey: namer?.key }) || '—'}</span>
+                  )}
+                  {asTable && measure ? (
+                    <span className="mt-right mt-dim mt-ellipsis">{rollupFigure(e) || '—'}</span>
+                  ) : null}
+                </button>
+              )
+            })}
+          </div>
           {best.length ? <p className="mt-sb-best">Best · {best.join(' · ')}</p> : null}
         </Section>
       ) : null}

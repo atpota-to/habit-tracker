@@ -33,7 +33,15 @@ import {
   nowX,
   windowFor,
 } from '../utils/timeline.js'
-import { ZOOM_WORDS, elapsedSeconds, folderWords, groupTracks, laneScrub, writeLastClock } from '../utils/homeView.js'
+import {
+  ZOOM_WORDS,
+  elapsedSeconds,
+  folderWords,
+  groupTracks,
+  laneScrub,
+  windowRange,
+  writeLastClock,
+} from '../utils/homeView.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TRACKS — the multitrack (docs/multitrack.md §G "Tracks", Week.dc.html).
@@ -56,7 +64,19 @@ const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinu
    The board
    ========================================================================== */
 
-function TracksBoard({ groups, win, now, marksByTrack, readings, scrubs, selected, onSelect, onScrub, onTapToday }) {
+function TracksBoard({
+  groups,
+  win,
+  now,
+  marksByTrack,
+  readings,
+  scrubs,
+  selected,
+  onSelect,
+  onScrub,
+  onTapToday,
+  rulerLabel,
+}) {
   const onKeyDown = (e) => {
     if (e.defaultPrevented) return
     // Arrow keys inside a lane belong to that lane's own figure.
@@ -110,8 +130,9 @@ function TracksBoard({ groups, win, now, marksByTrack, readings, scrubs, selecte
         onZoom={setZoom}
         onShift={(d) => shift(d)}
         onToday={() => today()}
-        rulerLabel="Track"
+        rulerLabel={rulerLabel}
         playheadLabel={x == null ? '' : `NOW ${hhmm(now)}`}
+        className={win.zoom === 'year' ? 'mt-home-year' : undefined}
       />
     </div>
   )
@@ -232,15 +253,18 @@ export default function TrackersView() {
 
   /* ---- chrome ---- */
 
+  // Week.dc.html's dim caps reading, in full: "4 of 6 kept so far". Misses are
+  // counted, never scolded (§I).
   const summary = useMemo(() => {
     const { kept, total } = keptOn(trackers, entriesByTracker, dayKey(now), now)
-    return total ? `${kept} of ${total} kept` : ''
+    return total ? `${kept} of ${total} kept so far` : ''
   }, [trackers, entriesByTracker, now])
 
   const title = labelForWindow(zoom, win)
+  const range = windowRange(zoom, win)
   // A STRING in the dep list, not the Date: the chrome re-registers only when
   // the words change (once a minute), not on every tick.
-  const statusLine = `Now ${hhmm(now)} · ${dayName(now)}${summary ? ` · ${summary} so far` : ''}`
+  const statusLine = `Now ${hhmm(now)} · ${dayName(now)}${summary ? ` · ${summary}` : ''}`
 
   const toggle = (
     <Toggle2
@@ -269,18 +293,18 @@ export default function TrackersView() {
       title: isMobile ? title : undefined,
       left: isMobile ? undefined : (
         <>
-          <span className="mt-caps--xl mt-ink mt-nowrap">{title}</span>
+          <span className="mt-caps--xl mt-ink mt-nowrap">{range ? `${title} · ${range}` : title}</span>
           {toggle}
         </>
       ),
       centre: isMobile ? toggle : zoomWords,
+      // The reading holds the bar's right edge on both sizes: the day's count
+      // on a phone (Week.dc.html), the whole status line on desktop
+      // (Desktop-Timeline.dc.html). "+ Track" is a word in the filter row.
       right: isMobile ? (
-        <>
-          {summary ? <span className="mt-caps mt-dim mt-nowrap">{summary}</span> : null}
-          <Btn variant="line" size="s" className="mt-home-addtrack" onClick={openCreate}>
-            + Track
-          </Btn>
-        </>
+        summary ? (
+          <span className="mt-caps mt-dim mt-ellipsis">{summary}</span>
+        ) : null
       ) : (
         <span className="mt-caps mt-dim mt-nowrap">{statusLine}</span>
       ),
@@ -290,7 +314,7 @@ export default function TrackersView() {
       // inspector is the page's second column (§C.1, §C.2).
       page: 'flush insp',
     }),
-    [title, summary, statusLine, isMobile, zoom, openChooser]
+    [title, range, summary, statusLine, isMobile, zoom, openChooser]
   )
   useChrome(chrome)
 
@@ -332,6 +356,9 @@ export default function TrackersView() {
 
   const loading = trackers.length === 0 && (status === 'idle' || status === 'loading')
   const words = folderWords(folders)
+  // Week.dc.html heads the column "Track"; the wider Desktop-Timeline board
+  // has room for the plural.
+  const rulerLabel = isMobile ? 'Track' : 'Tracks'
 
   let body
   if (loading) {
@@ -378,6 +405,7 @@ export default function TrackersView() {
         onSelect={onSelect}
         onScrub={onScrub}
         onTapToday={onTapToday}
+        rulerLabel={rulerLabel}
       />
     )
   }
@@ -397,13 +425,20 @@ export default function TrackersView() {
               ) : (
                 <span className="mt-caps mt-caps--s mt-dim">All tracks</span>
               )}
-              <button
-                type="button"
-                className="mt-btn mt-btn--text mt-btn--s mt-home-pastword"
-                onClick={() => openFolder(folderUri)}
-              >
-                {folderUri ? 'Edit the folder' : '+ Folder'}
-              </button>
+              <span className="mt-home-filter-r">
+                <button
+                  type="button"
+                  className="mt-btn mt-btn--text mt-btn--s mt-home-pastword"
+                  onClick={() => openFolder(folderUri)}
+                >
+                  {folderUri ? 'Edit the folder' : '+ Folder'}
+                </button>
+                {isMobile ? (
+                  <Btn variant="line" size="s" className="mt-home-addtrack" onClick={openCreate}>
+                    + Track
+                  </Btn>
+                ) : null}
+              </span>
             </div>
           ) : null}
         {body}

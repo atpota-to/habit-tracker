@@ -136,7 +136,7 @@ export default function QuickLogEditor({ open, onClose }) {
       foot={
         <>
           <Btn variant="text" onClick={onClose}>
-            Leave it as it was
+            Discard the changes
           </Btn>
           <Btn onClick={save}>Save the order</Btn>
         </>

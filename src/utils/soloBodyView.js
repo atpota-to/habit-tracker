@@ -90,10 +90,15 @@ export function monthWindow(start, end, now = new Date()) {
   return { zoom: 'year', start: cols[0].start, end: cols[cols.length - 1].end, cols }
 }
 
-/** 'Aug 20' — a milestone's date in the steps table. */
+/**
+ * 'Aug 20' — a milestone's date in the steps table. A bare 'YYYY-MM-DD' day
+ * key is read as a LOCAL civil day (`new Date(key)` would read it as UTC and
+ * slip a day west of Greenwich).
+ */
 export function shortDate(iso) {
-  const d = iso ? new Date(iso) : null
-  if (!d || Number.isNaN(d.getTime())) return ''
+  if (!iso) return ''
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? parseDayKey(iso) : new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
@@ -108,6 +113,25 @@ export function fieldDisplay(field, fv) {
   if (fv.value == null) return ''
   const real = fromStored(Number(fv.value) || 0, field.scale || 0)
   return `${formatNum(round2(real))}${field.unit ? ` ${field.unit}` : ''}`
+}
+
+/**
+ * The same datum WITHOUT its unit — a table column names the unit once in its
+ * head, so the cells under it are bare figures (Solo-Dataset.dc.html: the "kg"
+ * column reads 120, 82.5, bw).
+ */
+export function fieldFigure(field, fv) {
+  if (!fv) return ''
+  if (field.type === 'toggle') return fv.value ? 'Yes' : 'No'
+  if (field.type === 'text') return fv.text || ''
+  if (field.type === 'choice') return fv.choice || ''
+  if (fv.value == null) return ''
+  return formatNum(round2(fromStored(Number(fv.value) || 0, field.scale || 0)))
+}
+
+/** "Weight (kg)" — a column head: the name, and the unit once. */
+export function fieldHead(field) {
+  return `${field.label || field.key}${field.unit ? ` (${field.unit})` : ''}`
 }
 
 /** A stored row → the editable draft the composer holds. */
@@ -169,11 +193,30 @@ export function rollupAstsFor(rollups = [], fieldKeys = []) {
   })
 }
 
+/** Every field key a parsed rollup reads. Used to tell 0 from "not recorded". */
+export function astVars(ast, out = []) {
+  if (!ast) return out
+  if (ast.type === 'var') {
+    if (!out.includes(ast.name)) out.push(ast.name)
+  } else if (ast.type === 'neg') astVars(ast.operand, out)
+  else if (ast.type === 'op') {
+    astVars(ast.left, out)
+    astVars(ast.right, out)
+  }
+  return out
+}
+
 /**
  * One row's value for a parsed rollup. `rollupSeries` is per-DATE and cannot be
  * mapped back to an rkey when a day holds several rows, so a per-row read has
  * to evaluate the same ast itself — through the same whitelisted engine, never
  * `eval`.
+ *
+ * A row that does not carry EVERY column the expression reads has no value for
+ * it: `evalRollup` resolves a missing var to 0 so a chart never breaks, but a
+ * bodyweight chin-up did not do "0 kg of volume", it did volume nobody
+ * recorded. Such a row returns null and the table prints an em dash
+ * (Solo-Dataset.dc.html).
  */
 export function rowRollup(entry, ast, fieldScales = {}) {
   if (!ast) return null
@@ -182,6 +225,7 @@ export function rowRollup(entry, ast, fieldScales = {}) {
     if (fv?.key == null || fv.value == null) continue
     vals[fv.key] = fromStored(Number(fv.value) || 0, fieldScales[fv.key] || 0)
   }
+  for (const key of astVars(ast)) if (vals[key] == null) return null
   const n = evalRollup(ast, vals)
   return Number.isFinite(n) ? n : null
 }
@@ -225,6 +269,41 @@ export function bestPerField(fields = [], entries = []) {
     out.push(`${f.label || f.key} ${formatNum(round2(best))}${f.unit ? ` ${f.unit}` : ''}`)
   }
   return out
+}
+
+/**
+ * "Squat 85 kg (Aug 28)" — the best figure each NAMED row has reached, newest
+ * first, at most `limit` of them (Solo-Dataset.dc.html's "Best lifts" line).
+ *
+ * The naming field is the schema's own grouping key (the first text column),
+ * and the measure is the first numeric column carrying a unit — the one a
+ * personal best is actually about. Returns [] when the schema has no such
+ * pair, and the caller falls back to `bestPerField`.
+ */
+export function bestByName(fields = [], entries = [], { limit = 3 } = {}) {
+  const namer = namingField(fields)
+  const numeric = fields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type))
+  const measure = numeric.find((f) => f.unit) || null
+  if (!namer || !measure) return []
+
+  const byName = new Map()
+  for (const e of entries) {
+    let name = null
+    let real = null
+    for (const fv of e?.value?.fields || []) {
+      if (fv.key === namer.key) name = (fv.text || '').trim()
+      else if (fv.key === measure.key && fv.value != null) {
+        real = fromStored(Number(fv.value) || 0, measure.scale || 0)
+      }
+    }
+    if (!name || real == null) continue
+    const seen = byName.get(name)
+    if (!seen || real > seen.value) byName.set(name, { name, value: real, date: e?.value?.date || '' })
+  }
+  return [...byName.values()]
+    .sort((a, b) => b.value - a.value)
+    .slice(0, limit)
+    .map((b) => `${b.name} ${formatNum(round2(b.value))}${measure.unit ? ` ${measure.unit}` : ''}${b.date ? ` (${shortDate(b.date)})` : ''}`)
 }
 
 /* ---- the feed-shaped item a Log line opens --------------------------------- */

@@ -1,20 +1,30 @@
 import { Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
 import { Field } from './mt/Field.jsx'
-import { useTrackers, setTrackerEngagement, getDefaultEngagement } from '../state/trackerStore.js'
+import { useTrackers, setTrackerEngagement, setVisibility, getDefaultEngagement } from '../state/trackerStore.js'
 import { ENGAGEMENT_OPTIONS, engagementLabel } from '../utils/engagement.js'
 
 /**
- * Who can like or reply to this track and its entries.
+ * SOCIAL — where this track shows up, and who may respond to it.
  *
- * An advisory flag, not encryption — everything logged is world-readable on
- * the network either way; this only gates responses on this app. "Account
- * default" clears the per-track field so it inherits
+ * Settings.dc.html puts both flags in one section, under the note "a
+ * discoverability flag, not encryption", because they are the same KIND of
+ * thing: advisory surface rules, never privacy. Everything logged is
+ * world-readable on the network either way; visibility only keeps a track off
+ * the feed and the profile, and engagement only decides who may like or reply
+ * HERE. The copy says both out loud (§I).
+ *
+ * "Account default" clears the per-track engagement field so it inherits
  * `preferences.defaultEngagement`.
  *
- * MULTITRACK: the enum is a row of WORDS with the consequence printed under
- * it (§C.5, §I), not a list of cards.
+ * MULTITRACK: both enums are rows of WORDS with the consequence printed under
+ * them (§C.5), not lists of cards.
  */
+const VISIBILITY = [
+  { id: 'unlisted', label: 'Unlisted' },
+  { id: 'public', label: 'Public' },
+]
+
 export default function EngagementSettings({ tracker }) {
   const { trackers } = useTrackers()
   const cur = trackers.find((t) => t.uri === tracker.uri) || tracker
@@ -33,15 +43,31 @@ export default function EngagementSettings({ tracker }) {
       : `${chosen?.help || ''} Every record stays public on the network — this only decides who may respond here.`
 
   return (
-    <Section label="Social" note="advisory, not privacy">
-      <Field k="Who can reply" as="div" top note={note}>
-        <Words
-          ariaLabel="Who can reply"
-          value={own}
-          onChange={(v) => setTrackerEngagement(cur, v === 'default' ? '' : v)}
-          options={options}
-        />
-      </Field>
+    <Section label="Social" note="a discoverability flag, not encryption">
+      <div className="mt-group mt-tset-group">
+        <Field
+          k="Visibility"
+          as="div"
+          top
+          note="Every record is public on the network either way. Unlisted only keeps this track off the feed and your profile."
+        >
+          <Words
+            ariaLabel="Visibility"
+            value={cur.value?.visibility === 'public' ? 'public' : 'unlisted'}
+            onChange={(id) => setVisibility(cur, id)}
+            options={VISIBILITY}
+          />
+        </Field>
+
+        <Field k="Who can reply" as="div" top note={note}>
+          <Words
+            ariaLabel="Who can reply"
+            value={own}
+            onChange={(v) => setTrackerEngagement(cur, v === 'default' ? '' : v)}
+            options={options}
+          />
+        </Field>
+      </div>
     </Section>
   )
 }

@@ -12,7 +12,7 @@ import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from './goals.js'
 import { todayValueScaled, allTimeMaxScaled } from './metrics.js'
 import { hasConnection } from './connection.js'
-import { dayKey, hoursMins, keptOn, paceFor } from './timeline.js'
+import { dayKey, dayName, hoursMins, keptOn, paceFor } from './timeline.js'
 import { formatNum } from './format.js'
 
 /* ==========================================================================
@@ -302,4 +302,58 @@ export function ledgerUnit(tracker) {
   const unit = tracker.value?.unit || ''
   if (pace) return `${unit ? `${unit} · ` : ''}pace ${formatNum(Math.round(pace * 10) / 10)}`
   return unit || (scale > 0 ? 'figure' : 'count')
+}
+
+/* ==========================================================================
+   The window's range, and the two kept phrases (§I, Desktop-Timeline.dc.html)
+   ========================================================================== */
+
+/**
+ * 'Mon 14 – Sun 20' — the span the desktop top bar prints after the window's
+ * name ("Week 38 · Mon 14 – Sun 20"). A day or a year names itself, so they
+ * return ''.
+ */
+export function windowRange(zoom, window) {
+  if (!window || zoom !== 'week') return ''
+  const last = new Date(window.end.getTime() - 86400000)
+  return `${dayName(window.start)} – ${dayName(last)}`
+}
+
+/**
+ * A Log day head's count in the artboard's two voices: a finished day reads
+ * '5 of 6 kept', today reads '2 of 6 so far' (Log.dc.html). `keptSummary`
+ * writes the past day as '… kept so far', which is a day that is over.
+ */
+export function keptPhrase(text, today) {
+  if (!text) return text
+  return today ? text : String(text).replace(/ so far$/, '')
+}
+
+/** The same fix over a whole run of `logLines` days. */
+export function keptDays(days) {
+  return (days || []).map((d) => (d.today ? d : { ...d, kept: keptPhrase(d.kept, false) }))
+}
+
+/**
+ * The Ledger's cell text without the unit the column head already carries
+ * ("6 glasses" under a "glasses · goal 8" head reads "6"; Desktop-Log.dc.html).
+ * Only a number track's own unit is stripped — a duration, a rating word and a
+ * count keep every word they have.
+ */
+export function ledgerCells(tracker, cells) {
+  if (!tracker) return cells
+  const unit = substrateOf(tracker) === 'number' ? String(tracker?.value?.unit || '').trim() : ''
+  if (!unit) return cells
+  const tail = ` ${unit}`
+  return (cells || []).map((c) => (c.text && c.text.endsWith(tail) ? { ...c, text: c.text.slice(0, -tail.length) } : c))
+}
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** 'Sep 1 to 20' — the span the Ledger is showing (Desktop-Log.dc.html). */
+export function monthSpan(window, now = new Date()) {
+  if (!window) return ''
+  const start = window.start
+  const last = new Date(Math.min(window.end.getTime() - 86400000, now.getTime()))
+  return `${MONTHS_SHORT[start.getMonth()]} ${start.getDate()} to ${last.getDate()}`
 }

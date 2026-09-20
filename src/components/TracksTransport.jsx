@@ -84,13 +84,18 @@ function TracksTransport({ onChoose, desktop = false }) {
         </Btn>
       )}
 
-      <span className="mt-home-armed">
-        <span className="mt-dim">{running ? 'Recording' : armed ? 'Armed' : 'No time track'}</span>
-        <span>
-          {armed ? armed.value?.name || 'Untitled' : 'Make one to put a clock on it'}
-          {armed && category ? ` · ${category}` : ''}
+      {/* Week.dc.html's two quiet lines. The desk foot has none (the running
+          clip is named in the inspector and in the strip under the bar), so
+          the row there is buttons and the nav words. */}
+      {desktop ? null : (
+        <span className="mt-home-armed">
+          <span className="mt-dim">{running ? 'Recording' : armed ? 'Armed' : 'No time track'}</span>
+          <span>
+            {armed ? armed.value?.name || 'Untitled' : 'Make one to put a clock on it'}
+            {armed && category ? ` · ${category}` : ''}
+          </span>
         </span>
-      </span>
+      )}
 
       <Btn variant="line" size={size} onClick={openQuickLog}>
         + Mark

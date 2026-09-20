@@ -137,15 +137,6 @@ export default function NumberConfigSettings({ tracker }) {
         </Field>
       ) : null}
 
-      {inputMethod === 'rating' && locked ? (
-        <Row
-          k="Rating"
-          v={`${rating.min ?? 1} to ${rating.max ?? 5}`}
-          lock
-          note={lockNote(count, 'Changing the range a rating is read in')}
-        />
-      ) : null}
-
       {numeric ? (
         <div className="mt-tset-sub-block">
           <div className="mt-caps--s mt-mb-1">Quick figures</div>
@@ -157,9 +148,6 @@ export default function NumberConfigSettings({ tracker }) {
               setDirty(true)
             }}
           />
-          <p className="mt-copy mt-dim mt-mt-2">
-            The figures the mark sheet offers in one tap. “Add” stacks onto the day, “Set” replaces it.
-          </p>
         </div>
       ) : null}
 

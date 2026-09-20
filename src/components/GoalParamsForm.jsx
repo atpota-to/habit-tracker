@@ -390,7 +390,11 @@ export default function GoalParamsForm({
         <Field k="Deadline" note="Optional. A date the goal is read against.">
           <TextInput type="date" value={form.deadline} onChange={(v) => set({ deadline: v })} label="Deadline" />
         </Field>
-        {perDay != null && Number.isFinite(perDay) && perDay > 0 ? (
+        {/* The wizard (rows) says the pace here, inside the chosen option
+            (New-3-Goal.dc.html). In Settings the editor's own "Reads as …"
+            sentence carries it (Settings-Goal.dc.html), so it is not said
+            twice on one screen. */}
+        {layout === 'rows' && perDay != null && Number.isFinite(perDay) && perDay > 0 ? (
           <p className="mt-copy mt-dim mt-mt-2">
             That is {formatNum(Math.round(perDay * 10) / 10)}
             {unit ? ` ${unit}` : ''} a day on the pace line.

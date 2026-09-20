@@ -14,6 +14,7 @@ import {
   deleteGameRound,
   endGameSession,
   deleteGameSession,
+  restoreEntry,
 } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useScreen, exitFocus } from '../state/screenStore.js'
@@ -241,10 +242,14 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       onClose()
       return
     }
+    const doomed = session
     setBusy(true)
     try {
-      await deleteGameSession(tracker, session)
-      pushToast('Match discarded', 'info', 2500)
+      await deleteGameSession(tracker, doomed)
+      pushToast('Match discarded', 'info', 6000, {
+        label: 'Undo',
+        onAction: () => restoreEntry(tracker, doomed),
+      })
       onClose()
     } finally {
       setBusy(false)
@@ -302,7 +307,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       title={v.name || 'Match'}
       left={
         <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Cancel
+          {started ? 'Close' : 'Cancel'}
         </button>
       }
       right={tracker ? <SheetScreenControls /> : null}
@@ -375,9 +380,19 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
                           key={i}
                           k={`Round ${i + 1}`}
                           v={`${fmt(mineVal) || '—'}${versus ? ` — ${fmt(oppVal) || '—'}` : ''}`}
-                          t={finished ? undefined : 'Remove'}
-                          onClick={finished ? undefined : () => removeRound(i)}
-                          ariaLabel={finished ? undefined : `Remove round ${i + 1}`}
+                          t={
+                            finished ? undefined : (
+                              <Btn
+                                variant="text"
+                                size="s"
+                                onClick={() => removeRound(i)}
+                                disabled={busy}
+                                ariaLabel={`Remove round ${i + 1}`}
+                              >
+                                Remove
+                              </Btn>
+                            )
+                          }
                         />
                       )
                     })}

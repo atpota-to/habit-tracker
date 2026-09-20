@@ -6,9 +6,9 @@ import Sheet from './mt/Sheet.jsx'
 import { goalLine } from './mt/spec.js'
 import useEscapeClose from './settings/useEscapeClose.js'
 import { labelOf } from '../utils/labels.js'
-import { goalPeriods, goalScaleOf, readTarget, goalEquals, goalWords } from '../utils/trackSettingsView.js'
+import { goalPeriods, goalScaleOf, readTarget, goalEquals, goalWords, paceWords } from '../utils/trackSettingsView.js'
 import { deriveGoalStatus } from '../utils/goals.js'
-import { setGoal, clearGoal, useTrackers } from '../state/trackerStore.js'
+import { setGoal, clearGoal, projectMilestoneStatus, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 
@@ -98,12 +98,29 @@ export default function GoalSettings({ tracker }) {
   }, [tracker.uri])
   useEscapeClose(open, close)
 
-  // A project's steps ARE its goal; they are edited in the solo, not here.
-  if (substrate === 'project') return null
+  // A project's steps ARE its goal. There is no #goal object to edit, but the
+  // section still exists and says where the steps live — rule 5: a setting is
+  // never simply absent.
+  if (substrate === 'project') {
+    const steps = v.milestones || []
+    const done = projectMilestoneStatus(tracker).filter((r) => r.done).length
+    return (
+      <Section label="Goal" note="the steps are the goal">
+        <Group>
+          <Row
+            k="Steps"
+            v={steps.length ? `${done} of ${steps.length} done` : 'No steps yet'}
+            note="A project reads its progress from its steps, not from a target. Add, rename and reorder them in the track itself, under “Edit list”."
+          />
+        </Group>
+      </Section>
+    )
+  }
 
   const storedWords = goalWords(tracker, stored)
   const draftWords = goalWords(tracker, draft)
   const draftSpec = goalLine(draft, goalScaleOf(v, draft), substrate)
+  const pace = paceWords(tracker, draft)
   const dirty = !goalEquals(draft, stored)
 
   const status = stored ? deriveGoalStatus(tracker, entries) : null
@@ -151,9 +168,8 @@ export default function GoalSettings({ tracker }) {
             ) : (
               <span className="mt-meta mt-dim">A track with no goal is still a record.</span>
             )}
-            <Btn onClick={save} disabled={!dirty}>
-              {draft ? 'Save goal' : 'Remove goal'}
-            </Btn>
+            {/* Untouched, the primary is the way out — not a dead Save. */}
+            <Btn onClick={dirty ? save : close}>{dirty ? (draft ? 'Save goal' : 'Remove goal') : 'Done'}</Btn>
           </>
         }
       >
@@ -177,11 +193,13 @@ export default function GoalSettings({ tracker }) {
 
         <p className="mt-copy mt-mt-3">
           Reads as <span className="mt-num">{draftWords}</span>
+          {pace ? `, ${pace} on the pace line` : ''}
           {draftSpec === 'none' ? null : <span className="mt-dim"> — in a spec, {draftSpec}</span>}.
         </p>
         <p className="mt-copy mt-dim">
-          Status is derived from the entries and never stored, so changing the goal re-reads all{' '}
-          {entries.length} of them. It also applies to leagues that use this track.
+          {status?.label && !dirty ? `${status.label} so far. ` : ''}Status is derived from the entries and never
+          stored, so changing the goal re-reads all {entries.length} of them. It also applies to leagues that use this
+          track.
         </p>
       </Sheet>
     </Section>

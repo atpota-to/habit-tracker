@@ -91,19 +91,28 @@ export default function ListDetail({ tracker, entries = [] }) {
               <LogDay key={d.date} label={d.label} sub={d.sub} count={d.count > 1 ? `${d.count} entries` : ''}>
                 {d.items.map((e) => {
                   const v = e.value || {}
-                  // A titled page reads in 600 across the whole cell: `Line`
-                  // builds its aria-label by joining its props, so the cell has
-                  // to stay a STRING — the weight is the line's own class.
-                  const words = v.title
-                    ? [v.title, v.note].filter(Boolean).join(' — ')
-                    : v.note || v.choice || 'An entry'
+                  // A titled page reads TITLE in 600 and its first words in the
+                  // quiet voice, in one cell. The cell is then a node, so the
+                  // line is handed the spoken label itself.
+                  const words = v.note || v.choice || 'An entry'
+                  const cell = v.title ? (
+                    <>
+                      <span className="mt-sb-strong">{v.title}</span>
+                      {v.note ? <span className="mt-dim"> — {v.note}</span> : null}
+                    </>
+                  ) : (
+                    words
+                  )
+                  const spoken = [hhmm(v.createdAt), v.title, v.note || v.choice, v.backfill ? 'imported' : '']
+                    .filter(Boolean)
+                    .join(', ')
                   return (
                     <div key={e.rkey}>
                       <Line
-                        className={v.title ? 'mt-sb-line--titled' : undefined}
                         time={hhmm(v.createdAt)}
                         swatch={tracker.value?.color || null}
-                        track={words}
+                        track={cell}
+                        ariaLabel={v.title ? spoken : undefined}
                         entry={v.choice || ''}
                         total={v.backfill ? 'imported' : ''}
                         onPress={() => open(e)}

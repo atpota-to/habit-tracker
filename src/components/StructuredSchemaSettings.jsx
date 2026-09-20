@@ -9,7 +9,7 @@ import Words from './mt/Words.jsx'
 import Sheet from './mt/Sheet.jsx'
 import { Field, TextInput } from './mt/Field.jsx'
 import useEscapeClose from './settings/useEscapeClose.js'
-import { fieldDetail, fieldTypeWord, goalWords, lockNote, plural } from '../utils/trackSettingsView.js'
+import { fieldDetail, fieldTypeWord, goalWords, lockNote, plural, rollupDetail } from '../utils/trackSettingsView.js'
 import { parseRollupExpr } from '../utils/analytics.js'
 import { updateTracker, useTrackers, entriesFor } from '../state/trackerStore.js'
 import { generateRkey } from '../utils/tid.js'
@@ -270,7 +270,7 @@ export default function StructuredSchemaSettings({ tracker }) {
                   </span>
                   <span className="mt-cat-name">
                     <span className="mt-cat-n">{f.label || 'Unnamed field'}</span>
-                    <span className="mt-cat-s">{fieldDetail(f) || TYPE_HELP[f.type]}</span>
+                    <span className="mt-cat-s">{fieldDetail(f)}</span>
                   </span>
                   <span className="mt-tag">{fieldTypeWord(f)}</span>
                   <button
@@ -395,7 +395,7 @@ export default function StructuredSchemaSettings({ tracker }) {
                   <span className="mt-cat-move" />
                   <span className="mt-cat-name">
                     <span className="mt-cat-n">{r.label || 'Unnamed rollup'}</span>
-                    <span className="mt-cat-s">{r.expr || 'no expression yet'}</span>
+                    <span className="mt-cat-s">{rollupDetail(r) || 'no expression yet'}</span>
                   </span>
                   <span className="mt-tag">{ok ? 'reads' : 'invalid'}</span>
                   <button

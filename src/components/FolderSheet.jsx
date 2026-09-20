@@ -89,7 +89,7 @@ export default function FolderSheet({ open, uri, onClose }) {
       foot={
         <>
           <Btn variant="text" onClick={onClose}>
-            Leave it
+            {editing ? 'Discard the changes' : 'Discard it'}
           </Btn>
           <Btn onClick={submit} disabled={!name.trim() || saving}>
             {editing ? 'Save the folder' : 'Create the folder'}
