@@ -1,15 +1,16 @@
-import Btn from './grain/Btn.jsx'
+import Btn from './mt/Btn.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, followUser, unfollowUser } from '../state/trackerStore.js'
 
-// Follow/unfollow toggle for another account. Reads the viewer's own follow
-// records from the store so the state stays in sync everywhere (feed rows,
+// Follow / unfollow another account. Reads the viewer's own follow records
+// from the store, so the state stays in sync everywhere (lines, threads,
 // profiles) and updates optimistically. Renders nothing for yourself.
 //
-// GRAIN: a bordered rectangle, never a pill. Following reads quiet (the state
-// is already true, so it needs no emphasis); not-following reads as a normal
-// button. No accent — a follow is not a derived value.
-export default function FollowButton({ did, className = '' }) {
+// MULTITRACK: a word in a rectangle. Not following is the outline secondary;
+// already following is the quiet underlined word, because the state is
+// already true and needs no emphasis. The profile foot asks for the ink form
+// (Profile.dc.html) through `variant`.
+export default function FollowButton({ did, className = '', variant, size = 's' }) {
   const { session } = useAuth()
   const { follows } = useTrackers()
   if (!did || did === session?.did) return null
@@ -23,8 +24,8 @@ export default function FollowButton({ did, className = '' }) {
 
   return (
     <Btn
-      size="sm"
-      variant={following ? 'quiet' : 'default'}
+      variant={variant || (following ? 'text' : 'line')}
+      size={size}
       className={className || undefined}
       onClick={toggle}
       aria-pressed={following}

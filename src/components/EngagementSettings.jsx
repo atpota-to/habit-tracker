@@ -1,35 +1,47 @@
-import Section from './grain/Section.jsx'
-import OptionList from './grain/OptionList.jsx'
+import { Section } from './mt/Row.jsx'
+import Words from './mt/Words.jsx'
+import { Field } from './mt/Field.jsx'
 import { useTrackers, setTrackerEngagement, getDefaultEngagement } from '../state/trackerStore.js'
 import { ENGAGEMENT_OPTIONS, engagementLabel } from '../utils/engagement.js'
 
-// Per-tracker engagement gate, shown in the tracker detail sheet's Settings. Sets
-// who can like/comment on THIS tracker and its entries; "Account default" clears
-// the per-tracker field so it inherits preferences.defaultEngagement.
-//
-// GRAIN: the options ARE the rows, each stating its consequence — no card, no
-// select, nothing folded away.
+/**
+ * Who can like or reply to this track and its entries.
+ *
+ * An advisory flag, not encryption — everything logged is world-readable on
+ * the network either way; this only gates responses on this app. "Account
+ * default" clears the per-track field so it inherits
+ * `preferences.defaultEngagement`.
+ *
+ * MULTITRACK: the enum is a row of WORDS with the consequence printed under
+ * it (§C.5, §I), not a list of cards.
+ */
 export default function EngagementSettings({ tracker }) {
   const { trackers } = useTrackers()
   const cur = trackers.find((t) => t.uri === tracker.uri) || tracker
   const own = cur.value?.engagement || 'default'
   const def = getDefaultEngagement()
+  const chosen = ENGAGEMENT_OPTIONS.find((o) => o.value === own)
 
   const options = [
-    { value: 'default', label: `Account default (${engagementLabel(def)})`, sub: 'Follow your account-wide setting.' },
-    ...ENGAGEMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label, sub: o.help })),
+    { id: 'default', label: 'Account default' },
+    ...ENGAGEMENT_OPTIONS.map((o) => ({ id: o.value, label: o.label })),
   ]
-  const set = (v) => setTrackerEngagement(cur, v === 'default' ? '' : v)
+
+  const note =
+    own === 'default'
+      ? `Follows your account-wide setting, which is ${engagementLabel(def).toLowerCase()} right now. Every record stays public on the network — this only decides who may respond here.`
+      : `${chosen?.help || ''} Every record stays public on the network — this only decides who may respond here.`
 
   return (
-    <Section label="Engagement">
-      <div className="g-stack">
-        <p className="g-lede">
-          Who can like or comment on this tracker and its entries. Everything you log stays public on the network; this
-          only controls responses on this app.
-        </p>
-        <OptionList ariaLabel="Who can engage" value={own} onChange={set} options={options} />
-      </div>
+    <Section label="Social" note="advisory, not privacy">
+      <Field k="Who can reply" as="div" top note={note}>
+        <Words
+          ariaLabel="Who can reply"
+          value={own}
+          onChange={(v) => setTrackerEngagement(cur, v === 'default' ? '' : v)}
+          options={options}
+        />
+      </Field>
     </Section>
   )
 }

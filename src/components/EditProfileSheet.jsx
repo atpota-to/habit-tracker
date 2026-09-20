@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
-import Sheet from './Sheet.jsx'
-import Btn from './grain/Btn.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Btn from './mt/Btn.jsx'
 import ProfileFormFields from './profile/ProfileFormFields.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, saveProfile, importBskyProfile, getBskyProfileRecord } from '../state/trackerStore.js'
@@ -11,10 +10,10 @@ import { uploadBlobImage } from '../utils/images.js'
 import { pushToast } from '../state/toastStore.js'
 import { SHOW_PROFILE_BANNER } from '../constants/features.js'
 
-// Edit the user's custom app profile (to.atpota.tracker.profile). Avatar/banner
-// picks are uploaded as blobs on save (needs a connection); the record write
-// itself rides the offline-first outbox. A returning user with a Bluesky profile
-// but no custom record yet gets a one-tap "Import from Bluesky" shortcut.
+// Edit your custom app profile (to.atpota.tracker.profile). Avatar/banner
+// picks upload as blobs on save (that needs a connection); the record write
+// itself rides the offline-first outbox. A returning user with a Bluesky
+// profile but no custom record yet gets the one-tap import.
 export default function EditProfileSheet({ open, onClose }) {
   const { session, oauthClient } = useAuth()
   const { profile } = useTrackers()
@@ -41,8 +40,8 @@ export default function EditProfileSheet({ open, onClose }) {
     setAvatarPreview(null)
     setBannerPreview(null)
     setBusy(false)
-    // Offer the import shortcut only when there's a Bluesky profile to import and
-    // we haven't already made a custom one.
+    // Offer the import only when there's a Bluesky profile to import and we
+    // haven't already made a custom one.
     if (!eff.hasCustom) getBskyProfileRecord().then((r) => setHasBsky(!!r))
     else setHasBsky(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -110,27 +109,32 @@ export default function EditProfileSheet({ open, onClose }) {
     }
   }
 
-  // Thumb-first: the one primary control sits in the sticky footer.
-  const footer = (
-    <div className="g-spread">
-      <Btn size="lg" variant="quiet" onClick={onClose} disabled={busy}>
-        Cancel
-      </Btn>
-      <Btn size="lg" variant="primary" className="g-grow" onClick={save} disabled={!dirty || busy} loading={busy}>
-        {busy ? 'Saving…' : 'Save profile'}
-      </Btn>
-    </div>
-  )
-
   return (
-    <Sheet open={open} onClose={onClose} title="Edit profile" footer={footer}>
-      {hasBsky && (
-        <div className="g-mb-4">
-          <Btn block icon={<Download size={16} />} onClick={doImport} disabled={busy}>
-            Import from Bluesky
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Edit profile"
+      scrim={false}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Cancel
+        </button>
+      }
+      foot={
+        <>
+          {hasBsky ? (
+            <Btn variant="text" onClick={doImport} disabled={busy}>
+              Import from Bluesky
+            </Btn>
+          ) : (
+            <span />
+          )}
+          <Btn onClick={save} disabled={!dirty || busy}>
+            {busy ? 'Saving…' : 'Save profile'}
           </Btn>
-        </div>
-      )}
+        </>
+      }
+    >
       <ProfileFormFields
         name={session?.displayName}
         handle={eff.handle}

@@ -1,17 +1,21 @@
 import { useState } from 'react'
-import Section from './grain/Section.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import OptionList from './grain/OptionList.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Words from './mt/Words.jsx'
 import { useTrackers, setDefaultEngagement, applyEngagementToAll } from '../state/trackerStore.js'
 import { openBlockedAccounts } from '../state/uiStore.js'
 import { ENGAGEMENT_OPTIONS, engagementLabel } from '../utils/engagement.js'
 import { pushToast } from '../state/toastStore.js'
 
-const ENGAGEMENT_ROWS = ENGAGEMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label, sub: o.help }))
+const ENGAGEMENT_WORDS = ENGAGEMENT_OPTIONS.map((o) => ({ id: o.value, label: o.label }))
+const HELP = Object.fromEntries(ENGAGEMENT_OPTIONS.map((o) => [o.value, o.help]))
 
-// Safety & moderation: the account-wide default engagement gate (applied to new
-// trackers and any tracker without its own setting), a one-tap "apply to every
-// existing tracker", and the way in to the blocked-accounts manager.
+// Safety and moderation: the account-wide default engagement gate (used by new
+// tracks and any track without its own setting), one word that applies it to
+// every existing track, and the way in to the blocked-accounts manager.
+//
+// MULTITRACK: the five modes are a wrapping row of words (§C.5), and the
+// honest note under them says the gate is advisory — every record stays public
+// on the network either way.
 export default function ModerationSection() {
   const { preferences, blocks, trackers } = useTrackers()
   const def = preferences?.value?.defaultEngagement || 'everyone'
@@ -22,48 +26,45 @@ export default function ModerationSection() {
     setApplying(true)
     try {
       const n = await applyEngagementToAll(def)
-      pushToast(`Applied to ${n} tracker${n === 1 ? '' : 's'}`, 'success')
+      pushToast(`Applied to ${n} track${n === 1 ? '' : 's'}`, 'success')
     } finally {
       setApplying(false)
     }
   }
 
   return (
-    <Section label="Safety & moderation">
-      <p className="g-lede">
-        Who can like or comment on your trackers. New trackers use this default; each one can override it in its own
-        settings.
-      </p>
-
-      <div className="g-mt-3">
-        <OptionList
-          value={def}
-          onChange={setDefaultEngagement}
-          options={ENGAGEMENT_ROWS}
-          ariaLabel="Default engagement"
-        />
+    <Section label="Moderation" note="a gate on this app’s surfaces, not encryption">
+      <Group>
+        <Row>
+          <span className="mt-row-k">Who can reply</span>
+          <Words
+            value={def}
+            onChange={setDefaultEngagement}
+            options={ENGAGEMENT_WORDS}
+            ariaLabel="Default engagement"
+          />
+          <span className="mt-row-t" aria-hidden="true" />
+        </Row>
+      </Group>
+      <div className="mt-note">
+        {HELP[def]} New tracks start here, and each one can say something else in its own settings. Every record
+        is public on the network either way.
       </div>
 
-      {/* Every control is a row (§F.4) — the quoted default lives in the sub,
-          where long labels wrap instead of bursting a button. The blocked count
-          stays silent at zero; the row is a link either way. */}
-      <Group className="g-mt-4">
+      <Group>
         <Row
-          label="Apply to existing trackers"
-          sub={
-            applying
-              ? 'Applying…'
-              : `Sets all ${trackers.length} tracker${trackers.length === 1 ? '' : 's'} to “${engagementLabel(def)}”`
-          }
-          onPress={applyAll}
+          k="Apply to all"
+          v={applying ? 'Applying…' : `Set all ${trackers.length} to “${engagementLabel(def)}”`}
+          t="›"
+          onClick={applyAll}
           disabled={applying || !trackers.length}
+          ariaLabel={`Apply ${engagementLabel(def)} to all ${trackers.length} tracks`}
         />
         <Row
-          label="Blocked accounts"
-          value={blocks.length > 0 ? blocks.length : null}
-          tone="quiet"
-          chevron
-          onPress={openBlockedAccounts}
+          k="Blocked accounts"
+          v={blocks.length > 0 ? `${blocks.length} blocked` : 'None'}
+          t="›"
+          onClick={openBlockedAccounts}
         />
       </Group>
     </Section>

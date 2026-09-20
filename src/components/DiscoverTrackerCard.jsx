@@ -1,20 +1,18 @@
 import { useState } from 'react'
-import { Download, Check } from 'lucide-react'
-import Row from './grain/Row.jsx'
-import Btn from './grain/Btn.jsx'
-import TrackerGlyph from './TrackerGlyph.jsx'
+import Row from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
 import ModerationMenu from './ModerationMenu.jsx'
 import { SUBSTRATE_META } from '../constants/kinds.js'
 import { copyTracker } from '../state/trackerStore.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { pushToast } from '../state/toastStore.js'
 
-// A public tracker surfaced on Discover (and on a public profile). "Save" copies
-// it into the user's own repo with a backlink to the original (source_uri).
+// A PUBLIC TRACK SOMEONE ELSE MADE — one row (MULTITRACK §G "Sessions").
 //
-// GRAIN: one 2u row — name + who/what underneath, Save and the ⋯ menu at the
-// right. No card, no border box, no substrate tint. `.g-row--pe` restores
-// pointer events because the row nests real controls.
+// The key names the kind, the value is the track (its tape swatch and name),
+// and the trailing word is the verb: Save. Who made it, how often it has been
+// saved and what it is for read as the quiet note under the row. Saving
+// copies the record into your own repo with a backlink to the original.
 export default function DiscoverTrackerCard({ item }) {
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -29,54 +27,47 @@ export default function DiscoverTrackerCard({ item }) {
     try {
       await copyTracker(substrate, record, { uri: item.uri, did: item.did, handle: item.handle })
       setSaved(true)
-      pushToast('Saved to your trackers', 'success')
+      pushToast('Saved to your tracks', 'success')
     } catch {
-      pushToast('Couldn’t save this tracker', 'error')
+      pushToast('Couldn’t save this track', 'error')
     } finally {
       setSaving(false)
     }
   }
 
-  const meta = [
-    SUBSTRATE_META[substrate]?.label,
-    `@${handle}`,
-    item.save_count > 0 ? `saved ${item.save_count}×` : null,
-  ]
+  const meta = [`@${handle}`, item.save_count > 0 ? `saved ${item.save_count}×` : null, item.description]
     .filter(Boolean)
     .join(' · ')
 
   return (
-    <Row units={2} rowClassName="g-row--pe">
-      {/* Same leading glyph slot as every other tracker row on this tab, so the
-          name column's left edge doesn't shift between scopes. */}
-      <span className="g-row-icon">
-        <TrackerGlyph icon={record.icon} substrate={substrate} size={15} />
-      </span>
-      <span className="g-k g-k--stack g-trunc">
-        <b>{item.name || 'Untitled'}</b>
-        <span className="g-sub g-trunc">{item.description ? `${meta} · ${item.description}` : meta}</span>
-      </span>
-      <span className="g-inline g-nowrap">
-        <Btn
-          size="sm"
-          variant={saved ? 'quiet' : 'primary'}
-          onClick={save}
-          disabled={saving || saved}
-          icon={saved ? <Check size={14} /> : <Download size={14} />}
-        >
-          {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
-        </Btn>
-        <ModerationMenu
-          target={{
-            type: 'tracker',
-            uri: item.uri,
-            did: item.did,
-            collection: TRACKER_COLLECTIONS[substrate],
-            handle: item.handle,
-            label: 'this tracker',
-          }}
-        />
-      </span>
-    </Row>
+    <Row
+      k={SUBSTRATE_META[substrate]?.label || 'Track'}
+      note={meta}
+      swatch={record.color || null}
+      v={item.name || 'Untitled'}
+      t={
+        <span className="mt-flex mt-gap-2">
+          <Btn
+            variant={saved ? 'text' : 'line'}
+            size="s"
+            onClick={save}
+            disabled={saving || saved}
+            ariaLabel={saved ? `${item.name || 'Track'} saved` : `Save ${item.name || 'this track'}`}
+          >
+            {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
+          </Btn>
+          <ModerationMenu
+            target={{
+              type: 'tracker',
+              uri: item.uri,
+              did: item.did,
+              collection: TRACKER_COLLECTIONS[substrate],
+              handle: item.handle,
+              label: 'this tracker',
+            }}
+          />
+        </span>
+      }
+    />
   )
 }

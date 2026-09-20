@@ -1,21 +1,29 @@
-import { useState, useEffect } from 'react'
-import { Send } from 'lucide-react'
-import Section from './grain/Section.jsx'
-import { Group } from './grain/Row.jsx'
-import Toggle from './grain/Toggle.jsx'
-import Field from './grain/Field.jsx'
-import OptionList from './grain/OptionList.jsx'
-import ScrubRow from './grain/ScrubRow.jsx'
-import Btn from './grain/Btn.jsx'
-import Banner from './grain/Banner.jsx'
-import { useTrackers, saveShareConfig, previewTrackerShare, isAutoShareEnabled } from '../state/trackerStore.js'
+import { useEffect, useState } from 'react'
+import { Section } from './mt/Row.jsx'
+import Words from './mt/Words.jsx'
+import Btn from './mt/Btn.jsx'
+import { Field, TextInput } from './mt/Field.jsx'
+import {
+  useTrackers,
+  saveShareConfig,
+  previewTrackerShare,
+  isAutoShareEnabled,
+} from '../state/trackerStore.js'
 import { hasConnection } from '../utils/connection.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { pushToast } from '../state/toastStore.js'
 
-// Auto-share triggers offered per tracker shape. "cadence" (every N) is
-// universal; the event triggers depend on what the substrate + goal can measure.
-// Each option states its consequence — that sentence IS the option.
+/**
+ * Auto cross-post this track's logs to your own Bluesky.
+ *
+ * Opt-in per track. The triggers a track can offer depend on what its
+ * substrate and goal can measure; a connected (auto-tracked) track has nothing
+ * hand-logged to announce, so it says so instead.
+ *
+ * MULTITRACK: on/off is a pair of WORDS, the cadence is a short run of figures
+ * with a typed fallback, the trigger is words, and the message is a plain
+ * input. There is no switch and no stepper (§J).
+ */
 const TRIGGERS = {
   streak: [
     { value: 'cadence', label: 'Every N logs' },
@@ -33,10 +41,9 @@ const TRIGGERS = {
     { value: 'goal', label: 'When complete' },
   ],
   // Time sessions: cadence counts sessions; streak/goal ride the same derived
-  // machinery as number. 'record' is deliberately NOT offered — a Time personal
-  // best is a DAY TOTAL, but the store's record detection compares the single
-  // just-logged value against the prior per-entry max, which for time would be
-  // one session's seconds. Needs store-side day-total plumbing first.
+  // machinery as number. 'record' is deliberately NOT offered — a time
+  // personal best is a DAY TOTAL, and the store's record detection compares
+  // one just-logged value against the prior per-entry max.
   time: [{ value: 'cadence', label: 'Every N sessions' }],
   timeStreak: [
     { value: 'cadence', label: 'Every N sessions' },
@@ -48,7 +55,6 @@ const TRIGGERS = {
   ],
 }
 
-// Map a tracker's substrate + goal to its offered trigger set.
 function triggersFor(tracker) {
   const substrate = substrateOf(tracker)
   if (substrate === 'project') return TRIGGERS.project
@@ -64,21 +70,19 @@ function triggersFor(tracker) {
   return TRIGGERS.number
 }
 
-// One line each: these ride a `.g-sub`, which is a single line inside a 2u row.
 const TRIGGER_HELP = {
-  cadence: 'On a fixed cadence, as you log',
-  goal: 'Once, the moment you reach your goal',
-  record: 'When a log beats your all-time best',
+  cadence: 'On a fixed cadence, as you log.',
+  goal: 'Once, the moment you reach the goal.',
+  record: 'When a log beats your all-time best.',
   streak: 'At 7 days, 30 days, 100 days…',
 }
 
-// Per-tracker "auto cross-post to Bluesky" config, shown in the tracker detail
-// sheet's Settings. Opt-in per tracker; connected (auto-tracked) trackers can't
-// manual-log so sharing is disabled for them.
-//
-// GRAIN: rows all the way down. The switch is a row, the triggers are a radio
-// group of rows, and the cadence is a scrub along the row with the typed
-// fallback every scrub has.
+const EVERY_STEPS = [1, 3, 7, 30]
+const ONOFF = [
+  { id: 'off', label: 'Off' },
+  { id: 'on', label: 'On' },
+]
+
 export default function ShareSettings({ tracker }) {
   const { trackers } = useTrackers()
   const cur = trackers.find((t) => t.uri === tracker.uri) || tracker
@@ -88,117 +92,154 @@ export default function ShareSettings({ tracker }) {
   const trigger = share.trigger && triggers.some((t) => t.value === share.trigger) ? share.trigger : 'cadence'
 
   const [every, setEvery] = useState(String(share.every || 1))
+  const [message, setMessage] = useState(share.message || '')
   useEffect(() => {
     setEvery(String(cur.value?.share?.every || 1))
   }, [cur.value?.share?.every])
+  useEffect(() => {
+    setMessage(cur.value?.share?.message || '')
+  }, [cur.value?.share?.message])
 
   const enabled = !!share.enabled
   const globalOff = !isAutoShareEnabled()
-  const isLog = substrateOf(cur) === 'list'
-  const isProject = substrateOf(cur) === 'project'
-  const isTime = substrateOf(cur) === 'time'
-  const unitWord = isLog ? 'entries' : isProject ? 'milestones' : isTime ? 'sessions' : 'logs'
-  const unitOne = isLog ? 'entry' : isProject ? 'milestone' : isTime ? 'session' : 'log'
-  const words = (n) => `${n} ${n === 1 ? unitOne : unitWord}`
+  const substrate = substrateOf(cur)
+  const unitOne =
+    substrate === 'list' ? 'entry' : substrate === 'project' ? 'milestone' : substrate === 'time' ? 'session' : 'log'
+  const unitMany =
+    substrate === 'list' ? 'entries' : substrate === 'project' ? 'milestones' : substrate === 'time' ? 'sessions' : 'logs'
 
-  const setEnabled = (on) => {
-    saveShareConfig(cur, { ...share, enabled: on, trigger, every: Math.max(1, Number(every) || 1) })
-    if (on && globalOff) pushToast('Auto-sharing is paused app-wide. Turn it on in Settings.', 'info', 4000)
+  const everyN = Math.max(1, Math.min(365, Math.floor(Number(every) || 1)))
+
+  const setEnabled = (id) => {
+    const on = id === 'on'
+    saveShareConfig(cur, { ...share, enabled: on, trigger, every: everyN })
+    if (on && globalOff) pushToast('Auto-sharing is paused for the whole app. Turn it on in Settings.', 'info', 4000)
   }
   const setTrigger = (t) => saveShareConfig(cur, { ...share, trigger: t })
   const commitEvery = (n) => {
     const clamped = Math.max(1, Math.min(365, Math.floor(Number(n) || 1)))
     setEvery(String(clamped))
-    if (enabled) saveShareConfig(cur, { ...share, every: clamped })
+    saveShareConfig(cur, { ...share, every: clamped })
   }
-  const setIncludeStreak = (v) => saveShareConfig(cur, { ...share, includeStreak: v })
+  const commitMessage = () => {
+    const next = message.trim()
+    if ((cur.value?.share?.message || '') === next) return
+    saveShareConfig(cur, { ...share, message: next || undefined })
+  }
 
   if (connected) {
     return (
-      <Section label="Share to Bluesky">
-        <p className="g-lede">
-          This tracker auto-tracks from a connected lexicon, so there’s nothing to hand-log. Bluesky accountability
-          posts aren’t available here.
+      <Section label="Sharing" note="posts to your own Bluesky">
+        <p className="mt-copy mt-dim">
+          This track reads from a connected collection, so there is nothing hand-logged to announce. Accountability
+          posts are not offered here.
         </p>
       </Section>
     )
   }
 
+  const everyOptions = [
+    ...EVERY_STEPS.map((n) => ({ id: String(n), label: String(n) })),
+    ...(EVERY_STEPS.includes(everyN) ? [] : [{ id: String(everyN), label: String(everyN) }]),
+  ]
+
   return (
-    <Section label="Share to Bluesky">
-      <div className="g-stack">
-        <p className="g-lede">
-          Auto-post your progress to Bluesky, with a link back so friends can follow along and join. Your first post
-          shows a preview before anything publishes.
-        </p>
+    <Section label="Sharing" note="posts to your own Bluesky">
+      <Field
+        k="Auto-post"
+        as="div"
+        note={`Publishes to your own Bluesky account with a link back, so people can follow along.${
+          globalOff ? ' Auto-sharing is paused for the whole app right now, so nothing will publish.' : ''
+        } The first post per track opens a preview before anything goes out.`}
+        top
+      >
+        <Words ariaLabel="Auto-post" value={enabled ? 'on' : 'off'} onChange={setEnabled} options={ONOFF} />
+      </Field>
 
-        <Group>
-          <Toggle
-            label="Auto-post"
-            sub="Publishes to your own Bluesky account"
-            checked={enabled}
-            onChange={setEnabled}
-            onLabel="On"
-            offLabel="Off"
+      {enabled && triggers.length > 1 ? (
+        <Field k="Post when" as="div" top note={TRIGGER_HELP[trigger]}>
+          <Words
+            ariaLabel="Post when"
+            value={trigger}
+            onChange={setTrigger}
+            options={triggers.map((t) => ({ id: t.value, label: t.label }))}
           />
-        </Group>
+        </Field>
+      ) : null}
 
-        {/* The triggers are on screen once auto-post is on: a summary row that
-            unfolded them carried no affordance, and its `.g-sub` was cut. */}
-        {enabled && triggers.length > 1 && (
-          <Field label="Post when">
-            <OptionList
-              ariaLabel="Post when"
-              value={trigger}
-              onChange={setTrigger}
-              options={triggers.map((t) => ({ value: t.value, label: t.label, sub: TRIGGER_HELP[t.value] }))}
+      {enabled && trigger === 'cadence' ? (
+        <>
+          <Field k="Every" as="div" top note={`Posts once every ${everyN} ${everyN === 1 ? unitOne : unitMany}.`}>
+            <Words
+              ariaLabel={`Post every N ${unitMany}`}
+              value={String(everyN)}
+              onChange={(id) => commitEvery(id)}
+              options={everyOptions}
             />
           </Field>
-        )}
-
-        {enabled && trigger === 'cadence' && (
-          <ScrubRow
-            label="Post every"
-            sub={`Drag to change — 1 ${unitOne} posts every time`}
-            value={Math.max(1, Number(every) || 1)}
-            min={1}
-            max={365}
-            step={1}
-            fine
-            top
-            format={words}
-            parse={(s) => {
-              const n = Math.floor(Number(String(s).replace(/[^0-9.-]/g, '')))
-              return Number.isFinite(n) ? n : null
-            }}
-            ariaLabel={`Post every N ${unitWord}`}
-            onChange={(n) => setEvery(String(n))}
-            onCommit={commitEvery}
-          />
-        )}
-
-        {enabled && trigger === 'cadence' && !isProject && (
-          <Group>
-            <Toggle
-              label={isLog ? 'Include a text snippet' : 'Include streak / value'}
-              sub="Off posts the tracker’s name alone"
-              checked={share.includeStreak !== false}
-              onChange={setIncludeStreak}
-              onLabel="Included"
-              offLabel="Name only"
+          <Field k="Or type one">
+            <TextInput
+              value={every}
+              inputMode="numeric"
+              label={`Post every how many ${unitMany}`}
+              onChange={setEvery}
+              onBlur={() => commitEvery(every)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  commitEvery(every)
+                }
+              }}
+              placeholder="1"
             />
-          </Group>
-        )}
+          </Field>
+        </>
+      ) : null}
 
-        {enabled && (
-          <>
-            <Btn icon={<Send size={16} />} onClick={() => previewTrackerShare(cur)}>
+      {enabled && trigger === 'cadence' && substrate !== 'project' ? (
+        <Field
+          k="Include"
+          as="div"
+          top
+          note="Off posts the track's name alone, with no figure and no streak."
+        >
+          <Words
+            ariaLabel="What the post says"
+            value={share.includeStreak === false ? 'name' : 'full'}
+            onChange={(id) => saveShareConfig(cur, { ...share, includeStreak: id === 'full' })}
+            options={[
+              { id: 'full', label: substrate === 'list' ? 'A snippet' : 'The figure' },
+              { id: 'name', label: 'Name only' },
+            ]}
+          />
+        </Field>
+      ) : null}
+
+      {enabled ? (
+        <>
+          <Field k="Message" note="Optional. Written above the link in every post from this track.">
+            <TextInput
+              value={message}
+              onChange={setMessage}
+              onBlur={commitMessage}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  commitMessage()
+                }
+              }}
+              label="Message"
+              maxLength={200}
+              placeholder="Still going."
+            />
+          </Field>
+          <div className="mt-mt-3">
+            <Btn variant="line" onClick={() => previewTrackerShare(cur)}>
               Preview a post
             </Btn>
-            {globalOff && <Banner>Auto-sharing is paused for the whole app (see Settings → Share to Bluesky).</Banner>}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      ) : null}
     </Section>
   )
 }

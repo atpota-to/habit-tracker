@@ -1,37 +1,35 @@
 import { useState } from 'react'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
 import { cricketState, markGlyph, CRICKET_KEYS, MARKS_TO_CLOSE } from '../utils/cricket.js'
-import Segmented from './Segmented.jsx'
-import Btn from './grain/Btn.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import Section from './grain/Section.jsx'
-import { cx } from '../utils/grain.js'
 
-// The Cricket fast-entry scoreboard, in Grain: the BOARD IS A RUN OF ROWS. One
-// 2-unit row per target (20→15, Bull), the two sides' committed marks read as
-// the row's own cells. The ACTIVE thrower's cell is the control — each tap adds
-// a mark to the in-progress turn (shown as a live accent "+n"); "Score turn"
-// commits the turn as one round via onCommitTurn(side, fieldValues) and flips
-// the thrower. Points + closing are derived live by the Cricket engine, so they
-// read in the accent.
+/**
+ * The Cricket board — MULTITRACK §H ("Scorecard: the players as rows, the
+ * rounds as rows, the result as Words").
+ *
+ * A PLAIN TABLE in ink and rules: one line per target (20 → 15, Bull), your
+ * marks at the left, the opponent's at the right, the target's name between
+ * them. The thrower's own cell is the control: each tap adds a mark to the
+ * turn in progress ("+2" beside the committed glyph), and "Score the turn"
+ * commits it as one round through `onCommitTurn(side, fieldValues)` and hands
+ * the darts over.
+ *
+ * Points and closing are derived live by the Cricket engine — figures, never
+ * colour: there is no accent here and a closed number is marked by its glyph
+ * and the word "closed", not by a hue (§0 rule 3).
+ */
+
 const LABEL = (key) => (key === 'bull' ? 'Bull' : key.replace(/^n/, ''))
 
-const THROWER_OPTIONS = [
-  { value: 'mine', label: 'You' },
-  { value: 'opp', label: 'Opp' },
+const SIDES = [
+  { id: 'mine', label: 'You' },
+  { id: 'opp', label: 'Opponent' },
 ]
-
-// geometry only — the three cells of a board row (side · target · side)
-const BOARD_ROW = {
-  display: 'grid',
-  gridTemplateColumns: '1fr 5ch 1fr',
-  gap: 'var(--sp-3)',
-  alignItems: 'center',
-  width: '100%',
-}
 
 export default function CricketGrid({ session, busy, onCommitTurn }) {
   const [thrower, setThrower] = useState('mine')
-  const [pending, setPending] = useState({}) // { key: marksThisTurn }
+  const [pending, setPending] = useState({}) // { key: marks this turn }
 
   const st = cricketState(session)
   const pendingCount = Object.values(pending).reduce((a, b) => a + b, 0)
@@ -40,95 +38,85 @@ export default function CricketGrid({ session, busy, onCommitTurn }) {
     if (busy) return
     setPending((p) => ({ ...p, [key]: (p[key] || 0) + 1 }))
   }
-  const clearPending = () => setPending({})
 
   const commit = async () => {
     if (busy || !pendingCount) return
     const fvs = Object.entries(pending)
-      .filter(([, v]) => v > 0)
+      .filter(([, n]) => n > 0)
       .map(([key, value]) => ({ key, value }))
     const res = await onCommitTurn(thrower, fvs)
     if (res?.ok !== false) {
       setPending({})
-      setThrower((t) => (t === 'mine' ? 'opp' : 'mine')) // auto-alternate
+      setThrower((t) => (t === 'mine' ? 'opp' : 'mine')) // the darts change hands
     }
   }
 
-  const cell = (colSide, key) => {
-    const s = colSide === 'mine' ? st.mine : st.opp
+  const cell = (side, key) => {
+    const s = side === 'mine' ? st.mine : st.opp
     const committed = s.marks[key] || 0
-    const pend = colSide === thrower ? pending[key] || 0 : 0
+    const pend = side === thrower ? pending[key] || 0 : 0
     const closed = committed >= MARKS_TO_CLOSE
-    const active = colSide === thrower
+    const active = side === thrower
+    const who = side === 'mine' ? 'You' : 'Opponent'
     return (
       <button
         type="button"
-        className="g-btn g-btn--sm"
-        style={{ width: '100%' }}
+        className="mt-sb-cricketcell"
         onClick={active ? () => bump(key) : undefined}
         disabled={!active || busy}
-        aria-label={`${colSide === 'mine' ? 'You' : 'Opponent'} ${LABEL(key)}: ${committed} marks${pend ? ` (+${pend})` : ''}`}
+        aria-label={`${who}, ${LABEL(key)}: ${committed} ${committed === 1 ? 'mark' : 'marks'}${closed ? ', closed' : ''}${pend ? `, ${pend} this turn` : ''}`}
       >
-        {/* a closed number is DERIVED state; a pending mark is LIVE — both accent */}
-        <span className={cx('g-num', closed && 'g-ac')}>{markGlyph(committed) || '·'}</span>
-        {pend > 0 && <span className="g-num g-ac">+{pend}</span>}
+        <span className="mt-num">{markGlyph(committed) || '·'}</span>
+        {pend > 0 ? <span className="mt-num">+{pend}</span> : null}
       </button>
     )
   }
 
   return (
-    <div className="g-stack">
-      <Group>
-        <Row units={1} label="You" value={st.mine.points} tone="accent" />
-        <Row units={1} label="Opp" value={st.opp.points} tone="accent" />
-        <Row
-          units={1}
-          label="Closed"
-          value={`${st.mine.closedCount}/${CRICKET_KEYS.length} · ${st.opp.closedCount}/${CRICKET_KEYS.length}`}
-          tone="quiet"
-        />
-      </Group>
-
-      <Section label="Board">
+    <>
+      <Section label="Points">
         <Group>
-          {CRICKET_KEYS.map((key) => (
-            <div className="g-u2" key={key}>
-              <div className="g-row g-row--pe" style={BOARD_ROW}>
-                {cell('mine', key)}
-                <span className="g-k" style={{ textAlign: 'center' }}>
-                  <b>{LABEL(key)}</b>
-                </span>
-                {cell('opp', key)}
-              </div>
-            </div>
-          ))}
+          <Row k="You" v={String(st.mine.points)} t={`${st.mine.closedCount} of ${CRICKET_KEYS.length} closed`} />
+          <Row k="Opponent" v={String(st.opp.points)} t={`${st.opp.closedCount} of ${CRICKET_KEYS.length} closed`} />
         </Group>
       </Section>
 
-      <Section label="Throwing">
-        <Segmented
-          value={thrower}
-          onChange={setThrower}
-          options={THROWER_OPTIONS}
-          block
-          ariaLabel="Who is throwing"
-        />
-        <div className="g-inline g-mt-3">
-          {pendingCount > 0 && (
-            <Btn variant="quiet" onClick={clearPending} disabled={busy}>
-              Clear
+      <Section label="Board">
+        <div className="mt-sb-cricket">
+          <div className="mt-sb-crickethead">
+            <span>You</span>
+            <span className="mt-center">Target</span>
+            <span className="mt-right">Opponent</span>
+          </div>
+          {CRICKET_KEYS.map((key) => (
+            <div key={key} className="mt-sb-cricketrow">
+              {cell('mine', key)}
+              <span className="mt-sb-crickettarget">{LABEL(key)}</span>
+              {cell('opp', key)}
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section label="Throwing" note={pendingCount ? `${pendingCount} this turn` : undefined}>
+        <Words value={thrower} onChange={setThrower} options={SIDES} ariaLabel="Who is throwing" />
+        <div className="mt-sb-cricketacts">
+          {pendingCount > 0 ? (
+            <Btn variant="text" size="s" onClick={() => setPending({})} disabled={busy}>
+              Clear the turn
             </Btn>
+          ) : (
+            <span />
           )}
-          <Btn variant="primary" className="g-grow" onClick={commit} disabled={busy || !pendingCount}>
-            Score turn ({thrower === 'mine' ? 'You' : 'Opp'}
-            {pendingCount ? ` · ${pendingCount}` : ''})
+          <Btn onClick={commit} disabled={busy || !pendingCount}>
+            Score the turn
           </Btn>
         </div>
-        <p className="g-lede g-mt-3">
-          Tap the {thrower === 'mine' ? 'left' : 'right'} cell to add marks for this turn, then Score turn. Three marks
-          close a number; extra hits score points until your opponent closes it too.
+        <p className="mt-sb-best">
+          Tap the {thrower === 'mine' ? 'left' : 'right'} cell to add marks, then score the turn. Three marks close a
+          number; extra hits score points until the other player closes it too.
         </p>
       </Section>
-    </div>
+    </>
   )
 }

@@ -1,16 +1,18 @@
-import { Heart } from 'lucide-react'
-
-// The supporter mark shown beside a supporter's name on feed cards, threads and
-// profiles. Status comes from the public trackerapp_supporters table (sql/016) —
-// a badge, not a secret.
+// The supporter mark beside a supporter's name on lines, threads and
+// profiles. Status comes from the public `trackerapp_supporters` table
+// (sql/016) — a badge, not a secret.
 //
-// GRAIN: a bare glyph in the secondary ink. No pill, no fill, no accent — being
-// a supporter is a fact about a person, not a derived or live value.
-export default function SupporterBadge({ show = true, size = 10 }) {
+// MULTITRACK: a word, not a heart. Icons appear only where a word cannot
+// (§J), and "supporter" is a word. Narrow caps in the dim ink, so it sits
+// beside a name without competing with it.
+//
+// `size` is kept in the signature because feed cards and the activity thread
+// still pass it; the word has one size.
+export default function SupporterBadge({ show = true }) {
   if (!show) return null
   return (
-    <span className="g-dim g-nowrap" role="img" title="Supports the app" aria-label="Supporter">
-      <Heart size={size} fill="currentColor" />
+    <span className="mt-caps--s mt-nowrap" title="Supports the app">
+      supporter
     </span>
   )
 }

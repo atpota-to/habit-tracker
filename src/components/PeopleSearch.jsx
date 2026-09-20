@@ -1,19 +1,19 @@
 import { useState, useEffect } from 'react'
-import { Search } from 'lucide-react'
-import Row, { List } from './grain/Row.jsx'
-import { Ident } from './grain/Avatar.jsx'
-import EmptyState from './grain/EmptyState.jsx'
+import Row, { Group } from './mt/Row.jsx'
+import Field, { TextInput } from './mt/Field.jsx'
+import Avatar from './mt/Avatar.jsx'
+import Empty from './mt/Empty.jsx'
 import FollowButton from './FollowButton.jsx'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 import { openUserProfile } from '../state/uiStore.js'
 
-// Find people by Bluesky handle/name and follow them, to seed the following
-// feed. Uses the same public typeahead as the challenge-invite flow
+// Find people by handle and follow them, to seed the Following timeline. The
+// same public typeahead the league-invite flow uses
 // (app.bsky.actor.searchActorsTypeahead).
 //
-// GRAIN: a 2u search row over a hairline list of 2u rows. The identity cluster
-// is the control that opens the profile; Follow sits at the right of the row,
-// so the row holds two real controls (.g-row--pe).
+// MULTITRACK: one 16px input with an ink line under it, then a run of rows —
+// avatar, name, handle, the follow word. The row holds two real controls, so
+// the identity is its own button rather than the row being one.
 export default function PeopleSearch() {
   const [q, setQ] = useState('')
   const [results, setResults] = useState([])
@@ -44,45 +44,41 @@ export default function PeopleSearch() {
 
   return (
     <div>
-      <div className="g-search">
-        <Search size={16} aria-hidden="true" />
-        <input
-          className="g-search-in"
+      <Field k="Find people">
+        <TextInput
           type="search"
-          placeholder="Find people by handle…"
+          placeholder="you.bsky.social"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label="Find people by handle"
+          onChange={setQ}
+          label="Find people by handle"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
+          enterKeyHint="search"
         />
-      </div>
+      </Field>
 
-      {/* The search row's own hairline opens the run — the list's border-top
-          would stack a doubled 2px rule under the field. */}
-      {results.length > 0 && (
-        <List data-top="false">
+      {results.length > 0 ? (
+        <Group className="mt-mt-2">
           {results.map((a) => (
-            <Row key={a.did} units={2} rowClassName="g-row--pe">
-              <Ident
-                className="g-grow"
-                src={a.avatar}
-                name={a.displayName || a.handle}
-                handle={`@${a.handle}`}
-                size={28}
-                onPress={() => openUserProfile(a.did, a)}
+            <Row key={a.did} style={{ gridTemplateColumns: '34px minmax(0, 1fr) auto' }}>
+              <Avatar src={a.avatar} name={a.displayName || a.handle} size={26} />
+              <button
+                type="button"
+                className="mt-ident"
+                onClick={() => openUserProfile(a.did, a)}
                 aria-label={`View @${a.handle}'s profile`}
-              />
+              >
+                <span className="mt-ellipsis">{a.displayName || a.handle}</span>
+                <span className="mt-meta mt-dim mt-ellipsis">@{a.handle}</span>
+              </button>
               <FollowButton did={a.did} />
             </Row>
           ))}
-        </List>
-      )}
+        </Group>
+      ) : null}
 
-      {settled && q.trim() && results.length === 0 && (
-        <EmptyState bare>Nothing matches “{q.trim()}”.</EmptyState>
-      )}
+      {settled && q.trim() && results.length === 0 ? <Empty copy={`Nothing matches “${q.trim()}”.`} /> : null}
     </div>
   )
 }

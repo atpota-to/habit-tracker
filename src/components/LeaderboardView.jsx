@@ -1,10 +1,9 @@
-import { useState, useEffect } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { useState, useEffect, useMemo } from 'react'
 import RecordPage from './RecordPage.jsx'
-import Row, { List } from './grain/Row.jsx'
-import Btn from './grain/Btn.jsx'
-import Avatar from './grain/Avatar.jsx'
-import EmptyState from './grain/EmptyState.jsx'
+import Btn from './mt/Btn.jsx'
+import Avatar from './mt/Avatar.jsx'
+import Empty from './mt/Empty.jsx'
+import { SkeletonLines } from './mt/Skeleton.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { openUserProfile } from '../state/uiStore.js'
 import { loadLeaderboard } from '../services/levelingService.js'
@@ -12,28 +11,27 @@ import { getProfiles } from '../services/bskyService.js'
 import { supabase } from '../services/supabase.js'
 import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
 import { formatCompact } from '../utils/format.js'
-import LevelBadge from './LevelBadge.jsx'
-import Crossfade from './Crossfade.jsx'
-import { LeaderboardSkeleton } from './Skeletons.jsx'
 
-// Global leaderboard: top accounts by XP, read from the AppView. Degrades to a
-// "coming online" notice when Supabase isn't configured or the consumer isn't
-// deployed yet (the levels view is empty), like the Feed tab.
-//
-// GRAIN: a page head, then one 2-unit row per account — rank, square avatar,
-// name, level, XP. No medals-as-décor beyond the position itself, no cards.
+// THE BOARD — accounts by XP, read from the AppView (docs/multitrack.md §G
+// "Leagues"). A page of lines: rank · who · level · XP, the viewer's own line
+// in 600. It degrades to "not switched on yet" when Supabase isn't configured
+// or the consumer hasn't deployed, like every other cross-user surface.
+const PAGE = 20
+
 export default function LeaderboardView() {
   const { session } = useAuth()
   const myDid = session?.did
   const [rows, setRows] = useState([])
   const [profiles, setProfiles] = useState(new Map())
   const [loading, setLoading] = useState(true)
+  const [shown, setShown] = useState(PAGE)
 
   const refresh = async () => {
     setLoading(true)
     try {
       const list = await loadLeaderboard({ limit: 50 })
       setRows(list)
+      setShown(PAGE)
       const profs = await getProfiles(list.map((r) => r.did))
       setProfiles(profs)
     } finally {
@@ -48,85 +46,88 @@ export default function LeaderboardView() {
 
   const configured = !!supabase
 
+  // RecordPage declares the chrome from this node, so it has to be STABLE: a
+  // fresh element every render would re-register the chrome on every render
+  // (and every registration re-renders the shell, which re-renders this page).
+  const actions = useMemo(
+    () =>
+      configured ? (
+        <Btn variant="text" onClick={refresh} disabled={loading}>
+          {loading ? 'Reading…' : 'Refresh'}
+        </Btn>
+      ) : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [configured, loading],
+  )
+
   let body
-  let bodyKey
   if (!configured) {
-    bodyKey = 'dark'
-    // One statement, not two — the label carries the fact, the body carries
-    // only what the label doesn't say (where your level lives, what fills in).
     body = (
-      <EmptyState label="Not switched on yet">
-        Your own level is on your profile — everyone’s ranking fills in here once the AppView comes online.
-      </EmptyState>
+      <Empty
+        title="Not switched on yet"
+        copy="Your own level is on your profile — everyone’s ranking fills in here once the AppView comes online."
+      />
     )
   } else if (loading && rows.length === 0) {
-    bodyKey = 'load'
-    body = <LeaderboardSkeleton />
+    body = <SkeletonLines n={8} />
   } else if (rows.length === 0) {
-    bodyKey = 'empty'
-    body = <EmptyState label="No ranked accounts yet">Log activity to earn XP and climb the board.</EmptyState>
+    body = <Empty title="No ranked accounts yet" copy="Log marks to earn XP and climb the board." />
   } else {
-    bodyKey = 'rows'
+    const page = rows.slice(0, shown)
     body = (
-      // data-top: the topbar's rule opens the run — the list's own border-top
-      // floated 14px below it, framing nothing. Every row's content pays the
-      // same left lane so the `.g-u--on` inset mark on your own row lands in
-      // reserved space instead of flush against the rank column.
-      <List data-top="false">
-        {rows.map((r, i) => {
-          const p = profiles.get(r.did) || {}
-          const name = p.displayName || p.handle || r.handle || `${r.did.slice(0, 16)}…`
-          const level = levelingFromXp(r.xp).level
-          const flair = r.equippedBadge ? BADGES_BY_ID[r.equippedBadge]?.icon : undefined
-          const mine = r.did === myDid
-          return (
-            <Row key={r.did} units={2} on={mine} onPress={() => openUserProfile(r.did)}>
-              <span className="g-inline g-grow" style={{ minWidth: 0, paddingLeft: 'var(--sp-4)' }}>
-                <span className="g-count" style={{ minWidth: '2.5ch', textAlign: 'right' }}>
-                  {i + 1}
-                </span>
-                <Avatar src={p.avatar} name={name} size={28} />
-                <span className="g-k g-k--stack g-grow g-trunc">
-                  <b>
+      <>
+        <div className="mt-lb-head">
+          <span>Rank</span>
+          <span />
+          <span>Who</span>
+          <span>Level</span>
+          <span>XP</span>
+        </div>
+        <ul className="mt-lb">
+          {page.map((r, i) => {
+            const p = profiles.get(r.did) || {}
+            const name = p.displayName || p.handle || r.handle || `${r.did.slice(0, 16)}…`
+            const level = levelingFromXp(r.xp).level
+            const flair = r.equippedBadge ? BADGES_BY_ID[r.equippedBadge]?.icon : undefined
+            const you = r.did === myDid
+            return (
+              <li key={r.did}>
+                <button
+                  type="button"
+                  className={you ? 'mt-lb-row mt-lb-row--you' : 'mt-lb-row'}
+                  onClick={() => openUserProfile(r.did, p.handle ? { handle: p.handle } : null)}
+                  aria-label={`Rank ${i + 1}, ${name}, level ${level}, ${r.xp} XP`}
+                >
+                  <span className="mt-num mt-dim">{i + 1}</span>
+                  <Avatar src={p.avatar} name={name} size={20} />
+                  <span className="mt-ellipsis">
                     {name}
-                    {mine && <span className="g-dim"> · you</span>}
-                  </b>
-                  {p.handle && <span className="g-sub g-trunc">@{p.handle}</span>}
-                </span>
-              </span>
-              <span className="g-inline g-nowrap">
-                <LevelBadge level={level} flair={flair} />
-                <span className="g-v">{formatCompact(r.xp)} XP</span>
-              </span>
-            </Row>
-          )
-        })}
-      </List>
+                    {you ? <span className="mt-dim"> · you</span> : null}
+                  </span>
+                  <span className="mt-num mt-nowrap">
+                    {flair ? <span aria-hidden="true">{flair} </span> : null}
+                    {level}
+                  </span>
+                  <span className="mt-num mt-nowrap">{formatCompact(r.xp)}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        {shown < rows.length ? (
+          <div className="mt-lb-more">
+            <Btn variant="line" block onClick={() => setShown((n) => n + PAGE)}>
+              Show more
+            </Btn>
+          </div>
+        ) : null}
+      </>
     )
   }
 
-  // BACK BELONGS ON THE LEFT. As a PageHead action it rendered as
-  // `[←][⟳]` at the top right — the first of two right-hand tools, pointing
-  // away from the title it precedes, while every other back control in the app
-  // (`.g-topbar`, the challenge Details view) leads. The leaderboard is a
-  // secondary route reached from Profile, so it takes the shared topbar screen
-  // shape and refresh keeps the right on its own.
   return (
-    <RecordPage
-      title="Leaderboard"
-      actions={
-        <Btn
-          iconOnly
-          variant="quiet"
-          onClick={refresh}
-          ariaLabel="Refresh leaderboard"
-          icon={<RefreshCw size={18} className={loading ? 'g-spin' : undefined} />}
-        />
-      }
-    >
-      <Crossfade id={bodyKey} className="g-mt-4">
-        {body}
-      </Crossfade>
+    <RecordPage title="Leaderboard" actions={actions}>
+      <div className="mt-lb-page">{body}</div>
     </RecordPage>
   )
 }

@@ -132,7 +132,10 @@ function RoutedPages({ baseLoc }) {
 
 // Is `to` the active tab given the current underlying page path? Tabs are exact
 // routes; '/' must match exactly (not every path).
-function tabActive(to, activePath) {
+function tabActive(to, activePath, alsoActive) {
+  // A tab is active on its own path or on any of its `alsoActive` paths (the
+  // Log keeps Tracks lit) — one line, everything else unchanged.
+  if (Array.isArray(alsoActive) && alsoActive.includes(activePath)) return true
   return to === '/' ? activePath === '/' : activePath === to
 }
 
@@ -144,7 +147,7 @@ const EXTRA_TITLES = { '/settings': 'Settings', '/leaderboard': 'Leaderboard' }
 
 function routeTitle(path) {
   if (EXTRA_TITLES[path]) return EXTRA_TITLES[path]
-  const tab = Object.values(TABS).find((t) => tabActive(t.to, path))
+  const tab = Object.values(TABS).find((t) => tabActive(t.to, path, t.alsoActive))
   return tab ? tab.short || tab.label : 'Multitrack'
 }
 
@@ -213,7 +216,7 @@ function Shell({ override }) {
           key: t.key,
           to: t.to,
           label: t.short || t.label,
-          active: tabActive(t.to, basePath),
+          active: tabActive(t.to, basePath, t.alsoActive),
           count: t.key === 'profile' ? unread : 0,
         })),
     [order, basePath, unread]

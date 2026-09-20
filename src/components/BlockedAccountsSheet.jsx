@@ -1,17 +1,17 @@
 import { useState, useEffect, useMemo } from 'react'
-import Sheet from './Sheet.jsx'
-import Row, { List } from './grain/Row.jsx'
-import { Ident } from './grain/Avatar.jsx'
-import Btn from './grain/Btn.jsx'
-import EmptyState from './grain/EmptyState.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import Avatar from './mt/Avatar.jsx'
+import Empty from './mt/Empty.jsx'
 import { useTrackers, unblockUser } from '../state/trackerStore.js'
 import { openUserProfile } from '../state/uiStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { pushToast } from '../state/toastStore.js'
 
-// Manage the accounts you've blocked: tap a row to view the profile, or Unblock.
-// The blocked set is the viewer's own block records from the offline-first store,
-// so this works instantly and offline. Profiles resolve via a batched getProfiles.
+// The accounts you've blocked: tap the name to see the profile, or unblock.
+// The set is your own block records from the offline-first store, so this
+// works instantly and offline; the names resolve through a batched getProfiles.
 export default function BlockedAccountsSheet({ open, onClose }) {
   const { blocks } = useTrackers()
   const dids = useMemo(() => blocks.map((b) => b.value?.subject).filter(Boolean), [blocks])
@@ -28,43 +28,60 @@ export default function BlockedAccountsSheet({ open, onClose }) {
   }, [open, dids.join(',')])
 
   return (
-    <Sheet open={open} onClose={onClose} title="Blocked accounts">
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Blocked accounts"
+      scrim={false}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Close
+        </button>
+      }
+    >
       {dids.length === 0 ? (
-        // `bare`: the sheet head is already called "Blocked accounts".
-        <EmptyState bare>
-          You haven’t blocked anyone. Accounts you block are hidden from your feed, profiles and notifications here —
-          and they can’t see yours on this app. Everything you log stays a public record on the network.
-        </EmptyState>
+        <Empty copy="You haven’t blocked anyone. An account you block is hidden from your feed, profiles and notifications here — and can’t see yours on this app. Everything you log stays a public record on the network." />
       ) : (
         <>
-          <List>
+          <Group as="ul">
             {dids.map((did) => {
-              const p = profiles.get(did) || { did, handle: '', displayName: '', avatar: '' }
+              const p = profiles.get(did) || {
+                did,
+                handle: '',
+                displayName: '',
+                avatar: '',
+              }
               const name = p.displayName || p.handle || `${did.slice(0, 18)}…`
               return (
-                <Row key={did} units={2} rowClassName="g-row--pe">
-                  <Ident
-                    className="g-grow"
-                    src={p.avatar}
-                    name={name}
-                    handle={p.handle ? `@${p.handle}` : undefined}
-                    onPress={() => openUserProfile(did, p)}
-                    aria-label={`View ${name}`}
-                  />
-                  <Btn
-                    size="sm"
-                    onClick={() => {
-                      unblockUser(did)
-                      pushToast('Unblocked', 'success')
-                    }}
-                  >
-                    Unblock
-                  </Btn>
-                </Row>
+                <li key={did}>
+                  <Row style={{ gridTemplateColumns: '34px minmax(0, 1fr) auto' }}>
+                    <Avatar src={p.avatar} name={name} size={26} />
+                    <button
+                      type="button"
+                      className="mt-ident"
+                      onClick={() => openUserProfile(did, p)}
+                      aria-label={`View ${name}`}
+                    >
+                      <span className="mt-ellipsis">{name}</span>
+                      {p.handle ? <span className="mt-meta mt-dim mt-ellipsis">@{p.handle}</span> : null}
+                    </button>
+                    <Btn
+                      variant="line"
+                      size="s"
+                      ariaLabel={`Unblock ${name}`}
+                      onClick={() => {
+                        unblockUser(did)
+                        pushToast('Unblocked', 'success')
+                      }}
+                    >
+                      Unblock
+                    </Btn>
+                  </Row>
+                </li>
               )
             })}
-          </List>
-          <p className="g-lede g-mt-4">
+          </Group>
+          <p className="mt-copy mt-dim mt-mt-3">
             Blocking hides you from each other on this app’s surfaces. It is not encryption — every record either of you
             writes stays public on the network.
           </p>

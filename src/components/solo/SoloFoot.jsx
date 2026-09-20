@@ -1,0 +1,155 @@
+import { useEffect, useState } from 'react'
+import Btn from '../mt/Btn.jsx'
+import Jot from '../mt/Jot.jsx'
+import NumberEntryBar from '../NumberEntryBar.jsx'
+import ChoiceBar from '../ChoiceBar.jsx'
+import ClockBar from '../ClockBar.jsx'
+import { liveMatchRkey } from '../GameDetail.jsx'
+import { substrateOf, inputMethodOf } from '../../constants/kinds.js'
+import { hasConnection } from '../../utils/connection.js'
+import { addListEntry, addMilestone, toggleMilestone, projectMilestoneStatus } from '../../state/trackerStore.js'
+import { openLogComposer, openFormComposer, openScorecard } from '../../state/uiStore.js'
+
+/**
+ * The solo's foot — MULTITRACK §G. ONE place to write, at the thumb:
+ *
+ *   number  → the mechanic its input method calls for (NumberEntryBar)
+ *   time    → the transport (ClockBar)
+ *   list    → a Jot (note) · "Write" (composer) · the vocabulary (choice)
+ *   dataset → "+ Row" and "Fields"
+ *   game    → "New match" / "Resume match"
+ *   project → "Mark step n done" and "Add a step"
+ *
+ * A CONNECTED track has no mechanic: it says where its figures come from
+ * instead, because the store refuses a manual write while a collection is
+ * feeding it. An archived track says the same about unarchiving.
+ */
+export default function SoloFoot({ tracker, entries = [], onSettings }) {
+  const substrate = substrateOf(tracker)
+  const method = inputMethodOf(tracker)
+  const archived = !!tracker.value?.archivedAt
+  const connected = hasConnection(tracker)
+
+  const [step, setStep] = useState('')
+  useEffect(() => setStep(''), [tracker.uri])
+
+  if (connected) {
+    return (
+      <div className="mt-solo-foot">
+        <span className="mt-s mt-dim mt-ellipsis">auto · {tracker.value.connection.collection}</span>
+      </div>
+    )
+  }
+
+  if (archived) {
+    return (
+      <div className="mt-solo-foot">
+        <span className="mt-s mt-dim mt-ellipsis">Archived. Unarchive it in Settings to log again.</span>
+      </div>
+    )
+  }
+
+  if (substrate === 'number') return <NumberEntryBar tracker={tracker} entries={entries} />
+  if (substrate === 'time') return <ClockBar tracker={tracker} />
+
+  if (substrate === 'list') {
+    if (method === 'choice') return <ChoiceBar tracker={tracker} />
+    if (method === 'composer') {
+      return (
+        <div className="mt-solo-foot">
+          <div className="mt-solo-foot-row">
+            <Btn variant="ink" block onClick={() => openLogComposer(tracker.uri)}>
+              Write an entry
+            </Btn>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="mt-solo-foot">
+        <Jot
+          placeholder="What happened?"
+          maxLength={3000}
+          ariaLabel={`Write a line in ${tracker.value?.name || 'this list'}`}
+          onCommit={(text) => addListEntry(tracker, { text })}
+        />
+      </div>
+    )
+  }
+
+  if (substrate === 'dataset') {
+    return (
+      <div className="mt-solo-foot">
+        <div className="mt-solo-foot-row">
+          <Btn variant="ink" onClick={() => openFormComposer(tracker.uri)}>
+            + Row
+          </Btn>
+          <Btn variant="text" size="s" onClick={onSettings}>
+            Fields
+          </Btn>
+        </div>
+      </div>
+    )
+  }
+
+  if (substrate === 'game') {
+    const live = liveMatchRkey(entries)
+    return (
+      <div className="mt-solo-foot">
+        <div className="mt-solo-foot-row">
+          <Btn variant="ink" onClick={() => openScorecard(tracker.uri, live)}>
+            {live ? 'Resume the match' : 'New match'}
+          </Btn>
+        </div>
+      </div>
+    )
+  }
+
+  if (substrate === 'project') {
+    const rows = projectMilestoneStatus(tracker) || []
+    const openIdx = rows.findIndex((m) => !m.done && !m.linked)
+    const next = openIdx >= 0 ? rows[openIdx] : null
+    const add = () => {
+      const t = step.trim()
+      if (!t) return
+      addMilestone(tracker, t)
+      setStep('')
+    }
+    return (
+      <div className="mt-solo-foot">
+        <div className="mt-solo-foot-row">
+          <input
+            className="mt-input mt-grow"
+            placeholder="Name a step"
+            value={step}
+            maxLength={200}
+            aria-label="Add a step"
+            onChange={(e) => setStep(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                add()
+              }
+            }}
+          />
+          <Btn variant="line" size="s" onClick={add} disabled={!step.trim()}>
+            Add a step
+          </Btn>
+        </div>
+        {next ? (
+          <div className="mt-solo-foot-row">
+            <Btn
+              variant="ink"
+              onClick={() => toggleMilestone(tracker, next.id)}
+              ariaLabel={`Mark step ${openIdx + 1} done — ${next.title || 'untitled'}`}
+            >
+              Mark step {openIdx + 1} done
+            </Btn>
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  return null
+}

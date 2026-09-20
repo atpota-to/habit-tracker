@@ -1,37 +1,41 @@
-import Section from './grain/Section.jsx'
-import { Group } from './grain/Row.jsx'
-import Toggle from './grain/Toggle.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Words from './mt/Words.jsx'
 import { useTrackers, setAutoShareEnabled } from '../state/trackerStore.js'
 
-// The global switch for auto cross-posting logs to Bluesky. Each tracker opts in
-// from its own Settings; this master switch pauses/resumes ALL of them at once.
-// Default is on (a paused switch just stops the per-tracker automations firing).
+const ONOFF = [
+  { id: 'on', label: 'On' },
+  { id: 'off', label: 'Off' },
+]
+
+// The global switch for auto cross-posting logs to Bluesky. Each track opts in
+// from its own settings; this master word pauses or resumes all of them at
+// once. Default is on (off just stops the per-track automations firing).
+//
+// MULTITRACK: a switch is a pair of WORDS (§C.5, rule 4), and the count of
+// tracks that would post rides the row's trailing slot.
 export default function SharingSection() {
   const { preferences, trackers } = useTrackers()
   const enabled = preferences?.value?.autoShareEnabled !== false
-  const activeCount = trackers.filter((t) => t.value?.share?.enabled && !t.value?.archivedAt).length
+  const active = trackers.filter((t) => t.value?.share?.enabled && !t.value?.archivedAt).length
 
   return (
-    <Section label="Share to Bluesky">
+    <Section label="Sharing" note="posts to your own Bluesky">
       <Group>
-        <Toggle
-          label="Auto-post my logs"
-          sub={
-            activeCount > 0
-              ? `${activeCount} tracker${activeCount === 1 ? '' : 's'} set to auto-post`
-              : 'No trackers are auto-posting yet'
-          }
-          checked={enabled}
-          onChange={(v) => setAutoShareEnabled(v)}
-          onLabel="Enabled"
-          offLabel="Paused"
-        />
+        <Row>
+          <span className="mt-row-k">Auto-post logs</span>
+          <Words
+            value={enabled ? 'on' : 'off'}
+            onChange={(v) => setAutoShareEnabled(v === 'on')}
+            options={ONOFF}
+            ariaLabel="Auto-post my logs to Bluesky"
+          />
+          <span className="mt-row-t">{active === 1 ? '1 track' : `${active} tracks`}</span>
+        </Row>
       </Group>
-      {/* One sentence: the toggle's own labels carry the pause/resume fact and
-          its sub counts the auto-posting trackers. */}
-      <p className="g-lede g-mt-3">
-        Each tracker opts in from its own settings; the first post always shows a preview.
-      </p>
+      <div className="mt-note">
+        Each track opts in from its own settings, and the first post always shows you a preview before it goes
+        out.
+      </div>
     </Section>
   )
 }

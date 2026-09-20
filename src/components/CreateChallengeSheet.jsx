@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ChevronLeft } from 'lucide-react'
-import Sheet from './Sheet.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import Section from './grain/Section.jsx'
-import Btn from './grain/Btn.jsx'
-import Glyph from './grain/Glyph.jsx'
-import Field, { TextField } from './grain/Field.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
+import Field, { TextInput, TextArea } from './mt/Field.jsx'
+import { cx } from './mt/cx.js'
+import { goalLine } from './mt/spec.js'
 import EmojiPicker from './EmojiPicker.jsx'
 import HandleTypeahead from './HandleTypeahead.jsx'
 import CreatePresetGrid from './CreatePresetGrid.jsx'
@@ -27,6 +27,15 @@ import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveDidToHandle } from '../utils/didResolver.js'
 import { isTouchDevice } from '../utils/device.js'
 
+// ─────────────────────────────────────────────────────────────────────────────
+// NEW LEAGUE — the tracker wizard's grammar (New-1-Kind … New-3-Goal), applied
+// to a shared goal: option rows, word choices, typed inputs, one primary in
+// the foot. It reuses the create wizard's own fragments, so a league and a
+// track can never describe the same metric two different ways.
+//
+// The flow, the records written and the invite compose are unchanged.
+// ─────────────────────────────────────────────────────────────────────────────
+
 const NUMERIC_FIELD_TYPES = ['number', 'rating', 'duration', 'toggle']
 const dateToIso = (d) => (d ? new Date(`${d}T00:00:00`).toISOString() : undefined)
 const isoToDate = (iso) => (iso ? String(iso).slice(0, 10) : '')
@@ -36,8 +45,13 @@ const plusDays = (n) => {
   return d.toISOString().slice(0, 10)
 }
 
-// The template subset (metric config a joiner clones) from a create draft, reusing
-// the tracker serialization so a challenge and a real tracker never diverge.
+const VISIBILITY = [
+  { id: 'public', label: 'Public' },
+  { id: 'unlisted', label: 'Unlisted' },
+]
+
+// The template subset (the metric config a joiner clones) from a create draft,
+// reusing the tracker serialization so a league and a real track never diverge.
 function templateFromDraft(draft) {
   const rec = buildFields({ ...draft, name: draft.name || ' ', description: '', visibility: 'public' })
   const tpl = {}
@@ -46,7 +60,7 @@ function templateFromDraft(draft) {
   }
   return tpl
 }
-// The same subset lifted off an existing tracker record.
+// The same subset lifted off an existing track record.
 function templateFromTracker(tracker) {
   const v = tracker?.value || {}
   const tpl = {}
@@ -54,6 +68,25 @@ function templateFromTracker(tracker) {
     if (v[k] !== undefined) tpl[k] = v[k]
   }
   return tpl
+}
+
+/** One entry-point option: a name, what it does, and the way in. */
+function OptionRow({ title, sub, on, disabled, onClick }) {
+  return (
+    <button
+      type="button"
+      className={cx('mt-opt', on && 'mt-opt--on')}
+      disabled={disabled}
+      aria-disabled={disabled || undefined}
+      onClick={onClick}
+    >
+      <span className="mt-col">
+        <span className="mt-m">{title}</span>
+        <span className="mt-meta mt-dim">{sub}</span>
+      </span>
+      <span className="mt-row-t mt-right">›</span>
+    </button>
+  )
 }
 
 export default function CreateChallengeSheet({ open, uri, onClose }) {
@@ -66,7 +99,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const [step, setStep] = useState(1)
   const [submitting, setSubmitting] = useState(false)
 
-  // shared challenge meta
+  // shared league meta
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [icon, setIcon] = useState('')
@@ -74,8 +107,9 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const [endDate, setEndDate] = useState('')
   const [invited, setInvited] = useState([])
   const [goal, setGoal] = useState(null)
+  const [visibility, setVisibility] = useState('public')
 
-  // from-a-tracker source + from-scratch draft
+  // from-a-track source + from-scratch draft
   const [sourceUri, setSourceUri] = useState('')
   const [draft, setDraft] = useState({ substrate: null, inputMethod: null, config: {} })
 
@@ -92,12 +126,10 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       setStartDate(isoToDate(v.startDate) || plusDays(0))
       setEndDate(isoToDate(v.endDate) || plusDays(30))
       setGoal(v.goal || null)
-      // Seed the draft from the STORED TEMPLATE, not an empty object. Edit mode
+      setVisibility(v.visibility === 'unlisted' ? 'unlisted' : 'public')
+      // Seed the draft from the STORED TEMPLATE, not an empty object: edit mode
       // reads its metric from `editing.value.template` and never renders the
-      // config editors, so `{}` was invisible today — but it left `draft` lying
-      // about the challenge, and anything that later reads `draft.config` here
-      // (a field builder, a rollup editor, a validity check) would silently see
-      // a dataset challenge with no columns.
+      // config editors, so `{}` would leave `draft` lying about the league.
       const t = v.template || {}
       setDraft({
         substrate: v.substrate,
@@ -113,7 +145,8 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       })
       setInvited([])
       const dids = v.allowlist || []
-      if (dids.length) Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || d }))).then(setInvited)
+      if (dids.length)
+        Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || d }))).then(setInvited)
     } else {
       setMode('choose')
       setStep(1)
@@ -124,6 +157,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       setEndDate(plusDays(30))
       setInvited([])
       setGoal(null)
+      setVisibility('public')
       setSourceUri('')
       setDraft({ substrate: null, inputMethod: null, config: {} })
     }
@@ -132,8 +166,8 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const sourceTracker = trackers.find((t) => t.uri === sourceUri) || null
   const eligible = trackers.filter((t) => !t.value?.archivedAt && isChallengeEligible(t))
 
-  // The active metric (substrate + config) — from the picked tracker, the scratch
-  // draft, or (when editing) the stored template. Drives GoalPicker + the template.
+  // The active metric (substrate + config) — from the picked track, the scratch
+  // draft, or (when editing) the stored template. Drives GoalPicker + template.
   const metric = useMemo(() => {
     if (mode === 'tracker' && sourceTracker) {
       const v = sourceTracker.value || {}
@@ -169,7 +203,11 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       unit: cfg.unit || '',
       rating: cfg.rating || null,
       fields,
-      rollups: serializeRollups(cfg.rollups || [], fields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)) || [],
+      rollups:
+        serializeRollups(
+          cfg.rollups || [],
+          fields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key),
+        ) || [],
     }
   }, [mode, sourceTracker, draft, editing])
 
@@ -178,7 +216,12 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
 
   const patchConfig = (p) => setDraft((d) => ({ ...d, config: { ...d.config, ...p } }))
   const pickPreset = (preset) => {
-    setDraft({ substrate: preset.substrate, inputMethod: preset.inputMethod, config: { ...(preset.defaults || {}) } })
+    setDraft({
+      substrate: preset.substrate,
+      inputMethod: preset.inputMethod,
+      presetId: preset.id,
+      config: { ...(preset.defaults || {}) },
+    })
     setGoal(null)
     setStep(2)
   }
@@ -191,7 +234,7 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   }
 
   // Steps per mode. scratch: 1 preset · 2 config · 3 goal(if any) · meta.
-  // tracker: 1 pick · 2 goal(if any) · meta. edit: single form.
+  // tracker: 1 pick · 2 goal(if any) · meta. edit: a single form.
   const scratchLast = hasGoalStep ? 4 : 3
   const trackerLast = hasGoalStep ? 3 : 2
 
@@ -212,12 +255,12 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
         icon: icon || undefined,
         startDate: dateToIso(startDate) || new Date().toISOString(),
         endDate: dateToIso(endDate) || dateToIso(plusDays(30)),
-        visibility: 'public',
+        visibility,
       }
       if (goal && goal.type) fields.goal = goal
       if (invited.length) fields.allowlist = invited.map((a) => a.did)
       if (editing) {
-        // Substrate + template are locked once created (participants may have cloned).
+        // Substrate + template lock once created (participants may have cloned).
         await updateChallenge(editing, fields)
         onClose()
         return
@@ -225,11 +268,20 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       fields.template = buildTemplate()
       const created = await createChallenge(fields)
       if (invited.length && session?.did) {
-        const og = { kind: 'challenge', title: fields.name, subtitle: fields.description || rankDescriptor(fields), handle: session.handle }
+        const og = {
+          kind: 'challenge',
+          title: fields.name,
+          subtitle: fields.description || rankDescriptor(fields),
+          handle: session.handle,
+        }
         const link = shareUrl({ ...og, ref: session.handle || session.did, to: '/challenges' })
         openBskyCompose({
           kind: 'challenge',
-          message: challengeInviteText({ challengeName: fields.name, unit: fields.template?.unit, goalType: fields.goal?.type }),
+          message: challengeInviteText({
+            challengeName: fields.name,
+            unit: fields.template?.unit,
+            goalType: fields.goal?.type,
+          }),
           mentions: invited.filter((a) => a.handle).map((a) => ({ did: a.did, handle: a.handle })),
           embed: challengeCardEmbed({ link, challengeName: fields.name, description: fields.description }),
           link,
@@ -238,14 +290,15 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
       } else {
         onClose()
       }
+      return created
     } catch {
-      /* store surfaces a toast */
+      /* the store surfaces a toast */
     } finally {
       setSubmitting(false)
     }
   }
 
-  // ---- derived flow flags ----
+  /* ---- derived flow flags ---- */
   const isMeta = (mode === 'scratch' && step === scratchLast) || (mode === 'tracker' && step === trackerLast) || mode === 'edit'
   const isGoal = hasGoalStep && ((mode === 'scratch' && step === 3) || (mode === 'tracker' && step === 2))
   const isConfig = mode === 'scratch' && step === 2
@@ -253,15 +306,10 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
   const isPickTracker = mode === 'tracker' && step === 1
   const lastStep = mode === 'scratch' ? scratchLast : mode === 'tracker' ? trackerLast : 1
   const datasetOk = substrate !== 'dataset' || serializeFields(draft.config.fields || []).length > 0
-  // The preset step gates like the tracker step: with nothing picked, Next led
-  // to a blank config step and a Create button disabled forever with no reason.
   const canAdvance = isPickTracker ? !!sourceUri : isPreset ? !!draft.substrate : isConfig ? datasetOk : true
-  // A dataset challenge needs columns before it can be CREATED — that is when the
-  // template is written. Editing never resubmits the template (updateChallenge
-  // merges, and substrate + template are locked once participants may have
-  // cloned), so applying the rule to an edit disabled Save over a value that was
-  // not being written: a challenge whose stored template had no columns could
-  // never have its name, dates or goal corrected, with no message saying why.
+  // A dataset league needs columns before it can be CREATED — that is when the
+  // template is written. An edit never resubmits the template, so the rule
+  // would only block correcting a name or a date.
   const needsColumns = !editing && substrate === 'dataset' && (metric.fields || []).length === 0
   const canSubmit = !!name.trim() && !!substrate && !needsColumns
 
@@ -271,177 +319,207 @@ export default function CreateChallengeSheet({ open, uri, onClose }) {
     setMode('choose')
   }
 
-  const footer =
-    mode === 'choose' ? // Nothing to go forward to yet — the two rows ARE the step, and the head's
-    // close X is already the way out. A footer holding only Cancel spends the
-    // thumb position reserved for the primary action on the escape hatch.
-    null : (
-      <div className="g-inline">
-        {/* The label states what the press does: on step 1 `back()` returns to
-            'choose' (the head's X and the scrim are the exits); only edit mode
-            truly closes. */}
-        <Btn size="lg" icon={<ChevronLeft size={16} />} onClick={back} disabled={submitting}>
-          {mode === 'edit' ? 'Cancel' : 'Back'}
+  const foot =
+    mode === 'choose' ? null : (
+      <>
+        <Btn variant="text" onClick={back} disabled={submitting}>
+          {mode === 'edit' ? 'Cancel' : '‹ Back'}
         </Btn>
         {isMeta ? (
-          <Btn variant="primary" size="lg" className="g-grow" onClick={submit} disabled={!canSubmit || submitting}>
-            {submitting ? 'Saving…' : editing ? 'Save' : 'Create challenge'}
+          <Btn onClick={submit} disabled={!canSubmit || submitting}>
+            {submitting ? 'Saving…' : editing ? 'Save the league' : 'Create league'}
           </Btn>
         ) : (
-          <Btn variant="primary" size="lg" className="g-grow" onClick={() => setStep((s) => Math.min(lastStep, s + 1))} disabled={!canAdvance}>
+          <Btn onClick={() => setStep((s) => Math.min(lastStep, s + 1))} disabled={!canAdvance}>
             Next
           </Btn>
         )}
-      </div>
+      </>
     )
 
-  const goalPicker = (
-    <GoalPicker
-      substrate={substrate}
-      inputMethod={metric.inputMethod}
-      scale={metric.scale}
-      unit={metric.unit}
-      rating={metric.rating}
-      fields={metric.fields}
-      rollups={metric.rollups}
-      goal={goal}
-      onChange={setGoal}
-    />
-  )
-
-  const metaFields = (
-    <div className="g-stack">
-      <TextField
-        label="Name"
-        value={name}
-        onChange={setName}
-        placeholder="e.g. October running challenge"
-        autoFocus={!isTouchDevice()}
-      />
-      <Field label="Icon">
-        <EmojiPicker value={icon} onChange={setIcon} kind={substrate || 'number'} suggestFrom={`${name} ${description}`} />
-      </Field>
-      <TextField
-        label="Description"
-        value={description}
-        onChange={setDescription}
-        multiline
-        placeholder="What's the challenge? Any rules?"
-      />
-      <div className="g-cols">
-        <TextField label="Starts" type="date" value={startDate} onChange={setStartDate} />
-        <TextField label="Ends" type="date" value={endDate} onChange={setEndDate} />
-      </div>
-      <Field
-        label="Invite people"
-        hint="Only invited people are ranked; leave it empty to let anyone join. Invites are advisory, not private — like everything on the AT Protocol, the list is publicly readable."
-      >
-        <HandleTypeahead selected={invited} onChange={setInvited} />
-      </Field>
-    </div>
-  )
-
-  const title = editing ? 'Edit challenge' : mode === 'choose' ? 'New challenge' : SUBSTRATE_META[substrate]?.label ? `New ${SUBSTRATE_META[substrate].label.toLowerCase()} challenge` : 'New challenge'
+  const title =
+    mode === 'edit'
+      ? 'Edit league'
+      : mode === 'choose'
+        ? 'New league'
+        : `New league · ${step} of ${lastStep}`
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} footer={footer} scrollResetKey={step}>
-      {mode === 'choose' && (
-        // One heading, not two: the question is the heading. A `.g-label`
-        // "START FROM" sitting on top of it was the same doubled-heading noise
-        // the create-tracker sheet had. The subs are short enough to fit the
-        // row instead of being cut mid-word.
-        <Section>
-          <p className="g-lede g-mb-3">How do you want to set it up?</p>
-          <Group>
-            <Row
-              onPress={() => setMode(eligible.length ? 'tracker' : 'scratch')}
-              disabled={!eligible.length}
-              label="From one of my trackers"
-              sub={eligible.length ? 'Reuse a tracker’s setup and goal' : 'No eligible trackers yet'}
-              chevron
-            />
-            <Row onPress={() => setMode('scratch')} label="From scratch" sub="Define the metric and goal here" chevron />
-          </Group>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      scrim={false}
+      title={title}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Cancel
+        </button>
+      }
+      foot={foot}
+    >
+      {mode === 'choose' ? (
+        <Section label="Start from">
+          <OptionRow
+            title="From a track"
+            sub={eligible.length ? 'Reuse a track’s setup and its goal' : 'No eligible tracks yet'}
+            disabled={!eligible.length}
+            onClick={() => setMode(eligible.length ? 'tracker' : 'scratch')}
+          />
+          <OptionRow title="From scratch" sub="Define the metric and the goal here" onClick={() => setMode('scratch')} />
         </Section>
-      )}
+      ) : null}
 
-      {isPickTracker && (
-        <Section label="From a tracker">
-          <p className="g-lede g-mt-3">Pick the tracker the challenge is based on.</p>
+      {isPickTracker ? (
+        <Section label="From a track" note="its setup becomes the template">
           <Group>
             {eligible.map((t) => (
               <Row
                 key={t.uri}
-                onPress={() => pickTracker(t)}
-                on={t.uri === sourceUri}
-                icon={<Glyph icon={t.value?.icon} size={20} />}
-                label={t.value?.name || 'Untitled'}
-                value={SUBSTRATE_META[substrateOf(t)]?.label}
-                tone="quiet"
-                chevron
+                onClick={() => pickTracker(t)}
+                k={SUBSTRATE_META[substrateOf(t)]?.label || 'Track'}
+                v={t.value?.name || 'Untitled'}
+                swatch={t.value?.color}
+                t={t.uri === sourceUri ? 'Chosen' : '›'}
               />
             ))}
           </Group>
         </Section>
-      )}
+      ) : null}
 
-      {isPreset && (
+      {isPreset ? (
         <CreatePresetGrid
           onPick={pickPreset}
-          lede="How will people measure this? The six rows here are live — try one."
+          selectedId={draft.presetId}
+          lede="What does a mark record? Everyone who joins clones this."
           moreLabel="More ways to measure"
         />
-      )}
+      ) : null}
 
-      {/* Every step opens the same way — a labelled Section — so the content's
-          top edge doesn't jump between screens as you step through. */}
-      {isConfig && (
+      {isConfig ? (
         <Section label="The metric">
-          <div className="g-stack">
-            {substrate === 'number' && <NumberInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
-            {substrate === 'time' && <TimeInputConfig config={draft.config} patch={patchConfig} />}
-            {substrate === 'list' && <ListInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />}
-            {substrate === 'dataset' && (
-              <>
-                <Field label="Fields">
-                  <StructuredFieldBuilder fields={draft.config.fields || []} onChange={(f) => patchConfig({ fields: f })} />
-                </Field>
-                <Field label="Rollups (optional)">
-                  <RollupEditor rollups={draft.config.rollups || []} fieldKeys={numericFieldKeys(draft.config.fields || [])} onChange={(r) => patchConfig({ rollups: r })} />
-                </Field>
-              </>
-            )}
-            {substrate === 'project' && (
-              <Field label="Milestones">
-                <ProjectMilestoneBuilder milestones={draft.config.milestones || []} onChange={(m) => patchConfig({ milestones: m })} />
+          {substrate === 'number' ? (
+            <NumberInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />
+          ) : null}
+          {substrate === 'time' ? <TimeInputConfig config={draft.config} patch={patchConfig} /> : null}
+          {substrate === 'list' ? (
+            <ListInputConfig inputMethod={draft.inputMethod} config={draft.config} patch={patchConfig} />
+          ) : null}
+          {substrate === 'dataset' ? (
+            <>
+              <Field k="Columns" as="div" top>
+                <StructuredFieldBuilder
+                  fields={draft.config.fields || []}
+                  onChange={(f) => patchConfig({ fields: f })}
+                />
               </Field>
-            )}
-          </div>
+              <Field k="Computed" as="div" top>
+                <RollupEditor
+                  rollups={draft.config.rollups || []}
+                  fieldKeys={numericFieldKeys(draft.config.fields || [])}
+                  onChange={(r) => patchConfig({ rollups: r })}
+                />
+              </Field>
+            </>
+          ) : null}
+          {substrate === 'project' ? (
+            <Field k="Steps" as="div" top>
+              <ProjectMilestoneBuilder
+                milestones={draft.config.milestones || []}
+                onChange={(m) => patchConfig({ milestones: m })}
+              />
+            </Field>
+          ) : null}
         </Section>
-      )}
+      ) : null}
 
-      {(isGoal || (mode === 'edit' && hasGoalStep)) && (
-        <Section label="Goal">
-          {/* g-mt-3: a lede after a sec-head gets no margin of its own (only
-              field/stack/cols do), so text sat flush on the head's hairline. */}
-          <p className="g-lede g-mt-3">
-            What’s the goal everyone competes on? It ranks the leaderboard — everyone who joins clones this exact
-            metric.
+      {isGoal || (mode === 'edit' && hasGoalStep) ? (
+        <Section label="Goal" note="it ranks the board">
+          <p className="mt-copy">
+            What does everyone compete on? Whoever joins clones this exact metric and this exact goal.
           </p>
-          <div className="g-mt-4">{goalPicker}</div>
+          <GoalPicker
+            layout="rows"
+            substrate={substrate}
+            inputMethod={metric.inputMethod}
+            scale={metric.scale}
+            unit={metric.unit}
+            rating={metric.rating}
+            fields={metric.fields}
+            rollups={metric.rollups}
+            goal={goal}
+            onChange={setGoal}
+          />
         </Section>
-      )}
+      ) : null}
 
-      {isMeta && <Section label="Details">{metaFields}</Section>}
+      {isMeta ? (
+        <>
+          <Section label="Details">
+            <Field k="Name">
+              <TextInput
+                value={name}
+                onChange={setName}
+                maxLength={100}
+                placeholder="October running league"
+                autoFocus={!isTouchDevice()}
+              />
+            </Field>
+            <Field k="Icon" as="div">
+              <EmojiPicker
+                value={icon}
+                onChange={setIcon}
+                kind={substrate || 'number'}
+                suggestFrom={`${name} ${description}`}
+              />
+            </Field>
+            <Field k="Description" as="div" top>
+              <TextArea
+                value={description}
+                onChange={setDescription}
+                rows={3}
+                maxLength={1000}
+                label="Description"
+                placeholder="What is it, and are there any rules?"
+              />
+            </Field>
+            <Field k="Starts">
+              <TextInput type="date" value={startDate} onChange={setStartDate} />
+            </Field>
+            <Field k="Ends">
+              <TextInput type="date" value={endDate} onChange={setEndDate} />
+            </Field>
+          </Section>
 
-      {isMeta && (
-        <Section label="This challenge">
-          <Group>
-            <Row label="Metric" value={SUBSTRATE_META[substrate]?.label || 'Tracker'} tone="quiet" />
-            <Row label="Ranks by" value={rankDescriptor({ substrate, goal, template: { unit: metric.unit } })} tone="accent" />
-          </Group>
-        </Section>
-      )}
+          <Section label="Invite">
+            <HandleTypeahead selected={invited} onChange={setInvited} />
+            <p className="mt-note">
+              Only invited people are ranked; leave it empty to let anyone join. The list is advisory, not private —
+              like every record on the network, anyone can read it.
+            </p>
+          </Section>
+
+          <Section label="Visibility">
+            <Field k="Listing" as="div" top>
+              <Words value={visibility} onChange={setVisibility} options={VISIBILITY} ariaLabel="Visibility" />
+            </Field>
+            <p className="mt-note">
+              Every record is public on the network either way. Unlisted only keeps this league out of discovery —
+              anyone with the link can still open it and join.
+            </p>
+          </Section>
+
+          <Section label="This league">
+            <Group>
+              <Row k="Metric" v={SUBSTRATE_META[substrate]?.label || 'Track'} />
+              <Row k="Ranks by" v={rankDescriptor({ substrate, goal, template: { unit: metric.unit } })} />
+              <Row k="Goal" v={goal?.type ? goalLine(goal, metric.scale) : 'none'} />
+              {needsColumns ? (
+                <Row k="Columns" v="Add a column before creating it" t={<span className="mt-neg">Needed</span>} />
+              ) : null}
+            </Group>
+          </Section>
+        </>
+      ) : null}
     </Sheet>
   )
 }

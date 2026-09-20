@@ -1,24 +1,23 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Send, Copy, Check, X } from 'lucide-react'
-import Sheet from './Sheet.jsx'
-import Section from './grain/Section.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import Btn from './grain/Btn.jsx'
-import Chip, { ChipStrip } from './grain/Chip.jsx'
-import { TextField } from './grain/Field.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import { TextArea } from './mt/Field.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { markTrackerShared } from '../state/trackerStore.js'
 import { sendComposedPost } from '../services/postService.js'
 import { pushToast } from '../state/toastStore.js'
 
-// The Bluesky composer / preview. Opened via uiStore.openBskyCompose for:
-//   • a tracker's FIRST auto-post (firstRun) — so the user sees exactly what
-//     public accountability looks like before it goes out, then it's silent;
-//   • sharing a challenge invite (with @mention chips of the invitees);
-//   • sharing a plain referral invite link.
-// The message is a plain-text textarea; @mentions ride as chips appended at send
-// time (so facet byte-offsets stay exact — see services/postService.js). The
-// link card is fixed and always attached.
+// COMPOSE TO BLUESKY — docs/multitrack.md §H.
+//
+// Opened through uiStore.openBskyCompose for a track's FIRST auto-post (so the
+// user sees exactly what public accountability looks like before it goes out,
+// then it is silent), for a league invite (with the invitees @-mentioned), and
+// for a plain referral link.
+//
+// The post is a textarea with its grapheme count under it; the mentions ride
+// as facets appended at send time (so the byte offsets stay exact — see
+// services/postService.js) and are listed here dim; the link card is a row.
 const TITLE = { log: 'Share to Bluesky', challenge: 'Invite on Bluesky', invite: 'Invite friends' }
 
 // Just the host of a link — never throws on a malformed uri.
@@ -48,8 +47,8 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
   }, [open, p.message])
 
   const external = p.embed?.external || null
-  // Rough remaining-character budget (Bluesky caps at 300 graphemes); the mention
-  // line eats into it, and the composer clamps at send if needed.
+  // The remaining-grapheme budget (Bluesky caps at 300); the mention line eats
+  // into it, and the composer clamps at send if it has to.
   const used = useMemo(() => {
     const m = mentions.reduce((n, x) => n + (x.handle?.length || 0) + 2, 0)
     return Array.from(message).length + (mentions.length ? m + 2 : 0)
@@ -63,10 +62,10 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
     setPosting(true)
     try {
       await sendComposedPost(agent, session.did, { message, mentions, embed: p.embed, ogImageUrl: p.ogImageUrl })
-      if (p.trackerUri) markTrackerShared(p.trackerUri) // first-run tracker → silent after this
+      if (p.trackerUri) markTrackerShared(p.trackerUri) // first-run track → silent after this
       pushToast('Posted to Bluesky', 'success', 2500)
       onClose()
-    } catch (e) {
+    } catch {
       pushToast('Couldn’t post to Bluesky. Please try again', 'error')
       setPosting(false)
     }
@@ -84,81 +83,86 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
     }
   }
 
-  const footer = (
-    <div className="g-inline">
-      <Btn className="g-grow" variant="quiet" onClick={onClose} disabled={posting}>
-        Cancel
-      </Btn>
-      <Btn
-        className="g-grow"
-        variant="primary"
-        icon={<Send size={16} />}
-        onClick={post}
-        disabled={posting || (!message.trim() && !mentions.length)}
-      >
-        {posting ? 'Posting…' : 'Post to Bluesky'}
-      </Btn>
-    </div>
-  )
-
   return (
-    <Sheet open={open} onClose={onClose} title={TITLE[p.kind] || 'Share to Bluesky'} footer={footer}>
-      {p.firstRun && (
-        <p className="g-lede g-mt-3">
-          This tracker is set to auto-post for public accountability. Here’s the first post — after you send it,
-          future ones go out automatically. You can turn this off any time in the tracker’s Settings.
+    <Sheet
+      open={open}
+      onClose={onClose}
+      scrim={false}
+      title={TITLE[p.kind] || 'Share to Bluesky'}
+      foot={
+        <>
+          <Btn variant="text" onClick={onClose} disabled={posting}>
+            Skip
+          </Btn>
+          <Btn onClick={post} disabled={posting || (!message.trim() && !mentions.length)}>
+            {posting ? 'Posting…' : 'Post to Bluesky'}
+          </Btn>
+        </>
+      }
+    >
+      {p.firstRun ? (
+        <p className="mt-copy mt-mb-3">
+          This track is set to auto-post for public accountability. Here’s the first post — after you send it, future
+          ones go out on their own. You can turn it off any time in the track’s settings.
         </p>
-      )}
+      ) : null}
 
       <Section label={session?.handle ? `Post as @${session.handle}` : 'Post'}>
-        <TextField
+        <TextArea
           value={message}
           onChange={setMessage}
-          multiline
-          rows={4}
+          rows={5}
           placeholder="Say something…"
-          hint={`${Math.max(0, 300 - used)} characters left`}
-          aria-label={session?.handle ? `Post as @${session.handle}` : 'Post'}
+          label={session?.handle ? `Post as @${session.handle}` : 'Post'}
         />
+        <p className="mt-note" aria-live="polite">
+          {Math.max(0, 300 - used)} characters left of 300
+        </p>
       </Section>
 
-      {mentions.length > 0 && (
-        <Section label="Mentions">
-          <ChipStrip>
-            {mentions.map((m) => (
-              <Chip
-                key={m.did}
-                icon={<X size={12} />}
-                ariaLabel={`Remove @${m.handle}`}
-                onClick={() => removeMention(m.did)}
-              >
-                @{m.handle}
-              </Chip>
-            ))}
-          </ChipStrip>
-          <p className="g-lede">They’ll be @-mentioned so they’re notified, a friendly nudge to join.</p>
-        </Section>
-      )}
-
-      {external && (
-        <Section label="Link card">
+      {mentions.length > 0 ? (
+        <Section label="Mentions" note="they’ll be notified">
           <Group>
-            <Row units={2} label={external.title} sub={external.description || undefined} />
-            {/* The full URL never fit the value slot — it ran to the row's edge
-                and was cut mid-query-string. The host is the part that answers
-                "where does this go?"; the rest is the referral code. */}
-            <Row label="Links to" value={hostOf(external.uri)} tone="quiet" />
+            {mentions.map((m) => (
+              <Row key={m.did}>
+                <span className="mt-row-k mt-ellipsis">@{m.handle}</span>
+                <span className="mt-row-v mt-dim">mentioned in the post</span>
+                <span className="mt-row-t">
+                  <Btn variant="text" onClick={() => removeMention(m.did)} ariaLabel={`Remove @${m.handle}`}>
+                    Remove
+                  </Btn>
+                </span>
+              </Row>
+            ))}
           </Group>
         </Section>
-      )}
+      ) : null}
 
-      {p.link && (
-        <Section label="Or just the link">
-          <Btn block icon={copied ? <Check size={16} /> : <Copy size={16} />} onClick={copyLink}>
-            {copied ? 'Copied' : 'Copy invite link instead'}
-          </Btn>
+      {external ? (
+        <Section label="Link card">
+          <Group>
+            <Row k="Title" v={external.title} />
+            {external.description ? <Row k="Says" v={external.description} /> : null}
+            {/* The full URL never fits the value slot — the host answers "where
+                does this go?"; the rest is the referral code. */}
+            <Row k="Links to" v={hostOf(external.uri)} />
+          </Group>
         </Section>
-      )}
+      ) : null}
+
+      {p.link ? (
+        <Section label="Or just the link">
+          <Group>
+            <Row
+              onClick={copyLink}
+              k="Invite link"
+              v={hostOf(p.link)}
+              t={copied ? 'Copied' : 'Copy'}
+              ariaLabel="Copy the invite link"
+            />
+          </Group>
+        </Section>
+      ) : null}
     </Sheet>
   )
 }

@@ -1,29 +1,32 @@
-import { useState, useEffect } from 'react'
-import { ExternalLink } from 'lucide-react'
-import Segmented from './Segmented.jsx'
-import Row, { Group, List } from './grain/Row.jsx'
-import Section from './grain/Section.jsx'
-import Btn from './grain/Btn.jsx'
-import Avatar from './grain/Avatar.jsx'
-import EmptyState from './grain/EmptyState.jsx'
-import { SkeletonRows } from './grain/Skeleton.jsx'
+import { useEffect, useMemo, useState } from 'react'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
+import Avatar from './mt/Avatar.jsx'
+import Words from './mt/Words.jsx'
+import Empty from './mt/Empty.jsx'
+import { SkeletonLines } from './mt/Skeleton.jsx'
+import Timeline from './mt/timeline/Timeline.jsx'
+import Line from './mt/log/Line.jsx'
 import FollowButton from './FollowButton.jsx'
 import ModerationMenu from './ModerationMenu.jsx'
 import FeedActivityCard from './FeedActivityCard.jsx'
 import DiscoverTrackerCard from './DiscoverTrackerCard.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
-import FadeImg from './FadeImg.jsx'
-import Crossfade from './Crossfade.jsx'
-import { FeedRowsSkeleton, PeopleRowsSkeleton } from './Skeletons.jsx'
+import LevelBadge from './LevelBadge.jsx'
+import { useMinute } from './profile/useMinute.js'
 import { useAuth } from '../hooks/useAuth.js'
+import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
+import { useUserLevel } from '../hooks/useUserLevel.js'
 import { useTrackers, unblockUser, blockedDids } from '../state/trackerStore.js'
-import { openUserProfile } from '../state/uiStore.js'
+import { openChallengeCreate, openUserProfile } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { effectiveProfile } from '../utils/profile.js'
-import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
+import { levelingFromXp } from '../utils/leveling.js'
+import { formatCompact } from '../utils/format.js'
+import { labelsByTracker, nowWord, publicTracks, recentFeedLines, weekWindow, weekWord } from '../utils/profileView.js'
 import {
   loadFollowCounts,
   loadFollowingDids,
@@ -33,35 +36,29 @@ import {
   loadSupporterSet,
 } from '../services/feedService.js'
 import { supabase } from '../services/supabase.js'
-import { SHOW_PROFILE_BANNER } from '../constants/features.js'
 
 const FEED_PAGE = 30
+const RECENT = 10
 
-// One person in the Followers/Following lists: a 2-unit row that opens their
-// profile, with the follow toggle as a real nested control (hence `.g-row--pe`
-// and a div-with-role rather than a button, which may not nest a button).
+const SECTION_WORDS = [
+  { id: 'activity', label: 'Activity' },
+  { id: 'trackers', label: 'Trackers' },
+  { id: 'people', label: 'People' },
+]
+
+// One person in the Followers / Following lists. The row holds two real
+// controls — the identity opens their profile, the word follows them — so the
+// row itself is a container, not a button (a button may not nest a button).
 function PersonRow({ person }) {
   const open = () => openUserProfile(person.did, person)
   const name = person.displayName || person.handle || person.did.slice(0, 18)
   return (
-    <Row
-      units={2}
-      press
-      rowClassName="g-row--pe"
-      role="button"
-      tabIndex={0}
-      onClick={open}
-      onKeyDown={(e) =>
-        e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())
-      }
-    >
-      <span className="g-inline g-grow" style={{ minWidth: 0 }}>
-        <Avatar src={person.avatar} name={name} size={28} />
-        <span className="g-k g-k--stack g-grow g-trunc">
-          <b>{name}</b>
-          {person.handle && <span className="g-sub g-trunc">@{person.handle}</span>}
-        </span>
-      </span>
+    <Row style={{ gridTemplateColumns: '34px minmax(0, 1fr) auto' }}>
+      <Avatar src={person.avatar} name={name} size={26} />
+      <button type="button" className="mt-ident" onClick={open} aria-label={`View ${name}`}>
+        <span className="mt-ellipsis">{name}</span>
+        {person.handle ? <span className="mt-meta mt-dim mt-ellipsis">@{person.handle}</span> : null}
+      </button>
       <FollowButton did={person.did} />
     </Row>
   )
@@ -88,54 +85,54 @@ function useProfileRows(dids) {
 }
 
 // `total` is the graph count from the AppView; `dids` is the page of it this
-// list actually holds (loadFollowerDids caps at 200). The head speaks only when
-// they differ ("200 of 340") — the Followers/Following rows above the tabs
-// already state the totals, so an uncapped head count printed each number twice.
+// list holds (loadFollowerDids caps at 200). The head speaks only when they
+// differ ("200 of 340") — the counts line above already states the totals.
 function PeopleList({ title, dids, total, emptyCopy }) {
   const rows = useProfileRows(dids)
   const capped = Number.isFinite(total) && total > dids.length
   return (
-    <Section
-      label={title}
-      action={capped ? <span className="g-count">{`${dids.length} of ${total.toLocaleString()}`}</span> : undefined}
-    >
+    <Section label={title} note={capped ? `${dids.length} of ${total.toLocaleString()}` : undefined}>
       {dids.length === 0 ? (
-        <p className="g-lede">{emptyCopy}</p>
+        <Empty copy={emptyCopy} />
       ) : (
-        <List>
+        <Group as="ul">
           {rows.map((p) => (
-            <PersonRow key={p.did} person={p} />
+            <li key={p.did}>
+              <PersonRow person={p} />
+            </li>
           ))}
-        </List>
+        </Group>
       )}
     </Section>
   )
 }
 
-// The inner content of a user's public profile — shared by the bottom-sheet
+// Someone else's public profile — shared by the bottom sheet
 // (UserProfileSheet) and the standalone page (ProfilePage). `active` gates the
-// data load (the sheet passes `open`; the page passes `true`). Everything shown
-// is public data; degrades gracefully while the AppView consumer is dark.
+// data load (the sheet passes `open`, the page `true`).
 //
-// GRAIN: a flat identity block on paper (square avatar, name, handle), a
-// bordered 2-up count strip, then sections of rows. No banner card, no orbit,
-// no glass.
+// MULTITRACK §G "You" / Profile.dc.html: the identity block, one line of
+// counts, their week as a mini multitrack, their latest marks as lines, then
+// the actions. The three lists (Activity · Trackers · People) hang off word
+// choices below, so the `/profile/:did/:tab` deep links keep working.
+//
+// Everything shown is public data; it degrades to honest copy while the
+// AppView consumer is dark.
 export default function UserProfileBody({
   did,
   actor,
   tab,
   active = true,
   hideModeration = false,
-  // The sheet puts the person's NAME in its title, so the identity block below
-  // it carries the avatar and handle only rather than printing the name a
-  // second time 60px lower. The standalone page (whose topbar title is generic)
-  // leaves this off and keeps the full block.
+  // The sheet puts the person's name in its title; the page's top bar is
+  // generic and keeps the full block.
   hideName = false,
 }) {
   const { session } = useAuth()
   const { follows, blocks, profile: myProfile } = useTrackers()
   const isMe = did && did === session?.did
   const blocked = !!did && !isMe && blocks.some((b) => b.value?.subject === did)
+  const now = useMinute()
 
   const [customProfile, setCustomProfile] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -166,7 +163,12 @@ export default function UserProfileBody({
       getProfiles([did]),
       loadFollowCounts(did),
       loadSupporterSet([did]),
-      loadUserFeed({ did, viewerDid: session?.did, blockedDids: blockedDids(), limit: FEED_PAGE }),
+      loadUserFeed({
+        did,
+        viewerDid: session?.did,
+        blockedDids: blockedDids(),
+        limit: FEED_PAGE,
+      }),
       loadPublicTrackers(did),
       loadFollowerDids(did),
       loadFollowingDids(did),
@@ -207,7 +209,13 @@ export default function UserProfileBody({
   const loadOlder = async () => {
     const cursor = feed[feed.length - 1]?.indexedAt
     if (!cursor) return
-    const page = await loadUserFeed({ did, viewerDid: session?.did, blockedDids: blockedDids(), limit: FEED_PAGE, before: cursor })
+    const page = await loadUserFeed({
+      did,
+      viewerDid: session?.did,
+      blockedDids: blockedDids(),
+      limit: FEED_PAGE,
+      before: cursor,
+    })
     setFeed((prev) => {
       const seen = new Set(prev.map((i) => i.id))
       return [...prev, ...page.filter((i) => !seen.has(i.id))]
@@ -215,83 +223,79 @@ export default function UserProfileBody({
     setFeedMore(page.length === FEED_PAGE)
   }
 
-  const eff = effectiveProfile(customProfile, { handle: profile?.handle, displayName: profile?.displayName, avatar: profile?.avatar })
+  const eff = effectiveProfile(customProfile, {
+    handle: profile?.handle,
+    displayName: profile?.displayName,
+    avatar: profile?.avatar,
+  })
   const name = eff.displayName || (did ? `${did.slice(0, 18)}…` : '')
-  const handle = profile?.handle || ''
+  // Your own handle is in the session, so your public page still names you
+  // while the AppView (and its profile read) is dark.
+  const handle = profile?.handle || actor?.handle || (isMe ? session?.handle : '') || ''
   const avatarUrl = useAvatarUrl(did, eff.avatarBlob, eff.bskyAvatarUrl)
-  const bannerUrl = useAvatarUrl(did, eff.bannerBlob, null)
   const followingCount = isMe ? follows.length : Math.max(counts.following, followingDids.length)
   const followerCount = Math.max(counts.followers, followerDids.length)
   const dark = !supabase
 
+  const remote = useUserLevel(did)
+  const theirLevel = remote?.xp != null ? levelingFromXp(remote.xp) : null
+
+  const win = useMemo(() => weekWindow(now), [now])
+  const board = useMemo(
+    () => publicTracks(publicTrackers, feed, { window: win, now }),
+    [publicTrackers, feed, win, now]
+  )
+  const labels = useMemo(() => labelsByTracker(publicTrackers), [publicTrackers])
+  const recent = useMemo(() => recentFeedLines(feed, labels, { limit: RECENT }), [feed, labels])
+
   if (!did) return null
-  return (
-    <>
-      {SHOW_PROFILE_BANNER && bannerUrl && <FadeImg className="g-banner-img" src={bannerUrl} alt="" />}
 
-      {/* Identity: square avatar, name (+ supporter mark), handle, and the
-          actions cluster. In the sheet the ⋯ is lifted into the sheet header
-          (hideModeration); the standalone page keeps both. The head's hairline
-          above already opens the block — a `g-u--top` here doubled the rule. */}
-      <div className="g-u4">
-        <div className="g-row g-row--pe">
-          <span className="g-inline g-grow" style={{ minWidth: 0 }}>
-            <Avatar src={avatarUrl} name={name} size={48} />
-            <span className="g-k g-k--stack g-grow g-trunc">
-              {hideName && handle ? (
-                <b className="g-trunc">
-                  @{handle} <SupporterBadge show={supporter} />
-                </b>
-              ) : (
-                <>
-                  <b className="g-trunc">
-                    {name} <SupporterBadge show={supporter} />
-                  </b>
-                  {handle && <span className="g-sub g-trunc">@{handle}</span>}
-                </>
-              )}
+  const head = (
+    <div className="mt-you-head">
+      <Avatar src={avatarUrl} name={name} size={56} />
+      <div className="mt-grow">
+        {!hideName ? <div className="mt-you-name mt-ellipsis">{name}</div> : null}
+        {handle ? <div className="mt-meta mt-dim mt-ellipsis">@{handle}</div> : null}
+        {!blocked && eff.description ? <p className="mt-you-bio">{eff.description}</p> : null}
+        <div className="mt-you-counts">
+          {theirLevel ? (
+            <span>
+              <LevelBadge level={theirLevel.level} /> <span className="mt-dim">· {theirLevel.title}</span>
             </span>
-          </span>
-          {!isMe && (
-            <span className="g-inline g-nowrap">
-              {!blocked && <FollowButton did={did} />}
-              {!hideModeration && <ModerationMenu target={{ type: 'account', did, handle }} />}
-            </span>
-          )}
+          ) : null}
+          <button type="button" className="mt-you-count" onClick={() => setSection('people')}>
+            <span className="mt-num">{dark ? '—' : formatCompact(followerCount)}</span>{' '}
+            <span className="mt-dim">followers</span>
+          </button>
+          <button type="button" className="mt-you-count" onClick={() => setSection('people')}>
+            <span className="mt-num">{dark ? '—' : formatCompact(followingCount)}</span>{' '}
+            <span className="mt-dim">following</span>
+          </button>
+          <SupporterBadge show={supporter} />
         </div>
+        {handle ? (
+          <p className="mt-mt-2">
+            <Btn variant="text" href={`https://bsky.app/profile/${handle}`} target="_blank" rel="noreferrer">
+              View @{handle} on Bluesky
+            </Btn>
+          </p>
+        ) : null}
       </div>
+    </div>
+  )
 
-      {/* The person's own words rank above the meta: bio directly under the
-          name, then the link out, then the counts — the same order as the
-          owner's Profile tab. */}
-      {!blocked && eff.description && <p className="g-lede g-mt-4">{eff.description}</p>}
-
-      {handle && (
-        <Row
-          href={`https://bsky.app/profile/${handle}`}
-          target="_blank"
-          rel="noreferrer"
-          label="View on Bluesky"
-          value={<ExternalLink size={13} />}
-          tone="quiet"
-        />
-      )}
-
-      {/* Two 2u rows, not two bordered tiles: the same pair of numbers, the same
-          taps, on the unit grid and without the card-panels rule 2 bans. */}
-      {!blocked && (
+  if (blocked) {
+    return (
+      <>
+        {head}
         <Group>
-          <Row onPress={() => setSection('people')} label="Followers" value={followerCount.toLocaleString()} chevron />
-          <Row onPress={() => setSection('people')} label="Following" value={followingCount.toLocaleString()} chevron />
-        </Group>
-      )}
-
-      {blocked ? (
-        <div className="g-mt-5">
-          <EmptyState
-            label="You’ve blocked this account"
-            action={
+          <Row
+            k="Blocked"
+            v="You blocked this account"
+            t={
               <Btn
+                variant="line"
+                size="s"
                 onClick={() => {
                   unblockUser(did)
                   pushToast('Unblocked', 'success')
@@ -300,105 +304,129 @@ export default function UserProfileBody({
                 Unblock
               </Btn>
             }
+            note="They can’t see your activity on this app, and you won’t see theirs. Everything either of you logs stays a public record on the network."
+          />
+        </Group>
+      </>
+    )
+  }
+
+  return (
+    <>
+      {head}
+
+      {/* While the AppView is dark there is nothing to draw and no way to get
+          it, so the two blocks below fold away and the one honest sentence
+          under the words carries the whole state — said once, not three times. */}
+      {!dark ? (
+        <>
+          <Section
+            label={`Their tracks · ${weekWord(now)}${board.tracks.length ? ` · ${board.tracks.length} public` : ''}`}
+            action={<span className="mt-caps--s">{nowWord(now)}</span>}
           >
-            They can’t see your activity on this app, and you won’t see theirs. You can unblock anytime.
-          </EmptyState>
+            {board.tracks.length === 0 ? (
+              <p className="mt-copy mt-dim mt-mt-1">No public tracks yet.</p>
+            ) : (
+              <Timeline
+                className="mt-you-tl"
+                size="mini"
+                zoom="week"
+                window={win}
+                now={now}
+                tracks={board.tracks}
+                marksByTrack={board.marksByTrack}
+                rulerLabels={false}
+                playheadLabel=""
+              />
+            )}
+          </Section>
+
+          <Section label="Recent">
+            {recent.length === 0 ? (
+              <p className="mt-copy mt-dim mt-mt-1">No public activity yet.</p>
+            ) : (
+              <div className="mt-log mt-you-recent">
+                {recent.map((l) => (
+                  <Line key={l.id} time={l.when} swatch={l.label} track={l.track} entry={l.entry} />
+                ))}
+              </div>
+            )}
+          </Section>
+        </>
+      ) : null}
+
+      {!isMe ? (
+        <div className="mt-you-foot">
+          <FollowButton did={did} variant="ink" size="m" />
+          <Btn variant="line" onClick={() => openChallengeCreate()}>
+            Invite to a league
+          </Btn>
+          {!hideModeration ? (
+            <span className="mt-you-foot-r">
+              <ModerationMenu target={{ type: 'account', did, handle }} />
+            </span>
+          ) : null}
         </div>
+      ) : null}
+
+      {!dark ? (
+        <div className="mt-mt-3">
+          <Words value={section} onChange={setSection} options={SECTION_WORDS} ariaLabel="Profile section" />
+        </div>
+      ) : null}
+
+      {dark ? (
+        <Empty
+          title="Not switched on yet"
+          copy="Other people’s activity, trackers and follows aren’t showing yet. They’ll appear here when it’s switched on."
+        />
+      ) : section === 'activity' ? (
+        loading && feed.length === 0 ? (
+          <SkeletonLines n={5} />
+        ) : feed.length === 0 ? (
+          <Empty title="No public activity yet" copy="Public logs from this account show up here." />
+        ) : (
+          <>
+            {/* Every card here is this profile's owner — the head above already
+                carries their name and the one Follow control. */}
+            {feed.map((it) => (
+              <FeedActivityCard key={it.id} item={it} hideFollow showActor={false} />
+            ))}
+            {feedMore ? (
+              <div className="mt-mt-3">
+                <Btn variant="line" block onClick={loadOlder}>
+                  Show older activity
+                </Btn>
+              </div>
+            ) : null}
+          </>
+        )
+      ) : section === 'trackers' ? (
+        loading && publicTrackers.length === 0 ? (
+          <SkeletonLines n={3} />
+        ) : publicTrackers.length === 0 ? (
+          <Empty
+            title="No public trackers yet"
+            copy="Trackers set to public appear here, ready to save into your own account."
+          />
+        ) : (
+          <Group>
+            {publicTrackers.map((t) => (
+              <DiscoverTrackerCard key={t.uri} item={t} />
+            ))}
+          </Group>
+        )
+      ) : loading && followerDids.length === 0 && followingDids.length === 0 ? (
+        <SkeletonLines n={6} />
       ) : (
         <>
-          <div className="g-mt-4">
-            <Segmented
-              value={section}
-              onChange={setSection}
-              ariaLabel="Profile section"
-              block
-              options={[
-                { value: 'activity', label: 'Activity' },
-                { value: 'trackers', label: 'Trackers' },
-                { value: 'people', label: 'People' },
-              ]}
-            />
-          </div>
-
-          {dark ? (
-            <div className="g-mt-4">
-              <EmptyState label="Not switched on yet">
-                Other people’s activity, trackers and follows aren’t showing yet. They’ll appear here when it’s
-                switched on.
-              </EmptyState>
-            </div>
-          ) : section === 'activity' ? (
-            <Crossfade id={loading && feed.length === 0 ? 'load' : 'ready'} className="g-mt-4">
-              {loading && feed.length === 0 ? (
-                <FeedRowsSkeleton />
-              ) : feed.length === 0 ? (
-                <EmptyState label="No public activity yet">
-                  Public logs from this account show up here.
-                </EmptyState>
-              ) : (
-                <>
-                  {/* Every card here is this profile's owner — the header above
-                      already carries their name, avatar and the one Follow
-                      control, so neither is redrawn 30 times down the list. */}
-                  {feed.map((it) => (
-                    <FeedActivityCard key={it.id} item={it} hideFollow showActor={false} />
-                  ))}
-                  {feedMore && (
-                    <div className="g-mt-4">
-                      <Btn block onClick={loadOlder}>
-                        Show older activity
-                      </Btn>
-                    </div>
-                  )}
-                </>
-              )}
-            </Crossfade>
-          ) : section === 'trackers' ? (
-            <Crossfade id={loading && publicTrackers.length === 0 ? 'load' : 'ready'} className="g-mt-4">
-              {loading && publicTrackers.length === 0 ? (
-                <SkeletonRows rows={3} units={2} />
-              ) : publicTrackers.length === 0 ? (
-                <EmptyState label="No public trackers yet">
-                  Trackers set to public appear here, ready to save into your own account.
-                </EmptyState>
-              ) : (
-                <Group>
-                  {publicTrackers.map((t) => (
-                    <DiscoverTrackerCard key={t.uri} item={t} />
-                  ))}
-                </Group>
-              )}
-            </Crossfade>
-          ) : (
-            <Crossfade
-              id={loading && followerDids.length === 0 && followingDids.length === 0 ? 'load' : 'ready'}
-              className="g-mt-4"
-            >
-              {loading && followerDids.length === 0 && followingDids.length === 0 ? (
-                <>
-                  <PeopleRowsSkeleton rows={3} />
-                  <PeopleRowsSkeleton rows={3} />
-                </>
-              ) : (
-                <>
-                  {/* Same order as the count rows above (Followers, then
-                      Following), so the eye never crosses the two lists. */}
-                  <PeopleList
-                    title="Followers"
-                    dids={followerDids}
-                    total={followerCount}
-                    emptyCopy="No followers yet."
-                  />
-                  <PeopleList
-                    title="Following"
-                    dids={followingDids}
-                    total={followingCount}
-                    emptyCopy="Not following anyone yet, or we haven’t seen it."
-                  />
-                </>
-              )}
-            </Crossfade>
-          )}
+          <PeopleList title="Followers" dids={followerDids} total={followerCount} emptyCopy="No followers yet." />
+          <PeopleList
+            title="Following"
+            dids={followingDids}
+            total={followingCount}
+            emptyCopy="Not following anyone yet, or we haven’t seen it."
+          />
         </>
       )}
     </>

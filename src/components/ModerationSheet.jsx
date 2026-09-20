@@ -1,16 +1,20 @@
-import { Flag, Ban, UserCheck } from 'lucide-react'
-import Sheet from './Sheet.jsx'
-import Row, { Group } from './grain/Row.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group } from './mt/Row.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, blockUser, unblockUser } from '../state/trackerStore.js'
 import { openReport, closeSheet } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 
-const SUBJECT_LABEL = { account: 'account', tracker: 'tracker', entry: 'activity', challenge: 'challenge' }
+const SUBJECT_LABEL = {
+  account: 'account',
+  tracker: 'track',
+  entry: 'mark',
+  challenge: 'league',
+}
 
-// The moderation actions for a target: file a private report, and (for someone
-// else's account) block or unblock them. A flat, bordered run of full-width
-// rows — the row IS the action; there is no menu chrome around it.
+// The two moderation actions for a target: a private report, and (for someone
+// else's account) block or unblock. Two rows — the row IS the action, and
+// there is no menu chrome around it.
 export default function ModerationSheet({ open, target, onClose }) {
   const { session } = useAuth()
   const { blocks } = useTrackers()
@@ -33,35 +37,41 @@ export default function ModerationSheet({ open, target, onClose }) {
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={`Moderate ${thing}`}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={`Moderate ${thing}`}
+      scrim={false}
+      left={
+        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+          Cancel
+        </button>
+      }
+    >
       <Group>
-        <Row onPress={report}>
-          <span className="g-row-icon">
-            <Flag size={16} />
-          </span>
-          <span className="g-k g-k--stack g-grow">
-            <b>Report {thing}</b>
-            <span className="g-sub">Sends a private note to the moderators.</span>
-          </span>
-        </Row>
-
-        {canBlock && (
-          <Row onPress={toggleBlock}>
-            <span className="g-row-icon">{blocked ? <UserCheck size={16} /> : <Ban size={16} />}</span>
-            <span className="g-k g-k--stack g-grow">
-              <b>{blocked ? `Unblock ${handleAt}` : `Block ${handleAt}`}</b>
-              <span className="g-sub">
-                {blocked ? 'They can appear on your surfaces again.' : 'Hide each other’s activity on this app.'}
-              </span>
-            </span>
-            {/* No value chip: the row already reads "Block @alex" — a red "Block"
-                against it said the same word twice and looked like a second,
-                separately tappable control inside a row that IS the control. */}
-          </Row>
-        )}
+        <Row
+          k="Report"
+          v={`Report this ${thing}`}
+          t="›"
+          onClick={report}
+          note="A private note to the moderators. The person you report is never told."
+        />
+        {canBlock ? (
+          <Row
+            k={blocked ? 'Unblock' : 'Block'}
+            v={blocked ? `Unblock ${handleAt}` : `Block ${handleAt}`}
+            t="›"
+            onClick={toggleBlock}
+            note={
+              blocked
+                ? 'They can appear on your surfaces again.'
+                : 'You each disappear from the other’s feed, profiles and notifications here.'
+            }
+          />
+        ) : null}
       </Group>
 
-      <p className="g-lede g-mt-4">
+      <p className="mt-copy mt-dim mt-mt-3">
         Blocking works on this app’s surfaces. Everything either of you logs stays a public record on the network.
       </p>
     </Sheet>

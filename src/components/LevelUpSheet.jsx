@@ -1,19 +1,17 @@
 import { useEffect } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import Sheet from './Sheet.jsx'
-import Row, { Group } from './grain/Row.jsx'
-import Section from './grain/Section.jsx'
-import Btn from './grain/Btn.jsx'
+import Sheet from './mt/Sheet.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Btn from './mt/Btn.jsx'
 import { useLevelUp, closeLevelUp } from '../state/levelStore.js'
 
-// "Level up" — fired by LevelWatcher when the derived level crosses a threshold
-// the user hasn't seen yet. States the new level, the rank, and anything it
-// unlocked.
+// "Level up" — fired by LevelWatcher when the derived level crosses a
+// threshold the user hasn't seen. The new level as the one big figure, the
+// rank as a word, anything it unlocked as rows, and one verb to leave.
 //
-// GRAIN: no spark burst, no spring-scaled ring, no gold. A level is a derived
-// value, so the number reads as the one hero readout in the accent and the
-// rewards are rows. The only motion left is the sheet's own slide plus an
-// opacity fade on the scrim.
+// No burst, no spring, no gold. It sits OUTSIDE the uiStore sheet registry the
+// shell's shared backdrop tracks, so it keeps its own scrim (the Sheet's) and
+// binds Escape itself; the Sheet owns the body scroll lock either way. It is
+// rendered after the registry in Layout, so it stacks above any open sheet.
 export default function LevelUpSheet() {
   const { pending } = useLevelUp()
   const open = !!pending
@@ -22,67 +20,43 @@ export default function LevelUpSheet() {
   const schemes = pending?.schemes || []
   const newTitle = pending?.newTitle
 
-  // Own the backdrop + scroll-lock/Escape: this sheet fires outside the uiStore
-  // sheet registry that Layout's shared `.g-sheet-scrim` tracks.
   useEffect(() => {
-    if (!open) return
+    if (!open) return undefined
     const onKey = (e) => e.key === 'Escape' && closeLevelUp()
     document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
-    }
+    return () => document.removeEventListener('keydown', onKey)
   }, [open])
 
   return (
-    <>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            className="g-sheet-scrim"
-            onClick={closeLevelUp}
-            aria-hidden="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          />
-        )}
-      </AnimatePresence>
-
-      <Sheet
-        open={open}
-        onClose={closeLevelUp}
-        title="Level up"
-        footer={
-          <Btn variant="primary" block onClick={closeLevelUp}>
-            Continue
-          </Btn>
-        }
-      >
-        <div className="g-u4 g-u--top">
-          <div className="g-row">
-            <span className="g-k g-trunc">
-              <b>You reached</b>
-            </span>
-            <span className="g-hero-num g-ac">{to}</span>
-          </div>
+    <Sheet
+      open={open}
+      onClose={closeLevelUp}
+      title="Level up"
+      foot={
+        <>
+          <span />
+          <Btn onClick={closeLevelUp}>Continue</Btn>
+        </>
+      }
+    >
+      <div className="mt-you-level">
+        <div className="mt-fig">{to}</div>
+        <div>
+          <div className="mt-m">You reached level {to}</div>
+          {title ? <div className="mt-meta mt-dim">You’re now {title}</div> : null}
         </div>
-        {title && <p className="g-lede g-mt-3">You’re now <b>{title}</b>.</p>}
+      </div>
 
-        {(schemes.length > 0 || newTitle) && (
-          <Section label="Unlocked">
-            <Group>
-              {newTitle && <Row units={2} label={`New rank: ${newTitle}`} sub="Shown beside your name" />}
-              {schemes.map((s) => (
-                <Row key={s.id} units={2} label={`${s.label} theme`} sub="Pick it in Settings › Appearance" />
-              ))}
-            </Group>
-          </Section>
-        )}
-      </Sheet>
-    </>
+      {schemes.length > 0 || newTitle ? (
+        <Section label="Unlocked">
+          <Group>
+            {newTitle ? <Row k="New rank" v={newTitle} t="beside your name" /> : null}
+            {schemes.map((s) => (
+              <Row key={s.id} k="Colour scheme" v={s.label} t="in Settings" />
+            ))}
+          </Group>
+        </Section>
+      ) : null}
+    </Sheet>
   )
 }

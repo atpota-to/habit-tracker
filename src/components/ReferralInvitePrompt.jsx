@@ -1,20 +1,24 @@
 import { useState, useEffect } from 'react'
-import { Check, X } from 'lucide-react'
-import Avatar from './grain/Avatar.jsx'
-import Btn from './grain/Btn.jsx'
-import Toggle from './grain/Toggle.jsx'
-import { Group } from './grain/Row.jsx'
+import Row, { Group } from './mt/Row.jsx'
+import Words from './mt/Words.jsx'
+import Avatar from './mt/Avatar.jsx'
 import { useTrackers, acceptReferral, declineReferral, followUser } from '../state/trackerStore.js'
 import { getProfiles } from '../services/bskyService.js'
 
-// "You were invited by @X" — an opt-in accept/decline. NOTHING is written until
-// the user accepts: referral attribution is a choice, never automatic. Shown in
-// onboarding (when a ?ref= invite is pending) and in the Settings referral
-// section. Once accepted it collapses to a small confirmation. `onDone(outcome)`
-// fires after the user chooses (so onboarding can advance).
+const YESNO = [
+  { id: 'yes', label: 'Yes' },
+  { id: 'no', label: 'No' },
+]
+
+// "You were invited by @X" — an opt-in accept or decline. NOTHING is written
+// until the user accepts: referral attribution is a choice, never automatic.
+// Shown in onboarding (when a ?ref= invite is pending) and in the Settings
+// referral section. Once accepted it collapses to one quiet line.
+// `onDone(outcome)` fires after the user chooses, so onboarding can advance.
 //
-// GRAIN: an identity line, one honest sentence, the "also follow" choice as a
-// row that flips, and two bordered buttons. No card, no tinted gift icon.
+// MULTITRACK: rows. The person is a row with a square avatar, "also follow" is
+// a yes/no pair of words, and accept/decline are two words — no card, no gift
+// icon, no filled confirm button.
 export default function ReferralInvitePrompt({ onDone, compact }) {
   const { pendingReferrer, referral } = useTrackers()
   const referrerDid = pendingReferrer?.did || referral?.value?.referrer || null
@@ -38,13 +42,9 @@ export default function ReferralInvitePrompt({ onDone, compact }) {
   const handle = profile?.handle || ''
   const name = profile?.displayName || (handle ? `@${handle}` : 'someone')
 
-  // Already accepted → a compact confirmation only.
+  // Already accepted → one quiet line.
   if (accepted) {
-    return (
-      <p className="g-lede">
-        Invited by <b>{name}</b>.
-      </p>
-    )
+    return <p className="mt-copy mt-dim mt-mb-3">Invited by {name}.</p>
   }
 
   const accept = async () => {
@@ -60,38 +60,43 @@ export default function ReferralInvitePrompt({ onDone, compact }) {
   }
 
   return (
-    <div className="g-stack" data-compact={compact ? 'true' : undefined}>
-      <span className="g-ident">
-        <Avatar src={profile?.avatar} name={name || handle} size={40} />
-        {/* Column, not two inline spans: side by side they render as one
-            run-on token ("dame.art@dame.art"). Same fix as ProfileFormFields. */}
-        <span className="g-grow g-trunc" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span className="g-ident-name g-trunc">{name} invited you</span>
-          {handle && <span className="g-handle g-trunc">@{handle}</span>}
-        </span>
-      </span>
-
-      <p className="g-lede">
-        Accepting credits {name} for bringing you here — that’s all it does. It’s entirely optional and you can decline.
-      </p>
-
+    <div className="mt-mb-3" data-compact={compact ? 'true' : undefined}>
       <Group>
-        <Toggle
-          label={`Also follow ${name}`}
-          checked={alsoFollow}
-          onChange={setAlsoFollow}
-          onLabel="Yes"
-          offLabel="No"
-        />
+        <Row
+          large
+          // Geometry only: the key column becomes the avatar.
+          style={{ gridTemplateColumns: '34px minmax(0, 1fr) auto' }}
+        >
+          <Avatar src={profile?.avatar} name={name || handle} size={26} />
+          <span className="mt-ellipsis">{name} invited you</span>
+          <span className="mt-row-t mt-ellipsis">{handle ? `@${handle}` : ''}</span>
+        </Row>
+        <Row>
+          <span className="mt-row-k">Also follow</span>
+          <Words
+            value={alsoFollow ? 'yes' : 'no'}
+            onChange={(v) => setAlsoFollow(v === 'yes')}
+            options={YESNO}
+            ariaLabel={`Also follow ${name}`}
+          />
+          <span className="mt-row-t" aria-hidden="true" />
+        </Row>
+        <Row>
+          <span className="mt-row-k">This invite</span>
+          <span className="mt-flex mt-gap-3">
+            <button type="button" className="mt-word mt-word--on" onClick={accept} disabled={busy}>
+              {busy ? 'Accepting…' : 'Accept'}
+            </button>
+            <button type="button" className="mt-word" onClick={decline} disabled={busy}>
+              Decline
+            </button>
+          </span>
+          <span className="mt-row-t" aria-hidden="true" />
+        </Row>
       </Group>
-
-      <div className="g-inline">
-        <Btn className="g-grow" variant="quiet" icon={<X size={16} />} onClick={decline} disabled={busy}>
-          No thanks
-        </Btn>
-        <Btn className="g-grow" variant="primary" icon={<Check size={16} />} onClick={accept} disabled={busy} loading={busy}>
-          {busy ? 'Saving…' : 'Accept'}
-        </Btn>
+      <div className="mt-note">
+        Accepting credits {name} for bringing you here — that is all it does. It is entirely optional, and
+        nothing is written until you accept.
       </div>
     </div>
   )

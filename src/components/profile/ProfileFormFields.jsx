@@ -1,17 +1,16 @@
 import { useRef } from 'react'
-import { Camera, X } from 'lucide-react'
-import Avatar from '../grain/Avatar.jsx'
-import Btn from '../grain/Btn.jsx'
-import { TextField } from '../grain/Field.jsx'
+import Avatar from '../mt/Avatar.jsx'
+import Btn from '../mt/Btn.jsx'
+import Field, { TextInput, TextArea } from '../mt/Field.jsx'
 import { DISPLAY_NAME_MAX, BIO_MAX } from '../../utils/profile.js'
 
-// Shared, presentational profile-edit fields (avatar + optional banner, display
-// name, bio) used by both the EditProfileSheet and the onboarding profile step.
-// Fully controlled — the parent owns state, uploads, and saving.
+// The shared, presentational profile-edit fields (avatar + optional banner,
+// display name, bio), used by EditProfileSheet and the onboarding profile
+// step. Fully controlled — the parent owns state, uploads and saving.
 //
-// GRAIN: no floating camera bubbles over a rounded portrait. The avatar is a
-// square hairline box and the actions that change it are ordinary bordered
-// buttons sitting beside it, so the affordance is readable rather than implied.
+// MULTITRACK: a square preview with the two words that change it beside it
+// ("Change · Remove"), then two fields. No camera bubble over a round
+// portrait, no icon doing a word's job (§J).
 export default function ProfileFormFields({
   name,
   handle,
@@ -39,73 +38,76 @@ export default function ProfileFormFields({
   const shownName = displayName || name || handle || 'Your name'
 
   return (
-    <div className="g-stack">
-      {showBanner && (
-        <div className="g-stack">
-          {bannerUrl && <img className="g-banner-img" src={bannerUrl} alt="" />}
-          <div className="g-inline">
-            <Btn size="sm" icon={<Camera size={14} />} onClick={() => pick(bannerInput)}>
-              {bannerUrl ? 'Change banner' : 'Add banner'}
+    <div>
+      {showBanner ? (
+        <div className="mt-you-pick">
+          {bannerUrl ? (
+            <img className="mt-you-banner" src={bannerUrl} alt="" />
+          ) : (
+            <span className="mt-you-banner mt-caps--s mt-center">No banner</span>
+          )}
+          <span className="mt-flex mt-gap-2">
+            <Btn variant="text" onClick={() => pick(bannerInput)}>
+              {bannerUrl ? 'Change banner' : 'Add a banner'}
             </Btn>
-            {bannerUrl && onRemoveBanner && (
-              <Btn size="sm" variant="quiet" icon={<X size={14} />} onClick={onRemoveBanner} ariaLabel="Remove banner">
-                Remove
-              </Btn>
-            )}
-          </div>
+            {bannerUrl && onRemoveBanner ? (
+              <>
+                <span className="mt-dim" aria-hidden="true">
+                  ·
+                </span>
+                <Btn variant="text" onClick={onRemoveBanner} ariaLabel="Remove the banner">
+                  Remove
+                </Btn>
+              </>
+            ) : null}
+          </span>
           <input ref={bannerInput} type="file" accept="image/*" hidden onChange={(e) => onFile(e, onPickBanner)} />
         </div>
-      )}
+      ) : null}
 
-      <div className="g-spread">
-        <span className="g-ident g-grow">
-          <Avatar src={avatarUrl} name={shownName} size={44} />
-          {/* Name over handle, not beside it: both spans are inline and both
-              nowrap, so side by side they render as one run-on token —
-              "dame.art@dame.art" at 390px, "dame.art@da…" at 320px, which reads
-              as a mangled email address. The row is 44px; two lines fit. */}
-          <span className="g-grow g-trunc" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            <span className="g-ident-name g-trunc">{shownName}</span>
-            {handle && <span className="g-handle g-trunc">@{handle}</span>}
+      <div className="mt-you-pick">
+        <Avatar src={avatarUrl} name={shownName} size={56} />
+        <span className="mt-grow">
+          <span className="mt-flex mt-gap-2">
+            <Btn variant="text" onClick={() => pick(avatarInput)}>
+              {avatarUrl ? 'Change photo' : 'Add a photo'}
+            </Btn>
+            {avatarUrl && onRemoveAvatar ? (
+              <>
+                <span className="mt-dim" aria-hidden="true">
+                  ·
+                </span>
+                <Btn variant="text" onClick={onRemoveAvatar} ariaLabel="Remove the photo">
+                  Remove
+                </Btn>
+              </>
+            ) : null}
           </span>
-        </span>
-        <span className="g-inline">
-          <Btn size="sm" icon={<Camera size={14} />} onClick={() => pick(avatarInput)}>
-            {avatarUrl ? 'Change' : 'Add photo'}
-          </Btn>
-          {avatarUrl && onRemoveAvatar && (
-            <Btn
-              size="sm"
-              variant="quiet"
-              iconOnly
-              icon={<X size={14} />}
-              onClick={onRemoveAvatar}
-              ariaLabel="Remove avatar"
-            />
-          )}
+          {handle ? <span className="mt-meta mt-dim mt-ellipsis">@{handle}</span> : null}
         </span>
         <input ref={avatarInput} type="file" accept="image/*" hidden onChange={(e) => onFile(e, onPickAvatar)} />
       </div>
 
-      <TextField
-        id="pe-name"
-        label="Display name"
-        value={displayName}
-        maxLength={DISPLAY_NAME_MAX * 2}
-        placeholder={name || handle || 'Your name'}
-        onChange={(v) => onDisplayName(v.slice(0, DISPLAY_NAME_MAX))}
-      />
+      <Field k="Name" note={`${displayName.length}/${DISPLAY_NAME_MAX}`}>
+        <TextInput
+          id="pe-name"
+          value={displayName}
+          maxLength={DISPLAY_NAME_MAX}
+          placeholder={name || handle || 'Your name'}
+          onChange={(v) => onDisplayName(v.slice(0, DISPLAY_NAME_MAX))}
+        />
+      </Field>
 
-      <TextField
-        id="pe-bio"
-        label="Bio"
-        multiline
-        rows={3}
-        value={description}
-        placeholder="A short line about you (optional)."
-        hint={`${description.length}/${BIO_MAX}`}
-        onChange={(v) => onDescription(v.slice(0, BIO_MAX))}
-      />
+      <Field k="Bio" note={`${description.length}/${BIO_MAX}`} top>
+        <TextArea
+          id="pe-bio"
+          rows={3}
+          value={description}
+          maxLength={BIO_MAX}
+          placeholder="A short line about you (optional)."
+          onChange={(v) => onDescription(v.slice(0, BIO_MAX))}
+        />
+      </Field>
     </div>
   )
 }

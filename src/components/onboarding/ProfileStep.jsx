@@ -1,24 +1,26 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import ProfileFormFields from '../profile/ProfileFormFields.jsx'
-import Segmented from '../grain/Segmented.jsx'
-import Section from '../grain/Section.jsx'
+import { Section } from '../mt/Row.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { getBskyProfileRecord, saveProfile } from '../../state/trackerStore.js'
 import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
 import { uploadBlobImage } from '../../utils/images.js'
 
 const MODES = [
-  { value: 'sync', label: 'Use Bluesky', short: 'Bluesky' },
-  { value: 'import', label: 'Import & edit', short: 'Import' },
-  { value: 'fresh', label: 'Start fresh', short: 'Fresh' },
+  { id: 'sync', label: 'Use Bluesky', sub: 'Keep the name, photo and bio you already have' },
+  { id: 'import', label: 'Import and edit', sub: 'Copy them across, then change what you like' },
+  { id: 'fresh', label: 'Start fresh', sub: 'Write a profile of your own from scratch' },
 ]
 
-// Onboarding profile step. Detects an existing Bluesky profile and offers three
-// paths: keep using Bluesky (sync — writes nothing, the app falls back to it),
-// import it into our custom profile so it can be edited, or start fresh. Users
-// without a Bluesky profile get the fresh editor directly. The parent drives
-// navigation and calls the imperative `commit()` before advancing, so the actual
-// write (avatar upload + saveProfile) happens on Continue.
+// Onboarding profile step. Detects an existing Bluesky profile and offers
+// three paths: keep using Bluesky (sync — writes nothing, the app falls back
+// to it), import it into our own profile record so it can be edited, or start
+// fresh. Users without a Bluesky profile get the fresh editor directly. The
+// parent drives navigation and calls the imperative `commit()` before
+// advancing, so the write (avatar upload + saveProfile) happens on Next.
+//
+// MULTITRACK: the three paths are option rows (New-1-Kind.dc.html), chosen
+// with a 2px ink outline — not a segmented control.
 const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
   const { session, oauthClient } = useAuth()
   const [checking, setChecking] = useState(true)
@@ -75,8 +77,8 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
   useImperativeHandle(
     ref,
     () => ({
-      // Persist the chosen profile. 'sync' writes nothing (app falls back to
-      // Bluesky). Never throws — onboarding must not trap the user.
+      // Persist the chosen profile. 'sync' writes nothing (the app falls back
+      // to Bluesky). Never throws — onboarding must not trap the user.
       async commit() {
         if (mode === 'sync') return
         const fields = {}
@@ -103,35 +105,49 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
 
   return (
     <>
-      <h1 className="g-h1">Make it yours</h1>
-      {/* Don't point at the top-right Skip here — that control exits the WHOLE
-          wizard, not this step. The harmless path through this screen is a
-          blank Continue. */}
-      <p className="g-lede g-mt-2">
-        Add a photo and a short bio, or leave them blank — Continue saves nothing until you type, and you can
-        edit everything later from the Profile tab.
+      <h1 className="mt-h">Make it yours</h1>
+      <p className="mt-copy mt-dim mt-mt-2">
+        Add a photo and a short line about you, or leave them blank — nothing is saved until you type, and you
+        can edit all of it later from the You tab.
       </p>
 
       {checking ? (
-        <p className="g-lede g-mt-4">Checking your Bluesky profile…</p>
+        <p className="mt-copy mt-dim mt-mt-3">Checking your Bluesky profile…</p>
       ) : (
-        // The step used to end at the bio box with 325px of empty paper above the
-        // footer. The closing note is the thing a first-run user actually needs
-        // to know here — where this profile lives and that nothing is final.
         <>
-          {bsky && (
+          {bsky ? (
             <Section label="Profile source">
-              <Segmented value={mode} onChange={selectMode} options={MODES} ariaLabel="Profile source" block />
+              <div role="radiogroup" aria-label="Profile source">
+                {MODES.map((m) => {
+                  const on = mode === m.id
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      className={`mt-opt${on ? ' mt-opt--on' : ''}`}
+                      onClick={() => selectMode(m.id)}
+                    >
+                      <span className="mt-col">
+                        <span className="mt-ob-opt-name">{m.label}</span>
+                        <span className="mt-meta mt-dim">{m.sub}</span>
+                      </span>
+                      <span className="mt-row-t">{on ? 'Chosen' : ''}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </Section>
-          )}
+          ) : null}
 
           {mode === 'sync' ? (
-            <p className="g-lede g-mt-4">
-              We’ll use your Bluesky name, avatar, and bio. You can switch to a profile you fully own anytime
-              from your profile page.
+            <p className="mt-copy mt-dim mt-mt-3">
+              We will use your Bluesky name, photo and bio. You can switch to a profile you fully own at any
+              time from the You tab.
             </p>
           ) : (
-            <div className="g-mt-4">
+            <div className="mt-mt-3">
               <ProfileFormFields
                 showBanner={false}
                 name={session?.displayName}
@@ -147,12 +163,11 @@ const ProfileStep = forwardRef(function ProfileStep(_props, ref) {
           )}
 
           <Section label="Where this lives">
-            <p className="g-lede">
+            <p className="mt-copy mt-dim">
               {mode === 'sync'
-                ? 'Nothing is written yet — the app just reads your Bluesky profile. Make one of your own anytime from the Profile tab, and it takes over field by field.'
-                : 'Your name, photo and bio save as a record in your own account, so any app on the network can read them and they stay yours. Nothing here is final — edit it whenever from the Profile tab.'}
+                ? 'Nothing is written yet — the app just reads your Bluesky profile. Make one of your own at any time from the You tab, and it takes over field by field.'
+                : 'Your name, photo and bio save as a record in your own account, so any app on the network can read them and they stay yours. You can add a banner later, on the same screen.'}
             </p>
-            <p className="g-lede g-mt-3">You can add a banner image later, on the same screen.</p>
           </Section>
         </>
       )}

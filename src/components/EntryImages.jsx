@@ -1,22 +1,32 @@
 import { useState, useEffect } from 'react'
-import FadeImg from './FadeImg.jsx'
 import { resolveImageUrl, imageCid } from '../utils/images.js'
 
-// The image strip on a list/dataset entry (timeline pages, log detail, feed
-// cards). Resolves each blob to a public getBlob URL on the owner's PDS via
-// com.atproto.sync.getBlob — unchanged; images that fail to resolve are simply
-// dropped. Tapping opens the full-size blob.
-//
-// Grain: flat square thumbnails on a hairline (`.g-avatar`), no radius, no
-// shadow. `size` rides the `--av` custom property the class already owns.
-export default function EntryImages({ did, images, size = 96 }) {
+/**
+ * The images attached to a list page or a dataset row — MULTITRACK §H
+ * ("Log detail"), §G (list: "the note text and image thumbnails").
+ *
+ * A flush row of SQUARE thumbnails: no radius, no shadow, no gap wider than a
+ * hairline. Each blob resolves to a public `com.atproto.sync.getBlob` URL on
+ * the owner's PDS (unchanged); one that cannot be resolved is simply dropped.
+ * Tapping a thumbnail opens the full-size blob, exactly as before, and the
+ * click never reaches the row underneath — a thumbnail inside a Log line must
+ * not also open that line.
+ *
+ * `size` is geometry, so it rides an inline custom property.
+ *
+ * @param {string} did      the owner's DID (blobs resolve against their PDS)
+ * @param {Array}  images   the entry's `images[]` ({ image: blobRef, alt })
+ * @param {number} [size=72]
+ */
+export default function EntryImages({ did, images, size = 72 }) {
   const [urls, setUrls] = useState([])
   const key = (images || []).map(imageCid).join(',')
+
   useEffect(() => {
     let alive = true
     if (!did || !images?.length) {
       setUrls([])
-      return
+      return undefined
     }
     Promise.all(images.map((img) => resolveImageUrl(did, img))).then((list) => {
       if (alive) setUrls(list)
@@ -28,20 +38,25 @@ export default function EntryImages({ did, images, size = 96 }) {
   }, [did, key])
 
   if (!images?.length) return null
+
   return (
-    <div className="g-inline" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="mt-sb-imgs"
+      style={{ '--mt-thumb': `${size}px` }}
+      onClick={(e) => e.stopPropagation()}
+      role="presentation"
+    >
       {images.map((img, i) =>
         urls[i] ? (
-          <a key={imageCid(img) || i} href={urls[i]} target="_blank" rel="noreferrer">
-            {/* FadeImg, not a bare <img>: a blob arriving over the network
-                snapped in against the paper. Opacity only — the Grain fade. */}
-            <FadeImg
-              className="g-avatar"
-              style={{ '--av': `${size}px` }}
-              src={urls[i]}
-              alt={img.alt || ''}
-              loading="lazy"
-            />
+          <a
+            key={imageCid(img) || i}
+            className="mt-sb-img"
+            href={urls[i]}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={img.alt ? `Open the image: ${img.alt}` : 'Open the image full size'}
+          >
+            <img src={urls[i]} alt={img.alt || ''} loading="lazy" decoding="async" />
           </a>
         ) : null,
       )}

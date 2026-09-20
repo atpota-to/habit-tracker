@@ -3,25 +3,36 @@ import { useClock, startClock, stopClock, cancelClock, setClockCategory } from '
 import { trackerByUri } from '../state/trackerStore.js'
 import { openTimeEntry } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { formatClock, formatDuration } from '../utils/duration.js'
-import RunningBand from './grain/RunningBand.jsx'
-import Chip, { ChipStrip } from './grain/Chip.jsx'
-import Banner from './grain/Banner.jsx'
+import { formatDuration } from '../utils/duration.js'
+import { haptic } from '../utils/haptics.js'
+import { HAPTIC } from './mt/constants.js'
+import { hoursMins } from '../utils/timeline.js'
+import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
 
-// Time entry control — the RUNNING BAND. The row itself is the clock: press and
-// hold to start, tap to stop, and the fill grows in real time. Categories stay a
-// chip strip above it.
-//
-// Three states, unchanged: idle (category preselect + hold to start + a manual
-// session), running HERE (live readout, tappable category, tap to stop, a
-// two-tap discard), and running ELSEWHERE (one clock per account — a note plus
-// a hold-to-switch that commits the other session first, in the store). The
-// running session is a PDS singleton; a session record only exists once Stop
-// fires.
+/**
+ * The time track's foot — MULTITRACK §G (Solo-Time.dc.html's transport).
+ *
+ * Two lines: the category WORDS with `Add past` at their right, then the one
+ * primary — `Stop 0:42` while a clock runs here, `Start` when it does not, and
+ * `Start here` when the account's one clock is running on another track (the
+ * store stops and commits that one first).
+ *
+ * The running clock is a PDS SINGLETON, so a session started on one device is
+ * stopped correctly on another: this row only reports the intents and prints
+ * the elapsed it is given. A record only exists once Stop fires.
+ */
 
 const elapsedSeconds = (startedAt) => Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 1000))
-// RunningBand ticks in ms; the app speaks whole seconds everywhere else.
-const fmtClock = (ms) => formatClock(Math.floor(ms / 1000))
+
+function useTick(active) {
+  const [, set] = useState(0)
+  useEffect(() => {
+    if (!active) return undefined
+    const id = setInterval(() => set((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [active])
+}
 
 export default function ClockBar({ tracker }) {
   const { running } = useClock()
@@ -29,6 +40,7 @@ export default function ClockBar({ tracker }) {
   const mine = running?.trackerUri === tracker.uri
   const [pick, setPick] = useState(null) // idle-state category preselection
   const [confirmCancel, setConfirmCancel] = useState(false)
+  useTick(!!mine)
 
   useEffect(() => {
     setPick(null)
@@ -37,16 +49,23 @@ export default function ClockBar({ tracker }) {
 
   // An armed discard quietly stands down if it isn't confirmed.
   useEffect(() => {
-    if (!confirmCancel) return
+    if (!confirmCancel) return undefined
     const t = setTimeout(() => setConfirmCancel(false), 4000)
     return () => clearTimeout(t)
   }, [confirmCancel])
 
   const name = tracker.value?.name || 'Session'
+  const addPast = (
+    <Btn variant="text" size="s" onClick={() => openTimeEntry(tracker.uri)} ariaLabel="Add a past session">
+      Add past
+    </Btn>
+  )
 
   // ---- running on THIS tracker ----
   if (mine) {
+    const secs = elapsedSeconds(running.startedAt)
     const stop = async () => {
+      haptic(HAPTIC.clockStop)
       const logged = elapsedSeconds(running.startedAt)
       const res = await stopClock()
       if (res?.ok) pushToast(`Logged ${formatDuration(logged)}`, 'success', 2500)
@@ -57,37 +76,41 @@ export default function ClockBar({ tracker }) {
       pushToast('Session discarded', 'info', 2000)
     }
     return (
-      <>
-        <ChipStrip aria-label="Session category">
-          {categories.map((c) => (
-            <Chip
-              key={c}
-              selected={running.category === c}
-              onClick={() => setClockCategory(running.category === c ? null : c)}
-            >
-              {c}
-            </Chip>
-          ))}
-          {confirmCancel ? (
-            <Chip key="discard" ghost className="g-neg" onClick={discard}>
-              Discard session?
-            </Chip>
+      <div className="mt-solo-foot">
+        <div className="mt-solo-foot-row">
+          {categories.length ? (
+            <Words
+              className="mt-grow"
+              value={running.category || null}
+              onChange={(c) => setClockCategory(running.category === c ? null : c)}
+              options={categories.map((c) => ({ id: c, label: c }))}
+              ariaLabel="Session category"
+            />
           ) : (
-            <Chip key="discard" ghost onClick={() => setConfirmCancel(true)} ariaLabel="Discard without logging">
-              Discard
-            </Chip>
+            <span className="mt-grow" />
           )}
-        </ChipStrip>
-        <RunningBand
-          label={name}
-          category={running.category || undefined}
-          running
-          startedAt={running.startedAt}
-          format={fmtClock}
-          onStop={stop}
-          ariaLabel={`${name}, stop the clock`}
-        />
-      </>
+          {addPast}
+        </div>
+        <div className="mt-solo-foot-row">
+          <Btn variant="rec" size="l" onClick={stop} ariaLabel={`Stop recording ${name}`}>
+            Stop {hoursMins(secs)}
+          </Btn>
+          {confirmCancel ? (
+            <Btn variant="text" size="s" className="mt-neg" onClick={discard}>
+              Discard this session?
+            </Btn>
+          ) : (
+            <Btn
+              variant="text"
+              size="s"
+              onClick={() => setConfirmCancel(true)}
+              ariaLabel="Discard the session without logging it"
+            >
+              Discard
+            </Btn>
+          )}
+        </div>
+      </div>
     )
   }
 
@@ -95,50 +118,54 @@ export default function ClockBar({ tracker }) {
   if (running) {
     const other = trackerByUri(running.trackerUri)
     const switchHere = async () => {
+      haptic(HAPTIC.clockStart)
       const prevSecs = elapsedSeconds(running.startedAt)
-      const prevName = other?.value?.name || 'the other tracker'
+      const prevName = other?.value?.name || 'the other track'
       const res = await startClock(tracker, { category: pick }) // stops + logs the other one
-      // Only claim we logged it if the prior session actually committed (not a
-      // deleted/archived source, which the store keeps or discards silently).
       if (res?.ok) pushToast(`Logged ${formatDuration(prevSecs)} on ${prevName}`, 'success', 2500)
     }
     return (
-      <>
-        <Banner>Clock running on {other?.value?.name || 'another tracker'}</Banner>
-        <RunningBand
-          label={name}
-          running={false}
-          format={fmtClock}
-          idleLabel="Hold to switch here"
-          onStart={switchHere}
-          ariaLabel={`${name}, switch the clock here`}
-        />
-      </>
+      <div className="mt-solo-foot">
+        <div className="mt-solo-foot-row">
+          <span className="mt-s mt-dim mt-grow mt-ellipsis">
+            The clock is running on {other?.value?.name || 'another track'}.
+          </span>
+          {addPast}
+        </div>
+        <div className="mt-solo-foot-row">
+          <Btn variant="rec" size="l" onClick={switchHere} ariaLabel={`Move the clock to ${name}`}>
+            Start here
+          </Btn>
+        </div>
+      </div>
     )
   }
 
   // ---- idle ----
   return (
-    <>
-      <ChipStrip aria-label="Session category">
-        {categories.map((c) => (
-          <Chip key={c} selected={pick === c} onClick={() => setPick(pick === c ? null : c)}>
-            {c}
-          </Chip>
-        ))}
-        <Chip key="manual" ghost onClick={() => openTimeEntry(tracker.uri)} ariaLabel="Add a session manually">
-          + Session
-        </Chip>
-      </ChipStrip>
-      <RunningBand
-        label={name}
-        category={pick || undefined}
-        running={false}
-        format={fmtClock}
-        idleLabel="Hold to start"
-        onStart={() => startClock(tracker, { category: pick })}
-        ariaLabel={`${name}, start the clock`}
-      />
-    </>
+    <div className="mt-solo-foot">
+      <div className="mt-solo-foot-row">
+        {categories.length ? (
+          <Words
+            className="mt-grow"
+            value={pick}
+            onChange={(c) => setPick(pick === c ? null : c)}
+            options={categories.map((c) => ({ id: c, label: c }))}
+            ariaLabel="Session category"
+          />
+        ) : (
+          <span className="mt-grow" />
+        )}
+        {addPast}
+      </div>
+      <div className="mt-solo-foot-row">
+        <Btn variant="rec" size="l" onClick={() => {
+            haptic(HAPTIC.clockStart)
+            startClock(tracker, { category: pick })
+          }} ariaLabel={`Start recording ${name}`}>
+          Start
+        </Btn>
+      </div>
+    </div>
   )
 }

@@ -30,7 +30,9 @@ import { Home, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
 // the chrome any more; the keys, the routes and the mirroring below are
 // preserved exactly (§L).
 export const TABS = {
-  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Tracks', Icon: Home },
+  // `alsoActive`: other paths that keep this tab lit — the Log is the same
+  // records read down the page, not a sixth section (docs/multitrack.md §F).
+  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Tracks', Icon: Home, alsoActive: ['/log'] },
   feed: { key: 'feed', to: '/feed', label: 'Feed', short: 'Sessions', Icon: Radio },
   insights: { key: 'insights', to: '/insights', label: 'Insights', short: 'Charts', Icon: BarChart3 },
   challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', short: 'Leagues', Icon: Trophy },

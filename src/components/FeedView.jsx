@@ -1,48 +1,86 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { RefreshCw, ChevronDown } from 'lucide-react'
-import PageHead from './grain/PageHead.jsx'
-import Segmented from './grain/Segmented.jsx'
-import Btn from './grain/Btn.jsx'
-import Section from './grain/Section.jsx'
-import EmptyState from './grain/EmptyState.jsx'
-import { SkeletonRows } from './grain/Skeleton.jsx'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { Words, Toggle2, Btn, Empty, SkeletonLines, Inspector, InspectorSection } from './mt/index.js'
+import { Timeline } from './mt/timeline/index.js'
+import { Log } from './mt/log/index.js'
+import { useChrome } from '../hooks/useChrome.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
 import { useAuth } from '../hooks/useAuth.js'
-import { useTrackers } from '../state/trackerStore.js'
-import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
+import { useTrackers, likeSubject, unlikeSubject, isFollowing } from '../state/trackerStore.js'
+import { useTimelineView, shift, today as goToday } from '../state/timelineStore.js'
+import { openActivity, openUserProfile } from '../state/uiStore.js'
+import { loadGlobalFeed, loadFollowingFeed, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { isDiscoveryConfigured } from '../services/discoveryService.js'
 import { supabase } from '../services/supabase.js'
-import FeedActivityCard from './FeedActivityCard.jsx'
-import FeedTimeline from './FeedTimeline.jsx'
+import { canEngage, engagementBlockedReason } from '../utils/engagement.js'
+import { dayKey } from '../utils/timeline.js'
+import {
+  feedDayWindow,
+  marksForItems,
+  peopleLanes,
+  feedLogDays,
+  myFeedItems,
+  runningItem,
+  whoOf,
+} from '../utils/feedTimeline.js'
+import FeedInspector from './FeedInspector.jsx'
 import DiscoverView from './DiscoverView.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
 import PullToRefresh from './PullToRefresh.jsx'
-import Crossfade from './Crossfade.jsx'
 
 const SCOPES = [
-  { value: 'global', label: 'Global' },
-  { value: 'following', label: 'Following' },
-  { value: 'discover', label: 'Discover' },
+  { id: 'global', label: 'Global' },
+  { id: 'following', label: 'Following' },
+  { id: 'discover', label: 'Discover' },
 ]
 
-// The social Feed tab: a Global timeline of everyone's public activity, a
-// Following timeline scoped to accounts you follow, and Discover — public
-// trackers other people made, saveable in one tap. Discover lived on the home
-// screen once, behind a Mine/Discover switch; browsing other people's trackers
-// is a social act, so it belongs here and the home screen stays the board.
-// Reads the AppView; degrades gracefully (empty states) when it isn't
-// configured / the consumer isn't live.
+const VIEWS = [
+  { id: 'timeline', label: 'Timeline' },
+  { id: 'log', label: 'Log' },
+]
+
+const SHOW = [
+  { id: 'all', label: 'All' },
+  { id: 'results', label: 'Results' },
+  { id: 'notes', label: 'Notes' },
+]
+
+const VIEW_KEY = 'tracker-feed-view'
+const PAGE = 40
+
+function loadView() {
+  try {
+    const v = localStorage.getItem(VIEW_KEY)
+    return v === 'log' || v === 'timeline' ? v : 'timeline'
+  } catch {
+    return 'timeline'
+  }
+}
+
+const isNotes = (it) => it.substrate === 'list' || it.substrate === 'dataset' || it.type === 'milestone'
+
+// SESSIONS — the same records read two ways (MULTITRACK §F, §G).
 //
-// GRAIN: a page head with one dim sentence, the scope segmented control, then a
-// continuous run of hairline-separated activities. No cards, no glass.
+// Across: an hour ruler over one lane per person, you first, marks in ink
+// (a block is a timed session, a tick a logged figure, a flag a note or a
+// row). Down: the Log — time · who · track · entry · their total, newest at
+// the bottom, imports never in it. The scope words choose whose marks:
+// Global, Following, or Discover (public tracks other people made).
+//
+// The AppView is the source of everyone else's marks; it degrades to empty
+// and says so. Your own lane is drawn from your own records either way, so
+// the screen is never a false zero.
 export default function FeedView() {
   const { session } = useAuth()
   const did = session?.did
-  const { follows, blocks, trackers, entriesByTracker } = useTrackers()
+  const { follows, blocks, likes, trackers, entriesByTracker, runningTimer } = useTrackers()
   const followeeDids = follows.map((f) => f.value?.subject).filter(Boolean)
   const blockedList = blocks.map((b) => b.value?.subject).filter(Boolean)
+  const isMobile = useIsMobile()
 
-  const PAGE = 40
   const [tab, setTab] = useState('global')
+  const [view, setView] = useState(loadView)
+  const [show, setShow] = useState('all')
+  const [selected, setSelected] = useState(null)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -53,6 +91,28 @@ export default function FeedView() {
   // Discover manages its own fetch/skeleton; the key remounts it on refresh.
   const [discoverSort, setDiscoverSort] = useState('popular')
   const [discoverKey, setDiscoverKey] = useState(0)
+
+  const { sessions } = useTimelineView()
+  const anchor = sessions.anchor
+  // The playhead and the running clip re-render on a clock, not an animation
+  // (§A.5): once every half minute is enough for a minute figure.
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 30000)
+    return () => clearInterval(id)
+  }, [])
+  const now = useMemo(() => new Date(), [tick])
+  const configured = !!supabase
+
+  const pickView = (v) => {
+    setView(v)
+    setSelected(null)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* private mode — the in-memory reading still works */
+    }
+  }
 
   const fetchPage = useCallback(
     async (before) => {
@@ -76,7 +136,7 @@ export default function FeedView() {
   const refresh = useCallback(async () => {
     if (tab === 'discover') {
       // Not a timeline: remount DiscoverView so it refetches with its own
-      // skeleton, and make sure the head's spinner isn't left running.
+      // skeleton, and make sure nothing is left spinning out here.
       setLoading(false)
       setDiscoverKey((k) => k + 1)
       return
@@ -119,141 +179,300 @@ export default function FeedView() {
     refresh()
   }, [tab, refresh])
 
-  const configured = !!supabase
+  const chrome = useMemo(
+    () => ({
+      title: 'Sessions',
+      centre: tab === 'discover' ? null : <Toggle2 value={view} onChange={pickView} options={VIEWS} ariaLabel="Reading" />,
+      right: view === 'log' && tab !== 'discover' ? <span className="mt-caps--s">Imports hidden</span> : null,
+      zoom:
+        view === 'log' && tab !== 'discover' ? (
+          <>
+            <span className="mt-dim">Show</span>
+            <Words value={show} onChange={setShow} options={SHOW} ariaLabel="Show" />
+          </>
+        ) : null,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view, tab, show],
+  )
+  useChrome(chrome)
+
+  /* ---- what the two readings draw ---------------------------------------- */
+
+  const mine = useMemo(
+    () => myFeedItems(trackers, entriesByTracker, { did, handle: session?.handle, now }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [trackers, entriesByTracker, did, session?.handle],
+  )
+  const live = useMemo(() => runningItem(runningTimer, trackers, now, did), [runningTimer, trackers, did, now])
+
+  const dayStr = dayKey(anchor)
+  const myToday = useMemo(
+    () => [...mine.filter((it) => it.date === dayStr), ...(live && live.date === dayStr ? [live] : [])],
+    [mine, dayStr, live],
+  )
+  const theirToday = useMemo(() => items.filter((it) => it.date === dayStr), [items, dayStr])
+
+  const lanes = useMemo(
+    () => peopleLanes(theirToday, { myDid: did, myItems: myToday }),
+    [theirToday, did, myToday],
+  )
+  const win = useMemo(
+    () => feedDayWindow(anchor, [...myToday, ...theirToday], now),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [anchor, myToday, theirToday],
+  )
+  const marksByTrack = useMemo(() => {
+    const out = {}
+    for (const l of lanes) out[l.key] = marksForItems(l.items, win)
+    return out
+  }, [lanes, win])
+
+  // The Log reads the AppView when it is live and your own records when it is
+  // not — either way, one item can only appear once.
+  const logSource = configured ? items : live ? [...mine, live] : mine
+  const filtered = useMemo(
+    () => (show === 'all' ? logSource : logSource.filter((it) => (show === 'notes' ? isNotes(it) : !isNotes(it)))),
+    [logSource, show],
+  )
+  // With the AppView dark every line is yours, so the Log drops the WHO
+  // column and reads as the personal one — "their total" over your own totals
+  // would be the screen arguing with itself.
+  const days = useMemo(
+    () => feedLogDays(filtered, { now, myDid: did, who: configured }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filtered, did, configured],
+  )
+
+  // §F: the newest line sits at the bottom and the list OPENS there. Once per
+  // reading/scope, and never again — a reader scrolling back through older
+  // days is not dragged forward.
+  const atEnd = useRef(false)
+  useEffect(() => {
+    atEnd.current = false
+  }, [view, tab])
+  useEffect(() => {
+    if (view !== 'log' || tab === 'discover' || atEnd.current || days.length === 0) return
+    atEnd.current = true
+    window.scrollTo(0, document.documentElement.scrollHeight)
+  }, [view, tab, days.length])
+
+  const byId = useMemo(() => {
+    const m = new Map()
+    for (const it of [...mine, ...items]) m.set(it.id, it)
+    if (live) m.set(live.id, live)
+    return m
+  }, [mine, items, live])
+  const selItem = selected ? byId.get(selected) : null
+
+  /* ---- the bodies --------------------------------------------------------- */
+
+  const inspector = selItem ? (
+    <FeedInspector
+      uri={selItem.uri}
+      item={selItem}
+      head="Selected mark"
+      onClose={() => setSelected(null)}
+    />
+  ) : null
+
+  const legend = (
+    <div className="mt-feed-legend">
+      <span>
+        <span className="mt-feed-key mt-feed-key--block" aria-hidden="true" /> a timed session
+      </span>
+      <span>
+        <span className="mt-feed-key mt-feed-key--tick" aria-hidden="true" /> a logged figure
+      </span>
+      <span>
+        <span className="mt-feed-key mt-feed-key--flag" aria-hidden="true" /> a note or a row
+      </span>
+    </div>
+  )
+
+  const timelineBody = (
+    <>
+      <div className="mt-feed-tl">
+        <Timeline
+          zoom="day"
+          window={win}
+          now={now}
+          anchor={anchor}
+          tracks={lanes.map((l) => ({ uri: l.key, name: l.name, reading: l.sub }))}
+          marksByTrack={marksByTrack}
+          selected={selected}
+          onSelect={(id) => setSelected(id)}
+          onShift={(d) => shift(d, 'sessions')}
+          onToday={() => goToday('sessions')}
+          rulerLabel="Person"
+          playheadLabel={`NOW ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`}
+          labelCol={96}
+        />
+      </div>
+      {legend}
+      {selItem ? null : (
+        <p className="mt-feed-hint mt-meta mt-dim">Tap a mark to read it.</p>
+      )}
+    </>
+  )
+
+  const older =
+    hasMore && configured ? (
+      <div className="mt-feed-more">
+        <Btn variant="line" block onClick={loadMore} disabled={loadingMore}>
+          {loadingMore ? 'Loading older activity…' : 'Show older activity'}
+        </Btn>
+      </div>
+    ) : null
+
+  const logBody = (
+    <>
+      {older}
+      <Log
+        days={days}
+        selected={selected}
+        columns={configured ? 'feed' : 'personal'}
+        onSelect={(id) => setSelected(id)}
+        renderExpansion={isMobile ? (line) => <LineActions item={line.item} likes={likes} viewerDid={did} /> : undefined}
+      />
+    </>
+  )
 
   let body
-  let bodyKey
   if (tab === 'discover') {
-    bodyKey = 'discover'
-    // DiscoverView carries its own search, substrate chips, Popular/Recent
-    // sort, skeleton and coming-online state — a sort is a refinement of its
-    // results, not a second tab bar out here.
+    // DiscoverView carries its own search, filter words, sort, skeleton and
+    // coming-online state.
     body = <DiscoverView key={discoverKey} sort={discoverSort} onSortChange={setDiscoverSort} />
-  } else if (!configured && tab === 'following') {
-    bodyKey = 'dark-following'
-    // The dark AppView doesn't switch off what never needed it: the typeahead
-    // is a plain public-API fetch and follows are records in your own repo, so
-    // seeding the graph works now — the feed is populated the day it lights up.
-    body = (
-      <>
-        <EmptyState label="Not switched on yet">
-          The feed lights up soon — you can follow people now, and their public activity will be waiting here.
-        </EmptyState>
-        <PeopleSearch />
-      </>
-    )
   } else if (!configured) {
-    bodyKey = 'dark'
-    // Plain words, and proof: the promise "already saved to your account" is
-    // backed by the viewer's own entries, which exist client-side right now —
-    // an empty screen asserting your data exists is a false zero.
+    // The dark AppView doesn't switch off what never needed it: follows are
+    // records in your own repo and your marks are already saved, so the
+    // screen shows your own lane and says the rest is coming.
     body = (
       <>
-        <EmptyState label="Not switched on yet">
-          Everything you log is already saved to your account — other people’s activity appears here the moment it
-          goes live.
-        </EmptyState>
-        <Section label="Your recent activity">
-          <FeedTimeline
-            trackers={trackers}
-            entriesByTracker={entriesByTracker}
-            pageSize={10}
-            emptyHint="Log something and it appears here first."
-          />
-        </Section>
+        <Empty
+          title="Not switched on yet"
+          copy={
+            tab === 'following'
+              ? 'The feed lights up soon — you can follow people now, and their public marks will be waiting here.'
+              : 'Everything you log is already saved to your account — other people’s marks appear here the moment it goes live.'
+          }
+        />
+        {view === 'timeline' ? timelineBody : logBody}
+        {tab === 'following' ? <div className="mt-feed-pad"><PeopleSearch /></div> : null}
       </>
     )
   } else if (loading && items.length === 0) {
-    bodyKey = 'load'
-    body = <SkeletonRows rows={6} units={2} />
+    body = <SkeletonLines n={6} />
   } else if (items.length === 0) {
-    bodyKey = `empty-${tab}`
     body =
       tab === 'following' ? (
         <>
-          <EmptyState label={followingCount === 0 ? 'Follow people to build your feed' : 'Nothing from your follows yet'}>
-            {followingCount === 0
-              ? 'Find people below, or tap Follow on anyone in the Global feed. Their public activity shows up here.'
-              : 'The people you follow haven’t logged any public activity yet.'}
-          </EmptyState>
-          <PeopleSearch />
+          <Empty
+            title={followingCount === 0 ? 'Follow people to build your feed' : 'Nothing from your follows yet'}
+            copy={
+              followingCount === 0
+                ? 'Find people below, or follow anyone in the Global feed. Their public marks show up here.'
+                : 'The people you follow haven’t logged anything public yet.'
+            }
+          />
+          <div className="mt-feed-pad">
+            <PeopleSearch />
+          </div>
         </>
       ) : (
-        <EmptyState label="No public activity yet">
-          When people log to public trackers, it shows up here. Make a tracker public to join in.
-        </EmptyState>
+        <Empty
+          title="No public activity yet"
+          copy="When people log to public tracks, it shows up here. Make a track public to join in."
+        />
       )
   } else {
-    bodyKey = 'rows'
-    body = (
-      <>
-        {/* One actor row per RUN, not per item: a person logging three things in
-            a row gets their identity drawn once. */}
-        {items.map((it, i) => (
-          <FeedActivityCard key={it.id} item={it} showActor={items[i - 1]?.actorDid !== it.actorDid} />
-        ))}
-        {hasMore && (
-          <div className="g-mt-4">
-            <Btn
-              block
-              onClick={loadMore}
-              disabled={loadingMore}
-              loading={loadingMore}
-              icon={loadingMore ? undefined : <ChevronDown size={16} />}
-            >
-              {loadingMore ? 'Loading…' : 'Show older activity'}
-            </Btn>
-          </div>
-        )}
-      </>
-    )
+    body = view === 'timeline' ? timelineBody : logBody
   }
 
-  // A note or a Refresh button over a scope that can't fetch is the head
-  // arguing with the body — chrome keys off the same truth the body uses.
+  // A note or a refresh over a scope that can't fetch is the head arguing with
+  // the body — chrome keys off the same truth the body uses.
   const fetchable = tab === 'discover' ? isDiscoveryConfigured() : configured
 
   return (
     <PullToRefresh onRefresh={refresh}>
-      <PageHead
-        title="Feed"
-        // No promise the screen can't keep: while the feed is dark the body
-        // says so, and "Public activity from your people, newest first." over
-        // "Not switched on yet" was the page arguing with itself.
-        note={
-          tab === 'discover'
-            ? fetchable
-              ? 'Public trackers other people made.'
-              : undefined
-            : configured
-              ? 'Public activity from your people, newest first.'
-              : undefined
-        }
-        actions={
-          fetchable ? (
-            <Btn
-              iconOnly
-              variant="quiet"
-              onClick={refresh}
-              ariaLabel="Refresh feed"
-              icon={<RefreshCw size={18} className={loading ? 'g-spin' : undefined} />}
-            />
-          ) : undefined
-        }
-      />
+      <div className="mt-feed">
+        <div className="mt-feed-scope">
+          <Words value={tab} onChange={setTab} options={SCOPES} ariaLabel="Whose marks" />
+          {fetchable && tab !== 'discover' && items.length > 0 ? (
+            <span className="mt-caps--s">{`${new Set(items.map((i) => i.actorDid)).size} people`}</span>
+          ) : null}
+        </div>
 
-      <div className="g-mt-4">
-        <Segmented value={tab} onChange={setTab} options={SCOPES} ariaLabel="Feed scope" block />
+        <div className={isMobile ? undefined : 'mt-feed-desk'}>
+          <div className="mt-feed-main">{body}</div>
+          {tab === 'discover' ? null : isMobile ? (
+            inspector
+          ) : (
+            inspector || (
+              <Inspector>
+                <InspectorSection label="Selected mark">
+                  <p className="mt-meta mt-dim">Choose a line to read it, note it or reply.</p>
+                </InspectorSection>
+              </Inspector>
+            )
+          )}
+        </div>
       </div>
-
-      {/* An EmptyState-led body carries its own deliberate 1u offset; the
-          wrapper margin is only for row/skeleton bodies, or the two stack. */}
-      <Crossfade
-        id={bodyKey}
-        className={bodyKey === 'rows' || bodyKey === 'load' || (bodyKey === 'discover' && fetchable) ? 'g-mt-4' : undefined}
-      >
-        {body}
-      </Crossfade>
     </PullToRefresh>
+  )
+}
+
+// The words under a selected line (Feed-Log.dc.html): who noted it, the two
+// verbs, and the way to the person's own tracks. The gate here is the cheap
+// one — the local follow store only — so an unknown owner→viewer edge hides
+// the verb rather than promising it; the thread does the authoritative check.
+function LineActions({ item, likes, viewerDid }) {
+  if (!item) return null
+  const mode = item.engagement || 'everyone'
+  const isMine = item.actorDid && item.actorDid === viewerDid
+  const liked = likes.some((l) => l.value?.subject === item.uri)
+  const delta = (liked ? 1 : 0) - (item.likedByMe ? 1 : 0)
+  const count = Math.max(0, (item.likeCount || 0) + delta)
+  const allowed =
+    isMine ||
+    canEngage({
+      ownerDid: item.actorDid,
+      viewerDid,
+      mode,
+      rel: { viewerFollowsOwner: isFollowing(item.actorDid), ownerFollowsViewer: null },
+    })
+  const note = () => {
+    if (liked) unlikeSubject(item.uri)
+    else likeSubject({ subjectUri: item.uri, subjectDid: item.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
+  }
+  return (
+    <>
+      <span>{count > 0 ? `noted by ${count}` : 'not noted yet'}</span>
+      {allowed ? (
+        <button type="button" className="mt-feed-x-word" onClick={note} aria-pressed={liked}>
+          {liked ? 'Noted' : 'Note it'}
+        </button>
+      ) : (
+        <span>{engagementBlockedReason(mode) || 'Responses are limited here.'}</span>
+      )}
+      <button type="button" className="mt-feed-x-word" onClick={() => openActivity(item.uri, item)}>
+        {allowed ? 'Reply' : 'Read the thread'}
+      </button>
+      {item.actorDid ? (
+        <button
+          type="button"
+          className="mt-feed-x-word mt-feed-x-end"
+          onClick={() =>
+            openUserProfile(item.actorDid, {
+              handle: item.actorHandle,
+              displayName: item.actorName,
+              avatar: item.actorAvatar,
+            })
+          }
+        >
+          {`${whoOf(item, viewerDid) === 'you' ? 'Your' : 'Their'} tracks ›`}
+        </button>
+      ) : null}
+    </>
   )
 }
