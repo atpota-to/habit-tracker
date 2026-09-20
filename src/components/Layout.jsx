@@ -152,9 +152,10 @@ function routeTitle(path) {
 //
 // It renders the chrome exactly ONCE, outside the page crossfade: a TopBar at
 // the top, the running-clock strip under it, the page, and at the bottom the
-// Dock (phone) or a .mt-desk-foot (desktop, where the nav words live in the
-// top bar instead). What goes IN the bars comes from `state/chromeStore.js`,
-// which each screen fills through `hooks/useChrome.js`.
+// Dock (phone) or a .mt-desk-foot (desktop: the screen's action row at the
+// left, the five nav words at the right — Desktop-Timeline.dc.html). What goes
+// IN the bars comes from `state/chromeStore.js`, which each screen fills
+// through `hooks/useChrome.js`.
 //
 // STICKY, not fixed — the document is the scroll region and `--scroll-buffer`
 // keeps iOS from reflowing the dock (see m00-base.css).
@@ -266,7 +267,6 @@ function Shell({ override }) {
           centre={chrome.centre}
           right={right}
           status={<Status online={online} pending={pending} syncing={syncing} />}
-          nav={deskNav}
         />
 
         {/* One-clock-per-account telltale, in flow directly under the bar:
@@ -281,7 +281,12 @@ function Shell({ override }) {
         </main>
 
         {desktop ? (
-          chrome.act ? <div className="mt-desk-foot">{chrome.act}</div> : null
+          <div className="mt-desk-foot">
+            {chrome.act}
+            <nav className="mt-desk-nav" aria-label="Sections">
+              {deskNav}
+            </nav>
+          </div>
         ) : (
           <Dock act={chrome.act} zoom={chrome.zoom} tabs={<Tabs items={tabItems} />} onHeight={setDockH} />
         )}

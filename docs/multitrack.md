@@ -157,7 +157,7 @@ metric of the web font.
 | `--act-h` | `72px` | the dock's action row |
 | `--zoom-h` | `40px` | the dock's zoom / filter word row |
 | `--tabs-h` | `48px` | the dock's tab row |
-| `--foot-h` | `56px` | a sheet's or a page's single-action foot |
+| `--foot-h` | `56px` | a page's action foot — the desktop `.mt-desk-foot`. A SHEET's foot is 64px (§C.3): it carries two actions, and the artboards draw it that tall (`New-2-Tune`, `New-3-Goal`). |
 | `--lane` | `90px` phone, `82px` desktop | one track lane in the multitrack |
 | `--lane-s` | `62px` | a lane in a mini multitrack (profile, wizard preview `72px`) |
 | `--label-col` | `84px` phone, `220px` desktop | the track-name column left of the lanes |
@@ -199,12 +199,13 @@ that adds a class.
 ### B.1 App, page, chrome
 
 `mt-app` `mt-page` `mt-page--flush` (no gutter: timelines and ledgers)
+`mt-page--insp` (≥1000px: the `1fr | --insp-w` grid that puts the inspector beside the screen)
 `mt-topbar` `mt-topbar-l` `mt-topbar-c` `mt-topbar-r` `mt-topbar-title`
 `mt-toggle` (the Timeline | Log word pair) `mt-toggle--on`
 `mt-status` `mt-status--warn` (the offline / syncing words in the top bar)
 `mt-dock` `mt-dock-act` `mt-dock-zoom` `mt-dock-tabs` `mt-tab` `mt-tab--on`
 `mt-tab-count` (the unread count after "You")
-`mt-desk-nav` (desktop: nav words in the top bar) `mt-desk-foot` (desktop bottom bar)
+`mt-desk-foot` (desktop bottom bar: the action row left) `mt-desk-nav` (the five nav words at its right)
 `mt-clock-strip` (the running-clock telltale under the top bar; replaces `.g-clock-chip`)
 
 ### B.2 Type and text
@@ -231,10 +232,11 @@ that adds a class.
 `mt-btn--s` (36px) `mt-btn--m` (40px, default) `mt-btn--l` (48px) `mt-btn--block`
 `mt-dot` (the record dot, 6px; `mt-dot--l` 10px) `mt-square` (the stop square, 10–12px)
 `mt-input` `mt-input--ink` (bottom ink line while focused/filled) `mt-textarea` (1px ink border)
-`mt-field` (label + input row) `mt-field-k`
+`mt-field` (label + input row) `mt-field-k` `mt-field--top` (the key above the input, not beside it)
 `mt-scrub` `mt-scrub-fill` `mt-scrub-tick` `mt-scrub-fig` (a drag-or-type figure row; the fill is the label at .25 opacity)
+`mt-scrub-tick--target` (the goal notch among the ticks) `mt-scrub-hint` (the dim sub under the figure: the target, the fine multiplier)
 `mt-tapper` (tap-to-count row; the count is drawn as ticks) `mt-taps`
-`mt-hold` (press-and-hold to record row)
+`mt-hold` (press-and-hold to record row) `mt-hold-t` (its elapsed figure)
 `mt-jot` `mt-jot-gut` `mt-jot-in` (timestamp gutter + input; Enter commits)
 
 ### B.5 Timeline
@@ -242,7 +244,8 @@ that adds a class.
 `mt-tl` (the multitrack block) `mt-tl-ruler` `mt-tl-ruler-l` `mt-tl-ruler-c` `mt-tl-ruler-c--today` `mt-tl-ruler-c--future`
 `mt-tl-grid` `mt-tl-gridline`
 `mt-track` `mt-track-label` `mt-track-name` `mt-track-read` `mt-track-live`
-`mt-lane` `mt-mark` and its kinds: `mt-mark--bar` `mt-mark--tick` `mt-mark--ghost` `mt-mark--yes` `mt-mark--no` `mt-mark--step` `mt-mark--clip` `mt-mark--flag` `mt-mark--flag-stub` `mt-mark--row` `mt-mark--game` `mt-mark--region` `mt-mark--region-plan` `mt-mark--diamond` `mt-mark--diamond-plan` `mt-mark-label` `mt-mark--live` `mt-mark--backfill` `mt-mark--sel`
+`mt-lane` `mt-lane-drag` (the today column when the lane accepts a drag: a focusable button, not a mark) `mt-lane-fill` (the ink the drag tracks)
+`mt-mark` and its kinds: `mt-mark--bar` `mt-mark--tick` `mt-mark--ghost` `mt-mark--yes` `mt-mark--no` `mt-mark--step` `mt-mark--clip` `mt-mark--flag` `mt-mark--flag-stub` `mt-mark--row` `mt-mark--game` `mt-mark--region` `mt-mark--region-plan` `mt-mark--diamond` `mt-mark--diamond-plan` `mt-mark-label` `mt-mark--live` `mt-mark--backfill` `mt-mark--sel`
 `mt-playhead` `mt-playhead-tag` `mt-paceline` `mt-goalline`
 `mt-tl--mini` (profile / wizard / feed inspector sizes)
 `mt-dayrows` `mt-dayrow` `mt-dayrow--today` (solo day-zoom: one row per day of the week)
@@ -257,9 +260,12 @@ that adds a class.
 
 ### B.7 Sheets, inspector, feedback
 
-`mt-sheet` `mt-sheet--open` `mt-sheet-scrim` `mt-sheet-head` `mt-sheet-body` `mt-sheet-foot` `mt-sheet-grab`
+`mt-sheet` `mt-sheet--open` `mt-sheet--flush` (the body drops its gutter: a timeline, a ledger)
+`mt-sheet-scrim` `mt-sheet-scrim--open` (the fade is the class's own transition, so the dim outlasts the slide)
+`mt-sheet-head` `mt-sheet-body` `mt-sheet-foot` `mt-sheet-grab`
 `mt-insp` `mt-insp-sec` (desktop inspector column and its blocks)
-`mt-toast` `mt-toaster` `mt-skel` `mt-skel-bone` `mt-empty` `mt-empty-t` `mt-empty-c`
+`mt-toast` `mt-toast--neg` (an error) `mt-toast-act` (its one undo/retry word) `mt-toaster`
+`mt-skel` `mt-skel-bone` `mt-empty` `mt-empty-t` `mt-empty-c`
 `mt-avatar` (a square; the initial when no image) `mt-avatar--l`
 `mt-pill` **does not exist.** There are no pills.
 
@@ -267,6 +273,24 @@ that adds a class.
 
 `mt-flex` `mt-col` `mt-grow` `mt-between` `mt-center` `mt-gap-1` (4px) `mt-gap-2` (8px) `mt-gap-3` (14px)
 `mt-mt-1/2/3` `mt-mb-1/2/3` `mt-nowrap` `mt-ellipsis` `mt-right` `mt-sr` (visually hidden)
+
+### B.9 Screens (`m40-screens.css`)
+
+Geometry no primitive owns, one delimited block per area (§K). Listed here so
+the vocabulary stays closed; a screen that needs a new one adds it in the same
+change.
+
+`mt-landing` (the logged-out column) `mt-landing-sec` `mt-landing-tl` (its sample multitrack)
+
+### B.10 Custom properties on a class
+
+A handful of classes read a value the JSX sets inline, so geometry and tint
+stay out of the stylesheet's way and colour stays out of the JSX. They are
+properties, not classes, and `--mt-` names them: `--mt-labelcol` (the track-name
+column width), `--mt-lane-h` (`--lane` or `--lane-s`), `--mt-label` (the tape
+label a mark resolves to), `--mt-tint` (a time category's opacity),
+`--mt-logcols` / `--mt-ledgercols` (the Log's and Ledger's grid templates),
+`--mt-av` (an avatar's side). Nothing else may be set inline.
 
 ---
 
@@ -304,32 +328,37 @@ unmount, re-registers when the spec changes). The spec:
 ```
 
 The shell adds what every screen shares: `Status` words in the top bar's right
-slot when offline or syncing, the five nav words on desktop (`.mt-desk-nav`,
-rendered inside the top bar at ≥1000px, from `navConfig`), the tab row on
-phone (with the unread count on "You"), and on desktop the `act` slot inside
-`.mt-desk-foot`. A screen that declares nothing gets a top bar with the route's
+slot when offline or syncing, the tab row on phone (with the unread count on
+"You"), and on desktop the `.mt-desk-foot` holding the `act` slot at the left
+and the five nav words (`.mt-desk-nav`, from `navConfig`) at the right. A screen that declares nothing gets a top bar with the route's
 name and a dock with only tabs (this is what unconverted screens show during
 the transition). Sheets render their own heads through the `Sheet` primitive
 and never touch the chrome store.
 
 ### C.2 A screen (desktop, ≥1000px)
 
-No dock. `.mt-topbar` is 52px: title (narrow caps 13px 600) + the Timeline | Log
-toggle at the left, scope or zoom words in the centre, and **the five nav words
-at the right** (`.mt-desk-nav`, active 600). Content is a grid
+No dock. `.mt-topbar` is 52px, a `1fr auto 1fr` grid: title (narrow caps 13px
+600) + the Timeline | Log toggle at the left, scope or zoom words in the centre,
+and at the right the screen's **status line** in narrow caps 12px dim ("NOW 14:32
+· SAT 19 · 4 OF 6 KEPT SO FAR" — declared through the chrome spec's `right`)
+followed by the shell's offline/syncing words. Content is a grid
 `1fr | var(--insp-w)`: the screen on the left, an **inspector** on the right
 (`.mt-insp`) holding whatever is selected (a clip, a cell, a feed line, a step)
 with its actions, then "this week" figures, then the spec. A `.mt-desk-foot`
-(56px, 1px ink line on top) carries the screen's action row and, at the far
-right, nothing else (nav lives in the top bar). Sheets open as right-side panels
-`--sheet-w` wide over a scrim.
+(56px, 1px ink line on top, `--gut` side padding) carries the screen's action
+row at the left (38px buttons: the rec/stop button, then the outline secondary)
+and **the five nav words at the far right** (`.mt-desk-nav`: 13px sans, gap 26px,
+dim, the active word 600 ink — `Desktop-Timeline.dc.html` line 106 onwards; an
+earlier draft of this section put them in the top bar, the artboards do not).
+Sheets open as right-side panels `--sheet-w` wide over a scrim.
 
 ### C.3 A sheet
 
 `mt-sheet-grab` (a 4px ink line, 36px wide, centred, in a 20px zone) →
 `mt-sheet-head` 44px (Cancel word left · title in caps centre · Save word right,
 or ‹ Back · title) → `mt-sheet-body` (scrolls) → `mt-sheet-foot` 64px sticky
-(one `.mt-btn` primary right, one `.mt-btn--text` secondary left). The scrim is
+(one `.mt-btn` primary right, one `.mt-btn--text` secondary left) — 64px, not
+the 56px `--foot-h`, which is the desktop page foot. The scrim is
 flat `--scrim`. Focus moves into the sheet on open and back on close; Escape
 closes; `aria-labelledby` the title. Slide up `--dur-sheet` on phone; fade on
 desktop and under reduced motion.
@@ -405,6 +434,15 @@ log/
   Line.jsx      <Line time swatch track entry total live open onPress>expansion</Line>
   Ledger.jsx    <Ledger rows tracks totals selected onSelect/>  desktop days-down/tracks-across sheet
 ```
+
+The signatures above are the minimum. The built library carries a few more
+props where an artboard needed them, and those are normative too (the docblock
+in each file is the reference): `Dock onHeight` (the shell writes `--dock-h`
+from it), `TopBar desktop`, `Scrub tape hint ariaLabel disabled`, `Row large
+disabled`, `Field k2 top as`, `Sheet scrim flush`, `Tapper label unit`, `Hold
+label elapsed idle`, `Timeline`/`Ruler onShift onToday rulerLabels`, `Lane cols
+todayCol scrub`, `Mark selected onSelect`, `Log renderExpansion`. `Toast.jsx` has
+no component: `components/Toaster.jsx` wears the `m31` classes directly.
 
 Accessibility contract for every mechanic (`Scrub`, `Tapper`, `Hold`, `Jot`, a
 `Lane` that accepts a drag): pointer capture from `useScrub`, a 4px intent
@@ -488,9 +526,14 @@ the window (a past week). Columns after today's are `mt-tl-ruler-c--future`
   and the inspector (desktop) or the Log line (phone: the Log opens scrolled
   to it) shows it. Tap the lane's label → the solo view (`openDetail(uri)`).
 - Drag in a **number** lane (value input, unlogged today) sets today's bar:
-  `useScrub` over the today column, vertical drag, live `.mt-track-read`,
-  commit on release (`logNumber`). Counters take a tap on the today column
-  (`stepCounter`); toggles a tap (`tapToggle`); ratings a vertical drag.
+  `useScrub` armed on the today column (`.mt-lane-drag`), a **horizontal**
+  drag — right raises, left lowers, and the pointer may leave the column once
+  captured — with the live fill (`.mt-lane-fill`) and `.mt-track-read` tracking
+  the value and the commit on release (`logNumber`). Horizontal, not vertical,
+  because the page keeps `touch-action: pan-y`: a vertical drag would fight the
+  scroll, and the shared engine is one axis by design. Counters take a tap on
+  the today column (`stepCounter`); toggles a tap (`tapToggle`); ratings the
+  same horizontal drag across the rating steps.
 - Horizontal drag on the ruler shifts the window by one unit; ← → do the same
   with the ruler focused; `T` returns to today.
 - Pinch (two pointers) on the block changes zoom; the zoom words in the dock
@@ -710,7 +753,7 @@ Stylesheet partials, one owner each, concatenated by `scripts/build-main-css.js`
 in name order (the GRAIN partials are deleted):
 
 ```
-00-base.css      reset, fonts, root sizes, --scroll-buffer, keyframes (fade only)
+00-base.css      reset, fonts, root sizes, --scroll-buffer, keyframes (`mt-fade`, the only one)
 01-type.css      mt-caps*, mt-h, mt-fig, mt-meta, mt-s, mt-m, mt-num, mt-copy, mt-ink/dim/neg
 02-layout.css    mt-app, mt-page, gutters, utilities (B.8), the desktop grid, mt-insp
 03-chrome.css    mt-topbar*, mt-toggle, mt-status, mt-dock*, mt-tab*, mt-desk-nav, mt-desk-foot, mt-clock-strip

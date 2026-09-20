@@ -12,8 +12,9 @@ import { useDesktop } from './useDesktop.js'
  * Three slots (docs/multitrack.md §C.1, §C.2). Left is the screen's caps
  * title — a NOUN, "WEEK 38", "NEW TRACK · 2 OF 3" — or a node that replaces
  * it (a BackLink). Centre carries the Timeline | Log toggle or the scope
- * words. Right carries the reading, the "+ Track" word, the offline/syncing
- * `status` words, and on desktop the five nav words.
+ * words. Right carries the reading, the "+ Track" word and the offline/syncing
+ * `status` words. (`nav` is an optional desktop-only slot; the shell does not
+ * use it — the five nav words live in `.mt-desk-foot`, per the artboards.)
  *
  * DESKTOP DETECTION. `nav` is rendered only at ≥1000px. By default TopBar
  * decides that itself with the `useDesktop()` matchMedia hook in this folder,

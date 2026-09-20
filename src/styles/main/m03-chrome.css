@@ -282,8 +282,9 @@
     padding: 0 var(--gut);
   }
 
-  /* The dock does not exist at this width; the shell does not render one, and
-     this is the belt-and-braces for anything that mounts one anyway. */
+  /* Desktop nav — the five words at the RIGHT of the desk foot (Desktop-
+   Timeline.dc.html, Desktop-Log.dc.html): 13px sans, dim, the active word 600
+   ink, no underline. The top bar's right slot holds the screen's status line. */
   .mt-dock {
     display: none;
   }
@@ -293,24 +294,20 @@
   display: flex;
   align-items: center;
   gap: 26px;
-  font-family: var(--font-narrow);
-  font-size: var(--fs-caps-l);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-size: var(--fs-s);
 }
 
 .mt-desk-nav > a {
   color: var(--dim);
   text-decoration: none;
   white-space: nowrap;
-  padding-bottom: 1px;
-  border-bottom: 2px solid transparent;
 }
 
 .mt-desk-nav > a[aria-current='page'] {
   color: var(--tx);
-  font-weight: 700;
-  border-bottom-color: var(--tx);
+  font-weight: 600;
 }
 
 /* The desk foot: 56px, one ink line on top, the screen's action row inside. */

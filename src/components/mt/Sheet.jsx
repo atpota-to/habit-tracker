@@ -157,11 +157,15 @@ export default function Sheet({
   // Page state while it is up.
   useEffect(() => {
     if (!open) return undefined
-    const panel = panelRef.current
     lockBody()
     watchKeyboard()
     return () => {
-      unlockBody(panel)
+      // Read the ref AT CLEANUP, not when the effect ran: this effect fires on
+      // the render where `open` flipped true, one commit before the panel is
+      // in the tree. At cleanup the panel is still mounted (it has its exit
+      // transition to finish), so this is the live node — and null once the
+      // whole sheet unmounts, which is exactly what unlockBody wants.
+      unlockBody(panelRef.current)
       unwatchKeyboard()
     }
   }, [open])
