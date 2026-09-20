@@ -71,8 +71,8 @@ export const INPUT_METHODS = {
 }
 
 // Per-input presentation metadata — keyed by input-method name (unique across
-// substrates). Drives the Step-1/Step-2 grids. Icons are lucide names resolved
-// by SubstrateIcon.jsx.
+// substrates). Drives the Step-1/Step-2 grids. The `icon` strings are inert
+// (Multitrack draws marks, not icons).
 export const INPUT_METHOD_META = {
   toggle: {
     substrate: 'number',
@@ -175,7 +175,7 @@ export const REACH_AGG_FOR_INPUT = {
 
 // Step-1 preset tiles: recognizable starting points that pre-fill
 // (substrate, inputMethod) + a `defaults` bag merged into the create draft's
-// config. Icons are lucide names resolved by SubstrateIcon.jsx.
+// config. The `icon` strings are inert (Multitrack draws marks, not icons).
 export const PRESET_CATALOG = [
   {
     id: 'yesno',

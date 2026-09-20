@@ -8,8 +8,6 @@
 // drag editor in Settings is WYSIWYG: it shows the live order and un-mirrors
 // back to the canonical frame before saving.
 
-import { Home, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
-
 // Tab metadata, keyed by a stable id that's what we persist in `navOrder`.
 // `label` is the full, formal name — aria-labels and the Settings reorder
 // editor. `short` is the WORD the chrome shows.
@@ -26,17 +24,17 @@ import { Home, Radio, Trophy, CircleUser, BarChart3 } from 'lucide-react'
 //   Leagues    the Challenges tab: the place you compete
 //   You        your profile — and, from here, notifications, paper and settings
 //
-// `Icon` is a leftover of the retired rail and is referenced by nothing in
-// the chrome any more; the keys, the routes and the mirroring below are
-// preserved exactly (§L).
+// The retired rail's `Icon` fields are gone with the last lucide import
+// (§0.2); the keys, the routes and the mirroring below are preserved exactly
+// (§L).
 export const TABS = {
   // `alsoActive`: other paths that keep this tab lit — the Log is the same
   // records read down the page, not a sixth section (docs/multitrack.md §F).
-  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Tracks', Icon: Home, alsoActive: ['/log'] },
-  feed: { key: 'feed', to: '/feed', label: 'Feed', short: 'Sessions', Icon: Radio },
-  insights: { key: 'insights', to: '/insights', label: 'Insights', short: 'Charts', Icon: BarChart3 },
-  challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', short: 'Leagues', Icon: Trophy },
-  profile: { key: 'profile', to: '/profile', label: 'Profile', short: 'You', Icon: CircleUser },
+  trackers: { key: 'trackers', to: '/', end: true, label: 'Trackers', short: 'Tracks', alsoActive: ['/log'] },
+  feed: { key: 'feed', to: '/feed', label: 'Feed', short: 'Sessions' },
+  insights: { key: 'insights', to: '/insights', label: 'Insights', short: 'Charts' },
+  challenges: { key: 'challenges', to: '/challenges', label: 'Challenges', short: 'Leagues' },
+  profile: { key: 'profile', to: '/profile', label: 'Profile', short: 'You' },
 }
 
 export const TAB_KEYS = Object.keys(TABS)

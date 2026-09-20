@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { hhmm } from '../../utils/grain.js'
+import { hhmm } from './num.js'
 import { haptic } from '../../utils/haptics.js'
 import { HAPTIC } from './constants.js'
 import { cx } from './cx.js'

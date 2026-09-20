@@ -97,7 +97,10 @@ export function Mark({ m, color = null, selected = false, onSelect, tabIndex, vf
     Object.assign(style, { left: `calc(${PCT(m.x0)} - 7px)`, top: PCT(m.y0 ?? 0) })
     // The rotated square is the button's own ::before, so the label stays level.
     inner = m.label ? (
-      <span className="mt-mark-label" data-above={m.above ? '' : undefined}>
+      <span
+        className={cx('mt-mark-label', m.labelEnd && 'mt-mark-label--end')}
+        data-above={m.above ? '' : undefined}
+      >
         {m.label}
       </span>
     ) : null

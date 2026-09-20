@@ -1,5 +1,15 @@
 # GRAIN — the design contract
 
+**Status: RETIRED, historical only.** MULTITRACK (`docs/multitrack.md`) replaced
+GRAIN the way GRAIN replaced the Observatory, and the code it describes is gone:
+`src/components/grain/*`, `src/utils/grain.js` and the fifteen `g-` stylesheet
+partials were deleted once every screen had been rebuilt, and no `g-` class is
+served any more. Nothing in this file describes the current app; it is kept so
+the reasoning behind the mechanics (the pointer engine, the spec text) can still
+be read. Build against `docs/multitrack.md`.
+
+The original head follows.
+
 **Status: binding.** Every agent converting this app builds against this document
 literally. If something you need is not in here, it does not exist yet — ask for the
 contract to be amended rather than inventing a class, a token or a component.

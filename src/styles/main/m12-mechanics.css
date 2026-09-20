@@ -63,9 +63,25 @@
    and never crosses the words. */
 .mt-scrub-tick--target {
   width: 1px;
-  background:
-    linear-gradient(var(--dim), var(--dim)) top / 1px 9px no-repeat,
-    linear-gradient(var(--dim), var(--dim)) bottom / 1px 9px no-repeat;
+  background: none;
+}
+
+.mt-scrub-tick--target::before,
+.mt-scrub-tick--target::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 9px;
+  background: var(--dim);
+}
+
+.mt-scrub-tick--target::before {
+  top: 0;
+}
+
+.mt-scrub-tick--target::after {
+  bottom: 0;
 }
 
 .mt-scrub-fig {

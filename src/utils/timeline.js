@@ -732,9 +732,13 @@ function listMarks({ tracker, entries, window: w, zoom, name }) {
     const showStub = x0 - lastStubX > 0.08
     if (showStub) lastStubX = x0
     // A stub near the right edge would be cut mid-word by the lane's own clip
-    // ("Staked tom"), so it is laid out to the LEFT of its stem instead. The
-    // renderer reads `stubEnd`; the words survive either way.
-    const stubEnd = showStub && x0 > 0.78
+    // ("Staked tom"). If the words have clear room to the LEFT of the stem
+    // they are laid out that way (`stubEnd`, read by the renderer); if
+    // reversing them would land on the stub before it, they stand down — the
+    // same rule §E.2 gives colliding stubs. The mark itself never moves.
+    const nearEdge = x0 > 0.8
+    const stubEnd = showStub && nearEdge && x0 - lastStubX > 0.45
+    const keepStub = showStub && (!nearEdge || stubEnd)
     marks.push({
       id: `${tracker.uri}:${e.rkey}`,
       kind: 'flag',
@@ -742,7 +746,7 @@ function listMarks({ tracker, entries, window: w, zoom, name }) {
       x1: x0,
       y0: LANE.flagTop,
       y1: LANE.flagTop + LANE.flagH,
-      stub: showStub ? text : '',
+      stub: keepStub ? text : '',
       stubEnd,
       backfill: !!e.value?.backfill,
       entry: e,
@@ -948,6 +952,9 @@ function projectMarks({ tracker, window: w, now, name }) {
       x1: xOf(d, w),
       y0: LANE.diamondTop,
       label: named ? m.title || `Step ${i + 1}` : '',
+      // Centred words on the last diamonds run off the lane's right edge, so
+      // near the edge the name ends at the diamond instead of straddling it.
+      labelEnd: x > 0.86,
       above: i % 2 === 0,
       plan: !done,
       milestone: m,

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { initials } from '../../utils/grain.js'
+import { initials } from './num.js'
 import { cx } from './cx.js'
 
 /**

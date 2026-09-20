@@ -160,7 +160,7 @@ metric of the web font.
 | `--foot-h` | `56px` | a page's action foot — the desktop `.mt-desk-foot`. A SHEET's foot is 64px (§C.3): it carries two actions, and the artboards draw it that tall (`New-2-Tune`, `New-3-Goal`). |
 | `--lane` | `90px` phone, `82px` desktop | one track lane in the multitrack |
 | `--lane-s` | `62px` | a lane in a mini multitrack (profile, wizard preview `72px`) |
-| `--label-col` | `84px` phone, `220px` desktop | the track-name column left of the lanes |
+| `--label-col` | `96px` phone, `220px` desktop | the track-name column left of the lanes (the artboard drew 84px; real names need two lines at 11px caps, so the token is 96px and a label wraps to two lines rather than clipping) |
 | `--insp-w` | `320px` | the desktop inspector column (`340px` for the feed) |
 | `--sheet-w` | `420px` | a sheet on desktop (a right-side panel) |
 | `--dock-h` | set by `Dock` | the band pages reserve at the bottom = the sum of the rows it shows |
@@ -367,7 +367,7 @@ the leaderboard's grid templates), `--mt-av` (an avatar's side), `--mt-thumb`
 
 ```
 .mt-topbar     44px  ← left: title (caps) or ‹ Back · centre/right: toggle, scope words, status words
-[.mt-clock-strip]    ← only while a clock runs and this screen is not its solo view
+[.mt-clock-strip]    ← only while a clock runs, this screen is not its solo view, and its own action row does not already carry the clock (Tracks and the Log carry Stop in the transport, so they draw no strip — Week.dc.html, Log.dc.html; a screen says so with `clockStrip: false` in its chrome spec)
 .mt-page             ← the content; timelines and ledgers are .mt-page--flush
 .mt-dock             ← sticky at the bottom, opaque paper, 1px ink line on top:
    .mt-dock-act  72px  action row  (screen-specific: Record/Stop + secondary + trailing)
@@ -564,7 +564,7 @@ At **week** zoom (the home): one column per day, lane `--lane` high, a
 | number · rating | `step`: a 3px line at height level/max, width col−8; the words (low…high) on desktop | "okay · 3" |
 | time | `clip`: one per session at day zoom (x by start/end); at week zoom one clip per day, width ∝ minutes / 90 (cap col−6); tint by category index; a running session is `live`: it ends at the playhead and carries the record dot | "2 h 44 wk" and the live "0:42 ●" line |
 | list | `flag`: a 2px stem 30px high + a 10px text stub of the first words; one per entry, x by time; stubs collide → only the first shows text | "3 notes wk" |
-| dataset | `row`: 5px rows stacked from the top, 9px apart, width col−12, one per row logged that day (max 4, then "+n" stub) | "3 sessions wk" |
+| dataset | `row`: 5px rows stacked from the top, 9px apart, width col−12, one per row logged that day (max 4, then "+n" stub); where a column is 90px or wider (a solo lane, the desktop board) the first row's first text field is drawn as a stub beside the stack ("Squat 3×5 80", Solo-Dataset.dc.html), suppressed on collision like a flag's | "3 sessions wk" |
 | game | `game`: a 22px block per session, width 16px + 6px per round (cap col−6), the result letters (W/L/D or score) as its stub | "2 played · 1 won" |
 | project | `region`: a 10px band from `startDate` (or first milestone) to `targetDate` (or now + 30 d), `plan` beyond now at .35 opacity; `diamond` per milestone (14px, rotated square, 2px ink border, filled with the label when done, paper when planned) with `label` alternating above/below | "5 of 9 steps" |
 

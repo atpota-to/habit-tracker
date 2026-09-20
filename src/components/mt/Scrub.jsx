@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { clamp, pctStr, snapToStep } from '../../utils/grain.js'
+import { clamp, pctStr, snapToStep } from './num.js'
 import { haptic } from '../../utils/haptics.js'
 import { labelOf } from '../../utils/labels.js'
 import { HAPTIC } from './constants.js'

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { haptic } from '../../utils/haptics.js'
-import { clamp, snapToStep } from '../../utils/grain.js'
+import { clamp, snapToStep } from './num.js'
 import { FINE_1, FINE_1_PX, FINE_2, FINE_2_PX, FLOAT_EDGE_PX, HAPTIC, INTENT_PX } from './constants.js'
 
 /**

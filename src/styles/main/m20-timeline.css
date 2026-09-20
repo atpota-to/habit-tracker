@@ -438,6 +438,15 @@ button.mt-track-label:active {
   white-space: nowrap;
 }
 
+/* A name on one of the last diamonds ends AT the diamond rather than
+   straddling it, so the lane's right edge cannot cut it in half. */
+.mt-mark--diamond .mt-mark-label--end,
+.mt-mark--diamond-plan .mt-mark-label--end {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 /* Alternating labels so two close milestones do not collide. */
 .mt-mark--diamond .mt-mark-label[data-above],
 .mt-mark--diamond-plan .mt-mark-label[data-above] {
