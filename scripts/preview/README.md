@@ -189,4 +189,7 @@ is there for the Multitrack rebuild.
 - **Time zone / weekday.** Everything is relative to the machine's local `now`,
   so the artboards' Saturday layout only lines up when you run it on a Saturday.
   The *figures* always match; the weekday labels move.
-- `scripts/preview/out/` is git-ignored.
+- `scripts/preview/out/` and `scripts/preview/fonts/` are git-ignored.
+- **Fonts.** Run `node scripts/preview/fetch-fonts.mjs` once (curl, through the proxy) to cache
+  Archivo + Archivo Narrow; the harness then serves them from that cache so screenshots show
+  the real type. Without the cache, fonts are stubbed and the system sans stands in.

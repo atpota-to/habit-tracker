@@ -19,3 +19,4 @@ public/main.css
 
 # headless preview harness output (scripts/preview/shoot.mjs)
 scripts/preview/out/
+scripts/preview/fonts/

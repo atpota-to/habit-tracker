@@ -24,6 +24,9 @@
 // Exits non-zero on any console error, page error, unhandled rejection or a
 // Vite error overlay, printing what happened.
 
+import * as __fs from 'node:fs'
+import * as __path from 'node:path'
+import { fileURLToPath as __fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
@@ -305,6 +308,23 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData) {
 // A believable empty answer for whatever third-party host the app reaches for.
 // The type matters: index.html links Google Fonts, and answering a stylesheet
 // with JSON makes the browser log a MIME error we'd then count as a failure.
+// Web fonts: served from the local cache written by fetch-fonts.mjs when it
+// exists (so type renders in Archivo, as in the artboards); stubbed otherwise.
+const __FONT_DIR = __path.join(__path.dirname(__fileURLToPath(import.meta.url)), 'fonts')
+function serveFont(url) {
+  try {
+    if (url.hostname === 'fonts.googleapis.com') {
+      const p = __path.join(__FONT_DIR, 'fonts.css')
+      if (__fs.existsSync(p)) return { status: 200, contentType: 'text/css', body: __fs.readFileSync(p, 'utf8') }
+    }
+    if (url.hostname === 'fonts.gstatic.com') {
+      const p = __path.join(__FONT_DIR, __path.basename(url.pathname))
+      if (__fs.existsSync(p)) return { status: 200, contentType: 'font/woff2', body: __fs.readFileSync(p) }
+    }
+  } catch {}
+  return null
+}
+
 function stubExternal(url, resourceType) {
   if (resourceType === 'stylesheet') return { status: 200, contentType: 'text/css', body: '/* preview stub */' }
   if (resourceType === 'font') return { status: 200, contentType: 'font/woff2', body: '' }
@@ -481,7 +501,8 @@ async function main() {
         (url) => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
         async (route) => {
           const req = route.request()
-          await route.fulfill(stubExternal(new URL(req.url()), req.resourceType()))
+          const u = new URL(req.url())
+          await route.fulfill(serveFont(u) || stubExternal(u, req.resourceType()))
         },
       )
 
