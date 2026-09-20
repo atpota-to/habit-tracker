@@ -289,21 +289,28 @@ The document is the scroll region; the dock is `position: sticky; bottom: 0`
 the sum of the rows the dock currently shows; `Dock` sets it as an inline
 custom property on `.mt-app`, and `.mt-page` pads its bottom by it.
 
-**Who renders what.** Each screen renders its own `TopBar` as its first child.
-The shell (`Layout.jsx`) renders the `Dock` once, always with the tab row; a
-screen contributes its action row and zoom/filter row through
-`src/state/dockStore.js` (`setDockSlots({ act, zoom })`, `useDockSlots()`) via
-the hook `src/hooks/useDock.js#useDock(act, zoom)` (registers on mount,
-clears on unmount, re-registers when the nodes change). On desktop the shell
-renders the same `act` slot inside `.mt-desk-foot` and the five nav words
-inside every `TopBar` through `DeskNavContext` (exported from
-`mt/TopBar.jsx`; the shell provides the value, `TopBar` renders it at its
-right end when the viewport is ≥1000px). Tab words
-(`utils/navConfig.js` `short`): **Tracks · Sessions · Charts · Leagues · You**.
-The active word is 600 ink; inactive words are dim; no underline, no accent, no
-icon. `You` carries `.mt-tab-count` ("You · 3") when there are unread
-notifications. `[data-hand='left']` reverses the action row so the primary
-button sits under the left thumb; the tab order mirroring is unchanged.
+**Who renders what.** The shell (`Layout.jsx`) renders the chrome once: the
+`TopBar` at the top and the `Dock` at the bottom. A screen declares its chrome
+through `src/state/chromeStore.js` (`setChrome(spec)`, `useChrome()`; a
+`useSyncExternalStore` module holding React nodes, never serialized) via the
+hook `src/hooks/useChrome.js#useChrome(spec)` (registers on mount, clears on
+unmount, re-registers when the spec changes). The spec:
+
+```
+{ title,            // caps text for the top bar's left slot ("WEEK 38"), or
+  left,             // a node that replaces it (a <BackLink/>)
+  centre, right,    // nodes (scope words, the Timeline | Log toggle, "+ Track")
+  act, zoom }       // the dock's action row and word row (nodes; omitted rows collapse)
+```
+
+The shell adds what every screen shares: `Status` words in the top bar's right
+slot when offline or syncing, the five nav words on desktop (`.mt-desk-nav`,
+rendered inside the top bar at ≥1000px, from `navConfig`), the tab row on
+phone (with the unread count on "You"), and on desktop the `act` slot inside
+`.mt-desk-foot`. A screen that declares nothing gets a top bar with the route's
+name and a dock with only tabs (this is what unconverted screens show during
+the transition). Sheets render their own heads through the `Sheet` primitive
+and never touch the chrome store.
 
 ### C.2 A screen (desktop, ≥1000px)
 
@@ -358,11 +365,11 @@ cx.js                        cx(...classes)  (moved from utils/grain.js)
 useScrub.js                  the pointer engine, moved verbatim from grain/
 spec.js                      serializeSpec / parseSpec / specItems, moved verbatim from grain/
 
-TopBar.jsx    <TopBar left right centre>  — left defaults to the title; pass <BackLink to label/>
+TopBar.jsx    <TopBar title left centre right nav status/>  — `nav` is the desktop word row, `status` the offline/syncing words; exports DeskNavContext for nothing else (the shell passes props)
 BackLink.jsx  <BackLink to onClick>‹ Label</BackLink>
 Toggle2.jsx   <Toggle2 value onChange options=[{id,label,to?}]/>  the Timeline | Log pair (links when `to`)
-Dock.jsx      <Dock act zoom tabs/>  sets --dock-h from the rows given; `act`/`zoom` optional
-Tabs.jsx      <Tabs order activePath counts/>  the five words, from navConfig
+Dock.jsx      <Dock act zoom tabs/>  sets --dock-h from the rows given; `act`/`zoom` optional (rendered by the shell only)
+Tabs.jsx      <Tabs items=[{key,to,label,active,count}]/>  the five words (the shell maps navConfig into items)
 Status.jsx    <Status online pending syncing/>  renders nothing when synced
 ClockStrip.jsx<ClockStrip name category elapsed onStop to/>  the running telltale
 
