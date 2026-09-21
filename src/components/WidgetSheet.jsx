@@ -1,11 +1,15 @@
 import { useState, useEffect, useMemo } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Field, { TextInput } from './mt/Field.jsx'
 import Words from './mt/Words.jsx'
 import Btn from './mt/Btn.jsx'
 import Sw from './mt/Sw.jsx'
+import Empty from './mt/Empty.jsx'
+import { SkeletonLines } from './mt/Skeleton.jsx'
 import DashboardWidget from './DashboardWidget.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { SUBSTRATE_META, substrateOf, hasActiveGoal } from '../constants/kinds.js'
 import { useTrackers, createWidget, updateWidget, deleteWidget } from '../state/trackerStore.js'
 
@@ -79,16 +83,69 @@ function datasetSources(tracker) {
 }
 
 /**
- * The chart editor — MULTITRACK §G "Charts", §H.
+ * The chart editor — MULTITRACK §G "Charts", §H — the page at
+ * /insights/chart (uiStore.openWidgetEdit). The report it belongs to
+ * (`dashboardUri`) and, when editing, the chart itself (`uri`) ride
+ * history.state as the `hint`; opened cold, with no report to add to, the
+ * page says so.
  *
  * The track is a run of rows, one of them marked CHOSEN. Everything else is a
  * row of WORDS: the mark, the range, the bucket, how it is reduced, which
  * figure, whether the goal is drawn. No select, no toggle, no colour picker —
  * the track's tape label already colours the series, and a note says so.
  */
-export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
-  const { trackers, widgets } = useTrackers()
-  const editing = widgets.find((w) => w.uri === uri) || null
+export default function WidgetSheet() {
+  const close = useClosePage('/insights')
+  const { state } = useLocation()
+  const hint = state?.hint || null
+  const uri = hint?.uri || null
+  const { trackers, widgets, status } = useTrackers()
+  const editing = (uri && widgets.find((w) => w.uri === uri)) || null
+  // A chart record backlinks its report, so an edit needs no second hint.
+  const dashboardUri = hint?.dashboardUri || editing?.value?.dashboard || null
+
+  if (!uri && !dashboardUri) {
+    return (
+      <PageFrame title="New chart" back="Charts" onClose={close}>
+        <Empty
+          title="No report to add to"
+          copy="A chart is added from a report on the Charts tab — open one there and press Add."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      </PageFrame>
+    )
+  }
+
+  // Asked for a chart that isn't in the store: still loading, or gone.
+  if (uri && !editing) {
+    return (
+      <PageFrame title="Chart" back="Charts" onClose={close}>
+        {status !== 'ready' ? (
+          <SkeletonLines n={3} />
+        ) : (
+          <Empty
+            title="No chart here"
+            copy="This chart isn’t in your repository — it may have been removed from its report."
+            action={<Btn onClick={close}>Back</Btn>}
+          />
+        )}
+      </PageFrame>
+    )
+  }
+
+  // The form seeds from the record once; a different record is a fresh form.
+  return (
+    <ChartEditor
+      key={editing ? editing.uri : 'new'}
+      editing={editing}
+      dashboardUri={dashboardUri}
+      trackers={trackers}
+      close={close}
+    />
+  )
+}
+
+function ChartEditor({ editing, dashboardUri, trackers, close }) {
   // Tracks in a permissioned space are left out: a widget is a PUBLIC record
   // that stores the charted track's at:// URI, which for a space track would
   // publish the private space and the record inside it (see
@@ -98,34 +155,21 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
     (t) => !t.value?.archivedAt && !t.space && CHARTABLE.includes(substrateOf(t)),
   )
 
-  const [type, setType] = useState('heatmap')
-  const [trackerUri, setTrackerUri] = useState('')
-  const [title, setTitle] = useState('')
-  const [rangeDays, setRangeDays] = useState(0)
-  const [period, setPeriod] = useState('week')
-  const [aggregation, setAggregation] = useState('sum')
-  const [stat, setStat] = useState('total')
-  const [showGoal, setShowGoal] = useState(false)
-  const [source, setSource] = useState('count')
+  const v0 = editing?.value
+  const c0 = v0?.config || {}
+  const [type, setType] = useState(() => v0?.type || 'heatmap')
+  const [trackerUri, setTrackerUri] = useState(() => v0?.tracker || '')
+  const [title, setTitle] = useState(() => v0?.title || '')
+  const [rangeDays, setRangeDays] = useState(() => Number(c0.rangeDays) || 0)
+  const [period, setPeriod] = useState(() => c0.period || 'week')
+  const [aggregation, setAggregation] = useState(() => c0.aggregation || 'sum')
+  const [stat, setStat] = useState(() => c0.stat || 'total')
+  const [showGoal, setShowGoal] = useState(() => !!c0.showGoal)
+  const [source, setSource] = useState(() =>
+    c0.basis === 'field' || c0.basis === 'rollup' ? `${c0.basis}:${c0.fieldKey || ''}` : 'count',
+  )
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    const v = editing?.value
-    const c = v?.config || {}
-    setConfirm(false)
-    setType(v?.type || 'heatmap')
-    setTrackerUri(v?.tracker || '')
-    setTitle(v?.title || '')
-    setRangeDays(Number(c.rangeDays) || 0)
-    setPeriod(c.period || 'week')
-    setAggregation(c.aggregation || 'sum')
-    setStat(c.stat || 'total')
-    setShowGoal(!!c.showGoal)
-    setSource(c.basis === 'field' || c.basis === 'rollup' ? `${c.basis}:${c.fieldKey || ''}` : 'count')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uri])
 
   const selected = trackers.find((t) => t.uri === trackerUri) || null
   const substrate = substrateOf(selected)
@@ -173,9 +217,9 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
       const fields = { type, tracker: trackerUri, title: title.trim() || undefined, config }
       if (editing) await updateWidget(editing, fields)
       // createWidget returns null when it refuses (a space track); the toast
-      // it raised explains why, so stay open rather than closing on a no-op.
+      // it raised explains why, so stay here rather than leaving on a no-op.
       else if (!(await createWidget(dashboardUri, fields))) return
-      onClose()
+      close()
     } catch {
       /* the store surfaces its own toast */
     } finally {
@@ -192,22 +236,15 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
     try {
       await deleteWidget(editing)
     } finally {
-      onClose()
+      close()
     }
   }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      scrollResetKey={uri || 'new'}
+    <PageFrame
       title={editing ? 'Chart' : 'New chart'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Cancel
-        </button>
-      }
+      back="Charts"
+      onClose={close}
       foot={
         <>
           {editing ? (
@@ -215,7 +252,7 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
               {confirm ? 'Remove it from the report' : 'Remove chart'}
             </Btn>
           ) : (
-            <Btn variant="text" onClick={onClose}>
+            <Btn variant="text" onClick={close}>
               Discard it
             </Btn>
           )}
@@ -355,6 +392,6 @@ export default function WidgetSheet({ open, dashboardUri, uri, onClose }) {
           <DashboardWidget widget={preview} />
         </Section>
       ) : null}
-    </Sheet>
+    </PageFrame>
   )
 }

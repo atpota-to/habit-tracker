@@ -1,30 +1,33 @@
-import { useEffect } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLayoutEffect } from 'react'
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { setNavigator, setLocation } from '../state/router.js'
-import { classifyLocation } from '../utils/sheetRoutes.js'
-import { _setSheet } from '../state/uiStore.js'
-import { useIsMobile } from '../hooks/useIsMobile.js'
+import { takeNextNav } from '../utils/navDirection.js'
 
 // Registers the live navigate()/location into state/router.js (so the flat
-// uiStore open functions can navigate) and runs the location→store sync: whenever
-// the URL (or the viewport size) changes, it derives which sheet — if any — should
-// be open and pushes it into uiStore. This is what makes a cold deep-link, the
-// Back/Forward buttons, and a desktop⇄mobile resize all open the right thing.
-// Renders nothing.
+// uiStore open functions can navigate) and writes the direction of every
+// move on the document root as `data-nav` — 'push' for a page you open,
+// 'pop' for one you leave — which the view-transition rules in 00-base.css
+// key on (docs/multitrack.md §A.5). A real POP (the system Back button, the
+// edge swipe) always reads as a pop; otherwise whoever started the move may
+// have said which way it goes (utils/navDirection.js). Renders nothing.
 export default function RouterBridge() {
   const navigate = useNavigate()
   const location = useLocation()
-  const isMobile = useIsMobile()
+  const navType = useNavigationType()
 
-  // Keep the registry current every render so open functions read a fresh location
-  // (including history.state) when they compute the background to return to.
+  // Keep the registry current every render so open functions read a fresh
+  // location when they decide between Back and a fallback.
   setNavigator(navigate)
   setLocation(location)
 
-  useEffect(() => {
-    const { sheet } = classifyLocation(location, isMobile)
-    _setSheet(sheet)
-  }, [location, isMobile])
+  // Layout effect: this runs inside the router's own commit, which is inside
+  // document.startViewTransition's callback — so the attribute is in place
+  // before the transition's pseudo-elements pick their animation.
+  useLayoutEffect(() => {
+    const hinted = takeNextNav()
+    const dir = navType === 'POP' ? 'pop' : hinted || 'push'
+    document.documentElement.dataset.nav = dir
+  }, [location, navType])
 
   return null
 }

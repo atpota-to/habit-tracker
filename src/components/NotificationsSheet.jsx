@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import PageFrame from './PageFrame.jsx'
 import Empty from './mt/Empty.jsx'
 import { SkeletonLines } from './mt/Skeleton.jsx'
 import LogDay from './mt/log/LogDay.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { useNotifications, refreshNotifications, markAllRead, tsOf } from '../state/notificationStore.js'
 import { openChallengeDetail, openDetail, openActivity, openUserProfile } from '../state/uiStore.js'
 import { dayKey, dayName, parseDayKey } from '../utils/timeline.js'
@@ -76,13 +77,14 @@ function groupByDay(items, now) {
     }))
 }
 
-// NOTIFICATIONS — MULTITRACK §H. Lines grouped under day heads: the time, the
+// NOTIFICATIONS — MULTITRACK §H, the page at /notifications (opened from the
+// You tab's first row). Lines grouped under day heads: the time, the
 // sentence, the type as a caps word, and the word "unread" where it applies.
-export default function NotificationsSheet({ open, onClose }) {
+export default function NotificationsSheet() {
   const { items, lastSeen, loading } = useNotifications()
+  const close = useClosePage('/profile')
 
   useEffect(() => {
-    if (!open) return
     let alive = true
     let t
     // Mark read AFTER the fetch resolves (not on a blind timer) so a slow load
@@ -94,21 +96,15 @@ export default function NotificationsSheet({ open, onClose }) {
       alive = false
       if (t) clearTimeout(t)
     }
-  }, [open])
+  }, [])
 
   const days = useMemo(() => groupByDay(items, new Date()), [items])
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
+    <PageFrame
       title="Notifications"
-      scrim={false}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
+      back="You"
+      onClose={close}
       right={
         items.length > 0 ? (
           <button type="button" className="mt-s" onClick={markAllRead}>
@@ -160,6 +156,6 @@ export default function NotificationsSheet({ open, onClose }) {
           ))}
         </div>
       )}
-    </Sheet>
+    </PageFrame>
   )
 }

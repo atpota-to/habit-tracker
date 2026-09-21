@@ -18,11 +18,15 @@
 //                     (Tracks and the Log) says so, because the strip would
 //                     then be a second Stop button for the same clock, and
 //                     Week.dc.html and Log.dc.html draw none (§C.1)
-//     page }          'flush' (no gutter: a timeline or a ledger bleeds to
+//     page,           'flush' (no gutter: a timeline or a ledger bleeds to
 //                     both edges) or 'insp' (the desktop 1fr | --insp-w grid
 //                     that puts the inspector beside the screen). The shell
 //                     puts `mt-page--flush` / `mt-page--insp` on <main>, so a
 //                     screen never cancels the gutter with a negative margin.
+//     tabs }          false hides the dock's tab row: a flow you are INSIDE
+//                     (the wizard, a composer) keeps its own way out in the
+//                     bar and its action in the dock, and the five words would
+//                     only be five ways to lose a draft. Default true.
 //
 // THIS STORE HOLDS REACT NODES, never serialized state. It is a plain
 // `useSyncExternalStore` module like every other store in this folder, so a
@@ -34,8 +38,9 @@
 // a dock with only the tab row — which is what every unconverted screen shows
 // during the transition (§K.1).
 //
-// Sheets NEVER touch this store: a sheet renders its own head through the
-// `Sheet` primitive (§C.3).
+// A page that used to be a sheet declares through `components/PageFrame.jsx`,
+// which turns its head into the bar and its foot into the dock's action row
+// (§C.3).
 
 import { useSyncExternalStore } from 'react'
 
@@ -51,6 +56,7 @@ export const EMPTY_CHROME = Object.freeze({
   zoom: null,
   page: null,
   clockStrip: true,
+  tabs: true,
 })
 
 let state = EMPTY_CHROME

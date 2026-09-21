@@ -167,8 +167,10 @@ sentence every surface offering a space must show.
   Workbox SW with `navigateFallback` for offline launch). The app shell is
   precached; data comes from the IndexedDB/localStorage caches offline.
 - **Thumb-first:** the dock's action row (`--act-h`, 72px) is the transport —
-  `Record`/`Stop 0:42` and `+ Mark` — and every sheet's single primary action
-  sits in its sticky foot; the row you read is the row you touch (a `Scrub`, a
+  `Record`/`Stop 0:42` and `+ Mark` — and every page's single primary action
+  (a wizard's Next, a composer's Save, a solo's mechanic, the delete confirm)
+  sits in that same row, under the thumb; `+ Track` is the last word of the
+  dock's word row; the row you read is the row you touch (a `Scrub`, a
   `Tapper`, a `Hold`, a `Jot`, a row of `Words`), never a widget.
 
 ## Status
@@ -183,9 +185,10 @@ through `hooks/useChrome.js` (`state/chromeStore.js`). Notifications, Settings
 and the Day/Night paper choice are the first three rows of **You** — there is
 no bell, cog or theme toggle in the chrome. The dock's action row is the
 **transport** (`Record` arms the last-used time track and starts its clock;
-`Stop 0:42` while one runs) plus **`+ Mark`**, which opens the Mark sheet (the
+`Stop 0:42` while one runs) plus **`+ Mark`**, which opens the Mark page (the
 old Quick Log: one row per track with its mechanic inline); creating a track is
-the `+ Track` word in the top bar. Trackers can still carry an **emoji glyph**
+the `+ Track` word at the right end of the dock's word row on a phone (the
+boxed word in the desk foot on desktop). Trackers can still carry an **emoji glyph**
 (stored in `icon`, chosen with the dependency-free `EmojiPicker`), but it renders
 only in a solo's head at 14px, never in a lane, a line or a tab; they can be
 organized into **folders** (`to.atpota.tracker.folder`, embedded member
@@ -420,19 +423,20 @@ section degrades gracefully when Stripe/Patreon aren't configured. Setup:
 `docs/SUPPORTERS.md`.
 
 **Public profile pages + supporter badge**: tapping any actor (feed cards, the
-activity thread, people search, your own follower counts) opens
-`UserProfileSheet` — a public view of that DID with the bsky profile header, a
+activity thread, people search, your own follower counts) opens the profile
+page (`ProfilePage` at `/profile/:actor[/:tab]`, body `UserProfileBody`) — a
+public view of that DID with the bsky profile header, a
 Follow button, follower/following counts, and three sections: Activity (their
 public entries via `feedService.loadUserFeed`, paginated), Trackers (their
 public trackers via the discovery view, saveable with `DiscoverTrackerCard`),
 and People (Followers + Following lists from `trackerapp_follow_records`,
 resolved through `getProfiles`, each row opening that person's profile).
-Everything shown is public data; the sheet degrades to "coming online" copy
+Everything shown is public data; the page degrades to "coming online" copy
 while the AppView is dark. The **supporter badge** (`SupporterBadge`, a small
 heart pill) reads the public `trackerapp_supporters` table
 (`feedService.loadSupporterSet`, batched into `enrichEntries` as
 `actorSupporter`) and shows beside names on feed cards, the activity thread,
-the profile sheet, and your own Profile page.
+the profile page, and your own Profile page.
 
 **Onboarding + create-account (first run)**: new users get a polished full-screen
 onboarding wizard (`components/onboarding/Onboarding.jsx`) on first sign-in —
@@ -496,9 +500,10 @@ twelve ids are kept for the lexicon. **Surfaces:** a `LevelBadge` (the words
 (the level is a derived figure in ink; XP toward the next level is a flat ink
 progress line — no ring), and an `AchievementsSheet` (level summary, badge
 gallery with equip, XP breakdown) reached from You and Settings. A `LevelWatcher` (mounted in `Layout`'s Shell)
-compares the derived level to `claimedLevel` and fires a celebratory `LevelUpSheet`
-(via `state/levelStore.js`) when it advances — silently adopting the current level
-the first time so existing accounts aren't retro-celebrated.
+compares the derived level to `claimedLevel` and, when it advances, says so in a
+toast (`Level 7 · Sapling`, with `See it` opening `/achievements`) — never a
+modal — silently adopting the current level the first time so existing accounts
+aren't retro-celebrated.
 
 **Leveling in the AppView (source of truth + cross-user).** The XP number is
 **derived server-side** by the AppView so it's consistent across devices and
@@ -678,7 +683,7 @@ still written for the enums but no CSS keys off them.
 **MULTITRACK — the pieces**: everything on screen is composed from
 `src/components/mt/*` (see its `README.md`): `Row`/`Group`/`Section`, `Words`,
 `Swatches`/`Sw`, `Field` + inputs, `Btn` (ink · line · text · rec · stop),
-`Sheet`, `Inspector`, `Avatar`, `Empty`, `Skeleton`, `TopBar`/`Dock`/`Tabs`/
+`Inspector`, `Avatar`, `Empty`, `Skeleton`, `TopBar`/`Dock`/`Tabs`/
 `Status`/`ClockStrip`, and the four mechanics on one shared pointer engine
 (`mt/useScrub.js` — never reimplement pointer handling; a 4px intent threshold,
 `touch-action: pan-y`, haptics, a keyboard path and a typed fallback each):
@@ -698,31 +703,56 @@ input on the home board is a horizontal drag in the today column for values
 and ratings (the shared engine is one axis; the page keeps scrolling), a tap on
 today for counters and toggles, and the label opens the solo. **Chrome**: the
 shell (`Layout.jsx`) renders the `TopBar` and the `Dock` once; a screen declares
-`{ title, left, centre, right, act, zoom, page, clockStrip }` through
+`{ title, left, centre, right, act, zoom, page, clockStrip, tabs }` through
 `useChrome(spec)`; on desktop (≥1000px) there is no dock — the nav words sit at
 the right of the `.mt-desk-foot` with the screen's action row at its left, and
-the page becomes a `1fr | 320px` grid with an `Inspector`. Sheets (`mt/Sheet`)
-are grab line → head → scrolling body → sticky foot and never touch the chrome
-store; the shell owns the scrim and Escape. **SPEC TEXT** (`mt/spec.js`): a
+the page becomes a `1fr | 320px` grid with an `Inspector`. **PAGES, NOT
+SHEETS** (docs/multitrack.md §C.3, §H): there is no bottom sheet and no
+overlay. Everything a sheet used to hold (the wizard, Mark, the solo, its
+settings and their goal/fields/categories editors, the composers, history,
+notifications, profiles, leagues, compose, moderation, the choosers, the
+landing's sign-in) is a route in `components/AppRoutes.jsx`; every `open*` in
+`state/uiStore.js` navigates there (`utils/sheetRoutes.js#pathForSheet`,
+passing what it knows as `location.state.hint`), and the page declares its
+chrome through `components/PageFrame.jsx` — its head is the bar (`‹ back`,
+the caps title, one word right), its foot is the dock's action row
+(`.mt-pagefoot`: text secondary left, ink primary right; the desk foot on
+desktop), its step words go in the word row (the bar's centre on desktop),
+`tabs={false}` hides the tab row inside a flow with a draft, and
+`mt-page--narrow` keeps a 680px column on desktop. Back is
+`hooks/useClosePage.js` (pop when the app pushed the page, else replace with
+its parent). The router is the data router (`createBrowserRouter` in
+`main.jsx`) so navigations run **view transitions**: a page slides in from the
+right and Back slides it out (`00-base.css`, `--dur-page`, direction on
+`<html data-nav>` from `RouterBridge`; a tab switch keeps the plain `mt-fade`;
+reduced motion removes both). The Dock's action row is `min-height` and the
+Dock measures itself for `--dock-h`, because a solo's mechanic lives there on
+a phone; a picker or a confirm expands in place under its row; a level-up is a
+toast. The `*Sheet.jsx` file names are history: the components are pages.
+**SPEC TEXT** (`mt/spec.js`): a
 tracker's entire configuration serializes to a dozen `key: value` lines
 (`serializeSpec`/`specItems`/`parseSpec`, incl. `label:` for the tape colour) —
 the Spec section of settings shows them and the wizard's "Paste a spec" rebuilds
 a tracker from them. **Screens**: Tracks (`TrackersView`: the week/day/year
 multitrack with folder dividers, transport and zoom words), Log (`LogView` at
-`/log`; the Ledger on desktop), Mark (`QuickLogSheet`), the solos
-(`TrackerDetailSheet` host + per-substrate bodies; the record permalink page on
-desktop), `TrackerSettings` + editors, the wizard (`CreateTrackerSheet`: 3 steps
-+ spec + connect), Sessions (`FeedView` as a per-person day timeline or a Log),
+`/log`; the Ledger on desktop), Mark (`QuickLogSheet` at `/quick-log`), the
+solos (`RecordView` at the record permalink, per-substrate bodies under
+`solo/`, the mechanic in the dock on a phone), `RecordEdit` + `TrackerSettings`
++ the editor pages (`RecordEditSection`), the wizard (`CreateTrackerSheet` at
+`/trackers/new`: 3 steps + spec + connect, step words and Next in the dock),
+the choosers (`ChooserPage` at `/record` and `/log/past`), Sessions (`FeedView`
+as a per-person day timeline or a Log),
 You (`ProfileView`/`UserProfileBody`), Leagues (`ChallengesView`), Settings
 (`SettingsView`), Onboarding, Charts (`InsightsView`), and the **Landing**
 (`Login.jsx` + `components/landing/*`, for anyone not signed in): the app is
 the page — a sample week (`utils/landingSample.js`, seven tracks in the store's
 own record shapes, dated relative to now, a clock running on Reading) drawn by
 the real `Timeline` and `Log`, `Sign in` and `Create an account` as the
-transport with the section words in the dock's word row, the handle field in a
-sheet on phone and in the inspector on desktop. The **preview harness**
-(`scripts/preview/`) is how a screen is checked: shoot it at both sizes, read
-the PNG, compare with the artboard.
+transport with the section words in the dock's word row, the handle field on
+the `/sign-in` page (Sign in in its dock) on phone and in the inspector on
+desktop. The **preview harness** (`scripts/preview/`) is how a screen is
+checked: shoot it at both sizes (every page by its path), read the PNG,
+compare with the artboard.
 
 **The sky is retired.** `SkyBackdrop`/`SkyElements`/`SkyKicker` are unmounted and
 `utils/skyElements.js` is dead, but **`src/utils/sky.js` still exists** — its

@@ -46,8 +46,9 @@ card, nothing glows, and colour does exactly one job: it names the track.
 
 The store (`src/state/*`), services, utils (`goals`, `metrics`, `analytics`,
 `scale`, `duration`, `format`, `tid`, `pace`, `connection`, `leveling`,
-`navConfig` mirroring, `haptics`), routes and sheet URLs (`utils/sheetRoutes.js`,
-`state/uiStore.js`), the offline-first snapshot and outbox, the OAuth/BFF client,
+`navConfig` mirroring, `haptics`), routes and page URLs (`utils/sheetRoutes.js`,
+`state/uiStore.js` — every `open*` navigates to a page, §C.3), the offline-first
+snapshot and outbox, the OAuth/BFF client,
 lexicons and the consumer. **Multitrack is presentation only: no derivation
 logic changes.** The pointer engine moved from the retired GRAIN library to
 `src/components/mt/useScrub.js` unchanged (it is mechanics, not looks).
@@ -64,6 +65,13 @@ leftovers, and every lucide icon — the dependency itself is uninstalled, along
 with `motion` and `@dnd-kit/*`. `docs/grain.md` carries a "RETIRED" head like
 `docs/observatory.md`.
 
+**The bottom sheet went with it.** `mt/Sheet.jsx`, `30-sheet.css`, the scrim,
+`--sheet-w`, `--kb`, the shell's overlay mode (`classifyLocation`,
+`location.state.background`) and the `uiStore` sheet registry are gone:
+everything a sheet used to hold is a page with an address (§C.3, §H), the
+primary action of every flow sits in the dock's action row under the thumb,
+and the only overlay left in the app is a toast.
+
 ---
 
 ## A. Tokens — `public/theme.css`
@@ -76,13 +84,12 @@ accompanies each mode. Nothing else lives there.
 
 | token | day | night | purpose |
 | --- | --- | --- | --- |
-| `--pa` | `#ECEBE6` | `#1C1D1F` | Paper. The only background. Chrome (top bar, dock, sheets) is paper too; a sheet is separated by its scrim and a 1px ink line, never a second surface colour. |
+| `--pa` | `#ECEBE6` | `#1C1D1F` | Paper. The only background. Chrome (top bar, dock) is paper too; a page is separated from its chrome by a 1px ink line, never a second surface colour. |
 | `--tx` | `#1B1B1A` | `#E6E4DE` | Ink. Text, filled marks, primary button fill, strong rules, the playhead. |
 | `--dim` | `#6B6A66` | `#9A9891` | Dim ink. Keys, meta, timestamps, inactive nav words, captions. Day 4.9:1 on paper, night 6.0:1: both clear AA for normal text. Never lighten. |
 | `--hr` | `#D2D0C9` | `#34342F` | Rule. Row separators, table lines, the ruler's minor ticks. |
 | `--grid` | `#DEDCD5` | `#2A2B2E` | Grid line. Day/hour columns behind lanes. Also ghost marks (an unfilled tick, a planned slot). |
 | `--pr` | `color-mix(in srgb, var(--tx) 6%, transparent)` | `… 8% …` | Press wash on rows and buttons while :active. Never at rest. |
-| `--scrim` | `rgba(27,27,26,.42)` | `rgba(0,0,0,.58)` | Sheet backdrop. Flat, never blurred. |
 | `--rec` | `#C0392B` | `#C0392B` | The record dot. Recording state only. |
 | `--neg` | `#A6372A` | `#E0806F` | Destructive confirm text and error copy only. Not misses, not "behind". |
 | `--paper-off` | `color-mix(in srgb, var(--tx) 4%, var(--pa))` | same formula | The one permitted resting tint: the selected row/cell in a ledger (`.mt-cell--sel` background) and a skeleton bone. Nothing else may take a resting fill that is not paper or ink. |
@@ -141,7 +148,7 @@ metric of the web font.
 | `--fs-m` | `14px` | body, row values, log lines |
 | `--fs-l` | `15px` | option names in the wizard |
 | `--fs-input` | `16px` | text inputs (never smaller: iOS zooms) |
-| `--fs-h` | `22px` | screen/sheet titles (600, `-.01em`) |
+| `--fs-h` | `22px` | screen and page titles (600, `-.01em`) |
 | `--fs-fig` | `28px` | the one big figure in an inspector or solo head (600, `-.01em`) |
 | `--lh` | `1.3` | default; `1.45` for running copy |
 
@@ -158,16 +165,16 @@ metric of the web font.
 | `--act-h` | `72px` | the dock's action row |
 | `--zoom-h` | `40px` | the dock's zoom / filter word row |
 | `--tabs-h` | `48px` | the dock's tab row |
-| `--foot-h` | `56px` | a page's action foot — the desktop `.mt-desk-foot`. A SHEET's foot is 64px (§C.3): it carries two actions, and the artboards draw it that tall (`New-2-Tune`, `New-3-Goal`). |
+| `--foot-h` | `56px` | the desktop `.mt-desk-foot`. On a phone a page's action row is the dock's 72px `--act-h` (§C.3), which is what the artboards draw at the foot of `New-2-Tune` and `New-3-Goal`. |
 | `--lane` | `90px` phone, `82px` desktop | one track lane in the multitrack |
 | `--lane-s` | `62px` | a lane in a mini multitrack (profile, wizard preview `72px`) |
 | `--label-col` | `96px` phone, `220px` desktop | the track-name column left of the lanes (the artboard drew 84px; real names need two lines at 11px caps, so the token is 96px and a label wraps to two lines rather than clipping) |
 | `--insp-w` | `320px` | the desktop inspector column (`340px` for the feed) |
-| `--sheet-w` | `420px` | a sheet on desktop (a right-side panel) |
+| `--narrow-w` | `680px` | a page that used to be a sheet, on desktop: the centred reading column `.mt-page--narrow` (§C.3) |
 | `--dock-h-base` | `100px` | the standing `--dock-h` fallback (action + zoom + tabs) a page reserves before `Dock` has measured |
 | `--dock-h` | set by `Dock` | the band pages reserve at the bottom = the sum of the rows it shows |
 | `--scroll-buffer` | `24px` | LOAD-BEARING iOS PWA overflow (keep from GRAIN, verbatim comment) |
-| `--safe-top` / `--safe-bottom` | `env(safe-area-inset-top, 0px)` / `env(safe-area-inset-bottom, 0px)` | the device's own insets (the status bar and the home indicator; `viewport-fit=cover` puts the page under both). The top bar, the onboarding head and a full-height sheet grow by `--safe-top`; the dock, every foot and the toaster pad by `--safe-bottom`; every sticky offset under the bar adds `--safe-top`. Nothing reads `env()` directly, so the preview harness's `--safe-area` can stand in for a notch phone. |
+| `--safe-top` / `--safe-bottom` | `env(safe-area-inset-top, 0px)` / `env(safe-area-inset-bottom, 0px)` | the device's own insets (the status bar and the home indicator; `viewport-fit=cover` puts the page under both). The top bar and the onboarding head grow by `--safe-top`; the dock, the desk foot and the toaster pad by `--safe-bottom`; every sticky offset under the bar adds `--safe-top`. Nothing reads `env()` directly, so the preview harness's `--safe-area` can stand in for a notch phone. |
 | `--sw` | `8px` | a swatch in a line; `10px` in a lane label; `12px` in a head; `14px` in a solo head |
 | `--jot-gut` | `44px` | the margin-jot timestamp gutter (§D, `Jot`) |
 
@@ -195,11 +202,27 @@ defines them.
 
 Animatable: `opacity`, `transform: translateX/Y`, `width`, `height`,
 `background-color`, `border-color`. `--ease-out: cubic-bezier(.22,1,.36,1)`,
-`--dur-1: 60ms` (mark feedback), `--dur-2: 120ms` (values, page crossfade),
-`--dur-3: 180ms` (the longest permitted), `--dur-sheet: 300ms` (sheet slide).
-The playhead does not animate; it re-renders once a minute. A recording clip
-grows by re-render, not by CSS animation. `prefers-reduced-motion` removes the
-sheet slide (opacity only).
+`--dur-1: 60ms` (mark feedback), `--dur-2: 120ms` (values, the tab crossfade),
+`--dur-3: 180ms` (the longest permitted for anything but a page),
+`--dur-page: 300ms` (the page push). The playhead does not animate; it
+re-renders once a minute. A recording clip grows by re-render, not by CSS
+animation.
+
+**Page motion.** A page you OPEN slides in from the right over the one you
+came from, which eases back a little under it (`translateX(-24%)`, opacity
+.6); Back slides it out the way it came. This is a view transition the router
+starts for navigations that ask for one (every `open*` in `state/uiStore.js`,
+every `Row`/`Btn` link and every `BackLink` pass `viewTransition: true`) and
+`00-base.css` animates: `.mt-page` carries `view-transition-name: mt-page`,
+the root's own old/new pair is told `animation: none` (so the bar and the dock
+stay put and simply show their new words), and `RouterBridge` names the
+direction on `<html data-nav="push|pop">` (a POP is a pop; an in-app open
+hints `push`, a `BackLink` or `useClosePage` hints `pop`). A tab switch is
+lateral, not a push: it asks for no transition and keeps the `mt-fade`
+crossfade `.mt-page` carries (a route change re-runs it because the shell keys
+`<main>` on the pathname). `prefers-reduced-motion` removes both: no slide, no
+fade, the page simply changes. A browser without view transitions keeps the
+fade alone. There is no animation library in the tree.
 
 ### A.6 Root attributes (preserved)
 
@@ -224,6 +247,8 @@ that adds a class.
 
 `mt-app` `mt-page` `mt-page--flush` (no gutter: timelines and ledgers)
 `mt-page--insp` (≥1000px: the `1fr | --insp-w` grid that puts the inspector beside the screen)
+`mt-page--narrow` (≥1000px: a page that used to be a sheet keeps a `--narrow-w` reading column, centred)
+`mt-pagefoot` (a page's action row, inside `mt-dock-act` or `mt-desk-foot`: text secondary left, ink primary right)
 `mt-topbar` `mt-topbar-l` `mt-topbar-c` `mt-topbar-r` `mt-topbar-title`
 `mt-toggle` (the Timeline | Log word pair) `mt-toggle--on`
 `mt-status` `mt-status--warn` (the offline / syncing words in the top bar)
@@ -287,11 +312,9 @@ that adds a class.
 `mt-notyet` (the "Not yet today:" line with track words)
 `mt-ledger` `mt-ledger-head` `mt-ledger-row` `mt-cell` `mt-cell--sel` `mt-cell--blank` `mt-cell-prev` (struck) `mt-corr` (the CORR. tag) `mt-ledger-total` (double-rule totals row)
 
-### B.7 Sheets, inspector, feedback
+### B.7 Inspector, feedback
 
-`mt-sheet` `mt-sheet--open` `mt-sheet--flush` (the body drops its gutter: a timeline, a ledger)
-`mt-sheet-scrim` `mt-sheet-scrim--open` (the fade is the class's own transition, so the dim outlasts the slide)
-`mt-sheet-head` `mt-sheet-body` `mt-sheet-foot` `mt-sheet-grab`
+There is no `mt-sheet*`: a flow is a page (§C.3), and its foot is the dock's action row.
 `mt-insp` `mt-insp-sec` (desktop inspector column and its blocks)
 `mt-toast` `mt-toast--neg` (an error) `mt-toast-act` (its one undo/retry word) `mt-toaster`
 `mt-skel` `mt-skel-bone` `mt-empty` `mt-empty-t` `mt-empty-c`
@@ -400,7 +423,9 @@ the leaderboard's grid templates), `--mt-av` (an avatar's side), `--mt-thumb`
 [.mt-clock-strip]    ← only while a clock runs, this screen is not its solo view, and its own action row does not already carry the clock (Tracks and the Log carry Stop in the transport, so they draw no strip — Week.dc.html, Log.dc.html; a screen says so with `clockStrip: false` in its chrome spec)
 .mt-page             ← the content; timelines and ledgers are .mt-page--flush
 .mt-dock             ← sticky at the bottom, opaque paper, 1px ink line on top:
-   .mt-dock-act  72px  action row  (screen-specific: Record/Stop + secondary + trailing)
+   .mt-dock-act  72px  action row  (screen-specific: Record/Stop + secondary + trailing; a page's
+                       primary and its text secondary; on a phone a solo's mechanic — the row is a
+                       minimum and the Dock measures it when it grows)
    .mt-dock-zoom 40px  word row    (zoom words on Tracks, filters elsewhere; omitted when there is nothing to say)
    .mt-dock-tabs 48px  the five tab words
 ```
@@ -419,18 +444,21 @@ unmount, re-registers when the spec changes). The spec:
 
 ```
 { title,            // caps text for the top bar's left slot ("WEEK 38"), or
-  left,             // a node that replaces it (a <BackLink/>)
-  centre, right,    // nodes (scope words, the Timeline | Log toggle, "+ Track")
-  act, zoom }       // the dock's action row and word row (nodes; omitted rows collapse)
+  left,             // a node that replaces it (a <BackLink/>, a Cancel word)
+  centre, right,    // nodes (scope words, the Timeline | Log toggle, the kept count)
+  act, zoom,        // the dock's action row and word row (nodes; omitted rows collapse)
+  page,             // 'flush' | 'insp' | 'narrow' (which shape <main> takes)
+  clockStrip,       // false: this screen's own row already carries Stop
+  tabs }            // false: hide the tab row while inside a flow that holds a draft
 ```
 
 The shell adds what every screen shares: `Status` words in the top bar's right
 slot when offline or syncing, the tab row on phone (with the unread count on
 "You"), and on desktop the `.mt-desk-foot` holding the `act` slot at the left
 and the five nav words (`.mt-desk-nav`, from `navConfig`) at the right. A screen that declares nothing gets a top bar with the route's
-name and a dock with only tabs (this is what unconverted screens show during
-the transition). Sheets render their own heads through the `Sheet` primitive
-and never touch the chrome store.
+name and a dock with only tabs. A page that used to be a sheet declares the
+same way, through `components/PageFrame.jsx` (§C.3): its head is the bar and
+its foot is the action row.
 
 ### C.2 A screen (desktop, ≥1000px)
 
@@ -449,16 +477,42 @@ dim, the active word 600 ink — `Desktop-Timeline.dc.html` line 106 onwards; an
 earlier draft of this section put them in the top bar, the artboards do not).
 Sheets open as right-side panels `--sheet-w` wide over a scrim.
 
-### C.3 A sheet
+### C.3 A page that used to be a sheet
 
-`mt-sheet-grab` (a 4px ink line, 36px wide, centred, in a 20px zone) →
-`mt-sheet-head` 44px (Cancel word left · title in caps centre · Save word right,
-or ‹ Back · title) → `mt-sheet-body` (scrolls) → `mt-sheet-foot` 64px sticky
-(one `.mt-btn` primary right, one `.mt-btn--text` secondary left) — 64px, not
-the 56px `--foot-h`, which is the desktop page foot. The scrim is
-flat `--scrim`. Focus moves into the sheet on open and back on close; Escape
-closes; `aria-labelledby` the title. Slide up `--dur-sheet` on phone; fade on
-desktop and under reduced motion.
+There are no sheets. Everything a sheet held — the wizard, Mark, a solo, its
+settings and their editors, a composer, a history, a confirm, a chooser,
+notifications, a profile, a league, a compose box — is a PAGE with an address
+(`utils/sheetRoutes.js#pathForSheet`; every `open*` in `state/uiStore.js`
+navigates to it, passing what it knows as `location.state.hint`), rendered by
+the shell like any screen, in the same chrome. Such a page declares through
+`components/PageFrame.jsx`:
+
+- **the bar**: `‹ <what you go back to>` at the left (or a `Cancel` word), the
+  caps title, one word at the right (`Edit`, `Mark all read`);
+- **the dock's 72px action row**: the sheet's old foot — ONE ink primary at
+  the right, a text secondary or a dim reading at the left (`.mt-pagefoot`);
+  on desktop the same row sits in `.mt-desk-foot` beside the nav words. THIS
+  IS WHERE THE PRIMARY GOES: under the thumb, never at the top of the screen
+  and never at the end of a long body. On a phone a solo's mechanic (a
+  `Scrub`, the transport) is this row, and the row grows to hold it;
+- **the dock's 40px word row**, for a flow's step words (`KIND · TUNE · GOAL`,
+  the current one underlined, each a way to go there; on desktop the same
+  words sit in the bar's centre, as the zoom words do on Tracks);
+- **`tabs: false`** while you are inside a flow that holds a draft (the
+  wizard, a composer, an editor): the five words would only be five ways to
+  lose it. A page that is a question or a list keeps them;
+- on desktop, **`mt-page--narrow`**: a `--narrow-w` reading column, centred
+  (a run of rows across the whole width is not a form); a solo keeps its own
+  grid.
+
+The body is simply the page: it scrolls with the document, the keyboard lifts
+the dock, focus lands on the page when it opens (unless the page put focus in
+a field itself), and Back — the bar's word, the system button, the edge swipe
+— unwinds it (`hooks/useClosePage.js`: pop when the app pushed it, else
+replace with the page's parent, so a shared link still has a way in). A
+nested editor is a page of its own (`/…/edit/goal`); a picker or a confirm
+expands IN PLACE under its row, with its buttons in the action row; a level-up
+is a toast. It moves as §A.5 says: in from the right, out the way it came.
 
 ### C.4 A row
 
@@ -683,34 +737,40 @@ a 2px ink outline and the inspector shows its figure, note and actions.
 Each entry names its artboard; measurements not restated here are in the
 artboard.
 
-**Tracks (home) — `Week.dc.html`.** Top bar: `WEEK 38` left; right cluster:
-"4 of 6 kept so far" caps dim and a `+ Track` word in a 1px ink box (opens the
-wizard). The multitrack at week zoom fills the page flush: ruler, then one
+**Tracks (home) — `Week.dc.html`.** Top bar: `WEEK 38` left; right: "4 of 6
+kept" caps dim. The multitrack at week zoom fills the page flush: ruler, then one
 `Track` per non-archived tracker in the user's order (folders become a 24px caps
 divider line with the folder name, not a separate screen; the filter words can
 pin one folder). Dock: action row = `Stop 0:42` (`rec`) when a clock runs, else
-`Record` (`rec`, arms the last-used time track, or opens a chooser sheet listing
-the time tracks when there is more than one and none was used); the armed
-track's name in two lines; `+ Mark` outline button at the right (opens the
-Mark sheet = the existing Quick Log, restyled §H). Zoom row: `Day · Week ·
-Year`. Tab row.
+`Record` (`rec`, arms the last-used time track, or opens the `/record` page of
+rows listing the time tracks when there is more than one and none was used);
+the armed track's name in two lines; `+ Mark` outline button at the right
+(opens the Mark page, §H). Zoom row: `Day · Week · Year` centred, and `+ Track`
+as the row's last word at the right edge — the wizard opens from the thumb,
+not from the top of the screen (on desktop the boxed `+ Track` sits in the
+desk foot beside `+ Mark`). Tab row.
 
 **Log — `Log.dc.html`.** Same top bar with the toggle at the right; §F.
 
 **Solo (detail) — `Solo-Time.dc.html`, `Solo-Project.dc.html`,
 `Solo-Dataset.dc.html`, plus the number and list solos built the same way.**
-Opened as a sheet on phone (route `/profile/:actor/:nsid/:rkey` in overlay
-mode, unchanged) and full-page on desktop. Top bar `‹ Tracks` and `SOLO · <kind>`.
+A page at `/profile/:actor/:nsid/:rkey` on both sizes (`RecordView`). Top bar
+`‹ Tracks` and `SOLO · <kind>`, the two screen words `Keep awake · Focus` at the
+right (focus mode hides the bar, the word row and the tabs and leaves the
+mechanic), and on desktop the boxed `Settings` word; on a phone Settings is the
+page's last row. The foot below is the solo's one place to write: on a phone it
+IS the dock's action row, on desktop it sits at the end of the column.
 Head: swatch 14px + name 22px + the spec line in dim 12px ("Time · clock ·
 Fiction, Papers, With kid · goal 30 min a day"); a figure block at the right
 where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
 
 - time: hour ruler (06–24 by default, widened to include any session) → seven
   `DayRows` (Sun…Sat, today last and 60px high with the playhead) → "This week
-  by category" bars (tints) → today's session list (30px lines) → foot:
-  `Stop 0:42` / `Switch category` / `Add past`. (The artboard's DAY zoom word
-  is the dock's; a sheet declares no chrome, so the phone solo simply draws
-  the day band — the desktop page may declare the zoom row.)
+  by category" bars (tints) → today's session list (30px lines) → foot: the
+  category words over `Stop 0:42` · `Discard` · `Add past` (two lines; the
+  action row grows and the Dock measures it). (The artboard's DAY zoom word
+  is the dock's; the solo declares none, so the phone solo simply draws the
+  day band.)
 - number: the ruler and one lane at week zoom, 120px high, with the pace line
   and figures over the bars → "This week" figures (kept–short, total, best) →
   the log rows for the window → foot: the `Scrub` for today (value), the
@@ -749,15 +809,23 @@ carries three rows: `Notifications · n ›`, `Settings ›`, `Paper · Day | Ni
 
 **Leagues — challenges and the leaderboard.** The existing views restyled:
 a league is a `Row` group with rank, name, total, pace; the leaderboard is the
-same table; challenge detail is a sheet with the standings and a `Log a run`
-foot. Design in the spirit of `Feed-Log.dc.html` lines; keep all behaviour.
+same table; a league's detail is its record page with the standings and its
+actions (join · bind · invite) in the dock's action row; `+ League` is the
+dock's action row on a phone and the desk foot's button on desktop. Design in
+the spirit of `Feed-Log.dc.html` lines; keep all behaviour.
 
 **Charts (insights).** Dashboards as sections; each widget is a `Timeline`
 (`mini`) or the existing D3 chart redrawn in ink/dim/`--hr` with the track's
-label for the series and no other colour; a `Share to Bluesky` word per widget.
+label for the series and no other colour; a `Share to Bluesky` word per widget;
+`+ Report` is the dock's action row on a phone and the desk foot's button on
+desktop.
 
 **New track — `New-1-Kind.dc.html`, `New-2-Tune.dc.html`, `New-3-Goal.dc.html`,
-`New-Spec.dc.html`.** A sheet on phone, a panel on desktop. Step 1: option
+`New-Spec.dc.html`.** A page (`/trackers/new`) with the tab row hidden:
+`Cancel` / `‹ Back` in the bar, the primary in the dock's action row, and the
+three step words `KIND · TUNE · GOAL` in the dock's word row, each a way to go
+there (on desktop they sit in the bar's centre and the primary in the desk
+foot). Step 1: option
 rows grouped by substrate, each with a 96×32 mini lane drawing its mark in grey;
 `Paste a spec ›` and `Connect a collection ›` under them; foot `Next: tune it`.
 Step 2: a live 72px lane preview at the top (name, unit and label update as you
@@ -777,8 +845,12 @@ as rows and word rows.
 `Details · Input · Goal · Sharing · Social · Connection · Spec · More`, each row
 per the artboard; `Input method` and `Step`/`scale` rows carry `LOCKED` once
 entries exist with the note under them. `More` holds Archive · Export · Delete
-(with the entry count; the confirm is a sheet with the count in the button).
-The goal editor: the last four periods as bars with the goal line, the kind as
+(with the entry count; the confirm opens in place under the Delete row and the
+dock's action row becomes `Keep it · Delete Run and 71 entries`, the count in
+the button). `Done` is the action row otherwise. The three editors are pages of
+their own — `/…/edit/goal`, `/…/edit/fields`, `/…/edit/categories` — with
+`‹ Settings` in the bar and Save in the action row. The goal editor: the last
+four periods as bars with the goal line, the kind as
 outlined word buttons (the chosen one 2px), Target as a `Scrub`, Count and
 Every as word rows, the derived reading, `Remove the goal` text. Fields: rows
 with a `move` handle word, type tag, `Edit`; rollups; the goal binding row.
@@ -812,7 +884,7 @@ and §B.7 alone.
 **Landing (logged out) — `Landing.dc.html`, `Landing-Log.dc.html`,
 `Desktop-Landing.dc.html`.** The app is the page. `Login.jsx` sits outside the
 shell and renders the chrome itself from the shell's own pieces (`TopBar`,
-`Dock`, `.mt-desk-foot`, `Inspector`, `Sheet`). Phone: top bar `TRACKER` at
+`Dock`, `.mt-desk-foot`, `Inspector`). Phone: top bar `TRACKER` at
 the left and `WEEK 38 · SAMPLE` at the right; a one-line headline ("Your week,
 across the screen." with one dim line under it); then the board, flush: the
 same `Timeline` the home screen draws, at week zoom, over the **sample week**
@@ -825,10 +897,13 @@ ticking once a second; under it a 26px line with the day's count in caps
 (ink, where Stop sits) · the two quiet lines `Sample week / See your own` ·
 `Create an account` (line, where + Mark sits); word row = the section words
 `Board · Log · Your data · Kinds`, links that move the page (the one the page
-is at reads as chosen); no tab row. `Sign in` opens a sheet: the handle
-`Field` with the typeahead rows and `Create an account` in the body, `How your
-data works` (text) and `Sign in` (ink) in the foot. `Create an account` opens
-the host rows (`PdsHostChooser`). Under the board, each section a caps
+is at reads as chosen); no tab row. `Sign in` opens the `/sign-in` page (it
+slides in like any page): `‹ Back · SIGN IN` in the bar, the handle `Field`
+with the typeahead rows and `Create an account` in the body, `How your data
+works` (text) and `Sign in` (ink) in the dock's action row. `Create an account`
+opens `/create-account`: the host rows (`PdsHostChooser`) under the same bar.
+Both are the same pages on desktop, where the inspector already holds the
+form. Under the board, each section a caps
 `Section` head with a 22px title: **Log** (the same records read down —
 yesterday and today, the real `Log`), **Your data** (`AtmosphereExplainer`
 verbatim, so the landing and the wizard never disagree about the tiers),
@@ -846,28 +921,53 @@ with the playhead at its left edge, which is what the app looks like on a
 Monday morning — rule 1 holds for the sample too. An auth error prints under
 the headline on a phone and above the field on desktop, in `--neg`.
 
-**Onboarding.** The existing steps as sheets in the new vocabulary: option rows
+**Onboarding.** The existing steps as full-screen pages in the new vocabulary: option rows
 (personas), `Row` lists (recommended tracks) with a mini lane per row.
 
 ---
 
-## H. Sheets in the vocabulary
+## H. Pages that used to be sheets
 
-| sheet | becomes |
-| --- | --- |
-| Quick Log (`QuickLogSheet`, `QuickLogEditor`) | **Mark**: title `MARK · SAT 19`, one row per track: swatch, name, and the mechanic inline (`Scrub`/`Tapper`/words/`Jot`/`+ Row`/`Start`); the running clock pinned first. |
-| History | the Log for one track with `Add a past entry`. |
-| Composer (list) | `mt-textarea` + title input + images row; foot `Write it`. |
-| Form composer (dataset) | fields as `Field` rows; foot `+ Row`. |
-| Time entry | start/end as `Scrub`s over a 24h band, category words. |
-| Scorecard (game) | rounds as rows, result words. |
-| Log detail | the entry as a `Line` plus its text/images, `Edit · Delete` words. |
-| Folder | rows with `move`; members as toggle rows (yes/no words). |
-| Notifications | `Line`s grouped by day. |
-| Activity detail | the mark's inspector block + replies as lines + a reply `Jot`. |
-| Reconcile timer | two candidate sessions as rows; `Keep this one` buttons. |
-| Compose to Bluesky | the post text in a `mt-textarea`, the link card as a row. |
-| Achievements / Level up | rows; the level as `.mt-fig`. |
+Every one of these is a route (`components/AppRoutes.jsx`), reached through an
+`open*` in `state/uiStore.js` that navigates to it, drawn with
+`components/PageFrame.jsx` (§C.3). The `*Sheet.jsx` file names are history:
+the components are pages.
+
+| page | route | what it is |
+| --- | --- | --- |
+| Mark (`QuickLogSheet`, `QuickLogEditor`) | `/quick-log`, `/quick-log/edit` | title `MARK · SAT 19`, one row per track: swatch, name, and the mechanic inline (`Scrub`/`Tapper`/words/`Jot`/`+ Row`/`Start`); the running clock pinned first. No action row: every mechanic writes when it settles. `Edit` in the bar opens the arrangement. |
+| New track (`CreateTrackerSheet`) | `/trackers/new` | the wizard (§G): primary in the action row, step words in the word row, no tab row. |
+| Solo (`RecordView`) | `/profile/:actor/:nsid/:rkey` | §G; the mechanic is the action row on a phone. |
+| Settings (`RecordEdit` + `TrackerSettings`) | `…/edit` | `Done` in the action row; the delete confirm in place under its row with `Keep it · Delete …` taking the row. |
+| Goal · Fields · Categories (`RecordEditSection`) | `…/edit/goal`, `…/edit/fields`, `…/edit/categories` | the editors, Save in the action row. |
+| History (`HistorySheet`) | `…/history` | the Log for one track with `Add a past entry`. |
+| Composer (list) · Form composer (dataset) · Time entry · Scorecard (game) | `…/log` (`RecordLog` picks by collection) | `mt-textarea` + title + images, foot `Write it` · fields as `Field` rows, foot `+ Row` · start/end as `Scrub`s over a 24h band, category words · rounds as rows, result words. The rkey to edit (or the row to repeat) rides the hint. |
+| Log detail (`LogDetailSheet`) | `/log/entry` | the entry as a `Line` plus its text/images, `Edit · Delete` words. |
+| Which track? (`ChooserPage`) | `/record`, `/log/past` | a short page of rows: which clock should run; which track takes a past entry (it then REPLACES itself with that track's composer or history, so Back returns to the Log). |
+| Folder (`FolderSheet`) | `/folder/new`, the folder's record path | rows with `move`; members as toggle rows (yes/no words). |
+| Notifications (`NotificationsSheet`) | `/notifications` | `Line`s grouped by day; `Mark all read` in the bar. |
+| Activity detail (`ActivityDetailSheet`) | `/activity/:did/:rkey` | the mark's inspector block + replies as lines + a reply `Jot`. |
+| Profile (`ProfilePage`) | `/profile/:actor[/:tab]` | the public profile; Follow · Invite to a league · Report · Block as the action row. |
+| League (`ChallengeDetailSheet`), New league (`CreateChallengeSheet`) | the league's record path, `/challenges/new` | standings and the actions in the action row; the league wizard like the track wizard. |
+| Reconcile timer (`ReconcileTimerSheet`) | `/timer/reconcile` | two candidate sessions as rows; `Keep this one` buttons. |
+| Compose to Bluesky (`BskyComposeSheet`) | `/compose` | the post text in a `mt-textarea`, the link card as a row, `Post` in the action row. |
+| Moderation · Report (`ModerationSheet`, `ReportSheet`) | `/moderate`, `/report` | the words Report · Block; the reason rows. |
+| Achievements (`AchievementsSheet`) | `/achievements` | rows; the level as `.mt-fig`. A level-up is a TOAST (`Level 7 · Sapling`, `See it`), never a modal. |
+| Edit profile (`EditProfileSheet`) | `/profile/edit` | the profile fields, Save in the action row. |
+| Blocked accounts · New group · Members (`BlockedAccountsSheet`, `CreateGroupSheet`, `SpaceMembersSheet`) | `/settings/blocked`, `/settings/groups/new`, `/settings/spaces/members` | rows. |
+| Report · Chart (Charts) (`DashboardSheet`, `WidgetSheet`) | `/insights/report`, `/insights/chart` | the report's fields; the chart's fields, Save in the action row. |
+| Sign in · Create an account (`Login.jsx`) | `/sign-in`, `/create-account` | the landing's two ways in (§G "Landing"). |
+
+A record in an atproto space (a private track, a group's league) has the
+same pages under `/space/:authority/:type/:skey/:did/:nsid/:rkey[/…]`: the
+address names the permissioned repo it lives in (`utils/sheetRoutes.js`,
+`utils/spaceUri.js`), and nothing outside its membership can read it.
+
+A page opened from inside the app is handed what its opener knew
+(`location.state.hint`: a composer's rkey, a feed row, a compose payload) and
+paints without a round-trip; the same page opened cold reads what it can from
+the URL and, where the hint was the whole point, says so and offers Back. The
+preview harness shoots any of them by path (`scripts/preview/README.md`).
 
 ---
 
@@ -909,16 +1009,15 @@ Stylesheet partials, one owner each, concatenated by `scripts/build-main-css.js`
 in name order (the script reads the folder — nothing is hardcoded):
 
 ```
-00-base.css      reset, fonts, root sizes, --scroll-buffer, keyframes (`mt-fade`, the only one)
+00-base.css      reset, fonts, root sizes, --scroll-buffer, keyframes (`mt-fade` and the four page-slide keyframes), the view-transition rules
 01-type.css      mt-caps*, mt-h, mt-fig, mt-meta, mt-s, mt-m, mt-num, mt-copy, mt-ink/dim/neg
-02-layout.css    mt-app, mt-page, gutters, utilities (B.8), the desktop grid, mt-insp
-03-chrome.css    mt-topbar*, mt-toggle, mt-status, mt-dock*, mt-tab*, mt-desk-nav, mt-desk-foot, mt-clock-strip
+02-layout.css    mt-app, mt-page (--flush, --insp, --narrow), gutters, utilities (B.8), the desktop grid, mt-insp
+03-chrome.css    mt-topbar*, mt-toggle, mt-status, mt-dock*, mt-pagefoot, mt-tab*, mt-desk-nav, mt-desk-foot, mt-clock-strip, focus mode
 10-rows.css      mt-sec*, mt-row*, mt-group, mt-rule, mt-hr, mt-lock, mt-note, mt-opt*, mt-words, mt-word, mt-swatches, mt-sw*
 11-controls.css  mt-btn*, mt-dot, mt-square, mt-input*, mt-textarea, mt-field*, mt-avatar
 12-mechanics.css mt-scrub*, mt-tapper, mt-taps, mt-hold, mt-jot*
 20-timeline.css  mt-tl*, mt-track*, mt-lane, mt-mark*, mt-playhead*, mt-paceline, mt-goalline, mt-dayrows
 21-log.css       mt-log*, mt-line*, mt-notyet, mt-ledger*, mt-cell*, mt-corr
-30-sheet.css     mt-sheet*, the scrim, desktop panel form
 31-feedback.css  mt-toast*, mt-skel*, mt-empty*
 40-screens.css   screen-specific geometry that no primitive owns (wizard preview, solo heads, feed legend, landing)
 ```
@@ -943,14 +1042,19 @@ the staging scaffolding was and that none of it is left:
   `ratio`, `pct`, `pctStr`, `hhmm`, `initials`) and `src/components/mt/cx.js`;
   `useScrub.js` and `spec.js` are the only copies. `src/utils/motion.js` went
   with the animation library — `prefersReducedMotion` is
-  `src/utils/geom.js`, and page, sheet and toast motion are CSS transitions
-  and the one `mt-fade` keyframe (§A.5). `lucide-react`, `motion`,
+  `src/utils/geom.js`, and page and toast motion are CSS: the view-transition
+  slide and the `mt-fade` keyframe (§A.5). `lucide-react`, `motion`,
   `@dnd-kit/core`, `@dnd-kit/sortable` and `@dnd-kit/utilities` are removed
   from `package.json`.
 - `utils/timeline.js` imports only pure utils (`scale`, `duration`, `format`,
   `metrics`, `goals`, `analytics`, `tid`); never `services/` or `state/`.
 - `mt/timeline/index.js` and `mt/log/index.js` are the engines' barrels; the
   primitive barrel `mt/index.js` does not re-export them.
+- The bottom sheet is retired too (the pages conversion, §C.3): `mt/Sheet.jsx`,
+  `30-sheet.css`, `TrackerDetailSheet.jsx`, `UserProfileSheet.jsx`,
+  `RecordChooserSheet.jsx`, `LevelUpSheet.jsx`, `RecordPage.jsx`,
+  `state/levelStore.js` and the shell's overlay mode are deleted. The
+  `*Sheet.jsx` files that remain are pages that kept their file names.
 
 Component ownership during the build: `src/components/mt/**` (primitives and
 the timeline/log engines) is owned by the foundation; feature owners write
@@ -973,8 +1077,9 @@ this document renames it; `TrackerCard.jsx`, the `CoreSample`-based views,
 `preferences.quickLog`; `isSchemeUnlocked()` and the premium-scheme rewards
 (they now unlock nothing visible, and the Settings row says so); every store
 function's behaviour; the offline snapshot; the iOS sticky-dock mechanics
-(`--scroll-buffer`, sticky not fixed, `overscroll-behavior`); the sheet-URL
-router; focus management and `aria-live` on the toaster; haptics; the
+(`--scroll-buffer`, sticky not fixed, `overscroll-behavior`); the page router
+(every open is a URL and Back unwinds it); focus moving to a new page and
+`aria-live` on the toaster; haptics; the
 per-day/TID rkey rules; the "Every record is public" honesty.
 
 ---
@@ -994,7 +1099,7 @@ per-day/TID rkey rules; the "Every record is public" honesty.
 | `Feed-Timeline.dc.html` | Sessions as a timeline, legend, inspector block |
 | `Feed-Log.dc.html` | Sessions as a Log |
 | `Desktop-FeedLog.dc.html` | desktop feed Log with the inspector and reply box |
-| `New-1-Kind.dc.html` … `New-Spec.dc.html` | the wizard |
+| `New-1-Kind.dc.html` … `New-Spec.dc.html` | the wizard; their foot is the dock's action row and their word row the step words (§C.3) |
 | `Settings.dc.html`, `Settings-Goal.dc.html`, `Settings-Fields.dc.html`, `Settings-Categories.dc.html` | track settings and its editors |
 | `Desktop-Timeline.dc.html` | desktop Tracks: track list, timeline, inspector, foot |
 | `Desktop-Log.dc.html` | the desktop ledger |

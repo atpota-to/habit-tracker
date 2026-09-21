@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
 import Empty from './mt/Empty.jsx'
@@ -19,6 +20,9 @@ import {
 import { pushToast } from '../state/toastStore.js'
 import { useScreen, exitFocus } from '../state/screenStore.js'
 import { useWakeLock } from '../hooks/useWakeLock.js'
+import { useClosePage } from '../hooks/useClosePage.js'
+import { useRecordUri } from '../hooks/useRecordUri.js'
+import { recordPathForUri } from '../utils/sheetRoutes.js'
 import { gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { deriveCricketResult } from '../utils/cricket.js'
 import { formatNum } from '../utils/format.js'
@@ -26,7 +30,8 @@ import { blankDraft, draftToFields, fieldKeyLine } from '../utils/soloBodyView.j
 
 /**
  * The scorecard — MULTITRACK §H ("Scorecard: the players as rows, the rounds
- * as rows, the result as Words").
+ * as rows, the result as Words"): the page at `/profile/:actor/:nsid/:rkey/log`
+ * for a game track (RecordLog.jsx picks it by the record's collection).
  *
  * Before the throw: the opponent's name and one honest line. During: the two
  * players as a pair of rows carrying the running totals, the rounds as rows
@@ -34,8 +39,10 @@ import { blankDraft, draftToFields, fieldKeyLine } from '../utils/soloBodyView.j
  * result is `Words` — Win · Loss · Draw — when the track records it by hand,
  * or the derived one printed in the button when the track works it out itself.
  *
- * Cricket has its own board (`CricketGrid`). The screen stays awake while a
- * match is live; Focus gets the chrome out of the way.
+ * The match to RESUME rides the opener's hint (`openScorecard(uri, rkey)` →
+ * `{ type: 'scorecard', uri, rkey }`); without one the page starts a fresh
+ * match. Cricket has its own board (`CricketGrid`). The screen stays awake
+ * while a match is live; Focus gets the chrome out of the way.
  */
 
 const RESULTS = [
@@ -101,7 +108,11 @@ function RoundFields({ fields, draft, setField, busy, side }) {
   )
 }
 
-export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
+export default function GameScorecardSheet() {
+  const uri = useRecordUri()
+  const hint = useLocation().state?.hint
+  const rkey = hint?.type === 'scorecard' && hint.rkey ? hint.rkey : null
+  const close = useClosePage(uri ? recordPathForUri(uri) : '/')
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const v = tracker?.value || {}
@@ -115,7 +126,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
     return roundFields.find((x) => x.key === scoring.key)?.scale || 0
   })()
 
-  // Which session this sheet drives. Seeded from the route's rkey; a fresh
+  // Which session this page drives. Seeded from the hint's rkey; a fresh
   // Start creates one and we switch to its rkey so logging carries on.
   const [activeRkey, setActiveRkey] = useState(rkey || null)
   const [opponent, setOpponent] = useState('')
@@ -124,14 +135,15 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   const [pickedResult, setPickedResult] = useState(null)
   const [busy, setBusy] = useState(false)
 
+  // Keep awake / focus (state/screenStore.js) belong to the match: the lock
+  // is held while either is on, and focus mode is left behind with the page.
   const { keepAwake, focus } = useScreen()
-  useWakeLock(open && (keepAwake || focus))
-  useEffect(() => {
-    if (!open) exitFocus()
-  }, [open])
+  useWakeLock(keepAwake || focus)
+  useEffect(() => () => exitFocus(), [])
 
+  // A match resumed through a fresh hint on the same address starts over
+  // from that hint; a page mounts fresh otherwise.
   useEffect(() => {
-    if (!open) return
     setActiveRkey(rkey || null)
     setOpponent('')
     setMyDraft(blankDraft(roundFields))
@@ -139,7 +151,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
     setPickedResult(null)
     setBusy(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uri, rkey])
+  }, [uri, rkey])
 
   const session = activeRkey && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === activeRkey) : null
   const started = !!session
@@ -230,7 +242,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
       const res = await endGameSession(tracker, session, result ? { result } : {})
       if (res?.ok) {
         pushToast('Match saved', 'success', 2000)
-        onClose()
+        close()
       }
     } finally {
       setBusy(false)
@@ -239,7 +251,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
 
   const abandon = async () => {
     if (!session) {
-      onClose()
+      close()
       return
     }
     const doomed = session
@@ -250,7 +262,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
         label: 'Undo',
         onAction: () => restoreEntry(tracker, doomed),
       })
-      onClose()
+      close()
     } finally {
       setBusy(false)
     }
@@ -292,7 +304,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
     foot = (
       <>
         <span />
-        <Btn onClick={onClose} disabled={busy}>
+        <Btn onClick={close} disabled={busy}>
           Close the scorecard
         </Btn>
       </>
@@ -300,20 +312,21 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
   }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
+    <PageFrame
       title={v.name || 'Match'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          {started ? 'Close' : 'Cancel'}
-        </button>
-      }
+      back="Solo"
+      onClose={close}
       right={tracker ? <SheetScreenControls /> : null}
       foot={foot}
+      tabs={false}
     >
-      {tracker ? (
+      {!tracker ? (
+        <Empty
+          title="No scorecard here"
+          copy="This page scores a match on one of your own game tracks, and this address isn’t one of them."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      ) : (
         <>
           {!started ? (
             <Section label="Before the throw">
@@ -445,7 +458,7 @@ export default function GameScorecardSheet({ open, uri, rkey, onClose }) {
             </>
           ) : null}
         </>
-      ) : null}
-    </Sheet>
+      )}
+    </PageFrame>
   )
 }

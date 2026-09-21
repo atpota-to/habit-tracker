@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import Sheet from './mt/Sheet.jsx'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Sw from './mt/Sw.jsx'
@@ -30,6 +30,7 @@ import {
 } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useAuth } from '../hooks/useAuth.js'
+import { useClosePage } from '../hooks/useClosePage.js'
 
 import { HAPTIC } from './mt/constants.js'
 import { haptic } from '../utils/haptics.js'
@@ -43,14 +44,16 @@ import { dayName, paceFor } from '../utils/timeline.js'
 import { clockReading, elapsedSeconds, writeLastClock } from '../utils/homeView.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MARK — the fast way to log today (docs/multitrack.md §H, the old Quick Log).
+// MARK — the fast way to log today (docs/multitrack.md §H, the old Quick Log):
+// the page at /quick-log, opened by the transport's "+ Mark".
 //
 // One row per track, in the order the Quick Log arrangement gives
 // (`utils/quicklog.js`; a track the user hid stays hidden), and the track's own
 // mechanic sits INSIDE its row: a Scrub for a figure, a Tapper for a count,
 // yes/no words for a toggle, the rating's own words, a Jot for a note, a word
-// for everything that needs a whole sheet. Nothing here has a save button —
-// every mechanic writes when it settles.
+// for everything that needs a whole page. Nothing here has a save button —
+// every mechanic writes when it settles, so the page has no action row: the
+// dock under it is the tab row, and Back is the way out.
 //
 // The running clock is pinned first, because it is the one live thing.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -345,13 +348,14 @@ function MarkRow({ tracker, entries, running, did }) {
   )
 }
 
-/* ---- the sheet ----------------------------------------------------------- */
+/* ---- the page ------------------------------------------------------------ */
 
-export default function QuickLogSheet({ open, onClose }) {
+export default function QuickLogSheet() {
   const { trackers, entriesByTracker, preferences } = useTrackers()
   const { running } = useClock()
   const { session } = useAuth()
-  useSecondTick(open && !!running)
+  const close = useClosePage('/')
+  useSecondTick(!!running)
 
   const active = trackers.filter((t) => !t.value?.archivedAt)
   const layout = resolveLayout(normalizeQuickLog(preferences?.value?.quickLog), active)
@@ -383,16 +387,13 @@ export default function QuickLogSheet({ open, onClose }) {
   }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
+    <PageFrame
       title={`Mark · ${dayName(new Date())}`}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
+      back="Back"
+      onClose={close}
+      // The running clock is this page's first row, Stop and all, so the
+      // shell's strip would be a second Stop for the same clock (§C.1).
+      clockStrip={false}
       right={
         rows.length > 0 ? (
           <button type="button" className="mt-s" onClick={openQuickLogEdit}>
@@ -454,6 +455,6 @@ export default function QuickLogSheet({ open, onClose }) {
           })}
         </>
       )}
-    </Sheet>
+    </PageFrame>
   )
 }

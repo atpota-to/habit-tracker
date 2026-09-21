@@ -17,8 +17,7 @@
 
 /* The column heads STICK under the top bar (and under the running-clock strip
    while it shows): the Log opens scrolled to today at the bottom, so the heads
-   would otherwise never be on screen. Inside a sheet the scroll region is the
-   sheet's own body, whose top IS the head's home. */
+   would otherwise never be on screen. */
 .mt-log-head {
   position: sticky;
   top: calc(var(--topbar-h) + var(--safe-top) + var(--clock-h, 0px));
@@ -34,10 +33,6 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--dim);
-}
-
-.mt-sheet-body .mt-log-head {
-  top: 0;
 }
 
 .mt-log-head > *:nth-child(n + 3) {

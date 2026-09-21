@@ -1,44 +1,38 @@
 import { useState, useEffect, useMemo } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Avatar from './mt/Avatar.jsx'
 import Empty from './mt/Empty.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { useTrackers, unblockUser } from '../state/trackerStore.js'
 import { openUserProfile } from '../state/uiStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { pushToast } from '../state/toastStore.js'
 
-// The accounts you've blocked: tap the name to see the profile, or unblock.
-// The set is your own block records from the offline-first store, so this
-// works instantly and offline; the names resolve through a batched getProfiles.
-export default function BlockedAccountsSheet({ open, onClose }) {
+// The accounts you've blocked — the page at /settings/blocked, opened from
+// Settings' moderation rows (Back returns to Settings). Tap the name to see
+// the profile, or unblock. The set is your own block records from the
+// offline-first store, so this works instantly and offline; the names resolve
+// through a batched getProfiles.
+export default function BlockedAccountsSheet() {
+  const close = useClosePage('/settings')
   const { blocks } = useTrackers()
   const dids = useMemo(() => blocks.map((b) => b.value?.subject).filter(Boolean), [blocks])
   const [profiles, setProfiles] = useState(new Map())
 
   useEffect(() => {
-    if (!open || !dids.length) return
+    if (!dids.length) return
     let alive = true
     getProfiles(dids).then((m) => alive && setProfiles(m))
     return () => {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, dids.join(',')])
+  }, [dids.join(',')])
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Blocked accounts"
-      scrim={false}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
-    >
+    <PageFrame title="Blocked accounts" back="Settings" onClose={close}>
       {dids.length === 0 ? (
         <Empty
           title="Nobody blocked"
@@ -90,6 +84,6 @@ export default function BlockedAccountsSheet({ open, onClose }) {
           </p>
         </>
       )}
-    </Sheet>
+    </PageFrame>
   )
 }

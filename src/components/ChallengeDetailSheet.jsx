@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useParams } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Empty from './mt/Empty.jsx'
@@ -13,6 +14,8 @@ import { isEmojiGlyph } from '../constants/emojis.js'
 import { substrateOf, SUBSTRATE_META } from '../constants/kinds.js'
 import { SPACE_COPY } from '../constants/spaces.js'
 import { useAuth } from '../hooks/useAuth.js'
+import { useClosePage } from '../hooks/useClosePage.js'
+import { useRecordUri } from '../hooks/useRecordUri.js'
 import {
   useTrackers,
   joinChallenge,
@@ -46,10 +49,13 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 // A LEAGUE — docs/multitrack.md §G "Leagues", §H.
 //
-// One scrolling sheet, no hidden second view: the head (name, goal line), your
-// own standing as a flat ink line, the field, the people invited, the spec,
-// the notes, and the moderation words. Rule 5 — every setting is reachable and
-// only destruction hides.
+// The league's own page, at its record permalink (uiStore.openChallengeDetail
+// navigates there and RecordView mounts this with the `uri`). One scrolling
+// page, no hidden second view: the head (name, goal line), your own standing
+// as a flat ink line, the field, the people invited, the spec, the notes, and
+// the moderation words. Rule 5 — every setting is reachable and only
+// destruction hides. The bar reads "‹ Leagues · <NAME>"; the one thing to do
+// next — join, log a run, invite — sits in the dock's action row.
 //
 // Behaviour is unchanged: an ended league cannot be joined, joining clones the
 // template first (binding an existing track is the fallback, filtered to the
@@ -80,10 +86,20 @@ function ActorRow({ did }) {
   )
 }
 
-export default function ChallengeDetailSheet({ open, uri, onClose, asPage = false }) {
+export default function ChallengeDetailSheet({ uri: uriProp = null }) {
+  // The league's at-uri: from RecordView, which mounts this page for a league
+  // permalink, else read off the route itself.
+  const routeUri = useRecordUri()
+  const { rkey: routeRkey } = useParams()
+  const uri = uriProp || routeUri || null
+  // A handle in a shared link resolves to a DID first; until it has there is
+  // no uri to read, and nothing is missing yet.
+  const resolving = !uri && !!routeRkey
+  const close = useClosePage('/challenges')
   const { session } = useAuth()
   const { challenges, trackers } = useTrackers()
-  const local = challenges.find((c) => c.uri === uri) || null
+  const local = (uri && challenges.find((c) => c.uri === uri)) || null
+  const hasLocal = !!local
 
   const [remote, setRemote] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -98,20 +114,21 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
 
   // Read the record publicly when it isn't one of ours (a joined league).
   useEffect(() => {
-    setBinding(false)
-    setConfirmDel(false)
-    setJoining(false)
-    if (!open || !uri || local) {
+    if (!uri || hasLocal) {
       setRemote(null)
-      return
+      return undefined
     }
+    let alive = true
     setLoading(true)
     getRecordFromPds(ownerDid, collection, rkey)
-      .then((r) => setRemote({ uri: r.uri, value: r.value }))
-      .catch(() => setRemote(null))
-      .finally(() => setLoading(false))
+      .then((r) => alive && setRemote(r ? { uri: r.uri, value: r.value } : null))
+      .catch(() => alive && setRemote(null))
+      .finally(() => alive && setLoading(false))
+    return () => {
+      alive = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uri])
+  }, [uri, hasLocal])
 
   const challenge = local || remote
   const v = challenge?.value || null
@@ -242,10 +259,10 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
     )
   }
 
-  const body = (
-    <>
+  return (
+    <PageFrame title={v?.name || 'League'} back="Leagues" onClose={close} foot={foot}>
       {!v ? (
-        loading ? (
+        loading || resolving ? (
           <SkeletonLines n={4} />
         ) : (
           <Empty
@@ -480,9 +497,9 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
           <Section label="More">
             {moreRows ? (
               <Group>
-                {/* While the league is open the foot carries the invite word;
-                    once it has closed the foot is empty, so sharing it lives
-                    here instead of nowhere. */}
+                {/* While the league is open the action row carries the invite
+                    word; once it has closed that row is empty, so sharing it
+                    lives here instead of nowhere. */}
                 {canSharePublicly && ended ? (
                   <Row onClick={shareInvite} k="Share" v="Post this league to Bluesky" t="›" />
               ) : null}
@@ -504,7 +521,8 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
                       return
                     }
                     await deleteChallenge(local)
-                    onClose()
+                    // The record is gone, and so is this page: back to Leagues.
+                    close()
                   }}
                   k="Delete"
                   v={confirmDel ? 'Press again to delete the league' : 'The league record — your track stays'}
@@ -530,35 +548,6 @@ export default function ChallengeDetailSheet({ open, uri, onClose, asPage = fals
           </Section>
         </>
       )}
-    </>
-  )
-
-  // A league permalink is a PAGE on desktop (utils/sheetRoutes.js only sheets
-  // on mobile), so the same body renders in the page column with its actions
-  // in flow at the foot — RecordView mounts it that way.
-  if (asPage) {
-    return (
-      <div className="mt-league-page">
-        {body}
-        <div className="mt-league-pagefoot">{foot}</div>
-      </div>
-    )
-  }
-
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      title={v ? `League · ${LIFECYCLE_LABEL[lifecycle]}` : 'League'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
-      foot={foot}
-    >
-      {body}
-    </Sheet>
+    </PageFrame>
   )
 }

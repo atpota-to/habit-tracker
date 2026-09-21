@@ -216,12 +216,15 @@ button.mt-toggle::after {
 
 /* 72px. Record / Stop at the left, the armed track's two quiet lines beside
    it, the outline secondary hard right. [data-hand='left'] mirrors the whole
-   row so the primary lands under the left thumb. */
+   row so the primary lands under the left thumb. It is a MINIMUM: on a phone
+   a solo's mechanic is this row (RecordView), and a clock's category words
+   sit over its transport (Solo-Time.dc.html), so the row grows and the Dock
+   measures itself for --dock-h. */
 .mt-dock-act {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: var(--act-h);
+  min-height: var(--act-h);
   padding: 0 var(--gut);
   border-bottom: 1px solid var(--hr);
 }
@@ -235,6 +238,16 @@ button.mt-toggle::after {
 .mt-dock-act > .mt-right,
 .mt-dock-act > :last-child.mt-btn--line {
   margin-inline-start: auto;
+}
+
+/* A word row that sits in the TOP BAR speaks the bar's voice (the zoom words
+   in Desktop-Timeline.dc.html, the filter in Desktop-Log.dc.html, a page's
+   step words on desktop): narrow caps. In the dock the row itself says this. */
+.mt-topbar-c .mt-words .mt-word {
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-l);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 /* 40px. Zoom words on Tracks, filters elsewhere; centred, narrow caps. */
@@ -371,15 +384,46 @@ button.mt-toggle::after {
   border-top: 1px solid var(--tx);
 }
 
+/* ---- a page's action row --------------------------------------------------
+   The 72px row of a page that used to be a sheet (components/PageFrame.jsx):
+   a text secondary at the left, the ink primary at the right — the thumb's
+   row, where the sheet's foot was. In the desk foot it takes the room the
+   nav words leave. */
+
+.mt-pagefoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mt-pagefoot > span,
+.mt-pagefoot > .mt-ellipsis {
+  min-width: 0;
+}
+
+/* The solo's one place to write, in the row (RecordView on a phone): the
+   mechanic takes the whole width the way it took the sheet's foot. */
+.mt-pagefoot > .mt-solo-dockfoot {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* ---- focus mode -----------------------------------------------------------
-   `html.focus-mode` is set imperatively by state/screenStore.js while a
-   tracker sheet is full-screened for logging: the chrome gets out of the way
-   (same behaviour the GRAIN dock had in 40-sheet.css). */
+   `html.focus-mode` is set imperatively by state/screenStore.js while a solo
+   is full-screened for logging: the bar, the clock strip, the word row and
+   the tab row get out of the way. The action row STAYS — it is the transport,
+   and Stop has to be under the thumb in focus mode above all. */
 
 html.focus-mode .mt-topbar,
 html.focus-mode .mt-clock-strip,
-html.focus-mode .mt-dock,
-html.focus-mode .mt-desk-foot {
+html.focus-mode .mt-dock-zoom,
+html.focus-mode .mt-dock-tabs,
+html.focus-mode .mt-desk-foot .mt-desk-nav {
   display: none;
 }
 /* With the bar gone the page would start under the status bar; the inset

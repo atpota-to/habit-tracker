@@ -1,6 +1,4 @@
 import { useState, useMemo, useCallback } from 'react'
-import { createPortal } from 'react-dom'
-import Sheet from './mt/Sheet.jsx'
 import Row from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import { TextInput } from './mt/Field.jsx'
@@ -11,20 +9,20 @@ import { searchEmojis, suggestEmojis } from '../utils/emojiSearch.js'
 import { isTouchDevice } from '../utils/device.js'
 
 /**
- * EmojiPicker — a track's glyph, chosen from a sheet.
+ * EmojiPicker — a track's glyph, chosen IN PLACE.
  *
  * MULTITRACK bans emoji as UI (§J): a tracker's `icon` still exists in the
  * data and renders in the solo head at 14px, nowhere else. This is the one
- * place it is EDITED, so the sheet shows the characters themselves — a search
+ * place it is EDITED, so the picker shows the characters themselves — a search
  * line and a flush grid of character buttons, and no category chrome: the
- * chips were navigation doing a search's job.
+ * chips were navigation doing a search's job. It opens as a block right under
+ * its trigger (the Emoji row in Settings, the glyph square in a form), never
+ * as an overlay; Escape or Close folds it away, and a pick closes it.
  *
  * `variant` picks the trigger:
  *   'row'   the settings row — "Emoji · 🏃 · Change" (Settings.dc.html)
  *   'glyph' a bare 44px square holding the glyph, for a line of controls
  *   'full'  the square plus the words, for a form
- *
- * Props are unchanged from GRAIN so every call site keeps working.
  *
  * @param {string} value            the chosen emoji, or ''
  * @param {Function} onChange       (emoji|'') => void
@@ -76,45 +74,33 @@ export default function EmojiPicker({ value, onChange, substrate, kind, variant 
     </div>
   )
 
-  const sheet = createPortal(
-    <Sheet
-      open={open}
-      onClose={close}
-      title="Emoji"
-      left={
-        <button type="button" className="mt-btn--text" onClick={close}>
-          Cancel
-        </button>
-      }
-      right={
-        chosen ? (
-          <button
-            type="button"
-            className="mt-btn--text"
-            onClick={() => {
-              onChange('')
-              close()
-            }}
-          >
-            Remove
-          </button>
-        ) : null
-      }
-      foot={
-        <>
-          <span className="mt-meta mt-dim">{chosen ? `Now ${value}` : 'No emoji yet'}</span>
-          <Btn onClick={close}>Done</Btn>
-        </>
-      }
-    >
+  const panel = open ? (
+    <div className="mt-emoji-panel" role="group" aria-label="Emoji">
       <div className="mt-emoji-search">
-        <TextInput
-          value={query}
-          onChange={setQuery}
-          label="Search emoji"
-          placeholder="Search emoji"
-          autoFocus={!isTouchDevice()}
-        />
+        <div className="mt-emoji-panel-head">
+          <TextInput
+            value={query}
+            onChange={setQuery}
+            label="Search emoji"
+            placeholder="Search emoji"
+            autoFocus={!isTouchDevice()}
+          />
+          {chosen ? (
+            <button
+              type="button"
+              className="mt-btn--text"
+              onClick={() => {
+                onChange('')
+                close()
+              }}
+            >
+              Remove
+            </button>
+          ) : null}
+          <button type="button" className="mt-btn--text" onClick={close}>
+            Close
+          </button>
+        </div>
       </div>
 
       {searching && found.total === 0 ? (
@@ -145,9 +131,8 @@ export default function EmojiPicker({ value, onChange, substrate, kind, variant 
           {grid(browse, 'All emoji')}
         </>
       ) : null}
-    </Sheet>,
-    document.body,
-  )
+    </div>
+  ) : null
 
   if (variant === 'row') {
     return (
@@ -155,13 +140,12 @@ export default function EmojiPicker({ value, onChange, substrate, kind, variant 
         <Row
           k="Emoji"
           v={chosen ? <span className="mt-emoji-read">{value}</span> : 'None'}
-          t="Change"
-          onClick={() => setOpen(true)}
+          t={open ? 'Close' : 'Change'}
+          onClick={() => (open ? close() : setOpen(true))}
           ariaLabel={label}
-          aria-haspopup="dialog"
           aria-expanded={open}
         />
-        {sheet}
+        {panel}
       </>
     )
   }
@@ -174,9 +158,8 @@ export default function EmojiPicker({ value, onChange, substrate, kind, variant 
         <button
           type="button"
           className="mt-emoji mt-emoji--trigger"
-          onClick={() => setOpen(true)}
+          onClick={() => (open ? close() : setOpen(true))}
           aria-label={label}
-          aria-haspopup="dialog"
           aria-expanded={open}
         >
           {face}
@@ -186,14 +169,13 @@ export default function EmojiPicker({ value, onChange, substrate, kind, variant 
           <button
             type="button"
             className="mt-emoji mt-emoji--trigger"
-            onClick={() => setOpen(true)}
+            onClick={() => (open ? close() : setOpen(true))}
             aria-label={label}
-            aria-haspopup="dialog"
             aria-expanded={open}
           >
             {face}
           </button>
-          <Btn variant="text" onClick={() => setOpen(true)}>
+          <Btn variant="text" onClick={() => (open ? close() : setOpen(true))}>
             {label}
           </Btn>
           {chosen ? (
@@ -203,7 +185,7 @@ export default function EmojiPicker({ value, onChange, substrate, kind, variant 
           ) : null}
         </div>
       )}
-      {sheet}
+      {panel}
     </>
   )
 }

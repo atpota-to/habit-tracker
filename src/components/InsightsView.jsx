@@ -22,10 +22,10 @@ import Inspector, { InspectorSection } from './mt/Inspector.jsx'
  * picking "the selected report": every report is on the page, in order, the
  * way every other list in the app is.
  *
- * The chrome follows §C.1 / §C.2: on a phone the "+ Report" word sits in the
- * top bar the way `Week.dc.html` puts "+ Track" there; on desktop the bar's
- * right is the screen's status line ("2 REPORTS · 5 CHARTS") and the action
- * moves to the desk foot.
+ * The chrome follows §C.1 / §C.2: "+ Report" is the dock's action row on a
+ * phone (under the thumb, like every screen's create word) and the desk
+ * foot's button on desktop; the bar's right is the screen's status line
+ * ("2 REPORTS · 5 CHARTS").
  *
  * The screen owns no maths. Every figure comes from `utils/analytics.js` and
  * `utils/metrics.js` through `utils/insightsView.js`; every write goes through
@@ -45,21 +45,11 @@ export default function InsightsView() {
   const chrome = useMemo(
     () => ({
       title: 'Charts',
-      // Week.dc.html's right cluster: the reading, then the small boxed caps
-      // word. On desktop the bar keeps the reading and the action moves to
-      // the desk foot, where it is an ordinary button (§C.2).
-      right: isMobile ? (
-        <>
-          {countLine ? <span className="mt-caps--l">{countLine}</span> : null}
-          <Btn variant="line" size="s" className="mt-chart-add" onClick={() => openDashboardEdit()}>
-            + Report
-          </Btn>
-        </>
-      ) : countLine ? (
-        <span className="mt-caps--l">{countLine}</span>
-      ) : null,
-      act: isMobile ? null : (
-        <Btn variant="line" onClick={() => openDashboardEdit()}>
+      // The bar's right is the reading; the create word is the action row on
+      // both sizes — the dock's on a phone, the desk foot's on desktop (§C.2).
+      right: countLine ? <span className="mt-caps--l">{countLine}</span> : null,
+      act: (
+        <Btn variant="line" size={isMobile ? 'l' : 's'} className={isMobile ? 'mt-right' : undefined} onClick={() => openDashboardEdit()}>
           + Report
         </Btn>
       ),

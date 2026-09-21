@@ -62,6 +62,5 @@ export const HAPTIC = {
 // the token from the stylesheet it is written in.
 
 // The one breakpoint. It must agree with hooks/useIsMobile.js
-// (`max-width: 999px`), because sheetRoutes.classifyLocation uses the same
-// line to decide sheet-vs-page routing.
+// (`max-width: 999px`): the shell decides dock-or-desk-foot on the same line.
 export const DESKTOP_PX = 1000

@@ -1,8 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useLocation, useNavigate } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
+import Empty from './mt/Empty.jsx'
+import { SkeletonLines } from './mt/Skeleton.jsx'
 import Field, { TextInput, TextArea } from './mt/Field.jsx'
 import { cx } from './mt/cx.js'
 import { goalLine } from './mt/spec.js'
@@ -22,7 +25,7 @@ import { useTrackers, createChallenge, updateChallenge, spaceOf } from '../state
 import { useSpaces, loadSpaceLabel } from '../state/spaceStore.js'
 import { SPACE_COPY } from '../constants/spaces.js'
 import { shortSpaceLabel } from '../utils/spaceUri.js'
-import { openBskyCompose } from '../state/uiStore.js'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { isChallengeEligible, substrateOf, SUBSTRATE_META, SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { rankDescriptor } from '../utils/challenge.js'
@@ -30,12 +33,25 @@ import { challengeInviteText, challengeCardEmbed } from '../utils/shareText.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveDidToHandle } from '../utils/didResolver.js'
 import { isTouchDevice } from '../utils/device.js'
+import { pathForSheet, splitAtUri } from '../utils/sheetRoutes.js'
+import { setNextNav } from '../utils/navDirection.js'
+import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NEW LEAGUE — the tracker wizard's grammar (New-1-Kind … New-3-Goal), applied
 // to a shared goal: option rows, word choices, typed inputs, one primary in
-// the foot. It reuses the create wizard's own fragments, so a league and a
-// track can never describe the same metric two different ways.
+// the dock's action row. It reuses the create wizard's own fragments, so a
+// league and a track can never describe the same metric two different ways.
+//
+// The page at /challenges/new (uiStore.openChallengeCreate). THUMB FIRST, as
+// CreateTrackerSheet is: the step you are on is named in the bar ("NEW LEAGUE
+// · 2 OF 4"), the step words sit in the dock's word row (tap one to go there;
+// a step you cannot take yet is a word without a press), the primary at the
+// right of the action row and a dim read-back at its left. The bar's left
+// word is the way out — Cancel before a path is chosen and when editing,
+// ‹ Back inside one — and the tab row is hidden while you are inside. A
+// league being edited, and the person an invite was pressed on, ride
+// history.state as the `hint` (`uri`, `invite`).
 //
 // The flow, the records written and the invite compose are unchanged.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -107,86 +123,117 @@ function OptionRow({ title, sub, on, disabled, onClick }) {
 // predicate, asked of each substrate rather than of a tracker).
 const CHALLENGE_SUBSTRATES = SUBSTRATE_ORDER.filter((sub) => isChallengeEligible({ substrate: sub }))
 
-export default function CreateChallengeSheet({ open, uri, invite = null, onClose }) {
-  const { challenges, trackers } = useTrackers()
+export default function CreateChallengeSheet() {
+  const close = useClosePage('/challenges')
+  const { state } = useLocation()
+  const hint = state?.hint || null
+  const uri = hint?.uri || null
+  const invite = hint?.invite || null
+  const { challenges, trackers, status } = useTrackers()
+  const editing = (uri && challenges.find((c) => c.uri === uri)) || null
+  // Only a league's own uri means "edit it"; any other source starts a new
+  // league, as it always did.
+  const wantsLeague = !!uri && splitAtUri(uri)?.collection === TRACKER_COLLECTIONS.challenge
+
+  if (wantsLeague && !editing) {
+    return (
+      <PageFrame
+        title="Edit league"
+        left={
+          <button type="button" className="mt-s mt-dim" onClick={close}>
+            Cancel
+          </button>
+        }
+        onClose={close}
+        tabs={false}
+      >
+        {status !== 'ready' ? (
+          <SkeletonLines n={4} />
+        ) : (
+          <Empty
+            title="No league to edit"
+            copy="This league isn’t one of yours, or it has been deleted."
+            action={<Btn onClick={close}>Back</Btn>}
+          />
+        )}
+      </PageFrame>
+    )
+  }
+
+  // The wizard seeds from the league once; a different league is a fresh
+  // wizard.
+  return <LeagueWizard key={editing ? editing.uri : 'new'} editing={editing} invite={invite} close={close} />
+}
+
+function LeagueWizard({ editing, invite, close }) {
+  const { trackers } = useTrackers()
   const { session } = useAuth()
-  const editing = challenges.find((c) => c.uri === uri) || null
+  const navigate = useNavigate()
 
   // 'choose' (pick entry point) | 'tracker' | 'scratch' | 'edit'
-  const [mode, setMode] = useState('choose')
+  const [mode, setMode] = useState(editing ? 'edit' : 'choose')
   const [step, setStep] = useState(1)
   const [submitting, setSubmitting] = useState(false)
 
-  // shared league meta
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [icon, setIcon] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [invited, setInvited] = useState([])
+  // shared league meta — seeded once from the league being edited, else blank
+  const v0 = editing?.value || null
+  const [name, setName] = useState(() => v0?.name || '')
+  const [description, setDescription] = useState(() => v0?.description || '')
+  const [icon, setIcon] = useState(() => v0?.icon || '')
+  const [startDate, setStartDate] = useState(() => (v0 ? isoToDate(v0.startDate) || plusDays(0) : plusDays(0)))
+  const [endDate, setEndDate] = useState(() => (v0 ? isoToDate(v0.endDate) || plusDays(30) : plusDays(30)))
+  // "Invite to a league" from someone's profile opens the wizard with them
+  // already on the list (state/uiStore.js#openChallengeCreate).
+  const [invited, setInvited] = useState(() =>
+    !editing && invite?.did ? [{ did: invite.did, handle: invite.handle || invite.did }] : [],
+  )
   // atproto Spaces: run the league inside a group space so only its members
   // can see the field. null = the public network, which stays the default.
-  const [space, setSpace] = useState(null)
-  const [goal, setGoal] = useState(null)
-  const [visibility, setVisibility] = useState('public')
+  const [space, setSpace] = useState(() => (editing ? spaceOf(editing) : null))
+  const [goal, setGoal] = useState(() => v0?.goal || null)
+  const [visibility, setVisibility] = useState(() => (v0?.visibility === 'unlisted' ? 'unlisted' : 'public'))
 
   // from-a-track source + from-scratch draft
   const [sourceUri, setSourceUri] = useState('')
-  const [draft, setDraft] = useState({ substrate: null, inputMethod: null, config: {} })
-
-  useEffect(() => {
-    if (!open) return
-    setSubmitting(false)
-    if (editing) {
-      const v = editing.value
-      setMode('edit')
-      setStep(1)
-      setName(v.name || '')
-      setDescription(v.description || '')
-      setIcon(v.icon || '')
-      setStartDate(isoToDate(v.startDate) || plusDays(0))
-      setEndDate(isoToDate(v.endDate) || plusDays(30))
-      setGoal(v.goal || null)
-      setVisibility(v.visibility === 'unlisted' ? 'unlisted' : 'public')
-      // Seed the draft from the STORED TEMPLATE, not an empty object: edit mode
-      // reads its metric from `editing.value.template` and never renders the
-      // config editors, so `{}` would leave `draft` lying about the league.
-      const t = v.template || {}
-      setDraft({
-        substrate: v.substrate,
-        inputMethod: t.inputMethod || null,
-        config: {
-          scale: t.scale,
-          unit: t.unit,
-          rating: t.rating,
-          fields: t.fields || [],
-          rollups: t.rollups || [],
-          milestones: t.milestones || [],
-        },
-      })
-      setInvited([])
-      setSpace(spaceOf(editing))
-      const dids = v.allowlist || []
-      if (dids.length)
-        Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || d }))).then(setInvited)
-    } else {
-      setMode('choose')
-      setStep(1)
-      setName('')
-      setDescription('')
-      setIcon('')
-      setStartDate(plusDays(0))
-      setEndDate(plusDays(30))
-      // "Invite to a league" from someone's profile opens the wizard with them
-      // already on the list (state/uiStore.js#openChallengeCreate).
-      setInvited(invite?.did ? [{ did: invite.did, handle: invite.handle || invite.did }] : [])
-      setGoal(null)
-      setVisibility('public')
-      setSpace(null)
-      setSourceUri('')
-      setDraft({ substrate: null, inputMethod: null, config: {} })
+  const [draft, setDraft] = useState(() => {
+    if (!editing) return { substrate: null, inputMethod: null, config: {} }
+    // Seed the draft from the STORED TEMPLATE, not an empty object: edit mode
+    // reads its metric from `editing.value.template` and never renders the
+    // config editors, so `{}` would leave `draft` lying about the league.
+    const t = v0.template || {}
+    return {
+      substrate: v0.substrate,
+      inputMethod: t.inputMethod || null,
+      config: {
+        scale: t.scale,
+        unit: t.unit,
+        rating: t.rating,
+        fields: t.fields || [],
+        rollups: t.rollups || [],
+        milestones: t.milestones || [],
+      },
     }
-  }, [open, uri, invite?.did, invite?.handle])
+  })
+
+  // The allowlist is DIDs; the invite rows want handles, resolved once.
+  useEffect(() => {
+    const dids = editing?.value?.allowlist || []
+    if (!dids.length) return undefined
+    let alive = true
+    Promise.all(dids.map(async (d) => ({ did: d, handle: (await resolveDidToHandle(d)) || d }))).then(
+      (list) => alive && setInvited(list),
+    )
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Each step is its own screen, so it opens at its own top rather than at
+  // the last step's scroll offset.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [mode, step])
 
   const sourceTracker = trackers.find((t) => t.uri === sourceUri) || null
   const eligible = trackers.filter((t) => !t.value?.archivedAt && isChallengeEligible(t))
@@ -297,7 +344,7 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
       if (editing) {
         // Substrate + template lock once created (participants may have cloned).
         await updateChallenge(editing, fields)
-        onClose()
+        close()
         return
       }
       fields.template = buildTemplate()
@@ -312,20 +359,29 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
           handle: session.handle,
         }
         const link = shareUrl({ ...og, ref: session.handle || session.did, to: '/challenges' })
-        openBskyCompose({
-          kind: 'challenge',
-          message: challengeInviteText({
-            challengeName: fields.name,
-            unit: fields.template?.unit,
-            goalType: fields.goal?.type,
-          }),
-          mentions: invited.filter((a) => a.handle).map((a) => ({ did: a.did, handle: a.handle })),
-          embed: challengeCardEmbed({ link, challengeName: fields.name, description: fields.description }),
-          link,
-          ogImageUrl: ogImageUrl(og),
-        })
+        // The wizard is finished, so the composer takes its place in history
+        // (the same descriptor uiStore.openBskyCompose navigates with, but a
+        // REPLACE): Back from the post returns to Leagues, not to an empty
+        // wizard under it.
+        const sheet = {
+          type: 'bskyCompose',
+          payload: {
+            kind: 'challenge',
+            message: challengeInviteText({
+              challengeName: fields.name,
+              unit: fields.template?.unit,
+              goalType: fields.goal?.type,
+            }),
+            mentions: invited.filter((a) => a.handle).map((a) => ({ did: a.did, handle: a.handle })),
+            embed: challengeCardEmbed({ link, challengeName: fields.name, description: fields.description }),
+            link,
+            ogImageUrl: ogImageUrl(og),
+          },
+        }
+        setNextNav('push')
+        navigate(pathForSheet(sheet), { replace: true, state: { hint: sheet }, viewTransition: true })
       } else {
-        onClose()
+        close()
       }
       return created
     } catch {
@@ -351,7 +407,7 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
   const canSubmit = !!name.trim() && !!substrate && !needsColumns
 
   const back = () => {
-    if (mode === 'edit') return onClose()
+    if (mode === 'edit') return close()
     if (step > 1) return setStep((s) => s - 1)
     setMode('choose')
   }
@@ -366,17 +422,38 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
         ? 'Next: a goal'
         : 'Next: the details'
 
+  const ranking = rankDescriptor({ substrate, goal, template: { unit: metric.unit } })
+  // The action row's left slot reads the draft back — what is chosen, or what
+  // is missing, never in place of the verb (§I).
+  const reading = isPickTracker
+    ? sourceTracker
+      ? `Chosen: ${sourceTracker.value?.name || 'Untitled'}`
+      : 'Nothing chosen yet'
+    : isPreset
+      ? draft.substrate
+        ? `Chosen: ${SUBSTRATE_META[draft.substrate]?.label || 'Track'}`
+        : 'Nothing chosen yet'
+      : isConfig
+        ? datasetOk
+          ? SUBSTRATE_META[substrate]?.label || 'Track'
+          : 'Add a column to continue'
+        : isGoal
+          ? ranking
+          : !name.trim()
+            ? 'Name it to continue'
+            : needsColumns
+              ? 'Add a column before creating it'
+              : ranking
+
   const foot =
     mode === 'choose' ? null : (
       <>
         {mode === 'edit' ? (
-          /* Cancel is already the head's word; a second one under it would be
+          /* Cancel is already the bar's word; a second one under it would be
              the same escape twice. */
           <span />
         ) : (
-          <Btn variant="text" onClick={back} disabled={submitting}>
-            ‹ Back
-          </Btn>
+          <span className="mt-meta mt-dim mt-ellipsis">{reading}</span>
         )}
         {isMeta ? (
           <Btn onClick={submit} disabled={!canSubmit || submitting}>
@@ -390,8 +467,65 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
       </>
     )
 
+  // The bar's left word: the way out before a path is chosen and when
+  // editing; ‹ Back inside a path (a step back, or back to the choice).
+  const left =
+    mode === 'choose' || mode === 'edit' ? (
+      <button type="button" className="mt-s mt-dim" onClick={close}>
+        Cancel
+      </button>
+    ) : (
+      <button type="button" className="mt-s mt-dim" onClick={back}>
+        <span aria-hidden="true">‹</span> Back
+      </button>
+    )
+
+  // The dock's word row: the fork ("Start" — the choice of path, a step you
+  // can come back to) and then the path's steps, the current one underlined,
+  // each a way to go there. A step you cannot take yet reads as a word
+  // without a press (no track or shape chosen; a dataset without a column
+  // yet); before a path is chosen only the steps both paths share are known.
+  // A project has no goal step, so its words count without one. Editing is
+  // one form, not a run of steps, so it has no words.
+  const goToStart = () => {
+    setMode('choose')
+    setStep(1)
+  }
+  let stepWords = null
+  if (mode !== 'edit') {
+    let path
+    if (mode === 'scratch') {
+      const stuck = !draft.substrate || !datasetOk
+      path = [
+        { id: 1, label: 'Kind' },
+        { id: 2, label: 'Metric', disabled: !draft.substrate },
+        ...(hasGoalStep ? [{ id: 3, label: 'Goal', disabled: stuck }] : []),
+        { id: scratchLast, label: 'Details', disabled: stuck },
+      ]
+    } else if (mode === 'tracker') {
+      path = [
+        { id: 1, label: 'Track' },
+        ...(hasGoalStep ? [{ id: 2, label: 'Goal', disabled: !sourceUri }] : []),
+        { id: trackerLast, label: 'Details', disabled: !sourceUri },
+      ]
+    } else {
+      path = [
+        { id: 'goal', label: 'Goal', disabled: true },
+        { id: 'details', label: 'Details', disabled: true },
+      ]
+    }
+    stepWords = (
+      <Words
+        value={mode === 'choose' ? 'start' : step}
+        ariaLabel="Step"
+        options={[{ id: 'start', label: 'Start' }, ...path]}
+        onChange={(id) => (id === 'start' ? goToStart() : setStep(id))}
+      />
+    )
+  }
+
   // One editor, two places: its own step in the wizard, and a section of the
-  // single edit form (where it follows Details rather than opening the sheet).
+  // single edit form (where it follows Details rather than opening a page).
   const goalBlock = (
     <Section label="Goal" note="it ranks the board">
       <GoalPicker
@@ -417,19 +551,7 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
         : `New league · ${step} of ${lastStep}`
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      title={title}
-      scrollResetKey={`${mode}:${step}`}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Cancel
-        </button>
-      }
-      foot={foot}
-    >
+    <PageFrame title={title} left={left} foot={foot} zoom={stepWords} tabs={false} onClose={close}>
       {mode === 'choose' ? (
         <>
           <StepHead
@@ -639,7 +761,7 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
           <Section label="This league">
             <Group>
               <Row k="Metric" v={SUBSTRATE_META[substrate]?.label || 'Track'} />
-              <Row k="Ranks by" v={rankDescriptor({ substrate, goal, template: { unit: metric.unit } })} />
+              <Row k="Ranks by" v={ranking} />
               <Row k="Goal" v={goal?.type ? goalLine(goal, metric.scale, substrate) : 'none'} />
               {space ? <Row k="Runs in" v={spaceLabel} note={SPACE_COPY.groupSub} /> : null}
               {needsColumns ? (
@@ -649,6 +771,6 @@ export default function CreateChallengeSheet({ open, uri, invite = null, onClose
           </Section>
         </>
       ) : null}
-    </Sheet>
+    </PageFrame>
   )
 }

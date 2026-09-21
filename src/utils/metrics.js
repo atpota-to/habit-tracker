@@ -305,9 +305,13 @@ export function streakMilestone(streak) {
 }
 
 // Entries within the current period window (for average scope='current').
-export function entriesInScope(entries, { period, scope, rollingWindowDays } = {}) {
+// `now` is the moment the reading is FOR — the caller's clock, never this
+// module's: a reading asked about last Sunday must scope to last Sunday's
+// period, or the landing sample and every historical reading drift with the
+// real date.
+export function entriesInScope(entries, { period, scope, rollingWindowDays } = {}, now = new Date()) {
   if (scope !== 'current') return entries || []
-  const now = new Date()
+  now = now instanceof Date ? now : new Date(now)
   let start
   if (period === 'day') start = startOfDay(now)
   else if (period === 'week') start = startOfWeek(now)

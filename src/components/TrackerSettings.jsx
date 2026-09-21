@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
-import Sheet from './mt/Sheet.jsx'
 import Words from './mt/Words.jsx'
 import Swatches from './mt/Swatches.jsx'
 import Sw from './mt/Sw.jsx'
@@ -56,12 +55,13 @@ import { pushToast } from '../state/toastStore.js'
  * disappearing. Only the destructive and rare actions sit at the bottom under
  * "More".
  *
- * It renders as a PAGE (`RecordEdit`, `/…/edit`) and as the second view of the
- * solo sheet (`TrackerDetailSheet`); the host owns the top bar either way, so
- * this is the head block, the sections and the closing foot.
+ * It renders as a PAGE (`RecordEdit`, `/…/edit`): the host owns the bar and
+ * the dock's action row — "Done", or "Keep it · Delete Run and 71 entries"
+ * while the confirm is up — so this is the head block and the sections.
  *
- * Props unchanged: `{ tracker, entries, onClose, confirm, setConfirm }` — the
- * two-step delete is the host's state, so the confirm survives a re-render.
+ * Props: `{ tracker, entries, onClose, confirm, setConfirm }` — the two-step
+ * delete is the host's state, because the host's action row is the second
+ * step.
  */
 
 const HEAD_CLAUSES = 3
@@ -306,8 +306,7 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
     updateTracker(tracker, { description: next || undefined })
   }
 
-  // Escape closes the confirm, not the screen it stands on (the shared
-  // backdrop only owns the sheets in the uiStore registry).
+  // Escape closes the confirm, not the page it stands on.
   const closeConfirm = useCallback(() => setConfirm(false), [setConfirm])
   useEscapeClose(!!confirm, closeConfirm)
 
@@ -327,8 +326,9 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
     // firehose (docs/SPACES.md).
     const t = await copyTracker(substrate, v, undefined, { space: spaceOf(tracker) })
     pushToast('Copied to a new track')
-    onClose()
-    openDetail(t.uri)
+    // The copy's solo takes this page's place, so Back returns to the
+    // original's solo rather than to the settings the copy was made from.
+    openDetail(t.uri, { replace: true })
   }
   const exportAs = (format) => {
     if (format === 'csv') exportTrackerCsv(tracker, list)
@@ -545,57 +545,32 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
           <Row
             k="Delete"
             v={count ? `The track and its ${plural(count, 'entry', 'entries')}` : 'The track'}
-            t="›"
-            onClick={() => setConfirm(true)}
-            ariaLabel="Delete this track"
+            t={confirm ? 'Cancel' : '›'}
+            onClick={() => setConfirm(!confirm)}
+            aria-expanded={!!confirm}
+            ariaLabel={confirm ? 'Cancel deleting this track' : 'Delete this track'}
             note="Removes the records from your repository. The AppView drops them when it sees the deletes."
           />
         </Group>
 
-        {/* The confirm is a SHEET with the count in the button (§G "More"), so
-            the irreversible tap is never one thumb-width from Export. */}
-        <Sheet
-          open={!!confirm}
-          onClose={() => setConfirm(false)}
-          title={`Delete · ${v.name || 'Track'}`}
-          left={
-            <button type="button" className="mt-btn--text" onClick={() => setConfirm(false)}>
-              Cancel
-            </button>
-          }
-          foot={
-            <>
-              <Btn variant="text" onClick={() => setConfirm(false)}>
-                Keep it
-              </Btn>
-              <Btn
-                onClick={async () => {
-                  setConfirm(false)
-                  await deleteTracker(tracker)
-                  onClose()
-                }}
-              >
-                Delete {v.name || 'the track'}
-                {count ? ` and ${plural(count, 'entry', 'entries')}` : ''}
-              </Btn>
-            </>
-          }
-        >
-          <p className="mt-copy mt-neg">
-            Deleting {v.name || 'this track'} also deletes{' '}
-            {count ? plural(count, 'entry', 'entries') : 'nothing else'}. This cannot be undone.
-          </p>
-          <p className="mt-copy mt-dim mt-mt-2">
-            The records go from your repository. The AppView drops them when it sees the deletes, and anything already
-            posted to Bluesky stays where it is.
-          </p>
-        </Sheet>
+        {/* The confirm opens IN PLACE, with the count in the words, and the
+            irreversible tap is the dock's action row (RecordEdit puts "Keep
+            it · Delete Run and 71 entries" there) — never one thumb-width
+            from Export (§G "More"). */}
+        {confirm ? (
+          <div className="mt-tset-confirm" role="alert">
+            <p className="mt-copy mt-neg">
+              Deleting {v.name || 'this track'} also deletes{' '}
+              {count ? plural(count, 'entry', 'entries') : 'nothing else'}. This cannot be undone.
+            </p>
+            <p className="mt-copy mt-dim mt-mt-2">
+              The records go from your repository. The AppView drops them when it sees the deletes, and anything
+              already posted to Bluesky stays where it is. The button below does it; Keep it leaves everything as it
+              was.
+            </p>
+          </div>
+        ) : null}
       </Section>
-
-      <div className="mt-tset-foot">
-        <span className="mt-meta mt-dim">Changes write to your repository as you make them.</span>
-        <Btn onClick={onClose}>Done</Btn>
-      </div>
     </div>
   )
 }

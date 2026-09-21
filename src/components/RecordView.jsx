@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import RecordPage from './RecordPage.jsx'
+import PageFrame from './PageFrame.jsx'
 import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
+import FolderSheet from './FolderSheet.jsx'
+import SheetScreenControls from './SheetScreenControls.jsx'
 import SoloHead from './solo/SoloHead.jsx'
 import SoloBody from './solo/SoloBody.jsx'
 import SoloFoot from './solo/SoloFoot.jsx'
@@ -14,11 +16,15 @@ import Inspector, { InspectorSection } from './mt/Inspector.jsx'
 import { TextArea } from './mt/Field.jsx'
 import { specItems } from './mt/spec.js'
 import { useAuth } from '../hooks/useAuth.js'
-import { useResolvedDid } from '../hooks/useResolvedDid.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
+import { useClosePage } from '../hooks/useClosePage.js'
+import { useRecordUri } from '../hooks/useRecordUri.js'
+import { useWakeLock } from '../hooks/useWakeLock.js'
 import { useTrackers } from '../state/trackerStore.js'
+import { useScreen, exitFocus } from '../state/screenStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
-import { recordUri, recordPathForUri } from '../utils/sheetRoutes.js'
+import { splitAtUri, recordPathForUri } from '../utils/sheetRoutes.js'
 import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { soloKind } from '../utils/soloView.js'
 
@@ -81,29 +87,54 @@ function RecordBody({ nsid, value }) {
 }
 
 /**
- * A permalink for one record — `/profile/:actor/:nsid/:rkey`.
+ * A permalink for one record — `/profile/:actor/:nsid/:rkey` — and the SOLO
+ * (MULTITRACK §G): your own track opens here, from a lane's label, a Log
+ * line, a Mark row, anywhere.
  *
- * Your own track renders as the SOLO (MULTITRACK §G), the same head, body and
- * foot the sheet shows, with the desktop inspector holding "This week" and the
- * spec lines (Desktop-Timeline.dc.html). Anything else — a challenge, a
- * folder, another account's record, a non-tracker NSID — renders read-only.
+ * The solo is head → body → the foot, its ONE place to write. On a phone the
+ * foot is the dock's action row — a Scrub, the transport, "+ Row" — at the
+ * thumb, where Solo-*.dc.html draw it; on desktop it sits at the end of the
+ * column (the desk foot is 56px and centred, and a Scrub wants the column's
+ * width) and the inspector holds "This week" and the spec lines
+ * (Desktop-Timeline.dc.html). The bar's right slot carries the two screen
+ * words (Keep awake · Focus; focus mode hides the bar, the word row and the
+ * tabs and leaves the mechanic) and, on desktop, the boxed Settings word;
+ * on a phone Settings is the last row of the page.
+ *
+ * Anything else — a league, a folder, another account's record, a
+ * non-tracker NSID — renders read-only, and a league renders its own page.
  */
 export default function RecordView() {
   const { actor, nsid, rkey } = useParams()
   const navigate = useNavigate()
+  const isMobile = useIsMobile()
+  const close = useClosePage('/')
   const { session } = useAuth()
-  const { trackers, entriesByTracker, challenges } = useTrackers()
-  const did = useResolvedDid(actor)
-  const uri = did ? recordUri(did, nsid, rkey) : null
+  const { trackers, entriesByTracker } = useTrackers()
+  // Either route shape (a public record, a record in a space) — the hook
+  // resolves a handle when the URL carries one.
+  const uri = useRecordUri()
+  const parts = uri ? splitAtUri(uri) : null
+  const did = parts?.did || null
+  const inSpace = !!parts?.space
   const isMe = did && did === session?.did
   const substrate = NSID_TO_SUBSTRATE[nsid] || null
 
   const ownTracker = uri ? trackers.find((t) => t.uri === uri) : null
 
+  // Keep awake / focus (state/screenStore.js) belong to the solo: the lock is
+  // held while either is on, and focus mode is left behind with the page.
+  const { keepAwake, focus } = useScreen()
+  useWakeLock(!!ownTracker && (keepAwake || focus))
+  useEffect(() => () => exitFocus(), [])
+
   const [fetched, setFetched] = useState(null)
   const [status, setStatus] = useState('idle')
+  const ownPage = nsid === TRACKER_COLLECTIONS.challenge || nsid === TRACKER_COLLECTIONS.folder
   useEffect(() => {
-    if (!did || ownTracker) return undefined
+    // A record in a space is never on a public PDS endpoint: if the store
+    // does not hold it, there is nothing to fetch.
+    if (!did || ownTracker || ownPage || inSpace) return undefined
     let alive = true
     setStatus('loading')
     getRecordFromPds(did, nsid, rkey)
@@ -116,19 +147,37 @@ export default function RecordView() {
     return () => {
       alive = false
     }
-  }, [did, nsid, rkey, ownTracker])
+  }, [did, nsid, rkey, ownTracker, ownPage, inSpace])
 
   if (ownTracker) {
     const sub = substrateOf(ownTracker)
     const entries = entriesByTracker[ownTracker.uri] || []
-    const edit =
-      isMe ? (
-        <Btn variant="line" size="s" to={recordPathForUri(uri, 'edit')}>
-          Settings
-        </Btn>
+    const settingsTo = recordPathForUri(uri, 'edit')
+    const right = (
+      <>
+        <SheetScreenControls />
+        {isMe && !isMobile ? (
+          <Btn variant="line" size="s" to={settingsTo}>
+            Settings
+          </Btn>
+        ) : null}
+      </>
+    )
+    const foot =
+      isMe && isMobile ? (
+        <div className="mt-solo-dockfoot">
+          <SoloFoot tracker={ownTracker} entries={entries} onSettings={() => navigate(settingsTo)} />
+        </div>
       ) : null
     return (
-      <RecordPage title={`Solo · ${soloKind(ownTracker)}`} kicker="Tracks" actions={edit}>
+      <PageFrame
+        title={`Solo · ${soloKind(ownTracker)}`}
+        back="Tracks"
+        onClose={close}
+        right={right}
+        foot={foot}
+        narrow={false}
+      >
         <div className="mt-solo-page">
           <div>
             <SoloHead tracker={ownTracker} entries={entries} />
@@ -137,17 +186,10 @@ export default function RecordView() {
             ) : null}
             <SoloBody tracker={ownTracker} entries={entries} />
 
-            {/* The page's action row — the solo's ONE place to write. It stays
-                IN FLOW rather than riding the chrome store: the desk foot is
-                56px and centred, and a Scrub or a transport needs the width of
-                the column. */}
-            {isMe ? (
+            {/* Desktop: the foot stays IN FLOW at the end of the column. */}
+            {isMe && !isMobile ? (
               <div className="mt-solo-pagefoot">
-                <SoloFoot
-                  tracker={ownTracker}
-                  entries={entries}
-                  onSettings={() => navigate(recordPathForUri(uri, 'edit'))}
-                />
+                <SoloFoot tracker={ownTracker} entries={entries} onSettings={() => navigate(settingsTo)} />
               </div>
             ) : null}
 
@@ -157,7 +199,7 @@ export default function RecordView() {
                   k="Settings"
                   v="Every option this track has"
                   t="›"
-                  to={recordPathForUri(uri, 'edit')}
+                  to={settingsTo}
                   ariaLabel="Open this track's settings"
                 />
               </Group>
@@ -179,27 +221,33 @@ export default function RecordView() {
             </InspectorSection>
           </Inspector>
         </div>
-      </RecordPage>
+      </PageFrame>
     )
   }
 
-  // A league permalink: the league's own body, in the page column (§G). The
-  // sheet component renders it in flow when asked; everything it does — join,
-  // bind, invite, the spec — works the same.
+  // A league permalink: the league's own page (§G) — it declares its own
+  // chrome (the name in the bar, join / bind / invite in the dock).
   if (nsid === TRACKER_COLLECTIONS.challenge) {
-    const league = challenges.find((c) => c.uri === uri) || null
-    return (
-      <RecordPage title={league?.value?.name || 'League'} kicker="Leagues" actions={null}>
-        <ChallengeDetailSheet open uri={uri} asPage onClose={() => navigate('/challenges')} />
-      </RecordPage>
-    )
+    return <ChallengeDetailSheet uri={uri} />
+  }
+  // A folder's record path is its own editor page (the same one /folder/new
+  // opens for a new folder).
+  if (nsid === TRACKER_COLLECTIONS.folder) {
+    return <FolderSheet uri={uri} />
   }
 
   const value = fetched?.value || null
   const title = value?.name || value?.displayName || rkey
   return (
-    <RecordPage title={title} kicker="Back">
+    <PageFrame title={title} back="Back" onClose={close}>
       {status === 'loading' ? <p className="mt-copy mt-dim mt-mt-3">Loading the record…</p> : null}
+      {inSpace && !value ? (
+        <Empty
+          title="Not on this device"
+          copy="This record lives in a space. It reads here once the space has loaded, and only for its members."
+          action={<Btn to="/">Back to your tracks</Btn>}
+        />
+      ) : null}
       {status === 'missing' ? (
         <Empty
           title="Record not found"
@@ -219,10 +267,10 @@ export default function RecordView() {
             </Group>
           </Section>
           <p className="mt-copy mt-dim mt-mt-3">
-            Owned by <Link to={`/profile/${did}`}>{actor}</Link>
+            Owned by <Link to={`/profile/${did}`}>{actor || did}</Link>
           </p>
         </>
       ) : null}
-    </RecordPage>
+    </PageFrame>
   )
 }

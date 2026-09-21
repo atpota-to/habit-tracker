@@ -21,13 +21,13 @@
 // inline literal re-registers on every render (and every registration is a
 // store emit → a shell re-render). Build it with `useMemo`.
 //
-// Sheets never call this: a sheet renders its own head through `Sheet` (§C.3).
+// A page that used to be a sheet calls it through `components/PageFrame.jsx`.
 
 import { useEffect } from 'react'
 import { setChrome, clearChrome } from '../state/chromeStore.js'
 
 /**
- * @param {{title?, left?, centre?, right?, act?, zoom?, page?, clockStrip?}|null} spec
+ * @param {{title?, left?, centre?, right?, act?, zoom?, page?, clockStrip?, tabs?}|null} spec
  */
 export function useChrome(spec) {
   useEffect(() => {

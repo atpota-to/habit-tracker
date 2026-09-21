@@ -167,22 +167,25 @@ the one frame of phone shape a fresh subscription costs.
 
 `Dock` and `Tabs` also live in this folder and are rendered by the shell only.
 
-## Sheet and Inspector
+## Pages and Inspector
+
+There is no sheet primitive. A flow is a PAGE (docs/multitrack.md §C.3): it is
+a route, and it declares its chrome through `components/PageFrame.jsx` (outside
+this folder, because it reads the router):
 
 ```jsx
-<Sheet open={open} onClose={close} title="Goal · Run"
-       left={<button className="mt-s mt-dim" onClick={close}>Cancel</button>}
-       right={<button className="mt-s" onClick={save}>Save</button>}
-       foot={<><Btn variant="text">Remove the goal</Btn><Btn onClick={save}>Save goal</Btn></>}>
+<PageFrame title="Goal · Run" back="Settings" onClose={close}
+           foot={<><Btn variant="text">Remove the goal</Btn><Btn onClick={save}>Save goal</Btn></>}
+           tabs={false}>
   …rows…
-</Sheet>
+</PageFrame>
 ```
 
-Focus moves into the panel on open and back on close; the body (never `<html>`)
-is scroll-locked, ref-counted; `--kb` keeps the foot above the keyboard; the
-grab line drags to dismiss. **Escape is the shell's** — `Layout`'s shared
-backdrop owns it for every sheet at once, so pass `scrim={false}` when the
-shell has one up.
+The head becomes the top bar, the foot the dock's 72px action row (the desk
+foot on desktop), so the primary sits under the thumb; the body is the page.
+Back is `hooks/useClosePage.js`. The Dock's action row is `min-height` and the
+Dock measures itself for `--dock-h`, because a solo's mechanic lives there on a
+phone.
 
 `Inspector` is the desktop right-hand column (`.mt-page--insp`); on a phone the
 same component stacks under the content.

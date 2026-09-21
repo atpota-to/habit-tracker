@@ -10,9 +10,9 @@ import { pushToast } from '../../state/toastStore.js'
 // `Follow` (ink) · `Invite to a league` (outline) · `Report` · `Block`, the
 // two moderation words pushed to the far right in the quiet voice.
 //
-// It lives in the FOOT, not under the head: the sheet hands it to
-// `Sheet foot` and the page declares it as the dock's action row, so the
-// actions sit at the thumb on a phone and in the desk foot on a desktop.
+// It lives in the FOOT, not under the head: the profile page declares it as
+// the dock's action row, so the actions sit at the thumb on a phone and in
+// the desk foot on a desktop.
 //
 // Renders nothing for yourself. While you have the account blocked the one
 // action is the way back out of it (`Unblock`), so the follow and the invite

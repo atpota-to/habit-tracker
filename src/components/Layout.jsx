@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { getHand } from '../utils/hand.js'
 import { TABS, displayOrder } from '../utils/navConfig.js'
-import { classifyLocation } from '../utils/sheetRoutes.js'
 import { cx } from './mt/cx.js'
 import TopBar from './mt/TopBar.jsx'
 import Dock from './mt/Dock.jsx'
@@ -18,43 +17,14 @@ import { initNotifications, useNotifications, unreadCount } from '../state/notif
 import { useSync } from '../state/syncStore.js'
 import { useClock } from '../state/clockStore.js'
 import { useChrome } from '../state/chromeStore.js'
-import { useUI, closeSheet } from '../state/uiStore.js'
 import { useOnboarding } from '../state/onboardingStore.js'
 import Onboarding from './onboarding/Onboarding.jsx'
 import Login from './Login.jsx'
 import Toaster from './Toaster.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
-import CreateTrackerSheet from './CreateTrackerSheet.jsx'
-import TrackerDetailSheet from './TrackerDetailSheet.jsx'
-import HistorySheet from './HistorySheet.jsx'
-import QuickLogSheet from './QuickLogSheet.jsx'
-import QuickLogEditor from './QuickLogEditor.jsx'
-import FolderSheet from './FolderSheet.jsx'
-import CreateChallengeSheet from './CreateChallengeSheet.jsx'
-import ChallengeDetailSheet from './ChallengeDetailSheet.jsx'
-import ActivityDetailSheet from './ActivityDetailSheet.jsx'
-import UserProfileSheet from './UserProfileSheet.jsx'
-import LogComposerSheet from './LogComposerSheet.jsx'
-import FormComposerSheet from './FormComposerSheet.jsx'
-import TimeEntrySheet from './TimeEntrySheet.jsx'
-import GameScorecardSheet from './GameScorecardSheet.jsx'
-import ReconcileTimerSheet from './ReconcileTimerSheet.jsx'
 import RunningClockChip from './RunningClockChip.jsx'
-import LogDetailSheet from './LogDetailSheet.jsx'
-import NotificationsSheet from './NotificationsSheet.jsx'
-import ModerationSheet from './ModerationSheet.jsx'
-import ReportSheet from './ReportSheet.jsx'
-import BlockedAccountsSheet from './BlockedAccountsSheet.jsx'
-import CreateGroupSheet from './CreateGroupSheet.jsx'
-import SpaceMembersSheet from './SpaceMembersSheet.jsx'
-import AchievementsSheet from './AchievementsSheet.jsx'
-import EditProfileSheet from './EditProfileSheet.jsx'
-import BskyComposeSheet from './BskyComposeSheet.jsx'
-import DashboardSheet from './DashboardSheet.jsx'
-import WidgetSheet from './WidgetSheet.jsx'
 import SettingsSync from './SettingsSync.jsx'
 import LevelWatcher from './LevelWatcher.jsx'
-import LevelUpSheet from './LevelUpSheet.jsx'
 import GoalWatcher from './GoalWatcher.jsx'
 import ReconcileTimerWatcher from './ReconcileTimerWatcher.jsx'
 import CelebrationOverlay from './CelebrationOverlay.jsx'
@@ -68,7 +38,8 @@ export default function Layout() {
   const { status, trackers, folders, preferences } = useTrackers()
   const { open: onboardingOpen } = useOnboarding()
 
-  // Auto-refresh when a new version is deployed (deferred while a sheet is open).
+  // Auto-refresh when a new version is deployed (deferred while a flow page
+  // with possible unsaved input is open).
   useAppUpdater()
 
   useEffect(() => {
@@ -107,30 +78,42 @@ export default function Layout() {
   return <Shell />
 }
 
-// Page-to-page motion: a plain opacity fade, one --dur-2 long. No pan, no
-// parallax, no blur — a value settles, it does not perform. The animation is
-// `.mt-page`'s own (02-layout.css, §A.5); keying <main> on the pathname makes
-// a route change re-run it, and 00-base.css's reduced-motion block zeroes it.
-// No animation library is in the tree.
-//
-// `baseLoc` is the location the page tree should resolve to: in sheet-overlay
-// mode the retained background page (so the page underneath a sheet is
-// preserved), otherwise the real location.
+// Page-to-page motion (docs/multitrack.md §A.5). A page you OPEN slides in
+// from the right over the one you came from and slides out again on Back:
+// that is a view transition the router starts for navigations that asked for
+// one (`viewTransition: true` — every open in state/uiStore.js, every Row and
+// Btn link, every BackLink) and the CSS in 00-base.css animates, keyed on the
+// direction RouterBridge writes on the document root. A tab switch is
+// lateral, not a push: it keeps the plain opacity fade that is `.mt-page`'s
+// own (02-layout.css). Keying <main> on the pathname makes a route change
+// re-run it, and 00-base.css's reduced-motion block zeroes both. No animation
+// library is in the tree.
 //
 // It renders the <main> element itself, so the page classes the chrome spec
 // asks for (`mt-page--flush`, `mt-page--insp`) sit on the element whose
 // children ARE the screen — an insp screen returns its column and its
 // inspector as a fragment and the grid finds both.
-function RoutedPages({ baseLoc, className }) {
+function RoutedPages({ location, className }) {
+  const ref = useRef(null)
+  // A new page takes focus (so a screen reader and the keyboard land on it
+  // after a push or a pop) unless the page already put it somewhere itself —
+  // a composer's autoFocus field, the wizard's first control.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const active = document.activeElement
+    if (active && active !== document.body && el.contains(active)) return
+    el.focus({ preventScroll: true })
+  }, [location.pathname])
   return (
-    <main key={baseLoc.pathname} className={className}>
-      <AppRoutes location={baseLoc} />
+    <main key={location.pathname} ref={ref} tabIndex={-1} className={className}>
+      <AppRoutes location={location} />
     </main>
   )
 }
 
-// Is `to` the active tab given the current underlying page path? Tabs are exact
-// routes; '/' must match exactly (not every path).
+// Is `to` the active tab given the current page path? Tabs are exact routes;
+// '/' must match exactly (not every path).
 function tabActive(to, activePath, alsoActive) {
   // A tab is active on its own path or on any of its `alsoActive` paths (the
   // Log keeps Tracks lit) — one line, everything else unchanged.
@@ -152,12 +135,14 @@ function routeTitle(path) {
 
 // The app shell — MULTITRACK §C.1 / §C.2.
 //
-// It renders the chrome exactly ONCE, outside the page crossfade: a TopBar at
+// It renders the chrome exactly ONCE, outside the page motion: a TopBar at
 // the top, the running-clock strip under it, the page, and at the bottom the
 // Dock (phone) or a .mt-desk-foot (desktop: the screen's action row at the
 // left, the five nav words at the right — Desktop-Timeline.dc.html). What goes
 // IN the bars comes from `state/chromeStore.js`, which each screen fills
-// through `hooks/useChrome.js`.
+// through `hooks/useChrome.js` — a page that used to be a sheet through
+// `components/PageFrame.jsx`. There are no overlays: everything you open is
+// a page with an address (§C.3).
 //
 // STICKY, not fixed — the document is the scroll region and `--scroll-buffer`
 // keeps iOS from reflowing the dock (see 00-base.css).
@@ -165,13 +150,7 @@ function Shell({ override }) {
   const location = useLocation()
   const isMobile = useIsMobile()
   const desktop = !isMobile
-  // Which location the page tree resolves to: in sheet-overlay mode the retained
-  // background page, otherwise the real location. Everything chrome-related (scroll
-  // reset, active tab, the Settings word) keys off THIS, not the raw location —
-  // so opening a sheet doesn't drop the active tab or scroll the page.
-  const { mode } = classifyLocation(location, isMobile)
-  const baseLoc = mode === 'overlay' ? location.state?.background || { pathname: '/' } : location
-  const basePath = baseLoc.pathname
+  const path = location.pathname
 
   const chrome = useChrome()
   const { preferences } = useTrackers()
@@ -183,11 +162,11 @@ function Shell({ override }) {
   const { online, pending, syncing } = useSync()
 
   // The document is the scroll region and the page container persists across
-  // route changes, so a tab switch would otherwise inherit the previous page's
-  // scroll offset. Reset to the top whenever the underlying page changes.
+  // route changes, so a page change would otherwise inherit the previous
+  // page's scroll offset. Reset to the top whenever the page changes.
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [basePath])
+  }, [path])
 
   // --dock-h. `Dock` derives it from the rows it was given (a calc() of the row
   // tokens — see Dock.jsx) and hands it back here; the shell owns where it is
@@ -231,7 +210,8 @@ function Shell({ override }) {
   const pageCls = cx(
     'mt-page',
     pageSpec.includes('flush') && 'mt-page--flush',
-    pageSpec.includes('insp') && 'mt-page--insp'
+    pageSpec.includes('insp') && 'mt-page--insp',
+    pageSpec.includes('narrow') && 'mt-page--narrow'
   )
 
   const tabItems = useMemo(
@@ -243,10 +223,10 @@ function Shell({ override }) {
           key: t.key,
           to: t.to,
           label: t.short || t.label,
-          active: tabActive(t.to, basePath, t.alsoActive),
+          active: tabActive(t.to, path, t.alsoActive),
           count: t.key === 'profile' ? unread : 0,
         })),
-    [order, basePath, unread]
+    [order, path, unread]
   )
 
   const deskNav = desktop ? (
@@ -260,13 +240,17 @@ function Shell({ override }) {
     </>
   ) : null
 
+  // A flow you are inside (the wizard, a composer) hides the tab row: its
+  // way out is in the bar and its action is in the dock (§C.1 `tabs`).
+  const showTabs = chrome.tabs !== false
+
   return (
     <>
       <RouterBridge />
       <div className="mt-app" style={{ '--dock-h': band, '--clock-h': clockH }}>
         <TopBar
           desktop={desktop}
-          title={chrome.title || (chrome.left ? undefined : routeTitle(basePath))}
+          title={chrome.title || (chrome.left ? undefined : routeTitle(path))}
           left={chrome.left}
           centre={chrome.centre}
           right={chrome.right}
@@ -283,7 +267,7 @@ function Shell({ override }) {
         {override ? (
           <main className="mt-page mt-page--flush">{override}</main>
         ) : (
-          <RoutedPages baseLoc={baseLoc} className={pageCls} />
+          <RoutedPages location={location} className={pageCls} />
         )}
 
         {desktop ? (
@@ -294,13 +278,16 @@ function Shell({ override }) {
             </nav>
           </div>
         ) : (
-          <Dock act={chrome.act} zoom={chrome.zoom} tabs={<Tabs items={tabItems} />} onHeight={setDockH} />
+          <Dock
+            act={chrome.act}
+            zoom={chrome.zoom}
+            tabs={showTabs ? <Tabs items={tabItems} /> : null}
+            onHeight={setDockH}
+          />
         )}
       </div>
 
       {/* Fixed overlays live OUTSIDE .mt-app so nothing can clip them. */}
-      <Sheets />
-      <LevelUpSheet />
       <SettingsSync />
       <LevelWatcher />
       <GoalWatcher />
@@ -315,110 +302,6 @@ function Shell({ override }) {
 // shift. Mirrors the home screen: the ruler line, then six track lanes.
 function PageSkeleton() {
   return <TrackersSkeleton />
-}
-
-// One shared flat scrim behind whichever sheet is open. It persists across
-// sheet-to-sheet swaps (only fading out when the last sheet closes), so an
-// outgoing sheet's slide animates over it instead of being occluded by the
-// incoming sheet's own backdrop. It also owns the body-scroll lock + Escape.
-//
-// It is always mounted and toggles `--open`: the fade out is the class's own
-// opacity transition, so the dim is still there while the panel slides away.
-function SheetBackdrop({ show, onClose }) {
-  useEffect(() => {
-    if (!show) return
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
-    }
-  }, [show, onClose])
-
-  return <div className={cx('mt-sheet-scrim', show && 'mt-sheet-scrim--open')} onClick={onClose} aria-hidden="true" />
-}
-
-function Sheets() {
-  const { sheet } = useUI()
-  const close = useCallback(() => closeSheet(), [])
-  return (
-    <>
-      <SheetBackdrop show={!!sheet} onClose={close} />
-      <QuickLogSheet open={sheet?.type === 'quicklog'} onClose={closeSheet} />
-      <QuickLogEditor open={sheet?.type === 'quicklogEdit'} onClose={closeSheet} />
-      <FolderSheet open={sheet?.type === 'folder'} uri={sheet?.type === 'folder' ? sheet.uri : null} onClose={closeSheet} />
-      <CreateChallengeSheet
-        open={sheet?.type === 'challengeCreate'}
-        uri={sheet?.type === 'challengeCreate' ? sheet.uri : null}
-        invite={sheet?.type === 'challengeCreate' ? sheet.invite : null}
-        onClose={closeSheet}
-      />
-      <ChallengeDetailSheet open={sheet?.type === 'challengeDetail'} uri={sheet?.type === 'challengeDetail' ? sheet.uri : null} onClose={closeSheet} />
-      <ActivityDetailSheet
-        open={sheet?.type === 'activity'}
-        uri={sheet?.type === 'activity' ? sheet.uri : null}
-        item={sheet?.type === 'activity' ? sheet.item : null}
-        onClose={closeSheet}
-      />
-      <UserProfileSheet
-        open={sheet?.type === 'userProfile'}
-        did={sheet?.type === 'userProfile' ? sheet.did : null}
-        actor={sheet?.type === 'userProfile' ? sheet.actor : null}
-        tab={sheet?.type === 'userProfile' ? sheet.tab : null}
-        onClose={closeSheet}
-      />
-      <LogDetailSheet open={sheet?.type === 'log'} item={sheet?.type === 'log' ? sheet.item : null} onClose={closeSheet} />
-      <LogComposerSheet
-        open={sheet?.type === 'logComposer'}
-        uri={sheet?.type === 'logComposer' ? sheet.uri : null}
-        rkey={sheet?.type === 'logComposer' ? sheet.rkey : null}
-        onClose={closeSheet}
-      />
-      <FormComposerSheet
-        open={sheet?.type === 'formComposer'}
-        uri={sheet?.type === 'formComposer' ? sheet.uri : null}
-        rkey={sheet?.type === 'formComposer' ? sheet.rkey : null}
-        from={sheet?.type === 'formComposer' ? sheet.from : null}
-        onClose={closeSheet}
-      />
-      <GameScorecardSheet
-        open={sheet?.type === 'scorecard'}
-        uri={sheet?.type === 'scorecard' ? sheet.uri : null}
-        rkey={sheet?.type === 'scorecard' ? sheet.rkey : null}
-        onClose={closeSheet}
-      />
-      <TimeEntrySheet
-        open={sheet?.type === 'timeEntry'}
-        uri={sheet?.type === 'timeEntry' ? sheet.uri : null}
-        rkey={sheet?.type === 'timeEntry' ? sheet.rkey : null}
-        onClose={closeSheet}
-      />
-      <ReconcileTimerSheet open={sheet?.type === 'reconcileTimer'} onClose={closeSheet} />
-      <NotificationsSheet open={sheet?.type === 'notifications'} onClose={closeSheet} />
-      <ModerationSheet open={sheet?.type === 'moderation'} target={sheet?.type === 'moderation' ? sheet.target : null} onClose={closeSheet} />
-      <ReportSheet open={sheet?.type === 'report'} target={sheet?.type === 'report' ? sheet.target : null} onClose={closeSheet} />
-      <BlockedAccountsSheet open={sheet?.type === 'blockedAccounts'} onClose={closeSheet} />
-      <CreateGroupSheet open={sheet?.type === 'createGroup'} onClose={closeSheet} />
-      <SpaceMembersSheet open={sheet?.type === 'spaceMembers'} space={sheet?.space} onClose={closeSheet} />
-      <AchievementsSheet open={sheet?.type === 'achievements'} onClose={closeSheet} />
-      <EditProfileSheet open={sheet?.type === 'editProfile'} onClose={closeSheet} />
-      <BskyComposeSheet open={sheet?.type === 'bskyCompose'} payload={sheet?.type === 'bskyCompose' ? sheet.payload : null} onClose={closeSheet} />
-      <DashboardSheet open={sheet?.type === 'dashboardEdit'} uri={sheet?.type === 'dashboardEdit' ? sheet.uri : null} onClose={closeSheet} />
-      <WidgetSheet
-        open={sheet?.type === 'widgetEdit'}
-        dashboardUri={sheet?.type === 'widgetEdit' ? sheet.dashboardUri : null}
-        uri={sheet?.type === 'widgetEdit' ? sheet.uri : null}
-        onClose={closeSheet}
-      />
-      <CreateTrackerSheet open={sheet?.type === 'create'} onClose={closeSheet} />
-      <TrackerDetailSheet open={sheet?.type === 'detail'} uri={sheet?.type === 'detail' ? sheet.uri : null} onClose={closeSheet} />
-      <HistorySheet open={sheet?.type === 'history'} uri={sheet?.type === 'history' ? sheet.uri : null} onClose={closeSheet} />
-    </>
-  )
 }
 
 // Minimal splash for first-time / logged-out visitors — the landing page follows

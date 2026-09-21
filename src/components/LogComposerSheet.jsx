@@ -1,34 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Btn from './mt/Btn.jsx'
+import Empty from './mt/Empty.jsx'
 import { Section } from './mt/Row.jsx'
 import Field, { TextInput, TextArea } from './mt/Field.jsx'
 import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
+import { useClosePage } from '../hooks/useClosePage.js'
+import { useRecordUri } from '../hooks/useRecordUri.js'
 import { useTrackers, addListEntry, editListEntry, deleteListEntry, restoreEntry } from '../state/trackerStore.js'
-import { openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { recordPathForUri } from '../utils/sheetRoutes.js'
 import { uploadEntryImages, MAX_ENTRY_IMAGES } from '../utils/images.js'
 import { isTouchDevice } from '../utils/device.js'
 
 /**
  * The list composer — MULTITRACK §H ("Composer: a title input + the textarea +
- * an images row; foot 'Write it'").
+ * an images row; foot 'Write it'"): the page at `/profile/:actor/:nsid/:rkey/log`
+ * for a list track (RecordLog.jsx picks it by the record's collection).
  *
  * Room to write: an optional title, a tall `mt-textarea`, and up to four
  * attached images with an alt line each. The WORDS ride the offline outbox
  * like every other write; the IMAGES do not — the record embeds the server's
- * blob refs, so an upload cannot be queued and the sheet says so rather than
+ * blob refs, so an upload cannot be queued and the page says so rather than
  * failing silently.
  *
- * With an `rkey` it edits that page in place (the store is rkey-addressed:
- * a list day holds many pages). Its images are shown but not re-edited —
- * `editListEntry` rewrites the words, never the blobs.
+ * The entry to EDIT rides the opener's hint (`openLogComposer(uri, rkey)` →
+ * `{ type: 'logComposer', uri, rkey }`); without one the page writes a new
+ * entry (a cold link opens fresh). Editing is in place (the store is
+ * rkey-addressed: a list day holds many pages); its images are shown but not
+ * re-edited — `editListEntry` rewrites the words, never the blobs.
  *
- * Cancel and a successful write both go BACK to the track, not to nowhere:
- * `openDetail(uri)`, so the new page is on screen where you left off.
+ * Cancel and a successful write both go BACK where you came from — the solo,
+ * Mark, the Log — and a page opened cold falls back to the track itself.
  */
-export default function LogComposerSheet({ open, uri, rkey = null, onClose }) {
+export default function LogComposerSheet() {
+  const uri = useRecordUri()
+  const hint = useLocation().state?.hint
+  const rkey = hint?.type === 'logComposer' && hint.rkey ? hint.rkey : null
+  const close = useClosePage(uri ? recordPathForUri(uri) : '/')
   const { oauthClient, isAuthenticated, session } = useAuth()
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
@@ -36,38 +47,27 @@ export default function LogComposerSheet({ open, uri, rkey = null, onClose }) {
   const editing = !!entry
   const hasEntry = !!entry
 
-  const [title, setTitle] = useState('')
-  const [text, setText] = useState('')
+  const [title, setTitle] = useState(() => entry?.value?.title || '')
+  const [text, setText] = useState(() => entry?.value?.note || '')
   const [drafts, setDrafts] = useState([]) // [{ id, file, previewUrl, alt }]
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const fileRef = useRef(null)
 
-  // Prefill on open. Depend on PRESENCE, not identity: a cold link's entry can
-  // arrive after the sheet, but a background resync must not clobber an edit.
+  // Prefill. Depend on PRESENCE, not identity: an entry can land after the
+  // page (the DID in the address still resolving), but a background resync
+  // must not clobber an edit.
   useEffect(() => {
-    if (!open) return
     setTitle(entry?.value?.title || '')
     setText(entry?.value?.note || '')
     setConfirm(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uri, rkey, hasEntry])
+  }, [uri, rkey, hasEntry])
 
-  useEffect(() => {
-    if (open) return undefined
-    // Reset AFTER the close animation, so the exiting panel keeps its content.
-    const t = setTimeout(() => {
-      setTitle('')
-      setText('')
-      setDrafts((ds) => {
-        ds.forEach((d) => URL.revokeObjectURL(d.previewUrl))
-        return []
-      })
-      setBusy(false)
-      setConfirm(false)
-    }, 350)
-    return () => clearTimeout(t)
-  }, [open])
+  // The image previews are object URLs; give them back when the page goes.
+  const draftsRef = useRef(drafts)
+  draftsRef.current = drafts
+  useEffect(() => () => draftsRef.current.forEach((d) => URL.revokeObjectURL(d.previewUrl)), [])
 
   const canAttach = isAuthenticated && !!oauthClient?.agent?.uploadBlob && !editing
   const online = typeof navigator === 'undefined' ? true : navigator.onLine
@@ -96,7 +96,7 @@ export default function LogComposerSheet({ open, uri, rkey = null, onClose }) {
       return ds.filter((x) => x.id !== id)
     })
 
-  const back = () => (tracker ? openDetail(tracker.uri) : onClose())
+  const back = () => close()
 
   const submit = async () => {
     if (!tracker || !text.trim() || busy) return
@@ -154,19 +154,14 @@ export default function LogComposerSheet({ open, uri, rkey = null, onClose }) {
   ) : null
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      title={tracker?.value?.name || 'New entry'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={back}>
-          Cancel
-        </button>
-      }
-      foot={foot}
-    >
-      {tracker ? (
+    <PageFrame title={tracker?.value?.name || 'New entry'} back="Solo" onClose={close} foot={foot} tabs={false}>
+      {!tracker ? (
+        <Empty
+          title="Nothing to write to"
+          copy="This composer writes to one of your own list tracks, and this address isn’t one of them."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      ) : (
         <>
           <Section label={editing ? 'The entry' : 'Write'}>
             <Field k="Title">
@@ -237,7 +232,7 @@ export default function LogComposerSheet({ open, uri, rkey = null, onClose }) {
             </Section>
           )}
         </>
-      ) : null}
-    </Sheet>
+      )}
+    </PageFrame>
   )
 }

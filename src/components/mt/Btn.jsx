@@ -78,7 +78,7 @@ const Btn = forwardRef(function Btn(
 
   if (!disabled && to) {
     return (
-      <Link ref={ref} to={to} className={cls} aria-label={ariaLabel} onClick={onClick} {...rest}>
+      <Link ref={ref} to={to} className={cls} aria-label={ariaLabel} onClick={onClick} viewTransition {...rest}>
         {inner}
       </Link>
     )

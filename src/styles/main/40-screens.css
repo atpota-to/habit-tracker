@@ -161,7 +161,7 @@
 }
 
 /* The sign-in form: a Field, its typeahead, the buttons. Nothing of its own
-   beyond a block; the sheet's foot or the form's own button is the primary. */
+   beyond a block; the page's action row or the form's own button is the primary. */
 .mt-landing-form {
   min-width: 0;
 }
@@ -177,6 +177,12 @@
   .mt-landing-sec > .mt-landing-pad {
     max-width: 760px;
   }
+}
+
+/* The way in, as its own page (/sign-in, /create-account): the field or the
+   host rows under the bar, the primary in the dock. */
+.mt-landing-form {
+  padding-top: 18px;
 }
 
 /* ==== end chrome + login ==== */
@@ -419,7 +425,7 @@
 
 /* ---- the selected mark ------------------------------------------------------
    On the phone timeline it is the artboard's four-line block under the
-   legend; in the desktop column and in the thread sheet it is the fuller
+   legend; in the desktop column and on the thread page it is the fuller
    inspector, which shares the head's two classes. */
 
 .mt-feed-sel {
@@ -712,7 +718,7 @@
   background: var(--tx);
 }
 
-/* The level head of the achievements and level-up sheets: the figure beside
+/* The level head of the achievements page: the figure beside
    the words it belongs to. */
 .mt-you-level {
   display: flex;
@@ -723,7 +729,7 @@
 }
 
 /* Profile.dc.html's foot band — Follow, the league invite, and the two
-   moderation words pushed to the far end. The band itself is the sheet's
+   moderation words pushed to the far end. The band itself is the page's
    sticky foot or the dock's action row, so all this owns is the cluster that
    packs right (margin-INLINE-start, because a left-handed dock reverses). */
 .mt-you-foot-r {
@@ -826,9 +832,26 @@
   text-overflow: ellipsis;
 }
 
-/* "+ Track" lives in the top bar's right cluster (Week.dc.html line 22) and
-   wears the one shared bar-action rule in 03-chrome.css, so this screen adds
-   nothing of its own for it. */
+/* On a phone "+ Track" is the last word of the dock's word row, at the thumb
+   (Week.dc.html): the zoom words stay dead centre in the row and the new-track
+   word holds its right edge. On desktop it is the boxed word in the desk foot
+   (TracksTransport) and this row is not drawn. */
+.mt-home-zoomrow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+.mt-home-zoomrow > .mt-words {
+  grid-column: 2;
+}
+.mt-home-zoomrow > .mt-home-newword {
+  grid-column: 3;
+  justify-self: end;
+  white-space: nowrap;
+}
 
 /* The inspector's spec block: a dozen key: value lines you can read, copy and
    paste back into create (Desktop-Timeline.dc.html). */
@@ -906,7 +929,7 @@
 
 
 
-/* ---- the Mark sheet --------------------------------------------------------
+/* ---- the Mark page ---------------------------------------------------------
    One row per track: the swatch and the name, and the track's own mechanic
    inline in the same row (§H). The row you read is the row you log from. */
 
@@ -942,7 +965,7 @@
   width: 100%;
 }
 
-/* ---- the order editor, the folder sheet, the one-track history -------------
+/* ---- the order editor, the folder page, the one-track history --------------
    Move up · Move down are words, so a row that reorders is a row with two more
    words in it — never a drag handle a finger has to find. */
 
@@ -1048,7 +1071,7 @@
    Solo-Time.dc.html: 14px 14px 10px inside a 1px ink line, a 14px swatch and
    the name at 22px, the spec line dim 12px under it, and a figure block at the
    right WHERE THERE IS ONE (the slot is silent otherwise — no em-dash). It
-   bleeds the sheet body's (or the page's) gutter so its rule reaches both
+   bleeds the page's gutter so its rule reaches both
    edges. */
 
 .mt-solo-head {
@@ -1256,7 +1279,7 @@
 }
 
 /* ---- the foot ---------------------------------------------------------------
-   One or two lines inside the sheet's 64px foot (or the desktop page foot):
+   One or two lines inside the dock's action row (or the desktop page foot):
    the words above, the one mechanic or primary below. */
 
 .mt-solo-foot {
@@ -1330,7 +1353,7 @@
   }
 }
 
-/* The record page's action row. A page has no sheet foot, so the solo's one
+/* The desktop record page's foot. The desk foot is 56px and centred, so the solo's one
    place to write sits at the end of its column under a 1px ink line. */
 .mt-solo-pagefoot {
   margin-top: 18px;
@@ -1369,7 +1392,7 @@
 
 /* ==== leagues ==== */
 
-/* LEAGUES — the challenges list, a league sheet, the board and the Bluesky
+/* LEAGUES — the challenges list, a league page, the board and the Bluesky
    composer (docs/multitrack.md §G "Leagues", §H "Compose to Bluesky"). The
    line grammar is Feed-Log.dc.html's and the row grammar Settings.dc.html's;
    everything here is the geometry those two do not already own. */
@@ -1497,24 +1520,6 @@ button.mt-league-row:active {
   grid-column: 2 / -1;
 }
 
-/* The same league body as a PAGE — a permalink on desktop, where a record is
-   never a sheet (utils/sheetRoutes.js). It is a plain column; the sheet's own
-   foot becomes the page's action row in flow. */
-.mt-league-page {
-  min-width: 0;
-}
-
-/* That foot is the desktop page's, so it is the 56px --foot-h one (§A.4),
-   not the 64px a sheet carries: the quiet word left, the primary right. */
-.mt-league-pagefoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: var(--foot-h);
-  margin-top: 18px;
-  border-top: 1px solid var(--tx);
-}
 
 /* A row is unreadable when its value sits 900px from its key, and a standing
    is unreadable when the name and the figure are a desk apart: at desktop
@@ -1537,7 +1542,7 @@ button.mt-league-row:active {
   }
 }
 
-/* ---- the league sheet ------------------------------------------------------ */
+/* ---- the league page ------------------------------------------------------- */
 
 .mt-league-title {
   padding: 4px 0 10px;
@@ -1840,7 +1845,7 @@ button.mt-league-row:active {
 /* ==== solo-b ==== */
 
 /* The LIST · DATASET · GAME · PROJECT solo bodies, their composers, the log
-   detail sheet and entry images — docs/multitrack.md §G "Solo", §H;
+   detail page and entry images — docs/multitrack.md §G "Solo", §H;
    Solo-Project.dc.html, Solo-Dataset.dc.html, Main.dc.html. Geometry only:
    every colour is a token and every mark paints from --mt-label. */
 
@@ -1889,7 +1894,7 @@ button.mt-league-row:active {
   gap: 0;
 }
 
-/* One line standing alone (the log detail sheet's head): the same columns, but
+/* One line standing alone (the log detail page's head): the same columns, but
    the swatch stays — here it is the only thing naming the track. */
 .mt-sb-oneline {
   --mt-logcols: 56px minmax(0, 1fr) 84px 64px;
@@ -2316,15 +2321,14 @@ button.mt-league-row:active {
   margin-top: 12px;
 }
 
-.mt-tset-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: 56px;
-  margin-top: 18px;
-  padding-top: 8px;
+/* The delete confirm, in place under the Delete row: the count and the
+   warning read here, and the irreversible button is the dock's action row
+   (RecordEdit), never one thumb-width from Export. */
+.mt-tset-confirm {
+  margin-top: 12px;
+  padding: 12px 0;
   border-top: 1px solid var(--tx);
+  border-bottom: 1px solid var(--tx);
 }
 
 /* ---- the goal editor (Settings-Goal) -------------------------------------- */
@@ -2457,7 +2461,27 @@ button.mt-league-row:active {
   color: var(--tx);
 }
 
-/* ---- the emoji sheet ------------------------------------------------------ */
+/* ---- the emoji picker, in place --------------------------------------------- */
+
+/* The picker opens IN PLACE under its row (EmojiPicker): a bounded block that
+   scrolls its own grid, so a settings page does not grow by a thousand
+   glyphs. The search line sticks to the block's top. */
+.mt-emoji-panel {
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--tx);
+}
+.mt-emoji-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mt-emoji-panel-head > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 
 .mt-emoji-search {
   position: sticky;
@@ -2692,30 +2716,6 @@ button.mt-league-row:active {
    into --mt-label by 20-timeline.css. No card, no panel, no radius, no axis
    furniture. */
 
-/* "+ Report" in the top bar: Week.dc.html's "+ Track" — a 12px narrow-caps
-   word in a 1px ink box with 3px 7px of air, NOT a 36px button filling the
-   44px bar. The box is small; the target is not — ::after carries the tap
-   area out to the height of the bar. */
-.mt-chart-add {
-  position: relative;
-  height: auto;
-  min-height: 0;
-  padding: 3px 7px;
-  font-family: var(--font-narrow);
-  font-size: var(--fs-caps-l);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.mt-chart-add::after {
-  content: '';
-  position: absolute;
-  left: -6px;
-  right: -6px;
-  top: -10px;
-  bottom: -10px;
-}
 
 /* The report's own name is the strong line on the page: 600 ink caps over an
    ink rule (Main.dc.html's section heads), so the parent never reads quieter
@@ -3104,7 +3104,7 @@ button.mt-league-row:active {
 .mt-new-prev-tl .mt-track {
   border-bottom: 1px solid var(--hr);
 }
-/* The preview sits inside the sheet's own gutter already, so the label column
+/* The preview sits inside the page's own gutter already, so the label column
    does not take a second one — 84px of it is all name and reading. */
 .mt-new-prev-tl .mt-track-label {
   padding-left: 0;

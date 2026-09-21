@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 
-import Sheet from './mt/Sheet.jsx'
+import PageFrame from './PageFrame.jsx'
 import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
 import Scrub from './mt/Scrub.jsx'
@@ -11,6 +11,9 @@ import LogEntryActions from './LogEntryActions.jsx'
 
 import { useTrackers, editDay, logNumber } from '../state/trackerStore.js'
 import { openDetail } from '../state/uiStore.js'
+import { useClosePage } from '../hooks/useClosePage.js'
+import { useRecordUri } from '../hooks/useRecordUri.js'
+import { recordPathForUri } from '../utils/sheetRoutes.js'
 
 import { inputMethodOf, substrateOf } from '../constants/kinds.js'
 import { hasConnection } from '../utils/connection.js'
@@ -20,13 +23,14 @@ import { dayKey, dayName, logLines, paceFor, parseDayKey } from '../utils/timeli
 import { keptDays } from '../utils/homeView.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HISTORY — the Log for ONE track (docs/multitrack.md §H).
+// HISTORY — the Log for ONE track (docs/multitrack.md §H): the page at
+// `/profile/:actor/:nsid/:rkey/history`, opened from the solo.
 //
 // The same grammar the Log tab reads in, scoped to a single track: eight weeks
 // by default, oldest at the top, today at the bottom, a day head that counts
 // what was kept, and a selected line that expands with Edit · Delete. The
-// sheet's foot carries the two things you do here (§C.3): show more weeks at
-// the left, write a past day at the right.
+// dock's action row carries the two things you do here (§C.3): show more
+// weeks at the left, write a past day at the right.
 //
 // Number tracks own a DAY (the deterministic per-day rkey). A day with nothing
 // on it is written with `logNumber(tracker, value, { date })`; a day that
@@ -34,7 +38,7 @@ import { keptDays } from '../utils/homeView.js'
 // createdAt and visibility, keeps `backfill` on imported history and does not
 // fire an auto-share for a day you are only correcting. Everything else
 // appends a timestamped record, and its own composer is the only place that
-// can write one — so this sheet points at it rather than pretending.
+// can write one — so this page points at it rather than pretending.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const WEEK_MS = 7 * 86400000
@@ -129,7 +133,10 @@ function PastDay({ tracker, entries, now, draft, onDraft }) {
   )
 }
 
-export default function HistorySheet({ open, uri, onClose }) {
+export default function HistorySheet() {
+  const uri = useRecordUri()
+  // Back is the solo: pop to it when the app pushed this page, else replace.
+  const close = useClosePage(uri ? recordPathForUri(uri) : '/')
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const entries = tracker ? entriesByTracker[tracker.uri] || [] : []
@@ -138,14 +145,15 @@ export default function HistorySheet({ open, uri, onClose }) {
   const [selected, setSelected] = useState(null)
   const [draft, setDraft] = useState(null)
   const [saving, setSaving] = useState(false)
-  const now = useMemo(() => new Date(), [open, uri]) // eslint-disable-line react-hooks/exhaustive-deps
+  const now = useMemo(() => new Date(), [uri]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The day editor sits at the top of the page and the page scrolls with the
+  // document, so opening it from the foot (or from a line eight weeks down)
+  // brings it into view.
+  const drafting = !!draft
   useEffect(() => {
-    setWeeks(8)
-    setSelected(null)
-    setDraft(null)
-    setSaving(false)
-  }, [uri, open])
+    if (drafting && typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [drafting])
 
   // A finished day reads "1 of 1 kept"; today reads "1 of 1 so far" (§F).
   const days = useMemo(() => {
@@ -220,17 +228,10 @@ export default function HistorySheet({ open, uri, onClose }) {
   }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      flush
-      title={tracker ? `${tracker.value?.name || 'Track'} · history` : 'History'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
+    <PageFrame
+      title={tracker ? `History · ${tracker.value?.name || 'Track'}` : 'History'}
+      back="Solo"
+      onClose={close}
       right={
         tracker ? (
           <button type="button" className="mt-s" onClick={() => openDetail(tracker.uri)}>
@@ -239,8 +240,17 @@ export default function HistorySheet({ open, uri, onClose }) {
         ) : null
       }
       foot={foot}
+      flush
     >
-      {!tracker ? null : (
+      {!tracker ? (
+        <div className="mt-home-pad">
+          <Empty
+            title="No history here"
+            copy="This page reads one of your own tracks, and this address isn’t one of them."
+            action={<Btn onClick={close}>Back</Btn>}
+          />
+        </div>
+      ) : (
         <>
           {readOnly || draft ? (
             <div className="mt-home-pad">
@@ -291,6 +301,6 @@ export default function HistorySheet({ open, uri, onClose }) {
           )}
         </>
       )}
-    </Sheet>
+    </PageFrame>
   )
 }

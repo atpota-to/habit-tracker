@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Avatar from './mt/Avatar.jsx'
 import Btn from './mt/Btn.jsx'
 import Empty from './mt/Empty.jsx'
 import HandleTypeahead from './HandleTypeahead.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { useSpaces, loadMembers, addMember, removeMember, deleteGroup } from '../state/spaceStore.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { getProfiles } from '../services/bskyService.js'
@@ -12,7 +14,11 @@ import { SPACE_COPY } from '../constants/spaces.js'
 import { shortSpaceLabel, parseSpaceUri } from '../utils/spaceUri.js'
 import { pushToast } from '../state/toastStore.js'
 
-// WHO IS IN A GROUP SPACE — MULTITRACK §H (a sheet of rows).
+// WHO IS IN A GROUP SPACE — MULTITRACK §H (a page of rows), at
+// /settings/spaces/members (uiStore.openSpaceMembers). A space URI is long
+// and the membership of a permissioned space is not something for an address
+// bar, so the space rides history.state as the `hint`; opened cold, without
+// one, the page says so and offers the way back.
 //
 // Membership here is the actual read perimeter, enforced by the space
 // authority: it decides whether to mint a credential at all. That makes this
@@ -22,8 +28,13 @@ import { pushToast } from '../state/toastStore.js'
 //
 // Destructive actions are the one thing rule 5 lets a screen guard, so Delete
 // group asks twice and the confirm reads in --neg (the only place that token
-// is allowed) rather than in a red button.
-export default function SpaceMembersSheet({ open, onClose, space }) {
+// is allowed) rather than in a red button. The one primary — adding the people
+// picked — sits in the dock's action row, at the thumb, and only once there is
+// someone to add.
+export default function SpaceMembersSheet() {
+  const close = useClosePage('/settings')
+  const { state } = useLocation()
+  const space = state?.hint?.space || null
   const { session } = useAuth()
   const { membersBySpace, labelsBySpace, busy } = useSpaces()
   const [adding, setAdding] = useState([])
@@ -31,26 +42,23 @@ export default function SpaceMembersSheet({ open, onClose, space }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [profiles, setProfiles] = useState(new Map())
 
-  const members = membersBySpace[space] || []
-  const isAuthority = parseSpaceUri(space)?.authority === session?.did
+  const members = (space && membersBySpace[space]) || []
+  const isAuthority = !!space && parseSpaceUri(space)?.authority === session?.did
 
   useEffect(() => {
-    if (!open || !space) return
-    setAdding([])
-    setConfirmDelete(false)
-    loadMembers(space)
-  }, [open, space])
+    if (space) loadMembers(space)
+  }, [space])
 
   const dids = useMemo(() => members.map((m) => m.did), [members])
   useEffect(() => {
-    if (!open || !dids.length) return
+    if (!dids.length) return undefined
     let alive = true
     getProfiles(dids).then((m) => alive && setProfiles(m))
     return () => {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, dids.join(',')])
+  }, [dids.join(',')])
 
   const invite = async () => {
     if (!adding.length || working) return
@@ -78,21 +86,38 @@ export default function SpaceMembersSheet({ open, onClose, space }) {
     }
     if (await deleteGroup(space)) {
       pushToast('Group deleted')
-      onClose()
+      close()
     }
   }
 
+  if (!space) {
+    return (
+      <PageFrame title="Group" back="Settings" onClose={close}>
+        <Empty
+          title="No group to show"
+          copy="Open a group from Settings › Groups to see who is in it."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      </PageFrame>
+    )
+  }
+
+  const foot =
+    isAuthority && adding.length > 0 ? (
+      <>
+        <span />
+        <Btn onClick={invite} disabled={working}>
+          {working ? 'Adding…' : `Add ${adding.length} ${adding.length === 1 ? 'person' : 'people'}`}
+        </Btn>
+      </>
+    ) : null
+
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
+    <PageFrame
       title={labelsBySpace[space] || shortSpaceLabel(space) || 'Group'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
+      back="Settings"
+      onClose={close}
+      foot={foot}
     >
       <Section label="Members" note={members.length ? `${members.length} in the group` : undefined}>
         {members.length === 0 ? (
@@ -144,13 +169,6 @@ export default function SpaceMembersSheet({ open, onClose, space }) {
       {isAuthority ? (
         <Section label="Add people">
           <HandleTypeahead selected={adding} onChange={setAdding} />
-          {adding.length > 0 ? (
-            <div className="mt-mt-3">
-              <Btn block onClick={invite} disabled={working}>
-                {working ? 'Adding…' : `Add ${adding.length} ${adding.length === 1 ? 'person' : 'people'}`}
-              </Btn>
-            </div>
-          ) : null}
         </Section>
       ) : null}
 
@@ -190,6 +208,6 @@ export default function SpaceMembersSheet({ open, onClose, space }) {
           </Group>
         </Section>
       ) : null}
-    </Sheet>
+    </PageFrame>
   )
 }

@@ -1,5 +1,5 @@
 // Tiny global store for the lightweight completion celebration (a non-blocking
-// confetti burst + pill), separate from levelStore's full sheet. Fired by
+// confetti burst + pill); a level-up is a toast (LevelWatcher). Fired by
 // GoalWatcher when a goal is met, a project completes, or a streak milestone
 // lands. Holds the pending payload ({ id, title, emoji }) or null.
 import { useSyncExternalStore } from 'react'

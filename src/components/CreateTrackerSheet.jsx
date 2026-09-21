@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import PageFrame from './PageFrame.jsx'
 import Btn from './mt/Btn.jsx'
+import Words from './mt/Words.jsx'
 import Row, { Group } from './mt/Row.jsx'
 import { TextArea } from './mt/Field.jsx'
 import { goalLine, parseSpec } from './mt/spec.js'
@@ -22,6 +23,7 @@ import {
   useTrackers,
 } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { INPUT_METHODS, INPUT_METHOD_META, SUBSTRATE_META, isConnectable } from '../constants/kinds.js'
 import { cleanConnection } from '../utils/connection.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
@@ -253,7 +255,21 @@ preset: Long = 10
 goal: reach 20 sum per week
 visibility: public`
 
-export default function CreateTrackerSheet({ open, onClose }) {
+/**
+ * NEW TRACK — the wizard, as the page at /trackers/new (New-1-Kind,
+ * New-2-Tune, New-3-Goal, New-Spec, New-Connect .dc.html).
+ *
+ * THUMB FIRST. The step you are on is named in the bar ("NEW TRACK · 2 OF
+ * 3"); everything you press to move is in the dock: the step words KIND ·
+ * TUNE · GOAL in the word row (tap one to go there), the primary at the right
+ * of the action row ("Next: tune it", "Create track") and the quiet
+ * alternative at its left. The bar's left word is the way out — Cancel on the
+ * first step, ‹ Back after it — and the tab row is hidden while you are inside
+ * (a draft is not something to lose to a stray tap). Each step opens at its
+ * own top.
+ */
+export default function CreateTrackerSheet() {
+  const close = useClosePage('/')
   // 'kind' · 'tune' · 'goal' are steps 1–3; 'spec' and 'connect' are the two
   // side doors step 1 offers, and both come back into 'tune'.
   const [view, setView] = useState('kind')
@@ -265,14 +281,11 @@ export default function CreateTrackerSheet({ open, onClose }) {
   const state = useTrackers()
   const verdictId = `${useId()}-verdict`
 
+  // Each view is its own screen, so it opens at its own top rather than at
+  // the last step's scroll offset.
   useEffect(() => {
-    if (!open) return
-    setView('kind')
-    setDraft(EMPTY_DRAFT)
-    setSubmitting(false)
-    setSpecText('')
-    setConnectFrom('kind')
-  }, [open])
+    window.scrollTo(0, 0)
+  }, [view])
 
   const patch = (p) => setDraft((d) => ({ ...d, ...p }))
   const patchConfig = (p) => setDraft((d) => ({ ...d, config: { ...d.config, ...p } }))
@@ -359,7 +372,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
           refreshConnection(t)
         }
       }
-      onClose()
+      close()
     } catch {
       /* the store toasts */
     } finally {
@@ -396,12 +409,36 @@ export default function CreateTrackerSheet({ open, onClose }) {
 
   const left = back ? (
     <button type="button" className="mt-s mt-dim" onClick={back}>
-      ‹ Back
+      <span aria-hidden="true">‹</span> Back
     </button>
   ) : (
-    <button type="button" className="mt-s mt-dim" onClick={onClose}>
+    <button type="button" className="mt-s mt-dim" onClick={close}>
       Cancel
     </button>
+  )
+
+  // The dock's word row: the three steps, the current one underlined, each a
+  // way to go there. A step you cannot take yet reads as a word without a
+  // press (nothing chosen yet; a project has no goal step; a collection not
+  // picked yet). On a side door none is underlined.
+  const stepWords = (
+    <Words
+      value={view}
+      ariaLabel="Step"
+      options={[
+        { id: 'kind', label: 'Kind' },
+        { id: 'tune', label: 'Tune', disabled: !substrate || (view === 'connect' && !draft.connection?.collection) },
+        {
+          id: 'goal',
+          label: 'Goal',
+          disabled: !substrate || substrate === 'project' || (view === 'connect' && !draft.connection?.collection),
+        },
+      ]}
+      onChange={(id) => {
+        if (id === 'goal') toGoal()
+        else setView(id)
+      }}
+    />
   )
 
   let foot = null
@@ -488,10 +525,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
   }
 
   return (
-    // Each view is its own screen, so it opens at its own top: the Sheet
-    // keeps one scrolling body across them, which would otherwise hand the
-    // next step the last one's scroll position.
-    <Sheet open={open} onClose={onClose} scrim={false} title={title} left={left} foot={foot} scrollResetKey={view}>
+    <PageFrame title={title} left={left} foot={foot} zoom={stepWords} tabs={false} onClose={close}>
       {view === 'kind' ? (
         <>
           <h2 className="mt-h mt-new-h">What does it record?</h2>
@@ -624,7 +658,7 @@ export default function CreateTrackerSheet({ open, onClose }) {
           />
         </>
       ) : null}
-    </Sheet>
+    </PageFrame>
   )
 }
 

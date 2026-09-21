@@ -1,10 +1,14 @@
-import { useState, useEffect } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Field, { TextInput } from './mt/Field.jsx'
 import Words from './mt/Words.jsx'
 import Btn from './mt/Btn.jsx'
 import Sw from './mt/Sw.jsx'
+import Empty from './mt/Empty.jsx'
+import { SkeletonLines } from './mt/Skeleton.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
 import {
   useTrackers,
   widgetsForDashboard,
@@ -26,33 +30,52 @@ const VISIBILITY = [
 ]
 
 /**
- * The report editor — MULTITRACK §G "Charts", §H.
+ * The report editor — MULTITRACK §G "Charts", §H — the page at
+ * /insights/report (uiStore.openDashboardEdit). The report being edited rides
+ * history.state as the `hint` (`uri`, or null for a new one).
  *
- * A title line, the honest visibility note, then the report's
- * charts as rows moved and removed with WORDS (no drag handle, no trash icon,
- * no menu). The foot carries the one primary action, with the destructive path
+ * A title line, the honest visibility note, then the report's charts as rows
+ * moved and removed with WORDS (no drag handle, no trash icon, no menu). The
+ * dock's action row carries the one primary action, with the destructive path
  * as the quiet word at its left.
  */
-export default function DashboardSheet({ open, uri, onClose }) {
-  const { dashboards, trackers } = useTrackers()
-  const editing = dashboards.find((d) => d.uri === uri) || null
+export default function DashboardSheet() {
+  const close = useClosePage('/insights')
+  const { state } = useLocation()
+  const uri = state?.hint?.uri || null
+  const { dashboards, trackers, status } = useTrackers()
+  const editing = (uri && dashboards.find((d) => d.uri === uri)) || null
+
+  // Asked for a report that isn't in the store: still loading, or gone.
+  if (uri && !editing) {
+    return (
+      <PageFrame title="Report" back="Charts" onClose={close}>
+        {status !== 'ready' ? (
+          <SkeletonLines n={3} />
+        ) : (
+          <Empty
+            title="No report here"
+            copy="This report isn’t in your repository — it may have been deleted."
+            action={<Btn onClick={close}>Back</Btn>}
+          />
+        )}
+      </PageFrame>
+    )
+  }
+
+  // The form seeds from the record once; a different record is a fresh form.
+  return <ReportEditor key={editing ? editing.uri : 'new'} editing={editing} trackers={trackers} close={close} />
+}
+
+function ReportEditor({ editing, trackers, close }) {
   const widgets = editing ? widgetsForDashboard(editing.uri) : []
 
-  const [title, setTitle] = useState('')
-  const [visibility, setVisibility] = useState('unlisted')
+  // Seeded from the record it edits — not re-read from the record object,
+  // which the store replaces on every optimistic write.
+  const [title, setTitle] = useState(() => editing?.value?.title || '')
+  const [visibility, setVisibility] = useState(() => (editing?.value?.visibility === 'public' ? 'public' : 'unlisted'))
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    const v = editing?.value
-    setTitle(v?.title || '')
-    setVisibility(v?.visibility === 'public' ? 'public' : 'unlisted')
-    setConfirm(false)
-    // Seeded from the sheet and the record it edits — not from the record
-    // object, which the store replaces on every optimistic write.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uri])
 
   const submit = async () => {
     if (!title.trim() || saving) return
@@ -63,7 +86,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
       const fields = { title: title.trim(), icon: editing?.value?.icon || undefined, visibility }
       if (editing) await updateDashboard(editing, fields)
       else await createDashboard(fields)
-      onClose()
+      close()
     } catch {
       /* the store surfaces its own toast */
     } finally {
@@ -95,22 +118,15 @@ export default function DashboardSheet({ open, uri, onClose }) {
     try {
       await deleteDashboard(editing)
     } finally {
-      onClose()
+      close()
     }
   }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      scrollResetKey={uri || 'new'}
+    <PageFrame
       title={editing ? `Report · ${editing.value?.title || 'report'}` : 'New report'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Cancel
-        </button>
-      }
+      back="Charts"
+      onClose={close}
       foot={
         <>
           {editing ? (
@@ -118,7 +134,7 @@ export default function DashboardSheet({ open, uri, onClose }) {
               {confirm ? 'Delete it, and its charts' : 'Delete report'}
             </Btn>
           ) : (
-            <Btn variant="text" onClick={onClose}>
+            <Btn variant="text" onClick={close}>
               Discard it
             </Btn>
           )}
@@ -197,6 +213,6 @@ export default function DashboardSheet({ open, uri, onClose }) {
           <p className="mt-note">Removing a chart touches neither the track nor its data.</p>
         </Section>
       ) : null}
-    </Sheet>
+    </PageFrame>
   )
 }
