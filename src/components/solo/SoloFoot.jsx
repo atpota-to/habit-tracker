@@ -142,9 +142,10 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
     }
     return (
       <div className="mt-solo-foot">
-        {/* Solo-Project.dc.html's foot is one 72px row of words; the name
-            field is the second line only while a step is being named, and
-            Enter still commits it. */}
+        {/* Solo-Project.dc.html's foot is ONE 72px row of words — it is the
+            dock's action row on a phone, so it never grows a second line:
+            while a step is being named the field takes the row's place, and
+            Enter (or "Add it") commits it, Escape (or "Cancel") lets go. */}
         {adding ? (
           <div className="mt-solo-foot-row">
             <input
@@ -168,8 +169,18 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
             <Btn variant="line" size="s" onClick={add} disabled={!step.trim()}>
               Add it
             </Btn>
+            <Btn
+              variant="text"
+              size="s"
+              onClick={() => {
+                setAdding(false)
+                setStep('')
+              }}
+            >
+              Cancel
+            </Btn>
           </div>
-        ) : null}
+        ) : (
         <div className="mt-solo-foot-row">
           {next ? (
             <Btn
@@ -207,6 +218,7 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
             </Btn>
           ) : null}
         </div>
+        )}
       </div>
     )
   }

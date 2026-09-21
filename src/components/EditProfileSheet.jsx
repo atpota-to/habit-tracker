@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import PageFrame from './PageFrame.jsx'
 import Btn from './mt/Btn.jsx'
 import ProfileFormFields from './profile/ProfileFormFields.jsx'
 import { useAuth } from '../hooks/useAuth.js'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { useTrackers, saveProfile, importBskyProfile, getBskyProfileRecord } from '../state/trackerStore.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
@@ -10,18 +11,25 @@ import { uploadBlobImage } from '../utils/images.js'
 import { pushToast } from '../state/toastStore.js'
 import { SHOW_PROFILE_BANNER } from '../constants/features.js'
 
-// Edit your custom app profile (to.atpota.tracker.profile). Avatar/banner
+// Edit your custom app profile (to.atpota.tracker.profile) — the page at
+// /profile/edit, opened from the You tab's "Edit profile" word. Avatar/banner
 // picks upload as blobs on save (that needs a connection); the record write
 // itself rides the offline-first outbox. A returning user with a Bluesky
 // profile but no custom record yet gets the one-tap import.
-export default function EditProfileSheet({ open, onClose }) {
+//
+// A flow that holds a draft (docs/multitrack.md §C.3): Cancel in the bar,
+// Save profile in the dock's action row, no tab row while you are in it.
+export default function EditProfileSheet() {
+  const close = useClosePage('/profile')
   const { session, oauthClient } = useAuth()
-  const { profile } = useTrackers()
+  const { profile, status } = useTrackers()
   const did = session?.did
   const eff = useMemo(() => effectiveProfile(profile?.value, session), [profile, session])
 
-  const [displayName, setDisplayName] = useState('')
-  const [description, setDescription] = useState('')
+  const savedName = profile?.value?.displayName || session?.displayName || ''
+  const savedBio = profile?.value?.description || ''
+  const [displayName, setDisplayName] = useState(savedName)
+  const [description, setDescription] = useState(savedBio)
   // Draft picks: File = freshly picked (upload on save); 'remove' = clear; null = unchanged.
   const [avatarDraft, setAvatarDraft] = useState(null)
   const [bannerDraft, setBannerDraft] = useState(null)
@@ -30,22 +38,38 @@ export default function EditProfileSheet({ open, onClose }) {
   const [busy, setBusy] = useState(false)
   const [hasBsky, setHasBsky] = useState(false)
 
-  // Reinitialize from the current record every time the sheet opens.
+  // The page mounts fresh each time it opens, so the fields start from the
+  // record. Opened cold, the record may still be loading: when it lands, a
+  // field you have not typed in yet takes its words, one you have keeps yours.
+  const touched = useRef({ name: false, bio: false })
   useEffect(() => {
-    if (!open) return
-    setDisplayName(profile?.value?.displayName || session?.displayName || '')
-    setDescription(profile?.value?.description || '')
-    setAvatarDraft(null)
-    setBannerDraft(null)
-    setAvatarPreview(null)
-    setBannerPreview(null)
-    setBusy(false)
-    // Offer the import only when there's a Bluesky profile to import and we
-    // haven't already made a custom one.
-    if (!eff.hasCustom) getBskyProfileRecord().then((r) => setHasBsky(!!r))
-    else setHasBsky(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+    if (!touched.current.name) setDisplayName(savedName)
+    if (!touched.current.bio) setDescription(savedBio)
+  }, [savedName, savedBio])
+  const editName = (v) => {
+    touched.current.name = true
+    setDisplayName(v)
+  }
+  const editBio = (v) => {
+    touched.current.bio = true
+    setDescription(v)
+  }
+
+  // Offer the import only when there's a Bluesky profile to import and we
+  // haven't already made a custom one. The probe needs the store's agent, so
+  // it waits for the load (before that it would only ever answer "none").
+  useEffect(() => {
+    if (status !== 'ready') return undefined
+    if (eff.hasCustom) {
+      setHasBsky(false)
+      return undefined
+    }
+    let alive = true
+    getBskyProfileRecord().then((r) => alive && setHasBsky(!!r))
+    return () => {
+      alive = false
+    }
+  }, [status, eff.hasCustom])
 
   // Object URLs for freshly-picked files; revoke on change/unmount.
   useEffect(() => {
@@ -66,11 +90,7 @@ export default function EditProfileSheet({ open, onClose }) {
   const avatarUrl = avatarDraft instanceof File ? avatarPreview : avatarDraft === 'remove' ? null : savedAvatarUrl
   const bannerUrl = bannerDraft instanceof File ? bannerPreview : bannerDraft === 'remove' ? null : savedBannerUrl
 
-  const dirty =
-    displayName !== (profile?.value?.displayName || session?.displayName || '') ||
-    description !== (profile?.value?.description || '') ||
-    avatarDraft !== null ||
-    bannerDraft !== null
+  const dirty = displayName !== savedName || description !== savedBio || avatarDraft !== null || bannerDraft !== null
 
   const doImport = async () => {
     setBusy(true)
@@ -78,7 +98,7 @@ export default function EditProfileSheet({ open, onClose }) {
       const res = await importBskyProfile()
       if (res.ok) {
         pushToast('Imported your Bluesky profile', 'success')
-        onClose?.()
+        close()
       } else {
         pushToast('No Bluesky profile to import', 'info')
       }
@@ -101,7 +121,7 @@ export default function EditProfileSheet({ open, onClose }) {
       else if (bannerDraft === 'remove') fields.banner = null
       await saveProfile(fields)
       pushToast('Profile saved', 'success', 2000)
-      onClose?.()
+      close()
     } catch (e) {
       pushToast(e?.message || 'Couldn’t save your profile. Try again.', 'error')
     } finally {
@@ -110,13 +130,11 @@ export default function EditProfileSheet({ open, onClose }) {
   }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
+    <PageFrame
       title="Edit profile"
-      scrim={false}
+      onClose={close}
       left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+        <button type="button" className="mt-s mt-dim" onClick={close}>
           Cancel
         </button>
       }
@@ -134,6 +152,7 @@ export default function EditProfileSheet({ open, onClose }) {
           </Btn>
         </>
       }
+      tabs={false}
     >
       <ProfileFormFields
         name={session?.displayName}
@@ -142,14 +161,14 @@ export default function EditProfileSheet({ open, onClose }) {
         bannerUrl={bannerUrl}
         showBanner={SHOW_PROFILE_BANNER}
         displayName={displayName}
-        onDisplayName={setDisplayName}
+        onDisplayName={editName}
         description={description}
-        onDescription={setDescription}
+        onDescription={editBio}
         onPickAvatar={(f) => setAvatarDraft(f)}
         onRemoveAvatar={() => setAvatarDraft('remove')}
         onPickBanner={(f) => setBannerDraft(f)}
         onRemoveBanner={() => setBannerDraft('remove')}
       />
-    </Sheet>
+    </PageFrame>
   )
 }

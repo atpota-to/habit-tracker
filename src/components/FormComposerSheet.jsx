@@ -1,21 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
+import Empty from './mt/Empty.jsx'
 import { Section } from './mt/Row.jsx'
 import Field, { TextInput, NumberInput, TextArea } from './mt/Field.jsx'
 import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
+import { useClosePage } from '../hooks/useClosePage.js'
+import { useRecordUri } from '../hooks/useRecordUri.js'
 import { useTrackers, addRow, editRow, deleteRow, restoreEntry } from '../state/trackerStore.js'
-import { openDetail } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { recordPathForUri } from '../utils/sheetRoutes.js'
 import { uploadEntryImages, MAX_ENTRY_IMAGES } from '../utils/images.js'
 import { isTouchDevice } from '../utils/device.js'
 import { blankDraft, draftToFields, fieldKeyLine, rowToDraft } from '../utils/soloBodyView.js'
 
 /**
  * The dataset composer — MULTITRACK §H ("Form composer: fields as Field rows;
- * foot '+ Row'").
+ * foot '+ Row'"): the page at `/profile/:actor/:nsid/:rkey/log` for a dataset
+ * track (RecordLog.jsx picks it by the record's collection).
  *
  * One `Field` per column, by its type, and each one is the control the type
  * actually needs — never a widget:
@@ -26,9 +31,12 @@ import { blankDraft, draftToFields, fieldKeyLine, rowToDraft } from '../utils/so
  *   rating            → `Words` (its labels, else its numbers)
  *   toggle            → yes / no `Words`
  *
- * With an `rkey` it edits that row in place and can delete it. A dataset row
- * NEVER carries a top-level `value` (R15) — `draftToFields` is the one place
- * that rule lives, shared with the dataset solo.
+ * The row to EDIT rides the opener's hint (`openFormComposer(uri, rkey)` →
+ * `{ type: 'formComposer', uri, rkey, from }`); with an rkey it edits that row
+ * in place and can delete it, without one it adds a row (a cold link opens
+ * fresh). A dataset row NEVER carries a top-level `value` (R15) —
+ * `draftToFields` is the one place that rule lives, shared with the dataset
+ * solo.
  */
 
 // Past about twelve options a row of words is a wall, so the vocabulary
@@ -134,7 +142,16 @@ function FieldControl({ f, value, onChange, disabled }) {
   )
 }
 
-export default function FormComposerSheet({ open, uri, rkey = null, from = null, onClose }) {
+export default function FormComposerSheet() {
+  const uri = useRecordUri()
+  const hint = useLocation().state?.hint
+  const fromHint = hint?.type === 'formComposer' ? hint : null
+  const rkey = fromHint?.rkey || null
+  // `from` opens in ADD mode with an earlier row's values already in the
+  // fields — the solo foot's "Repeat <day>". It is never edited or deleted:
+  // the page writes a NEW row through the same path "+ Row" uses.
+  const from = !rkey && fromHint?.from ? fromHint.from : null
+  const close = useClosePage(uri ? recordPathForUri(uri) : '/')
   const { oauthClient, isAuthenticated, session } = useAuth()
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
@@ -142,41 +159,36 @@ export default function FormComposerSheet({ open, uri, rkey = null, from = null,
   const entry = rkey && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === rkey) : null
   const editing = !!entry
   const hasEntry = !!entry
-  // `from` opens in ADD mode with an earlier row's values already in the
-  // fields — the solo foot's "Repeat <day>". It is never edited or deleted:
-  // the sheet writes a NEW row through the same path "+ Row" uses.
-  const seed = !rkey && from && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === from) : null
+  const hasTracker = !!tracker
+  const seed = from && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === from) : null
 
-  const [draft, setDraft] = useState({})
-  const [note, setNote] = useState('')
+  const [draft, setDraft] = useState(() => {
+    if (!tracker) return {}
+    const source = entry || seed
+    return source ? rowToDraft(fields, source) : blankDraft(fields)
+  })
+  const [note, setNote] = useState(() => entry?.value?.note || '')
   const [drafts, setDrafts] = useState([]) // image drafts
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const fileRef = useRef(null)
 
+  // Prefill. Depend on PRESENCE, not identity: the track or the row can land
+  // after the page (the DID in the address still resolving), but a background
+  // resync must not clobber an edit.
   useEffect(() => {
-    if (!open || !tracker) return
+    if (!tracker) return
     const source = entry || seed
     setDraft(source ? rowToDraft(fields, source) : blankDraft(fields))
     setNote(entry?.value?.note || '')
     setConfirm(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uri, rkey, from, hasEntry])
+  }, [uri, rkey, from, hasEntry, hasTracker])
 
-  useEffect(() => {
-    if (open) return undefined
-    const t = setTimeout(() => {
-      setDraft({})
-      setNote('')
-      setDrafts((ds) => {
-        ds.forEach((d) => URL.revokeObjectURL(d.previewUrl))
-        return []
-      })
-      setBusy(false)
-      setConfirm(false)
-    }, 350)
-    return () => clearTimeout(t)
-  }, [open])
+  // The image previews are object URLs; give them back when the page goes.
+  const draftsRef = useRef(drafts)
+  draftsRef.current = drafts
+  useEffect(() => () => draftsRef.current.forEach((d) => URL.revokeObjectURL(d.previewUrl)), [])
 
   const canAttach = isAuthenticated && !!oauthClient?.agent?.uploadBlob && !editing
   const online = typeof navigator === 'undefined' ? true : navigator.onLine
@@ -208,7 +220,7 @@ export default function FormComposerSheet({ open, uri, rkey = null, from = null,
 
   const built = draftToFields(fields, draft)
   const canSubmit = built.length > 0 && !busy
-  const back = () => (tracker ? openDetail(tracker.uri) : onClose())
+  const back = () => close()
 
   const submit = async () => {
     if (!tracker || !canSubmit) return
@@ -272,19 +284,14 @@ export default function FormComposerSheet({ open, uri, rkey = null, from = null,
   ) : null
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      title={tracker?.value?.name || 'New row'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={back}>
-          Cancel
-        </button>
-      }
-      foot={foot}
-    >
-      {tracker ? (
+    <PageFrame title={tracker?.value?.name || 'New row'} back="Solo" onClose={close} foot={foot} tabs={false}>
+      {!tracker ? (
+        <Empty
+          title="Nothing to write to"
+          copy="This form writes a row to one of your own dataset tracks, and this address isn’t one of them."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      ) : (
         <>
           <Section label={editing ? 'The row' : 'Columns'}>
             {fields.length === 0 ? (
@@ -370,7 +377,7 @@ export default function FormComposerSheet({ open, uri, rkey = null, from = null,
             </Section>
           )}
         </>
-      ) : null}
-    </Sheet>
+      )}
+    </PageFrame>
   )
 }

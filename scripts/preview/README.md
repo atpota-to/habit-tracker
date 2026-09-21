@@ -148,37 +148,38 @@ Any number of targets can follow the flags.
 
 ```
 /  /feed  /insights  /challenges  /profile  /settings  /leaderboard
-/profile/<did>/<nsid>/<rkey>          (a record permalink, as a PAGE)
+/profile/<did>/<nsid>/<rkey>          (a record permalink: the solo)
 ```
 
-**URL-addressable sheets** open as sheets on a cold load, no extra syntax:
+**Every flow is a page with an address** (docs/multitrack.md §C.3, §H), so it
+is shot by its path, no extra syntax:
 
 ```
-/trackers/new   /quick-log   /quick-log/edit   /notifications
-/settings/blocked   /folder/new   /activity/<did>/<rkey>
+/trackers/new   /quick-log   /quick-log/edit   /notifications   /record   /log/past
+/settings/blocked   /settings/groups/new   /settings/spaces/members   /folder/new
+/challenges/new   /achievements   /profile/edit   /insights/report   /insights/chart
+/activity/<did>/<rkey>   /compose   /moderate   /report   /timer/reconcile
+/sign-in   /create-account            (with --logged-out)
 ```
 
-**Record sheets.** `src/utils/sheetRoutes.js#classifyLocation` only turns a
-record permalink into a bottom sheet when the history entry carries a
-`background` state *and* the viewport is mobile — i.e. an in-app tap. A cold
-load of the same URL is deliberately a page. To get the sheet, prefix the
-target with `sheet:` and the harness reproduces the in-app tap (it pushes
-react-router's own `{usr, key, idx}` history state and fires `popstate`):
-
-```
-node scripts/preview/shoot.mjs "sheet:/profile/<did>/to.atpota.tracker.number/<rkey>"
-```
+A page opened cold differs from an in-app open in two ways only: the bar's
+back word falls back to the page's parent instead of popping history, and any
+hint the opener would have handed it (a composer's rkey, a compose payload, a
+feed row) is absent — those pages show their honest "nothing to show" state
+cold, and the way to shoot them filled is a `--click` step from the screen
+that opens them.
 
 Since the fixture's rkeys are generated, there are name shortcuts that look the
-URL up for you (all of them are `sheet:` targets):
+URL up for you:
 
 ```
-detail:Run                 the tracker detail sheet
+detail:Run                 the solo
 detail:"Reading time"
+settings:Run               …/edit  (add /goal, /fields or /categories for an editor page)
 history:Run                …/history
 log:"Garden log"           …/log  (composer / form / time-entry / scorecard,
-                                   picked by substrate, as sheetRoutes does)
-folder:Body                the folder sheet
+                                   picked by collection, as RecordLog does)
+folder:Body                the folder page
 ```
 
 Example:
@@ -221,14 +222,12 @@ labels (docs/multitrack.md §A.2).
 
 ## Known limits
 
-- **Sheets are mobile-only.** At `--size desktop` a `sheet:` / `detail:` target
-  renders as a page (that is the app's own `classifyLocation` rule). The script
-  prints a note when that happens.
-- **No-URL action sheets cannot be opened.** `bskyCompose`, `moderation`,
-  `report`, `achievements`, `dashboardEdit`, `widgetEdit`, `challengeCreate`,
-  `editProfile` and `reconcileTimer` carry non-serializable payloads and have no
-  path (see the table in `sheetRoutes.js`). Screenshotting those needs a click
-  path, not a URL.
+- **A cold page has no opener hint.** `/compose`, `/moderate`, `/report`,
+  `/log/entry`, `/insights/chart` and `/settings/spaces/members` are handed
+  their payload by the screen that opens them (`location.state.hint`); loaded
+  by URL they show their empty state. Reach them with `--click` steps.
+- **Page transitions are not in a screenshot.** The slide between pages is a
+  view transition (docs/multitrack.md §A.5); a shot is the settled page.
 - **The AppView is dark, on purpose.** `VITE_SUPABASE_URL` is left unset, so
   `src/services/supabase.js` exports `null` and every social read degrades to
   empty — the feed shows its real "not switched on yet" copy, leaderboards and

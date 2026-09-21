@@ -190,7 +190,94 @@ table {
   }
 }
 
+/* ---- page motion (docs/multitrack.md §A.5) --------------------------------
+   A page you OPEN slides in from the right over the one you came from, which
+   eases back a little under it; Back slides it out again the way it came.
+   These are view transitions the router starts for navigations that asked
+   for one (every open in state/uiStore.js, every Row / Btn link and BackLink)
+   and RouterBridge names the direction on <html data-nav>. Only the page
+   moves: the root's own old/new pair is told not to animate, so the top bar
+   and the dock stay put and simply show their new words. A browser without
+   view transitions (and a tab switch, which asks for none) keeps the
+   `mt-fade` crossfade `.mt-page` carries in 02-layout.css. */
+
+.mt-page {
+  view-transition-name: mt-page;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(mt-page),
+::view-transition-new(mt-page) {
+  animation-duration: var(--dur-page);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+
+html[data-nav='push'] ::view-transition-new(mt-page) {
+  animation-name: mt-page-in;
+}
+html[data-nav='push'] ::view-transition-old(mt-page) {
+  animation-name: mt-page-under-out;
+}
+/* Leaving: the page on top slides away and the one beneath eases back in. */
+html[data-nav='pop'] ::view-transition-old(mt-page) {
+  animation-name: mt-page-out;
+  z-index: 2;
+}
+html[data-nav='pop'] ::view-transition-new(mt-page) {
+  animation-name: mt-page-under-in;
+}
+
+@keyframes mt-page-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes mt-page-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes mt-page-under-out {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-24%);
+    opacity: 0.6;
+  }
+}
+@keyframes mt-page-under-in {
+  from {
+    transform: translateX(-24%);
+    opacity: 0.6;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
   *,
   *::before,
   *::after {

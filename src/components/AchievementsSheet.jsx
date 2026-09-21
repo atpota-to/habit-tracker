@@ -1,18 +1,22 @@
-import Sheet from './mt/Sheet.jsx'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { equipBadge } from '../state/trackerStore.js'
 import { BADGES } from '../utils/leveling.js'
 import { levelWords } from '../utils/profileView.js'
 
-// LEVEL & ACHIEVEMENTS — MULTITRACK §H ("rows; the level as .mt-fig").
+// LEVEL & ACHIEVEMENTS — MULTITRACK §H ("rows; the level as .mt-fig"): the
+// page at /achievements, opened from the You tab's Achievements row, the
+// Settings row and the level-up toast. Back returns to You.
 //
 // The level is the one big figure; the XP toward the next one is a flat ink
 // line with the figures stated beside it. Every badge is a row — its name, the
 // condition, and the word that equips it — so the locked ones read exactly as
 // well as the earned ones (rule 5: nothing is hidden or gated). The XP
 // breakdown is a run of rows underneath.
-export default function AchievementsSheet({ open, onClose }) {
+export default function AchievementsSheet() {
+  const close = useClosePage('/profile')
   const { level, title, xp, progress, earnedIds, equippedBadge, sources } = useLeveling()
   const earned = new Set(earnedIds)
   const words = levelWords({ level, title, progress })
@@ -21,17 +25,7 @@ export default function AchievementsSheet({ open, onClose }) {
   const ranked = sources.slice().sort((a, b) => b.xp - a.xp)
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Level & achievements"
-      scrim={false}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
-    >
+    <PageFrame title="Level & achievements" back="You" onClose={close}>
       <div className="mt-you-level">
         <div className="mt-fig">{level}</div>
         <div>
@@ -95,6 +89,6 @@ export default function AchievementsSheet({ open, onClose }) {
           </Group>
         </Section>
       ) : null}
-    </Sheet>
+    </PageFrame>
   )
 }

@@ -9,15 +9,12 @@ import Words from './mt/Words.jsx'
 import { Timeline } from './mt/timeline/index.js'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
 import TracksTransport from './TracksTransport.jsx'
-import RecordChooserSheet from './RecordChooserSheet.jsx'
 import { MarkInspector } from './TracksInspector.jsx'
 
 import { useChrome } from '../hooks/useChrome.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
-import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers, refresh, logNumber, tapToggle, stepCounter } from '../state/trackerStore.js'
-import { startClock } from '../state/clockStore.js'
-import { openCreate, openDetail, openFolder } from '../state/uiStore.js'
+import { openCreate, openDetail, openFolder, openRecordChooser } from '../state/uiStore.js'
 import { openOnboarding } from '../state/onboardingStore.js'
 import { useTimelineView, setZoom, shift, today, select } from '../state/timelineStore.js'
 
@@ -43,7 +40,6 @@ import {
   laneScrub,
   matchesQuery,
   windowRange,
-  writeLastClock,
 } from '../utils/homeView.js'
 import { formatStored } from '../utils/scale.js'
 
@@ -54,7 +50,8 @@ import { formatStored } from '../utils/scale.js'
 // per track, an ink playhead at now with the empty future to its right. The
 // screen declares its own chrome through useChrome — the window's name in the
 // top bar, the Timeline | Log toggle, the transport in the dock's action row
-// and Day · Week · Year in its word row — and the shell renders all of it once.
+// and Day · Week · Year in its word row with "+ Track" as its last word, at the
+// thumb — and the shell renders all of it once.
 //
 // Nothing here derives: `utils/timeline.js` turns entries into marks (fractions
 // of a lane), `utils/homeView.js` turns a track into the bounds its today
@@ -152,11 +149,7 @@ export default function TrackersView() {
   const { status, trackers, folders, entriesByTracker, runningTimer } = useTrackers()
   const { zoom, anchor, selected } = useTimelineView()
   const isMobile = useIsMobile()
-  const { session } = useAuth()
-  const did = session?.did
-
   const [folderUri, setFolderUri] = useState(null)
-  const [chooser, setChooser] = useState(false)
   // The board is the live tracks; a search narrows it by name or description
   // and the archived run hangs under it, so an archived track (and the
   // Unarchive row in its settings) is never more than two taps away.
@@ -270,7 +263,6 @@ export default function TrackersView() {
   )
 
   const onSelect = useCallback((id) => select(id), [])
-  const openChooser = useCallback(() => setChooser(true), [])
 
   /* ---- chrome ---- */
 
@@ -328,20 +320,26 @@ export default function TrackersView() {
       centre: isMobile ? toggle : zoomWords,
       // The reading holds the bar's right edge on both sizes: the day's count
       // on a phone (Week.dc.html), the whole status line on desktop
-      // (Desktop-Timeline.dc.html). "+ Track" is the boxed word beside it, as
-      // the artboard draws it and as Leagues and Charts draw theirs.
+      // (Desktop-Timeline.dc.html). On desktop "+ Track" is the boxed word in
+      // the desk foot (the transport draws it); on a phone it is the last
+      // word of the dock's word row, under the thumb rather than at the top
+      // of the screen.
       right: isMobile ? (
-        <>
-          {summaryShort ? <span className="mt-caps mt-dim mt-ellipsis">{summaryShort}</span> : null}
-          <Btn variant="line" size="s" onClick={openCreate}>
-            + Track
-          </Btn>
-        </>
+        summaryShort ? <span className="mt-caps mt-dim mt-ellipsis">{summaryShort}</span> : null
       ) : (
         <span className="mt-caps mt-dim mt-nowrap">{statusLine}</span>
       ),
-      act: <TracksTransport onChoose={openChooser} desktop={!isMobile} />,
-      zoom: zoomWords,
+      act: <TracksTransport onChoose={openRecordChooser} desktop={!isMobile} />,
+      zoom: isMobile ? (
+        <span className="mt-home-zoomrow">
+          {zoomWords}
+          <button type="button" className="mt-word mt-home-newword" onClick={openCreate}>
+            + Track
+          </button>
+        </span>
+      ) : (
+        zoomWords
+      ),
       // The board places its own columns and bleeds to both edges, and the
       // inspector is the page's second column (§C.1, §C.2).
       page: 'flush insp',
@@ -350,7 +348,7 @@ export default function TrackersView() {
       // the same clock. Week.dc.html draws none (§C.1).
       clockStrip: false,
     }),
-    [title, range, summary, summaryShort, statusLine, isMobile, zoom, openChooser]
+    [title, range, summary, summaryShort, statusLine, isMobile, zoom]
   )
   useChrome(chrome)
 
@@ -371,29 +369,6 @@ export default function TrackersView() {
     () => (runningTimer ? shown.find((t) => t.uri === runningTimer.trackerUri) : null) || shown[0] || null,
     [shown, runningTimer],
   )
-
-  /* ---- the time tracks the Record button can arm ---- */
-
-  const timeOptions = useMemo(
-    () =>
-      trackers
-        .filter((t) => substrateOf(t) === 'time' && !t.value?.archivedAt)
-        .map((t) => ({
-          uri: t.uri,
-          name: t.value?.name || 'Untitled',
-          color: t.value?.color,
-          sub: (t.value?.categories || [])[0] || SUBSTRATE_META.time?.label || 'Time',
-        })),
-    [trackers]
-  )
-
-  const pickTimeTrack = (uri) => {
-    setChooser(false)
-    const tracker = trackers.find((t) => t.uri === uri)
-    if (!tracker) return
-    writeLastClock(did, uri)
-    startClock(tracker, { category: (tracker.value?.categories || [])[0] || null })
-  }
 
   /* ---- body ---- */
 
@@ -564,15 +539,6 @@ export default function TrackersView() {
       ) : (
         <span />
       )}
-
-      <RecordChooserSheet
-        open={chooser}
-        title="Record"
-        copy="Which clock should run? The one you pick is remembered on this device."
-        options={timeOptions}
-        onPick={pickTimeTrack}
-        onClose={() => setChooser(false)}
-      />
     </>
   )
 }

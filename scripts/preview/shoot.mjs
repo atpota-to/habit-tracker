@@ -110,10 +110,10 @@ Usage: node scripts/preview/shoot.mjs [flags] <target> [target…]
 
 Targets
   /  /feed  /insights  /challenges  /profile  /settings  /leaderboard
-  /trackers/new  /quick-log  /notifications          (URL-addressable sheets)
-  sheet:<path>                                       (open <path> AS a bottom sheet)
+  /trackers/new  /quick-log  /notifications  /record  /log/past  /achievements
+  /settings/blocked  /challenges/new  /folder/new    (every page has an address)
   detail:<Tracker name>   log:<Tracker name>   history:<Tracker name>
-  folder:<Folder name>                               (fixture-name shortcuts)
+  settings:<Tracker name> folder:<Folder name>       (fixture-name shortcuts)
 
 Flags
   --size phone|desktop|both   default phone (390x844 @2x / 1280x800 @1x)
@@ -531,7 +531,10 @@ function stubExternal(url, resourceType, spaceMembers) {
 
 // ------------------------------------------------------------------ targeting
 
-// A target string → { name, path, asSheet }.
+// A target string → { name, path }. Every screen is a page with an address
+// (docs/multitrack.md §C.3), so a target is a path, or a fixture-name
+// shortcut that resolves to one. (`sheet:<path>` is still accepted and means
+// the path — there are no sheets to open any more.)
 function resolveTarget(raw, fixture) {
   const byName = (kind, label, suffix) => {
     const list = kind === 'folder' ? fixture.snapshot.folders : fixture.snapshot.trackers
@@ -548,33 +551,30 @@ function resolveTarget(raw, fixture) {
   const [head, ...rest] = raw.split(':')
   const arg = rest.join(':')
   let path
-  let asSheet = false
   switch (head) {
     case 'sheet':
       path = arg
-      asSheet = true
       break
     case 'detail':
       path = byName('tracker', arg)
-      asSheet = true
+      break
+    case 'settings':
+      path = byName('tracker', arg, 'edit')
       break
     case 'log':
       path = byName('tracker', arg, 'log')
-      asSheet = true
       break
     case 'history':
       path = byName('tracker', arg, 'history')
-      asSheet = true
       break
     case 'folder':
       path = byName('folder', arg)
-      asSheet = true
       break
     default:
       path = raw
   }
   if (!path.startsWith('/')) throw new Error(`Target "${raw}" must be a path starting with "/"`)
-  return { name: slug(raw), path, asSheet }
+  return { name: slug(raw), path }
 }
 
 const splitUri = (uri) => {
@@ -728,9 +728,6 @@ async function main() {
 
       for (const rawTarget of opts.targets) {
         const target = resolveTarget(rawTarget, fixture)
-        if (target.asSheet && !size.isMobile) {
-          console.log(`  note: ${rawTarget} renders as a PAGE at desktop width — sheets are mobile-only.`)
-        }
         await gotoTarget(page, origin, target)
         await waitForApp(page, opts.loggedOut)
         // --safe-area: stand in for the status bar and the home indicator. The
@@ -830,28 +827,13 @@ async function main() {
   return 0
 }
 
-// Navigate, opening record permalinks AS SHEETS when asked: classifyLocation
-// only makes a bottom sheet when history state carries a `background` AND the
-// viewport is mobile, so a cold load of /profile/:did/:nsid/:rkey is a PAGE.
-// We reproduce the in-app tap by pushing react-router's own history-state
-// shape ({ usr, key, idx }) and firing popstate.
+// Navigate. Every target is a page, so a cold load IS the screen; what differs
+// from an in-app open is only the bar's back word (a cold page falls back to
+// its parent instead of popping history) and any opener hint a page would
+// have been handed (a composer's rkey, a compose payload) — reach those with
+// --click steps from the screen that opens them.
 async function gotoTarget(page, origin, target) {
-  if (!target.asSheet) {
-    await page.goto(origin + target.path, { waitUntil: 'domcontentloaded' })
-    return
-  }
-  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' })
-  await waitForApp(page)
-  await page.evaluate((path) => {
-    const idx = (window.history.state?.idx ?? 0) + 1
-    window.history.pushState(
-      { usr: { background: { pathname: '/', search: '' } }, key: 'preview' + idx, idx },
-      '',
-      path,
-    )
-    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
-  }, target.path)
-  await page.waitForTimeout(350)
+  await page.goto(origin + target.path, { waitUntil: 'domcontentloaded' })
 }
 
 // "Ready" means: the authenticated shell is up (it owns the dock / desktop nav
@@ -867,10 +849,14 @@ async function waitForApp(page, loggedOut = false) {
   // `.mt-app`, so a visibility wait would sit there until it timed out.
   await page.waitForSelector('.mt-app', { state: 'attached', timeout: 30_000 })
   if (loggedOut) {
-    await page.waitForSelector('.mt-landing', { state: 'attached', timeout: 30_000 })
-    await page.waitForFunction((src) => new RegExp(src).test(document.body.textContent || ''), FIXTURE_NAME_RE.source, {
-      timeout: 30_000,
-    })
+    // The landing itself, or one of its two way-in pages (/sign-in,
+    // /create-account), which carry no sample week to wait for.
+    await page.waitForSelector('.mt-landing, .mt-landing-form', { state: 'attached', timeout: 30_000 })
+    if (await page.locator('.mt-landing').count()) {
+      await page.waitForFunction((src) => new RegExp(src).test(document.body.textContent || ''), FIXTURE_NAME_RE.source, {
+        timeout: 30_000,
+      })
+    }
     await page.evaluate(() => document.fonts?.ready).catch(() => {})
     await page.waitForTimeout(250)
     return

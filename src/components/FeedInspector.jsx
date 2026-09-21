@@ -76,7 +76,7 @@ export default function FeedInspector({ uri, item, onClose, board = null, head =
     setOwnerFollowsViewer(null)
     // A new mark starts at the top of its own block, not at the last one's
     // scroll offset.
-    rootRef.current?.closest('.mt-sheet-body')?.scrollTo?.(0, 0)
+    rootRef.current?.scrollIntoView?.({ block: 'nearest' })
     loadEngagement(uri, session?.did, blockedDids()).then((e) => alive && setEng(e))
     // Only fetch the owner→viewer edge when a gate actually needs it.
     if (!isMine && needsOwnerEdge(mode) && ownerDid && session?.did) {

@@ -185,13 +185,14 @@ export default function ChallengesView() {
   const active = challenges.filter((c) => challengeLifecycle(c.value) === 'active').length
   const empty = total === 0
 
-  // §C.1 / §C.2: on a phone the "+ League" word sits in the top bar the way
-  // Week.dc.html puts "+ Track" there; on desktop the artboards keep the bar's
-  // right for the screen's status line and the action moves to the desk foot.
+  // §C.1 / §C.2: "+ League" is the dock's action row on a phone — under the
+  // thumb, where every screen's create word lives (Tracks' "+ Track" is the
+  // last word of its word row) — and the desk foot's button on desktop; the
+  // bar's right keeps the screen's status line where there is room for it.
   const countLine = total > 0 ? leagueCount(total, active, joinedUris.length) : ''
   const chrome = useMemo(() => {
     const add = (
-      <Btn variant="line" size="s" onClick={() => openChallengeCreate(null)}>
+      <Btn variant="line" size={isMobile ? 'l' : 's'} className={isMobile ? 'mt-right' : undefined} onClick={() => openChallengeCreate(null)}>
         + League
       </Btn>
     )
@@ -199,8 +200,8 @@ export default function ChallengesView() {
       left: (
         <span className={`mt-topbar-title mt-ink ${isMobile ? 'mt-caps--l' : 'mt-caps--xl'}`}>Leagues</span>
       ),
-      right: isMobile ? add : countLine ? <span className="mt-caps--l">{countLine}</span> : null,
-      act: isMobile ? null : add,
+      right: countLine ? <span className="mt-caps--l">{countLine}</span> : null,
+      act: add,
       // §C.2: the board keeps its column and what it adds up to is read
       // beside it, rather than half the paper standing empty.
       page: isMobile ? undefined : 'insp',

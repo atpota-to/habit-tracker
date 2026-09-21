@@ -1,23 +1,29 @@
-import { useState, useEffect, useMemo } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useState, useMemo } from 'react'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
+import Empty from './mt/Empty.jsx'
 import { TextArea } from './mt/Field.jsx'
 import { useAuth } from '../hooks/useAuth.js'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { markTrackerShared } from '../state/trackerStore.js'
 import { sendComposedPost } from '../services/postService.js'
 import { pushToast } from '../state/toastStore.js'
 
-// COMPOSE TO BLUESKY — docs/multitrack.md §H.
+// COMPOSE TO BLUESKY — docs/multitrack.md §H, the page at /compose.
 //
 // Opened through uiStore.openBskyCompose for a track's FIRST auto-post (so the
 // user sees exactly what public accountability looks like before it goes out,
 // then it is silent), for a league invite (with the invitees @-mentioned), and
-// for a plain referral link.
+// for a plain referral link. The payload is not serializable into an address,
+// so it rides history.state as the `hint`; opened cold, without one, there is
+// nothing to post and the page says so.
 //
 // The post is a textarea with its grapheme count under it; the mentions ride
 // as facets appended at send time (so the byte offsets stay exact — see
 // services/postService.js) and are listed here dim; the link card is a row.
+// The verb is in the dock's action row, at the thumb.
 const TITLE = { log: 'Share to Bluesky', challenge: 'Invite on Bluesky', invite: 'Invite friends' }
 
 // Just the host of a link — never throws on a malformed uri.
@@ -29,22 +35,18 @@ function hostOf(uri) {
   }
 }
 
-export default function BskyComposeSheet({ open, payload, onClose }) {
-  const { session, oauthClient } = useAuth()
+export default function BskyComposeSheet() {
+  const close = useClosePage('/')
+  const { state } = useLocation()
+  const payload = state?.hint?.payload || null
   const p = payload || {}
-  const [message, setMessage] = useState('')
-  const [mentions, setMentions] = useState([])
+  const { session, oauthClient } = useAuth()
+  // A page mounts fresh for every open (the shell keys it on the pathname), so
+  // the draft seeds once, from the payload.
+  const [message, setMessage] = useState(() => p.message || '')
+  const [mentions, setMentions] = useState(() => p.mentions || [])
   const [posting, setPosting] = useState(false)
   const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    setMessage(p.message || '')
-    setMentions(p.mentions || [])
-    setPosting(false)
-    setCopied(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, p.message])
 
   const external = p.embed?.external || null
   // The remaining-grapheme budget (Bluesky caps at 300); the mention line eats
@@ -64,7 +66,7 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
       await sendComposedPost(agent, session.did, { message, mentions, embed: p.embed, ogImageUrl: p.ogImageUrl })
       if (p.trackerUri) markTrackerShared(p.trackerUri) // first-run track → silent after this
       pushToast('Posted to Bluesky', 'success', 2500)
-      onClose()
+      close()
     } catch {
       pushToast('Couldn’t post to Bluesky. Please try again', 'error')
       setPosting(false)
@@ -83,24 +85,35 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
     }
   }
 
+  if (!payload) {
+    return (
+      <PageFrame title="Share to Bluesky" onClose={close}>
+        <Empty
+          title="Nothing to post"
+          copy="A post is written from a mark, a league or your invite link. Open it from one of those."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      </PageFrame>
+    )
+  }
+
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
+    <PageFrame
       title={TITLE[p.kind] || 'Share to Bluesky'}
       left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+        <button type="button" className="mt-s mt-dim" onClick={close}>
           Cancel
         </button>
       }
+      onClose={close}
+      tabs={false}
       foot={
         <>
-          {/* Cancel is the head's word. The foot's quiet word only exists on
-              a first run, where the post is offered rather than asked for and
+          {/* Cancel is the bar's word. The row's quiet word only exists on a
+              first run, where the post is offered rather than asked for and
               "skip" means something Cancel does not. */}
           {p.firstRun ? (
-            <Btn variant="text" onClick={onClose} disabled={posting}>
+            <Btn variant="text" onClick={close} disabled={posting}>
               Skip this one
             </Btn>
           ) : (
@@ -177,6 +190,6 @@ export default function BskyComposeSheet({ open, payload, onClose }) {
           </Group>
         </Section>
       ) : null}
-    </Sheet>
+    </PageFrame>
   )
 }

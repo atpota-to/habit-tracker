@@ -1,18 +1,24 @@
-import { useState, useEffect, useMemo } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
 import Scrub from './mt/Scrub.jsx'
+import Empty from './mt/Empty.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Field, { TextInput } from './mt/Field.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
+import { useRecordUri } from '../hooks/useRecordUri.js'
 import { useTrackers, addTimeEntry, editTimeEntry, deleteTimeEntry, restoreEntry } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { recordPathForUri } from '../utils/sheetRoutes.js'
 import { formatDuration } from '../utils/duration.js'
 import { todayLocalDate } from '../services/trackerService.js'
 
 /**
  * One session, by hand — MULTITRACK §H ("Time entry: start/end as Scrubs over
- * a 24h band, category words").
+ * a 24h band, category words"): the page at `/profile/:actor/:nsid/:rkey/log`
+ * for a time track (RecordLog.jsx picks it by the record's collection).
  *
  * Start and end are two SCRUBS over the same 24-hour band (minutes since
  * midnight, five-minute steps, read as HH:MM), so the session is dragged into
@@ -21,9 +27,11 @@ import { todayLocalDate } from '../services/trackerService.js'
  * session that ends before it starts ran past midnight and belongs wholly to
  * the day it started (the store's rule, unchanged).
  *
- * With an `rkey` it edits that session in place, and can delete it with undo.
- * Editing only the category or the note leaves the stored seconds untouched,
- * so a sub-minute session survives a re-save.
+ * The session to EDIT rides the opener's hint (`openTimeEntry(uri, rkey)` →
+ * `{ type: 'timeEntry', uri, rkey }`); with an rkey it edits that session in
+ * place and can delete it with undo, without one it adds a session (a cold
+ * link opens fresh). Editing only the category or the note leaves the stored
+ * seconds untouched, so a sub-minute session survives a re-save.
  */
 
 const two = (n) => String(n).padStart(2, '0')
@@ -52,24 +60,51 @@ const dayBefore = (key) => {
   return todayLocalDate(d)
 }
 
-export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
+/** The form's starting values: the session being edited, else the last half hour. */
+function seedFor(entry, today) {
+  if (entry) {
+    const v = entry.value || {}
+    const started = v.startedAt || v.createdAt
+    const d = started ? new Date(started) : new Date()
+    const sm = d.getHours() * 60 + d.getMinutes()
+    const secs = Number(v.value) || 0
+    return {
+      date: v.date || todayLocalDate(d),
+      startMin: sm,
+      endMin: sm + Math.round(secs / 60),
+      category: v.choice || '',
+      note: v.note || '',
+    }
+  }
+  const now = new Date()
+  const sm = now.getHours() * 60 + now.getMinutes()
+  return { date: today, startMin: Math.max(0, sm - 30), endMin: sm, category: '', note: '' }
+}
+
+export default function TimeEntrySheet() {
+  const uri = useRecordUri()
+  const hint = useLocation().state?.hint
+  const rkey = hint?.type === 'timeEntry' && hint.rkey ? hint.rkey : null
+  const close = useClosePage(uri ? recordPathForUri(uri) : '/')
   const { trackers, entriesByTracker } = useTrackers()
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const entry = rkey && tracker ? (entriesByTracker[tracker.uri] || []).find((e) => e.rkey === rkey) : null
   const editing = !!entry
-  // Depend on PRESENCE, not identity: a cold deep-link's entry can arrive after
-  // open (prefill then), but a background resync swapping array objects must
-  // not clobber an in-progress edit.
+  // Depend on PRESENCE, not identity: a session can land after the page (the
+  // DID in the address still resolving; prefill then), but a background
+  // resync swapping array objects must not clobber an in-progress edit.
   const hasEntry = !!entry
 
   const today = todayLocalDate()
   const yesterday = useMemo(() => dayBefore(today), [today])
 
-  const [date, setDate] = useState(today)
-  const [startMin, setStartMin] = useState(9 * 60)
-  const [endMin, setEndMin] = useState(10 * 60)
-  const [category, setCategory] = useState('')
-  const [note, setNote] = useState('')
+  const initial = useRef(null)
+  if (initial.current === null) initial.current = seedFor(entry, today)
+  const [date, setDate] = useState(initial.current.date)
+  const [startMin, setStartMin] = useState(initial.current.startMin)
+  const [endMin, setEndMin] = useState(initial.current.endMin)
+  const [category, setCategory] = useState(initial.current.category)
+  const [note, setNote] = useState(initial.current.note)
   const [busy, setBusy] = useState(false)
   const [pickDate, setPickDate] = useState(false)
   // Whether start/end/day were edited. When editing and they were not, the
@@ -77,37 +112,16 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
   const [timeTouched, setTimeTouched] = useState(false)
 
   useEffect(() => {
-    if (!open) return
-    if (entry) {
-      const v = entry.value || {}
-      const started = v.startedAt || v.createdAt
-      const d = started ? new Date(started) : new Date()
-      const sm = d.getHours() * 60 + d.getMinutes()
-      const secs = Number(v.value) || 0
-      setDate(v.date || todayLocalDate(d))
-      setStartMin(sm)
-      setEndMin(sm + Math.round(secs / 60))
-      setCategory(v.choice || '')
-      setNote(v.note || '')
-    } else {
-      const now = new Date()
-      const sm = now.getHours() * 60 + now.getMinutes()
-      setDate(today)
-      setStartMin(Math.max(0, sm - 30))
-      setEndMin(sm)
-      setCategory('')
-      setNote('')
-    }
+    const s = seedFor(entry, today)
+    setDate(s.date)
+    setStartMin(s.startMin)
+    setEndMin(s.endMin)
+    setCategory(s.category)
+    setNote(s.note)
     setPickDate(false)
     setTimeTouched(false)
-  }, [open, uri, rkey, hasEntry, today])
-
-  useEffect(() => {
-    if (open) return undefined
-    // Reset AFTER the close animation, so the exiting panel keeps its content.
-    const t = setTimeout(() => setBusy(false), 350)
-    return () => clearTimeout(t)
-  }, [open])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uri, rkey, hasEntry])
 
   const categories = tracker?.value?.categories || []
   // Keep a stale label pickable when editing a session whose category was
@@ -159,7 +173,7 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
       }
       if (res?.ok) {
         pushToast(editing ? 'Session updated' : `Logged ${formatDuration(durationSeconds)}`, 'success', 2000)
-        onClose()
+        close()
       }
     } finally {
       setBusy(false)
@@ -169,13 +183,13 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
   const remove = async () => {
     await deleteTimeEntry(tracker, entry)
     pushToast('Session deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, entry) })
-    onClose()
+    close()
   }
 
   const foot = tracker ? (
     <>
-      {/* Cancel lives in the head (§C.3); the foot's quiet word is the
-          destructive one, and only when there is something to destroy. */}
+      {/* Back lives in the bar (§C.3); the row's quiet word is the destructive
+          one, and only when there is something to destroy. */}
       {editing ? (
         <Btn variant="text" size="s" className="mt-neg" onClick={remove} disabled={busy}>
           Delete this session
@@ -190,19 +204,14 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
   ) : null
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      title={editing ? 'Edit a session' : 'Add a session'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Cancel
-        </button>
-      }
-      foot={foot}
-    >
-      {tracker ? (
+    <PageFrame title={editing ? 'Edit a session' : 'Add a session'} back="Solo" onClose={close} foot={foot} tabs={false}>
+      {!tracker ? (
+        <Empty
+          title="No clock here"
+          copy="This page writes a session to one of your own time tracks, and this address isn’t one of them."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      ) : (
         <>
           <Section label="When">
             <Field k="Day" as="div">
@@ -302,7 +311,7 @@ export default function TimeEntrySheet({ open, uri, rkey, onClose }) {
             </Field>
           </Section>
         </>
-      ) : null}
-    </Sheet>
+      )}
+    </PageFrame>
   )
 }

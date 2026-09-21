@@ -1,14 +1,17 @@
-import { useState, useEffect } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useState } from 'react'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Field, { TextInput, TextArea } from './mt/Field.jsx'
 import Btn from './mt/Btn.jsx'
 import HandleTypeahead from './HandleTypeahead.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { createGroup } from '../state/spaceStore.js'
 import { SPACE_COPY } from '../constants/spaces.js'
 import { pushToast } from '../state/toastStore.js'
 
-// CREATE A GROUP SPACE — MULTITRACK §H (a sheet: grab line, head, body, foot).
+// CREATE A GROUP SPACE — MULTITRACK §H, the page at /settings/groups/new
+// (uiStore.openCreateGroup): the bar reads "‹ Settings · NEW GROUP", the
+// body is the form, and the one verb sits in the dock's action row.
 //
 // A simplespace space is just (authority, type, skey) — it has no name field —
 // so the name here becomes a descriptor record written INTO the space, which is
@@ -18,19 +21,12 @@ import { pushToast } from '../state/toastStore.js'
 // league (which anyone can write a participant record against, and which only
 // the AppView honours), this one is enforced by the space authority: a
 // non-member's app is never issued a credential, so it cannot read the repos.
-export default function CreateGroupSheet({ open, onClose }) {
+export default function CreateGroupSheet() {
+  const close = useClosePage('/settings')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [people, setPeople] = useState([])
   const [submitting, setSubmitting] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    setName('')
-    setDescription('')
-    setPeople([])
-    setSubmitting(false)
-  }, [open])
 
   const canSubmit = name.trim().length > 0 && !submitting
 
@@ -45,21 +41,16 @@ export default function CreateGroupSheet({ open, onClose }) {
     setSubmitting(false)
     if (uri) {
       pushToast(people.length ? `Group created with ${people.length} invited` : 'Group created')
-      onClose()
+      close()
     }
   }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
+    <PageFrame
       title="New group"
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Cancel
-        </button>
-      }
+      back="Settings"
+      onClose={close}
+      tabs={false}
       foot={
         <>
           {/* A disabled primary always says why, in the left slot — never in
@@ -113,6 +104,6 @@ export default function CreateGroupSheet({ open, onClose }) {
           <Row k="Alpha" v="Testable, not durable" note={SPACE_COPY.alpha} />
         </Group>
       </Section>
-    </Sheet>
+    </PageFrame>
   )
 }

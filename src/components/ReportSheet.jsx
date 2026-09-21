@@ -1,10 +1,13 @@
-import { useState, useEffect } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import { Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
 import Btn from './mt/Btn.jsx'
+import Empty from './mt/Empty.jsx'
 import Field, { TextArea } from './mt/Field.jsx'
 import { useAuth } from '../hooks/useAuth.js'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { submitReport, REPORT_REASONS, REPORT_DETAILS_MAX, reportingEnabled } from '../services/reportService.js'
 import { pushToast } from '../state/toastStore.js'
 
@@ -27,20 +30,19 @@ const REASON_HELP = Object.fromEntries(REPORT_REASONS.map((r) => [r.value, r.hel
 // MULTITRACK: the taxonomy is a wrapping row of words with the chosen one
 // underlined (§C.5 — an enum is never a select), the chosen reason's help
 // sentence under it, then one note box. The send verb carries its object and
-// sits in the foot, at the thumb.
-export default function ReportSheet({ open, target, onClose }) {
+// sits in the dock's action row, at the thumb.
+//
+// The page at /report (uiStore.openReport). The target rides history.state as
+// the `hint` (the same shape openModeration takes); opened cold, without one,
+// there is nothing to report and the page says so.
+export default function ReportSheet() {
+  const close = useClosePage('/')
+  const { state } = useLocation()
+  const target = state?.hint?.target || null
   const { oauthClient } = useAuth()
   const [reason, setReason] = useState(null)
   const [details, setDetails] = useState('')
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (open) {
-      setReason(null)
-      setDetails('')
-      setBusy(false)
-    }
-  }, [open, target])
 
   const thing = SUBJECT_LABEL[target?.type] || 'content'
   const canSubmit = !!reason && !busy && reportingEnabled && !!target
@@ -51,28 +53,38 @@ export default function ReportSheet({ open, target, onClose }) {
     try {
       await submitReport(oauthClient, target, reason, details)
       pushToast('Report sent. Thank you', 'success')
-      onClose?.()
+      close()
     } catch (e) {
       setBusy(false)
       pushToast(e?.message || 'Couldn’t send this report', 'error')
     }
   }
 
+  if (!target) {
+    return (
+      <PageFrame title="Report" onClose={close}>
+        <Empty
+          title="Nothing to report"
+          copy="Report from a profile, a mark, a track or a league — opening it there brings the thing with it."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      </PageFrame>
+    )
+  }
+
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
+    <PageFrame
       title={`Report ${thing}`}
-      scrim={false}
       left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
+        <button type="button" className="mt-s mt-dim" onClick={close}>
           Cancel
         </button>
       }
+      onClose={close}
       foot={
         <>
-          {/* The one way out is the head's Cancel; the foot carries the verb
-              and its object, at the thumb. */}
+          {/* The one way out is the bar's Cancel; the action row carries the
+              verb and its object, at the thumb. */}
           <span />
           <Btn onClick={submit} disabled={!canSubmit}>
             {busy ? 'Sending…' : 'Send report'}
@@ -106,6 +118,6 @@ export default function ReportSheet({ open, target, onClose }) {
           />
         </Field>
       </Section>
-    </Sheet>
+    </PageFrame>
   )
 }

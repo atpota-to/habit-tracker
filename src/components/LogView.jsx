@@ -7,26 +7,14 @@ import Toggle2 from './mt/Toggle2.jsx'
 import Words from './mt/Words.jsx'
 import { Log, Ledger } from './mt/log/index.js'
 import LogEntryActions from './LogEntryActions.jsx'
-import RecordChooserSheet from './RecordChooserSheet.jsx'
 import { CellInspector } from './TracksInspector.jsx'
 import TrackersSkeleton from './TrackersSkeleton.jsx'
 import TracksTransport from './TracksTransport.jsx'
 
 import { useChrome } from '../hooks/useChrome.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
-import { useAuth } from '../hooks/useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { startClock } from '../state/clockStore.js'
-import {
-  openDetail,
-  openFormComposer,
-  openHistory,
-  openLogComposer,
-  openQuickLog,
-  openScorecard,
-  openTimeEntry,
-} from '../state/uiStore.js'
-import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
+import { openPastEntryChooser, openQuickLog, openRecordChooser } from '../state/uiStore.js'
 import {
   dayKey,
   dayName,
@@ -46,7 +34,6 @@ import {
   monthSpan,
   monthTitle,
   monthWindow,
-  writeLastClock,
 } from '../utils/homeView.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -67,28 +54,13 @@ function addDays(d, n) {
   return x
 }
 
-// Which sheet writes a past entry for this substrate — the same openers the
-// rest of the app uses, so a Back press unwinds the way it always does.
-function openPastEntry(tracker) {
-  const substrate = substrateOf(tracker)
-  if (substrate === 'number') return openHistory(tracker.uri)
-  if (substrate === 'time') return openTimeEntry(tracker.uri)
-  if (substrate === 'list') return openLogComposer(tracker.uri)
-  if (substrate === 'dataset') return openFormComposer(tracker.uri)
-  if (substrate === 'game') return openScorecard(tracker.uri)
-  return openDetail(tracker.uri)
-}
-
 export default function LogView() {
   const { status, trackers, folders, entriesByTracker, runningTimer } = useTrackers()
-  const { session } = useAuth()
   const isMobile = useIsMobile()
 
   const [weeksBack, setWeeksBack] = useState(0)
   const [selected, setSelected] = useState(null)
   const [trackFilter, setTrackFilter] = useState('all')
-  // 'past' = which track to write a past entry on, 'time' = which clock to run.
-  const [chooser, setChooser] = useState(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const [cell, setCell] = useState(null)
 
@@ -161,8 +133,10 @@ export default function LogView() {
     todayKept.total ? ` · ${todayKept.kept} of ${todayKept.total} goals kept today` : ''
   }`
 
-  const openPast = useCallback(() => setChooser('past'), [])
-  const openTimePick = useCallback(() => setChooser('time'), [])
+  // Which track? Each is a short page of rows (ChooserPage): the past entry's
+  // at /log/past, the clock's at /record.
+  const openPast = openPastEntryChooser
+  const openTimePick = openRecordChooser
 
   const toggle = (
     <Toggle2
@@ -288,34 +262,6 @@ export default function LogView() {
     [trackers, entriesByTracker]
   )
 
-  /* ---- the chooser: which track ---- */
-
-  const chooserOptions = useMemo(() => {
-    const list = chooser === 'time' ? active.filter((t) => substrateOf(t) === 'time') : active
-    return list.map((t) => ({
-      uri: t.uri,
-      name: t.value?.name || 'Untitled',
-      color: t.value?.color,
-      sub: chooser === 'time' ? (t.value?.categories || [])[0] || 'Time' : SUBSTRATE_META[substrateOf(t)]?.label || '',
-    }))
-  }, [active, chooser])
-
-  const pickTrack = useCallback(
-    (uri) => {
-      const mode = chooser
-      setChooser(null)
-      const t = trackers.find((x) => x.uri === uri)
-      if (!t) return
-      if (mode === 'time') {
-        writeLastClock(session?.did, uri)
-        startClock(t, { category: (t.value?.categories || [])[0] || null })
-        return
-      }
-      openPastEntry(t)
-    },
-    [chooser, trackers, session]
-  )
-
   /* ---- the desktop ledger ---- */
 
   // The Ledger's columns read in the same order as the board's lanes (folders
@@ -390,19 +336,6 @@ export default function LogView() {
           now={now}
           onCleared={() => setCell(null)}
         />
-
-        <RecordChooserSheet
-          open={!!chooser}
-          title={chooser === 'time' ? 'Record' : 'Add a past entry'}
-          copy={
-            chooser === 'time'
-              ? 'Which clock should run? The one you pick is remembered on this device.'
-              : 'Pick the track, then the day.'
-          }
-          options={chooserOptions}
-          onPick={pickTrack}
-          onClose={() => setChooser(null)}
-        />
       </>
     )
   }
@@ -453,19 +386,6 @@ export default function LogView() {
           </div>
         ) : null}
       </div>
-
-      <RecordChooserSheet
-        open={!!chooser}
-        title={chooser === 'time' ? 'Record' : 'Add a past entry'}
-        copy={
-          chooser === 'time'
-            ? 'Which clock should run? The one you pick is remembered on this device.'
-            : 'Pick the track, then the day.'
-        }
-        options={chooserOptions}
-        onPick={pickTrack}
-        onClose={() => setChooser(null)}
-      />
     </>
   )
 }

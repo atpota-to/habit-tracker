@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import Sheet from './mt/Sheet.jsx'
+import { useLocation } from 'react-router-dom'
+import PageFrame from './PageFrame.jsx'
 import Btn from './mt/Btn.jsx'
+import Empty from './mt/Empty.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Line from './mt/log/Line.jsx'
 import EntryImages from './EntryImages.jsx'
 import { useAuth } from '../hooks/useAuth.js'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { SUBSTRATE_META, substrateOf, inputMethodOf } from '../constants/kinds.js'
 import {
   useTrackers,
@@ -24,7 +27,7 @@ import { hhmm } from '../utils/soloBodyView.js'
 
 /**
  * One mark, read up close — MULTITRACK §H ("Log detail: the entry as a Line
- * plus its text and images, Edit · Delete words").
+ * plus its text and images, Edit · Delete words"): the page at `/log/entry`.
  *
  * The line at the top is the same `Line` the Log draws, so the thing you
  * tapped is the thing you are looking at. Under it the facts as rows, the
@@ -32,7 +35,10 @@ import { hhmm } from '../utils/soloBodyView.js'
  * opens whichever composer owns this substrate) and Delete (two taps — the
  * second one says what it will destroy).
  *
- * Only your OWN logs reach this sheet, so delete is always offered.
+ * The mark rides the opener's hint (`openLog(item)` → `{ type: 'log', item }`,
+ * an already-built feed row from utils/feed.js); opened cold, with no item,
+ * the page has nothing to show and says so. Only your OWN logs reach this
+ * page, so delete is always offered.
  */
 
 const round3 = (n) => Math.round(n * 1000) / 1000
@@ -46,13 +52,26 @@ function readingOf({ isMilestone, substrate, input, value, scale, unit }) {
   return formatReading(round3(fromStored(value || 0, scale)), unit)
 }
 
-export default function LogDetailSheet({ open, item, onClose }) {
-  const { session } = useAuth() // this sheet only shows your own logs
+export default function LogDetailSheet() {
+  const hint = useLocation().state?.hint
+  const item = hint?.type === 'log' ? hint.item || null : null
+  const close = useClosePage('/log')
+  const { session } = useAuth() // this page only shows your own logs
   const { trackers, entriesByTracker } = useTrackers()
   const [confirm, setConfirm] = useState(false)
   useEffect(() => setConfirm(false), [item?.id])
 
-  if (!item) return <Sheet open={open} onClose={onClose} scrim={false} title="Entry" />
+  if (!item) {
+    return (
+      <PageFrame title="Entry" back="Log" onClose={close}>
+        <Empty
+          title="Nothing to show"
+          copy="Open a line from the Log and it reads here, up close."
+          action={<Btn onClick={close}>Back</Btn>}
+        />
+      </PageFrame>
+    )
+  }
 
   const tracker = trackers.find((t) => t.uri === item.uri) || null
   const isMilestone = item.type === 'milestone'
@@ -84,7 +103,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
 
   const remove = async () => {
     if (!tracker) {
-      onClose()
+      close()
       return
     }
     // The record as it stands, kept BEFORE the delete so the undo can put the
@@ -98,12 +117,12 @@ export default function LogDetailSheet({ open, item, onClose }) {
     if (!isMilestone && isTid && doomed?.value) {
       pushToast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, doomed) })
     }
-    onClose()
+    close()
   }
 
-  // Edit opens whichever surface owns this substrate's writing.
+  // Edit opens whichever page owns this substrate's writing, on top of this
+  // one: Back from the composer lands here again, with the edit in the words.
   const edit = () => {
-    onClose()
     if (substrate === 'time') openTimeEntry(item.uri, item.rkey)
     else if (substrate === 'list') openLogComposer(item.uri, item.rkey)
     else if (substrate === 'dataset') openFormComposer(item.uri, item.rkey)
@@ -127,18 +146,7 @@ export default function LogDetailSheet({ open, item, onClose }) {
   )
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
-      title={isMilestone ? 'Step' : 'Entry'}
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Close
-        </button>
-      }
-      foot={foot}
-    >
+    <PageFrame title={isMilestone ? 'Step' : 'Entry'} back="Log" onClose={close} foot={foot}>
       <div className="mt-sb-oneline">
         <Line
           time={item.createdAt ? hhmm(item.createdAt) : ''}
@@ -172,14 +180,11 @@ export default function LogDetailSheet({ open, item, onClose }) {
             k="Track"
             v={item.name}
             t="›"
-            onClick={() => {
-              onClose()
-              openDetail(item.uri)
-            }}
+            onClick={() => openDetail(item.uri)}
             ariaLabel={`Open ${item.name}`}
           />
         </Group>
       </Section>
-    </Sheet>
+    </PageFrame>
   )
 }

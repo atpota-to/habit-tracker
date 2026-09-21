@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
-import RecordPage from './RecordPage.jsx'
+import PageFrame from './PageFrame.jsx'
+import { useClosePage } from '../hooks/useClosePage.js'
 import Btn from './mt/Btn.jsx'
 import Avatar from './mt/Avatar.jsx'
 import Empty from './mt/Empty.jsx'
@@ -46,9 +47,8 @@ export default function LeaderboardView() {
 
   const configured = !!supabase
 
-  // RecordPage declares the chrome from this node, so it has to be STABLE: a
-  // fresh element every render would re-register the chrome on every render
-  // (and every registration re-renders the shell, which re-renders this page).
+  // Opened from the level rows on You; a cold link falls back there.
+  const close = useClosePage('/profile')
   const actions = useMemo(
     () =>
       configured ? (
@@ -130,8 +130,8 @@ export default function LeaderboardView() {
   }
 
   return (
-    <RecordPage title="Leaderboard" actions={actions}>
+    <PageFrame title="Leaderboard" back="You" onClose={close} right={actions}>
       <div className="mt-lb-page">{body}</div>
-    </RecordPage>
+    </PageFrame>
   )
 }

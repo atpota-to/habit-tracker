@@ -114,9 +114,10 @@ function PeopleList({ title, dids, total, emptyCopy }) {
   )
 }
 
-// Someone else's public profile — shared by the bottom sheet
-// (UserProfileSheet) and the standalone page (ProfilePage). `active` gates the
-// data load (the sheet passes `open`, the page `true`).
+// Someone else's public profile — the body of the profile page (ProfilePage,
+// /profile/:actor). `active` gates the data load; `actor` is what the opener
+// already knew about the person ({ handle, displayName, avatar }), so the head
+// paints before the profile round-trip.
 //
 // MULTITRACK §G "You" / Profile.dc.html: the identity block, one line of
 // counts, their week as a mini multitrack, their latest marks as lines. The
@@ -124,8 +125,8 @@ function PeopleList({ title, dids, total, emptyCopy }) {
 // the `/profile/:did/:tab` deep links keep working.
 //
 // The ACTIONS are not here: Follow · Invite to a league · Report · Block are
-// the artboard's foot, so the sheet hands `<ProfileActions/>` to its sticky
-// foot and the page declares it as the dock's action row.
+// the artboard's foot, so the page declares `<ProfileActions/>` as the dock's
+// action row (the desk foot's on a desktop).
 //
 // Everything shown is public data; it degrades to honest copy while the
 // AppView consumer is dark.

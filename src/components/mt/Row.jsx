@@ -86,7 +86,16 @@ const Row = forwardRef(function Row(
   let el
   if (!disabled && to) {
     el = (
-      <Link ref={ref} to={to} className={cls} aria-label={ariaLabel} aria-current={on ? 'true' : undefined} onClick={onClick} {...rest}>
+      <Link
+        ref={ref}
+        to={to}
+        className={cls}
+        aria-label={ariaLabel}
+        aria-current={on ? 'true' : undefined}
+        onClick={onClick}
+        viewTransition
+        {...rest}
+      >
         {body}
       </Link>
     )

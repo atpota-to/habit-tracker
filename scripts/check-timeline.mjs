@@ -51,11 +51,12 @@ function group(name, fn) {
    Fixtures — the stored shapes, not convenient ones.
    ========================================================================== */
 
-const NOW = (() => {
-  const d = new Date()
-  d.setHours(14, 32, 0, 0)
-  return d
-})()
+// A PINNED clock, never the real one: the fixtures below date their entries
+// relative to NOW (yesterday, three days ago…) and the assertions expect them
+// inside this week's window, which the real clock breaks every Monday morning
+// (nothing is "earlier this week" yet). The artboards' moment — a Saturday at
+// 14:32 — keeps five earlier days in the week. Local time, like the app.
+const NOW = new Date(2026, 8, 19, 14, 32, 0, 0)
 
 const day = (n) => {
   const d = new Date(NOW)

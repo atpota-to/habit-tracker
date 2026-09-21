@@ -27,9 +27,9 @@
 
 :root {
   /* ---- paper and ink (§A.1) ------------------------------------------
-     Paper is the ONLY background. Chrome — top bar, dock, sheets — is paper
-     too; a sheet is separated by its scrim and a 1px ink line, never by a
-     second surface colour. */
+     Paper is the ONLY background. Chrome — top bar, dock — is paper too; a
+     page is separated from its chrome by a 1px ink line, never by a second
+     surface colour. */
   --pa: #ECEBE6; /* paper */
   --tx: #1B1B1A; /* ink — text, filled marks, primary button fill, the playhead */
   /* Dim ink — keys, meta, timestamps, inactive nav words, captions.
@@ -41,7 +41,6 @@
   /* Press wash on rows and buttons while :active. Never at rest. */
   --pr: color-mix(in srgb, var(--tx) 6%, transparent);
   /* Sheet backdrop. Flat, never blurred. */
-  --scrim: rgba(27, 27, 26, 0.42);
   /* The record dot. Recording state ONLY — the one red in the app. */
   --rec: #C0392B;
   /* Destructive confirm text and error copy only. Not misses, not "behind". */
@@ -92,7 +91,7 @@
      96px — the narrowest that reads. 220px on desktop, below. */
   --label-col: 96px;
   --insp-w: 320px; /* the desktop inspector column */
-  --sheet-w: 420px; /* a sheet on desktop — a right-side panel */
+  --narrow-w: 680px; /* a page that used to be a sheet, on desktop */
   --sw: 8px; /* an inline label swatch; 10px in a lane label, 12/14px in a head */
   --jot-gut: 44px; /* the margin-jot timestamp gutter (§D, Jot) */
 
@@ -123,7 +122,7 @@
   --dur-1: 60ms; /* mark feedback */
   --dur-2: 120ms; /* values, page crossfade */
   --dur-3: 180ms; /* the longest permitted */
-  --dur-sheet: 300ms; /* sheet slide */
+  --dur-page: 300ms; /* the page push: a page slides in over the one you came from */
 }
 
 /* ---------------------------------------------------------------------------
@@ -137,7 +136,6 @@
   --grid: #2A2B2E;
 
   --pr: color-mix(in srgb, var(--tx) 8%, transparent);
-  --scrim: rgba(0, 0, 0, 0.58);
   --rec: #C0392B; /* the record dot is the same red in both faces */
   --neg: #E0806F;
   --paper-off: color-mix(in srgb, var(--tx) 4%, var(--pa));

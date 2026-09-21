@@ -46,8 +46,8 @@ export { default as Tapper } from './Tapper.jsx'
 export { default as Hold } from './Hold.jsx'
 export { default as Jot } from './Jot.jsx'
 
-// surfaces
-export { default as Sheet } from './Sheet.jsx'
+// surfaces — a flow is a page (components/PageFrame.jsx), so the only
+// surface primitive left is the desktop inspector column.
 export { default as Inspector, InspectorSection } from './Inspector.jsx'
 
 // identity and feedback

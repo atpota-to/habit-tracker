@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { cx } from './mt/cx.js'
 import TopBar from './mt/TopBar.jsx'
 import Dock from './mt/Dock.jsx'
-import Sheet from './mt/Sheet.jsx'
+import BackLink from './mt/BackLink.jsx'
 import Btn from './mt/Btn.jsx'
+import RouterBridge from './RouterBridge.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Inspector, { InspectorSection } from './mt/Inspector.jsx'
 import PdsHostChooser from './PdsHostChooser.jsx'
@@ -17,6 +19,7 @@ import SignInForm from './landing/SignInForm.jsx'
 import { buildLandingSample } from '../utils/landingSample.js'
 import { dayName, keptSummary, labelForWindow, windowFor } from '../utils/timeline.js'
 import { windowRange } from '../utils/homeView.js'
+import { setNextNav } from '../utils/navDirection.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // THE LANDING — the logged-out page (docs/multitrack.md §G "Landing";
@@ -33,8 +36,12 @@ import { windowRange } from '../utils/homeView.js'
 // TopBar, and on a phone a Dock whose action row is the transport — `Sign in`
 // where Stop sits, `Create an account` where + Mark sits — with the four
 // section words in the word row; on desktop the inspector column holds the
-// sign-in and the desk foot carries the words. Signing in on a phone opens a
-// sheet with the handle field; on desktop the field is already there.
+// sign-in and the desk foot carries the words. Signing in on a phone opens
+// the /sign-in PAGE — the handle field under a bar, "Sign in" in the dock's
+// action row — and "Create an account" the /create-account page; on desktop
+// the field is already in the inspector, and the pages are the same pages
+// (a shared link to either works). Both slide in and Back slides them out
+// (§A.5), the way every page in the app moves.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const SECTIONS = [
@@ -59,8 +66,11 @@ const reducedMotion = () =>
 export default function Login() {
   const { login, authError } = useAuth()
   const isMobile = useIsMobile()
+  const location = useLocation()
+  const navigate = useNavigate()
 
-  const [modal, setModal] = useState(null) // null | 'signin' | 'create'
+  // Which page: the landing, or one of the two ways in.
+  const modal = location.pathname === '/sign-in' ? 'signin' : location.pathname === '/create-account' ? 'create' : null
   const [active, setActive] = useState('board')
   // The dock reports its own height (the sum of the rows it shows); the page
   // reserves it, as the shell does.
@@ -77,14 +87,26 @@ export default function Login() {
   }, [])
   const now = useMemo(() => new Date(tick), [tick])
 
-  // Escape closes a sheet. (Inside the shell that is the shared backdrop's
-  // job; out here nobody else is listening.)
+  const openPage = useCallback(
+    (path) => {
+      setNextNav('push')
+      navigate(path, { viewTransition: true })
+    },
+    [navigate],
+  )
+  const close = useCallback(() => {
+    setNextNav('pop')
+    if (location.key !== 'default') navigate(-1)
+    else navigate('/', { replace: true, viewTransition: true })
+  }, [navigate, location.key])
+
+  // Escape leaves a way-in page, as it leaves any page.
   useEffect(() => {
     if (!modal) return undefined
-    const onKey = (e) => e.key === 'Escape' && setModal(null)
+    const onKey = (e) => e.key === 'Escape' && close()
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [modal])
+  }, [modal, close])
 
   // Which section the page is at — the last one whose top has scrolled past
   // the upper part of the viewport — so the word row follows the reader.
@@ -122,20 +144,20 @@ export default function Login() {
     document.getElementById(id)?.scrollIntoView({ behavior, block: 'start' })
   }, [])
 
-  const openSignIn = useCallback(() => setModal('signin'), [])
-  const openCreate = useCallback(() => setModal('create'), [])
-  const close = useCallback(() => setModal(null), [])
-  // From the sheet: let it close (and release the page) before the page moves.
+  const openSignIn = useCallback(() => openPage('/sign-in'), [openPage])
+  const openCreate = useCallback(() => openPage('/create-account'), [openPage])
+  // From a way-in page: go back to the landing, then move it once it is
+  // there (the page slide is --dur-page long).
   const goInfoFromSheet = useCallback(() => {
-    setModal(null)
-    setTimeout(() => go('data'), 80)
-  }, [go])
+    close()
+    setTimeout(() => go('data'), 360)
+  }, [close, go])
   // On desktop the field is already on screen: the page-end "Sign in" is a
   // shortcut to it, not a second form.
   const signInHere = useCallback(() => {
-    if (isMobile) setModal('signin')
+    if (isMobile) openSignIn()
     else document.getElementById('lp-signin-handle')?.focus()
-  }, [isMobile])
+  }, [isMobile, openSignIn])
 
   /* ---- the words in the chrome ---- */
 
@@ -145,8 +167,60 @@ export default function Login() {
   const summary = keptSummary(sample.trackers, sample.entriesByTracker, now, now)
   const statusLine = `Now ${hhmm(now)} · ${dayName(now)}${summary ? ` · ${summary}` : ''}`
 
+  /* ---- the two ways in, as pages ---- */
+
+  if (modal) {
+    const signin = modal === 'signin'
+    // On a phone the sign-in's primary is the dock's action row, with the
+    // quiet "How your data works" as the text secondary beside it (§C.3);
+    // the host chooser is rows and needs no row of its own.
+    const dock = isMobile && signin
+    return (
+      <>
+        <RouterBridge />
+        <div className="mt-app" style={{ '--dock-h': dock ? 'var(--act-h)' : '0px', '--clock-h': '0px' }}>
+          <TopBar
+            desktop={!isMobile}
+            left={<BackLink onClick={close}>Back</BackLink>}
+            title={signin ? 'Sign in' : 'Create an account'}
+          />
+          <main className="mt-page mt-page--narrow mt-landing-form">
+            {signin ? (
+              <SignInForm
+                id="lp-page"
+                submit={!isMobile}
+                info={!isMobile}
+                autoFocus
+                onCreate={openCreate}
+                onInfo={goInfoFromSheet}
+                error={authError}
+              />
+            ) : (
+              <PdsHostChooser onCreate={(host) => login(host)} />
+            )}
+          </main>
+          {dock ? (
+            <Dock
+              act={
+                <div className="mt-pagefoot">
+                  <Btn variant="text" onClick={goInfoFromSheet}>
+                    How your data works
+                  </Btn>
+                  <Btn type="submit" form="lp-page" size="l">
+                    Sign in
+                  </Btn>
+                </div>
+              }
+            />
+          ) : null}
+        </div>
+      </>
+    )
+  }
+
   return (
     <>
+      <RouterBridge />
       <div className="mt-app" style={{ '--dock-h': isMobile ? dockH : '0px', '--clock-h': '0px' }}>
         <TopBar
           desktop={!isMobile}
@@ -259,30 +333,6 @@ export default function Login() {
           </div>
         )}
       </div>
-
-      {/* The phone's sign-in: the field in a sheet, the primary in its foot
-          with the quiet "How your data works" as the text secondary beside it
-          (§C.3). The auth error, if any, is already printed under the intro. */}
-      <Sheet
-        open={modal === 'signin'}
-        onClose={close}
-        title="Sign in"
-        foot={
-          <>
-            <Btn variant="text" onClick={goInfoFromSheet}>
-              How your data works
-            </Btn>
-            <Btn type="submit" form="lp-sheet" size="l">
-              Sign in
-            </Btn>
-          </>
-        }
-      >
-        <SignInForm id="lp-sheet" submit={false} info={false} autoFocus onCreate={openCreate} onInfo={goInfoFromSheet} />
-      </Sheet>
-      <Sheet open={modal === 'create'} onClose={close} title="Create an account">
-        <PdsHostChooser onCreate={(host) => login(host)} />
-      </Sheet>
     </>
   )
 }

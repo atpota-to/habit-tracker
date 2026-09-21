@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import Sheet from './mt/Sheet.jsx'
+import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Sw from './mt/Sw.jsx'
@@ -8,12 +8,14 @@ import Empty from './mt/Empty.jsx'
 
 import { useTrackers, saveQuickLog } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { useClosePage } from '../hooks/useClosePage.js'
 import { haptic } from '../utils/haptics.js'
 import { SUBSTRATE_META, substrateOf } from '../constants/kinds.js'
 import { moveChild, moveTop, normalizeQuickLog, resolveLayout, stripUri } from '../utils/quicklog.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MARK · ORDER — the order the Mark sheet lists your tracks in.
+// MARK · ORDER — the order Mark lists your tracks in: the page at
+// /quick-log/edit, opened by the Edit word in Mark's top bar.
 //
 // WORDS, NOT WIDGETS (docs/multitrack.md rule 4): reordering is "Move up" and
 // "Move down" on the row itself, not a grip a finger has to find and hold, and
@@ -50,38 +52,53 @@ function MoveWords({ onUp, onDown, upDisabled, downDisabled, what }) {
   )
 }
 
-export default function QuickLogEditor({ open, onClose }) {
-  const { trackers, preferences } = useTrackers()
+/** The stored arrangement, materialized over the live tracks. */
+function arrangement(preferences, active, byUri) {
+  const config = normalizeQuickLog(preferences?.value?.quickLog)
+  return { items: resolveLayout(config, active), removed: config.removed.filter((u) => byUri[u]) }
+}
+
+export default function QuickLogEditor() {
+  const { trackers, preferences, status } = useTrackers()
+  const close = useClosePage('/quick-log')
   const active = trackers.filter((t) => !t.value?.archivedAt)
   const byUri = Object.fromEntries(active.map((t) => [t.uri, t]))
 
-  const [items, setItems] = useState([])
-  const [removed, setRemoved] = useState([])
+  // Materialize the stored arrangement on mount, so a track that has never
+  // been arranged (it shows as a trailing row) can be moved and hidden like
+  // the rest.
+  const [items, setItems] = useState(() => arrangement(preferences, active, byUri).items)
+  const [removed, setRemoved] = useState(() => arrangement(preferences, active, byUri).removed)
   const itemsRef = useRef(items)
   itemsRef.current = items
-
-  // Materialize the stored arrangement on open, so a track that has never been
-  // arranged (it shows as a trailing row) can be moved and hidden like the rest.
+  // A page opened cold can mount before the store has loaded; take the
+  // arrangement again when it lands, but never over a change already made.
+  const touched = useRef(false)
   useEffect(() => {
-    if (!open) return
-    const config = normalizeQuickLog(preferences?.value?.quickLog)
-    setItems(resolveLayout(config, active))
-    setRemoved(config.removed.filter((u) => byUri[u]))
-  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (touched.current) return
+    const next = arrangement(preferences, active, byUri)
+    setItems(next.items)
+    setRemoved(next.removed)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, preferences, trackers])
 
   const move = (index, dir) => {
+    touched.current = true
     haptic('light')
     setItems(moveTop(itemsRef.current, index, dir))
   }
   const moveIn = (folderId, index, dir) => {
+    touched.current = true
     haptic('light')
     setItems(moveChild(itemsRef.current, folderId, index, dir))
   }
   const hide = (uri) => {
+    touched.current = true
     setItems(stripUri(itemsRef.current, uri))
     setRemoved((r) => (r.includes(uri) ? r : [...r, uri]))
   }
   const show = (uri) => {
+    touched.current = true
     setRemoved((r) => r.filter((u) => u !== uri))
     setItems((its) => [...its, { type: 'tracker', uri, size: 'full' }])
   }
@@ -89,7 +106,7 @@ export default function QuickLogEditor({ open, onClose }) {
   const save = () => {
     saveQuickLog({ items, removed })
     pushToast('Mark order saved', 'info', 2500)
-    onClose()
+    close()
   }
 
   const trackRow = (item, i, list, folderId) => {
@@ -123,19 +140,14 @@ export default function QuickLogEditor({ open, onClose }) {
   }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrim={false}
+    <PageFrame
       title="Mark · order"
-      left={
-        <button type="button" className="mt-s mt-dim" onClick={onClose}>
-          Cancel
-        </button>
-      }
+      back="Mark"
+      onClose={close}
+      tabs={false}
       foot={
         <>
-          <Btn variant="text" onClick={onClose}>
+          <Btn variant="text" onClick={close}>
             Discard the changes
           </Btn>
           <Btn onClick={save}>Save the order</Btn>
@@ -143,8 +155,8 @@ export default function QuickLogEditor({ open, onClose }) {
       }
     >
       <p className="mt-copy mt-dim mt-mb-3">
-        The order here is the order the Mark sheet lists your tracks in. A hidden track keeps recording — it just
-        stops asking.
+        The order here is the order Mark lists your tracks in. A hidden track keeps recording — it just stops
+        asking.
       </p>
 
       <Section label="Order">
@@ -211,6 +223,6 @@ export default function QuickLogEditor({ open, onClose }) {
           </Group>
         </Section>
       ) : null}
-    </Sheet>
+    </PageFrame>
   )
 }

@@ -8,8 +8,7 @@ import { DESKTOP_PX } from './constants.js'
  * It exists inside `mt/` so a presentational primitive can answer "am I the
  * phone shape or the desktop shape?" without importing from `src/hooks`,
  * `src/state` or `src/services`. It agrees with `hooks/useIsMobile.js`
- * (`max-width: 999px`) by construction — both read the same line, which
- * `sheetRoutes.classifyLocation` also uses to route sheet-vs-page. Keep the
+ * (`max-width: 999px`) by construction — both read the same line. Keep the
  * two in step.
  *
  * SSR / first paint: returns false until the effect runs, so the phone shape

@@ -35,6 +35,14 @@
   animation: mt-fade var(--dur-2) var(--ease-out);
 }
 
+/* The shell moves focus to a new page (Layout.jsx) so a screen reader and the
+   keyboard land on it after a push or a pop. A page is a region, not a
+   control: the ring is for controls (00-base.css). */
+.mt-page:focus,
+.mt-page:focus-visible {
+  outline: none;
+}
+
 /* Timelines and ledgers place their own columns and bleed to both edges. */
 .mt-page--flush {
   padding-left: 0;
@@ -135,8 +143,8 @@
 /* ---- desktop (§C.2) -------------------------------------------------------
    No dock. The screen is a grid: the content on the left, an inspector column
    on the right holding whatever is selected, its actions, this week's figures
-   and the spec. 1000px is the breakpoint hooks/useIsMobile.js agrees with,
-   because sheetRoutes.classifyLocation uses it to route sheet-vs-page. */
+   and the spec. 1000px is the breakpoint hooks/useIsMobile.js and
+   mt/useDesktop.js agree with. */
 
 @media (min-width: 1000px) {
   .mt-page {
@@ -164,6 +172,27 @@
     padding-left: 0;
     padding-right: 0;
   }
+
+  /* A page that used to be a sheet keeps a sheet's measure on the desktop
+     (components/PageFrame.jsx): a run of rows across the whole width is not
+     a form. --narrow-w is the column; the gutters ride outside it. */
+  .mt-page--narrow {
+    max-width: calc(var(--narrow-w) + 2 * var(--gut));
+    margin-left: auto;
+    margin-right: auto;
+  }
+  /* An inspector block that IS a narrow page's body (the activity thread)
+     draws no column edge: there is no column beside it to mark. */
+  .mt-page--narrow > .mt-insp {
+    border-left: 0;
+  }
+}
+
+/* While a page transition runs, the slide in 00-base.css is the motion: the
+   crossfade above would only soften it. A browser without view transitions
+   never matches this and keeps the fade. */
+html:active-view-transition .mt-page {
+  animation: none;
 }
 
 /* The inspector column itself. On a phone it is just a block under the

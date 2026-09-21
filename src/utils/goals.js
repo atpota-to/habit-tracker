@@ -186,14 +186,14 @@ function deriveStreak(tracker, entries, goal, now) {
   })
 }
 
-function deriveReach(goal, series, outputScale, targetScale, unit) {
+function deriveReach(goal, series, outputScale, targetScale, unit, now) {
   const agg = series.basisCount ? 'sum' : goal.aggregation || 'latest'
   const startScaled = Number(goal.startValue) || 0
   // `scope`/`period` narrow the entries to the current period. They were only
   // honoured for `mean`; a summed reach ("20 km a week") needs the same window,
   // and the shared #goal def already carries the fields for every aggregation.
   // `latest` is a single reading, so a window changes nothing for it.
-  const scoped = goal.scope && agg !== 'latest' ? entriesInScope(series.list, goal) : series.list
+  const scoped = goal.scope && agg !== 'latest' ? entriesInScope(series.list, goal, now) : series.list
   const raw = agg === 'mean' ? meanScaled(scoped) : targetCurrentScaled(scoped, agg, startScaled)
   const currentReal = fromStored(raw, outputScale)
   const targetReal = fromStored(Number(goal.targetValue) || 0, targetScale)
@@ -309,7 +309,7 @@ export function deriveGoalStatus(tracker, entries, { now = new Date() } = {}) {
   const bag = { list: resolved.series, basisCount: !!resolved.basisCount, fmt: resolved.fmt || null }
   const { outputScale, targetScale, unit } = resolved
 
-  if (goal.type === 'reach') return deriveReach(goal, bag, outputScale, targetScale, unit)
+  if (goal.type === 'reach') return deriveReach(goal, bag, outputScale, targetScale, unit, now)
   if (goal.type === 'range') return deriveRange(goal, bag, outputScale, targetScale, unit)
   if (goal.type === 'limit') return deriveLimit(goal, bag, outputScale, targetScale, unit, now)
 

@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { useLeveling } from '../hooks/useLeveling.js'
 import { markLevelClaimed } from '../state/trackerStore.js'
-import { openLevelUp } from '../state/levelStore.js'
+import { pushToast } from '../state/toastStore.js'
+import { openAchievements } from '../state/uiStore.js'
 import { schemesUnlockedBetween, titleUnlockedBetween, titleForLevel } from '../utils/leveling.js'
 
-// Watches the derived level against the persisted `claimedLevel` and fires the
-// level-up celebration when it genuinely advances. Renders nothing — a
-// side-effect bridge.
+// Watches the derived level against the persisted `claimedLevel` and says so
+// when it genuinely advances: a TOAST in ink on paper — "Level 7 · Sapling",
+// with "See it" opening the achievements page — never a modal over whatever
+// you were doing (docs/multitrack.md §B.7). Renders nothing — a side-effect
+// bridge.
 //
 // The derived level is UNSTABLE right after a launch: the local derivation
 // settles first, then the authoritative AppView XP (and referral XP) load and can
@@ -32,13 +35,10 @@ export default function LevelWatcher() {
         return
       }
       if (level > claimed) {
-        openLevelUp({
-          from: claimed,
-          to: level,
-          title: titleForLevel(level),
-          newTitle: titleUnlockedBetween(claimed, level),
-          schemes: schemesUnlockedBetween(claimed, level),
-        })
+        const rank = titleUnlockedBetween(claimed, level) || titleForLevel(level)
+        const schemes = schemesUnlockedBetween(claimed, level)
+        const tail = schemes.length ? ` · ${schemes.length} colour ${schemes.length === 1 ? 'scheme' : 'schemes'} unlocked` : ''
+        pushToast(`Level ${level} · ${rank}${tail}`, 'info', 8000, { label: 'See it', onAction: openAchievements })
         markLevelClaimed(level)
       }
       // Deliberately no `else if (level < claimed)` — never lower claimedLevel
