@@ -17,12 +17,22 @@ const FOCUSABLE = 'input, textarea, [contenteditable="true"], [contenteditable="
 
 // A text field is "auto-focused" if it (or a descendant) mounted as the active
 // element. We blur it so the keyboard only opens on a deliberate tap.
+//
+// The one exception is a field the user's own tap brought into being — the
+// `+ Add a …` row that becomes the field when pressed (mt/AddRow.jsx), a
+// row's rename opened by its Edit word: there the tap IS the deliberate act,
+// and blurring would make the person tap twice. Such a field carries
+// `data-tap-focus` and is left alone.
+const TAP_FOCUS = '[data-tap-focus]'
+
 function blurIfAutoFocused(node) {
   if (node.nodeType !== 1) return
   const active = document.activeElement
   if (!active || active === document.body) return
   if (node === active || node.contains(active)) {
-    if (active.matches && active.matches(FOCUSABLE)) active.blur()
+    if (!active.matches) return
+    if (active.matches(TAP_FOCUS) || active.closest(TAP_FOCUS)) return
+    if (active.matches(FOCUSABLE)) active.blur()
   }
 }
 

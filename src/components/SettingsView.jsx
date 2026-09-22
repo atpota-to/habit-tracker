@@ -201,9 +201,7 @@ export default function SettingsView() {
         </div>
       </Section>
 
-      <Section label="Tab order">
-        <NavOrderEditor />
-      </Section>
+      <NavOrderEditor />
 
       <Section label="Achievements">
         <Group>

@@ -234,7 +234,7 @@ local storage is the pre-paint cache, the record is the source of truth on sign-
 `SettingsSync` applies the loaded record to the DOM). It's a personal UI record —
 the consumer ignores it. The **Mark** rows honor the handedness setting too.
 The **bottom tab bar** order (`preferences.navOrder`) is reorderable in Settings
-(`NavOrderEditor`, rows with Move up · Move down words) and **adapts to
+(`NavOrderEditor`, a `Reorder` word then drag) and **adapts to
 handedness**: the order is stored in a right-hand frame and mirrored for left
 hand (`utils/navConfig.js` — `displayOrder`/`toCanonical`), and the dock's
 transport row mirrors to the reachable side via `[data-hand]` CSS. Right-hand
@@ -409,8 +409,9 @@ collapsed TrackersView section (Unarchive lives in the detail sheet).
 Per-tracker **CSV/JSON export** in Settings and a whole-account **Download my
 data** button in app Settings (`utils/exportData.js`). Deleting a tracker now
 also deletes its entry records from the PDS (the confirm button says how many).
-Project milestones are editable in place (an "Edit list" mode in the detail
-sheet: inline rename, up/down reorder that rewrites `order`, remove). The
+Project milestones are editable in place (an "Edit list" mode in the solo:
+inline rename, remove; a separate `Reorder` word turns the steps into drag
+handles and rewrites `order` through `moveMilestoneTo`). The
 Feed's Global/Following timelines paginate ("Show older activity") on an
 `indexed_at` cursor. Related fixes: Duplicate re-stamps `connection.connectedAt` (no phantom history
 import), editing a connection preserves `connectedAt`, connected-tracker sync
@@ -696,9 +697,13 @@ still written for the enums but no CSS keys off them.
 `src/components/mt/*` (see its `README.md`): `Row`/`Group`/`Section`, `Words`,
 `Swatches`/`Sw`, `Field` + inputs, `Btn` (ink · line · text · rec · stop),
 `Inspector`, `Avatar`, `Empty`, `Skeleton`, `TopBar`/`Dock`/`Tabs`/
-`Status`/`ClockStrip`, and the four mechanics on one shared pointer engine
-(`mt/useScrub.js` — never reimplement pointer handling; a 4px intent threshold,
-`touch-action: pan-y`, haptics, a keyboard path and a typed fallback each):
+`Status`/`ClockStrip`, and the five mechanics — four on one shared pointer
+engine (`mt/useScrub.js` — never reimplement pointer handling; a 4px intent
+threshold, `touch-action: pan-y`, haptics, a keyboard path and a typed
+fallback each) plus **Reorder** (`mt/Reorder.jsx` on `mt/useReorder.js`, the
+one vertical drag: a `Reorder` word at a section head turns a run of rows
+into handles, press and drag or ↑/↓; no per-row arrows, grips or Move words
+anywhere, and `mt/AddRow.jsx` is every run's `+ Add a …` foot):
 **Scrub** (drag-or-type a figure; scaled integers via `utils/scale.js`),
 **Tapper** (tap to count; `onSettle` 2s after the last tap is when you write),
 **Hold** (press-and-hold 330ms to start a clock, tap to stop; the caller owns

@@ -34,7 +34,6 @@ export default function ListConfigSettings({ tracker }) {
 
   return (
     <div className="mt-tset-sub-block">
-      <div className="mt-caps--s mt-mb-1">Choices</div>
       <VocabularyEditor
         value={vocab}
         onChange={(x) => {

@@ -131,24 +131,29 @@ export function setTap(items, uri, tap) {
   return items.map((it) => (it.type === 'folder' ? { ...it, items: (it.items || []).map(set) } : set(it)))
 }
 
-function swap(list, i, j) {
+// Move one entry from `from` to `to` (splice it out, splice it in), never a
+// swap: the rows between the two slots shift by one, which is what a dragged
+// row reads as. Out-of-range or equal indices return the list untouched.
+function moveIndex(list, from, to) {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list
   const next = list.slice()
-  ;[next[i], next[j]] = [next[j], next[i]]
+  const [held] = next.splice(from, 1)
+  next.splice(to, 0, held)
   return next
 }
 
-export function moveTop(items, index, dir) {
-  const j = index + dir
-  if (j < 0 || j >= items.length) return items
-  return swap(items, index, j)
+// Move a top-level item (a tracker or a folder) from `from` to `to`.
+export function moveTopTo(items, from, to) {
+  return moveIndex(items, from, to)
 }
 
-export function moveChild(items, folderId, index, dir) {
+// Move a tracker inside the folder `folderId` from `from` to `to`.
+export function moveChildTo(items, folderId, from, to) {
   return items.map((it) => {
     if (it.type !== 'folder' || it.id !== folderId) return it
-    const j = index + dir
-    if (j < 0 || j >= (it.items || []).length) return it
-    return { ...it, items: swap(it.items || [], index, j) }
+    const kids = it.items || []
+    const next = moveIndex(kids, from, to)
+    return next === kids ? it : { ...it, items: next }
   })
 }
 

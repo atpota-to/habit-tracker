@@ -546,6 +546,19 @@ tag dim. A pressable row is a real `<a>` or `<button>` and shows `--pr` while
 active. A locked row shows `.mt-lock` (10px narrow caps, 1px ink box, 2px 6px
 padding) and, when it has one, a `.mt-note` under the row with the reason.
 
+**A run you can put in order** (categories, fields, the tab order, a
+folder's tracks, a report's charts, a project's steps, Mark's rows) carries
+nothing on its rows that says "move": no arrows, no grip, no `Move up ·
+Move down` words. The one word is **`Reorder`** at the section head (a
+`Section`'s `action`, or a `.mt-run-head` over a bare run). It turns the run
+into handles — press a row and drag it up or down, or focus it and press ↑/↓
+— and reads `Done` until you leave; while it is on, the rows' own words and
+fields go inert, so a press is never a Remove (`mt/Reorder.jsx`, the fifth
+mechanic, §D). A run's foot is **`+ Add a …`**, a pressable row at the touch
+floor that becomes the field itself when pressed, `Add` as its word
+(`mt/AddRow.jsx`) — never an idle field with a placeholder pretending to be
+a label, never a button beside it.
+
 ### C.5 Words
 
 `mt-words` is a flex row of `mt-word` buttons, gap 16–18px, 14px. The chosen one
@@ -586,7 +599,9 @@ Scrub.jsx     <Scrub value min max step unit onChange onCommit target format par
 Tapper.jsx    <Tapper count goal onTap onSettle/>  tap-to-count; ticks + ghosts
 Hold.jsx      <Hold running onStart onStop label/>  press-and-hold to start, tap to stop
 Jot.jsx       <Jot placeholder onCommit stamp/>  timestamp gutter + input
-Sheet.jsx     <Sheet open onClose title left right foot children labelledBy/>
+Reorder.jsx   <Reorder active count onMove label className>{(rowProps) => rows}</Reorder>  the fifth mechanic: press a row and drag it; + <ReorderWord on onToggle count/> for a section head
+useReorder.js the vertical pointer engine behind it (the same 4px intent, capture, haptics and keyboard path as useScrub, one axis over)
+AddRow.jsx    <AddRow label="+ Add a …" placeholder onAdd maxLength disabled/>  the pressable add row that becomes the field
 Inspector.jsx <Inspector head children/>  desktop column; <InspectorSection label/>
 Avatar.jsx    <Avatar src name size/>  square, initial fallback
 Empty.jsx     <Empty title copy action/>
@@ -877,10 +892,12 @@ four periods as bars with the goal line, the kind as
 outlined word buttons (the chosen one 2px), Target as a `Scrub`, Count and
 Every as word rows, the "Reads as …" line with the standing so far, `Remove
 the goal` text. Fields: rows with a `move` handle word, type tag, `Edit`;
-rollups. Categories: the this-week split bar; tint swatch, name, count,
-`Rename`; one note ("Removing a category keeps its sessions"). Neither editor
-opens on a lede, and neither repeats a row that lives on the settings page
-(the goal, the start-with behaviour) — §I.
+rollups. Categories: the this-week split bar; tint swatch, name, session
+count, this week's time, `Edit` (the rename and Remove open in place); the
+`+ Add a category` row; one note ("Removing a category keeps its sessions").
+Both runs are ordered by the `Reorder` word at their head (§C.4), never by
+words on the rows. Neither editor opens on a lede, and neither repeats a row
+that lives on the settings page (the goal, the start-with behaviour) — §I.
 
 **App settings (You › Settings).** The existing sections as `Section`s of
 rows: Support the app, Sharing, Referrals, Moderation (default engagement,

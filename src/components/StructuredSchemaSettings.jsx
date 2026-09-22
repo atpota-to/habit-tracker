@@ -4,7 +4,8 @@ import { serializeRollups } from './RollupEditor.jsx'
 import RatingRangeEditor from './RatingRangeEditor.jsx'
 import VocabularyEditor from './VocabularyEditor.jsx'
 import PageFrame from './PageFrame.jsx'
-import Row, { Group } from './mt/Row.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Reorder, { ReorderWord } from './mt/Reorder.jsx'
 import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
 import { Field, TextInput } from './mt/Field.jsx'
@@ -149,13 +150,19 @@ export function FieldsEditor({ tracker, entries, uri }) {
     setRows((rs) => rs.map((f) => (f.id === id ? { ...f, ...p } : f)))
     setDirty(true)
   }
-  const moveField = (i, dir) => {
-    const j = i + dir
-    if (j < 0 || j >= rows.length) return
-    const next = rows.slice()
-    ;[next[i], next[j]] = [next[j], next[i]]
-    setRows(next)
+  const moveField = (from, to) => {
+    setRows((rs) => {
+      const next = rs.slice()
+      const [f] = next.splice(from, 1)
+      next.splice(to, 0, f)
+      return next
+    })
     setDirty(true)
+  }
+  const [reordering, setReordering] = useState(false)
+  const toggleReorder = () => {
+    setEditing(null)
+    setReordering((v) => !v)
   }
   const removeField = (id) => {
     setRows((rs) => rs.filter((f) => f.id !== id))
@@ -221,50 +228,33 @@ export function FieldsEditor({ tracker, entries, uri }) {
       foot={foot}
       tabs={false}
     >
-      <div className="mt-gb-head">
-        <span>Fields · in row order</span>
-        <span>move to reorder</span>
-      </div>
-      <Group>
+      <Section label="Fields" action={<ReorderWord on={reordering} onToggle={toggleReorder} count={rows.length} />}>
+      <Reorder active={reordering} count={rows.length} onMove={moveField} label="Fields" className="mt-group">
+        {(rowProps) => (
+        <>
         {rows.map((f, i) => {
           const on = editing === f.id
           return (
             <div key={f.id}>
-              <div className="mt-fld">
-                <span className="mt-cat-move">
-                  <button
-                    type="button"
-                    className="mt-word"
-                    onClick={() => moveField(i, -1)}
-                    disabled={i === 0}
-                    aria-label={`Move ${f.label || 'the field'} up`}
-                  >
-                    up
-                  </button>
-                  <button
-                    type="button"
-                    className="mt-word"
-                    onClick={() => moveField(i, 1)}
-                    disabled={i === rows.length - 1}
-                    aria-label={`Move ${f.label || 'the field'} down`}
-                  >
-                    down
-                  </button>
-                </span>
+              <div className="mt-fld" {...rowProps(i, f.label || 'Unnamed field')}>
                 <span className="mt-cat-name">
                   <span className="mt-cat-n">{f.label || 'Unnamed field'}</span>
                   <span className="mt-cat-s">{fieldDetail(f)}</span>
                 </span>
                 <span className="mt-tag">{fieldTypeWord(f)}</span>
-                <button
-                  type="button"
-                  className="mt-btn--text"
-                  onClick={() => setEditing(on ? null : f.id)}
-                  aria-expanded={on}
-                  aria-label={`Edit ${f.label || 'the field'}`}
-                >
-                  {on ? 'Done' : 'Edit'}
-                </button>
+                {reordering ? (
+                  <span aria-hidden="true" />
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-btn--text"
+                    onClick={() => setEditing(on ? null : f.id)}
+                    aria-expanded={on}
+                    aria-label={`Edit ${f.label || 'the field'}`}
+                  >
+                    {on ? 'Done' : 'Edit'}
+                  </button>
+                )}
               </div>
 
               {on ? (
@@ -277,6 +267,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       maxLength={40}
                       placeholder="Weight"
                       autoFocus
+                      data-tap-focus="true"
                     />
                   </Field>
                   {hasEntries ? (
@@ -338,7 +329,6 @@ export function FieldsEditor({ tracker, entries, uri }) {
                   ) : null}
                   {f.type === 'choice' ? (
                     <div className="mt-tset-sub-block">
-                      <div className="mt-caps--s mt-mb-1">Choices</div>
                       <VocabularyEditor value={f.vocabulary} onChange={(x) => patch(f.id, { vocabulary: x })} />
                     </div>
                   ) : null}
@@ -361,13 +351,13 @@ export function FieldsEditor({ tracker, entries, uri }) {
             </div>
           )
         })}
-        <Row k="+ Add a field" v="" onClick={addField} ariaLabel="Add a field" />
-      </Group>
+        {reordering ? null : <Row k="+ Add a field" v="" onClick={addField} ariaLabel="Add a field" />}
+        </>
+        )}
+      </Reorder>
+      </Section>
 
-      <div className="mt-gb-head mt-mt-3">
-        <span>Rollups · computed per row</span>
-        <span>+ − × ÷ and fields</span>
-      </div>
+      <Section label="Rollups" className="mt-mt-3">
       <Group>
         {rollups.map((r) => {
           const on = editingRollup === r.id
@@ -375,7 +365,6 @@ export function FieldsEditor({ tracker, entries, uri }) {
           return (
             <div key={r.id}>
               <div className="mt-fld">
-                <span className="mt-cat-move" />
                 <span className="mt-cat-name">
                   <span className="mt-cat-n">{r.label || 'Unnamed rollup'}</span>
                   <span className="mt-cat-s">{rollupDetail(r) || 'no expression yet'}</span>
@@ -401,6 +390,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       maxLength={40}
                       placeholder="Volume"
                       autoFocus
+                      data-tap-focus="true"
                     />
                   </Field>
                   <Field
@@ -434,6 +424,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
         })}
         <Row k="+ Add a rollup" v="" onClick={addRollup} ariaLabel="Add a rollup" />
       </Group>
+      </Section>
     </PageFrame>
   )
 }

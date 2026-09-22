@@ -26,7 +26,6 @@ export default function ListInputConfig({ inputMethod, config, patch, onInputMet
   if (inputMethod === 'choice') {
     return (
       <div className="mt-ed-block">
-        <div className="mt-caps--s mt-mb-1">Choices</div>
         <VocabularyEditor value={config.vocabulary || []} onChange={(v) => patch({ vocabulary: v })} />
         <p className="mt-note">
           Every entry records one of these words.

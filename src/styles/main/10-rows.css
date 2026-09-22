@@ -365,3 +365,53 @@
 .mt-swatch[data-label='grey'] {
   background: var(--label-grey);
 }
+
+/* ---- the add row ----------------------------------------------------------
+   The last row of an editable run: `+ Add a category` as a pressable row at
+   the touch floor, which becomes the field itself (with `Add` as its word)
+   when pressed (mt/AddRow.jsx). */
+.mt-addrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: var(--tap);
+  color: var(--tx);
+  font-size: var(--fs-m);
+}
+.mt-addrow[aria-disabled='true'] {
+  color: var(--dim);
+}
+.mt-addrow--open .mt-input {
+  width: 100%;
+}
+
+/* A bare run's head — the caps label at the left and a word at the right
+   (`Reorder`), where an editor has no Section of its own (a vocabulary, a
+   wizard fragment). */
+.mt-run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+}
+.mt-run-head > .mt-caps--s {
+  margin: 0;
+}
+/* Its word reads exactly as a section head's: narrow caps, no box. */
+.mt-run-head .mt-btn--text {
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-s);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.mt-addrow-go {
+  color: var(--tx);
+  font-weight: 600;
+}
+.mt-addrow-go:disabled {
+  color: var(--dim);
+  font-weight: 400;
+  cursor: default;
+}

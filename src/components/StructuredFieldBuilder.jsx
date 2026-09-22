@@ -3,6 +3,7 @@ import RatingRangeEditor from './RatingRangeEditor.jsx'
 import VocabularyEditor from './VocabularyEditor.jsx'
 import Row, { Group } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
+import Reorder, { ReorderWord } from './mt/Reorder.jsx'
 import Words from './mt/Words.jsx'
 import { Field, NumberInput, TextInput } from './mt/Field.jsx'
 import { generateRkey } from '../utils/tid.js'
@@ -92,19 +93,29 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
     onChange([...rows, f])
     setOpenId(f.id)
   }
-  const move = (i, dir) => {
-    const j = i + dir
-    if (j < 0 || j >= rows.length) return
+  const move = (from, to) => {
     const next = rows.slice()
-    ;[next[i], next[j]] = [next[j], next[i]]
+    const [f] = next.splice(from, 1)
+    next.splice(to, 0, f)
     onChange(next)
+  }
+  const [reordering, setReordering] = useState(false)
+  const toggleReorder = () => {
+    setOpenId(null)
+    setReordering((v) => !v)
   }
 
   return (
     <div className="mt-ed">
+      {rows.length > 1 ? (
+        <div className="mt-run-head">
+          <span className="mt-caps--s">Columns</span>
+          <ReorderWord on={reordering} onToggle={toggleReorder} count={rows.length} />
+        </div>
+      ) : null}
       {rows.length > 0 ? (
-        <div className="mt-group">
-          {rows.map((f, i) => {
+        <Reorder active={reordering} count={rows.length} onMove={move} label="Columns" className="mt-group">
+          {(rowProps) => rows.map((f, i) => {
             const open = openId === f.id
             const name = (f.label || '').trim() || `Column ${i + 1}`
             const key = (f.key || '').trim() || slug(f.label)
@@ -114,30 +125,18 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
             // to the position rather than rendering a run of undefined keys.
             return (
               <div key={f.id || `col-${i}`}>
-                <div className="mt-ed-row mt-ed-row--field">
-                  <span className="mt-ed-move">
-                    <button type="button" className="mt-word" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${name} up`}>
-                      Up
-                    </button>
-                    <button
-                      type="button"
-                      className="mt-word"
-                      disabled={i === rows.length - 1}
-                      onClick={() => move(i, 1)}
-                      aria-label={`Move ${name} down`}
-                    >
-                      Down
-                    </button>
-                  </span>
+                <div className="mt-ed-row mt-ed-row--field" {...rowProps(i, name)}>
                   <span className="mt-ed-name">
                     <span className="mt-ed-n">{name}</span>
                     <span className="mt-ed-s">{detailOf(f)}</span>
                   </span>
                   <span className="mt-ed-tag">{TYPE_LABEL[f.type] || f.type}</span>
                   <span className="mt-ed-acts">
-                    <Btn variant="text" size="s" onClick={() => setOpenId(open ? null : f.id)} aria-expanded={open} ariaLabel={`Edit ${name}`}>
-                      {open ? 'Done' : 'Edit'}
-                    </Btn>
+                    {reordering ? null : (
+                      <Btn variant="text" size="s" onClick={() => setOpenId(open ? null : f.id)} aria-expanded={open} ariaLabel={`Edit ${name}`}>
+                        {open ? 'Done' : 'Edit'}
+                      </Btn>
+                    )}
                   </span>
                 </div>
 
@@ -232,7 +231,6 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
 
                     {f.type === 'choice' ? (
                       <div className="mt-ed-block">
-                        <div className="mt-caps--s mt-mb-1">Choices</div>
                         <VocabularyEditor value={f.vocabulary || []} onChange={(v) => update(f.id, { vocabulary: v })} />
                       </div>
                     ) : null}
@@ -251,7 +249,7 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
               </div>
             )
           })}
-        </div>
+        </Reorder>
       ) : null}
       <div className="mt-ed-add">
         <Btn variant="line" size="s" onClick={add}>

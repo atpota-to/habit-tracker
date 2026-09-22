@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Btn from './mt/Btn.jsx'
 import Empty from './mt/Empty.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
+import Reorder, { ReorderWord } from './mt/Reorder.jsx'
 import { TextInput } from './mt/Field.jsx'
 import Ruler from './mt/timeline/Ruler.jsx'
 import Lane from './mt/timeline/Lane.jsx'
@@ -13,7 +14,7 @@ import {
   toggleMilestone,
   removeMilestone,
   renameMilestone,
-  moveMilestone,
+  moveMilestoneTo,
   addLinkedMilestone,
   relinkMilestone,
   projectPercent,
@@ -37,9 +38,11 @@ import { monthWindow, shortDate } from '../utils/soloBodyView.js'
  * store refuses it, and the row says so instead of offering a dead control.
  *
  * "Edit list" turns the rows into editors: the title becomes an input,
- * "Move up · Move down" reorder (rewriting `order` through the same
- * read-merge-write chain a drag used to), "Remove" deletes the step. Words,
- * not a drag handle: the keyboard path is then the only path there is.
+ * "Unlink" frees a linked step, "Remove" deletes one. "Reorder" is the other
+ * mode (mt/Reorder, the fifth mechanic): the rows become handles — press one
+ * and drag it up or down, or ↑/↓ on the keyboard — and `order` is rewritten
+ * through the same read-merge-write chain (moveMilestoneTo). The two modes
+ * never overlap: a row's own words are inert while it is a handle.
  */
 
 /** The note a linked step prints under its name — read, never stored. */
@@ -87,14 +90,27 @@ export default function ProjectDetail({ tracker }) {
   // list" word at its right edge (Solo-Project.dc.html), so it lives in a
   // module store rather than in this component (solo/stepsEdit.js).
   const editing = useStepsEdit(tracker.uri)
+  // Reorder mode is this component's own: the rows become handles (mt/Reorder)
+  // and their words go inert, so it and the edit mode never overlap — entering
+  // one leaves the other, wherever the edit mode was toggled from (the foot's
+  // "Edit list" word too).
+  const [reordering, setReordering] = useState(false)
   const [linking, setLinking] = useState(false)
   const [selected, setSelected] = useState(null)
   useEffect(() => {
     closeStepsEdit()
+    setReordering(false)
     setLinking(false)
     setSelected(null)
   }, [tracker.uri])
   useEffect(() => closeStepsEdit, [])
+  useEffect(() => {
+    if (editing) setReordering(false)
+  }, [editing])
+  const enterReorder = () => {
+    if (editing) toggleStepsEdit(tracker.uri)
+    setReordering(true)
+  }
 
   const v = tracker.value || {}
   // Not memoised: a LINKED step's completion is derived from another track's
@@ -170,9 +186,20 @@ export default function ProjectDetail({ tracker }) {
         note={ms.length ? `${doneCount} of ${ms.length} done` : undefined}
         action={
           ms.length ? (
-            <Btn variant="text" size="s" onClick={() => toggleStepsEdit(tracker.uri)} aria-pressed={editing}>
-              {editing ? 'Done' : 'Edit list'}
-            </Btn>
+            reordering ? (
+              <ReorderWord on onToggle={() => setReordering(false)} count={ms.length} />
+            ) : editing ? (
+              <Btn variant="text" size="s" onClick={() => toggleStepsEdit(tracker.uri)} aria-pressed>
+                Done
+              </Btn>
+            ) : (
+              <span className="mt-flex mt-gap-3">
+                <ReorderWord on={false} onToggle={enterReorder} count={ms.length} />
+                <Btn variant="text" size="s" onClick={() => toggleStepsEdit(tracker.uri)} aria-pressed={false}>
+                  Edit list
+                </Btn>
+              </span>
+            )
           ) : null
         }
       >
@@ -188,83 +215,91 @@ export default function ProjectDetail({ tracker }) {
               <span>Step</span>
               <span className="mt-right">Done</span>
             </div>
-            {ms.map((m, i) => {
-              const linked = !!m.linked
-              const done = !!m.done
-              const next = !linked && !done && i === openIdx
-              const note = linked ? linkedNote(m, trackers) : next ? '· next' : ''
-              const when = m.doneAt || m.dueDate
-              const date = when ? (done ? shortDate(when) : `planned ${shortDate(when)}`) : ''
-              const body = (
-                <>
-                  <span className="mt-sb-stepn">{i + 1}</span>
-                  <span className="mt-sb-stepmain">
-                    <span className={done ? 'mt-sb-dia mt-sb-dia--done' : 'mt-sb-dia'} aria-hidden="true" />
-                    {editing ? (
-                      <StepName tracker={tracker} m={m} />
-                    ) : (
-                      <span className={next ? 'mt-sb-strong mt-ellipsis' : 'mt-ellipsis'}>{m.title || 'Untitled step'}</span>
-                    )}
-                    {note ? <span className="mt-sb-stepnote">{note}</span> : null}
-                  </span>
-                  <span className={done ? 'mt-sb-stepdate' : 'mt-sb-stepdate mt-dim'}>{date}</span>
-                </>
-              )
+            <Reorder
+              active={reordering}
+              count={ms.length}
+              onMove={(from, to) => moveMilestoneTo(tracker, ms[from].id, to)}
+              label="Steps"
+              className="mt-sb-steplist"
+            >
+              {(rowProps) =>
+                ms.map((m, i) => {
+                  const linked = !!m.linked
+                  const done = !!m.done
+                  const next = !linked && !done && i === openIdx
+                  const note = linked ? linkedNote(m, trackers) : next ? '· next' : ''
+                  const when = m.doneAt || m.dueDate
+                  const date = when ? (done ? shortDate(when) : `planned ${shortDate(when)}`) : ''
+                  // A linked step reads as a checkbox it cannot tick — except as a
+                  // handle, when the row itself is the control and says so.
+                  const asCheckbox = linked && !reordering
+                  const body = (
+                    <>
+                      <span className="mt-sb-stepn">{i + 1}</span>
+                      <span className="mt-sb-stepmain">
+                        <span className={done ? 'mt-sb-dia mt-sb-dia--done' : 'mt-sb-dia'} aria-hidden="true" />
+                        {editing ? (
+                          <StepName tracker={tracker} m={m} />
+                        ) : (
+                          <span className={next ? 'mt-sb-strong mt-ellipsis' : 'mt-ellipsis'}>
+                            {m.title || 'Untitled step'}
+                          </span>
+                        )}
+                        {note ? <span className="mt-sb-stepnote">{note}</span> : null}
+                      </span>
+                      <span className={done ? 'mt-sb-stepdate' : 'mt-sb-stepdate mt-dim'}>{date}</span>
+                    </>
+                  )
 
-              return (
-                <div key={m.id} className={editing ? 'mt-sb-steprow mt-sb-steprow--edit' : undefined}>
-                  {editing || linked ? (
+                  return (
                     <div
-                      className="mt-sb-step"
-                      role={linked ? 'checkbox' : undefined}
-                      aria-checked={linked ? done : undefined}
-                      aria-disabled={linked ? true : undefined}
+                      key={m.id}
+                      {...rowProps(i, m.title || 'Untitled step')}
+                      className={editing ? 'mt-sb-steprow mt-sb-steprow--edit' : undefined}
                     >
-                      {body}
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="mt-sb-step mt-sb-step--press"
-                      role="checkbox"
-                      aria-checked={done}
-                      onClick={() => toggleMilestone(tracker, m.id)}
-                    >
-                      {body}
-                    </button>
-                  )}
-                  {editing ? (
-                    <div className="mt-sb-stepacts">
-                      <Btn variant="text" size="s" onClick={() => moveMilestone(tracker, m.id, -1)} disabled={i === 0}>
-                        Move up
-                      </Btn>
-                      <Btn
-                        variant="text"
-                        size="s"
-                        onClick={() => moveMilestone(tracker, m.id, 1)}
-                        disabled={i === ms.length - 1}
-                      >
-                        Move down
-                      </Btn>
-                      {linked ? (
-                        <Btn variant="text" size="s" onClick={() => relinkMilestone(tracker, m.id, null)}>
-                          Unlink
-                        </Btn>
+                      {editing || linked || reordering ? (
+                        <div
+                          className="mt-sb-step"
+                          role={asCheckbox ? 'checkbox' : undefined}
+                          aria-checked={asCheckbox ? done : undefined}
+                          aria-disabled={asCheckbox ? true : undefined}
+                        >
+                          {body}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="mt-sb-step mt-sb-step--press"
+                          role="checkbox"
+                          aria-checked={done}
+                          onClick={() => toggleMilestone(tracker, m.id)}
+                        >
+                          {body}
+                        </button>
+                      )}
+                      {editing ? (
+                        <div className="mt-sb-stepacts">
+                          {linked ? (
+                            <Btn variant="text" size="s" onClick={() => relinkMilestone(tracker, m.id, null)}>
+                              Unlink
+                            </Btn>
+                          ) : null}
+                          <Btn
+                            variant="text"
+                            size="s"
+                            className="mt-neg"
+                            onClick={() => removeMilestone(tracker, m.id)}
+                            ariaLabel={`Remove the step: ${m.title || 'untitled'}`}
+                          >
+                            Remove
+                          </Btn>
+                        </div>
                       ) : null}
-                      <Btn
-                        variant="text"
-                        size="s"
-                        className="mt-neg"
-                        onClick={() => removeMilestone(tracker, m.id)}
-                        ariaLabel={`Remove the step: ${m.title || 'untitled'}`}
-                      >
-                        Remove
-                      </Btn>
                     </div>
-                  ) : null}
-                </div>
-              )
-            })}
+                  )
+                })
+              }
+            </Reorder>
           </div>
         )}
         {anyLinked ? (
