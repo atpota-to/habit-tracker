@@ -5,10 +5,17 @@
  *
  * Reads the frontend redirect target from `state` and redirects back to it with
  * a freshly minted frontend session token: `?session=<token>&did=<did>`.
+ *
+ * The browser can ask for this URL more than once (a reload, a back/forward, a
+ * navigation the phone re-issues while a cold start is still working). The code
+ * and its state are one-shot, so the repeat would otherwise fail with `Unknown
+ * authorization session` and redirect to an error that undoes a sign-in that
+ * actually succeeded. A completed callback is therefore recorded and replayed —
+ * see CallbackReplayStore in lib/oauth-storage.js.
  */
 
 const oauthClient = require('../../lib/oauth-client');
-const { frontendSessionStore } = require('../../lib/oauth-storage');
+const { frontendSessionStore, callbackReplayStore } = require('../../lib/oauth-storage');
 const config = require('../../lib/config');
 
 module.exports = async (req, res) => {
@@ -21,10 +28,13 @@ module.exports = async (req, res) => {
   // Determine default frontend URL based on state or config
   let defaultFrontendUrl = config.frontendUrl;
 
-  try {
-    // Create URLSearchParams from the query string
-    const params = new URLSearchParams(req.url.split('?')[1]);
+  // The library's one-shot state key, and who is asking. Read out here so the
+  // catch below can tell a repeat of a finished callback from a real failure.
+  const params = new URLSearchParams(req.url.split('?')[1]);
+  const stateKey = params.get('state');
+  const userAgent = req.headers['user-agent'];
 
+  try {
     // Check for OAuth errors
     const error = params.get('error');
     if (error) {
@@ -70,6 +80,15 @@ module.exports = async (req, res) => {
     const sessionToken = await frontendSessionStore.create(userDID);
     console.log(`✅ [Callback] Frontend session created for: ${userDID}`);
 
+    // Note the outcome so a repeat of this same callback lands signed in rather
+    // than on an error. Awaited: work after res.redirect() may never run.
+    await callbackReplayStore.remember(stateKey, {
+      userAgent,
+      did: userDID,
+      token: sessionToken,
+      redirect: frontendRedirectUrl,
+    });
+
     // Build the redirect URL with session token
     // The frontend will use this token for subsequent API calls
     const redirectUrl = new URL(frontendRedirectUrl);
@@ -82,7 +101,28 @@ module.exports = async (req, res) => {
   } catch (error) {
     console.error('❌ [Callback] OAuth callback error:', error);
 
-    const errorUrl = `${defaultFrontendUrl}?error=${encodeURIComponent(error.message)}`;
+    // A second request for a callback that already completed is not a failure —
+    // the first one signed the user in. Hand back what it handed back, to the
+    // same place, instead of an error that would undo it.
+    const done = await callbackReplayStore.recall(stateKey, { userAgent });
+    if (done) {
+      const replayUrl = new URL(
+        config.isAllowedFrontend(done.redirect) ? done.redirect : defaultFrontendUrl
+      );
+      replayUrl.searchParams.set('session', done.token);
+      replayUrl.searchParams.set('did', done.did);
+      console.log(`♻️ [Callback] Redirecting a duplicate callback to: ${replayUrl.origin}${replayUrl.pathname}`);
+      return res.redirect(replayUrl.toString());
+    }
+
+    // Nothing to replay: the state really is unknown — expired (the flow has a
+    // one-hour window), already spent longer ago than the replay note lives, or
+    // never ours. Say that, rather than handing the user an internal key.
+    const message = /Unknown authorization session/.test(error.message)
+      ? 'This sign-in link has expired or was already used. Please sign in again.'
+      : error.message;
+
+    const errorUrl = `${defaultFrontendUrl}?error=${encodeURIComponent(message)}`;
     res.redirect(errorUrl);
   }
 };

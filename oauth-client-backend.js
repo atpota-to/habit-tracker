@@ -124,6 +124,11 @@ export class BackendOAuthClient {
         displayName: u.displayName,
         avatar: u.avatar,
       }
+      // A `?error=` in the URL describes the sign-in that just finished. If we
+      // are signed in anyway — the backend replayed a duplicate callback, or a
+      // good token was already in storage — that error is stale, and printing
+      // it over a working session would be a lie.
+      this.authError = null
       this.agent = this._buildAgent()
       return { authenticated: true, session: this.session }
     } catch (e) {

@@ -149,7 +149,10 @@ class SupabaseStateStore {
     console.log('🔄 [StateStore] Initializing Supabase state store');
   }
 
-  async set(key, state) {
+  // `ttlMs` is ours, not the library's: @atproto/oauth-client-node only ever
+  // calls set(key, state), so the default is the flow's own one-hour window.
+  // CallbackReplayStore below passes a much shorter one.
+  async set(key, state, ttlMs = 60 * 60 * 1000) {
     try {
       console.log(`📝 [StateStore] Setting state for key: ${key}`);
       const supabase = getSupabaseClient();
@@ -158,8 +161,7 @@ class SupabaseStateStore {
         throw new Error('Supabase client not available');
       }
 
-      // State expires in 1 hour
-      const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const expiresAt = new Date(Date.now() + ttlMs).toISOString();
 
       const { error } = await supabase
         .from('trackerapp_oauth_state')
@@ -224,6 +226,31 @@ class SupabaseStateStore {
     }
   }
 
+  /**
+   * Best-effort removal of every row whose TTL has passed.
+   *
+   * Nothing else prunes this table: there is no cron, and a flow that is
+   * abandoned between login and callback leaves its row behind for good (the
+   * oldest in production are months old). The replay notes written below would
+   * add one per sign-in on top of that, so someone has to sweep. Called
+   * occasionally rather than on every write, and never awaited for correctness.
+   */
+  async sweepExpired() {
+    try {
+      const supabase = getSupabaseClient();
+      if (!supabase) return;
+
+      const { error } = await supabase
+        .from('trackerapp_oauth_state')
+        .delete()
+        .lt('expires_at', new Date().toISOString());
+
+      if (error) console.warn(`⚠️ [StateStore] Sweep failed: ${error.message || error.code}`);
+    } catch (error) {
+      console.warn(`⚠️ [StateStore] Sweep failed: ${error.message}`);
+    }
+  }
+
   async del(key) {
     try {
       console.log(`🗑️ [StateStore] Deleting state for key: ${key}`);
@@ -246,6 +273,116 @@ class SupabaseStateStore {
       }
     } catch (error) {
       console.error('❌ [StateStore] Error deleting state:', error);
+    }
+  }
+}
+
+/**
+ * Replay store for a callback that already completed.
+ *
+ * An authorization code and its state row are one-shot: client.callback() reads
+ * the state and deletes it before exchanging the code. So a SECOND request for
+ * the same callback URL — a reload, a back/forward, a stalled navigation the
+ * phone re-issues — finds nothing and fails with `Unknown authorization
+ * session`, and it is that request's error redirect the user ends up looking
+ * at, even though the first one signed them in fine. A cold start invites
+ * exactly this: the first callback can run the better part of ten seconds
+ * (client init, the PDS token exchange, handle resolution, three Supabase round
+ * trips), and anything that re-asks inside that window turns a good sign-in
+ * into an error page.
+ *
+ * So remember what a successful callback handed back, keyed by its state, and
+ * replay it for the duplicate. Rows go in the existing oauth_state table under
+ * a `done:` prefix, which the OAuth library never looks for — it only ever
+ * reads the bare state key.
+ *
+ * The trade-off, stated plainly: the callback URL carries the authorization
+ * code, which is already a bearer credential for the account — whoever presents
+ * it first gets the session, with or without this store. What this adds is that
+ * the URL stays redeemable for REPLAY_TTL_MS after its first use, so that
+ * window is kept short. The user-agent check is a cheap guard against a URL
+ * that leaked somewhere passive (a log, a synced history, a screenshot) being
+ * redeemed from another device. It is not a defence against someone who holds
+ * the URL and can set a header, and is not meant to read as one.
+ */
+const REPLAY_TTL_MS = parseInt(process.env.OAUTH_CALLBACK_REPLAY_TTL_MS, 10) || 5 * 60 * 1000;
+
+// How long a duplicate waits for the original before giving up. It has to wait
+// at all because the duplicate is usually sent DURING the original — that slow
+// first request is what provokes the re-ask — and the original deletes the
+// state early (before the token exchange) but only writes its note at the very
+// end. A duplicate that looked once would find nothing and error out in the
+// same second the sign-in it duplicates succeeds.
+//
+// The cost is paid on the error path only, and only by a callback that has
+// genuinely expired: it waits this long before saying so. That is the rarer
+// case, and a clear answer a few seconds late beats a wrong one immediately.
+const REPLAY_WAIT_MS = parseInt(process.env.OAUTH_CALLBACK_REPLAY_WAIT_MS, 10) || 8000;
+const REPLAY_POLL_MS = 500;
+
+// Roughly one sign-in in twenty also tidies the table it writes to, so the
+// common path stays a single write.
+const SWEEP_CHANCE = 0.05;
+
+function uaFingerprint(userAgent) {
+  return crypto.createHash('sha256').update(String(userAgent || '')).digest('hex').slice(0, 32);
+}
+
+class CallbackReplayStore {
+  constructor(store) {
+    this.store = store;
+  }
+
+  /** Note a completed callback. Best effort — a sign-in that worked must not fail here. */
+  async remember(stateKey, { userAgent, did, token, redirect }) {
+    if (!stateKey || !did || !token) return;
+    try {
+      await this.store.set(
+        `done:${stateKey}`,
+        { did, token, redirect, ua: uaFingerprint(userAgent) },
+        REPLAY_TTL_MS
+      );
+      if (Math.random() < SWEEP_CHANCE) await this.store.sweepExpired?.();
+    } catch (error) {
+      console.warn(`⚠️ [CallbackReplay] Could not record ${stateKey}: ${error.message}`);
+    }
+  }
+
+  /**
+   * The completed callback for this state, or null if there is none to replay.
+   * Polls until REPLAY_WAIT_MS is up, so a duplicate that overtook its own
+   * original still finds the original's answer. The deadline is wall-clock, so
+   * a slow or unreachable store bounds the wait rather than extending it.
+   */
+  async recall(stateKey, { userAgent, waitMs = REPLAY_WAIT_MS } = {}) {
+    if (!stateKey) return null;
+
+    const deadline = Date.now() + waitMs;
+    const fingerprint = uaFingerprint(userAgent);
+
+    for (;;) {
+      let data;
+      try {
+        data = await this.store.get(`done:${stateKey}`);
+      } catch (error) {
+        console.warn(`⚠️ [CallbackReplay] Lookup failed for ${stateKey}: ${error.message}`);
+        return null;
+      }
+
+      if (data && data.did && data.token) {
+        if (data.ua && data.ua !== fingerprint) {
+          console.warn(`⚠️ [CallbackReplay] ${stateKey} re-asked by a different user agent — not replaying`);
+          return null;
+        }
+        console.log(`♻️ [CallbackReplay] Found the completed callback for: ${data.did}`);
+        return data;
+      }
+
+      if (Date.now() + REPLAY_POLL_MS >= deadline) {
+        console.log(`ℹ️ [CallbackReplay] Nothing to replay for ${stateKey}`);
+        return null;
+      }
+      await new Promise((resolve) => setTimeout(resolve, REPLAY_POLL_MS));
     }
   }
 }
@@ -586,6 +723,7 @@ class SupabaseLock {
 // Export singleton instances
 const sessionStore = new SupabaseSessionStore();
 const stateStore = new SupabaseStateStore();
+const callbackReplayStore = new CallbackReplayStore(stateStore);
 const frontendSessionStore = new FrontendSessionStore();
 // Two-tier lock for the OAuth session critical section:
 //   L1 (in-process)  collapses same-instance concurrency so we make at most one
@@ -597,11 +735,13 @@ const distributedLock = new SupabaseLock();
 module.exports = {
   sessionStore,
   stateStore,
+  callbackReplayStore,
   frontendSessionStore,
   requestLock: (key, fn) => memoryLock.lock(key, () => distributedLock.lock(key, fn)),
   // Also export classes for testing
   SupabaseSessionStore,
   SupabaseStateStore,
+  CallbackReplayStore,
   FrontendSessionStore,
   MemoryLock,
   SupabaseLock
