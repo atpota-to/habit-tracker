@@ -249,6 +249,8 @@ that adds a class.
 `mt-page--insp` (≥1000px: the `1fr | --insp-w` grid that puts the inspector beside the screen)
 `mt-page--narrow` (≥1000px: a page that used to be a sheet keeps a `--narrow-w` reading column, centred)
 `mt-pagefoot` (a page's action row, inside `mt-dock-act` or `mt-desk-foot`: text secondary left, ink primary right)
+`mt-pagerow` `mt-pagerow-l` `mt-pagerow-c` `mt-pagerow-r` (a page's row in the dock on a phone: the way out left, step words centre, the page's words right)
+`mt-page--bottom` (phone: a short page sits against the dock instead of hanging from the bar)
 `mt-topbar` `mt-topbar-l` `mt-topbar-c` `mt-topbar-r` `mt-topbar-title`
 `mt-toggle` (the Timeline | Log word pair) `mt-toggle--on`
 `mt-status` `mt-status--warn` (the offline / syncing words in the top bar)
@@ -419,14 +421,16 @@ the leaderboard's grid templates), `--mt-av` (an avatar's side), `--mt-thumb`
 ### C.1 A screen (phone)
 
 ```
-.mt-topbar     44px  ← left: title (caps) or ‹ Back · centre/right: toggle, scope words, status words
+.mt-topbar     44px  ← left: the title (caps) · centre/right: toggle, scope words, status words
+                       (a page's ‹ back and its words are NOT here on a phone — they are the dock's page row)
 [.mt-clock-strip]    ← only while a clock runs, this screen is not its solo view, and its own action row does not already carry the clock (Tracks and the Log carry Stop in the transport, so they draw no strip — Week.dc.html, Log.dc.html; a screen says so with `clockStrip: false` in its chrome spec)
 .mt-page             ← the content; timelines and ledgers are .mt-page--flush
 .mt-dock             ← sticky at the bottom, opaque paper, 1px ink line on top:
    .mt-dock-act  72px  action row  (screen-specific: Record/Stop + secondary + trailing; a page's
                        primary and its text secondary; on a phone a solo's mechanic — the row is a
                        minimum and the Dock measures it when it grows)
-   .mt-dock-zoom 40px  word row    (zoom words on Tracks, filters elsewhere; omitted when there is nothing to say)
+   .mt-dock-zoom 40px  word row    (zoom words on Tracks, filters elsewhere; on a PAGE it is the page row:
+                       ‹ back or Cancel at the left, step words centred, the page's words at the right)
    .mt-dock-tabs 48px  the five tab words
 ```
 
@@ -487,28 +491,37 @@ navigates to it, passing what it knows as `location.state.hint`), rendered by
 the shell like any screen, in the same chrome. Such a page declares through
 `components/PageFrame.jsx`:
 
-- **the bar**: `‹ <what you go back to>` at the left (or a `Cancel` word), the
-  caps title, one word at the right (`Edit`, `Mark all read`);
+- **the bar**, on a phone: the caps title, and nothing you press. On desktop
+  the bar also carries `‹ <what you go back to>` (or a `Cancel` word) at the
+  left and the page's words at the right, as the artboards draw it;
+- **the dock's page row** (the 40px word row, on a phone): `‹ <what you go
+  back to>` or `Cancel` at the left, a flow's step words dead centre, the
+  page's words at the right (`Edit`, `Mark all read`, `Keep awake · Focus`).
+  Every control a page has is in the dock; the bar only names the page;
 - **the dock's 72px action row**: the sheet's old foot — ONE ink primary at
   the right, a text secondary or a dim reading at the left (`.mt-pagefoot`);
   on desktop the same row sits in `.mt-desk-foot` beside the nav words. THIS
   IS WHERE THE PRIMARY GOES: under the thumb, never at the top of the screen
   and never at the end of a long body. On a phone a solo's mechanic (a
   `Scrub`, the transport) is this row, and the row grows to hold it;
-- **the dock's 40px word row**, for a flow's step words (`KIND · TUNE · GOAL`,
-  the current one underlined, each a way to go there; on desktop the same
-  words sit in the bar's centre, as the zoom words do on Tracks);
+- a flow's step words (`KIND · TUNE · GOAL`, the current one underlined, each
+  a way to go there) are the page row's centre; on desktop they sit in the
+  bar's centre, as the zoom words do on Tracks;
 - **`tabs: false`** while you are inside a flow that holds a draft (the
   wizard, a composer, an editor): the five words would only be five ways to
   lose it. A page that is a question or a list keeps them;
 - on desktop, **`mt-page--narrow`**: a `--narrow-w` reading column, centred
   (a run of rows across the whole width is not a form); a solo keeps its own
-  grid.
+  grid;
+- **`align: 'bottom'`** on a phone for a short page (the way in, a chooser, a
+  two-row editor): the content sits against the dock, where the thumb is,
+  instead of hanging from the bar over empty paper.
 
 The body is simply the page: it scrolls with the document, the keyboard lifts
-the dock, focus lands on the page when it opens (unless the page put focus in
-a field itself), and Back — the bar's word, the system button, the edge swipe
-— unwinds it (`hooks/useClosePage.js`: pop when the app pushed it, else
+the dock (`hooks/useKeyboardInset.js` writes `--kb` from the visual viewport),
+focus lands on the page when it opens (unless the page put focus in a field
+itself), and Back — the row's word, the system button, the edge swipe —
+unwinds it (`hooks/useClosePage.js`: pop when the app pushed it, else
 replace with the page's parent, so a shared link still has a way in). A
 nested editor is a page of its own (`/…/edit/goal`); a picker or a confirm
 expands IN PLACE under its row, with its buttons in the action row; a level-up
@@ -898,12 +911,13 @@ ticking once a second; under it a 26px line with the day's count in caps
 `Create an account` (line, where + Mark sits); word row = the section words
 `Board · Log · Your data · Kinds`, links that move the page (the one the page
 is at reads as chosen); no tab row. `Sign in` opens the `/sign-in` page (it
-slides in like any page): `‹ Back · SIGN IN` in the bar, the handle `Field`
-with the typeahead rows and `Create an account` in the body, `How your data
-works` (text) and `Sign in` (ink) in the dock's action row. `Create an account`
-opens `/create-account`: the host rows (`PdsHostChooser`) under the same bar.
-Both are the same pages on desktop, where the inspector already holds the
-form. Under the board, each section a caps
+slides in like any page): `SIGN IN` in the bar, the handle `Field` with the
+typeahead rows and `Create an account` sitting against the dock (`align:
+bottom`), `How your data works` (text) and `Sign in` (ink) in the dock's
+action row and `‹ Back` in its page row. `Create an account` opens
+`/create-account`: the host rows (`PdsHostChooser`) the same way. Both are
+the same pages on desktop (there the bar carries `‹ Back`), where the
+inspector already holds the form. Under the board, each section a caps
 `Section` head with a 22px title: **Log** (the same records read down —
 yesterday and today, the real `Log`), **Your data** (`AtmosphereExplainer`
 verbatim, so the landing and the wizard never disagree about the tiers),

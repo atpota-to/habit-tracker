@@ -170,8 +170,12 @@ sentence every surface offering a space must show.
   `Record`/`Stop 0:42` and `+ Mark` — and every page's single primary action
   (a wizard's Next, a composer's Save, a solo's mechanic, the delete confirm)
   sits in that same row, under the thumb; `+ Track` is the last word of the
-  dock's word row; the row you read is the row you touch (a `Scrub`, a
-  `Tapper`, a `Hold`, a `Jot`, a row of `Words`), never a widget.
+  dock's word row; a page's way out (`‹ Back`, `Cancel`) and its words (Edit,
+  Mark all read, Keep awake · Focus) are the dock's page row on a phone, so
+  the bar only names the page; a short page sits against the dock
+  (`align="bottom"`); the keyboard lifts the dock (`--kb`); the row you read
+  is the row you touch (a `Scrub`, a `Tapper`, a `Hold`, a `Jot`, a row of
+  `Words`), never a widget.
 
 ## Status
 
@@ -714,12 +718,15 @@ notifications, profiles, leagues, compose, moderation, the choosers, the
 landing's sign-in) is a route in `components/AppRoutes.jsx`; every `open*` in
 `state/uiStore.js` navigates there (`utils/sheetRoutes.js#pathForSheet`,
 passing what it knows as `location.state.hint`), and the page declares its
-chrome through `components/PageFrame.jsx` — its head is the bar (`‹ back`,
-the caps title, one word right), its foot is the dock's action row
-(`.mt-pagefoot`: text secondary left, ink primary right; the desk foot on
-desktop), its step words go in the word row (the bar's centre on desktop),
-`tabs={false}` hides the tab row inside a flow with a draft, and
-`mt-page--narrow` keeps a 680px column on desktop. Back is
+chrome through `components/PageFrame.jsx` — the bar names it (the caps
+title; on desktop also `‹ back` left and the page's words right), its foot is
+the dock's action row (`.mt-pagefoot`: text secondary left, ink primary
+right; the desk foot on desktop), and on a phone the dock's word row is the
+PAGE ROW (`PageRow`, `.mt-pagerow`: `‹ back`/Cancel left, step words centre,
+the page's words right — every control under the thumb; on desktop the step
+words sit in the bar's centre); `tabs={false}` hides the tab row inside a
+flow with a draft, `mt-page--narrow` keeps a 680px column on desktop, and
+`align="bottom"` sits a short page against the dock on a phone. Back is
 `hooks/useClosePage.js` (pop when the app pushed the page, else replace with
 its parent). The router is the data router (`createBrowserRouter` in
 `main.jsx`) so navigations run **view transitions**: a page slides in from the

@@ -6,6 +6,8 @@ import { cx } from './mt/cx.js'
 import TopBar from './mt/TopBar.jsx'
 import Dock from './mt/Dock.jsx'
 import BackLink from './mt/BackLink.jsx'
+import { PageRow } from './PageFrame.jsx'
+import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import Btn from './mt/Btn.jsx'
 import RouterBridge from './RouterBridge.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
@@ -73,8 +75,10 @@ export default function Login() {
   const modal = location.pathname === '/sign-in' ? 'signin' : location.pathname === '/create-account' ? 'create' : null
   const [active, setActive] = useState('board')
   // The dock reports its own height (the sum of the rows it shows); the page
-  // reserves it, as the shell does.
+  // reserves it, as the shell does. The way-in pages have a dock of their own.
   const [dockH, setDockH] = useState('calc(var(--act-h) + var(--zoom-h))')
+  const [wayDockH, setWayDockH] = useState('calc(var(--act-h) + var(--zoom-h))')
+  useKeyboardInset()
 
   // The sample is built once, for the moment the page opened; the playhead
   // and the running clock tick once a second, as the home board's do while a
@@ -171,20 +175,18 @@ export default function Login() {
 
   if (modal) {
     const signin = modal === 'signin'
-    // On a phone the sign-in's primary is the dock's action row, with the
-    // quiet "How your data works" as the text secondary beside it (§C.3);
-    // the host chooser is rows and needs no row of its own.
-    const dock = isMobile && signin
+    // A page like any other (§C.3). On a phone the bar names it and the
+    // dock holds everything you press: the sign-in's primary in the action
+    // row with the quiet "How your data works" beside it, and the way out in
+    // the page row; the short page sits against the dock, not under the
+    // bar. On desktop the bar carries ‹ Back and the form has its own button.
+    const way = <BackLink onClick={close}>Back</BackLink>
     return (
       <>
         <RouterBridge />
-        <div className="mt-app" style={{ '--dock-h': dock ? 'var(--act-h)' : '0px', '--clock-h': '0px' }}>
-          <TopBar
-            desktop={!isMobile}
-            left={<BackLink onClick={close}>Back</BackLink>}
-            title={signin ? 'Sign in' : 'Create an account'}
-          />
-          <main className="mt-page mt-page--narrow mt-landing-form">
+        <div className="mt-app" style={{ '--dock-h': isMobile ? wayDockH : '0px', '--clock-h': '0px' }}>
+          <TopBar desktop={!isMobile} left={isMobile ? undefined : way} title={signin ? 'Sign in' : 'Create an account'} />
+          <main className={cx('mt-page', 'mt-page--narrow', 'mt-landing-form', isMobile && 'mt-page--bottom')}>
             {signin ? (
               <SignInForm
                 id="lp-page"
@@ -199,18 +201,22 @@ export default function Login() {
               <PdsHostChooser onCreate={(host) => login(host)} />
             )}
           </main>
-          {dock ? (
+          {isMobile ? (
             <Dock
               act={
-                <div className="mt-pagefoot">
-                  <Btn variant="text" onClick={goInfoFromSheet}>
-                    How your data works
-                  </Btn>
-                  <Btn type="submit" form="lp-page" size="l">
-                    Sign in
-                  </Btn>
-                </div>
+                signin ? (
+                  <div className="mt-pagefoot">
+                    <Btn variant="text" onClick={goInfoFromSheet}>
+                      How your data works
+                    </Btn>
+                    <Btn type="submit" form="lp-page" size="l">
+                      Sign in
+                    </Btn>
+                  </div>
+                ) : null
               }
+              zoom={<PageRow left={way} />}
+              onHeight={setWayDockH}
             />
           ) : null}
         </div>

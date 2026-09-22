@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth, hadSession } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
+import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { getHand } from '../utils/hand.js'
 import { TABS, displayOrder } from '../utils/navConfig.js'
@@ -153,6 +154,9 @@ function Shell({ override }) {
   const path = location.pathname
 
   const chrome = useChrome()
+  // The keyboard lifts the dock (`--kb`), so a page's primary stays reachable
+  // while its field is being typed in.
+  useKeyboardInset()
   const { preferences } = useTrackers()
   const prefs = preferences?.value
   const hand = prefs?.hand || getHand()
@@ -211,7 +215,8 @@ function Shell({ override }) {
     'mt-page',
     pageSpec.includes('flush') && 'mt-page--flush',
     pageSpec.includes('insp') && 'mt-page--insp',
-    pageSpec.includes('narrow') && 'mt-page--narrow'
+    pageSpec.includes('narrow') && 'mt-page--narrow',
+    pageSpec.includes('bottom') && 'mt-page--bottom'
   )
 
   const tabItems = useMemo(

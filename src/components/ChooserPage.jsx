@@ -59,6 +59,7 @@ export default function ChooserPage({ mode = 'record' }) {
       title={record ? 'Record' : 'A past entry'}
       back={record ? 'Tracks' : 'Log'}
       onClose={close}
+      align="bottom"
     >
       <p className="mt-copy mt-dim mt-mb-3">
         {record

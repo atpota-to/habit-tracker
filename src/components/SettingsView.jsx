@@ -23,6 +23,7 @@ import SpacesSection from './SpacesSection.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
 import BackLink from './mt/BackLink.jsx'
+import { PageRow } from './PageFrame.jsx'
 import Inspector, { InspectorSection } from './mt/Inspector.jsx'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 
@@ -62,7 +63,9 @@ export default function SettingsView() {
 
   const chrome = useMemo(
     () => ({
-      left: <BackLink to="/profile">You</BackLink>,
+      // The way out: the bar's on desktop, the dock's page row on a phone (§C.3).
+      left: isMobile ? null : <BackLink to="/profile">You</BackLink>,
+      zoom: isMobile ? <PageRow left={<BackLink to="/profile">You</BackLink>} /> : null,
       title: 'Settings',
       // §C.2: at desktop widths the rows keep their column and the account
       // they belong to is read beside them, rather than half the paper

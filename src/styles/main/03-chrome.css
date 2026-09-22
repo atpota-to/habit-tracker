@@ -206,7 +206,8 @@ button.mt-toggle::after {
 
 .mt-dock {
   position: sticky;
-  bottom: 0;
+  /* The keyboard lifts the dock (hooks/useKeyboardInset.js writes --kb). */
+  bottom: var(--kb, 0px);
   z-index: 20;
   background: var(--pa);
   border-top: 1px solid var(--tx);
@@ -413,15 +414,69 @@ button.mt-toggle::after {
   min-width: 0;
 }
 
+/* ---- a page's row -----------------------------------------------------------
+   On a phone the dock's word row is a PAGE's row (components/PageFrame.jsx
+   `PageRow`): the way out at the left ("‹ Tracks", "Cancel"), a flow's step
+   words dead centre, the page's words at the right ("Edit", "Mark all read",
+   "Keep awake · Focus"). The bar above keeps only the title, so everything
+   you press is under the thumb. The cells speak the row's voice (narrow
+   caps); the way out reads in ink, because it is the one control every page
+   has, and it is hit at the row's full height. */
+
+.mt-pagerow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+.mt-pagerow-l,
+.mt-pagerow-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  height: 100%;
+}
+.mt-pagerow-l {
+  justify-self: start;
+}
+.mt-pagerow-c {
+  min-width: 0;
+}
+.mt-pagerow-r {
+  justify-self: end;
+}
+.mt-pagerow-l .mt-s,
+.mt-pagerow-r .mt-s,
+.mt-pagerow .mt-btn--text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em; /* the chevron and its word (a flex row drops the space between them) */
+  height: 100%;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mt-pagerow-l .mt-s,
+.mt-pagerow-r .mt-s:not(.mt-dim) {
+  color: var(--tx);
+}
+
 /* ---- focus mode -----------------------------------------------------------
    `html.focus-mode` is set imperatively by state/screenStore.js while a solo
-   is full-screened for logging: the bar, the clock strip, the word row and
-   the tab row get out of the way. The action row STAYS — it is the transport,
-   and Stop has to be under the thumb in focus mode above all. */
+   is full-screened for logging: the bar, the clock strip and the tab row get
+   out of the way. The action row STAYS — it is the transport, and Stop has
+   to be under the thumb in focus mode above all — and so does the page row,
+   which carries the Focus word that leaves focus mode and the way out. */
 
 html.focus-mode .mt-topbar,
 html.focus-mode .mt-clock-strip,
-html.focus-mode .mt-dock-zoom,
 html.focus-mode .mt-dock-tabs,
 html.focus-mode .mt-desk-foot .mt-desk-nav {
   display: none;

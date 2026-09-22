@@ -123,7 +123,7 @@ function ReportEditor({ editing, trackers, close }) {
   }
 
   return (
-    <PageFrame
+    <PageFrame align="bottom"
       title={editing ? `Report · ${editing.value?.title || 'report'}` : 'New report'}
       back="Charts"
       onClose={close}
