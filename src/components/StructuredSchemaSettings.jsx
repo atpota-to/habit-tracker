@@ -4,7 +4,8 @@ import { serializeRollups } from './RollupEditor.jsx'
 import RatingRangeEditor from './RatingRangeEditor.jsx'
 import VocabularyEditor from './VocabularyEditor.jsx'
 import PageFrame from './PageFrame.jsx'
-import Row, { Group } from './mt/Row.jsx'
+import Row, { Group, Section } from './mt/Row.jsx'
+import Reorder, { ReorderWord } from './mt/Reorder.jsx'
 import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
 import { Field, TextInput } from './mt/Field.jsx'
@@ -40,14 +41,6 @@ const TYPES = [
   { id: 'duration', label: 'Duration' },
   { id: 'toggle', label: 'Yes / no' },
 ]
-const TYPE_HELP = {
-  number: 'A figure you can chart and add up.',
-  text: 'Free words — never charted.',
-  choice: 'One of a fixed set.',
-  rating: 'A number inside a range.',
-  duration: 'A length of time.',
-  toggle: 'Counts as 1 or 0.',
-}
 const STEPS = [
   { id: '0', label: '1' },
   { id: '1', label: '0.1' },
@@ -129,11 +122,12 @@ export default function StructuredSchemaSettings({ tracker }) {
 /**
  * The fields editor as a PAGE — `/…/edit/fields` (RecordEditSection).
  *
- * The bar reads "‹ Settings · FIELDS · STRENGTH LOG" with the Save word at the
- * right; the dock's action row is the sheet's old foot — the field and rollup
- * count at the left, "Save the fields" (or "Done" while nothing has changed)
- * under the thumb at the right. The draft lives on this page: leaving by
- * ‹ Settings discards it, saving writes the record and goes back.
+ * On a phone the dock's action row is the whole bar — "‹ Settings" as the
+ * way out and "Save the fields" (or "Done" while nothing has changed) as the
+ * ink primary under the thumb; the field and rollup count is a dim reading
+ * the phone bar drops and the desk foot keeps, and the top bar carries only
+ * "FIELDS · STRENGTH LOG". There is one Save: the draft lives on this page,
+ * leaving by ‹ Settings discards it, saving writes the record and goes back.
  *
  * @param {object} tracker
  * @param {Array} [entries]   the track's rows (RecordEdit passes them)
@@ -156,13 +150,19 @@ export function FieldsEditor({ tracker, entries, uri }) {
     setRows((rs) => rs.map((f) => (f.id === id ? { ...f, ...p } : f)))
     setDirty(true)
   }
-  const moveField = (i, dir) => {
-    const j = i + dir
-    if (j < 0 || j >= rows.length) return
-    const next = rows.slice()
-    ;[next[i], next[j]] = [next[j], next[i]]
-    setRows(next)
+  const moveField = (from, to) => {
+    setRows((rs) => {
+      const next = rs.slice()
+      const [f] = next.splice(from, 1)
+      next.splice(to, 0, f)
+      return next
+    })
     setDirty(true)
+  }
+  const [reordering, setReordering] = useState(false)
+  const toggleReorder = () => {
+    setEditing(null)
+    setReordering((v) => !v)
   }
   const removeField = (id) => {
     setRows((rs) => rs.filter((f) => f.id !== id))
@@ -210,7 +210,6 @@ export function FieldsEditor({ tracker, entries, uri }) {
     close()
   }
 
-  const goalRead = goalWords(tracker)
 
   const foot = (
     <>
@@ -226,66 +225,36 @@ export function FieldsEditor({ tracker, entries, uri }) {
       title={`Fields · ${v.name || 'Track'}`}
       back="Settings"
       onClose={close}
-      right={
-        // Dim until there is something to save: a disabled word must read as one.
-        <button type="button" className={dirty ? 'mt-s' : 'mt-s mt-dim'} onClick={save} disabled={!dirty}>
-          Save
-        </button>
-      }
       foot={foot}
       tabs={false}
     >
-      <p className="mt-copy mt-dim">
-        A row is one set of these fields.{' '}
-        {hasEntries
-          ? `Types lock once rows exist (${count} so far); you can still add fields and rollups, rename, and reorder.`
-          : 'Types lock as soon as the first row is written, so set them now.'}
-      </p>
-
-      <div className="mt-gb-head mt-mt-3">
-        <span>Fields · in row order</span>
-        <span>move to reorder</span>
-      </div>
-      <Group>
+      <Section label="Fields" action={<ReorderWord on={reordering} onToggle={toggleReorder} count={rows.length} />}>
+      <Reorder active={reordering} count={rows.length} onMove={moveField} label="Fields" className="mt-group">
+        {(rowProps) => (
+        <>
         {rows.map((f, i) => {
           const on = editing === f.id
           return (
             <div key={f.id}>
-              <div className="mt-fld">
-                <span className="mt-cat-move">
-                  <button
-                    type="button"
-                    className="mt-word"
-                    onClick={() => moveField(i, -1)}
-                    disabled={i === 0}
-                    aria-label={`Move ${f.label || 'the field'} up`}
-                  >
-                    up
-                  </button>
-                  <button
-                    type="button"
-                    className="mt-word"
-                    onClick={() => moveField(i, 1)}
-                    disabled={i === rows.length - 1}
-                    aria-label={`Move ${f.label || 'the field'} down`}
-                  >
-                    down
-                  </button>
-                </span>
+              <div className="mt-fld" {...rowProps(i, f.label || 'Unnamed field')}>
                 <span className="mt-cat-name">
                   <span className="mt-cat-n">{f.label || 'Unnamed field'}</span>
                   <span className="mt-cat-s">{fieldDetail(f)}</span>
                 </span>
                 <span className="mt-tag">{fieldTypeWord(f)}</span>
-                <button
-                  type="button"
-                  className="mt-btn--text"
-                  onClick={() => setEditing(on ? null : f.id)}
-                  aria-expanded={on}
-                  aria-label={`Edit ${f.label || 'the field'}`}
-                >
-                  {on ? 'Done' : 'Edit'}
-                </button>
+                {reordering ? (
+                  <span aria-hidden="true" />
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-btn--text"
+                    onClick={() => setEditing(on ? null : f.id)}
+                    aria-expanded={on}
+                    aria-label={`Edit ${f.label || 'the field'}`}
+                  >
+                    {on ? 'Done' : 'Edit'}
+                  </button>
+                )}
               </div>
 
               {on ? (
@@ -298,6 +267,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       maxLength={40}
                       placeholder="Weight"
                       autoFocus
+                      data-tap-focus="true"
                     />
                   </Field>
                   {hasEntries ? (
@@ -308,7 +278,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       note={lockNote(count, 'Changing what kind of value a column holds')}
                     />
                   ) : (
-                    <Field k="Type" as="div" top note={TYPE_HELP[f.type]}>
+                    <Field k="Type" as="div" top>
                       <Words
                         ariaLabel="Field type"
                         value={f.type}
@@ -359,11 +329,10 @@ export function FieldsEditor({ tracker, entries, uri }) {
                   ) : null}
                   {f.type === 'choice' ? (
                     <div className="mt-tset-sub-block">
-                      <div className="mt-caps--s mt-mb-1">Choices</div>
                       <VocabularyEditor value={f.vocabulary} onChange={(x) => patch(f.id, { vocabulary: x })} />
                     </div>
                   ) : null}
-                  <Field k="Required" as="div" note="A row cannot be saved without a required field.">
+                  <Field k="Required" as="div">
                     <Words
                       ariaLabel="Required"
                       value={f.required ? 'yes' : 'no'}
@@ -371,7 +340,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       options={YESNO}
                     />
                   </Field>
-                  {f.key ? <Row k="Key" v={f.key} note="What entries and rollups reference. It follows the name." /> : null}
+                  {f.key ? <Row k="Key" v={f.key} /> : null}
                   <div className="mt-mt-2">
                     <Btn variant="text" onClick={() => removeField(f.id)}>
                       Remove this field
@@ -382,13 +351,13 @@ export function FieldsEditor({ tracker, entries, uri }) {
             </div>
           )
         })}
-        <Row k="+ Add a field" v="" onClick={addField} ariaLabel="Add a field" />
-      </Group>
+        {reordering ? null : <Row k="+ Add a field" v="" onClick={addField} ariaLabel="Add a field" />}
+        </>
+        )}
+      </Reorder>
+      </Section>
 
-      <div className="mt-gb-head mt-mt-3">
-        <span>Rollups · computed per row</span>
-        <span>+ − × ÷ and fields</span>
-      </div>
+      <Section label="Rollups" className="mt-mt-3">
       <Group>
         {rollups.map((r) => {
           const on = editingRollup === r.id
@@ -396,7 +365,6 @@ export function FieldsEditor({ tracker, entries, uri }) {
           return (
             <div key={r.id}>
               <div className="mt-fld">
-                <span className="mt-cat-move" />
                 <span className="mt-cat-name">
                   <span className="mt-cat-n">{r.label || 'Unnamed rollup'}</span>
                   <span className="mt-cat-s">{rollupDetail(r) || 'no expression yet'}</span>
@@ -422,6 +390,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       maxLength={40}
                       placeholder="Volume"
                       autoFocus
+                      data-tap-focus="true"
                     />
                   </Field>
                   <Field
@@ -455,21 +424,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
         })}
         <Row k="+ Add a rollup" v="" onClick={addRollup} ariaLabel="Add a rollup" />
       </Group>
-      <p className="mt-copy mt-dim mt-mt-2">
-        Rollups are worked out on your device from a whitelisted expression — nothing here runs code from the
-        network.
-      </p>
-
-      <div className="mt-gb-head mt-mt-3">
-        <span>Goal reads</span>
-      </div>
-      <Group>
-        <Row
-          k="Goal"
-          v={goalRead}
-          note="A goal can bind to a numeric field, a rollup, or the row count. Set it in the Goal section."
-        />
-      </Group>
+      </Section>
     </PageFrame>
   )
 }

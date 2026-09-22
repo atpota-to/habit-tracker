@@ -170,8 +170,22 @@ sentence every surface offering a space must show.
   `Record`/`Stop 0:42` and `+ Mark` — and every page's single primary action
   (a wizard's Next, a composer's Save, a solo's mechanic, the delete confirm)
   sits in that same row, under the thumb; `+ Track` is the last word of the
-  dock's word row; the row you read is the row you touch (a `Scrub`, a
-  `Tapper`, a `Hold`, a `Jot`, a row of `Words`), never a widget.
+  dock's word row; on a phone a page's way out (`‹ Back`, `Cancel`) shares
+  the action row with its primary (the page bar: `‹ Run … Done`) or, when
+  the page has step words or bar words, sits in a page row under it, so the
+  bar only names the page; a short page sits against the dock (the default,
+  `align="bottom"`); the keyboard lifts the dock (`--kb`); the row you read
+  is the row you touch (a `Scrub`, a `Tapper`, a `Hold`, a `Jot`, a row of
+  `Words`), never a widget.
+- **Copy earns its place** (`docs/multitrack.md` §I): a note under a row, a
+  section note or a lede stays only when it changes what you do — a lock and
+  its reason, a consequence the control cannot show (an irreversible count,
+  the honest public-record sentence once per screen, `notEncrypted` beside a
+  space), or a reading (a count, a scope, a handle). Never explain the design
+  to the user ("every setting is a row", "colour names the track"), restate
+  the row, reassure about internals, or cross-reference another screen. And
+  **one fact, one place**: a figure the head carries is never repeated by a
+  row, a note, the spec line or a percentage elsewhere on the screen.
 
 ## Status
 
@@ -222,7 +236,7 @@ local storage is the pre-paint cache, the record is the source of truth on sign-
 `SettingsSync` applies the loaded record to the DOM). It's a personal UI record —
 the consumer ignores it. The **Mark** rows honor the handedness setting too.
 The **bottom tab bar** order (`preferences.navOrder`) is reorderable in Settings
-(`NavOrderEditor`, rows with Move up · Move down words) and **adapts to
+(`NavOrderEditor`, a `Reorder` word then drag) and **adapts to
 handedness**: the order is stored in a right-hand frame and mirrored for left
 hand (`utils/navConfig.js` — `displayOrder`/`toCanonical`), and the dock's
 transport row mirrors to the reachable side via `[data-hand]` CSS. Right-hand
@@ -397,8 +411,9 @@ collapsed TrackersView section (Unarchive lives in the detail sheet).
 Per-tracker **CSV/JSON export** in Settings and a whole-account **Download my
 data** button in app Settings (`utils/exportData.js`). Deleting a tracker now
 also deletes its entry records from the PDS (the confirm button says how many).
-Project milestones are editable in place (an "Edit list" mode in the detail
-sheet: inline rename, up/down reorder that rewrites `order`, remove). The
+Project milestones are editable in place (an "Edit list" mode in the solo:
+inline rename, remove; a separate `Reorder` word turns the steps into drag
+handles and rewrites `order` through `moveMilestoneTo`). The
 Feed's Global/Following timelines paginate ("Show older activity") on an
 `indexed_at` cursor. Related fixes: Duplicate re-stamps `connection.connectedAt` (no phantom history
 import), editing a connection preserves `connectedAt`, connected-tracker sync
@@ -684,9 +699,13 @@ still written for the enums but no CSS keys off them.
 `src/components/mt/*` (see its `README.md`): `Row`/`Group`/`Section`, `Words`,
 `Swatches`/`Sw`, `Field` + inputs, `Btn` (ink · line · text · rec · stop),
 `Inspector`, `Avatar`, `Empty`, `Skeleton`, `TopBar`/`Dock`/`Tabs`/
-`Status`/`ClockStrip`, and the four mechanics on one shared pointer engine
-(`mt/useScrub.js` — never reimplement pointer handling; a 4px intent threshold,
-`touch-action: pan-y`, haptics, a keyboard path and a typed fallback each):
+`Status`/`ClockStrip`, and the five mechanics — four on one shared pointer
+engine (`mt/useScrub.js` — never reimplement pointer handling; a 4px intent
+threshold, `touch-action: pan-y`, haptics, a keyboard path and a typed
+fallback each) plus **Reorder** (`mt/Reorder.jsx` on `mt/useReorder.js`, the
+one vertical drag: a `Reorder` word at a section head turns a run of rows
+into handles, press and drag or ↑/↓; no per-row arrows, grips or Move words
+anywhere, and `mt/AddRow.jsx` is every run's `+ Add a …` foot):
 **Scrub** (drag-or-type a figure; scaled integers via `utils/scale.js`),
 **Tapper** (tap to count; `onSettle` 2s after the last tap is when you write),
 **Hold** (press-and-hold 330ms to start a clock, tap to stop; the caller owns
@@ -714,12 +733,18 @@ notifications, profiles, leagues, compose, moderation, the choosers, the
 landing's sign-in) is a route in `components/AppRoutes.jsx`; every `open*` in
 `state/uiStore.js` navigates there (`utils/sheetRoutes.js#pathForSheet`,
 passing what it knows as `location.state.hint`), and the page declares its
-chrome through `components/PageFrame.jsx` — its head is the bar (`‹ back`,
-the caps title, one word right), its foot is the dock's action row
-(`.mt-pagefoot`: text secondary left, ink primary right; the desk foot on
-desktop), its step words go in the word row (the bar's centre on desktop),
-`tabs={false}` hides the tab row inside a flow with a draft, and
-`mt-page--narrow` keeps a 680px column on desktop. Back is
+chrome through `components/PageFrame.jsx` — the bar names it (the caps
+title; on desktop also `‹ back` left and the page's words right), its foot is
+the dock's action row (`.mt-pagefoot`: text secondary left, ink primary
+right; the desk foot on desktop), and on a phone the way out joins it in ONE
+row, the PAGE BAR (`PageBar`, `.mt-pagefoot--bar`: `‹ Run … Done`); a page
+with step words or bar words keeps the foot in the action row and gets a
+PAGE ROW under it (`PageRow`, `.mt-pagerow`: `‹ back`/Cancel left, step words
+centre, the page's words right); on desktop the step words sit in the bar's
+centre. `tabs={false}` hides the tab row inside a flow with a draft,
+`mt-page--narrow` keeps a 680px column on desktop, and a short page sits
+against the dock on a phone by default (`align="top"` for a solo, a league, or any
+`flush` table page). Back is
 `hooks/useClosePage.js` (pop when the app pushed the page, else replace with
 its parent). The router is the data router (`createBrowserRouter` in
 `main.jsx`) so navigations run **view transitions**: a page slides in from the
@@ -790,10 +815,11 @@ write a session sharing the singleton's exact `startedAt` (distinct rkeys);
 in `TimeDetail`, and `ReconcileTimerSheet` lets the user pick the official stop
 (`resolveTimerConflict` deletes the losers). Start/stop stay instant + offline
 (local mirror + outbox; a start+stop before sync coalesces on the `…timer/self`
-key). A global **`ClockStrip`** (rendered by `RunningClockChip` directly under the
-top bar, in flow and sticky — the record dot, `Name · Category`, the elapsed as
-`0:42`, a `Stop` word; not drawn on Tracks or the Log, whose transport already
-carries Stop) ticks the elapsed anywhere in the app, and the Mark sheet pins the
+key). A global **`ClockStrip`** (rendered by `RunningClockChip` as the dock's
+first row on a phone, at the thumb with Stop, and in flow under the top bar on
+desktop — the record dot, `Name · Category`, the elapsed as `0:42`, a `Stop`
+word; not drawn on Tracks or the Log, whose transport already carries Stop)
+ticks the elapsed anywhere in the app, and the Mark sheet pins the
 running clock as its first row for one-tap access. Detail = `TimeDetail` (an
 hour ruler → seven `DayRows`, today last with the playhead → "This week by
 category" bars in the label's tints via `durationByCategory` → today's sessions

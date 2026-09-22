@@ -249,13 +249,16 @@ that adds a class.
 `mt-page--insp` (≥1000px: the `1fr | --insp-w` grid that puts the inspector beside the screen)
 `mt-page--narrow` (≥1000px: a page that used to be a sheet keeps a `--narrow-w` reading column, centred)
 `mt-pagefoot` (a page's action row, inside `mt-dock-act` or `mt-desk-foot`: text secondary left, ink primary right)
+`mt-pagerow` `mt-pagerow-l` `mt-pagerow-c` `mt-pagerow-r` (a page's row in the dock on a phone: the way out left, step words centre, the page's words right)
+`mt-page--bottom` (phone: a short page sits against the dock instead of hanging from the bar — the default for a page)
+`mt-pageway` (the way out, a caps word in ink, in the page bar or the page row) `mt-pagefoot--bar` (the page bar: the way out and the foot in one action row)
 `mt-topbar` `mt-topbar-l` `mt-topbar-c` `mt-topbar-r` `mt-topbar-title`
 `mt-toggle` (the Timeline | Log word pair) `mt-toggle--on`
 `mt-status` `mt-status--warn` (the offline / syncing words in the top bar)
 `mt-dock` `mt-dock-act` `mt-dock-zoom` `mt-dock-tabs` `mt-tab` `mt-tab--on`
 `mt-tab-count` (the unread count after "You")
 `mt-desk-foot` (desktop bottom bar: the action row left) `mt-desk-nav` (the five nav words at its right)
-`mt-clock-strip` (the running-clock telltale under the top bar; replaces `.g-clock-chip`)
+`mt-clock-strip` (the running-clock telltale: the dock's first row on a phone, under the top bar on desktop; replaces `.g-clock-chip`) `mt-dock-clock`
 
 ### B.2 Type and text
 
@@ -355,7 +358,7 @@ Every class below is defined inside its area's delimited block in
 `mt-sb-linefoot` `mt-sb-more` `mt-sb-lede` `mt-sb-words` `mt-sb-strong` `mt-sb-side`
 `mt-sb-best` `mt-sb-rows` `mt-sb-rowhead` `mt-sb-row` `mt-sb-vol` `mt-sb-volrow` `mt-sb-volbar` `mt-sb-volfill`
 `mt-sb-proj` `mt-sb-projlane` `mt-sb-steps` `mt-sb-step` `mt-sb-step--press` `mt-sb-steprow`
-`mt-sb-steprow--edit` `mt-sb-stephead` `mt-sb-stepn` `mt-sb-stepmain` `mt-sb-stepnote` `mt-sb-stepdate`
+`mt-sb-steprow--edit` `mt-sb-steplist` `mt-sb-stepn` `mt-sb-stepmain` `mt-sb-stepnote` `mt-sb-stepdate`
 `mt-sb-stepacts` `mt-sb-stepin` `mt-sb-dia` `mt-sb-dia--done` `mt-sb-cricket` `mt-sb-crickethead`
 `mt-sb-cricketrow` `mt-sb-cricketcell` `mt-sb-crickettarget` `mt-sb-cricketacts` `mt-sb-drafts` `mt-sb-draft`
 `mt-sb-draftmain` `mt-sb-draftimg` `mt-sb-imgs` `mt-sb-img` `mt-sb-picker`
@@ -377,7 +380,7 @@ Every class below is defined inside its area's delimited block in
 `mt-ed-tint` `mt-ed-step-n` `mt-ed-move` `mt-ed-acts` `mt-ed-add` `mt-ed-x`
 
 **feed (sessions)** — `mt-feed` `mt-feed-main` `mt-feed-pad` `mt-feed-more` `mt-feed-scope` `mt-feed-scopewords`
-`mt-feed-tl` `mt-feed-tl--h0` `mt-feed-tl--h1` `mt-feed-tl--h2` `mt-feed-board` `mt-feed-legend` `mt-feed-key`
+`mt-feed-tl` `mt-feed-tl--h0` `mt-feed-tl--h1` `mt-feed-tl--h2` `mt-feed-board`
 `mt-feed-key--block` `mt-feed-key--tick` `mt-feed-key--flag`
 `mt-feed-lines` `mt-feed-sel` `mt-feed-sel-t` `mt-feed-sel-acts` `mt-feed-x-word` `mt-feed-x-end` `mt-feed-replies`
 `mt-feed-showrow` `mt-feed-showend` `mt-feed-footrow` `mt-feed-disc` `mt-feed-search` `mt-feed-filters` `mt-feed-desk`
@@ -419,14 +422,22 @@ the leaderboard's grid templates), `--mt-av` (an avatar's side), `--mt-thumb`
 ### C.1 A screen (phone)
 
 ```
-.mt-topbar     44px  ← left: title (caps) or ‹ Back · centre/right: toggle, scope words, status words
-[.mt-clock-strip]    ← only while a clock runs, this screen is not its solo view, and its own action row does not already carry the clock (Tracks and the Log carry Stop in the transport, so they draw no strip — Week.dc.html, Log.dc.html; a screen says so with `clockStrip: false` in its chrome spec)
+.mt-topbar     44px  ← left: the title (caps) · centre/right: toggle, scope words, status words
+                       (a page's ‹ back and its words are NOT here on a phone — they are the dock's page row)
+                       (the running clock is NOT under the bar on a phone: it is the dock's first row, below)
 .mt-page             ← the content; timelines and ledgers are .mt-page--flush
 .mt-dock             ← sticky at the bottom, opaque paper, 1px ink line on top:
+   .mt-dock-clock 44px the running clock's strip — only while a clock runs, this screen is not its
+                       solo view, and its own action row does not already carry the clock (Tracks and
+                       the Log carry Stop in the transport, so they draw none — Week.dc.html and
+                       Log.dc.html have no strip). Record dot · Name · Category · 0:42 · Stop, at the
+                       thumb with the rest of what you press. Desktop has no dock, so there the strip
+                       is in flow directly under the top bar and --clock-h lets what sticks clear it.
    .mt-dock-act  72px  action row  (screen-specific: Record/Stop + secondary + trailing; a page's
                        primary and its text secondary; on a phone a solo's mechanic — the row is a
                        minimum and the Dock measures it when it grows)
-   .mt-dock-zoom 40px  word row    (zoom words on Tracks, filters elsewhere; omitted when there is nothing to say)
+   .mt-dock-zoom 40px  word row    (zoom words on Tracks, filters elsewhere; on a PAGE it is the page row:
+                       ‹ back or Cancel at the left, step words centred, the page's words at the right)
    .mt-dock-tabs 48px  the five tab words
 ```
 
@@ -487,28 +498,46 @@ navigates to it, passing what it knows as `location.state.hint`), rendered by
 the shell like any screen, in the same chrome. Such a page declares through
 `components/PageFrame.jsx`:
 
-- **the bar**: `‹ <what you go back to>` at the left (or a `Cancel` word), the
-  caps title, one word at the right (`Edit`, `Mark all read`);
+- **the bar**, on a phone: the caps title, and nothing you press. On desktop
+  the bar also carries `‹ <what you go back to>` (or a `Cancel` word) at the
+  left and the page's words at the right, as the artboards draw it;
+- **the dock, in as few rows as the page needs** (phone). The usual page — a
+  foot, no step words, no bar words — has ONE row, the **page bar**: the 72px
+  action row with `‹ <what you go back to>` (or `Cancel`) at its left, the
+  foot's text secondary, and its ink primary at the right (`‹ Run … Done`,
+  `‹ Solo … Write it`, `‹ Charts · Discard it · Create report`). A dim
+  reading beside the primary is dropped there; it only ever truncated. A page
+  with step words or with bar words has two rows: the foot in the action row
+  and under it the **page row** (the 40px word row): the way out at the left,
+  the step words dead centre, the page's words at the right (`Edit`, `Mark
+  all read`, `Keep awake · Focus`). A page with no foot has the page row
+  alone. Every control a page has is in the dock; the bar only names it;
 - **the dock's 72px action row**: the sheet's old foot — ONE ink primary at
   the right, a text secondary or a dim reading at the left (`.mt-pagefoot`);
   on desktop the same row sits in `.mt-desk-foot` beside the nav words. THIS
   IS WHERE THE PRIMARY GOES: under the thumb, never at the top of the screen
   and never at the end of a long body. On a phone a solo's mechanic (a
   `Scrub`, the transport) is this row, and the row grows to hold it;
-- **the dock's 40px word row**, for a flow's step words (`KIND · TUNE · GOAL`,
-  the current one underlined, each a way to go there; on desktop the same
-  words sit in the bar's centre, as the zoom words do on Tracks);
+- a flow's step words (`KIND · TUNE · GOAL`, the current one underlined, each
+  a way to go there) are the page row's centre; on desktop they sit in the
+  bar's centre, as the zoom words do on Tracks;
 - **`tabs: false`** while you are inside a flow that holds a draft (the
   wizard, a composer, an editor): the five words would only be five ways to
   lose it. A page that is a question or a list keeps them;
 - on desktop, **`mt-page--narrow`**: a `--narrow-w` reading column, centred
   (a run of rows across the whole width is not a form); a solo keeps its own
-  grid.
+  grid;
+- on a phone a short page **sits against the dock**, where the thumb is,
+  instead of hanging from the bar over empty paper (`align: 'bottom'`, the
+  default; `mt-page--bottom`). A page that must read from its head — a solo,
+  a league — says `align: 'top'`, and a `flush` page (a table: History, a
+  thread) gets it by default. A page that fills the screen is unaffected.
 
 The body is simply the page: it scrolls with the document, the keyboard lifts
-the dock, focus lands on the page when it opens (unless the page put focus in
-a field itself), and Back — the bar's word, the system button, the edge swipe
-— unwinds it (`hooks/useClosePage.js`: pop when the app pushed it, else
+the dock (`hooks/useKeyboardInset.js` writes `--kb` from the visual viewport),
+focus lands on the page when it opens (unless the page put focus in a field
+itself), and Back — the row's word, the system button, the edge swipe —
+unwinds it (`hooks/useClosePage.js`: pop when the app pushed it, else
 replace with the page's parent, so a shared link still has a way in). A
 nested editor is a page of its own (`/…/edit/goal`); a picker or a confirm
 expands IN PLACE under its row, with its buttons in the action row; a level-up
@@ -522,6 +551,19 @@ the section's ink line instead). Key dim 13px, value 14px ink, trailing word or
 tag dim. A pressable row is a real `<a>` or `<button>` and shows `--pr` while
 active. A locked row shows `.mt-lock` (10px narrow caps, 1px ink box, 2px 6px
 padding) and, when it has one, a `.mt-note` under the row with the reason.
+
+**A run you can put in order** (categories, fields, the tab order, a
+folder's tracks, a report's charts, a project's steps, Mark's rows) carries
+nothing on its rows that says "move": no arrows, no grip, no `Move up ·
+Move down` words. The one word is **`Reorder`** at the section head (a
+`Section`'s `action`, or a `.mt-run-head` over a bare run). It turns the run
+into handles — press a row and drag it up or down, or focus it and press ↑/↓
+— and reads `Done` until you leave; while it is on, the rows' own words and
+fields go inert, so a press is never a Remove (`mt/Reorder.jsx`, the fifth
+mechanic, §D). A run's foot is **`+ Add a …`**, a pressable row at the touch
+floor that becomes the field itself when pressed, `Add` as its word
+(`mt/AddRow.jsx`) — never an idle field with a placeholder pretending to be
+a label, never a button beside it.
 
 ### C.5 Words
 
@@ -563,7 +605,9 @@ Scrub.jsx     <Scrub value min max step unit onChange onCommit target format par
 Tapper.jsx    <Tapper count goal onTap onSettle/>  tap-to-count; ticks + ghosts
 Hold.jsx      <Hold running onStart onStop label/>  press-and-hold to start, tap to stop
 Jot.jsx       <Jot placeholder onCommit stamp/>  timestamp gutter + input
-Sheet.jsx     <Sheet open onClose title left right foot children labelledBy/>
+Reorder.jsx   <Reorder active count onMove label className>{(rowProps) => rows}</Reorder>  the fifth mechanic: press a row and drag it; + <ReorderWord on onToggle count/> for a section head
+useReorder.js the vertical pointer engine behind it (the same 4px intent, capture, haptics and keyboard path as useScrub, one axis over)
+AddRow.jsx    <AddRow label="+ Add a …" placeholder onAdd maxLength disabled/>  the pressable add row that becomes the field
 Inspector.jsx <Inspector head children/>  desktop column; <InspectorSection label/>
 Avatar.jsx    <Avatar src name size/>  square, initial fallback
 Empty.jsx     <Empty title copy action/>
@@ -761,8 +805,11 @@ mechanic), and on desktop the boxed `Settings` word; on a phone Settings is the
 page's last row. The foot below is the solo's one place to write: on a phone it
 IS the dock's action row, on desktop it sits at the end of the column.
 Head: swatch 14px + name 22px + the spec line in dim 12px ("Time · clock ·
-Fiction, Papers, With kid · goal 30 min a day"); a figure block at the right
-where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
+goal 30 min a day"); a figure block at the right where there is one (`5 of
+9` steps, `14.2 of 20` km this week). One fact, one place (§I): the figure
+carries the goal and its scope, so the spec line spells a goal out only when
+there is no figure to; what the body draws (the categories, the fields, the
+steps) is not listed in the line as well. Then, per substrate:
 
 - time: hour ruler (06–24 by default, widened to include any session) → seven
   `DayRows` (Sun…Sat, today last and 60px high with the playhead) → "This week
@@ -772,9 +819,11 @@ where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
   is the dock's; the solo declares none, so the phone solo simply draws the
   day band.)
 - number: the ruler and one lane at week zoom, 120px high, with the pace line
-  and figures over the bars → "This week" figures (kept–short, total, best) →
-  the log rows for the window → foot: the `Scrub` for today (value), the
-  `Tapper` (counter), the yes/no words (toggle) or the rating words.
+  and figures over the bars → "This week" figures (kept–short, best; the total
+  only when the head figure is not already it, the pace only when it differs
+  from a daily goal) → the log rows for the window → foot: the `Scrub` for
+  today (value), the `Tapper` (counter), the yes/no words (toggle) or the
+  rating words.
 - list: the lane at week zoom (flags) → the entries as `Line`s grouped by day
   with the note text and image thumbnails (`EntryImages`) → foot: a `Jot`
   (note) or "Write" (composer) / the vocabulary words (choice).
@@ -783,17 +832,23 @@ where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
   foot: `+ Row` / `Repeat <day>` / `Fields`.
 - game: the lane (session blocks) → results list → foot: `New match`.
 - project: a month ruler from start to due with the region, milestones and
-  the playhead (150px) → the steps list (number, diamond, name, note, date) →
-  the linked-step note → foot: `Mark step n done` / `Add a step` / `Edit list`.
+  the playhead (150px) → one `Pace` row (`Behind · 56% done`) → the steps
+  list (number, diamond, name, note, date; no header row) under a head whose
+  words are `Reorder · Edit list` → the linked-step note → foot: `Mark step n
+  done` / `Add a step`. The count lives in the head figure alone, the due
+  date and its run-out in the spec line alone.
 
 Every solo ends with a `Settings ›` row that opens the track settings (§G
 "Settings"). The GRAIN "Full spec" link becomes the Spec section of Settings.
+On desktop the inspector holds the spec lines only ("This week" is the body's,
+once); on a phone there is no inspector at all.
 
 **Sessions (feed) — `Feed-Timeline.dc.html`, `Feed-Log.dc.html`,
 `Desktop-FeedLog.dc.html`.** Timeline: an hour ruler 06–24, one track per person
 (you first, then followed accounts with activity today), marks in ink only
-(block = timed session, tick = a logged figure, flag = a note or row), a legend
-line, the selected mark's inspector block under the lanes on phone. Log: §F.
+(block = timed session, tick = a logged figure, flag = a note or row — the
+marks the Tracks board draws, so no legend), the selected mark's block under
+the lanes on phone only while one is selected. Log: §F.
 Scope words `Global · Following · Discover` in the 32px row under the top bar;
 Discover renders the existing discovery list as `Line`s with a `Save` word.
 "Dark until the consumer deploys" states use `Empty` with the existing copy.
@@ -852,10 +907,14 @@ their own — `/…/edit/goal`, `/…/edit/fields`, `/…/edit/categories` — w
 `‹ Settings` in the bar and Save in the action row. The goal editor: the last
 four periods as bars with the goal line, the kind as
 outlined word buttons (the chosen one 2px), Target as a `Scrub`, Count and
-Every as word rows, the derived reading, `Remove the goal` text. Fields: rows
-with a `move` handle word, type tag, `Edit`; rollups; the goal binding row.
-Categories: tint swatch, name, count, `Rename`; the this-week split bar; the
-start-with and switch-mid-session word rows.
+Every as word rows, the "Reads as …" line with the standing so far, `Remove
+the goal` text. Fields: rows with a `move` handle word, type tag, `Edit`;
+rollups. Categories: the this-week split bar; tint swatch, name, session
+count, this week's time, `Edit` (the rename and Remove open in place); the
+`+ Add a category` row; one note ("Removing a category keeps its sessions").
+Both runs are ordered by the `Reorder` word at their head (§C.4), never by
+words on the rows. Neither editor opens on a lede, and neither repeats a row
+that lives on the settings page (the goal, the start-with behaviour) — §I.
 
 **App settings (You › Settings).** The existing sections as `Section`s of
 rows: Support the app, Sharing, Referrals, Moderation (default engagement,
@@ -898,12 +957,13 @@ ticking once a second; under it a 26px line with the day's count in caps
 `Create an account` (line, where + Mark sits); word row = the section words
 `Board · Log · Your data · Kinds`, links that move the page (the one the page
 is at reads as chosen); no tab row. `Sign in` opens the `/sign-in` page (it
-slides in like any page): `‹ Back · SIGN IN` in the bar, the handle `Field`
-with the typeahead rows and `Create an account` in the body, `How your data
-works` (text) and `Sign in` (ink) in the dock's action row. `Create an account`
-opens `/create-account`: the host rows (`PdsHostChooser`) under the same bar.
-Both are the same pages on desktop, where the inspector already holds the
-form. Under the board, each section a caps
+slides in like any page): `SIGN IN` in the bar, the handle `Field` with the
+typeahead rows and `Create an account` sitting against the dock (`align:
+bottom`), `How your data works` (text) and `Sign in` (ink) in the dock's
+action row and `‹ Back` in its page row. `Create an account` opens
+`/create-account`: the host rows (`PdsHostChooser`) the same way. Both are
+the same pages on desktop (there the bar carries `‹ Back`), where the
+inspector already holds the form. Under the board, each section a caps
 `Section` head with a 22px title: **Log** (the same records read down —
 yesterday and today, the real `Log`), **Your data** (`AtmosphereExplainer`
 verbatim, so the landing and the wizard never disagree about the tiers),
@@ -980,6 +1040,39 @@ Readings are figures with a unit and a scope: `14.2 of 20 km`, `2 h 44 wk`,
 carry the dot, not a word. Visibility copy stays honest: "Every record is public
 on the network either way. Unlisted only keeps this track off the feed and your
 profile."
+
+**A line earns its place.** A sentence under a row, beside a section head or
+on its own stays only when it changes what you do. Three kinds do:
+
+- **a lock and its reason** — `LOCKED` and why, with the count ("Changing how
+  a figure is read would re-interpret 10 stored entries");
+- **a consequence the control cannot show** — an irreversible act and its
+  count ("Deleting Run also deletes 10 entries"), a surprise ("Removing a
+  category keeps its sessions", "Auto-sharing is paused for the whole app"),
+  the honest sentence about public records once per screen that offers a
+  visibility or engagement choice, and `SPACE_COPY.notEncrypted` wherever a
+  space is offered;
+- **a reading** — a count, a scope or a handle beside a head (`24 rows in
+  all`, `as @handle`, `about 900 characters`, `3 of 8`).
+
+**One fact, one place.** A reading is printed once per screen. A figure the
+head carries (`5 of 9` steps, `6.1 of 20 km this week`) is not said again by
+a row, a section note, the spec line or a percentage beside something else;
+a count in the bar is not repeated in the word row; a level on the profile
+card is not a row under it as well. When two places want the same fact, the
+bigger one keeps it and the other is cut, and a second figure stays only
+when it adds something (`56% done` beside the pace, `6 weeks left` beside
+the due date).
+
+Everything else is cut: what the row already says (the key and its words —
+"How much one tap adds", "A row cannot be saved without it"), how the app is
+built ("every setting is a row", "derived, never stored", "which thumb the app
+reaches for", "the one colour in the app"), reassurance about internals
+("nothing here runs code from the network", "the AppView drops them"), a
+cross-reference to a setting that lives on another screen, and a second
+sentence about the same thing on one screen. A section note is never a
+slogan. The settings head is a reading — "Number · km · 71 entries since
+Jun 2 · public" — and an editor page opens on its rows, not on a lede.
 
 ---
 

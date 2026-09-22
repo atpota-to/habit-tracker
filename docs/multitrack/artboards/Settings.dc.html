@@ -17,12 +17,11 @@ a{color:#1B1B1A}a:hover{color:#A5432F}
 </helmet>
 <div style="width:390px;height:1320px;box-sizing:border-box;background:#ECEBE6;color:#1B1B1A;font-family:'Archivo',system-ui,sans-serif;font-size:14px;line-height:1.3;display:flex;flex-direction:column;overflow:hidden;">
   <div style="height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #1B1B1A;">
-    <a href="Week.dc.html" style="font-size:13px;text-decoration:none;color:#6B6A66;">‹ Run</a>
     <div style="font-family:'Archivo Narrow',sans-serif;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;">Settings</div>
   </div>
   <div style="padding:14px 14px 12px;border-bottom:1px solid #1B1B1A;">
     <div style="display:flex;align-items:center;gap:10px;"><span style="width:14px;height:14px;background:#A5432F;display:inline-block;"></span><span style="font-size:22px;font-weight:600;letter-spacing:-.01em;">Run</span></div>
-    <div style="font-size:12px;color:#6B6A66;margin-top:6px;">Number · km · 71 entries since Jun 2 · public · every setting is a row</div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:6px;">Number · km · 71 entries since Jun 2 · public</div>
   </div>
 
   <div style="flex-grow:1;padding:0 14px;overflow:hidden;">
@@ -40,8 +39,8 @@ a{color:#1B1B1A}a:hover{color:#A5432F}
   </div>
 
   <div style="flex-shrink:0;border-top:1px solid #1B1B1A;">
-    <div style="height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;">
-      <span style="font-size:12px;color:#6B6A66;">Changes write to your repository as you make them.</span>
+    <div style="height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;">
+      <a href="Week.dc.html" style="text-decoration:none;color:#1B1B1A;font-weight:600;font-family:'Archivo Narrow',sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;">‹ Run</a>
       <a href="Week.dc.html" style="height:40px;padding:0 18px;background:#1B1B1A;color:#ECEBE6;font-weight:600;font-size:14px;display:flex;align-items:center;text-decoration:none;">Done</a>
     </div>
   </div>
@@ -57,13 +56,13 @@ class Component extends DCLogic {
     };
     const sections = [
       { name: 'Details', note: '', rows: [row('Name', 'Run'), row('Description', 'Road and trail, in km'), row('Tape label', 'Brick', { swatch: '#A5432F' })] },
-      { name: 'Input', note: 'two settings lock once entries exist', rows: [
+      { name: 'Input', note: '', rows: [
         row('Input method', 'Measure', { tag: 'locked', note: 'Changing how figures are read would re-interpret 71 stored entries. Duplicate the track to start fresh with another method.' }),
         row('Unit', 'km'),
         row('Step', '0.1', { tag: 'locked' }),
         row('Quick figures', '3 · 5 · 8 · 10')
       ] },
-      { name: 'Goal', note: 'derived, never stored', rows: [row('Goal', 'Reach 20 km · sum · every week', { href: 'Settings-Goal.dc.html' }), row('Pace line in lane', 'On')] },
+      { name: 'Goal', note: '', rows: [row('Goal', 'Reach 20 km · sum · every week', { href: 'Settings-Goal.dc.html' }), row('Pace line in lane', 'On')] },
       { name: 'Sharing', note: 'posts to your own Bluesky', rows: [row('Auto-post', 'On · preview the first one'), row('Trigger', 'New personal record'), row('Every', '5th log')] },
       { name: 'Social', note: 'a discoverability flag, not encryption', rows: [row('Visibility', 'Public'), row('Who can reply', 'Followers')] },
       { name: 'Connection', note: '', rows: [row('Source', 'Not connected', { note: 'Pull figures from another collection in your repository, such as posts or plays, instead of logging by hand.' })] },

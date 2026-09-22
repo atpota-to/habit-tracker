@@ -7,7 +7,7 @@ import PaceLine from './mt/timeline/PaceLine.jsx'
 import Line from './mt/log/Line.jsx'
 import { openHistory } from '../state/uiStore.js'
 import { useClock } from '../state/trackerStore.js'
-import { inputMethodOf } from '../constants/kinds.js'
+import { inputMethodOf, goalOf } from '../constants/kinds.js'
 import { fromStored } from '../utils/scale.js'
 import { dayKey, dayName, marksFor, paceFor, shiftAnchor, windowFor } from '../utils/timeline.js'
 import { fmtReal, fmtShort, paceLineY, weekNumberFigures } from '../utils/soloView.js'
@@ -77,7 +77,13 @@ export default function NumberDetail({ tracker, entries = [] }) {
   const scale = tracker.value?.scale || 0
   const unit = tracker.value?.unit || ''
   const isRating = (inputMethodOf(tracker) || 'value') === 'rating'
-  const paceLabel = pace != null ? `${fmtShort(pace, scale)}${unit ? ` ${unit}` : ''} a day` : null
+  // One fact, one place (§I): a daily goal's pace IS the goal (the head says
+  // "3 of 8 glasses today"), and a weekly sum's total IS the head figure
+  // ("6.1 of 20 km this week") — neither is said again as a row.
+  const goal = goalOf(tracker)
+  const freq = goal?.cadence?.frequency || 'daily'
+  const paceLabel = pace != null && freq !== 'daily' ? `${fmtShort(pace, scale)}${unit ? ` ${unit}` : ''} a day` : null
+  const headIsTotal = goal?.type === 'reach' && goal.aggregation === 'sum' && freq === 'weekly'
   // §E.3: the playhead carries a reversed NOW tag. It is absent when the
   // window is a past week, which the engine handles by drawing no playhead.
   const nowTag = `Now ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -120,7 +126,7 @@ export default function NumberDetail({ tracker, entries = [] }) {
             week.mean ? (
               <Row k="Average" v={week.mean} />
             ) : null
-          ) : (
+          ) : headIsTotal ? null : (
             <Row k="Total" v={week.total} />
           )}
           {week.best ? <Row k="Best day" v={week.best} /> : null}

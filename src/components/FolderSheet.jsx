@@ -3,6 +3,7 @@ import { useLocation, useParams } from 'react-router-dom'
 
 import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
+import Reorder, { ReorderWord } from './mt/Reorder.jsx'
 import Btn from './mt/Btn.jsx'
 import Sw from './mt/Sw.jsx'
 import Words from './mt/Words.jsx'
@@ -22,8 +23,10 @@ import { isTouchDevice } from '../utils/device.js'
 //
 // A folder is not a screen: it is the 24px caps divider the Tracks board draws
 // its members under, and the word the folder filter offers. So this page is
-// its name, which tracks are in it, and what order they sit in — all of it
-// words, no switches and no drag handles.
+// its name, which tracks are in it, and what order they sit in. In and Out
+// are words on each row; the order is the word `Reorder` at the section
+// head, which turns the run into handles (press a row and drag it up or down,
+// or focus it and press an arrow key) and reads `Done` until you leave.
 //
 // Two doors to the same page: `/folder/new` (uiStore.openFolder(null)) makes a
 // folder, and a folder's own record path (`/profile/:actor/…folder/:rkey`,
@@ -94,17 +97,21 @@ function FolderEditor({ editing, trackers, close, left }) {
   )
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [reordering, setReordering] = useState(false)
 
   const setIn = (memberUri, into) =>
     setMembers((m) => (into ? (m.includes(memberUri) ? m : [...m, memberUri]) : m.filter((x) => x !== memberUri)))
 
-  const move = (index, dir) =>
+  // `from` and `to` are places in the run this page draws (`inFolder`); a
+  // member it cannot draw (an archived track) keeps the slot it had.
+  const shown = (u) => active.some((t) => t.uri === u)
+  const move = (from, to) =>
     setMembers((m) => {
-      const j = index + dir
-      if (j < 0 || j >= m.length) return m
-      const next = m.slice()
-      ;[next[index], next[j]] = [next[j], next[index]]
-      return next
+      const order = m.filter(shown)
+      if (from === to || from < 0 || to < 0 || from >= order.length || to >= order.length) return m
+      order.splice(to, 0, order.splice(from, 1)[0])
+      let k = 0
+      return m.map((u) => (shown(u) ? order[k++] : u))
     })
 
   const submit = async () => {
@@ -170,48 +177,39 @@ function FolderEditor({ editing, trackers, close, left }) {
         />
       </Field>
 
-      <Section label="In this folder" note={`${inFolder.length} of ${active.length}`}>
+      <Section
+        label="In this folder"
+        note={`${inFolder.length} of ${active.length}`}
+        action={<ReorderWord on={reordering} onToggle={() => setReordering((v) => !v)} count={inFolder.length} />}
+      >
         {inFolder.length === 0 ? (
           <p className="mt-copy mt-dim">Nothing yet. Put a track in from the run below.</p>
         ) : (
-          <Group>
-            {inFolder.map((t, i) => (
-              <Row key={t.uri} className="mt-home-editrow">
-                <span className="mt-row-k">
-                  <Sw label={t} />
-                  <span className="mt-ellipsis"> {t.value?.name || 'Untitled'}</span>
-                </span>
-                <span className="mt-row-v">
-                  <span className="mt-home-moves">
-                    <button
-                      type="button"
-                      className="mt-btn mt-btn--text mt-btn--s"
-                      onClick={() => move(i, -1)}
-                      disabled={i === 0}
-                      aria-label={`Move ${t.value?.name || 'this track'} up`}
-                    >
-                      Move up
-                    </button>
-                    <button
-                      type="button"
-                      className="mt-btn mt-btn--text mt-btn--s"
-                      onClick={() => move(i, 1)}
-                      disabled={i === inFolder.length - 1}
-                      aria-label={`Move ${t.value?.name || 'this track'} down`}
-                    >
-                      Move down
-                    </button>
-                  </span>
-                  <Words
-                    value="yes"
-                    options={YES_NO}
-                    ariaLabel={`Is ${t.value?.name || 'this track'} in this folder?`}
-                    onChange={(id) => setIn(t.uri, id === 'yes')}
-                  />
-                </span>
-              </Row>
-            ))}
-          </Group>
+          <Reorder active={reordering} count={inFolder.length} onMove={move} label="In this folder" className="mt-group">
+            {(rowProps) =>
+              inFolder.map((t, i) => {
+                const name = t.value?.name || 'this track'
+                return (
+                  <Row key={t.uri} {...rowProps(i, name)} className="mt-home-editrow">
+                    <span className="mt-row-k">
+                      <Sw label={t} />
+                      <span className="mt-ellipsis"> {t.value?.name || 'Untitled'}</span>
+                    </span>
+                    <span className="mt-row-v">
+                      {reordering ? null : (
+                        <Words
+                          value="yes"
+                          options={YES_NO}
+                          ariaLabel={`Is ${name} in this folder?`}
+                          onChange={(id) => setIn(t.uri, id === 'yes')}
+                        />
+                      )}
+                    </span>
+                  </Row>
+                )
+              })
+            }
+          </Reorder>
         )}
       </Section>
 

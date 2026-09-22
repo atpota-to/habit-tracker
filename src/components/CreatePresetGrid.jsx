@@ -33,8 +33,7 @@ import { OPTION_GROUPS, optionMarks } from '../utils/createView.js'
  *                                 signature; there is no "more" group any
  *                                 more — every option is in a named group
  */
-const DEFAULT_LEDE =
-  'Pick the shape of the mark. Names, units and colours come next, and everything can change later.'
+const DEFAULT_LEDE = 'Pick the shape of the mark; everything can change later.'
 
 export default function CreatePresetGrid({ onPick, selectedId = null, lede = DEFAULT_LEDE, substrates = null, moreLabel }) {
   const ref = useRef(null)

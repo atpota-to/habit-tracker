@@ -113,14 +113,14 @@ export default function NumberConfigSettings({ tracker }) {
             note={lockNote(count, 'Changing how many decimals a figure carries')}
           />
         ) : (
-          <Field k="Step" as="div" note="Figures snap to this. It can only be set before the first entry.">
+          <Field k="Step" as="div">
             <Words ariaLabel="Step" value={String(scale)} onChange={setScale} options={STEPS} />
           </Field>
         )
       ) : null}
 
       {inputMethod === 'counter' ? (
-        <Field k="Step" note="How much one tap adds.">
+        <Field k="Each tap">
           <NumberInput
             value={step}
             onChange={setStep}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import PageFrame from './PageFrame.jsx'
-import Row, { Group, Section } from './mt/Row.jsx'
+import Row, { Section } from './mt/Row.jsx'
+import Reorder, { ReorderWord } from './mt/Reorder.jsx'
 import Field, { TextInput } from './mt/Field.jsx'
 import Words from './mt/Words.jsx'
 import Btn from './mt/Btn.jsx'
@@ -35,9 +36,11 @@ const VISIBILITY = [
  * history.state as the `hint` (`uri`, or null for a new one).
  *
  * A title line, the honest visibility note, then the report's charts as rows
- * moved and removed with WORDS (no drag handle, no trash icon, no menu). The
- * dock's action row carries the one primary action, with the destructive path
- * as the quiet word at its left.
+ * that read clean: Remove is a word on the row, and the one word Reorder at
+ * the section head turns the rows into handles (press one and drag it up or
+ * down, or move it with the arrow keys) and reads Done until you leave. No
+ * grip icon, no trash icon, no menu. The dock's action row carries the one
+ * primary action, with the destructive path as the quiet word at its left.
  */
 export default function DashboardSheet() {
   const close = useClosePage('/insights')
@@ -76,6 +79,7 @@ function ReportEditor({ editing, trackers, close }) {
   const [visibility, setVisibility] = useState(() => (editing?.value?.visibility === 'public' ? 'public' : 'unlisted'))
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [reordering, setReordering] = useState(false)
 
   const submit = async () => {
     if (!title.trim() || saving) return
@@ -94,12 +98,13 @@ function ReportEditor({ editing, trackers, close }) {
     }
   }
 
-  const move = (index, delta) => {
+  // Move the chart at `from` to `to` (splice out, splice in) and write the
+  // whole order, as the store expects.
+  const move = (from, to) => {
     if (!editing) return
     const order = widgets.map((w) => w.uri)
-    const to = index + delta
-    if (to < 0 || to >= order.length) return
-    const [held] = order.splice(index, 1)
+    if (from === to || from < 0 || to < 0 || from >= order.length || to >= order.length) return
+    const [held] = order.splice(from, 1)
     order.splice(to, 0, held)
     reorderWidgets(editing, order)
   }
@@ -123,7 +128,7 @@ function ReportEditor({ editing, trackers, close }) {
   }
 
   return (
-    <PageFrame
+    <PageFrame align="bottom"
       title={editing ? `Report · ${editing.value?.title || 'report'}` : 'New report'}
       back="Charts"
       onClose={close}
@@ -159,58 +164,46 @@ function ReportEditor({ editing, trackers, close }) {
         k="Visibility"
         as="div"
         top
-        note="Every record is public on the network either way. Unlisted only keeps this report off the feed and your profile — and no surface in the app shows anyone else's reports yet."
+        note="Every record is public on the network either way. Unlisted keeps this report off the feed and your profile; no surface shows other people’s reports yet."
       >
         <Words value={visibility} onChange={setVisibility} ariaLabel="Report visibility" options={VISIBILITY} />
       </Field>
 
       {editing ? (
-        <Section label="Charts" note={widgets.length ? `${widgets.length} in this report` : undefined}>
+        <Section
+          label="Charts"
+          note={widgets.length ? `${widgets.length} in this report` : undefined}
+          action={<ReorderWord on={reordering} onToggle={() => setReordering((v) => !v)} count={widgets.length} />}
+        >
           {widgets.length === 0 ? (
             <p className="mt-copy mt-dim">No charts yet. Add one from the report itself.</p>
           ) : (
-            <Group>
-              {widgets.map((w, i) => (
-                <Row key={w.uri} className="mt-chart-editrow">
-                  <span className="mt-row-k">
-                    <Sw label={trackers.find((x) => x.uri === w.value?.tracker)} />
-                    <span className="mt-ellipsis"> {chartName(w)}</span>
-                  </span>
-                  <span className="mt-row-v">
-                    <span className="mt-chart-moves">
-                      <button
-                        type="button"
-                        className="mt-btn mt-btn--text mt-btn--s"
-                        onClick={() => move(i, -1)}
-                        disabled={i === 0}
-                        aria-label={`Move ${chartName(w)} up`}
-                      >
-                        Move up
-                      </button>
-                      <button
-                        type="button"
-                        className="mt-btn mt-btn--text mt-btn--s"
-                        onClick={() => move(i, 1)}
-                        disabled={i === widgets.length - 1}
-                        aria-label={`Move ${chartName(w)} down`}
-                      >
-                        Move down
-                      </button>
-                      <button
-                        type="button"
-                        className="mt-btn mt-btn--text mt-btn--s"
-                        onClick={() => deleteWidget(w)}
-                        aria-label={`Remove ${chartName(w)} from this report`}
-                      >
-                        Remove
-                      </button>
+            <Reorder active={reordering} count={widgets.length} onMove={move} label="Charts" className="mt-group">
+              {(rowProps) =>
+                widgets.map((w, i) => (
+                  <Row key={w.uri} {...rowProps(i, chartName(w))} className="mt-chart-editrow">
+                    <span className="mt-row-k">
+                      <Sw label={trackers.find((x) => x.uri === w.value?.tracker)} />
+                      <span className="mt-ellipsis"> {chartName(w)}</span>
                     </span>
-                  </span>
-                </Row>
-              ))}
-            </Group>
+                    <span className="mt-row-v">
+                      {reordering ? null : (
+                        <button
+                          type="button"
+                          className="mt-btn mt-btn--text mt-btn--s"
+                          onClick={() => deleteWidget(w)}
+                          aria-label={`Remove ${chartName(w)} from this report`}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </span>
+                  </Row>
+                ))
+              }
+            </Reorder>
           )}
-          <p className="mt-note">Removing a chart touches neither the track nor its data.</p>
+          <p className="mt-note">Removing a chart keeps the track and its data.</p>
         </Section>
       ) : null}
     </PageFrame>

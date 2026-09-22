@@ -7,7 +7,6 @@ import SheetScreenControls from './SheetScreenControls.jsx'
 import SoloHead from './solo/SoloHead.jsx'
 import SoloBody from './solo/SoloBody.jsx'
 import SoloFoot from './solo/SoloFoot.jsx'
-import SoloWeek from './solo/SoloWeek.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
 import Words from './mt/Words.jsx'
@@ -95,8 +94,8 @@ function RecordBody({ nsid, value }) {
  * foot is the dock's action row — a Scrub, the transport, "+ Row" — at the
  * thumb, where Solo-*.dc.html draw it; on desktop it sits at the end of the
  * column (the desk foot is 56px and centred, and a Scrub wants the column's
- * width) and the inspector holds "This week" and the spec lines
- * (Desktop-Timeline.dc.html). The bar's right slot carries the two screen
+ * width) and the inspector holds the spec lines (Desktop-Timeline.dc.html;
+ * "This week" is the body's, once, and there is no inspector on a phone). The bar's right slot carries the two screen
  * words (Keep awake · Focus; focus mode hides the bar, the word row and the
  * tabs and leaves the mechanic) and, on desktop, the boxed Settings word;
  * on a phone Settings is the last row of the page.
@@ -177,6 +176,7 @@ export default function RecordView() {
         right={right}
         foot={foot}
         narrow={false}
+        align="top"
       >
         <div className="mt-solo-page">
           <div>
@@ -205,10 +205,10 @@ export default function RecordView() {
               </Group>
             </Section>
           </div>
+          {/* Desktop only: on a phone the column IS the page, and the body
+              already carries "This week", so the inspector holds the spec. */}
+          {isMobile ? null : (
           <Inspector>
-            <InspectorSection label="This week">
-              <SoloWeek tracker={ownTracker} entries={entries} />
-            </InspectorSection>
             <InspectorSection label="Spec">
               <div className="mt-solo-speclines">
                 {specItems(ownTracker, sub).map((i) => (
@@ -220,6 +220,7 @@ export default function RecordView() {
               </div>
             </InspectorSection>
           </Inspector>
+          )}
         </div>
       </PageFrame>
     )

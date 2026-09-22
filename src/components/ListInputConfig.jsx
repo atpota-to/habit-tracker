@@ -26,10 +26,9 @@ export default function ListInputConfig({ inputMethod, config, patch, onInputMet
   if (inputMethod === 'choice') {
     return (
       <div className="mt-ed-block">
-        <div className="mt-caps--s mt-mb-1">Choices</div>
         <VocabularyEditor value={config.vocabulary || []} onChange={(v) => patch({ vocabulary: v })} />
         <p className="mt-note">
-          Every entry records one of these words. The track reads as a distribution — 42% run, 30% rest.
+          Every entry records one of these words.
         </p>
       </div>
     )
@@ -37,25 +36,11 @@ export default function ListInputConfig({ inputMethod, config, patch, onInputMet
 
   if (onInputMethod) {
     return (
-      <Field
-        k="Write as"
-        as="div"
-        note={
-          inputMethod === 'composer'
-            ? 'A title, a long body and up to four photos, written in a composer.'
-            : 'One line at a time, jotted straight from the foot of the track.'
-        }
-      >
+      <Field k="Write as" as="div">
         <Words ariaLabel="Write as" value={inputMethod === 'composer' ? 'composer' : 'note'} onChange={onInputMethod} options={WRITE_AS} />
       </Field>
     )
   }
 
-  return (
-    <p className="mt-copy mt-dim">
-      {inputMethod === 'composer'
-        ? 'A title, a long body and up to four photos per entry.'
-        : 'One line at a time, timestamped. The lane draws a flag per entry.'}
-    </p>
-  )
+  return null
 }

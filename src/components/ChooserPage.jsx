@@ -59,12 +59,8 @@ export default function ChooserPage({ mode = 'record' }) {
       title={record ? 'Record' : 'A past entry'}
       back={record ? 'Tracks' : 'Log'}
       onClose={close}
+      align="bottom"
     >
-      <p className="mt-copy mt-dim mt-mb-3">
-        {record
-          ? 'Which clock should run? The one you pick is remembered on this device.'
-          : 'Which track is it for? Its own way of writing opens next.'}
-      </p>
       {options.length === 0 ? (
         <Empty title="Nothing to pick" copy="There is no track here that takes this kind of entry yet." />
       ) : (

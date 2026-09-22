@@ -42,7 +42,7 @@ own barrels; `mt/index.js` deliberately does not re-export them.
 ## Rows and sections
 
 ```jsx
-<Section label="Input" note="two settings lock once entries exist">
+<Section label="Entries" note="24 rows in all">
   <Group>
     <Row k="Input method" v="Measure" lock
          note="Changing how figures are read would re-interpret 71 stored entries.
@@ -115,15 +115,17 @@ pass `as="div"` when the control is a group. Inputs are 16px (never smaller —
 iOS zooms) with an ink line under them while focused or filled, and
 `onChange` receives the **value**, not the event.
 
-## The four mechanics
+## The five mechanics
 
-All of them sit on one pointer engine, `useScrub.js` — the one piece of the
+Four of them sit on one pointer engine, `useScrub.js` — the one piece of the
 retired GRAIN library that survived, because it is mechanics and not looks
 (it was ported from the working rig at `docs/grain-rig.html`, whose
-pointer-event behaviour is still normative). **Never reimplement pointer
-handling.** Every mechanic has a 4px intent threshold so a
-tap never commits, `touch-action: pan-y` so the page still scrolls from on top
-of it, haptics through `utils/haptics.js`, a keyboard path and a typed
+pointer-event behaviour is still normative); the fifth, Reorder, is the one
+vertical gesture and has its own engine, `useReorder.js`, built to the same
+rules. **Never reimplement pointer handling.** Every mechanic has a 4px
+intent threshold so a tap never commits, `touch-action: pan-y` so the page
+still scrolls from on top of it (`none` on a row only while it is a reorder
+handle), haptics through `utils/haptics.js`, a keyboard path and a typed
 fallback.
 
 ```jsx
@@ -148,6 +150,26 @@ fallback.
   singleton, so a cross-device stop reads the right elapsed).
 - **Jot** — a 44px timestamp gutter and a line; Enter commits and clears. It
   *is* the typed path.
+- **Reorder** — a run of rows you can put in order. Nothing on the rows says
+  "move"; the `ReorderWord` at the section head turns the run into handles
+  (press a row and drag it, or ↑/↓ on a focused row) and reads `Done` until
+  you leave. `children` is a render function taking `rowProps(index, name)`;
+  spread it on each row, key rows by identity, and reorder your array in
+  `onMove(from, to)`. In the mode the rows' own words and fields go inert.
+
+```jsx
+const [on, setOn] = useState(false)
+<Section label="Categories" action={<ReorderWord on={on} onToggle={() => setOn(!on)} count={cats.length} />}>
+  <Reorder active={on} count={cats.length} onMove={move} label="Categories" className="mt-group">
+    {(rowProps) => cats.map((c, i) => <div key={c.id} {...rowProps(i, c.name)} className="mt-cat">…</div>)}
+  </Reorder>
+</Section>
+<AddRow label="+ Add a category" placeholder="Deep work" onAdd={add} maxLength={40} />
+```
+
+`AddRow` is the foot of such a run: a pressable row reading `+ Add a …`
+that becomes the field itself when pressed, `Add` as its word; Enter adds
+and keeps it open, Escape or an empty blur closes it.
 
 ## Chrome pieces
 

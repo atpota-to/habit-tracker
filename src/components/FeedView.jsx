@@ -369,20 +369,6 @@ export default function FeedView() {
     />
   ) : null
 
-  const legend = (
-    <div className="mt-feed-legend">
-      <span>
-        <span className="mt-feed-key mt-feed-key--block" aria-hidden="true" /> timed session
-      </span>
-      <span>
-        <span className="mt-feed-key mt-feed-key--tick" aria-hidden="true" /> a logged figure
-      </span>
-      <span>
-        <span className="mt-feed-key mt-feed-key--flag" aria-hidden="true" /> a note or row
-      </span>
-    </div>
-  )
-
   const timelineBody = (
     <>
       <div className={`mt-feed-tl${zoom === 'day' ? ` mt-feed-tl--h${(3 - ((win.cols[0]?.start?.getHours() || 0) % 3)) % 3}` : ''}`}>
@@ -405,15 +391,14 @@ export default function FeedView() {
           labelCol={96}
         />
       </div>
-      {legend}
-      {isMobile ? (
+      {/* The selected mark reads under the lanes on a phone, and only while
+          one is selected: an empty block with a hint in it is clutter (§I),
+          and the marks are the same three the Tracks board draws, so they
+          need no legend. */}
+      {isMobile && selItem ? (
         <div className="mt-feed-sel" aria-live="polite">
           <div className="mt-caps--s">Selected</div>
-          {selItem ? (
-            <SelectedMark item={selItem} viewerDid={did} likes={likes} />
-          ) : (
-            <p className="mt-meta mt-dim mt-mt-1">Tap a mark to read it.</p>
-          )}
+          <SelectedMark item={selItem} viewerDid={did} likes={likes} />
         </div>
       ) : null}
     </>
@@ -547,18 +532,6 @@ export default function FeedView() {
                       <div key={f.k} className="mt-between mt-meta">
                         <span className="mt-dim">{f.k}</span>
                         <span className="mt-ink">{f.v}</span>
-                      </div>
-                    ))}
-                  </InspectorSection>
-                  <InspectorSection label="Marks">
-                    {[
-                      { k: 'block', c: 'mt-feed-key--block', w: 'a timed session' },
-                      { k: 'tick', c: 'mt-feed-key--tick', w: 'a logged figure' },
-                      { k: 'flag', c: 'mt-feed-key--flag', w: 'a note or a row' },
-                    ].map((l) => (
-                      <div key={l.k} className="mt-flex mt-gap-2 mt-meta mt-dim">
-                        <span className={`mt-feed-key ${l.c}`} aria-hidden="true" />
-                        {l.w}
                       </div>
                     ))}
                   </InspectorSection>

@@ -1735,6 +1735,21 @@ export function moveMilestone(tracker, milestoneId, dir) {
   ;[ms[i], ms[j]] = [ms[j], ms[i]]
   return putProject(cur, ms.map((m, k) => ({ ...m, order: k })))
 }
+// Move a milestone to a slot (the Reorder mechanic's drop, or its arrow key):
+// the row leaves its place and the rows between shift by one — a MOVE, never a
+// swap — then `order` is rewritten to the new array positions through the same
+// putProject chokepoint moveMilestone uses. A slot past either end means that end.
+export function moveMilestoneTo(tracker, milestoneId, toIndex) {
+  const cur = currentTracker(tracker.uri) || tracker
+  const ms = [...(cur.value.milestones || [])]
+  const from = ms.findIndex((m) => m.id === milestoneId)
+  if (from < 0 || !Number.isFinite(toIndex)) return Promise.resolve()
+  const to = Math.max(0, Math.min(ms.length - 1, Math.trunc(toIndex)))
+  if (to === from) return Promise.resolve()
+  const [row] = ms.splice(from, 1)
+  ms.splice(to, 0, row)
+  return putProject(cur, ms.map((m, k) => ({ ...m, order: k })))
+}
 // Reorder milestones to match a full ordered list of ids (a drag-and-drop drop),
 // rewriting `order` to the new positions. Ids not present are appended in their
 // existing relative order so a stale list can never drop a milestone.

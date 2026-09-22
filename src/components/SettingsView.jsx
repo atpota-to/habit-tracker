@@ -23,6 +23,7 @@ import SpacesSection from './SpacesSection.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Words from './mt/Words.jsx'
 import BackLink from './mt/BackLink.jsx'
+import { PageRow } from './PageFrame.jsx'
 import Inspector, { InspectorSection } from './mt/Inspector.jsx'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 
@@ -62,7 +63,9 @@ export default function SettingsView() {
 
   const chrome = useMemo(
     () => ({
-      left: <BackLink to="/profile">You</BackLink>,
+      // The way out: the bar's on desktop, the dock's page row on a phone (§C.3).
+      left: isMobile ? null : <BackLink to="/profile">You</BackLink>,
+      zoom: isMobile ? <PageRow left={<BackLink to="/profile">You</BackLink>} /> : null,
       title: 'Settings',
       // §C.2: at desktop widths the rows keep their column and the account
       // they belong to is read beside them, rather than half the paper
@@ -144,19 +147,13 @@ export default function SettingsView() {
   return (
     <>
     <div className="mt-set">
-      {/* The artboard's head sub-line: one dim sentence saying what the page
-          is, under the bar's caps noun. */}
-      <p className="mt-meta mt-dim mt-mb-3">
-        Every choice here rides your own preferences record, so it follows you to your other devices.
-      </p>
-
       <SupporterSection />
       <SharingSection />
       <ReferralSection />
       <ModerationSection />
       <SpacesSection />
 
-      <Section label="Handedness" note="which thumb the app reaches for">
+      <Section label="Handedness">
         <Group>
           <Row>
             <span className="mt-row-k">Hand</span>
@@ -179,9 +176,6 @@ export default function SettingsView() {
             </Row>
           ) : null}
         </Group>
-        <div className="mt-note">
-          The dock’s action row, the clock strip and the jot gutter sit under your {hand} thumb.
-        </div>
       </Section>
 
       <Section label="Paper">
@@ -194,12 +188,12 @@ export default function SettingsView() {
         </Group>
       </Section>
 
-      <Section label="Colour scheme" note="kept in your record">
+      <Section label="Colour scheme">
         <Group>
           <Row
             k="Scheme"
             v={schemeLabel}
-            note="A scheme no longer changes how the app looks. Colour names a track now — each one wears a tape label — so this choice only rides along in your preferences record."
+            note="Changes nothing on screen now; it only rides along in your preferences record."
           />
         </Group>
         <div className="mt-mt-3">
@@ -207,9 +201,7 @@ export default function SettingsView() {
         </div>
       </Section>
 
-      <Section label="Tab order" note="the last word sits under your thumb">
-        <NavOrderEditor />
-      </Section>
+      <NavOrderEditor />
 
       <Section label="Achievements">
         <Group>
@@ -227,10 +219,6 @@ export default function SettingsView() {
             ariaLabel="Download my data as JSON"
           />
         </Group>
-        <div className="mt-note">
-          Your records live in your own AT Protocol repository and are world-readable. Unlisted keeps a track
-          off this app’s feed and profiles; it is not encryption.
-        </div>
       </Section>
 
       <AgentAccess />
@@ -256,10 +244,6 @@ export default function SettingsView() {
             ariaLabel="Sign out"
           />
         </Group>
-        <div className="mt-note">
-          Signing out leaves your records where they are — in your own repository. Sign back in on any device
-          and everything is there.
-        </div>
       </Section>
     </div>
 
@@ -269,10 +253,6 @@ export default function SettingsView() {
       <Inspector>
         <InspectorSection label="Account">
           <div className="mt-h mt-mt-1">{session?.displayName || session?.handle || 'You'}</div>
-          <p className="mt-meta mt-dim mt-mt-1">
-            Every choice on this page rides your own preferences record, so it follows you to your
-            other devices.
-          </p>
         </InspectorSection>
         <InspectorSection label="As it stands">
           {account.map((f) => (

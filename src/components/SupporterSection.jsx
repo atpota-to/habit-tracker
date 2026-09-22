@@ -155,10 +155,7 @@ export default function SupporterSection() {
         <div className="mt-note">Support options are being set up. Check back soon.</div>
       ) : null}
 
-      <div className="mt-note">
-        One person builds this app. Support goes straight to running it, and you can change or cancel it at any
-        time.
-      </div>
+      <div className="mt-note">One person builds this app; support goes straight to running it.</div>
     </Section>
   )
 }

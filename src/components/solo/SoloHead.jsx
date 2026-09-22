@@ -12,9 +12,10 @@ import { soloFigure, specLine } from '../../utils/soloView.js'
  * where there is one ("5 of 9", "14.2 of 20"). The slot is SILENT when there
  * is no reading: no em-dash, no false zero.
  *
- * The spec line is `soloView.specLine` — substrate, input method, what the
- * track is made of and its goal: "Time · clock · Fiction, Papers, With kid ·
- * goal 30m a day" (Solo-Time.dc.html).
+ * The spec line is `soloView.specLine` — substrate, input method, its unit
+ * and, when the figure does not already carry it, its goal: "Time · clock ·
+ * goal 30 min a day" (Solo-Time.dc.html). What the body draws (categories,
+ * fields, the step count) is not said here as well (§I).
  *
  * Presentational apart from the two pure readers it calls; it never writes.
  */
@@ -32,8 +33,6 @@ export default function SoloHead({ tracker, entries = [], now }) {
     return () => clearInterval(id)
   }, [mine])
 
-  const spec = useMemo(() => specLine(tracker), [tracker])
-
   const figure = useMemo(() => {
     if (!tracker) return null
     const live = mine ? Math.max(0, Math.floor((Date.now() - Date.parse(mine.startedAt)) / 1000)) : 0
@@ -41,6 +40,11 @@ export default function SoloHead({ tracker, entries = [], now }) {
     // `tick` is the dependency that makes the live figure move.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracker, entries, now, mine, tick])
+
+  // One fact, one place (§I): a figure that already reads "6.1 of 20 km
+  // this week" carries the goal, so the spec line leaves it out.
+  const showsTarget = !!figure && / of /.test(figure.fig)
+  const spec = useMemo(() => specLine(tracker, { goal: !showsTarget, now }), [tracker, showsTarget, now])
 
   if (!tracker) return null
 

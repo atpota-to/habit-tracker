@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom'
 import { cx } from './cx.js'
 
 /**
- * ClockStrip — the running-clock telltale, under the top bar.
+ * ClockStrip — the running-clock telltale: the dock's first row on a phone,
+ * under the top bar on desktop.
  *
  *   <ClockStrip name="Reading" category="Papers" elapsed="0:42"
  *               to="/t/reading" onStop={stopClock} />
@@ -13,8 +14,9 @@ import { cx } from './cx.js'
  * clock's own solo view, so a session started on one device and still running
  * is never out of sight.
  *
- * It reserves layout height rather than floating (the page's --dock-h band
- * accounts for it), so it can never swallow a tap meant for the page.
+ * It reserves layout height rather than floating (the dock measures it into
+ * --dock-h on a phone; --clock-h reserves for it on desktop), so it can
+ * never swallow a tap meant for the page.
  * Presentational: the caller owns `startedAt` and formats `elapsed`, because
  * the clock is a PDS singleton and a cross-device stop must read the right
  * start.

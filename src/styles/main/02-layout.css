@@ -26,8 +26,9 @@
   padding-left: var(--gut);
   padding-right: var(--gut);
   /* The band the dock occupies (Dock writes --dock-h inline on .mt-app from
-     the rows it shows) plus the home indicator. */
-  padding-bottom: calc(var(--dock-h) + var(--safe-bottom));
+     the rows it shows) plus the home indicator, plus the keyboard while it is
+     up (hooks/useKeyboardInset.js lifts the dock by --kb). */
+  padding-bottom: calc(var(--dock-h) + var(--safe-bottom) + var(--kb, 0px));
   /* Page-to-page motion (§A.5): a plain opacity fade, one --dur-2 long. No
      pan, no parallax, no blur — a value settles, it does not perform. The
      shell keys <main> on the pathname, so a route change re-runs this; the
@@ -41,6 +42,18 @@
 .mt-page:focus,
 .mt-page:focus-visible {
   outline: none;
+}
+
+/* A short page on a phone — the way in, a chooser, a two-row editor — sits at
+   the BOTTOM of the screen, against the dock and the thumb, instead of hanging
+   from the bar over empty paper (components/PageFrame.jsx `align="bottom"`).
+   On the desktop every page reads from the top. */
+@media (max-width: 999px) {
+  .mt-page--bottom {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
 }
 
 /* Timelines and ledgers place their own columns and bleed to both edges. */

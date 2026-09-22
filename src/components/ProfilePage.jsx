@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import BackLink from './mt/BackLink.jsx'
+import { useDesktop } from './mt/useDesktop.js'
+import { PageRow } from './PageFrame.jsx'
 import UserProfileBody from './UserProfileBody.jsx'
 import ProfileActions from './profile/ProfileActions.jsx'
 import { useAuth } from '../hooks/useAuth.js'
@@ -36,13 +38,17 @@ export default function ProfilePage() {
   // The chrome spec has to be STABLE (hooks/useChrome.js): the shell
   // re-renders on every registration, so a spec rebuilt each render would
   // spin. `close` is stable by construction.
+  // The way out is the bar's on desktop and the dock's page row on a phone
+  // (§C.3), where the profile's actions already are.
+  const desktop = useDesktop()
   const chrome = useMemo(
     () => ({
-      left: <BackLink onClick={close}>Back</BackLink>,
+      left: desktop ? <BackLink onClick={close}>Back</BackLink> : null,
       title: isMe ? 'Your public profile' : 'Profile',
       act: isMe || !did ? null : <ProfileActions did={did} handle={handle} />,
+      zoom: desktop ? null : <PageRow left={<BackLink onClick={close}>Back</BackLink>} />,
     }),
-    [close, isMe, did, handle]
+    [close, isMe, did, handle, desktop]
   )
   useChrome(chrome)
 

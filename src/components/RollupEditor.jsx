@@ -136,7 +136,7 @@ export default function RollupEditor({ rollups, fieldKeys = [], onChange }) {
         </Btn>
       </div>
       <p className="mt-note">
-        Numeric columns combined with + − × ÷ and brackets. A rollup is chartable and can carry a goal.
+        Numeric columns combined with + − × ÷ and brackets.
         {fieldKeys.length === 0 ? ' Add a numeric column first.' : ''}
       </p>
     </div>

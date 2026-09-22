@@ -60,7 +60,7 @@ export function soloKind(tracker) {
  * never longer than it has to be: a track with no unit, no categories and no
  * goal reads "Number · counter".
  */
-export function specLine(tracker) {
+export function specLine(tracker, { goal = true, now = new Date() } = {}) {
   if (!tracker) return ''
   const substrate = substrateOf(tracker)
   const v = tracker.value || {}
@@ -72,18 +72,21 @@ export function specLine(tracker) {
   const method = inputMethodOf(tracker)
   if (method && substrate !== 'project') out.push(String(method).toLowerCase())
 
-  if (substrate === 'time') {
-    const cats = (v.categories || []).filter(Boolean)
-    if (cats.length) out.push(cats.length > 3 ? `${cats.slice(0, 3).join(', ')} +${cats.length - 3}` : cats.join(', '))
-  } else if (substrate === 'list') {
+  // One fact, one place (§I): the categories, the fields and the step count
+  // are drawn by the body (the category bars, the table, the head figure),
+  // so the line names only what nothing else on the page says.
+  if (substrate === 'list') {
     const vocab = (v.vocabulary || []).filter(Boolean)
     if (vocab.length) out.push(vocab.length > 3 ? `${vocab.slice(0, 3).join(', ')} +${vocab.length - 3}` : vocab.join(', '))
-  } else if (substrate === 'dataset') {
-    const n = (v.fields || []).length
-    if (n) out.push(`${n} ${n === 1 ? 'field' : 'fields'}`)
   } else if (substrate === 'project') {
-    const n = (v.milestones || []).length
-    if (n) out.push(`${n} ${n === 1 ? 'step' : 'steps'}`)
+    if (v.targetDate) {
+      const d = new Date(v.targetDate)
+      if (!Number.isNaN(d.getTime())) {
+        out.push(`due ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`)
+        const left = runOut(v.targetDate, now)
+        if (left) out.push(left)
+      }
+    }
   } else if (substrate === 'number') {
     if (method === 'rating') {
       const r = v.rating || {}
@@ -95,9 +98,28 @@ export function specLine(tracker) {
     }
   }
 
-  const goal = goalClause(tracker)
-  if (goal) out.push(goal)
+  // The head figure already reads "6.1 of 20 km this week" for a track with
+  // a target, so the line repeats the goal only when the figure cannot.
+  const clause = goal ? goalClause(tracker) : null
+  if (clause) out.push(clause)
   return out.join(' · ')
+}
+
+/**
+ * "6 weeks left", "3 days left", "due today", "4 days over" — the run-out to
+ * a due date, or '' without one. A date already past says so rather than
+ * counting backwards.
+ */
+export function runOut(targetDate, now = new Date()) {
+  if (!targetDate) return ''
+  const end = new Date(targetDate)
+  if (Number.isNaN(end.getTime())) return ''
+  const days = Math.round((end - now) / 864e5)
+  if (days < 0) return `${-days} ${-days === 1 ? 'day' : 'days'} over`
+  if (days === 0) return 'due today'
+  if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} left`
+  const weeks = Math.round(days / 7)
+  return `${weeks} weeks left`
 }
 
 const CADENCE_WORD = { daily: 'a day', weekly: 'a week', monthly: 'a month', yearly: 'a year' }
@@ -168,7 +190,8 @@ export function soloFigure(tracker, entries = [], now = new Date(), liveSeconds 
       return d != null && d >= from && d <= today
     }).length
     if (!n) return null
-    const word = substrate === 'list' ? 'notes this week' : substrate === 'dataset' ? 'rows this week' : 'played this week'
+    const one = n === 1
+    const word = substrate === 'list' ? `${one ? 'note' : 'notes'} this week` : substrate === 'dataset' ? `${one ? 'row' : 'rows'} this week` : 'played this week'
     return { fig: String(n), sub: word }
   }
 
@@ -177,9 +200,14 @@ export function soloFigure(tracker, entries = [], now = new Date(), liveSeconds 
   const unit = unitOf(tracker)
   const status = deriveGoalStatus(tracker, entries)
   if (status?.type === 'reach' && Number.isFinite(Number(status.target)) && Number(status.target) > 0) {
+    // The scope rides under the figure ("km this week", "glasses today"), so
+    // the spec line need not say the goal again.
+    const g = goalOf(tracker)
+    const freq = g?.cadence?.frequency || 'daily'
+    const scope = g?.aggregation === 'latest' || freq === 'daily' ? 'today' : `this ${PERIOD_WORD[freq] || 'week'}`
     return {
       fig: `${fmtReal(status.current ?? 0, scale)} of ${fmtShort(status.target, scale)}`,
-      sub: unit || 'so far',
+      sub: `${unit || 'so far'} ${scope}`,
     }
   }
   const pace = paceFor(tracker)

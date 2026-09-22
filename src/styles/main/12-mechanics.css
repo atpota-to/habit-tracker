@@ -304,3 +304,59 @@ input.mt-tapper-fig {
   order: 2;
   text-align: right;
 }
+
+/* ---- REORDER — the fifth mechanic (docs/multitrack.md §C.4, §D) ----------
+   A run of rows in reorder mode: every row is a handle. The lifted row
+   follows the finger with a transform and the others slide out of its way;
+   nothing here has a shadow, a radius or a grip — the lift is a 1px ink
+   outline on paper, the same line the app draws everything with. Outside
+   the mode the rows are ordinary rows and this file adds nothing. */
+
+.mt-reorder--on > [data-reorder='row'],
+.mt-reorder--on > * > [data-reorder='row'] {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  transition: transform var(--dur-2) ease;
+}
+/* The row's own words and fields go inert while it is a handle, so a press
+   is never a Remove and a drag never starts a text selection. */
+.mt-reorder--on [data-reorder='row'] > * {
+  pointer-events: none;
+}
+.mt-reorder--on [data-reorder='row']:focus-visible {
+  outline: 1px solid var(--tx);
+  outline-offset: -1px;
+}
+.mt-reorder--drag > [data-reorder='row'],
+.mt-reorder--drag > * > [data-reorder='row'] {
+  cursor: grabbing;
+}
+.mt-reorder-lift {
+  position: relative;
+  z-index: 2;
+  background: var(--pa);
+  outline: 1px solid var(--tx);
+  outline-offset: -1px;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mt-reorder--on > [data-reorder='row'],
+  .mt-reorder--on > * > [data-reorder='row'] {
+    transition: none;
+  }
+}
+
+/* The hint beside Done while a run is in reorder mode: the section note's
+   voice (Archivo, not shouted), with the word after it. */
+.mt-reorder-hint {
+  margin-right: 12px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-caps);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: var(--dim);
+}

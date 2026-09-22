@@ -124,7 +124,7 @@ export default function CreateInputConfig({ draft, patch, patchConfig, onConnect
         </>
       ) : null}
 
-      <Field k="Tape label" as="div" note="Colour names the track, never how it is going.">
+      <Field k="Tape label" as="div">
         <Swatches value={draft.color} onChange={(c) => patch({ color: c })} />
       </Field>
 
@@ -181,12 +181,7 @@ export default function CreateInputConfig({ draft, patch, patchConfig, onConnect
             <Words ariaLabel="Visibility" value={draft.visibility} onChange={(v) => patch({ visibility: v })} options={VISIBILITY} />
           </Field>
 
-          <Field
-            k="Likes and notes"
-            as="div"
-            top
-            note="Advisory, like visibility: it shapes this app's social surfaces, not the records themselves."
-          >
+          <Field k="Likes and notes" as="div" top>
             <Words
               ariaLabel="Who can like and comment"
               value={draft.engagement || ''}
@@ -204,7 +199,7 @@ export default function CreateInputConfig({ draft, patch, patchConfig, onConnect
           top
           note={
             draft.space
-              ? 'Only folders saved in the same space are offered: a public folder listing this track would publish where it lives.'
+              ? 'Only folders in the same space: a public folder naming this track would publish where it lives.'
               : undefined
           }
         >
@@ -224,11 +219,7 @@ export default function CreateInputConfig({ draft, patch, patchConfig, onConnect
             v={conn?.collection ? conn.collection : 'Logged by hand'}
             t={conn?.collection ? 'Edit' : 'Connect'}
             onClick={onConnect}
-            note={
-              conn?.collection
-                ? `Counted from your own ${conn.collection} records. Manual logging is off while it is connected.`
-                : `Read a ${substrateLabel.toLowerCase()} from another collection in your repository instead of logging it by hand.`
-            }
+            note={conn?.collection ? `Counted from your ${conn.collection} records; logging by hand is off.` : undefined}
           />
         </Group>
       ) : null}

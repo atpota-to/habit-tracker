@@ -1,13 +1,15 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import PageFrame from './PageFrame.jsx'
-import Row from './mt/Row.jsx'
+import Row, { Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
-import { TextInput } from './mt/Field.jsx'
+import Field, { TextInput } from './mt/Field.jsx'
+import Reorder, { ReorderWord } from './mt/Reorder.jsx'
+import AddRow from './mt/AddRow.jsx'
 import { useClosePage } from '../hooks/useClosePage.js'
 import { recordPathForUri } from '../utils/sheetRoutes.js'
 import { labelOf, TINTS } from '../utils/labels.js'
 import { formatDuration } from '../utils/duration.js'
-import { categoryRows, goalWords, plural } from '../utils/trackSettingsView.js'
+import { categoryRows, plural } from '../utils/trackSettingsView.js'
 import { updateTracker, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 
@@ -19,7 +21,7 @@ import { pushToast } from '../state/toastStore.js'
  * Every session is filed under one category, and each category is a TINT of
  * the track's own tape label (`utils/labels.js#TINTS`), so the lane shows
  * where the time went without inventing a second palette. Six tints exist;
- * past that they repeat, and the add row says so.
+ * past that they repeat.
  *
  * Nothing locks: removing a category keeps its sessions, which simply read as
  * uncategorised afterwards. The note says that instead of blocking it.
@@ -46,26 +48,39 @@ export default function TimeConfigSettings({ tracker }) {
 /**
  * The categories editor as a PAGE — `/…/edit/categories` (RecordEditSection).
  *
- * The bar reads "‹ Settings · CATEGORIES · READING TIME" with the Save word at
- * the right; the dock's action row is the sheet's old foot — the category and
- * session count at the left, "Save categories" (or "Done" while nothing has
- * changed) under the thumb at the right. The draft lives on this page:
- * leaving by ‹ Settings discards it, saving writes the record and goes back.
+ * On a phone the dock's action row is the whole bar — "‹ Settings" as the
+ * way out and "Save categories" (or "Done" while nothing has changed) as the
+ * ink primary under the thumb; the category and session count is a dim
+ * reading the phone bar drops and the desk foot keeps, and the top bar
+ * carries only "CATEGORIES · READING TIME". There is one Save: the draft
+ * lives on this page, leaving by ‹ Settings discards it, saving writes the
+ * record and goes back.
+ *
+ * The run reads clean (docs/multitrack.md §C.4): tint, name, its session
+ * count, this week's time, and one word, `Edit`, which opens the rename and
+ * Remove in place under the row. The order is the `Reorder` word at the
+ * section head (mt/Reorder.jsx): press a row and drag it. Adding is the
+ * `+ Add a category` row at the foot of the run (mt/AddRow.jsx).
  *
  * @param {object} tracker
  * @param {Array} [entries]   the track's sessions (RecordEdit passes them)
  * @param {string} [uri]      the track's at-uri (defaults to tracker.uri)
  */
+let seq = 0
+const rowsOf = (names) => names.map((name) => ({ id: `c${++seq}`, name }))
+
 export function CategoriesEditor({ tracker, entries: given, uri }) {
   const { entriesByTracker } = useTrackers()
   const entries = given ?? (entriesByTracker[tracker.uri] || [])
   const close = useClosePage(recordPathForUri(uri || tracker.uri, 'edit'))
   const stored = useMemo(() => tracker.value?.categories || [], [tracker.value?.categories])
 
-  const [cats, setCats] = useState(stored)
-  const [renaming, setRenaming] = useState(null)
-  const [text, setText] = useState('')
-  const addRef = useRef(null)
+  // Rows carry an identity of their own so the element (and an open rename)
+  // follows a row when it moves; the record only ever sees the names.
+  const [rows, setRows] = useState(() => rowsOf(stored))
+  const [editing, setEditing] = useState(null)
+  const [reordering, setReordering] = useState(false)
+  const cats = useMemo(() => rows.map((r) => r.name), [rows])
 
   const stats = useMemo(() => categoryRows({ value: { categories: cats } }, entries), [cats, entries])
   const label = labelOf(tracker) || 'grey'
@@ -78,35 +93,34 @@ export function CategoriesEditor({ tracker, entries: given, uri }) {
     close()
   }
 
-  const move = (i, dir) => {
-    const j = i + dir
-    if (j < 0 || j >= cats.length) return
-    const next = cats.slice()
-    ;[next[i], next[j]] = [next[j], next[i]]
-    setCats(next)
-    // The open rename follows the ROW, not the index it used to sit at.
-    setRenaming((r) => (r === i ? j : r === j ? i : r))
+  const move = (from, to) => {
+    setRows((rs) => {
+      const next = rs.slice()
+      const [r] = next.splice(from, 1)
+      next.splice(to, 0, r)
+      return next
+    })
   }
-  const rename = (i, value) => setCats(cats.map((c, j) => (j === i ? clampLabel(value) : c)))
-  const remove = (i) => {
-    setCats(cats.filter((_, j) => j !== i))
-    setRenaming(null)
+  const rename = (id, value) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, name: clampLabel(value) } : r)))
+  const remove = (id) => {
+    setRows((rs) => rs.filter((r) => r.id !== id))
+    setEditing(null)
   }
-  const add = () => {
+  const add = (text) => {
     const t = clampLabel(text).trim()
-    if (!t || cats.includes(t) || cats.length >= MAX_CATEGORIES) {
-      setText('')
-      return
-    }
-    setCats([...cats, t])
-    setText('')
-    addRef.current?.focus()
+    if (!t || cats.includes(t) || rows.length >= MAX_CATEGORIES) return false
+    setRows((rs) => [...rs, ...rowsOf([t])])
+    return true
+  }
+  const toggleReorder = () => {
+    setEditing(null)
+    setReordering((v) => !v)
   }
 
   const foot = (
     <>
       <span className="mt-meta mt-dim">
-        {plural(cats.length, 'category', 'categories')} · {plural(entries.length, 'session', 'sessions')}
+        {plural(rows.length, 'category', 'categories')} · {plural(entries.length, 'session', 'sessions')}
       </span>
       <Btn onClick={dirty ? save : close}>{dirty ? 'Save categories' : 'Done'}</Btn>
     </>
@@ -117,25 +131,14 @@ export function CategoriesEditor({ tracker, entries: given, uri }) {
       title={`Categories · ${tracker.value?.name || 'Track'}`}
       back="Settings"
       onClose={close}
-      right={
-        // Dim until there is something to save: a disabled word must read as one.
-        <button type="button" className={dirty ? 'mt-s' : 'mt-s mt-dim'} onClick={save} disabled={!dirty}>
-          Save
-        </button>
-      }
       foot={foot}
       tabs={false}
     >
-      <p className="mt-copy mt-dim">
-        Every session is filed under one. Each category is a tint of the track’s label, so the lane shows what the
-        time went to.
-      </p>
-
-      <div className="mt-gb-head mt-mt-3">
-        <span>This week in the lane</span>
+      <div className="mt-gb-head">
+        <span>This week</span>
         <span>{stats.weekTotal ? formatDuration(stats.weekTotal) : 'nothing yet'}</span>
       </div>
-      <div className="mt-catbar">
+      <div className="mt-catbar" aria-hidden="true">
         {stats.rows
           .filter((r) => r.pct > 0)
           .map((r, i) => (
@@ -148,126 +151,84 @@ export function CategoriesEditor({ tracker, entries: given, uri }) {
           ))}
       </div>
 
-      <div className="mt-gb-head mt-mt-3">
-        <span>Categories · in tint order</span>
-        <span>move to reorder</span>
-      </div>
-      <div className="mt-group">
-        {cats.map((c, i) => {
-          const s = stats.rows[i] || { sessions: 0, seconds: 0, tint: 1, tintWord: 'full tint' }
-          const open = renaming === i
-          return (
-            <div className="mt-cat" key={`${c}-${i}`}>
-              <span className="mt-cat-move">
-                <button
-                  type="button"
-                  className="mt-word"
-                  onClick={() => move(i, -1)}
-                  disabled={i === 0}
-                  aria-label={`Move ${c} up`}
-                >
-                  up
-                </button>
-                <button
-                  type="button"
-                  className="mt-word"
-                  onClick={() => move(i, 1)}
-                  disabled={i === cats.length - 1}
-                  aria-label={`Move ${c} down`}
-                >
-                  down
-                </button>
-              </span>
-              <span
-                className="mt-cat-tint"
-                data-label={label}
-                style={{ '--mt-tint': s.tint }}
-                aria-hidden="true"
-              />
-              <span className="mt-cat-name">
-                {open ? (
-                  <TextInput
-                    value={c}
-                    onChange={(val) => rename(i, val)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        setRenaming(null)
-                      }
-                    }}
-                    label={`Name of category ${i + 1}`}
-                    autoFocus
-                  />
-                ) : (
-                  <>
-                    <span className="mt-cat-n">{c}</span>
-                    <span className="mt-cat-s">
-                      {s.tintWord} · {plural(s.sessions, 'session', 'sessions')}
-                    </span>
-                  </>
-                )}
-              </span>
-              <span className="mt-s mt-nowrap">{s.seconds ? formatDuration(s.seconds) : ''}</span>
-              <span className="mt-cat-acts">
-                <button
-                  type="button"
-                  className="mt-btn--text"
-                  onClick={() => setRenaming(open ? null : i)}
-                  aria-expanded={open}
-                  aria-label={open ? `Done renaming ${c}` : `Rename ${c}`}
-                >
-                  {open ? 'Done' : 'Rename'}
-                </button>
-                {open ? (
-                  <button type="button" className="mt-btn--text" onClick={() => remove(i)} aria-label={`Remove ${c}`}>
-                    Remove
-                  </button>
-                ) : null}
-              </span>
-            </div>
-          )
-        })}
+      <Section
+        label="Categories"
+        action={<ReorderWord on={reordering} onToggle={toggleReorder} count={rows.length} />}
+        className="mt-mt-3"
+      >
+        <Reorder active={reordering} count={rows.length} onMove={move} label="Categories" className="mt-group">
+          {(rowProps) => (
+            <>
+              {rows.map((r, i) => {
+                const s = stats.rows[i] || { sessions: 0, seconds: 0, tint: 1 }
+                const open = editing === r.id
+                return (
+                  <div key={r.id}>
+                    <div className="mt-cat" {...rowProps(i, r.name)}>
+                      <span className="mt-cat-tint" data-label={label} style={{ '--mt-tint': s.tint }} aria-hidden="true" />
+                      <span className="mt-cat-name">
+                        <span className="mt-cat-n">{r.name}</span>
+                        <span className="mt-cat-s">{plural(s.sessions, 'session', 'sessions')}</span>
+                      </span>
+                      <span className="mt-s mt-nowrap">{s.seconds ? formatDuration(s.seconds) : ''}</span>
+                      {reordering ? (
+                        <span aria-hidden="true" />
+                      ) : (
+                        <button
+                          type="button"
+                          className="mt-btn--text"
+                          onClick={() => setEditing(open ? null : r.id)}
+                          aria-expanded={open}
+                          aria-label={open ? `Done editing ${r.name}` : `Edit ${r.name}`}
+                        >
+                          {open ? 'Done' : 'Edit'}
+                        </button>
+                      )}
+                    </div>
+                    {open ? (
+                      <div className="mt-fld-x">
+                        <Field k="Name">
+                          <TextInput
+                            value={r.name}
+                            onChange={(val) => rename(r.id, val)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                setEditing(null)
+                              }
+                            }}
+                            label="Category name"
+                            maxLength={40}
+                            autoFocus
+                            data-tap-focus="true"
+                          />
+                        </Field>
+                        <div className="mt-mt-2">
+                          <Btn variant="text" onClick={() => remove(r.id)} ariaLabel={`Remove ${r.name}`}>
+                            Remove this category
+                          </Btn>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+              {reordering ? null : (
+                <AddRow
+                  label="+ Add a category"
+                  placeholder="Deep work"
+                  onAdd={add}
+                  maxLength={40}
+                  disabled={rows.length >= MAX_CATEGORIES}
+                  full={`${MAX_CATEGORIES} is the most`}
+                />
+              )}
+            </>
+          )}
+        </Reorder>
+      </Section>
 
-        <div className="mt-cat mt-cat--add">
-          <span className="mt-cat-move" />
-          <span aria-hidden="true" />
-          <span className="mt-cat-name">
-            <TextInput
-              ref={addRef}
-              value={text}
-              onChange={setText}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  add()
-                }
-              }}
-              label="New category"
-              placeholder="Add a category"
-            />
-          </span>
-          <span className="mt-meta mt-dim mt-nowrap">up to six tints</span>
-          <span className="mt-cat-acts">
-            <Btn variant="line" size="s" onClick={add} disabled={!text.trim()}>
-              Add
-            </Btn>
-          </span>
-        </div>
-      </div>
-
-      <div className="mt-group mt-tset-group mt-mt-3">
-        <Row k="Start with" v="The last one used" />
-        <Row
-          k="Switch mid-session"
-          v="Splits the clip"
-          note="Switching category while the clock runs stops the session and starts a new one, so each clip keeps the category it was recorded under."
-        />
-        <Row k="Goal" v={goalWords(tracker)} note="Sessions are summed per day. Set it in the Goal section." />
-      </div>
-
-      <p className="mt-copy mt-dim mt-mt-2">
-        Removing a category keeps its sessions; they read as uncategorised in the lane’s plain tint.
-      </p>
+      <p className="mt-note mt-mt-2">Removing a category keeps its sessions.</p>
     </PageFrame>
   )
 }

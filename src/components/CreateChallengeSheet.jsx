@@ -476,7 +476,7 @@ function LeagueWizard({ editing, invite, close }) {
       </button>
     ) : (
       <button type="button" className="mt-s mt-dim" onClick={back}>
-        <span aria-hidden="true">‹</span> Back
+        <span aria-hidden="true">{'‹\u00A0'}</span>Back
       </button>
     )
 
@@ -527,7 +527,7 @@ function LeagueWizard({ editing, invite, close }) {
   // One editor, two places: its own step in the wizard, and a section of the
   // single edit form (where it follows Details rather than opening a page).
   const goalBlock = (
-    <Section label="Goal" note="it ranks the board">
+    <Section label="Goal">
       <GoalPicker
         layout="rows"
         substrate={substrate}
@@ -573,7 +573,7 @@ function LeagueWizard({ editing, invite, close }) {
       {isPickTracker ? (
         <>
           <StepHead q="Which track?" lede="Its setup and its goal become the template everyone who joins clones." />
-          <Section label="From a track" note="its setup becomes the template">
+          <Section label="From a track">
           <Group>
             {eligible.map((t) => (
               <Row
@@ -731,8 +731,8 @@ function LeagueWizard({ editing, invite, close }) {
             <HandleTypeahead selected={invited} onChange={setInvited} />
             <p className="mt-note">
               {space
-                ? 'Everyone in the group can already see this league. Naming people here just marks who is ranked.'
-                : 'Only invited people are ranked; leave it empty to let anyone join. The list is advisory, not private — like every record on the network, anyone can read it.'}
+                ? 'Everyone in the group can see this league; naming people marks who is ranked.'
+                : 'Only invited people are ranked; empty lets anyone join. The list is a public record like any other.'}
             </p>
           </Section>
 

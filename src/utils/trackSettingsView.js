@@ -33,8 +33,8 @@ export function firstEntryDay(entries) {
 
 /**
  * The one dim sentence under the track's name on the settings screen —
- * "Number · km · 71 entries since Jun 2 · public · every setting is a row"
- * (Settings.dc.html, verbatim). The INPUT METHOD is deliberately not in it:
+ * "Number · km · 71 entries since Jun 2 · public" (Settings.dc.html,
+ * verbatim): a reading, not a slogan (docs/multitrack.md §I). The INPUT METHOD is deliberately not in it:
  * the artboard prints the substrate and what it counts in, and the Input
  * section names the method one screen-inch below — saying it twice made the
  * line wrap on a phone.
@@ -54,7 +54,6 @@ export function settingsSummary(tracker, entries = []) {
   if (n) out.push(since ? `${plural(n, 'entry', 'entries')} since ${since}` : plural(n, 'entry', 'entries'))
   else out.push('nothing logged yet')
   out.push(v.visibility === 'public' ? 'public' : 'unlisted')
-  out.push('every setting is a row')
   return out.join(' · ')
 }
 

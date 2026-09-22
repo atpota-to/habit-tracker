@@ -356,47 +356,6 @@
   left: -14px;
 }
 
-/* ---- the legend (30px) ----------------------------------------------------- */
-
-.mt-feed-legend {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 30px;
-  padding: 0 var(--gut);
-  border-bottom: 1px solid var(--hr);
-  font-size: var(--fs-caps);
-  color: var(--dim);
-  white-space: nowrap;
-  overflow-x: auto;
-}
-
-.mt-feed-legend > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.mt-feed-key {
-  display: inline-block;
-  background: var(--tx);
-  flex-shrink: 0;
-}
-
-.mt-feed-key--block {
-  width: 14px;
-  height: 8px;
-}
-
-.mt-feed-key--tick {
-  width: 3px;
-  height: 12px;
-}
-
-.mt-feed-key--flag {
-  width: 8px;
-  height: 8px;
-}
 
 /* ---- a line outside the Log (the profile's Activity run) ------------------- */
 
@@ -966,15 +925,8 @@
 }
 
 /* ---- the order editor, the folder page, the one-track history --------------
-   Move up · Move down are words, so a row that reorders is a row with two more
-   words in it — never a drag handle a finger has to find. */
-
-.mt-home-moves {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-shrink: 0;
-}
+   A row that reorders reads like any other row: the order is the Reorder word
+   at the section head (mt/Reorder.jsx), never words on the row. */
 
 .mt-home-editrow {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1343,14 +1295,6 @@
 /* A day name has to fit its column — never wrap to two lines. */
 .mt-solo-days .mt-dayrow .mt-track-label {
   white-space: nowrap;
-}
-
-/* On the record PAGE the inspector column already carries "This week", so the
-   body does not say it twice (Desktop-Timeline.dc.html). */
-@media (min-width: 1000px) {
-  .mt-solo-page .mt-solo-week {
-    display: none;
-  }
 }
 
 /* The desktop record page's foot. The desk foot is 56px and centred, so the solo's one
@@ -1978,21 +1922,16 @@ button.mt-league-row:active {
   display: block;
 }
 
-.mt-sb-stephead,
 .mt-sb-step {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) 100px;
   align-items: center;
 }
 
-.mt-sb-stephead {
-  height: 26px;
-  border-bottom: 1px solid var(--tx);
-  font-family: var(--font-narrow);
-  font-size: var(--fs-caps-s);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--dim);
+/* The run of steps opens on the section's ink line; the rows are
+   self-explanatory (number, diamond, name, date), so there is no header. */
+.mt-sb-steplist {
+  border-top: 1px solid var(--tx);
 }
 
 .mt-sb-step {
@@ -2542,40 +2481,18 @@ button.mt-league-row:active {
 }
 .mt-cat {
   display: grid;
-  /* move · tint · name · this week · Rename (Settings-Categories.dc.html) */
-  grid-template-columns: 40px 28px minmax(0, 1fr) auto auto;
+  /* tint · name · this week · Edit (Settings-Categories.dc.html). Nothing on
+     the row says "move": the order is the Reorder word at the section head
+     (mt/Reorder.jsx), and in that mode the whole row is the handle. */
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
   gap: 10px;
   align-items: center;
   min-height: 56px;
   border-top: 1px solid var(--hr);
 }
-.mt-group > .mt-cat:first-child {
+.mt-group > .mt-cat:first-child,
+.mt-group > div:first-child > .mt-cat {
   border-top: 0;
-}
-/* The add row carries no tint square and no reading, so it stands at the
-   touch floor the artboard draws it at rather than a category's 56px. */
-.mt-cat--add {
-  min-height: var(--tap);
-}
-.mt-cat-move {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.mt-cat-move .mt-word {
-  font-family: var(--font-narrow);
-  font-size: var(--fs-caps-s);
-  line-height: 1.15;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  border-bottom: 0;
-}
-/* Two words stacked 2px apart cannot each take a 44px box without swallowing
-   the other, so the pair splits it: 22px each, the stack is a thumb. */
-.mt-cat-move .mt-word::after {
-  left: -10px;
-  right: -10px;
-  height: 22px;
 }
 .mt-cat-tint {
   width: 28px;
@@ -2601,11 +2518,12 @@ button.mt-league-row:active {
   line-height: 1.35;
   color: var(--dim);
 }
-/* A field or rollup row in the schema editor: the move words, the name with
-   what it holds, the type as a boxed tag, and Edit (Settings-Fields). */
+/* A field or rollup row in the schema editor: the name with what it holds,
+   the type as a boxed tag, and Edit (Settings-Fields). The order is the
+   Reorder word at the section head, never words on the row. */
 .mt-fld {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 10px;
   align-items: center;
   min-height: 52px;
@@ -2631,19 +2549,6 @@ button.mt-league-row:active {
   border: 1px solid var(--tx);
   padding: 2px 6px;
   white-space: nowrap;
-}
-/* The two words at the right of a category stack like the move words, so the
-   name keeps the width on a phone. */
-.mt-cat-acts {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  /* The words keep their own --tap boxes, so the stack needs no gap. */
-  gap: 0;
-}
-.mt-cat-acts .mt-btn--text {
-  font-size: var(--fs-meta);
-  line-height: 1.15;
 }
 
 /* ---- the collection picker and the connection form ------------------------ */
@@ -2935,12 +2840,6 @@ button.mt-league-row:active {
   white-space: nowrap;
 }
 
-.mt-chart-moves {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-shrink: 0;
-}
 
 /* The track picker: a swatch and a name against the word that says which one
    is chosen. The chosen row's ink 600 is .mt-row--on's, from m10. */
@@ -3206,14 +3105,15 @@ button.mt-league-row:active {
 }
 
 /* ---- the shared editors ---------------------------------------------------
-   One row per thing: the move words at the left, the thing's own input in the
-   middle, its tag and its word buttons at the right (Settings-Fields.dc.html,
-   Settings-Categories.dc.html). No drag handle — every move is a button a
-   keyboard can reach. */
+   One row per thing: the thing's own input or name, its tag and its word
+   buttons at the right (Settings-Fields.dc.html,
+   Settings-Categories.dc.html). Nothing on a row says "move": the order is
+   the Reorder word over the run (mt/Reorder.jsx), and in that mode the whole
+   row is the handle, which a keyboard reaches with the arrow keys. */
 
 .mt-ed-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   min-height: var(--row-l);
@@ -3224,10 +3124,10 @@ button.mt-league-row:active {
   border-top: 0;
 }
 .mt-ed-row--tint {
-  grid-template-columns: 44px 28px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
 }
 .mt-ed-row--field {
-  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
 }
 .mt-ed-row--rollup,
 .mt-ed-row--step {
@@ -3248,27 +3148,6 @@ button.mt-league-row:active {
   grid-column: 1 / -1;
 }
 
-.mt-ed-move {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-.mt-ed-move .mt-word {
-  font-family: var(--font-narrow);
-  font-size: var(--fs-caps-s);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 0;
-  border-bottom: 0;
-}
-/* The stacked pair splits the 44px between them, as the categories editor's
-   move words do: 22px each, so neither swallows the other. */
-.mt-ed-move .mt-word::after {
-  left: -10px;
-  right: -10px;
-  height: 22px;
-}
 .mt-ed-tint {
   width: 28px;
   height: 28px;

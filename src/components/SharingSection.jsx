@@ -19,7 +19,7 @@ export default function SharingSection() {
   const active = trackers.filter((t) => t.value?.share?.enabled && !t.value?.archivedAt).length
 
   return (
-    <Section label="Sharing" note="posts to your own Bluesky">
+    <Section label="Sharing">
       <Group>
         <Row>
           <span className="mt-row-k">Auto-post</span>
@@ -32,10 +32,7 @@ export default function SharingSection() {
           <span className="mt-row-t">{active === 1 ? '1 track' : `${active} tracks`}</span>
         </Row>
       </Group>
-      <div className="mt-note">
-        Each track opts in from its own settings, and the first post always shows you a preview before it goes
-        out.
-      </div>
+      <div className="mt-note">Each track opts in from its own settings; the first post shows a preview first.</div>
     </Section>
   )
 }

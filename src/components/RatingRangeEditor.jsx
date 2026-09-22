@@ -35,7 +35,7 @@ export default function RatingRangeEditor({ value, onChange, locked = false }) {
             k="Range"
             v={`${min} to ${max}`}
             lock
-            note="Changing the range a rating is read in would re-read every figure already logged. Duplicate the track to start again on another range."
+            note="Changing the range would re-read every rating already logged. Duplicate the track to start again."
           />
         </Group>
       ) : (

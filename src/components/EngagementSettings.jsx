@@ -9,12 +9,12 @@ import { parseSpaceUri } from '../utils/spaceUri.js'
 /**
  * SOCIAL — where this track shows up, and who may respond to it.
  *
- * Settings.dc.html puts both flags in one section, under the note "a
- * discoverability flag, not encryption", because they are the same KIND of
- * thing: advisory surface rules, never privacy. Everything logged is
+ * Settings.dc.html puts both flags in one section because they are the same
+ * KIND of thing: advisory surface rules, never privacy. Everything logged is
  * world-readable on the network either way; visibility only keeps a track off
  * the feed and the profile, and engagement only decides who may like or reply
- * HERE. The copy says both out loud (§I).
+ * HERE. The one honest sentence under Visibility says so (§I); nothing else
+ * on the section explains itself.
  *
  * "Account default" clears the per-track engagement field so it inherits
  * `preferences.defaultEngagement`.
@@ -32,7 +32,6 @@ export default function EngagementSettings({ tracker }) {
   const cur = trackers.find((t) => t.uri === tracker.uri) || tracker
   const own = cur.value?.engagement || 'default'
   const def = getDefaultEngagement()
-  const chosen = ENGAGEMENT_OPTIONS.find((o) => o.value === own)
 
   const options = [
     { id: 'default', label: 'Account default' },
@@ -49,13 +48,13 @@ export default function EngagementSettings({ tracker }) {
   if (space) {
     const group = parseSpaceUri(space)?.type === SPACE_TYPES.group
     return (
-      <Section label="Social" note="settled by the space, not by a flag">
+      <Section label="Social">
         <div className="mt-group mt-tset-group">
           <Row
             k="Visibility"
             v="Unlisted"
             lock
-            note="A space never reaches the firehose, the feed or a public profile, so there is nothing here for visibility to decide."
+            note="A space never reaches the feed or a public profile."
           />
           <Row
             k="Who can reply"
@@ -73,13 +72,10 @@ export default function EngagementSettings({ tracker }) {
     )
   }
 
-  const note =
-    own === 'default'
-      ? `Follows your account-wide setting, which is ${engagementLabel(def).toLowerCase()} right now. Every record stays public on the network — this only decides who may respond here.`
-      : `${chosen?.help || ''} Every record stays public on the network — this only decides who may respond here.`
+  const note = own === 'default' ? `Follows your account-wide setting: ${engagementLabel(def).toLowerCase()} right now.` : undefined
 
   return (
-    <Section label="Social" note="a discoverability flag, not encryption">
+    <Section label="Social">
       <div className="mt-group mt-tset-group">
         <Field
           k="Visibility"

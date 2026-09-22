@@ -447,7 +447,7 @@ export default function GameScorecardSheet() {
               ) : null}
 
               {!finished && resultMode === 'manual' ? (
-                <Section label="Result" note="how this one ended">
+                <Section label="Result">
                   <Words value={pickedResult || ''} onChange={setPickedResult} options={RESULTS} ariaLabel="Result" />
                 </Section>
               ) : null}

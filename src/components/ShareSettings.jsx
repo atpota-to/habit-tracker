@@ -73,13 +73,6 @@ function triggersFor(tracker) {
   return TRIGGERS.number
 }
 
-const TRIGGER_HELP = {
-  cadence: 'On the cadence set below.',
-  goal: 'Once, the moment you reach the goal.',
-  record: 'When a log beats your all-time best.',
-  streak: 'At 7 days, 30 days, 100 days…',
-}
-
 const ONOFF = [
   { id: 'off', label: 'Off' },
   { id: 'on', label: 'On' },
@@ -135,42 +128,38 @@ export default function ShareSettings({ tracker }) {
   // than offer a control that does nothing (docs/SPACES.md, the leak rule).
   if (spaceOf(cur)) {
     return (
-      <Section label="Sharing" note="posts to your own Bluesky">
-        <p className="mt-copy mt-dim">
-          This track is saved in a space, so it is never posted to Bluesky. An accountability post is public and
-          would link to a record nobody outside the space can open.
-        </p>
+      <Section label="Sharing">
+        <p className="mt-copy mt-dim">Saved in a space, so never posted to Bluesky: a post would link to a record nobody outside it can open.</p>
       </Section>
     )
   }
 
   if (connected) {
     return (
-      <Section label="Sharing" note="posts to your own Bluesky">
-        <p className="mt-copy mt-dim">
-          This track reads from a connected collection, so there is nothing hand-logged to announce. Accountability
-          posts are not offered here.
-        </p>
+      <Section label="Sharing">
+        <p className="mt-copy mt-dim">Reads from a connected collection, so there is nothing hand-logged to announce.</p>
       </Section>
     )
   }
 
   return (
-    <Section label="Sharing" note="posts to your own Bluesky">
+    <Section label="Sharing">
       <div className="mt-group mt-tset-group">
         <Field
           k="Auto-post"
           as="div"
           top
-          note={`Publishes to your own Bluesky account with a link back, so people can follow along.${
-            globalOff ? ' Auto-sharing is paused for the whole app right now, so nothing will publish.' : ''
-          } The first post per track opens a preview before anything goes out.`}
+          note={
+            globalOff
+              ? 'Paused for the whole app in Settings, so nothing publishes.'
+              : 'Posts to your own Bluesky; the first one opens a preview.'
+          }
         >
           <Words ariaLabel="Auto-post" value={enabled ? 'on' : 'off'} onChange={setEnabled} options={ONOFF} />
         </Field>
 
         {enabled && triggers.length > 1 ? (
-          <Field k="Post when" as="div" top note={TRIGGER_HELP[trigger]}>
+          <Field k="Post when" as="div" top note={trigger === 'streak' ? 'At 7, 30, 100 days…' : undefined}>
             <Words
               ariaLabel="Post when"
               value={trigger}
@@ -181,7 +170,7 @@ export default function ShareSettings({ tracker }) {
         ) : null}
 
         {enabled && trigger === 'cadence' ? (
-          <Field k="Every" as="div" note={`Posts once every ${everyN} ${everyN === 1 ? unitOne : unitMany}.`}>
+          <Field k="Every" as="div">
             <Scrub
               value={everyN}
               min={1}
@@ -202,7 +191,7 @@ export default function ShareSettings({ tracker }) {
         ) : null}
 
         {enabled && trigger === 'cadence' && substrate !== 'project' ? (
-          <Field k="Include" as="div" top note="Off posts the track's name alone, with no figure and no streak.">
+          <Field k="Include" as="div" top>
             <Words
               ariaLabel="What the post says"
               value={share.includeStreak === false ? 'name' : 'full'}
@@ -216,7 +205,7 @@ export default function ShareSettings({ tracker }) {
         ) : null}
 
         {enabled ? (
-          <Field k="Message" note="Optional. Written above the link in every post from this track.">
+          <Field k="Message">
             <TextInput
               value={message}
               onChange={setMessage}

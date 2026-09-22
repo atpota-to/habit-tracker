@@ -252,7 +252,6 @@ export default function ProfileView() {
 
       <Section label="Progress">
         <Group>
-          <Row k="Level" v={xp.head} />
           {xp.span > 0 ? (
             <>
               <Row k="XP" v={xp.xp} />

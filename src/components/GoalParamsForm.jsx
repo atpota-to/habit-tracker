@@ -105,7 +105,7 @@ function NumRow({ k, unit, note, value, onChange, label, placeholder }) {
 function DurationRow({ k, hours, minutes, onChange }) {
   const secs = hmsToSeconds({ hours, minutes })
   return (
-    <Field k={k} as="div" note={secs > 0 ? `That is ${hoursSpaced(secs)}.` : 'Set hours, minutes, or both.'}>
+    <Field k={k} as="div" note={secs > 0 ? `That is ${hoursSpaced(secs)}.` : undefined}>
       <span className="mt-flex mt-gap-3">
         <NumberInput value={hours} onChange={(v) => onChange({ targetHours: v })} label="Hours" placeholder="0 h" />
         <NumberInput
@@ -288,7 +288,7 @@ export default function GoalParamsForm({
         <NumRow
           k="Forgiving rate"
           unit="%"
-          note="A rate lets you miss some periods and keep the streak — 80 keeps it while you hit four days in five."
+          note="80 keeps the streak while you hit four days in five."
           value={form.rate}
           onChange={(v) => set({ rate: v })}
           label="Forgiving rate, percent"
@@ -310,7 +310,6 @@ export default function GoalParamsForm({
           <NumRow
             k="Reach"
             unit="entries"
-            note="Counts what you log — a cumulative total."
             value={form.targetValue}
             onChange={(v) => set({ targetValue: v })}
             label="Reach a count of"
@@ -367,15 +366,7 @@ export default function GoalParamsForm({
               </>
             ) : null}
             {agg === 'sum' ? (
-              <Field
-                k="Every"
-                as="div"
-                note={
-                  form.sumPeriod === 'all'
-                    ? 'All time adds up every entry ever logged.'
-                    : `The total starts again each ${form.sumPeriod}.`
-                }
-              >
+              <Field k="Every" as="div">
                 <Words
                   value={form.sumPeriod}
                   onChange={(v) => set({ sumPeriod: v })}
@@ -388,7 +379,6 @@ export default function GoalParamsForm({
               <NumRow
                 k="Start from"
                 unit={unit}
-                note="Optional — where you are starting from."
                 value={form.startValue}
                 onChange={(v) => set({ startValue: v })}
                 label={unit ? `Start value in ${unit}` : 'Start value'}
@@ -397,11 +387,7 @@ export default function GoalParamsForm({
             ) : null}
           </>
         )}
-        <Field
-          k="Deadline"
-          k2="year-month-day"
-          note="Optional. A date the goal is read against — type it as 2026-10-31."
-        >
+        <Field k="Deadline" k2="year-month-day">
           <TextInput
             value={form.deadline}
             onChange={(v) => set({ deadline: v })}
@@ -439,7 +425,6 @@ export default function GoalParamsForm({
         <NumRow
           k="At most"
           unit={unit}
-          note="A day inside both bounds counts as kept."
           value={form.max}
           onChange={(v) => set({ max: v })}
           label={unit ? `At most, in ${unit}` : 'At most'}
@@ -457,11 +442,7 @@ export default function GoalParamsForm({
         ) : (
           targetControl('Cap', unit ? `Cap in ${unit}` : 'Cap')
         )}
-        <Field
-          k="Per"
-          as="div"
-          note={`Stay at or under the cap each ${PERIOD_LABEL[form.frequency]}. A cap of 0 reads as “days since”.`}
-        >
+        <Field k="Per" as="div" note="A cap of 0 counts the days since.">
           <Words value={form.frequency} onChange={(v) => set({ frequency: v })} options={FREQ_OPTS} ariaLabel="Per" />
         </Field>
       </>

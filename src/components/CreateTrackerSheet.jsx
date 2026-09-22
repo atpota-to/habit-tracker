@@ -409,7 +409,7 @@ export default function CreateTrackerSheet() {
 
   const left = back ? (
     <button type="button" className="mt-s mt-dim" onClick={back}>
-      <span aria-hidden="true">‹</span> Back
+      <span aria-hidden="true">{'‹\u00A0'}</span>Back
     </button>
   ) : (
     <button type="button" className="mt-s mt-dim" onClick={close}>
@@ -563,9 +563,7 @@ export default function CreateTrackerSheet() {
             pace={pace}
           />
           <h2 className="mt-new-goalh">A goal? Optional.</h2>
-          <p className="mt-new-goalsub">
-            A goal draws the pace line and counts the days you kept. Change or remove it any time.
-          </p>
+          <p className="mt-new-goalsub">Change or remove it any time.</p>
           <GoalPicker
             substrate={substrate}
             inputMethod={inputMethod}
@@ -585,10 +583,7 @@ export default function CreateTrackerSheet() {
       {view === 'spec' ? (
         <>
           <h2 className="mt-h mt-new-h">Paste a spec</h2>
-          <p className="mt-copy mt-dim mt-new-lede">
-            A track is a dozen key: value lines. Paste one from a friend, a post, or your own notes; the same text is
-            what Copy spec gives you.
-          </p>
+          <p className="mt-copy mt-dim mt-new-lede">The key: value lines Copy spec gives you, from a friend, a post or your notes.</p>
           <TextArea
             value={specText}
             onChange={setSpecText}
@@ -645,10 +640,7 @@ export default function CreateTrackerSheet() {
       {view === 'connect' ? (
         <>
           <h2 className="mt-h mt-new-h">Count a collection</h2>
-          <p className="mt-copy mt-dim mt-new-lede">
-            A number track can read its figures from another collection in your own repository — posts a day, scrobbles
-            a week — instead of being logged by hand.
-          </p>
+          <p className="mt-copy mt-dim mt-new-lede">Count records from another collection in your repository instead of logging by hand.</p>
           <ConnectionForm
             value={draft.connection}
             onChange={(c) => patch({ connection: c })}

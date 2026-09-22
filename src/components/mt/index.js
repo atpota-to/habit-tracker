@@ -45,6 +45,9 @@ export { default as Scrub } from './Scrub.jsx'
 export { default as Tapper } from './Tapper.jsx'
 export { default as Hold } from './Hold.jsx'
 export { default as Jot } from './Jot.jsx'
+export { default as Reorder, ReorderWord, useReorderMode } from './Reorder.jsx'
+export { useReorder } from './useReorder.js'
+export { default as AddRow } from './AddRow.jsx'
 
 // surfaces — a flow is a page (components/PageFrame.jsx), so the only
 // surface primitive left is the desktop inspector column.

@@ -7,15 +7,14 @@ import { ENGAGEMENT_OPTIONS, engagementLabel } from '../utils/engagement.js'
 import { pushToast } from '../state/toastStore.js'
 
 const ENGAGEMENT_WORDS = ENGAGEMENT_OPTIONS.map((o) => ({ id: o.value, label: o.label }))
-const HELP = Object.fromEntries(ENGAGEMENT_OPTIONS.map((o) => [o.value, o.help]))
 
 // Safety and moderation: the account-wide default engagement gate (used by new
 // tracks and any track without its own setting), one word that applies it to
 // every existing track, and the way in to the blocked-accounts manager.
 //
-// MULTITRACK: the five modes are a wrapping row of words (§C.5), and the
-// honest note under them says the gate is advisory — every record stays public
-// on the network either way.
+// MULTITRACK: the five modes are a wrapping row of words (§C.5), and the one
+// note under them is the honest sentence — every record stays public on the
+// network either way (§I).
 export default function ModerationSection() {
   const { preferences, blocks, trackers } = useTrackers()
   const def = preferences?.value?.defaultEngagement || 'everyone'
@@ -33,7 +32,7 @@ export default function ModerationSection() {
   }
 
   return (
-    <Section label="Moderation" note="a gate on this app’s surfaces, not encryption">
+    <Section label="Moderation">
       <Group>
         <Row k="Who can reply" v={engagementLabel(def)} />
       </Group>
@@ -49,10 +48,7 @@ export default function ModerationSection() {
           ariaLabel="Default engagement"
         />
       </div>
-      <div className="mt-note">
-        {HELP[def]} New tracks start here, and each one can say something else in its own settings. Every record
-        is public on the network either way.
-      </div>
+      <div className="mt-note">New tracks start here; every record is public on the network either way.</div>
 
       <Group>
         <Row

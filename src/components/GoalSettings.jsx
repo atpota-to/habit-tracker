@@ -3,11 +3,10 @@ import GoalPicker from './GoalPicker.jsx'
 import PageFrame from './PageFrame.jsx'
 import Row, { Group, Section } from './mt/Row.jsx'
 import Btn from './mt/Btn.jsx'
-import { goalLine } from './mt/spec.js'
 import { useClosePage } from '../hooks/useClosePage.js'
 import { recordPathForUri } from '../utils/sheetRoutes.js'
 import { labelOf } from '../utils/labels.js'
-import { goalPeriods, goalScaleOf, readTarget, goalEquals, goalWords, paceWords } from '../utils/trackSettingsView.js'
+import { goalPeriods, readTarget, goalEquals, goalWords, paceWords } from '../utils/trackSettingsView.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { setGoal, clearGoal, projectMilestoneStatus, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
@@ -89,12 +88,12 @@ export default function GoalSettings({ tracker }) {
     const steps = v.milestones || []
     const done = projectMilestoneStatus(tracker).filter((r) => r.done).length
     return (
-      <Section label="Goal" note="the steps are the goal">
+      <Section label="Goal">
         <Group>
           <Row
             k="Steps"
             v={steps.length ? `${done} of ${steps.length} done` : 'No steps yet'}
-            note="A project reads its progress from its steps, not from a target. Add, rename and reorder them in the track itself, under “Edit list”."
+            note="A project’s progress is its steps. Edit them in the track, under Edit list."
           />
         </Group>
       </Section>
@@ -105,7 +104,7 @@ export default function GoalSettings({ tracker }) {
   const status = stored ? deriveGoalStatus(tracker, entries) : null
 
   return (
-    <Section label="Goal" note="derived, never stored">
+    <Section label="Goal">
       <Group>
         <Row
           k="Goal"
@@ -123,11 +122,13 @@ export default function GoalSettings({ tracker }) {
 /**
  * The goal editor as a PAGE — `/…/edit/goal` (RecordEditSection).
  *
- * The bar reads "‹ Settings · GOAL · RUN" with the Save word at the right; the
- * dock's action row is the sheet's old foot — "Remove the goal" at the left,
- * "Save goal" (or "Remove goal", or "Done" while nothing has changed) under
- * the thumb at the right. The draft lives on this page: leaving by ‹ Settings
- * discards it, saving writes the record and goes back.
+ * On a phone the dock's action row is the whole bar — "‹ Settings" as the
+ * way out, "Remove the goal" as the text word, "Save goal" (or "Remove goal",
+ * or "Done" while nothing has changed) as the ink primary under the thumb;
+ * the top bar carries only "GOAL · RUN". On desktop "‹ Settings" sits in the
+ * top bar and the same foot in the desk foot. There is one Save: the draft
+ * lives on this page, leaving by ‹ Settings discards it, saving writes the
+ * record and goes back.
  *
  * @param {object} tracker
  * @param {Array} [entries]   the track's entries (RecordEdit passes them)
@@ -145,7 +146,6 @@ export function GoalEditor({ tracker, entries: given, uri }) {
   const [draft, setDraft] = useState(stored)
 
   const draftWords = goalWords(tracker, draft)
-  const draftSpec = goalLine(draft, goalScaleOf(v, draft), substrate)
   const pace = paceWords(tracker, draft)
   const dirty = !goalEquals(draft, stored)
 
@@ -177,12 +177,6 @@ export function GoalEditor({ tracker, entries: given, uri }) {
       title={`Goal · ${v.name || 'Track'}`}
       back="Settings"
       onClose={close}
-      right={
-        // Dim until there is something to save: a disabled word must read as one.
-        <button type="button" className={dirty ? 'mt-s' : 'mt-s mt-dim'} onClick={save} disabled={!dirty}>
-          Save
-        </button>
-      }
       foot={foot}
       tabs={false}
     >
@@ -206,13 +200,8 @@ export function GoalEditor({ tracker, entries: given, uri }) {
 
       <p className="mt-copy mt-mt-3">
         Reads as <span className="mt-num">{draftWords}</span>
-        {pace ? `, ${pace} on the pace line` : ''}
-        {draftSpec === 'none' ? null : <span className="mt-dim"> — in a spec, {draftSpec}</span>}.
-      </p>
-      <p className="mt-copy mt-dim">
-        {status?.label && !dirty ? `${status.label} so far. ` : ''}Status is derived from the entries and never
-        stored, so changing the goal re-reads all {entries.length} of them. It also applies to leagues that use this
-        track.
+        {pace ? `, ${pace} on the pace line` : ''}.
+        {status?.label && !dirty ? <span className="mt-dim"> {status.label} so far.</span> : null}
       </p>
     </PageFrame>
   )
