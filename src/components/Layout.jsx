@@ -179,12 +179,14 @@ function Shell({ override }) {
   // resolve the same band.
   const [dockH, setDockH] = useState('var(--tabs-h)')
   const band = desktop ? '0px' : dockH
-  // The running-clock strip is in flow under the top bar; anything else that
-  // sticks (the Log's column heads, the desktop inspector) has to clear it.
-  // A screen whose own transport already carries Stop declares
-  // `clockStrip: false` and the strip is not drawn there at all (§C.1) —
-  // Week.dc.html and Log.dc.html have none, and on desktop it would duplicate
-  // the inspector's selected-clip block.
+  // The running-clock strip: on desktop it is in flow under the top bar,
+  // and anything else that sticks (the Log's column heads, the inspector)
+  // has to clear it; on a phone it is the dock's first row, at the thumb
+  // with the Stop word (§C.1), and the dock measures it into --dock-h. A
+  // screen whose own transport already carries Stop declares
+  // `clockStrip: false` and the strip is not drawn there at all — Week.dc.html
+  // and Log.dc.html have none, and on desktop it would duplicate the
+  // inspector's selected-clip block.
   const { running: clockRunning } = useClock()
   const showClock = chrome.clockStrip !== false
   const running = clockRunning && showClock
@@ -192,8 +194,8 @@ function Shell({ override }) {
   // `box-sizing: border-box`, so --tap IS its rendered height. Adding the
   // border again pushed everything that sticks under it 1px too low, and a
   // sliver of the scrolled row showed through the gap (the Log's column
-  // heads, most visibly).
-  const clockH = running ? 'var(--tap)' : '0px'
+  // heads, most visibly). On a phone nothing sits under the bar.
+  const clockH = running && desktop ? 'var(--tap)' : '0px'
   useEffect(() => {
     const root = document.documentElement
     root.style.setProperty('--dock-h', band)
@@ -262,10 +264,10 @@ function Shell({ override }) {
           status={<Status online={online} pending={pending} syncing={syncing} />}
         />
 
-        {/* One-clock-per-account telltale, in flow directly under the bar:
-            shows while a Time session runs anywhere in the app, renders
-            nothing when idle. */}
-        {showClock ? <RunningClockChip /> : null}
+        {/* One-clock-per-account telltale. Desktop: in flow directly under
+            the bar. Phone: the dock's first row, below. Renders nothing when
+            idle either way. */}
+        {showClock && desktop ? <RunningClockChip /> : null}
 
         {/* The boot skeleton IS a multitrack, and a multitrack is flush: it
             places its own columns and bleeds to both edges (§C.1). */}
@@ -284,6 +286,7 @@ function Shell({ override }) {
           </div>
         ) : (
           <Dock
+            clock={showClock && clockRunning ? <RunningClockChip /> : null}
             act={chrome.act}
             zoom={chrome.zoom}
             tabs={showTabs ? <Tabs items={tabItems} /> : null}

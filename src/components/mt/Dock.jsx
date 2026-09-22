@@ -5,9 +5,14 @@ import { cx } from './cx.js'
  * Dock — the bottom chrome (docs/multitrack.md §C.1; Week.dc.html).
  *
  *   .mt-dock                 sticky, opaque paper, 1px ink line on top
+ *      .mt-dock-clock 44px   the running clock's strip (omitted when idle)
  *      .mt-dock-act   72px   the screen's action row   (omitted when empty)
  *      .mt-dock-zoom  40px   the screen's word row     (omitted when empty)
  *      .mt-dock-tabs  48px   the five tab words        (the `tabs` node)
+ *
+ * The clock row is the running-clock telltale on a phone (§C.1): the one
+ * live thing off the timeline sits with the other things you press, at the
+ * thumb, not under the top bar where the Stop word is out of reach.
  *
  * STICKY, NEVER FIXED. The document is the scroll region and `--scroll-buffer`
  * keeps iOS from re-anchoring it — see 00-base.css for the full mechanic.
@@ -32,19 +37,22 @@ import { cx } from './cx.js'
  * `act` and `zoom` arrive from the chrome store, so they change as you move
  * between screens and the reservation follows them.
  *
+ * @param {import('react').ReactNode} [clock] the running clock's strip (a <ClockStrip/>)
  * @param {import('react').ReactNode} [act]   the 72px action row's contents
  * @param {import('react').ReactNode} [zoom]  the 40px word row's contents
  * @param {import('react').ReactNode} [tabs]  a <Tabs/> (renders .mt-dock-tabs)
  * @param {(h: string) => void} [onHeight]    called with a CSS length for --dock-h
  */
-export default function Dock({ act, zoom, tabs, onHeight, className, ...rest }) {
+export default function Dock({ clock, act, zoom, tabs, onHeight, className, ...rest }) {
   const ref = useRef(null)
   const rows = []
+  if (clock) rows.push('var(--tap)')
   if (act) rows.push('var(--act-h)')
   if (zoom) rows.push('var(--zoom-h)')
   if (tabs) rows.push('var(--tabs-h)')
   const derived = rows.length ? `calc(${rows.join(' + ')})` : '0px'
   const [measured, setMeasured] = useState(null)
+  const hasClock = !!clock
   const hasAct = !!act
   const hasZoom = !!zoom
   const hasTabs = !!tabs
@@ -63,7 +71,7 @@ export default function Dock({ act, zoom, tabs, onHeight, className, ...rest }) 
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [hasAct, hasZoom, hasTabs])
+  }, [hasClock, hasAct, hasZoom, hasTabs])
 
   const height = rows.length ? measured || derived : '0px'
   useEffect(() => {
@@ -74,6 +82,7 @@ export default function Dock({ act, zoom, tabs, onHeight, className, ...rest }) 
 
   return (
     <div ref={ref} className={cx('mt-dock', className)} {...rest}>
+      {clock ? <div className="mt-dock-clock">{clock}</div> : null}
       {act ? <div className="mt-dock-act">{act}</div> : null}
       {zoom ? <div className="mt-dock-zoom">{zoom}</div> : null}
       {tabs}

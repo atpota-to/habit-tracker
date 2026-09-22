@@ -258,7 +258,7 @@ that adds a class.
 `mt-dock` `mt-dock-act` `mt-dock-zoom` `mt-dock-tabs` `mt-tab` `mt-tab--on`
 `mt-tab-count` (the unread count after "You")
 `mt-desk-foot` (desktop bottom bar: the action row left) `mt-desk-nav` (the five nav words at its right)
-`mt-clock-strip` (the running-clock telltale under the top bar; replaces `.g-clock-chip`)
+`mt-clock-strip` (the running-clock telltale: the dock's first row on a phone, under the top bar on desktop; replaces `.g-clock-chip`) `mt-dock-clock`
 
 ### B.2 Type and text
 
@@ -424,9 +424,15 @@ the leaderboard's grid templates), `--mt-av` (an avatar's side), `--mt-thumb`
 ```
 .mt-topbar     44px  ← left: the title (caps) · centre/right: toggle, scope words, status words
                        (a page's ‹ back and its words are NOT here on a phone — they are the dock's page row)
-[.mt-clock-strip]    ← only while a clock runs, this screen is not its solo view, and its own action row does not already carry the clock (Tracks and the Log carry Stop in the transport, so they draw no strip — Week.dc.html, Log.dc.html; a screen says so with `clockStrip: false` in its chrome spec)
+                       (the running clock is NOT under the bar on a phone: it is the dock's first row, below)
 .mt-page             ← the content; timelines and ledgers are .mt-page--flush
 .mt-dock             ← sticky at the bottom, opaque paper, 1px ink line on top:
+   .mt-dock-clock 44px the running clock's strip — only while a clock runs, this screen is not its
+                       solo view, and its own action row does not already carry the clock (Tracks and
+                       the Log carry Stop in the transport, so they draw none — Week.dc.html and
+                       Log.dc.html have no strip). Record dot · Name · Category · 0:42 · Stop, at the
+                       thumb with the rest of what you press. Desktop has no dock, so there the strip
+                       is in flow directly under the top bar and --clock-h lets what sticks clear it.
    .mt-dock-act  72px  action row  (screen-specific: Record/Stop + secondary + trailing; a page's
                        primary and its text secondary; on a phone a solo's mechanic — the row is a
                        minimum and the Dock measures it when it grows)

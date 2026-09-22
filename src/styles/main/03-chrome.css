@@ -199,6 +199,14 @@ button.mt-toggle::after {
   flex-direction: row-reverse;
 }
 
+/* On a phone the strip is the dock's FIRST ROW (Dock.jsx `clock`), under the
+   dock's own ink line: a plain row there, not a sticky band, with the
+   hairline it already draws separating it from the action row. */
+.mt-dock-clock .mt-clock-strip {
+  position: static;
+  z-index: auto;
+}
+
 /* ---- the dock -------------------------------------------------------------
    Sticky at the bottom, opaque paper, one ink line on top. Rows collapse when
    the screen has nothing to put in them, and --dock-h shrinks with them

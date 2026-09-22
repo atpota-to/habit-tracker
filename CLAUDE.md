@@ -815,10 +815,11 @@ write a session sharing the singleton's exact `startedAt` (distinct rkeys);
 in `TimeDetail`, and `ReconcileTimerSheet` lets the user pick the official stop
 (`resolveTimerConflict` deletes the losers). Start/stop stay instant + offline
 (local mirror + outbox; a start+stop before sync coalesces on the `…timer/self`
-key). A global **`ClockStrip`** (rendered by `RunningClockChip` directly under the
-top bar, in flow and sticky — the record dot, `Name · Category`, the elapsed as
-`0:42`, a `Stop` word; not drawn on Tracks or the Log, whose transport already
-carries Stop) ticks the elapsed anywhere in the app, and the Mark sheet pins the
+key). A global **`ClockStrip`** (rendered by `RunningClockChip` as the dock's
+first row on a phone, at the thumb with Stop, and in flow under the top bar on
+desktop — the record dot, `Name · Category`, the elapsed as `0:42`, a `Stop`
+word; not drawn on Tracks or the Log, whose transport already carries Stop)
+ticks the elapsed anywhere in the app, and the Mark sheet pins the
 running clock as its first row for one-tap access. Detail = `TimeDetail` (an
 hour ruler → seven `DayRows`, today last with the playhead → "This week by
 category" bars in the label's tints via `durationByCategory` → today's sessions

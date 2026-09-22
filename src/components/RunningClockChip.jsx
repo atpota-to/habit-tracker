@@ -13,16 +13,17 @@ import ClockStrip from './mt/ClockStrip.jsx'
 //
 // A running session is normally the clip touching the playhead; this is that
 // clip's telltale everywhere else — the `mt-clock-strip`, a paper band with
-// one hairline directly UNDER the top bar, carrying the track, its category,
-// the ticking elapsed and a Stop word. The only red in the app is the record
-// dot beside it.
+// one hairline carrying the track, its category, the ticking elapsed and a
+// Stop word. The only red in the app is the record dot beside it.
 //
-// It is in normal flow, not fixed: the strip reserves its own height between
-// the bar and the page, so it can never cover a row or swallow a tap meant
-// for one. (In GRAIN it floated in the dock band and grew `--dock-h`; §C.1
-// moves it to the top, so the band no longer has to account for it. The
-// `data-clock="running"` root attribute is still written — it is a preserved
-// root hook, §A.6 — and pages may key off it.)
+// WHERE IT SITS (§C.1). On a phone the shell renders it as the dock's first
+// row, at the thumb with everything else you press (Stop was out of reach
+// under the top bar); the dock measures it into --dock-h. On desktop, where
+// there is no dock, it is in flow directly under the top bar and `--clock-h`
+// lets what sticks under the bar clear it. Either way it reserves its own
+// height and can never cover a row or swallow a tap meant for one. The
+// `data-clock="running"` root attribute is still written — a preserved root
+// hook, §A.6 — and pages may key off it.
 //
 // The name opens the track; Stop stops the clock and logs the session.
 // Renders nothing when no clock is running.
