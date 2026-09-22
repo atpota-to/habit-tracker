@@ -402,7 +402,7 @@ Every class below is defined inside its area's delimited block in
 `mt-chart-cal` `mt-chart-cells` `mt-chart-cell` `mt-chart-cell--on` `mt-chart-cell--future` `mt-chart-ends`
 `mt-chart-pick` `mt-chart-moves` `mt-chart-editrow`
 
-**app settings + onboarding** — `mt-set` `mt-ob` `mt-ob-head` `mt-ob-opt-name` `mt-ob-foot`
+**app settings + onboarding** — `mt-set` `mt-ob` `mt-ob-head` `mt-ob-body` `mt-ob-opt-name` `mt-ob-foot` `mt-ob-act` `mt-ob-row`
 
 ### B.10 Custom properties on a class
 
@@ -982,7 +982,15 @@ Monday morning — rule 1 holds for the sample too. An auth error prints under
 the headline on a phone and above the field on desktop, in `--neg`.
 
 **Onboarding.** The existing steps as full-screen pages in the new vocabulary: option rows
-(personas), `Row` lists (recommended tracks) with a mini lane per row.
+(personas), `Row` lists (recommended tracks) with a mini lane per row. It replaces the
+shell, so it draws the shell's chrome itself, to §C.3's phone rules: the bar only names
+it (`GETTING STARTED · 1 OF 5`); the foot is the action row — the step's reading at the
+left, the one ink action (`Next: how it works`, `Add 3 tracks`, `Start tracking`) at the
+right — with a page row under it, `‹ Back` at the left once there is a step to go back
+to and `Skip` at the right on every step until the outro, where the tracks are written
+and there is nothing left to skip; and a short step sits against the foot, as a short
+page sits against the dock. On desktop Skip sits in the bar at the left of the title, as
+the wizard's Cancel does, and Back in the foot.
 
 ---
 
