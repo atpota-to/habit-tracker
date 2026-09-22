@@ -478,7 +478,11 @@ gated by a new optional `onboardedAt` on the singleton `preferences` record
 (`trackerStore.completeOnboarding` merge-writes it; `Layout` shows the wizard once
 the store is `ready` and it's unset — no flash for returning users), and it's
 **replayable** via `state/onboardingStore.js` (`openOnboarding()`) from Settings
-and the empty Trackers state. The **sign-in page** (`Login.jsx`) gains **Create an
+and the empty Trackers state. It replaces the shell, so it draws the shell's chrome
+itself to the phone rules (§C.3): the bar only names it, the foot is the action row
+(the step's reading · `Next: …`) with a page row under it (`‹ Back` · `Skip`), and a
+short step sits against the foot; on desktop Skip is in the bar beside the title and
+Back in the foot. The **sign-in page** (`Login.jsx`) gains **Create an
 account** — a `PdsHostChooser` (`config/pdsHosts.js`, adapted from anisota) that
 OAuth-redirects to a chosen host's signup page through the existing `login()` (a
 PDS/entryway URL is a valid `signIn` identifier) — plus an inline "How your data

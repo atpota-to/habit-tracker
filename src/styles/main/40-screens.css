@@ -1718,7 +1718,7 @@ button.mt-league-row:active {
 .mt-ob-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 14px;
   /* The wizard replaces the shell, so its head carries the status-bar inset
      the top bar would have. */
@@ -1737,33 +1737,73 @@ button.mt-league-row:active {
   line-height: 1.25;
 }
 
-/* The wizard's foot: 56px, an ink line on top, the quiet secondary (Back, or
-   the step's status line) at the left and the one ink action at the right —
-   the artboards' page foot (--foot-h). It is STICKY, never fixed: the
-   document is the scroll region, exactly as the dock is in the shell. */
+/* The wizard's foot: the dock's chrome, drawn by the wizard itself because it
+   replaces the shell (§C.3). It is STICKY, never fixed: the document is the
+   scroll region, exactly as the dock is in the shell. Its first row is the
+   action row — the quiet secondary (the step's status line, or Back on
+   desktop) at the left and the one ink action at the right, the artboards'
+   page foot (--foot-h; the dock's --act-h on a phone) — and on a phone a PAGE
+   ROW sits under it, the zoom row's 40px and narrow caps voice: ‹ Back at
+   the left, Skip at the right (components/PageFrame.jsx `PageRow`). */
 .mt-ob-foot {
   position: sticky;
   bottom: 0;
   z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  height: calc(var(--foot-h) + var(--safe-bottom));
-  padding: 0 var(--gut) var(--safe-bottom);
+  padding-bottom: var(--safe-bottom);
   background: var(--pa);
   border-top: 1px solid var(--tx);
 }
 
+.mt-ob-act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: var(--foot-h);
+  padding: 0 var(--gut);
+}
+
 /* The foot's status line yields to the action beside it rather than pushing
    it off the edge. */
-.mt-ob-foot > .mt-meta {
+.mt-ob-act > .mt-meta {
   min-width: 0;
+}
+
+.mt-ob-row {
+  display: flex;
+  align-items: center;
+  height: var(--zoom-h);
+  padding: 0 var(--gut);
+  border-top: 1px solid var(--hr);
+  font-family: var(--font-narrow);
+  font-size: var(--fs-caps-l);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 /* A step's content ends on the foot, so it keeps a little air under it. */
 .mt-ob {
   padding-bottom: 24px;
+}
+
+/* On a phone a short step sits against the foot, where the thumb is, instead
+   of hanging from the bar over empty paper — the same rule as a short page
+   against the dock (02-layout.css `.mt-page--bottom`). The head stays at the
+   top; the auto margin takes up the slack, and is nothing once a step is
+   taller than the screen, so a long step reads from its head as before. The
+   action row grows to the dock's own height, so Next is the size it is on
+   every other page. */
+@media (max-width: 999px) {
+  .mt-ob {
+    display: flex;
+    flex-direction: column;
+  }
+  .mt-ob-body {
+    margin-top: auto;
+  }
+  .mt-ob-act {
+    min-height: var(--act-h);
+  }
 }
 
 /* A settings page is a column of rows, and a row is unreadable when its

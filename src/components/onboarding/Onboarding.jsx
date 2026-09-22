@@ -11,6 +11,8 @@ import MiniLane, { shapeOf } from './MiniLane.jsx'
 import Row, { Group, Section } from '../mt/Row.jsx'
 import Words from '../mt/Words.jsx'
 import Btn from '../mt/Btn.jsx'
+import { PageRow } from '../PageFrame.jsx'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
 
 // The steps. The bar wears ONE caps noun with the step count beside it —
 // "GETTING STARTED · 2 OF 5", exactly as the wizard's bar reads "NEW TRACK ·
@@ -49,11 +51,16 @@ function buildGroups(selectedIds, essentials) {
 // ONBOARDING — MULTITRACK §G "Onboarding".
 //
 // Full screen: Layout returns this INSTEAD of the shell, so it renders its own
-// dockless `.mt-app`, scrolls as one paper page, and carries a 56px foot with
-// Back at the left and the one forward action at the right (the artboards'
-// foot: a quiet word, an ink rectangle). Six steps, each a caps noun with the
-// step count beside it. Always skippable; seeding rides the offline-first
-// store.
+// dockless `.mt-app`, scrolls as one paper page, and draws the shell's chrome
+// itself (§C.3). On a phone the bar only names it; the foot is the dock's
+// action row — the step's reading at the left, the one ink action at the
+// right — with a PAGE ROW under it, `‹ Back` at the left and `Skip` at the
+// right, so every word you press is under the thumb; and a short step sits
+// against the foot, as any short page sits against the dock, instead of
+// hanging from the bar over empty paper. On desktop Skip sits in the bar at
+// the left of the title, as the wizard's Cancel does, and Back in the foot.
+// Six steps, each a caps noun with the step count beside it. Always
+// skippable; seeding rides the offline-first store.
 export default function Onboarding() {
   const { pendingReferrer } = useTrackers()
   const [step, setStep] = useState(STEP.WELCOME)
@@ -65,6 +72,7 @@ export default function Onboarding() {
   const [added, setAdded] = useState({ presets: [], folders: [] })
   const [savingProfile, setSavingProfile] = useState(false)
   const profileRef = useRef(null)
+  const isMobile = useIsMobile()
 
   const groups = useMemo(() => buildGroups(selected, essentials), [selected, essentials])
   const hasSelection = groups.length > 0
@@ -205,7 +213,7 @@ export default function Onboarding() {
   // ("Chosen: Measure" / "Run · km · brick · reach 20 a week").
   const footNote =
     step === STEP.WELCOME
-      ? 'Five short steps. Skip at any time.'
+      ? 'Five short steps.'
       : step === STEP.DONE
         ? added.presets.length
           ? `${added.presets.length === 1 ? '1 track' : `${added.presets.length} tracks`}${
@@ -224,164 +232,195 @@ export default function Onboarding() {
   return (
     <div className="mt-app" data-dock="none">
       <main className="mt-page mt-ob" aria-label="Getting started">
-        {/* The wizard's bar (New-1-Kind.dc.html): the way out at the left, the
-            caps noun and the step count at the right, a 1px ink line under. */}
+        {/* The wizard's bar (New-1-Kind.dc.html): the caps noun and the step
+            count, a 1px ink line under. On desktop the way out sits at its
+            left, as the wizard's bar reads "Cancel  NEW TRACK · 1 OF 3"; on a
+            phone the bar only names the page and Skip is in the foot's page
+            row, under the thumb. On the outro there is nothing left to skip —
+            the tracks are written — and the foot's one action carries you in. */}
         <div className="mt-ob-head">
-          {/* The way out. On the outro there is nothing left to skip — the
-              tracks are written — so the slot is empty and the foot's one
-              action carries you in. */}
-          {step < STEP.DONE ? (
+          {!isMobile && step < STEP.DONE ? (
             <Btn variant="text" onClick={close} ariaLabel="Skip setting up">
               Skip
             </Btn>
-          ) : (
-            <span />
-          )}
+          ) : null}
           <span className="mt-caps--l mt-ink">
             {CAPS} · {step < STEP.DONE ? `${step + 1} of ${FLOW_STEPS}` : 'done'}
           </span>
         </div>
 
-        {step === STEP.WELCOME ? (
-          <>
-            <h1 className="mt-h">{pendingReferrer ? 'Welcome. You were invited.' : 'Welcome to Tracker'}</h1>
-            <p className="mt-copy mt-dim mt-mt-3">
-              Habits, time, notes, numbers and projects — every one of them a track that runs across your
-              week. Setting up takes about a minute, and nothing here is final.
-            </p>
-            {/* Tailored for referred users: who invited them, and the choice
-                to accept. Renders nothing when there is no pending invite. */}
-            {pendingReferrer ? (
-              <div className="mt-mt-3">
-                <ReferralInvitePrompt />
-              </div>
-            ) : null}
-            <Section label="What you get">
-              <Group>
-                <Row k="Six shapes" v="From a habit to a project" />
-                <Row k="Offline" v="Log now, sync later" />
-                <Row k="Yours" v="An account and records you own" />
-              </Group>
-            </Section>
-          </>
-        ) : null}
-
-        {step === STEP.HOW ? (
-          <>
-            <h1 className="mt-h mt-mb-3">Where your tracks live</h1>
-            <AtmosphereExplainer />
-          </>
-        ) : null}
-
-        {step === STEP.PROFILE ? <ProfileStep ref={profileRef} /> : null}
-
-        {step === STEP.PERSONAS ? (
-          <>
-            <h1 className="mt-h">What do you want to track?</h1>
-            <p className="mt-copy mt-dim mt-mt-2">
-              Pick any that fit. Each one suggests a few tracks; you can drop them, edit them, or add your own
-              later.
-            </p>
-            <Section>
-              <PersonaGrid selected={selected} onToggle={togglePersona} />
-            </Section>
-            <Section label="Not sure yet">
-              <Group>
-                <Row>
-                  <span className="mt-row-k">Essentials</span>
-                  <Words
-                    value={essentials ? 'yes' : 'no'}
-                    onChange={(v) => setEssentials(v === 'yes')}
-                    options={YESNO}
-                    ariaLabel="Start with a few essentials"
-                  />
-                  <span className="mt-row-t">Sleep · water · mood</span>
-                </Row>
-              </Group>
-            </Section>
-          </>
-        ) : null}
-
-        {step === STEP.REVIEW ? (
-          <>
-            <h1 className="mt-h">Your first tracks</h1>
-            <p className="mt-copy mt-dim mt-mt-2">
-              {hasSelection
-                ? `${enabledCount} of ${groupIds.length} picked. Keep the ones you want, and turn any group into a folder.`
-                : 'Nothing picked yet.'}
-            </p>
-            {hasSelection ? (
-              <PersonaTrackerList
-                groups={groups}
-                enabled={enabled}
-                folders={folders}
-                onTogglePreset={togglePreset}
-                onSetGroupAll={setGroupAll}
-                onToggleFolder={toggleFolder}
-              />
-            ) : (
+        {/* The step. On a phone this block sits against the foot (40-screens.css
+            `.mt-ob-body`), so a short step is read and pressed where the
+            thumb is. */}
+        <div className="mt-ob-body">
+          {step === STEP.WELCOME ? (
+            <>
+              <h1 className="mt-h">{pendingReferrer ? 'Welcome. You were invited.' : 'Welcome to Tracker'}</h1>
               <p className="mt-copy mt-dim mt-mt-3">
-                Go back and pick what you do to see suggestions, or carry on and make your first track
-                yourself.
+                Habits, time, notes, numbers and projects — every one of them a track that runs across your
+                week. Setting up takes about a minute, and nothing here is final.
               </p>
-            )}
-          </>
-        ) : null}
-
-        {step === STEP.DONE ? (
-          <>
-            <h1 className="mt-h">You are all set</h1>
-            <p className="mt-copy mt-dim mt-mt-3">
-              {added.presets.length > 0
-                ? `Here is what is waiting for you${
-                    added.folders.length === 1
-                      ? ', in one folder'
-                      : added.folders.length
-                        ? `, in ${added.folders.length} folders`
-                        : ''
-                  }. Tap a track to log the first entry.`
-                : 'No tracks yet. Make one whenever you like — the + Track word is on the Tracks screen.'}
-            </p>
-            {added.presets.length > 0 ? (
-              <Section
-                label={added.presets.length === 1 ? '1 track' : `${added.presets.length} tracks`}
-                note={added.folders.length ? added.folders.join(' · ') : null}
-              >
+              {/* Tailored for referred users: who invited them, and the choice
+                  to accept. Renders nothing when there is no pending invite. */}
+              {pendingReferrer ? (
+                <div className="mt-mt-3">
+                  <ReferralInvitePrompt />
+                </div>
+              ) : null}
+              <Section label="What you get">
                 <Group>
-                  {added.presets.map((p) => (
-                    <Row
-                      key={p.id}
-                      // Geometry only: a track's name is not a key, so it
-                      // takes the row and its mark sits beside it.
-                      style={{ gridTemplateColumns: 'minmax(0, 1fr) 96px' }}
-                    >
-                      <span className="mt-col mt-grow">
-                        <span className="mt-ellipsis">{p.name}</span>
-                        {p.blurb ? <span className="mt-meta mt-dim mt-ellipsis">{p.blurb}</span> : null}
-                      </span>
-                      <MiniLane kind={shapeOf(p)} />
-                    </Row>
-                  ))}
+                  <Row k="Six shapes" v="From a habit to a project" />
+                  <Row k="Offline" v="Log now, sync later" />
+                  <Row k="Yours" v="An account and records you own" />
                 </Group>
               </Section>
-            ) : null}
-          </>
-        ) : null}
+            </>
+          ) : null}
+
+          {step === STEP.HOW ? (
+            <>
+              <h1 className="mt-h mt-mb-3">Where your tracks live</h1>
+              <AtmosphereExplainer />
+            </>
+          ) : null}
+
+          {step === STEP.PROFILE ? <ProfileStep ref={profileRef} /> : null}
+
+          {step === STEP.PERSONAS ? (
+            <>
+              <h1 className="mt-h">What do you want to track?</h1>
+              <p className="mt-copy mt-dim mt-mt-2">
+                Pick any that fit. Each one suggests a few tracks; you can drop them, edit them, or add your own
+                later.
+              </p>
+              <Section>
+                <PersonaGrid selected={selected} onToggle={togglePersona} />
+              </Section>
+              <Section label="Not sure yet">
+                <Group>
+                  <Row>
+                    <span className="mt-row-k">Essentials</span>
+                    <Words
+                      value={essentials ? 'yes' : 'no'}
+                      onChange={(v) => setEssentials(v === 'yes')}
+                      options={YESNO}
+                      ariaLabel="Start with a few essentials"
+                    />
+                    <span className="mt-row-t">Sleep · water · mood</span>
+                  </Row>
+                </Group>
+              </Section>
+            </>
+          ) : null}
+
+          {step === STEP.REVIEW ? (
+            <>
+              <h1 className="mt-h">Your first tracks</h1>
+              <p className="mt-copy mt-dim mt-mt-2">
+                {hasSelection
+                  ? `${enabledCount} of ${groupIds.length} picked. Keep the ones you want, and turn any group into a folder.`
+                  : 'Nothing picked yet.'}
+              </p>
+              {hasSelection ? (
+                <PersonaTrackerList
+                  groups={groups}
+                  enabled={enabled}
+                  folders={folders}
+                  onTogglePreset={togglePreset}
+                  onSetGroupAll={setGroupAll}
+                  onToggleFolder={toggleFolder}
+                />
+              ) : (
+                <p className="mt-copy mt-dim mt-mt-3">
+                  Go back and pick what you do to see suggestions, or carry on and make your first track
+                  yourself.
+                </p>
+              )}
+            </>
+          ) : null}
+
+          {step === STEP.DONE ? (
+            <>
+              <h1 className="mt-h">You are all set</h1>
+              <p className="mt-copy mt-dim mt-mt-3">
+                {added.presets.length > 0
+                  ? `Here is what is waiting for you${
+                      added.folders.length === 1
+                        ? ', in one folder'
+                        : added.folders.length
+                          ? `, in ${added.folders.length} folders`
+                          : ''
+                    }. Tap a track to log the first entry.`
+                  : 'No tracks yet. Make one whenever you like — the + Track word is on the Tracks screen.'}
+              </p>
+              {added.presets.length > 0 ? (
+                <Section
+                  label={added.presets.length === 1 ? '1 track' : `${added.presets.length} tracks`}
+                  note={added.folders.length ? added.folders.join(' · ') : null}
+                >
+                  <Group>
+                    {added.presets.map((p) => (
+                      <Row
+                        key={p.id}
+                        // Geometry only: a track's name is not a key, so it
+                        // takes the row and its mark sits beside it.
+                        style={{ gridTemplateColumns: 'minmax(0, 1fr) 96px' }}
+                      >
+                        <span className="mt-col mt-grow">
+                          <span className="mt-ellipsis">{p.name}</span>
+                          {p.blurb ? <span className="mt-meta mt-dim mt-ellipsis">{p.blurb}</span> : null}
+                        </span>
+                        <MiniLane kind={shapeOf(p)} />
+                      </Row>
+                    ))}
+                  </Group>
+                </Section>
+              ) : null}
+            </>
+          ) : null}
+        </div>
       </main>
 
+      {/* The foot is the dock's action row: the step's reading (or, on
+          desktop, Back) at the left and the one ink action at the right. On a
+          phone the PAGE ROW sits under it (§C.3): ‹ Back at the left once there
+          is somewhere to go back to, Skip at the right on every step until the
+          outro. */}
       <div className="mt-ob-foot">
-        {/* Nothing to go back TO on the first step or the outro (the tracks
-            are written), so those two carry the status line instead. */}
-        {footNote ? (
-          <span className="mt-meta mt-dim mt-ellipsis">{footNote}</span>
-        ) : (
-          <Btn variant="text" onClick={back} disabled={savingProfile || seeding}>
-            Back
+        <div className="mt-ob-act">
+          {/* Nothing to go back TO on the first step or the outro (the tracks
+              are written), so those two carry the status line instead. */}
+          {footNote ? (
+            <span className="mt-meta mt-dim mt-ellipsis">{footNote}</span>
+          ) : !isMobile ? (
+            <Btn variant="text" onClick={back} disabled={savingProfile || seeding}>
+              Back
+            </Btn>
+          ) : (
+            <span />
+          )}
+          <Btn onClick={next} disabled={savingProfile || seeding}>
+            {nextLabel}
           </Btn>
-        )}
-        <Btn onClick={next} disabled={savingProfile || seeding}>
-          {nextLabel}
-        </Btn>
+        </div>
+        {isMobile && step < STEP.DONE ? (
+          <div className="mt-ob-row">
+            <PageRow
+              left={
+                step > STEP.WELCOME ? (
+                  <button type="button" className="mt-s mt-dim" onClick={back} disabled={savingProfile || seeding}>
+                    <span aria-hidden="true">{'‹\u00A0'}</span>Back
+                  </button>
+                ) : null
+              }
+              right={
+                <Btn variant="text" onClick={close} ariaLabel="Skip setting up">
+                  Skip
+                </Btn>
+              }
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   )
