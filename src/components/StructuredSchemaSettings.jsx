@@ -129,11 +129,12 @@ export default function StructuredSchemaSettings({ tracker }) {
 /**
  * The fields editor as a PAGE — `/…/edit/fields` (RecordEditSection).
  *
- * The bar reads "‹ Settings · FIELDS · STRENGTH LOG" with the Save word at the
- * right; the dock's action row is the sheet's old foot — the field and rollup
- * count at the left, "Save the fields" (or "Done" while nothing has changed)
- * under the thumb at the right. The draft lives on this page: leaving by
- * ‹ Settings discards it, saving writes the record and goes back.
+ * On a phone the dock's action row is the whole bar — "‹ Settings" as the
+ * way out and "Save the fields" (or "Done" while nothing has changed) as the
+ * ink primary under the thumb; the field and rollup count is a dim reading
+ * the phone bar drops and the desk foot keeps, and the top bar carries only
+ * "FIELDS · STRENGTH LOG". There is one Save: the draft lives on this page,
+ * leaving by ‹ Settings discards it, saving writes the record and goes back.
  *
  * @param {object} tracker
  * @param {Array} [entries]   the track's rows (RecordEdit passes them)
@@ -226,12 +227,6 @@ export function FieldsEditor({ tracker, entries, uri }) {
       title={`Fields · ${v.name || 'Track'}`}
       back="Settings"
       onClose={close}
-      right={
-        // Dim until there is something to save: a disabled word must read as one.
-        <button type="button" className={dirty ? 'mt-s' : 'mt-s mt-dim'} onClick={save} disabled={!dirty}>
-          Save
-        </button>
-      }
       foot={foot}
       tabs={false}
     >

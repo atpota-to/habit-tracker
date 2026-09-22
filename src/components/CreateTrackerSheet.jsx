@@ -409,7 +409,7 @@ export default function CreateTrackerSheet() {
 
   const left = back ? (
     <button type="button" className="mt-s mt-dim" onClick={back}>
-      <span aria-hidden="true">‹</span> Back
+      <span aria-hidden="true">{'‹\u00A0'}</span>Back
     </button>
   ) : (
     <button type="button" className="mt-s mt-dim" onClick={close}>

@@ -476,7 +476,7 @@ function LeagueWizard({ editing, invite, close }) {
       </button>
     ) : (
       <button type="button" className="mt-s mt-dim" onClick={back}>
-        <span aria-hidden="true">‹</span> Back
+        <span aria-hidden="true">{'‹\u00A0'}</span>Back
       </button>
     )
 

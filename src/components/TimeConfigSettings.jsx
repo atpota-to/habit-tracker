@@ -46,11 +46,13 @@ export default function TimeConfigSettings({ tracker }) {
 /**
  * The categories editor as a PAGE — `/…/edit/categories` (RecordEditSection).
  *
- * The bar reads "‹ Settings · CATEGORIES · READING TIME" with the Save word at
- * the right; the dock's action row is the sheet's old foot — the category and
- * session count at the left, "Save categories" (or "Done" while nothing has
- * changed) under the thumb at the right. The draft lives on this page:
- * leaving by ‹ Settings discards it, saving writes the record and goes back.
+ * On a phone the dock's action row is the whole bar — "‹ Settings" as the
+ * way out and "Save categories" (or "Done" while nothing has changed) as the
+ * ink primary under the thumb; the category and session count is a dim
+ * reading the phone bar drops and the desk foot keeps, and the top bar
+ * carries only "CATEGORIES · READING TIME". There is one Save: the draft
+ * lives on this page, leaving by ‹ Settings discards it, saving writes the
+ * record and goes back.
  *
  * @param {object} tracker
  * @param {Array} [entries]   the track's sessions (RecordEdit passes them)
@@ -117,12 +119,6 @@ export function CategoriesEditor({ tracker, entries: given, uri }) {
       title={`Categories · ${tracker.value?.name || 'Track'}`}
       back="Settings"
       onClose={close}
-      right={
-        // Dim until there is something to save: a disabled word must read as one.
-        <button type="button" className={dirty ? 'mt-s' : 'mt-s mt-dim'} onClick={save} disabled={!dirty}>
-          Save
-        </button>
-      }
       foot={foot}
       tabs={false}
     >

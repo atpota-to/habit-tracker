@@ -30,7 +30,8 @@ import { keptDays } from '../utils/homeView.js'
 // by default, oldest at the top, today at the bottom, a day head that counts
 // what was kept, and a selected line that expands with Edit · Delete. The
 // dock's action row carries the two things you do here (§C.3): show more
-// weeks at the left, write a past day at the right.
+// weeks at the left, write a past day at the right — and, on a phone, the
+// way out (`‹ Solo`) at its left edge, so it is the page's one bar.
 //
 // Number tracks own a DAY (the deterministic per-day rkey). A day with nothing
 // on it is written with `logNumber(tracker, value, { date })`; a day that
@@ -232,13 +233,6 @@ export default function HistorySheet() {
       title={tracker ? `History · ${tracker.value?.name || 'Track'}` : 'History'}
       back="Solo"
       onClose={close}
-      right={
-        tracker ? (
-          <button type="button" className="mt-s" onClick={() => openDetail(tracker.uri)}>
-            The track
-          </button>
-        ) : null
-      }
       foot={foot}
       flush
     >

@@ -17,11 +17,16 @@ import { useClosePage } from '../hooks/useClosePage.js'
  * itself, and puts them where the thumb is:
  *
  *  - PHONE. The bar carries the caps title only. Everything you press is in
- *    the dock: the foot becomes the 72px action row (a text secondary at the
- *    left, the ink primary at the right), and the word row becomes the
- *    PAGE ROW — the way out at the left (`‹ back`, or the `left` word, a
- *    Cancel), a flow's step words (`zoom`) dead centre, and the page's words
- *    (`right`: Edit, Mark all read, Keep awake · Focus) at the right.
+ *    the dock, in as few rows as it needs. The usual page — a foot, no step
+ *    words, no bar words — gets ONE row, the PAGE BAR: the way out (`‹ back`,
+ *    or the `left` word, a Cancel) at the left, the foot's text secondary,
+ *    and its ink primary at the right, all in the 72px action row. A page
+ *    with step words (`zoom`) or bar words (`right`: Edit, Mark all read,
+ *    Keep awake · Focus) gets two: the foot in the action row, and under it
+ *    the PAGE ROW — the way out at the left, the step words dead centre, the
+ *    page's words at the right. A page with no foot gets the page row alone.
+ *    A dim reading beside a primary is dropped from the bar: it only ever
+ *    truncated there.
  *  - DESKTOP. There is no dock: the bar carries `‹ back`, the title, the step
  *    words in its centre and the page's words at its right; the foot lands in
  *    the desk foot beside the nav words.
@@ -31,9 +36,11 @@ import { useClosePage } from '../hooks/useClosePage.js'
  * swipe) unwinds it. `tabs={false}` hides the tab row while you are inside a
  * flow; `flush` drops the page gutter for a Log or a timeline body; `insp`
  * asks for the desktop `1fr | 320px` grid; `narrow` (on unless `insp`) keeps
- * a sheet's measure on desktop; `align="bottom"` sits a short page (the way
- * in, a chooser) against the dock on a phone instead of hanging it from the
- * bar over empty paper.
+ * a sheet's measure on desktop; on a phone a short page sits against the
+ * dock, where the thumb is, instead of hanging from the bar over empty paper
+ * (`align="bottom"`, the default) — a page that must read from its head (a
+ * solo, a league, and every `flush` page, which is a table) says or gets
+ * `align="top"`.
  *
  * STABLE BY CONSTRUCTION. Declaring chrome re-renders the shell, which
  * re-renders the page under it, which would hand this component fresh nodes
@@ -52,7 +59,8 @@ import { useClosePage } from '../hooks/useClosePage.js'
  * @param {boolean} [flush]                      no page gutter
  * @param {boolean} [insp]                       the desktop inspector grid
  * @param {boolean} [narrow=!insp]               a reading column on desktop
- * @param {'top'|'bottom'} [align='top']         where a short page sits on a phone
+ * @param {'top'|'bottom'} [align]               where a short page sits on a phone
+ *                                               (default: top when flush, else bottom)
  * @param {boolean} [clockStrip=true]
  * @param {Function} [onClose]                   what the back word does (default: useClosePage)
  */
@@ -67,7 +75,7 @@ export default function PageFrame({
   flush = false,
   insp = false,
   narrow,
-  align = 'top',
+  align,
   clockStrip = true,
   onClose,
   children,
@@ -80,6 +88,16 @@ export default function PageFrame({
   if (!store.current) store.current = makeSlots({})
   // After every commit the slots take the current nodes. useLayoutEffect, so
   // the bar never paints a frame behind the page.
+  // Presence, not identity: the dock reserves rows for the slots it is given,
+  // so a row appears or goes only when the page gains or loses it. On a phone
+  // there is always a way out: in the page bar when the foot can share a row
+  // with it, else in a page row of its own.
+  const hasFoot = !!foot
+  const hasZoom = !!zoom
+  const hasRight = right != null && right !== false
+  const hasTitle = title != null && title !== false
+  const bar = !desktop && hasFoot && !hasZoom && !hasRight
+
   useLayoutEffect(() => {
     const way = left === undefined ? <BackLink onClick={close}>{back}</BackLink> : left
     store.current.set({
@@ -87,21 +105,17 @@ export default function PageFrame({
       left: desktop ? way : null,
       right: desktop ? (right ?? null) : null,
       centre: desktop ? (zoom ?? null) : null,
-      act: foot ? <div className="mt-pagefoot">{foot}</div> : null,
-      zoom: desktop ? null : <PageRow left={way} centre={zoom ?? null} right={right ?? null} />,
+      act: foot ? bar ? <PageBar way={way}>{foot}</PageBar> : <div className="mt-pagefoot">{foot}</div> : null,
+      zoom: desktop || bar ? null : <PageRow left={way} centre={zoom ?? null} right={right ?? null} />,
     })
   })
 
-  // Presence, not identity: the dock reserves rows for the slots it is given,
-  // so a row appears or goes only when the page gains or loses it. On a phone
-  // the page row is always there — every page has a way out.
-  const hasFoot = !!foot
-  const hasZoom = !!zoom
-  const hasRight = right != null && right !== false
-  const hasTitle = title != null && title !== false
   const isNarrow = narrow ?? !insp
+  // A flush page is a table or a board and reads from its head; anything
+  // else short sits against the dock.
+  const alignMode = align ?? (flush ? 'top' : 'bottom')
   const page =
-    [flush && 'flush', insp && 'insp', isNarrow && 'narrow', align === 'bottom' && 'bottom'].filter(Boolean).join(' ') ||
+    [flush && 'flush', insp && 'insp', isNarrow && 'narrow', alignMode === 'bottom' && 'bottom'].filter(Boolean).join(' ') ||
     null
   const spec = useMemo(
     () => ({
@@ -110,12 +124,12 @@ export default function PageFrame({
       right: desktop && hasRight ? <Slot store={store.current} name="right" /> : null,
       centre: desktop && hasZoom ? <Slot store={store.current} name="centre" /> : null,
       act: hasFoot ? <Slot store={store.current} name="act" /> : null,
-      zoom: desktop ? null : <Slot store={store.current} name="zoom" />,
+      zoom: desktop || bar ? null : <Slot store={store.current} name="zoom" />,
       tabs,
       page,
       clockStrip,
     }),
-    [desktop, hasTitle, hasRight, hasFoot, hasZoom, tabs, page, clockStrip],
+    [desktop, bar, hasTitle, hasRight, hasFoot, hasZoom, tabs, page, clockStrip],
   )
   useChrome(spec)
 
@@ -131,9 +145,24 @@ export default function PageFrame({
 export function PageRow({ left, centre, right }) {
   return (
     <div className="mt-pagerow">
-      <span className="mt-pagerow-l">{left}</span>
+      <span className="mt-pagerow-l mt-pageway">{left}</span>
       <span className="mt-pagerow-c">{centre}</span>
       <span className="mt-pagerow-r">{right}</span>
+    </div>
+  )
+}
+
+/**
+ * PageBar — a page's ONE row in the dock (phone), when its foot needs no row
+ * of its own: the way out at the left, then the foot's own children (a text
+ * secondary, the ink primary at the right). 03-chrome.css `.mt-pagefoot--bar`
+ * drops a dim reading here — it only ever truncated.
+ */
+export function PageBar({ way, children }) {
+  return (
+    <div className="mt-pagefoot mt-pagefoot--bar">
+      <span className="mt-pageway">{way}</span>
+      {children}
     </div>
   )
 }

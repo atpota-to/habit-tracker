@@ -123,11 +123,13 @@ export default function GoalSettings({ tracker }) {
 /**
  * The goal editor as a PAGE — `/…/edit/goal` (RecordEditSection).
  *
- * The bar reads "‹ Settings · GOAL · RUN" with the Save word at the right; the
- * dock's action row is the sheet's old foot — "Remove the goal" at the left,
- * "Save goal" (or "Remove goal", or "Done" while nothing has changed) under
- * the thumb at the right. The draft lives on this page: leaving by ‹ Settings
- * discards it, saving writes the record and goes back.
+ * On a phone the dock's action row is the whole bar — "‹ Settings" as the
+ * way out, "Remove the goal" as the text word, "Save goal" (or "Remove goal",
+ * or "Done" while nothing has changed) as the ink primary under the thumb;
+ * the top bar carries only "GOAL · RUN". On desktop "‹ Settings" sits in the
+ * top bar and the same foot in the desk foot. There is one Save: the draft
+ * lives on this page, leaving by ‹ Settings discards it, saving writes the
+ * record and goes back.
  *
  * @param {object} tracker
  * @param {Array} [entries]   the track's entries (RecordEdit passes them)
@@ -177,12 +179,6 @@ export function GoalEditor({ tracker, entries: given, uri }) {
       title={`Goal · ${v.name || 'Track'}`}
       back="Settings"
       onClose={close}
-      right={
-        // Dim until there is something to save: a disabled word must read as one.
-        <button type="button" className={dirty ? 'mt-s' : 'mt-s mt-dim'} onClick={save} disabled={!dirty}>
-          Save
-        </button>
-      }
       foot={foot}
       tabs={false}
     >

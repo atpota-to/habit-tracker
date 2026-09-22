@@ -6,7 +6,7 @@ import { cx } from './mt/cx.js'
 import TopBar from './mt/TopBar.jsx'
 import Dock from './mt/Dock.jsx'
 import BackLink from './mt/BackLink.jsx'
-import { PageRow } from './PageFrame.jsx'
+import { PageBar, PageRow } from './PageFrame.jsx'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import Btn from './mt/Btn.jsx'
 import RouterBridge from './RouterBridge.jsx'
@@ -176,10 +176,10 @@ export default function Login() {
   if (modal) {
     const signin = modal === 'signin'
     // A page like any other (§C.3). On a phone the bar names it and the
-    // dock holds everything you press: the sign-in's primary in the action
-    // row with the quiet "How your data works" beside it, and the way out in
-    // the page row; the short page sits against the dock, not under the
-    // bar. On desktop the bar carries ‹ Back and the form has its own button.
+    // dock holds everything you press in one row — the way out, the quiet
+    // "How your data works", the ink Sign in — and the short page sits
+    // against the dock, not under the bar. On desktop the bar carries ‹ Back
+    // and the form has its own button.
     const way = <BackLink onClick={close}>Back</BackLink>
     return (
       <>
@@ -205,17 +205,17 @@ export default function Login() {
             <Dock
               act={
                 signin ? (
-                  <div className="mt-pagefoot">
+                  <PageBar way={way}>
                     <Btn variant="text" onClick={goInfoFromSheet}>
                       How your data works
                     </Btn>
                     <Btn type="submit" form="lp-page" size="l">
                       Sign in
                     </Btn>
-                  </div>
+                  </PageBar>
                 ) : null
               }
-              zoom={<PageRow left={way} />}
+              zoom={signin ? null : <PageRow left={way} />}
               onHeight={setWayDockH}
             />
           ) : null}

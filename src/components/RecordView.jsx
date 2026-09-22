@@ -177,6 +177,7 @@ export default function RecordView() {
         right={right}
         foot={foot}
         narrow={false}
+        align="top"
       >
         <div className="mt-solo-page">
           <div>

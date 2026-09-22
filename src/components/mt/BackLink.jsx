@@ -21,7 +21,8 @@ export default function BackLink({ to, onClick, className, children, ...rest }) 
   const cls = cx('mt-s', 'mt-dim', className)
   const inner = (
     <>
-      <span aria-hidden="true">‹</span> {children}
+      <span aria-hidden="true">{'‹\u00A0'}</span>
+      {children}
     </>
   )
   const press = (e) => {

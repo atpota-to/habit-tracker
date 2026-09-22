@@ -250,7 +250,8 @@ that adds a class.
 `mt-page--narrow` (≥1000px: a page that used to be a sheet keeps a `--narrow-w` reading column, centred)
 `mt-pagefoot` (a page's action row, inside `mt-dock-act` or `mt-desk-foot`: text secondary left, ink primary right)
 `mt-pagerow` `mt-pagerow-l` `mt-pagerow-c` `mt-pagerow-r` (a page's row in the dock on a phone: the way out left, step words centre, the page's words right)
-`mt-page--bottom` (phone: a short page sits against the dock instead of hanging from the bar)
+`mt-page--bottom` (phone: a short page sits against the dock instead of hanging from the bar — the default for a page)
+`mt-pageway` (the way out, a caps word in ink, in the page bar or the page row) `mt-pagefoot--bar` (the page bar: the way out and the foot in one action row)
 `mt-topbar` `mt-topbar-l` `mt-topbar-c` `mt-topbar-r` `mt-topbar-title`
 `mt-toggle` (the Timeline | Log word pair) `mt-toggle--on`
 `mt-status` `mt-status--warn` (the offline / syncing words in the top bar)
@@ -494,10 +495,17 @@ the shell like any screen, in the same chrome. Such a page declares through
 - **the bar**, on a phone: the caps title, and nothing you press. On desktop
   the bar also carries `‹ <what you go back to>` (or a `Cancel` word) at the
   left and the page's words at the right, as the artboards draw it;
-- **the dock's page row** (the 40px word row, on a phone): `‹ <what you go
-  back to>` or `Cancel` at the left, a flow's step words dead centre, the
-  page's words at the right (`Edit`, `Mark all read`, `Keep awake · Focus`).
-  Every control a page has is in the dock; the bar only names the page;
+- **the dock, in as few rows as the page needs** (phone). The usual page — a
+  foot, no step words, no bar words — has ONE row, the **page bar**: the 72px
+  action row with `‹ <what you go back to>` (or `Cancel`) at its left, the
+  foot's text secondary, and its ink primary at the right (`‹ Run … Done`,
+  `‹ Solo … Write it`, `‹ Charts · Discard it · Create report`). A dim
+  reading beside the primary is dropped there; it only ever truncated. A page
+  with step words or with bar words has two rows: the foot in the action row
+  and under it the **page row** (the 40px word row): the way out at the left,
+  the step words dead centre, the page's words at the right (`Edit`, `Mark
+  all read`, `Keep awake · Focus`). A page with no foot has the page row
+  alone. Every control a page has is in the dock; the bar only names it;
 - **the dock's 72px action row**: the sheet's old foot — ONE ink primary at
   the right, a text secondary or a dim reading at the left (`.mt-pagefoot`);
   on desktop the same row sits in `.mt-desk-foot` beside the nav words. THIS
@@ -513,9 +521,11 @@ the shell like any screen, in the same chrome. Such a page declares through
 - on desktop, **`mt-page--narrow`**: a `--narrow-w` reading column, centred
   (a run of rows across the whole width is not a form); a solo keeps its own
   grid;
-- **`align: 'bottom'`** on a phone for a short page (the way in, a chooser, a
-  two-row editor): the content sits against the dock, where the thumb is,
-  instead of hanging from the bar over empty paper.
+- on a phone a short page **sits against the dock**, where the thumb is,
+  instead of hanging from the bar over empty paper (`align: 'bottom'`, the
+  default; `mt-page--bottom`). A page that must read from its head — a solo,
+  a league — says `align: 'top'`, and a `flush` page (a table: History, a
+  thread) gets it by default. A page that fills the screen is unaffected.
 
 The body is simply the page: it scrolls with the document, the keyboard lifts
 the dock (`hooks/useKeyboardInset.js` writes `--kb` from the visual viewport),

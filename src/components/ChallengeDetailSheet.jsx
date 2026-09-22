@@ -260,7 +260,7 @@ export default function ChallengeDetailSheet({ uri: uriProp = null }) {
   }
 
   return (
-    <PageFrame title={v?.name || 'League'} back="Leagues" onClose={close} foot={foot}>
+    <PageFrame title={v?.name || 'League'} back="Leagues" onClose={close} foot={foot} align="top">
       {!v ? (
         loading || resolving ? (
           <SkeletonLines n={4} />
