@@ -72,11 +72,7 @@ export default function AgentAccess() {
         />
         <Row k="Skill file" v="Download SKILL.md" t="›" onClick={downloadSkill} />
       </Group>
-      <div className="mt-note">
-        Give an agent such as Claude a guide to your data so it can log and review for you. It explains how your
-        AT Protocol repository is stored and how to read and write entries, so “log my run” just works; your
-        agent signs in to write on your behalf.
-      </div>
+      <div className="mt-note">A guide an agent such as Claude follows to log and review for you; it signs in to write on your behalf.</div>
     </Section>
   )
 }

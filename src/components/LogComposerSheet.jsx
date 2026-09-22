@@ -181,7 +181,7 @@ export default function LogComposerSheet() {
 
           {editing ? (
             entry.value?.images?.length ? (
-              <Section label="Images" note="attached when it was written">
+              <Section label="Images">
                 <EntryImages did={session?.did} images={entry.value.images} size={72} />
               </Section>
             ) : null

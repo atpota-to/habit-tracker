@@ -19,13 +19,6 @@ import { fetchSampleFields } from '../state/trackerStore.js'
  */
 const needsValue = (op) => FILTER_OPS.find((o) => o.op === op)?.needsValue ?? true
 
-const OP_HELP = {
-  eq: 'The value at that path matches exactly.',
-  neq: 'Anything except that value counts.',
-  contains: 'The value contains this text anywhere.',
-  exists: 'The field is present and not empty.',
-  absent: 'The field is missing or empty.',
-}
 
 export default function ConnectionFilters({ collection, filters = [], onChange }) {
   const [fields, setFields] = useState(null) // null = not read yet
@@ -64,7 +57,7 @@ export default function ConnectionFilters({ collection, filters = [], onChange }
                   spellCheck={false}
                 />
               </Field>
-              <Field k="Test" as="div" top note={OP_HELP[op]}>
+              <Field k="Test" as="div" top>
                 <Words
                   ariaLabel={`Test for condition ${i + 1}`}
                   value={op}

@@ -152,11 +152,12 @@ export function Group({ as: Tag = 'div', bare = false, className, children, ...r
 /**
  * Section — a caps head over a run of rows.
  *
- *   <Section label="Input" note="two settings lock once entries exist">
+ *   <Section label="Entries" note="24 rows in all">
  *     <Group>…</Group>
  *   </Section>
  *
- * `note` is the one quiet sentence beside the head (Archivo, not shouted);
+ * `note` is a READING beside the head — a count, a scope, a handle (Archivo,
+ * not shouted), never a slogan about the app (docs/multitrack.md §I);
  * `action` is a word button at the same place. Both may be present.
  */
 export function Section({ label, note, action, className, children, ...rest }) {

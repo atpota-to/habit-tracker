@@ -40,14 +40,6 @@ const TYPES = [
   { id: 'duration', label: 'Duration' },
   { id: 'toggle', label: 'Yes / no' },
 ]
-const TYPE_HELP = {
-  number: 'A figure you can chart and add up.',
-  text: 'Free words — never charted.',
-  choice: 'One of a fixed set.',
-  rating: 'A number inside a range.',
-  duration: 'A length of time.',
-  toggle: 'Counts as 1 or 0.',
-}
 const STEPS = [
   { id: '0', label: '1' },
   { id: '1', label: '0.1' },
@@ -211,7 +203,6 @@ export function FieldsEditor({ tracker, entries, uri }) {
     close()
   }
 
-  const goalRead = goalWords(tracker)
 
   const foot = (
     <>
@@ -230,14 +221,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
       foot={foot}
       tabs={false}
     >
-      <p className="mt-copy mt-dim">
-        A row is one set of these fields.{' '}
-        {hasEntries
-          ? `Types lock once rows exist (${count} so far); you can still add fields and rollups, rename, and reorder.`
-          : 'Types lock as soon as the first row is written, so set them now.'}
-      </p>
-
-      <div className="mt-gb-head mt-mt-3">
+      <div className="mt-gb-head">
         <span>Fields · in row order</span>
         <span>move to reorder</span>
       </div>
@@ -303,7 +287,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       note={lockNote(count, 'Changing what kind of value a column holds')}
                     />
                   ) : (
-                    <Field k="Type" as="div" top note={TYPE_HELP[f.type]}>
+                    <Field k="Type" as="div" top>
                       <Words
                         ariaLabel="Field type"
                         value={f.type}
@@ -358,7 +342,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       <VocabularyEditor value={f.vocabulary} onChange={(x) => patch(f.id, { vocabulary: x })} />
                     </div>
                   ) : null}
-                  <Field k="Required" as="div" note="A row cannot be saved without a required field.">
+                  <Field k="Required" as="div">
                     <Words
                       ariaLabel="Required"
                       value={f.required ? 'yes' : 'no'}
@@ -366,7 +350,7 @@ export function FieldsEditor({ tracker, entries, uri }) {
                       options={YESNO}
                     />
                   </Field>
-                  {f.key ? <Row k="Key" v={f.key} note="What entries and rollups reference. It follows the name." /> : null}
+                  {f.key ? <Row k="Key" v={f.key} /> : null}
                   <div className="mt-mt-2">
                     <Btn variant="text" onClick={() => removeField(f.id)}>
                       Remove this field
@@ -449,21 +433,6 @@ export function FieldsEditor({ tracker, entries, uri }) {
           )
         })}
         <Row k="+ Add a rollup" v="" onClick={addRollup} ariaLabel="Add a rollup" />
-      </Group>
-      <p className="mt-copy mt-dim mt-mt-2">
-        Rollups are worked out on your device from a whitelisted expression — nothing here runs code from the
-        network.
-      </p>
-
-      <div className="mt-gb-head mt-mt-3">
-        <span>Goal reads</span>
-      </div>
-      <Group>
-        <Row
-          k="Goal"
-          v={goalRead}
-          note="A goal can bind to a numeric field, a rollup, or the row count. Set it in the Goal section."
-        />
       </Group>
     </PageFrame>
   )

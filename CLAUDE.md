@@ -177,6 +177,13 @@ sentence every surface offering a space must show.
   `align="bottom"`); the keyboard lifts the dock (`--kb`); the row you read
   is the row you touch (a `Scrub`, a `Tapper`, a `Hold`, a `Jot`, a row of
   `Words`), never a widget.
+- **Copy earns its place** (`docs/multitrack.md` §I): a note under a row, a
+  section note or a lede stays only when it changes what you do — a lock and
+  its reason, a consequence the control cannot show (an irreversible count,
+  the honest public-record sentence once per screen, `notEncrypted` beside a
+  space), or a reading (a count, a scope, a handle). Never explain the design
+  to the user ("every setting is a row", "colour names the track"), restate
+  the row, reassure about internals, or cross-reference another screen.
 
 ## Status
 

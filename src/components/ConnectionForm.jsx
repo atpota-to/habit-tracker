@@ -94,7 +94,7 @@ export default function ConnectionForm({ value, onChange, scale = 0, backfill = 
     <div className="mt-conn">
       <LexiconPicker value={conn.collection || ''} onChange={(c) => patch({ collection: c })} />
       <p className="mt-copy mt-dim mt-mt-2">
-        Pick a record type from your repository. Its records are read from your PDS and counted by day.
+        Records of that type are counted by day.
       </p>
 
       <div className="mt-group mt-tset-group mt-mt-3">
@@ -102,16 +102,13 @@ export default function ConnectionForm({ value, onChange, scale = 0, backfill = 
           k="Count as"
           as="div"
           top
-          note={`${METRIC_HELP[metric]} Records or Unique paired with a Sum goal gives a running total.`}
+          note={METRIC_HELP[metric]}
         >
           <Words ariaLabel="Count as" value={metric} onChange={(m) => patch({ metric: m })} options={METRICS} />
         </Field>
 
         {needsField ? (
-          <Field
-            k={metric === 'distinct' ? 'Unique field' : 'Number field'}
-            note="A dot-path into each record, such as artistName or subject.uri."
-          >
+          <Field k={metric === 'distinct' ? 'Unique field' : 'Number field'}>
             <TextInput
               value={conn.field || ''}
               onChange={(val) => patch({ field: val.trim() })}
@@ -124,7 +121,7 @@ export default function ConnectionForm({ value, onChange, scale = 0, backfill = 
           </Field>
         ) : null}
 
-        <Field k="Date field" note="Which timestamp buckets records into days. createdAt when left empty.">
+        <Field k="Date field">
           <TextInput
             value={conn.dateField || ''}
             onChange={(val) => patch({ dateField: val.trim() })}
@@ -158,7 +155,7 @@ export default function ConnectionForm({ value, onChange, scale = 0, backfill = 
         onChange={(filters) => patch({ filters })}
       />
       <p className="mt-copy mt-dim mt-mt-2">
-        Every condition must pass for a record to count — for example, embed.$type is app.bsky.embed.external.
+        Every condition must pass for a record to count.
       </p>
 
       <div className="mt-mt-3">

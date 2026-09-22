@@ -326,7 +326,7 @@ export default function FormComposerSheet() {
 
           {editing ? (
             entry.value?.images?.length ? (
-              <Section label="Images" note="attached when the row was added">
+              <Section label="Images">
                 <EntryImages did={session?.did} images={entry.value.images} size={72} />
               </Section>
             ) : null

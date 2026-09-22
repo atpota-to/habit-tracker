@@ -154,11 +154,6 @@ export default function QuickLogEditor() {
         </>
       }
     >
-      <p className="mt-copy mt-dim mt-mb-3">
-        The order here is the order Mark lists your tracks in. A hidden track keeps recording — it just stops
-        asking.
-      </p>
-
       <Section label="Order">
         {items.length === 0 ? (
           <Empty title="Nothing arranged" copy="Every track you make lands here." />

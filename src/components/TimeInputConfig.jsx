@@ -105,9 +105,7 @@ export function CategoryEditor({ value, onChange, color = null }) {
       </div>
       {items.length ? (
         <p className="mt-note">
-          {items.length > TINT_LIMIT
-            ? `Up to ${TINT_LIMIT} tints — after that they repeat, and the lane tells them apart by name.`
-            : 'Removing a category keeps its sessions; they read as uncategorised in the lane’s plain tint.'}
+          {items.length > TINT_LIMIT ? `Past ${TINT_LIMIT}, tints repeat.` : 'Removing a category keeps its sessions.'}
         </p>
       ) : null}
     </div>
@@ -124,7 +122,7 @@ export default function TimeInputConfig({ config, patch, color = null }) {
       <div className="mt-caps--s mt-mb-1">Categories</div>
       <CategoryEditor value={config.categories || []} onChange={(v) => patch({ categories: v })} color={color} />
       <p className="mt-note">
-        Every session is filed under one — pick it when you start the clock. Leave it empty to just track time.
+        Optional. Leave it empty to just track time.
       </p>
     </div>
   )

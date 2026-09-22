@@ -95,7 +95,7 @@ export default function PresetEditor({ presets, onChange, unit }) {
           Add a figure
         </Btn>
       </div>
-      <p className="mt-note">One tap on the Mark sheet. “Set” replaces the day’s figure; “Add” stacks onto it.</p>
+      <p className="mt-note">Set replaces the day’s figure; Add stacks onto it.</p>
     </div>
   )
 }

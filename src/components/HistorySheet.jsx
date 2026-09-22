@@ -90,7 +90,7 @@ function PastDay({ tracker, entries, now, draft, onDraft }) {
         <TextInput type="date" value={draft.date} onChange={(date) => onDraft({ date })} max={today} label="A date" />
       </Field>
       {taken ? (
-        <div className="mt-note">That day already has a figure. Saving rewrites it — a day holds one.</div>
+        <div className="mt-note">That day already has a figure; saving rewrites it.</div>
       ) : null}
 
       {input === 'toggle' ? (

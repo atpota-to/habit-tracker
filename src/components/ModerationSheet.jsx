@@ -93,9 +93,7 @@ export default function ModerationSheet() {
         ) : null}
       </Group>
 
-      <p className="mt-copy mt-dim mt-mt-3">
-        Blocking works on this app’s surfaces. Everything either of you logs stays a public record on the network.
-      </p>
+      <p className="mt-copy mt-dim mt-mt-3">Everything either of you logs stays a public record on the network.</p>
     </PageFrame>
   )
 }

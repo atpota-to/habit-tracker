@@ -506,7 +506,6 @@ export default function TrackersView() {
                 t={showArchived ? 'Hide them' : 'Show them'}
                 onClick={() => setShowArchived((v) => !v)}
                 aria-expanded={showArchived}
-                note={showArchived ? undefined : 'They keep every record. Open one to read it or bring it back.'}
               />
               {showArchived
                 ? archived.map((t) => (

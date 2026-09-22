@@ -875,10 +875,12 @@ their own — `/…/edit/goal`, `/…/edit/fields`, `/…/edit/categories` — w
 `‹ Settings` in the bar and Save in the action row. The goal editor: the last
 four periods as bars with the goal line, the kind as
 outlined word buttons (the chosen one 2px), Target as a `Scrub`, Count and
-Every as word rows, the derived reading, `Remove the goal` text. Fields: rows
-with a `move` handle word, type tag, `Edit`; rollups; the goal binding row.
-Categories: tint swatch, name, count, `Rename`; the this-week split bar; the
-start-with and switch-mid-session word rows.
+Every as word rows, the "Reads as …" line with the standing so far, `Remove
+the goal` text. Fields: rows with a `move` handle word, type tag, `Edit`;
+rollups. Categories: the this-week split bar; tint swatch, name, count,
+`Rename`; one note ("Removing a category keeps its sessions"). Neither editor
+opens on a lede, and neither repeats a row that lives on the settings page
+(the goal, the start-with behaviour) — §I.
 
 **App settings (You › Settings).** The existing sections as `Section`s of
 rows: Support the app, Sharing, Referrals, Moderation (default engagement,
@@ -1004,6 +1006,30 @@ Readings are figures with a unit and a scope: `14.2 of 20 km`, `2 h 44 wk`,
 carry the dot, not a word. Visibility copy stays honest: "Every record is public
 on the network either way. Unlisted only keeps this track off the feed and your
 profile."
+
+**A line earns its place.** A sentence under a row, beside a section head or
+on its own stays only when it changes what you do. Three kinds do:
+
+- **a lock and its reason** — `LOCKED` and why, with the count ("Changing how
+  a figure is read would re-interpret 10 stored entries");
+- **a consequence the control cannot show** — an irreversible act and its
+  count ("Deleting Run also deletes 10 entries"), a surprise ("Removing a
+  category keeps its sessions", "Auto-sharing is paused for the whole app"),
+  the honest sentence about public records once per screen that offers a
+  visibility or engagement choice, and `SPACE_COPY.notEncrypted` wherever a
+  space is offered;
+- **a reading** — a count, a scope or a handle beside a head (`24 rows in
+  all`, `as @handle`, `about 900 characters`, `3 of 8`).
+
+Everything else is cut: what the row already says (the key and its words —
+"How much one tap adds", "A row cannot be saved without it"), how the app is
+built ("every setting is a row", "derived, never stored", "which thumb the app
+reaches for", "the one colour in the app"), reassurance about internals
+("nothing here runs code from the network", "the AppView drops them"), a
+cross-reference to a setting that lives on another screen, and a second
+sentence about the same thing on one screen. A section note is never a
+slogan. The settings head is a reading — "Number · km · 71 entries since
+Jun 2 · public" — and an editor page opens on its rows, not on a lede.
 
 ---
 

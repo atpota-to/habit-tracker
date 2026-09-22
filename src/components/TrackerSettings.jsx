@@ -164,7 +164,7 @@ function ConnectionSettings({ tracker }) {
   }
 
   return (
-    <Section label="Connection" note="auto-tracking, number only">
+    <Section label="Connection">
       {connected && !editing ? (
         <>
           <Group>
@@ -175,7 +175,7 @@ function ConnectionSettings({ tracker }) {
             <Row
               k="History"
               v={conn.backfilledAt ? `Imported ${String(conn.backfilledAt).slice(0, 10)}` : 'Not imported'}
-              note="New days sync when you open the app. Importing reads everything from before you connected; it runs in the background and is flagged so it stays out of the feed."
+              note="An import reads everything from before you connected and stays off the feed."
             />
           </Group>
           <div className="mt-flex mt-gap-2 mt-mt-3">
@@ -211,7 +211,6 @@ function ConnectionSettings({ tracker }) {
                 setDraft({ metric: 'count', dateField: 'createdAt' })
                 setEditing(true)
               }}
-              note="Pull figures from another collection in your repository — posts, plays, check-ins — instead of logging by hand."
             />
           </Group>
         </>
@@ -245,10 +244,7 @@ function ConnectionSettings({ tracker }) {
       ) : null}
 
       {connected || editing ? (
-        <p className="mt-copy mt-dim mt-mt-2">
-          While a track is connected its figures come from that collection, so logging by hand is off. Disconnecting
-          keeps everything already written.
-        </p>
+        <p className="mt-copy mt-dim mt-mt-2">While connected, logging by hand is off. Disconnecting keeps everything already written.</p>
       ) : null}
     </Section>
   )
@@ -261,8 +257,8 @@ function ConnectionSettings({ tracker }) {
 // changes nothing is worse than no row. The stored 'square' size still reads
 // as Full, so an arrangement made before this stays valid.
 const QUICKLOG = [
-  { id: 'off', label: 'Off' },
-  { id: 'full', label: 'Full' },
+  { id: 'off', label: 'Hidden' },
+  { id: 'full', label: 'Listed' },
 ]
 
 export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm }) {
@@ -390,12 +386,7 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
             substrate={substrate}
             suggestFrom={`${name} ${desc}`}
           />
-          <Field
-            k="Tape label"
-            as="div"
-            top
-            note="The one colour in the app. It names the track — never its status."
-          >
+          <Field k="Tape label" as="div" top>
             <Swatches
               value={labelOf(tracker) || 'grey'}
               onChange={(id) => updateTracker(tracker, { color: id === 'grey' ? undefined : id })}
@@ -443,27 +434,14 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
       </Section>
 
       {/* ---- Input ---- */}
-      <Section
-        label="Input"
-        note={
-          !locked
-            ? undefined
-            : substrate === 'number' || substrate === 'dataset'
-              ? 'two settings lock once entries exist'
-              : 'the input method locks once entries exist'
-        }
-      >
+      <Section label="Input">
         <div className="mt-group mt-tset-group">
           <Row
             k="Input method"
             v={methodLabel}
             lock={locked && substrate !== 'project'}
             note={
-              substrate === 'project'
-                ? 'A project is a set of steps, so there is no other way to write a mark on it.'
-                : locked
-                  ? lockNote(count, 'Changing how a figure is read')
-                  : 'How a mark is written. It locks as soon as the first entry exists.'
+              substrate === 'project' ? undefined : locked ? lockNote(count, 'Changing how a figure is read') : 'Locks once the first entry exists.'
             }
           />
 
@@ -473,14 +451,9 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
           {substrate === 'dataset' ? <StructuredSchemaSettings tracker={tracker} /> : null}
 
           {substrate !== 'project' ? (
-            <Field
-              k="Quick log"
-              as="div"
-              top
-              note="Whether this track appears in the mark sheet. It shows the track's own mechanic there — a drag, a count, the words — so there is nothing else to set."
-            >
+            <Field k="Mark page" as="div" top>
               <Words
-                ariaLabel="Quick log"
+                ariaLabel="On the Mark page"
                 value={qlMode === 'off' ? 'off' : 'full'}
                 onChange={(id) => setQuickLogMode(tracker.uri, id)}
                 options={QUICKLOG}
@@ -549,7 +522,6 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
             onClick={() => setConfirm(!confirm)}
             aria-expanded={!!confirm}
             ariaLabel={confirm ? 'Cancel deleting this track' : 'Delete this track'}
-            note="Removes the records from your repository. The AppView drops them when it sees the deletes."
           />
         </Group>
 
@@ -562,11 +534,6 @@ export function TrackerSettings({ tracker, entries, onClose, confirm, setConfirm
             <p className="mt-copy mt-neg">
               Deleting {v.name || 'this track'} also deletes{' '}
               {count ? plural(count, 'entry', 'entries') : 'nothing else'}. This cannot be undone.
-            </p>
-            <p className="mt-copy mt-dim mt-mt-2">
-              The records go from your repository. The AppView drops them when it sees the deletes, and anything
-              already posted to Bluesky stays where it is. The button below does it; Keep it leaves everything as it
-              was.
             </p>
           </div>
         ) : null}

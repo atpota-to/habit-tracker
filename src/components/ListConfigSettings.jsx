@@ -42,10 +42,7 @@ export default function ListConfigSettings({ tracker }) {
           setDirty(true)
         }}
       />
-      <p className="mt-copy mt-dim mt-mt-2">
-        What this list picks from. Adding is always safe; removing one leaves past entries with the label they were
-        logged under.
-      </p>
+      <p className="mt-note mt-mt-2">Removing a word keeps the entries logged under it.</p>
       {dirty ? (
         <div className="mt-tset-save">
           <Btn onClick={save}>Save the choices</Btn>

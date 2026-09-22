@@ -42,7 +42,7 @@ own barrels; `mt/index.js` deliberately does not re-export them.
 ## Rows and sections
 
 ```jsx
-<Section label="Input" note="two settings lock once entries exist">
+<Section label="Entries" note="24 rows in all">
   <Group>
     <Row k="Input method" v="Measure" lock
          note="Changing how figures are read would re-interpret 71 stored entries.

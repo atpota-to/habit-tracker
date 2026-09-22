@@ -265,7 +265,7 @@ function ChartEditor({ editing, dashboardUri, trackers, close }) {
       {/* The track leads: which marks are on offer follows its substrate, so
           the words below are right on the first render instead of quietly
           resetting later. */}
-      <Section label="Track" note={selected ? undefined : 'pick one'}>
+      <Section label="Track">
         {options.length === 0 ? (
           <p className="mt-copy mt-dim">
             Make a number, time, list or multi-field track first. Those are the ones that carry the datapoints a chart
@@ -296,12 +296,12 @@ function ChartEditor({ editing, dashboardUri, trackers, close }) {
       </Section>
 
       <Section label="What it draws">
-        <Field k="Mark" as="div" top note={drawsLane ? 'A lane: the track’s own marks, across the window.' : undefined}>
+        <Field k="Mark" as="div" top>
           <Words value={type} onChange={setType} ariaLabel="What the chart draws" options={types} />
         </Field>
 
         {isDataset && type !== 'distribution' ? (
-          <Field k="Reads" as="div" top note="Which column, rollup or the count of rows this chart plots.">
+          <Field k="Reads" as="div" top>
             <Words value={source} onChange={setSource} ariaLabel="What the chart reads" options={sources} />
           </Field>
         ) : null}
@@ -329,12 +329,7 @@ function ChartEditor({ editing, dashboardUri, trackers, close }) {
         ) : null}
 
         {type === 'stat' ? (
-          <Field
-            k="Figure"
-            as="div"
-            top
-            note="Streak and success rate read a streak goal. Lists and multi-field tracks count items per day; time tracks sum tracked time per day."
-          >
+          <Field k="Figure" as="div" top>
             <Words value={stat} onChange={setStat} ariaLabel="Which figure" options={STATS} />
           </Field>
         ) : null}
@@ -347,11 +342,7 @@ function ChartEditor({ editing, dashboardUri, trackers, close }) {
             k="Goal line"
             as="div"
             top
-            note={
-              goalToDraw
-                ? "Draws the goal's target across the bars as a dashed ink line. It is the target itself, not a share of it."
-                : 'This track carries no goal yet, so there is no line to draw. Set one in the track’s own settings.'
-            }
+            note={goalToDraw ? undefined : 'This track carries no goal yet. Set one in its settings.'}
           >
             <Words
               value={showGoal ? 'yes' : 'no'}
@@ -362,19 +353,6 @@ function ChartEditor({ editing, dashboardUri, trackers, close }) {
           </Field>
         ) : null}
 
-        {type === 'distribution' ? (
-          <p className="mt-note">
-            {substrate === 'time'
-              ? 'Where the time went: total tracked time per category.'
-              : 'Tallies each choice logged in this list.'}
-          </p>
-        ) : null}
-
-        {/* Colour is not a setting here. */}
-        <p className="mt-note">
-          The series takes the track&rsquo;s tape label, so the chart and the lane read as the same track. Change it in the
-          track&rsquo;s own settings.
-        </p>
       </Section>
 
       <Field k="Title">

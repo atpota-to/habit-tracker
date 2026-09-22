@@ -163,7 +163,7 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
                         />
                       </Group>
                     ) : (
-                      <Field k="Type" as="div" top note={TYPE_NOTE[f.type]}>
+                      <Field k="Type" as="div" top>
                         <Words
                           ariaLabel={`Type of ${name}`}
                           value={f.type}
@@ -173,7 +173,7 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
                       </Field>
                     )}
 
-                    <Field k="Required" as="div" note="A row cannot be saved without it.">
+                    <Field k="Required" as="div">
                       <Words
                         ariaLabel={`Is ${name} required`}
                         value={f.required ? 'yes' : 'no'}
@@ -206,7 +206,7 @@ export default function StructuredFieldBuilder({ fields, onChange, locked = fals
                             />
                           </Group>
                         ) : (
-                          <Field k="Step" as="div" note="Figures in this column snap to this.">
+                          <Field k="Step" as="div">
                             <Words
                               ariaLabel={`Step of ${name}`}
                               value={String(Number(f.scale) || 0)}

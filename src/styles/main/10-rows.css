@@ -48,8 +48,9 @@
   text-transform: uppercase;
 }
 
-/* The one quiet sentence beside a section head ("two settings lock once
-   entries exist"). Archivo, not narrow, and not shouted. */
+/* The reading beside a section head ("24 rows in all", "as @handle") — a
+   count or a scope, never a slogan (docs/multitrack.md §I). Archivo, not
+   narrow, and not shouted. */
 .mt-sec-note {
   font-family: var(--font-sans);
   font-size: var(--fs-caps);

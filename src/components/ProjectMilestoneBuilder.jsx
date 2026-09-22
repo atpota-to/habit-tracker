@@ -115,7 +115,7 @@ export default function ProjectMilestoneBuilder({ milestones, onChange, excludeU
       ) : null}
 
       <p className="mt-note">
-        A linked step completes itself when that track’s goal is met. A manual one you tick off yourself.
+        A linked step completes itself when that track’s goal is met.
       </p>
     </div>
   )

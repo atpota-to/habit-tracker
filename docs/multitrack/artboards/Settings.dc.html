@@ -21,7 +21,7 @@ a{color:#1B1B1A}a:hover{color:#A5432F}
   </div>
   <div style="padding:14px 14px 12px;border-bottom:1px solid #1B1B1A;">
     <div style="display:flex;align-items:center;gap:10px;"><span style="width:14px;height:14px;background:#A5432F;display:inline-block;"></span><span style="font-size:22px;font-weight:600;letter-spacing:-.01em;">Run</span></div>
-    <div style="font-size:12px;color:#6B6A66;margin-top:6px;">Number · km · 71 entries since Jun 2 · public · every setting is a row</div>
+    <div style="font-size:12px;color:#6B6A66;margin-top:6px;">Number · km · 71 entries since Jun 2 · public</div>
   </div>
 
   <div style="flex-grow:1;padding:0 14px;overflow:hidden;">
@@ -56,13 +56,13 @@ class Component extends DCLogic {
     };
     const sections = [
       { name: 'Details', note: '', rows: [row('Name', 'Run'), row('Description', 'Road and trail, in km'), row('Tape label', 'Brick', { swatch: '#A5432F' })] },
-      { name: 'Input', note: 'two settings lock once entries exist', rows: [
+      { name: 'Input', note: '', rows: [
         row('Input method', 'Measure', { tag: 'locked', note: 'Changing how figures are read would re-interpret 71 stored entries. Duplicate the track to start fresh with another method.' }),
         row('Unit', 'km'),
         row('Step', '0.1', { tag: 'locked' }),
         row('Quick figures', '3 · 5 · 8 · 10')
       ] },
-      { name: 'Goal', note: 'derived, never stored', rows: [row('Goal', 'Reach 20 km · sum · every week', { href: 'Settings-Goal.dc.html' }), row('Pace line in lane', 'On')] },
+      { name: 'Goal', note: '', rows: [row('Goal', 'Reach 20 km · sum · every week', { href: 'Settings-Goal.dc.html' }), row('Pace line in lane', 'On')] },
       { name: 'Sharing', note: 'posts to your own Bluesky', rows: [row('Auto-post', 'On · preview the first one'), row('Trigger', 'New personal record'), row('Every', '5th log')] },
       { name: 'Social', note: 'a discoverability flag, not encryption', rows: [row('Visibility', 'Public'), row('Who can reply', 'Followers')] },
       { name: 'Connection', note: '', rows: [row('Source', 'Not connected', { note: 'Pull figures from another collection in your repository, such as posts or plays, instead of logging by hand.' })] },

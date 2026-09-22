@@ -159,7 +159,7 @@ function ReportEditor({ editing, trackers, close }) {
         k="Visibility"
         as="div"
         top
-        note="Every record is public on the network either way. Unlisted only keeps this report off the feed and your profile — and no surface in the app shows anyone else's reports yet."
+        note="Every record is public on the network either way. Unlisted keeps this report off the feed and your profile; no surface shows other people’s reports yet."
       >
         <Words value={visibility} onChange={setVisibility} ariaLabel="Report visibility" options={VISIBILITY} />
       </Field>
@@ -210,7 +210,7 @@ function ReportEditor({ editing, trackers, close }) {
               ))}
             </Group>
           )}
-          <p className="mt-note">Removing a chart touches neither the track nor its data.</p>
+          <p className="mt-note">Removing a chart keeps the track and its data.</p>
         </Section>
       ) : null}
     </PageFrame>

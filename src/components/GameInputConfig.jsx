@@ -71,16 +71,7 @@ export default function GameInputConfig({ config, patch }) {
 
   return (
     <>
-      <Field
-        k="Start from"
-        as="div"
-        top
-        note={
-          isCricket
-            ? 'Cricket uses a fixed 15–20 and bull card, scored for you.'
-            : 'A ready-made card you can tune below, or build your own.'
-        }
-      >
+      <Field k="Start from" as="div" top>
         {game ? (
           <div className="mt-words">
             <button type="button" className="mt-word" onClick={() => setGame(null)}>
@@ -106,15 +97,7 @@ export default function GameInputConfig({ config, patch }) {
 
       {isCricket ? null : (
         <>
-          <Field
-            k="Format"
-            as="div"
-            note={
-              format === 'versus'
-                ? 'An opponent’s score beside yours each round; the win is worked out from the totals.'
-                : 'A personal score — golf, high scores, no opponent.'
-            }
-          >
+          <Field k="Format" as="div">
             <Words ariaLabel="Format" value={format} onChange={(v) => patch({ format: v })} options={FORMAT} />
           </Field>
 
@@ -125,7 +108,7 @@ export default function GameInputConfig({ config, patch }) {
 
           {scoreOptions.length > 1 ? (
             <>
-              <Field k="Scored on" as="div" top note="Which column a match's total is worked out from.">
+              <Field k="Scored on" as="div" top>
                 <Words
                   ariaLabel="Scored on"
                   value={scoring.key || ''}

@@ -47,11 +47,7 @@ export default function NumberInputConfig({ inputMethod, config, patch, locked =
 
   if (inputMethod === 'toggle') {
     return (
-      <Field
-        k="Kind"
-        as="div"
-        note="Build suggests a streak; Break suggests a limit of none. To count something several times a day, use Count instead."
-      >
+      <Field k="Kind" as="div">
         <Words
           ariaLabel="Build or break"
           value={config.polarity || 'good'}
@@ -87,7 +83,7 @@ export default function NumberInputConfig({ inputMethod, config, patch, locked =
       </Field>
 
       {counter ? (
-        <Field k="Each tap" note="How much one tap adds.">
+        <Field k="Each tap">
           <NumberInput
             value={config.step == null ? '1' : String(config.step)}
             onChange={(v) => patch({ step: Math.max(1, Math.floor(Number(v) || 1)) })}
@@ -105,7 +101,7 @@ export default function NumberInputConfig({ inputMethod, config, patch, locked =
           />
         </Group>
       ) : (
-        <Field k="Step" as="div" note="Figures snap to this.">
+        <Field k="Step" as="div">
           <Words
             ariaLabel="Step"
             value={String(scale)}

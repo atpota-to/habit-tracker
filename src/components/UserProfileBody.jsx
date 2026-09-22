@@ -320,7 +320,7 @@ export default function UserProfileBody({ did, actor, tab, active = true }) {
           <Row
             k="Blocked"
             v="You blocked this account"
-            note="They can’t see your activity on this app, and you won’t see theirs. Everything either of you logs stays a public record on the network. Unblock is in the foot."
+            note="They can’t see your activity here and you won’t see theirs. Everything either of you logs is still a public record."
           />
         </Group>
       </>

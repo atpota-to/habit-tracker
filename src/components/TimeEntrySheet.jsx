@@ -249,7 +249,7 @@ export default function TimeEntrySheet() {
             ) : null}
           </Section>
 
-          <Section label="Start" note="drag the row, or tap it to type">
+          <Section label="Start">
             <Scrub
               value={startMin}
               min={0}

@@ -7,7 +7,7 @@ import { useClosePage } from '../hooks/useClosePage.js'
 import { recordPathForUri } from '../utils/sheetRoutes.js'
 import { labelOf, TINTS } from '../utils/labels.js'
 import { formatDuration } from '../utils/duration.js'
-import { categoryRows, goalWords, plural } from '../utils/trackSettingsView.js'
+import { categoryRows, plural } from '../utils/trackSettingsView.js'
 import { updateTracker, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 
@@ -122,12 +122,7 @@ export function CategoriesEditor({ tracker, entries: given, uri }) {
       foot={foot}
       tabs={false}
     >
-      <p className="mt-copy mt-dim">
-        Every session is filed under one. Each category is a tint of the track’s label, so the lane shows what the
-        time went to.
-      </p>
-
-      <div className="mt-gb-head mt-mt-3">
+      <div className="mt-gb-head">
         <span>This week in the lane</span>
         <span>{stats.weekTotal ? formatDuration(stats.weekTotal) : 'nothing yet'}</span>
       </div>
@@ -251,19 +246,7 @@ export function CategoriesEditor({ tracker, entries: given, uri }) {
         </div>
       </div>
 
-      <div className="mt-group mt-tset-group mt-mt-3">
-        <Row k="Start with" v="The last one used" />
-        <Row
-          k="Switch mid-session"
-          v="Splits the clip"
-          note="Switching category while the clock runs stops the session and starts a new one, so each clip keeps the category it was recorded under."
-        />
-        <Row k="Goal" v={goalWords(tracker)} note="Sessions are summed per day. Set it in the Goal section." />
-      </div>
-
-      <p className="mt-copy mt-dim mt-mt-2">
-        Removing a category keeps its sessions; they read as uncategorised in the lane’s plain tint.
-      </p>
+      <p className="mt-note mt-mt-2">Removing a category keeps its sessions.</p>
     </PageFrame>
   )
 }
