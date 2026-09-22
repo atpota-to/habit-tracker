@@ -183,7 +183,9 @@ sentence every surface offering a space must show.
   the honest public-record sentence once per screen, `notEncrypted` beside a
   space), or a reading (a count, a scope, a handle). Never explain the design
   to the user ("every setting is a row", "colour names the track"), restate
-  the row, reassure about internals, or cross-reference another screen.
+  the row, reassure about internals, or cross-reference another screen. And
+  **one fact, one place**: a figure the head carries is never repeated by a
+  row, a note, the spec line or a percentage elsewhere on the screen.
 
 ## Status
 

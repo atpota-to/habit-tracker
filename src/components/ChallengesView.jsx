@@ -100,7 +100,11 @@ function LeagueBlock({ uri, value: initial, myName }) {
   }
 
   const scale = Number(v.template?.scale) || 0
-  const goalText = [rankDescriptor(v), v.goal?.type ? goalLine(v.goal, scale, v.substrate) : null].filter(Boolean).join(' · ')
+  // One fact, one place (§I): a standing reads "26.7 of 100 km", so the goal
+  // is only spelled out on a league you have no standing in yet.
+  const goalText = [rankDescriptor(v), v.goal?.type && !(joined && status) ? goalLine(v.goal, scale, v.substrate) : null]
+    .filter(Boolean)
+    .join(' · ')
   const when =
     lifecycle === 'upcoming' && win.startsInDays != null
       ? `starts in ${win.startsInDays}d`
@@ -127,15 +131,9 @@ function LeagueBlock({ uri, value: initial, myName }) {
         </Group>
       ) : null}
 
-      <p className="mt-league-dark mt-meta mt-dim">
-        {inSpace
-          ? 'Members only. The full field is read from each member’s own repo — open the league to see it.'
-          : joined
-            ? 'Everyone else’s standing isn’t switched on yet.'
-            : v.allowlist?.length
-              ? `${v.allowlist.length} invited. Standings light up when the AppView does.`
-              : 'Open to anyone. Standings light up when the AppView does.'}
-      </p>
+      {inSpace ? (
+        <p className="mt-league-dark mt-meta mt-dim">Members only. The field is read from each member’s own repo.</p>
+      ) : null}
 
       {/* What there is to do with a league is a row, not a run of buttons:
           the key names the destination and the trailing word the verb. */}
@@ -240,9 +238,14 @@ export default function ChallengesView() {
       {empty ? null : (
         <div className="mt-league-scope">
           <Words value={scope} onChange={setScope} options={SCOPES} ariaLabel="Which leagues" />
-          {isMobile ? <span className="mt-caps">{countLine}</span> : null}
         </div>
       )}
+      {/* The one honest line about the dark AppView, once for the page
+          rather than under every league (§I); a league in a group space is
+          scored from the member repos and says so on its own. */}
+      {!empty && blocks.some((b) => !spaceOfUri(b.uri)) ? (
+        <p className="mt-league-dark mt-meta mt-dim">Other people’s standings light up when the AppView does.</p>
+      ) : null}
 
       {empty ? (
         <Empty

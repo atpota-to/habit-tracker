@@ -358,7 +358,7 @@ Every class below is defined inside its area's delimited block in
 `mt-sb-linefoot` `mt-sb-more` `mt-sb-lede` `mt-sb-words` `mt-sb-strong` `mt-sb-side`
 `mt-sb-best` `mt-sb-rows` `mt-sb-rowhead` `mt-sb-row` `mt-sb-vol` `mt-sb-volrow` `mt-sb-volbar` `mt-sb-volfill`
 `mt-sb-proj` `mt-sb-projlane` `mt-sb-steps` `mt-sb-step` `mt-sb-step--press` `mt-sb-steprow`
-`mt-sb-steprow--edit` `mt-sb-stephead` `mt-sb-stepn` `mt-sb-stepmain` `mt-sb-stepnote` `mt-sb-stepdate`
+`mt-sb-steprow--edit` `mt-sb-steplist` `mt-sb-stepn` `mt-sb-stepmain` `mt-sb-stepnote` `mt-sb-stepdate`
 `mt-sb-stepacts` `mt-sb-stepin` `mt-sb-dia` `mt-sb-dia--done` `mt-sb-cricket` `mt-sb-crickethead`
 `mt-sb-cricketrow` `mt-sb-cricketcell` `mt-sb-crickettarget` `mt-sb-cricketacts` `mt-sb-drafts` `mt-sb-draft`
 `mt-sb-draftmain` `mt-sb-draftimg` `mt-sb-imgs` `mt-sb-img` `mt-sb-picker`
@@ -380,7 +380,7 @@ Every class below is defined inside its area's delimited block in
 `mt-ed-tint` `mt-ed-step-n` `mt-ed-move` `mt-ed-acts` `mt-ed-add` `mt-ed-x`
 
 **feed (sessions)** — `mt-feed` `mt-feed-main` `mt-feed-pad` `mt-feed-more` `mt-feed-scope` `mt-feed-scopewords`
-`mt-feed-tl` `mt-feed-tl--h0` `mt-feed-tl--h1` `mt-feed-tl--h2` `mt-feed-board` `mt-feed-legend` `mt-feed-key`
+`mt-feed-tl` `mt-feed-tl--h0` `mt-feed-tl--h1` `mt-feed-tl--h2` `mt-feed-board`
 `mt-feed-key--block` `mt-feed-key--tick` `mt-feed-key--flag`
 `mt-feed-lines` `mt-feed-sel` `mt-feed-sel-t` `mt-feed-sel-acts` `mt-feed-x-word` `mt-feed-x-end` `mt-feed-replies`
 `mt-feed-showrow` `mt-feed-showend` `mt-feed-footrow` `mt-feed-disc` `mt-feed-search` `mt-feed-filters` `mt-feed-desk`
@@ -799,8 +799,11 @@ mechanic), and on desktop the boxed `Settings` word; on a phone Settings is the
 page's last row. The foot below is the solo's one place to write: on a phone it
 IS the dock's action row, on desktop it sits at the end of the column.
 Head: swatch 14px + name 22px + the spec line in dim 12px ("Time · clock ·
-Fiction, Papers, With kid · goal 30 min a day"); a figure block at the right
-where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
+goal 30 min a day"); a figure block at the right where there is one (`5 of
+9` steps, `14.2 of 20` km this week). One fact, one place (§I): the figure
+carries the goal and its scope, so the spec line spells a goal out only when
+there is no figure to; what the body draws (the categories, the fields, the
+steps) is not listed in the line as well. Then, per substrate:
 
 - time: hour ruler (06–24 by default, widened to include any session) → seven
   `DayRows` (Sun…Sat, today last and 60px high with the playhead) → "This week
@@ -810,9 +813,11 @@ where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
   is the dock's; the solo declares none, so the phone solo simply draws the
   day band.)
 - number: the ruler and one lane at week zoom, 120px high, with the pace line
-  and figures over the bars → "This week" figures (kept–short, total, best) →
-  the log rows for the window → foot: the `Scrub` for today (value), the
-  `Tapper` (counter), the yes/no words (toggle) or the rating words.
+  and figures over the bars → "This week" figures (kept–short, best; the total
+  only when the head figure is not already it, the pace only when it differs
+  from a daily goal) → the log rows for the window → foot: the `Scrub` for
+  today (value), the `Tapper` (counter), the yes/no words (toggle) or the
+  rating words.
 - list: the lane at week zoom (flags) → the entries as `Line`s grouped by day
   with the note text and image thumbnails (`EntryImages`) → foot: a `Jot`
   (note) or "Write" (composer) / the vocabulary words (choice).
@@ -821,17 +826,23 @@ where there is one (`5 of 9`, `14.2 of 20`). Then, per substrate:
   foot: `+ Row` / `Repeat <day>` / `Fields`.
 - game: the lane (session blocks) → results list → foot: `New match`.
 - project: a month ruler from start to due with the region, milestones and
-  the playhead (150px) → the steps list (number, diamond, name, note, date) →
-  the linked-step note → foot: `Mark step n done` / `Add a step` / `Edit list`.
+  the playhead (150px) → one `Pace` row (`Behind · 56% done`) → the steps
+  list (number, diamond, name, note, date; no header row) under a head whose
+  words are `Reorder · Edit list` → the linked-step note → foot: `Mark step n
+  done` / `Add a step`. The count lives in the head figure alone, the due
+  date and its run-out in the spec line alone.
 
 Every solo ends with a `Settings ›` row that opens the track settings (§G
 "Settings"). The GRAIN "Full spec" link becomes the Spec section of Settings.
+On desktop the inspector holds the spec lines only ("This week" is the body's,
+once); on a phone there is no inspector at all.
 
 **Sessions (feed) — `Feed-Timeline.dc.html`, `Feed-Log.dc.html`,
 `Desktop-FeedLog.dc.html`.** Timeline: an hour ruler 06–24, one track per person
 (you first, then followed accounts with activity today), marks in ink only
-(block = timed session, tick = a logged figure, flag = a note or row), a legend
-line, the selected mark's inspector block under the lanes on phone. Log: §F.
+(block = timed session, tick = a logged figure, flag = a note or row — the
+marks the Tracks board draws, so no legend), the selected mark's block under
+the lanes on phone only while one is selected. Log: §F.
 Scope words `Global · Following · Discover` in the 32px row under the top bar;
 Discover renders the existing discovery list as `Line`s with a `Save` word.
 "Dark until the consumer deploys" states use `Empty` with the existing copy.
@@ -1037,6 +1048,15 @@ on its own stays only when it changes what you do. Three kinds do:
   space is offered;
 - **a reading** — a count, a scope or a handle beside a head (`24 rows in
   all`, `as @handle`, `about 900 characters`, `3 of 8`).
+
+**One fact, one place.** A reading is printed once per screen. A figure the
+head carries (`5 of 9` steps, `6.1 of 20 km this week`) is not said again by
+a row, a section note, the spec line or a percentage beside something else;
+a count in the bar is not repeated in the word row; a level on the profile
+card is not a row under it as well. When two places want the same fact, the
+bigger one keeps it and the other is cut, and a second figure stays only
+when it adds something (`56% done` beside the pace, `6 weeks left` beside
+the due date).
 
 Everything else is cut: what the row already says (the key and its words —
 "How much one tap adds", "A row cannot be saved without it"), how the app is

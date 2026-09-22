@@ -10,7 +10,6 @@ import { hasConnection } from '../../utils/connection.js'
 import { addListEntry, addMilestone, toggleMilestone, projectMilestoneStatus } from '../../state/trackerStore.js'
 import { openLogComposer, openFormComposer, openScorecard } from '../../state/uiStore.js'
 import { dayName } from '../../utils/timeline.js'
-import { useStepsEdit, toggleStepsEdit } from './stepsEdit.js'
 
 /**
  * The solo's foot — MULTITRACK §G. ONE place to write, at the thumb:
@@ -20,7 +19,8 @@ import { useStepsEdit, toggleStepsEdit } from './stepsEdit.js'
  *   list    → a Jot (note) · "Write" (composer) · the vocabulary (choice)
  *   dataset → "+ Row", "Repeat <day>" and "Fields"
  *   game    → "New match" / "Resume match"
- *   project → "Mark step n done", "Add a step" and "Edit list"
+ *   project → "Mark step n done" and "Add a step" (Reorder and Edit list are
+ *             the Steps section's own head words)
  *
  * A CONNECTED track has no mechanic: it says where its figures come from
  * instead, because the store refuses a manual write while a collection is
@@ -28,7 +28,6 @@ import { useStepsEdit, toggleStepsEdit } from './stepsEdit.js'
  */
 export default function SoloFoot({ tracker, entries = [], onSettings }) {
   const substrate = substrateOf(tracker)
-  const stepsEditing = useStepsEdit(tracker.uri)
   const method = inputMethodOf(tracker)
   const archived = !!tracker.value?.archivedAt
   const connected = hasConnection(tracker)
@@ -203,20 +202,6 @@ export default function SoloFoot({ tracker, entries = [], onSettings }) {
           >
             Add a step
           </Btn>
-          {/* Solo-Project.dc.html's escape word at the right edge: the same
-              edit mode the Steps section's own word drives (solo/stepsEdit.js
-              holds the flag, because body and foot are different subtrees). */}
-          {rows.length ? (
-            <Btn
-              variant="text"
-              size="s"
-              className="mt-right"
-              aria-pressed={stepsEditing}
-              onClick={() => toggleStepsEdit(tracker.uri)}
-            >
-              {stepsEditing ? 'Done' : 'Edit list'}
-            </Btn>
-          ) : null}
         </div>
         )}
       </div>

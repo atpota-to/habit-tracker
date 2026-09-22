@@ -138,23 +138,8 @@ export default function ProjectDetail({ tracker }) {
   /* ---- the steps ----------------------------------------------------------- */
 
   const openIdx = ms.findIndex((m) => !m.done && !m.linked)
-  const doneCount = ms.filter((m) => m.done).length
   const anyLinked = ms.some((m) => m.linked)
   const linkedUris = ms.map((m) => m.trackerUri).filter(Boolean)
-
-  // "6 weeks left" — the artboard prints the run-out beside the count; a due
-  // date already past says so rather than counting backwards.
-  const due = (() => {
-    if (!v.targetDate) return ''
-    const end = new Date(v.targetDate)
-    if (Number.isNaN(end.getTime())) return ''
-    const days = Math.round((end - now) / 864e5)
-    if (days < 0) return `${-days} ${-days === 1 ? 'day' : 'days'} over`
-    if (days === 0) return 'due today'
-    if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} left`
-    const weeks = Math.round(days / 7)
-    return `${weeks} weeks left`
-  })()
 
   return (
     <>
@@ -172,18 +157,17 @@ export default function ProjectDetail({ tracker }) {
         </div>
       </div>
 
-      {(pace.hasPace && !indeterminate) || due ? (
+      {/* One fact, one place (§I): the head figure is the count, the spec
+          line the due date and its run-out, so the one row here is the pace
+          with the share done beside it. */}
+      {pace.hasPace && !indeterminate ? (
         <Group>
-          {pace.hasPace && !indeterminate ? (
-            <Row k="Pace" v={pace.onPace ? 'On track' : 'Behind'} t={`${Math.round(percent * 100)}% done`} />
-          ) : null}
-          {due ? <Row k="Due" v={shortDate(v.targetDate)} t={due} /> : null}
+          <Row k="Pace" v={pace.onPace ? 'On track' : 'Behind'} t={`${Math.round(percent * 100)}% done`} />
         </Group>
       ) : null}
 
       <Section
         label="Steps"
-        note={ms.length ? `${doneCount} of ${ms.length} done` : undefined}
         action={
           ms.length ? (
             reordering ? (
@@ -210,11 +194,6 @@ export default function ProjectDetail({ tracker }) {
           />
         ) : (
           <div className="mt-sb-steps" data-label={labelOf(tracker) || 'grey'}>
-            <div className="mt-sb-stephead">
-              <span>#</span>
-              <span>Step</span>
-              <span className="mt-right">Done</span>
-            </div>
             <Reorder
               active={reordering}
               count={ms.length}

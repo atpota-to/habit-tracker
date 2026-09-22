@@ -356,47 +356,6 @@
   left: -14px;
 }
 
-/* ---- the legend (30px) ----------------------------------------------------- */
-
-.mt-feed-legend {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 30px;
-  padding: 0 var(--gut);
-  border-bottom: 1px solid var(--hr);
-  font-size: var(--fs-caps);
-  color: var(--dim);
-  white-space: nowrap;
-  overflow-x: auto;
-}
-
-.mt-feed-legend > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.mt-feed-key {
-  display: inline-block;
-  background: var(--tx);
-  flex-shrink: 0;
-}
-
-.mt-feed-key--block {
-  width: 14px;
-  height: 8px;
-}
-
-.mt-feed-key--tick {
-  width: 3px;
-  height: 12px;
-}
-
-.mt-feed-key--flag {
-  width: 8px;
-  height: 8px;
-}
 
 /* ---- a line outside the Log (the profile's Activity run) ------------------- */
 
@@ -1338,14 +1297,6 @@
   white-space: nowrap;
 }
 
-/* On the record PAGE the inspector column already carries "This week", so the
-   body does not say it twice (Desktop-Timeline.dc.html). */
-@media (min-width: 1000px) {
-  .mt-solo-page .mt-solo-week {
-    display: none;
-  }
-}
-
 /* The desktop record page's foot. The desk foot is 56px and centred, so the solo's one
    place to write sits at the end of its column under a 1px ink line. */
 .mt-solo-pagefoot {
@@ -1971,21 +1922,16 @@ button.mt-league-row:active {
   display: block;
 }
 
-.mt-sb-stephead,
 .mt-sb-step {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) 100px;
   align-items: center;
 }
 
-.mt-sb-stephead {
-  height: 26px;
-  border-bottom: 1px solid var(--tx);
-  font-family: var(--font-narrow);
-  font-size: var(--fs-caps-s);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--dim);
+/* The run of steps opens on the section's ink line; the rows are
+   self-explanatory (number, diamond, name, date), so there is no header. */
+.mt-sb-steplist {
+  border-top: 1px solid var(--tx);
 }
 
 .mt-sb-step {

@@ -444,7 +444,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   ]
   const kitchen = tracker('project', 104, {
     name: 'Kitchen reno',
-    description: 'Nine steps. Five done.',
+    description: 'New worktop, plumbing, the lot.',
     color: 'kraft',
     icon: '🔨',
     startDate: iso(dayOf(now, 99)),
