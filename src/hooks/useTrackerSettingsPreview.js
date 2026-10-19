@@ -19,9 +19,10 @@ function cardStart(kind, t, entries, now) {
 /**
  * useTrackerSettingsPreview(tracker, draft, fields, entries) → what a
  * tracker's settings preview draws from its own data: `{ tile, subtitle,
- * cardValue }`, the board tile (`boardTiles.tileModel`), the list row's
- * line (`boardTiles.rowReading`) and the figure the check-in card would
- * open on (a count or an amount; else null), of the tracker as Save would
+ * cardValue, tracker }`, the board tile (`boardTiles.tileModel`), the list
+ * row's line (`boardTiles.rowReading`), the figure the check-in card would
+ * open on (a count or an amount; else null) and the tracker itself (its
+ * glyph: utils/trackerGlyph.js), of the tracker as Save would
  * leave it, over the entries it already holds. The same figures the board,
  * the list and the check-in show, so the preview never draws a placeholder
  * that reads as one of them.
@@ -35,7 +36,7 @@ export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
     const now = new Date()
     const ctx = { trackers, entriesByTracker }
     const list = entries || []
-    return { tile: tileModel(t, list, { now, ctx }), subtitle: rowReading(t, list, { now, ctx }), cardValue: cardStart(kindOf(draft), t, list, now) }
+    return { tile: tileModel(t, list, { now, ctx }), subtitle: rowReading(t, list, { now, ctx }), cardValue: cardStart(kindOf(draft), t, list, now), tracker: t }
   }, [tracker, draft, fields, entries, trackers, entriesByTracker])
 }
 

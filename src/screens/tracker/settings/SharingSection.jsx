@@ -13,6 +13,7 @@ import { hasConnection } from '../../../utils/connection.js'
 import { clampEvery, shareUnitWords, triggersFor } from '../../../utils/shareTriggers.js'
 import { autoShareWords } from '../../../utils/shareCompose.js'
 import { substrateOf } from '../../../constants/kinds.js'
+import { effectiveEngagement } from '../../../utils/engagement.js'
 import { EngagementChoice, SpaceVisibility, VisibilityChoice } from './WhoFields.jsx'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
 import s from './Form.module.css'
@@ -46,7 +47,13 @@ export default function SharingSection({ tracker, draft, patch, share, setShare,
         <VisibilityChoice value={draft.visibility === 'public' ? 'public' : 'unlisted'} onChange={(visibility) => patch({ visibility })} fallback={null} />
         <p className={s.note}>What you logged before keeps the visibility it was logged with.</p>
         {/* The one control New tracker uses too; a tracker with no mode of its own is open to everyone, as its viewers read it. */}
-        <EngagementChoice value={draft.engagement || ''} unset="everyone" defaultEngagement={defaultEngagement} onChange={(engagement) => patch({ engagement })} />
+        <EngagementChoice
+          value={draft.engagement || ''}
+          unset="everyone"
+          saved={effectiveEngagement(tracker)}
+          defaultEngagement={defaultEngagement}
+          onChange={(engagement) => patch({ engagement })}
+        />
         {connected ? (
           <p className={s.note}>It logs itself from another app, so there is nothing to post to Bluesky as you log.</p>
         ) : (

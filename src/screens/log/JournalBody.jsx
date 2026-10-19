@@ -15,7 +15,7 @@ import { Button, Field, FieldLabel, IconButton, Icons, PickGroup, Select, TextAr
 import { usePhotoUrl } from '../../hooks/useJournalPhotos.js'
 import { SELECT_AT } from '../../utils/dataset.js'
 import { JOURNAL_LIMITS, choiceOptions, photoLabel } from '../../utils/journal.js'
-import { colorOf } from '../tracker/TrackerIcon.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Journal.module.css'
 
 // Move focus once React has drawn the change that took the focused control away.
@@ -183,7 +183,7 @@ export default function JournalBody({ kind, tracker, text, setText, title, setTi
             </FieldLabel>
             <PickGroup
               labelledBy={pickId}
-              color={colorOf(tracker)}
+              color={colorIdOf(tracker)}
               value={choice || ''}
               onChange={setChoice}
               options={[...choices.map((c) => ({ value: c, label: c })), NONE]}

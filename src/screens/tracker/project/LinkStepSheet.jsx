@@ -8,7 +8,8 @@
 // settings and New tracker (a draft until Save): `onLink(uri | '')`.
 import { useEffect, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, Empty, ResponsiveSheet } from '../../../ui'
-import { TrackerGlyph, colorOf } from '../TrackerIcon.jsx'
+import { TrackerGlyph } from '../../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import p from './Project.module.css'
 
 /**
@@ -55,7 +56,7 @@ export default function LinkStepSheet({ open, onClose, stepTitle, current = null
         {choices && (
           <ChoiceGroup legend={candidates.length ? 'Trackers with a goal' : 'Link'} hideLegend value={pick} onChange={setPick} className={p.choices}>
             {candidates.map((c) => (
-              <ChoiceCard key={c.uri} value={c.uri} title={c.name} description={c.goal} color={colorOf(c.tracker)} icon={<TrackerGlyph tracker={c.tracker} size={20} />} />
+              <ChoiceCard key={c.uri} value={c.uri} title={c.name} description={c.goal} color={colorIdOf(c.tracker)} icon={<TrackerGlyph tracker={c.tracker} size={20} />} />
             ))}
             {unlinkable && <ChoiceCard value="" title="Not linked" description="A step you tick yourself" />}
           </ChoiceGroup>

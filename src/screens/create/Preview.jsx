@@ -8,16 +8,12 @@
 // check-in, the list and the board do (hooks/useTrackerSettingsPreview.js),
 // never a stand-in figure.
 import { DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, Tile, TileQuote, TileSession, TrackerRow, TrendLine } from '../../ui'
-import { goalLineFor, kindById, kindOf, previewModel, projectStepsWords, shapeOf } from '../../utils/trackerForm.js'
+import { goalLineFor, kindOf, previewModel, projectStepsWords, shapeOf } from '../../utils/trackerForm.js'
+import { draftAsTracker } from '../../utils/trackerGlyph.js'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import s from './Create.module.css'
 
 const EMPTY7 = [null, null, null, null, null, null, null]
-
-function KindIcon({ draft, size = 16 }) {
-  const k = kindById(kindOf(draft))
-  const Icon = (k && Icons[k.icon]) || Icons.amount
-  return <Icon size={size} />
-}
 
 function CardInput({ card }) {
   switch (card.kind) {
@@ -94,14 +90,19 @@ function CardInput({ card }) {
   }
 }
 
-/** The check-in card, small. `badge` adds D8's "Preview" pill. */
-export function PreviewCard({ draft, model, badge = false }) {
+/**
+ * The check-in card, small. `badge` adds D8's "Preview" pill. It leads with
+ * the glyph the tracker will wear everywhere (utils/trackerGlyph.js), not
+ * its kind's: `tracker` is the one it previews (a tracker's settings), else
+ * the draft as it would save.
+ */
+export function PreviewCard({ draft, model, badge = false, tracker = null }) {
   const m = model || previewModel(draft)
   return (
     <div className={s.card} data-label={m.color} data-surface="solid">
       <div className={s.cardHead}>
         <span className={s.cardIcon}>
-          <KindIcon draft={draft} />
+          <TrackerGlyph tracker={tracker || draftAsTracker(draft)} kind={m.card?.kind} size={16} />
         </span>
         <span className={s.cardName}>{m.name}</span>
         {badge && <span className={s.cardBadge}>Preview</span>}
@@ -168,7 +169,10 @@ function LiveChart({ model }) {
  * false leaves the check-in card off (no check-in can ask about it); `live`
  * ({ tile, subtitle, cardValue }: a tileModel, a rowReading and the card's
  * opening figure) draws the card, the row and the tile from a tracker's own
- * entries, for its settings; `as` 'div' inside a Rail.
+ * entries, for its settings, and `live.tracker`, the tracker as Save would
+ * leave it, gives the card and the row its glyph (else the draft's, as it
+ * would save: the glyph follows the name and the emoji as they are typed);
+ * `as` 'div' inside a Rail.
  */
 export default function Preview({ as: Tag = 'aside', draft, offProfile = false, headingId, always = false, checkin = true, live = null }) {
   if (!draft?.substrate) {
@@ -196,6 +200,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
         ? { text: m.row.action, kind: 'tint' }
         : null
   const t = live?.tile
+  const glyphOf = live?.tracker || draftAsTracker(draft)
   const board = t ? t.summary : [m.tile.value, m.tile.unit, m.tile.note].filter(Boolean).join(' ')
   const words = [`${m.name}.`, checkin ? `In the check-in it asks: ${m.question}` : '', `In your list: ${subtitle}.`, `On your board: ${board}.`].filter(Boolean).join(' ')
   return (
@@ -208,11 +213,11 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
         {checkin && (
           <>
             <span className={s.previewCaption}>In the check-in</span>
-            <PreviewCard draft={draft} model={m} />
+            <PreviewCard draft={draft} model={m} tracker={glyphOf} />
           </>
         )}
         <span className={s.previewCaption}>In your list</span>
-        <TrackerRow as="div" className={s.previewRow} color={m.color} icon={<KindIcon draft={draft} size={20} />} name={m.name} subtitle={subtitle} action={action} />
+        <TrackerRow as="div" className={s.previewRow} color={m.color} icon={<TrackerGlyph tracker={glyphOf} size={20} />} name={m.name} subtitle={subtitle} action={action} />
         <span className={s.previewCaption}>On your board</span>
         {t ? (
           <Tile

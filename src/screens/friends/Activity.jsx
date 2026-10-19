@@ -40,7 +40,7 @@ import { splitAtUri } from '../../utils/permalinks.js'
 import { myFeedItems } from '../../utils/feedItem.js'
 import { cardGate, clusterItems, decorateAppItem, decorateOwnItem, occurrenceIndex, withCounts } from '../../utils/friendsFeed.js'
 import { effectiveProfile } from '../../utils/profile.js'
-import { useModeration, whoWords } from '../profile/Moderation.jsx'
+import { useModeration, personWords } from '../profile/Moderation.jsx'
 import FriendCard, { personName } from './FriendCard.jsx'
 import s from './Friends.module.css'
 
@@ -150,7 +150,7 @@ export default function Activity({ uri: routeUri = null }) {
 
   const ownerName = card ? personName(card) : ''
   const title = blockedByMe || blockedByThem ? 'Check-in' : card ? (mine ? 'Your check-in' : `${ownerName}’s check-in`) : 'Check-in'
-  const who = whoWords({ handle: item?.actorHandle || undefined, name: item?.actorName || undefined })
+  const who = personWords({ handle: item?.actorHandle || undefined, name: item?.actorName || undefined })
 
   let content
   if (blockedByMe) {

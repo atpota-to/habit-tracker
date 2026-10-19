@@ -3,7 +3,10 @@
 // and supporter status (see backend/api/stripe/*), so the frontend just kicks
 // off checkout/portal via form POST and reads status via the session token.
 
+import { supabase } from './supabase.js'
+
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
+const SUPPORTER_TABLE = 'trackerapp_supporters'
 
 // Optional Patreon page. When unset, the section hides the Patreon option.
 export const PATREON_URL = import.meta.env.VITE_PATREON_URL || ''
@@ -51,23 +54,49 @@ export function openBillingPortal(oauthClient) {
 }
 
 // Read the signed-in user's support info. Returns
-//   { supporter: { active, tier, source } | null, stripeConfigured: bool | null }
-// stripeConfigured is null when unknown (call failed) so the UI can stay
-// optimistic rather than hiding Stripe on a transient error.
+//   { ok, supporter: { active, tier, source } | null, stripeConfigured: bool | null }
+// `ok` is true only for a status the backend actually answered (a 200 with a
+// JSON body): then `supporter: null` means "not a supporter". A failed read
+// (no backend or session, offline, a non-2xx such as a 503, a thrown fetch, a
+// body that isn't JSON) is `ok: false`, and its `supporter: null` means
+// unknown, so a caller keeps what it knew rather than reading "not a
+// supporter". stripeConfigured is null when unknown for the same reason, so
+// the UI can stay optimistic rather than hiding Stripe on a transient error.
 export async function fetchSupportInfo(oauthClient) {
   const token = oauthClient?.sessionToken
-  if (!BACKEND_URL || !token) return { supporter: null, stripeConfigured: null }
+  const unknown = { ok: false, supporter: null, stripeConfigured: null }
+  if (!BACKEND_URL || !token) return unknown
   try {
     const res = await fetch(`${BACKEND_URL}/api/stripe/status`, {
       headers: { Authorization: `Bearer ${token}` },
     })
-    if (!res.ok) return { supporter: null, stripeConfigured: null }
-    const data = await res.json().catch(() => ({}))
+    if (!res.ok) return unknown
+    const data = await res.json().catch(() => null)
+    if (!data || typeof data !== 'object' || data.success === false) return unknown
     return {
-      supporter: data?.supporter || null,
-      stripeConfigured: typeof data?.stripeConfigured === 'boolean' ? data.stripeConfigured : null,
+      ok: true,
+      supporter: data.supporter || null,
+      stripeConfigured: typeof data.stripeConfigured === 'boolean' ? data.stripeConfigured : null,
     }
   } catch {
-    return { supporter: null, stripeConfigured: null }
+    return unknown
+  }
+}
+
+// The active supporters among `dids` (the public badge table, sql/016), as a
+// Set, or null when it couldn't be asked (no AppView configured, an error
+// answer, a thrown fetch), so a caller can tell "not a supporter" from "don't
+// know" and ask again later (hooks/useSupporters). feedService#loadSupporterSet
+// is the lenient twin, an empty Set on any error, that feed enrichment uses.
+export async function readSupporterSet(dids = []) {
+  const unique = [...new Set((dids || []).filter((d) => typeof d === 'string' && d))]
+  if (!supabase) return null
+  if (!unique.length) return new Set()
+  try {
+    const { data, error } = await supabase.from(SUPPORTER_TABLE).select('did').eq('status', 'active').in('did', unique)
+    if (error) return null
+    return new Set((data || []).map((r) => r.did))
+  } catch {
+    return null
   }
 }

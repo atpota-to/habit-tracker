@@ -57,7 +57,7 @@
             "type": "string",
             "enum": ["everyone", "followers", "following", "mutuals", "nobody"],
             "default": "everyone",
-            "description": "Account-wide default for who may engage (like/comment) with your trackers on the app's social surfaces, applied to every tracker that doesn't set its own `engagement`. Personal UI setting — the consumer ignores this record. everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one."
+            "description": "Account-wide default for who may engage (like/comment) with your trackers on the app's social surfaces: stamped onto NEW trackers when the create flow doesn't set one, and onto every tracker by 'Use it for all'. Viewers never read it: a tracker without its own `engagement` is open to everyone. Personal UI setting — the consumer ignores this record. everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one."
           },
           "defaultVisibility": {
             "type": "string",

@@ -31,6 +31,7 @@ const NOW_ISO = '2026-10-18T20:20:00'
 
 const { buildFixture } = await import('./preview/fixture.mjs')
 const tp = await import('../src/utils/trackerPage.js')
+const G = await import('../src/utils/trackerGlyph.js')
 const bt = await import('../src/utils/boardTiles.js')
 const bg = await import('../src/utils/boardGroups.js')
 const lg = await import('../src/utils/trackerPageLog.js')
@@ -60,10 +61,10 @@ const T = (name) => S.trackers.find((t) => t.value.name === name)
 const E = (name) => S.entriesByTracker[T(name).uri] || []
 
 await group('icons and visibility words', () => {
-  eq(tp.glyphFor(T('Run')), 'run', 'Run wears the run glyph (its emoji)')
-  eq(tp.glyphFor(T('Reading')), 'book', 'Reading wears the book')
-  eq(tp.glyphFor({ substrate: 'number', value: { name: 'Coffee', inputMethod: 'counter' } }), 'count', 'no emoji, no word: the kind (a count)')
-  eq(tp.glyphFor({ substrate: 'number', value: { name: 'Evening jog' } }), 'run', 'a word in the name')
+  eq(G.glyphNameFor(T('Run')), 'run', 'Run wears the run glyph (its emoji)')
+  eq(G.glyphNameFor(T('Reading')), 'book', 'Reading wears the book')
+  eq(G.glyphNameFor({ substrate: 'number', value: { name: 'Coffee', inputMethod: 'counter' } }), 'count', 'no emoji, no word: the kind (a count)')
+  eq(G.glyphNameFor({ substrate: 'number', value: { name: 'Evening jog' } }), 'run', 'a word in the name')
   eq(tp.visibilityOf(T('Run')).word, 'Public', 'public')
   eq(tp.visibilityOf(T('Mood')).word, 'Off your profile', 'unlisted reads off your profile')
   eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/1', value: {} }).kind, 'space', 'a space URI')

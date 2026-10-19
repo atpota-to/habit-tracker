@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { loadSupporterSet } from '../services/feedService.js'
+import { readSupporterSet } from '../services/supporterService.js'
 import { supabase } from '../services/supabase.js'
 
 /**
@@ -9,15 +9,21 @@ import { supabase } from '../services/supabase.js'
  *
  *   const supporters = useSupporterSet(rows.map((r) => r.did))   // a Set
  *   const yes = useIsSupporter(did)
+ *   const cached = useIsSupporter(did, { ask: false })   // what is known, never a read
  *   primeSupporters([[did, true], …])   // what a feed read already knows
  *
  * A list asks once for every DID it doesn't know yet (one batched
- * `loadSupporterSet`, never one request per row), and DIDs already asked
- * for, or in flight for another list, are not asked again. Answers are kept
- * for the session (refreshed after `TTL_MS`), so a card, a thread and the
- * leaderboard share them. Feed items arrive with `actorSupporter` already set
- * (feedService#enrichEntries), so a feed primes the cache instead of asking.
- * With no AppView configured nothing is asked and nobody wears the badge.
+ * supporterService#readSupporterSet, never one request per row), and DIDs
+ * already asked for, or in flight for another list, are not asked again.
+ * Answers are kept for the session (refreshed after `TTL_MS`), so a card, a
+ * thread and the leaderboard share them. A read that fails (offline, an
+ * error answer: readSupporterSet's null) records nothing, so the next list
+ * that mounts asks again rather than taking the failure for "not a
+ * supporter" for five minutes. Feed items arrive with `actorSupporter`
+ * already set (feedService#enrichEntries), so a feed primes the cache with
+ * the supporters it found instead of asking; it never primes a false, since
+ * that read turns its own failure into one. With no AppView configured
+ * nothing is asked and nobody wears the badge.
  */
 
 const TTL_MS = 5 * 60 * 1000
@@ -59,8 +65,9 @@ export function requestSupporters(dids) {
   const wanted = [...new Set((dids || []).filter((d) => typeof d === 'string' && d.startsWith('did:')))].filter((d) => !fresh(d) && !asking.has(d))
   if (!wanted.length) return
   wanted.forEach((d) => asking.add(d))
-  loadSupporterSet(wanted)
+  readSupporterSet(wanted)
     .then((set) => {
+      if (!set) return // couldn't ask: unknown, asked again next time
       const at = Date.now()
       for (const d of wanted) known.set(d, { yes: set.has(d), at })
     })
@@ -76,19 +83,23 @@ export function isKnownSupporter(did) {
   return !!(did && known.get(did)?.yes)
 }
 
-/** The supporters among `dids`, as a Set; asks once for the ones not known. */
-export function useSupporterSet(dids) {
+/**
+ * The supporters among `dids`, as a Set; asks once for the ones not known.
+ * `{ ask: false }` only reads what is already known (a feed card whose own
+ * row said no, which may be a failed read, but shouldn't ask per card).
+ */
+export function useSupporterSet(dids, { ask = true } = {}) {
   useSyncExternalStore(subscribe, read, read)
   const list = (dids || []).filter(Boolean)
   const key = [...new Set(list)].sort().join(',')
   useEffect(() => {
-    if (key) requestSupporters(key.split(','))
-  }, [key])
+    if (ask && key) requestSupporters(key.split(','))
+  }, [key, ask])
   return new Set(list.filter(isKnownSupporter))
 }
 
-export function useIsSupporter(did) {
-  return useSupporterSet(did ? [did] : []).has(did)
+export function useIsSupporter(did, opts) {
+  return useSupporterSet(did ? [did] : [], opts).has(did)
 }
 
 /** For checks: forget everything. */

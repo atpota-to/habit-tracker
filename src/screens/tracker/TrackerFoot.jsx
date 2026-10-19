@@ -13,7 +13,7 @@ import { presetWrite } from '../../utils/trackerPageLog.js'
 import { lastSession } from '../../utils/dataset.js'
 import { toStored } from '../../utils/scale.js'
 import { substrateOf } from '../../constants/kinds.js'
-import { colorOf } from './TrackerIcon.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import TimeFoot from './time/TimeFoot.jsx'
 import GameFoot from './game/GameFoot.jsx'
 import s from './Tracker.module.css'
@@ -26,7 +26,7 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
   const { main, quick, reason } = mainAction(tracker, entries, running, { ctx, now })
   const name = tracker.value?.name || 'Tracker'
-  const color = colorOf(tracker)
+  const color = colorIdOf(tracker)
   // A timer's foot chooses the category before Start (time/TimeFoot); a
   // game's starts, scores and ends a match (game/GameFoot). Archived, they
   // fall through to Unarchive.

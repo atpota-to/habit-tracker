@@ -28,7 +28,8 @@ import { useBoardControls } from '../boards/BoardControls.jsx'
 import DashboardView from '../boards/DashboardView.jsx'
 import TrackerBody from '../tracker/TrackerBody.jsx'
 import TrackerFoot from '../tracker/TrackerFoot.jsx'
-import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Trackers.module.css'
 import b from '../boards/Boards.module.css'
 
@@ -241,7 +242,7 @@ export default function Board() {
             title={selectedTracker.value?.name || 'Tracker'}
             titleId={inspectorTitleId}
             titleFocusable
-            icon={<RowIcon color={colorOf(selectedTracker)} icon={<TrackerGlyph tracker={selectedTracker} size={22} />} />}
+            icon={<RowIcon color={colorIdOf(selectedTracker)} icon={<TrackerGlyph tracker={selectedTracker} size={22} />} />}
             actions={
               <Button variant="secondary" size="sm" href={trackerSettingsPath(selectedTracker.uri)} linkAs={Link} aria-label={`Edit ${selectedTracker.value?.name || 'tracker'}`}>
                 Edit

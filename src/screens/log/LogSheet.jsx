@@ -58,7 +58,8 @@ import {
   refusalFor,
   sheetHeading,
 } from '../../utils/trackerPageLog.js'
-import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
 import s from './LogSheet.module.css'
 
@@ -76,7 +77,7 @@ function Picker({ trackers, entriesByTracker, now, onPick }) {
           key={t.uri}
           title={t.value?.name || 'Untitled'}
           subtitle={rowReading(t, entriesByTracker[t.uri] || [], { now })}
-          leading={<RowIcon color={colorOf(t)} icon={<TrackerGlyph tracker={t} size={22} />} />}
+          leading={<RowIcon color={colorIdOf(t)} icon={<TrackerGlyph tracker={t} size={22} />} />}
           onClick={() => onPick(t.uri)}
         />
       ))}
@@ -92,7 +93,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const entries = (tracker && store.entriesByTracker[tracker.uri]) || []
   const entry = rkey ? entries.find((e) => e.rkey === rkey) || null : null
   const kind = logKindOf(tracker)
-  const color = tracker ? colorOf(tracker) : 'grey'
+  const color = tracker ? colorIdOf(tracker) : 'grey'
   const name = tracker?.value?.name || 'Tracker'
   const refusal = tracker ? refusalFor(tracker) : ''
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }

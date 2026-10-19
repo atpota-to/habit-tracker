@@ -10,8 +10,9 @@
 //             out on a replay that already has a profile and no invite
 //   3 setup   D0b: when to check in, and who sees each one (SetupStep)
 // Everything the steps ask lives here (the picks, the typed idea, the times,
-// the visibility, the profile draft, the invite's answer), so Back and Next
-// never lose or re-ask anything.
+// the visibility, the profile draft; the invite's answer is kept for the
+// session by hooks/useReferralInvite), so Back and Next never lose or re-ask
+// anything.
 //
 // Finish ("First check-in" or "Not now"; "Done" with no check-in) writes, in
 // order: the profile (commitOnboardingProfile with utils/firstRunProfile.js
@@ -46,21 +47,11 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { commitOnboardingProfile, useProfileDraft } from '../../hooks/useProfileDraft.js'
 import { syncReminders } from '../../hooks/useReminders.js'
-import {
-  acceptReferral,
-  completeOnboarding,
-  createCheckin,
-  declineReferral,
-  followUser,
-  seedOnboarding,
-  updateCheckin,
-  useTrackers,
-} from '../../state/trackerStore.js'
+import { completeOnboarding, createCheckin, seedOnboarding, updateCheckin, useTrackers } from '../../state/trackerStore.js'
 import { closeOnboarding, openOnboarding } from '../../state/onboardingStore.js'
 import { deviceSettingsFor, getCheckinDevice, setCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { getProfiles } from '../../services/bskyService.js'
 import {
   alreadyTracking,
   checkinWrites,
@@ -76,7 +67,7 @@ import {
   startVisibility,
 } from '../../utils/firstRun.js'
 import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
-import { inviterHandle, inviterName, probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
+import { probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
 import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { useDocumentTitle } from '../auth/useDocumentTitle.js'
 import IdeasStep from './IdeasStep.jsx'
@@ -154,40 +145,13 @@ export default function FirstRun() {
   const hasProfile = !!draft.effective.hasCustom
   // The invite stays on the page once it has asked: answering it clears
   // state.pendingReferrer, and the answer is said where the question was.
+  // The question, the inviter's name and the answer are the shared prompt's
+  // (ProfileStep → settings/ReferralSheet#ReferralPrompt over
+  // hooks/useReferralInvite); this keeps only the latched referrer.
   const [referrer, setReferrer] = useState(null)
   useEffect(() => {
     if (store.pendingReferrer?.did) setReferrer((r) => r || store.pendingReferrer)
   }, [store.pendingReferrer])
-  const [inviterProfile, setInviterProfile] = useState(null)
-  useEffect(() => {
-    if (!referrer?.did) return undefined
-    let live = true
-    getProfiles([referrer.did])
-      .then((m) => live && setInviterProfile(m.get(referrer.did) || null))
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [referrer?.did])
-  const inviter = { name: inviterName(referrer, inviterProfile), handle: inviterHandle(referrer, inviterProfile) }
-  const [invite, setInvite] = useState({ answer: null, follow: false, busy: false })
-  const answerInvite = async (yes) => {
-    if (invite.answer || invite.busy || !referrer) return
-    if (!yes) {
-      declineReferral()
-      setInvite((i) => ({ ...i, answer: 'no' }))
-      return
-    }
-    setInvite((i) => ({ ...i, busy: true }))
-    try {
-      const res = await acceptReferral()
-      if (invite.follow && inviter.name) await followUser(referrer.did)
-      setInvite((i) => ({ ...i, busy: false, answer: res?.ok === false ? 'none' : 'yes' }))
-    } catch {
-      pushToast('Couldn’t save that. Try again from Settings.', 'error')
-      setInvite((i) => ({ ...i, busy: false, answer: 'none' }))
-    }
-  }
 
   const [askedYou, setAskedYou] = useState(false)
   const showProfile = !hasProfile
@@ -422,10 +386,6 @@ export default function FirstRun() {
         draft={stepDraft}
         session={session}
         referrer={referrer}
-        inviter={inviter}
-        invite={invite}
-        onInvite={answerInvite}
-        onInviteFollow={(on) => setInvite((i) => ({ ...i, follow: on }))}
         online={online !== false}
       />
     ) : (

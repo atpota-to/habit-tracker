@@ -61,7 +61,7 @@ export function engagementChoices() {
     followers: 'Only people who follow you.',
     following: 'Only people you follow.',
     mutuals: 'Only people you follow who follow you back.',
-    nobody: 'No likes or replies.',
+    nobody: 'No new likes or replies.',
   }
   return ENGAGEMENT_OPTIONS.map((o) => ({ value: o.value, title: o.label, description: lines[o.value] || o.help }))
 }

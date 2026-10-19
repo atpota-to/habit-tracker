@@ -3,7 +3,7 @@
 // with the answer; on an answer already logged it is written to that entry.
 import { useEffect, useRef, useState } from 'react'
 import { NoteInput, PrivacyNote, ResponsiveSheet } from '../../ui'
-import { labelOf } from '../../utils/labels.js'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 
 /**
  * Props
@@ -35,7 +35,7 @@ export default function NoteSheet({ open, onClose, tracker, pending = false, dro
           on a phone too (utils/mobileAutofocus.js leaves data-tap-focus alone).
           The sheet is portaled outside the card, so the tracker's colour is
           put back here for the note's button (the label solid). */}
-      <div data-tap-focus="" data-label={labelOf(tracker) || 'grey'}>
+      <div data-tap-focus="" data-label={colorIdOf(tracker)}>
         <NoteInput
           ref={field}
           value={text}

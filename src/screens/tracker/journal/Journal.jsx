@@ -19,7 +19,7 @@ import { deleteEntry, deletedWords } from '../../../utils/entryActions.js'
 import { JOURNAL_PAGE, journalDays, photoLabel, photoName } from '../../../utils/journal.js'
 import { refusalFor } from '../../../utils/trackerPageLog.js'
 import { splitAtUri } from '../../../utils/permalinks.js'
-import { colorOf } from '../TrackerIcon.jsx'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import DeletePhotosSheet from './DeletePhotosSheet.jsx'
 import PhotoViewer from './PhotoViewer.jsx'
 import s from './Journal.module.css'
@@ -57,7 +57,7 @@ function Entry({ tracker, item, did, headingLevel, canEdit, canDelete, onEdit, o
       <div className={s.entryHead}>
         <span className={s.time}>{item.time}</span>
         {item.choice && (
-          <Chip size="sm" color={colorOf(tracker)} className={s.choice}>
+          <Chip size="sm" color={colorIdOf(tracker)} className={s.choice}>
             {item.choice}
           </Chip>
         )}

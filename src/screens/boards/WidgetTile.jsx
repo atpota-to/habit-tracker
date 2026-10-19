@@ -9,7 +9,7 @@ import { Icons, Tile } from '../../ui'
 import { trackerPath } from '../../app/nav.js'
 import { widgetTile } from '../../utils/dashboard.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
-import { colorOf } from '../tracker/TrackerIcon.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import ChartPicture from './ChartPicture.jsx'
 import s from './Boards.module.css'
 
@@ -26,7 +26,7 @@ export default function WidgetTile({ widget, tracker, entries, phone, onEdit, as
   return (
     <Tile
       as={as}
-      color={tracker ? colorOf(tracker) : 'grey'}
+      color={tracker ? colorIdOf(tracker) : 'grey'}
       title={m.heading}
       offProfile={!!tracker && visibilityOf(tracker).kind === 'off-profile'}
       meta={m.meta || undefined}

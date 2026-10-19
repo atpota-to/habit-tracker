@@ -2980,9 +2980,12 @@ export async function unblockUser(subjectDid) {
 }
 
 // ---- moderation: engagement gate defaults ----
-// Account-wide default for who may like/comment on my trackers (applied to any
-// tracker without its own `engagement`). Personal UI setting on the singleton
-// preferences record. Per-tracker overrides go through setTrackerEngagement.
+// Account-wide default for who may like/reply to my trackers: what a NEW
+// tracker is stamped with (createTracker), never read by a viewer, so a
+// tracker without its own `engagement` is open to everyone
+// (utils/engagement.js#effectiveEngagement). On the singleton preferences
+// record. Per-tracker modes go through setTrackerEngagement or updateTracker;
+// applyEngagementToAll stamps it onto existing trackers.
 export function setDefaultEngagement(mode) {
   return savePreferences({ defaultEngagement: mode || 'everyone' })
 }
@@ -2995,7 +2998,7 @@ export function setDefaultVisibility(visibility) {
 export function setShowStreak(on) {
   return savePreferences({ showStreak: !!on })
 }
-// Set (or clear, with a falsy mode → inherit the account default) a single
+// Set (or clear, with a falsy mode: viewers then read 'everyone') a single
 // tracker's engagement gate.
 export function setTrackerEngagement(tracker, mode) {
   return updateTracker(tracker, { engagement: mode || undefined })
@@ -3801,12 +3804,16 @@ export function markLevelClaimed(level) {
 // new user arrives through an invite link. World-readable/social — the AppView
 // counts these per referrer to credit them. Idempotent: you can only be referred
 // once, so an existing record is never overwritten.
+// Resolves { ok: true } once the record is enqueued, else { ok: false, reason }:
+// 'attributed' (already referred: final), 'self' (your own link: final),
+// 'unconfirmed' (the referral record couldn't be read, so writing might
+// replace one: try again later) or 'signedOut'.
 export async function recordReferral(referrerDid, via = 'link') {
-  if (!did || !referrerDid) return { ok: false }
-  if (referrerDid === did) return { ok: false } // can't refer yourself
+  if (!did || !referrerDid) return { ok: false, reason: 'signedOut' }
+  if (referrerDid === did) return { ok: false, reason: 'self' } // can't refer yourself
   // Unread is not "not referred": an existing record must never be replaced.
-  if (!singletonKnown('referral') && !(await confirmSingleton('referral'))) return { ok: false }
-  if (state.referral?.value?.referrer) return { ok: false } // already attributed
+  if (!singletonKnown('referral') && !(await confirmSingleton('referral'))) return { ok: false, reason: 'unconfirmed' }
+  if (state.referral?.value?.referrer) return { ok: false, reason: 'attributed' } // already attributed
   const collection = svc.TRACKER_COLLECTIONS.referral
   const rkey = 'self'
   const record = { $type: collection, referrer: referrerDid, via, createdAt: nowIso() }
@@ -3839,12 +3846,19 @@ async function resolvePendingReferrer() {
 }
 
 // User accepted the referral: write the attribution record and clear the offer.
+// The offer is cleared only once the answer is settled (the record enqueued,
+// or one already there, or your own link): a yes that couldn't be saved
+// ('unconfirmed', 'signedOut') keeps the code and the offer, so it can be
+// answered again. Resolves recordReferral's { ok, reason }.
 export async function acceptReferral() {
   const pending = state.pendingReferrer
-  clearPendingRef()
-  set({ pendingReferrer: null })
-  if (!pending?.did) return { ok: false }
-  return recordReferral(pending.did, 'link')
+  if (!pending?.did) return { ok: false, reason: 'none' }
+  const res = await recordReferral(pending.did, 'link')
+  if (res.ok || res.reason === 'attributed' || res.reason === 'self') {
+    clearPendingRef()
+    if (state.pendingReferrer?.did === pending.did) set({ pendingReferrer: null })
+  }
+  return res
 }
 
 // User declined: discard the pending code so we don't ask again.

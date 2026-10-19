@@ -54,6 +54,7 @@ import { primeSupporters, useIsSupporter } from '../../hooks/useSupporters.js'
 import { deleteEntry } from '../../utils/entryActions.js'
 import { cardFigures, cardWords, entryNames, hasCounts, listWords, offProfileWords } from '../../utils/friendsFeed.js'
 import { reportItem } from '../moderation/items.jsx'
+import { personWords } from '../../utils/moderation.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedThread from './FeedThread.jsx'
 import s from './Friends.module.css'
@@ -98,13 +99,16 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   const desk = layout === 'desktop'
   const hint = { handle: card.actorHandle || undefined, displayName: card.actorName || undefined, avatar: card.actorAvatar || undefined }
   // The supporter badge beside the name: the AppView rows say (the card's
-  // `actorSupporter`), and teach the cache for the thread's replies; a card
-  // with no such row (a cold read, your own entries) asks once per person.
+  // `actorSupporter`), and a yes teaches the cache for the thread's replies;
+  // a card with no such row (a cold read, your own entries) asks once per
+  // person. A no is never primed and never asked again per card: the feed's
+  // supporter read turns its own failure into a no, so the card still wears
+  // the badge when the cache already knows better (the leaderboard read it).
   useEffect(() => {
-    if (card.actorDid && typeof card.actorSupporter === 'boolean') primeSupporters([[card.actorDid, card.actorSupporter]])
+    if (card.actorDid && card.actorSupporter === true) primeSupporters([[card.actorDid, true]])
   }, [card.actorDid, card.actorSupporter])
-  const lookedUp = useIsSupporter(card.actorSupporter == null ? card.actorDid : null)
-  const supporter = card.actorSupporter === true || (card.actorSupporter == null && lookedUp)
+  const cached = useIsSupporter(card.actorSupporter === true ? null : card.actorDid, { ask: card.actorSupporter == null })
+  const supporter = card.actorSupporter === true || cached
   const nameHref = mine ? YOU_PATH : card.actorDid ? profilePath(card.actorDid) : undefined
   const onName = (e) => {
     if (mine || !card.actorDid || modified(e)) return
@@ -200,7 +204,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     more = (
       <Menu
         label={`More: ${reports.length ? 'report or block' : 'block'} ${name}`}
-        items={[...reports, { label: `Block ${name}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person), separated: reports.length > 1 }]}
+        items={[...reports, { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person), separated: reports.length > 1 }]}
       />
     )
   }

@@ -2,7 +2,7 @@
 // §3.6, §6.12, §6.13). Pure: no store, no network.
 //
 //   referralSteps(badges, tiers)      the ladder: [{ at, badge, tier }] by count
-//   invitesModel({ count, state, online, loading })   what the invites page prints
+//   invitesModel({ count, state, online, loading, failed })   what the invites page prints
 //   nextStep(count, steps)            the next step still to reach, with how many more
 //   countWords(...)                   the "joined through your link" reading, honest when dark
 //   answerWords(answer, name, opts)   what the invite prompt says once answered
@@ -106,25 +106,29 @@ export function nextStep(count = 0, steps = referralSteps()) {
 /**
  * The "joined through your link" reading. `state` is the AppView's
  * (hooks/useFriendsAppView: 'dark' not configured, 'unknown' configured but
- * not yet seen answering, 'live'); `online` false means it can't be asked.
+ * not yet seen answering, 'live'); `online` false means it can't be asked;
+ * `failed` means the read itself failed (an error answer), so the count is
+ * not known whatever the AppView has shown elsewhere.
  * Returns `{ known, figure, noun, line }`: `known` is false when the count
  * can't be trusted (then no figure prints, and `line` says why), else the
- * figure and its noun ("3", "people joined through your link").
+ * figure and its noun ("3", "people"). The section's heading ("Joined
+ * through your link") says the rest, so the reading never repeats it.
  */
-export function countWords({ count = 0, state = 'dark', online = true, loading = false } = {}) {
-  const c = Math.max(0, Math.floor(Number(count) || 0))
+export function countWords({ count = 0, state = 'dark', online = true, loading = false, failed = false } = {}) {
+  const c = failed ? 0 : Math.max(0, Math.floor(Number(count) || 0))
   if (state === 'dark') return { known: false, figure: '', noun: '', line: 'Counting who joined comes online soon. Your link works now.' }
   if (loading) return { known: false, figure: '', noun: '', line: '' }
-  if (c > 0) return { known: true, figure: c.toLocaleString('en-GB'), noun: c === 1 ? 'person joined through your link' : 'people joined through your link', line: '' }
+  if (c > 0) return { known: true, figure: c.toLocaleString('en-GB'), noun: c === 1 ? 'person' : 'people', line: '' }
   if (online === false) return { known: false, figure: '', noun: '', line: 'You’re offline. Counting who joined needs a connection.' }
+  if (failed) return { known: false, figure: '', noun: '', line: 'Couldn’t count who joined just now.' }
   if (state === 'unknown') return { known: false, figure: '', noun: '', line: 'Nobody yet, as far as the app can tell. The count may still be coming online.' }
-  return { known: true, figure: '', noun: '', line: 'Nobody has joined through your link yet.' }
+  return { known: true, figure: '', noun: '', line: 'Nobody yet.' }
 }
 
 /**
  * Everything the invites page prints about the ladder and the count.
  *
- *   invitesModel({ count: 3, state: 'live', online: true })
+ *   invitesModel({ count: 3, state: 'live', online: true, failed: false })
  *   → { count, known, reading: countWords(…), xp, xpEach, xpWords, tier, steps: [{ at,
  *       people, words, badge, tier, reached, current }], next, progress }
  *
@@ -134,8 +138,8 @@ export function countWords({ count = 0, state = 'dark', online = true, loading =
  * `current` marks the highest step reached (where you are on the ladder);
  * `progress` is `{ value: count, max: next.at }` toward the next step.
  */
-export function invitesModel({ count = 0, state = 'dark', online = true, loading = false, badges = BADGES, tiers = REFERRAL_TIERS } = {}) {
-  const reading = countWords({ count, state, online, loading })
+export function invitesModel({ count = 0, state = 'dark', online = true, loading = false, failed = false, badges = BADGES, tiers = REFERRAL_TIERS } = {}) {
+  const reading = countWords({ count, state, online, loading, failed })
   const c = reading.known ? Math.max(0, Math.floor(Number(count) || 0)) : 0
   const perks = referralPerks(c)
   const ladder = referralSteps(badges, tiers)
@@ -160,8 +164,10 @@ export function invitesModel({ count = 0, state = 'dark', online = true, loading
 /**
  * What the invite prompt says once it is answered (data-map §6.13, the
  * settings row): 'yes' (saved; offline, saved to send), 'no' (nothing
- * written), 'none' (the invite was already answered, or couldn't be saved).
- * `name` is the inviter in words, or null.
+ * written), 'none' (the invite was already answered), 'self' (your own
+ * link). 'failed' is no answer: a yes that couldn't be saved, said where the
+ * question stays (offline, it says when to try again). `name` is the inviter
+ * in words, or null.
  */
 export function answerWords(answer, name, { offline = false, followed = false } = {}) {
   const who = name || 'They'
@@ -172,6 +178,8 @@ export function answerWords(answer, name, { offline = false, followed = false } 
   }
   if (answer === 'no') return 'No problem. Nothing was saved.'
   if (answer === 'none') return 'That invite was already answered.'
+  if (answer === 'self') return 'That link is your own, so there’s nothing to answer.'
+  if (answer === 'failed') return offline ? 'Couldn’t save that while you’re offline. Try again once you’re back online.' : 'Couldn’t save that. Try again.'
   return ''
 }
 

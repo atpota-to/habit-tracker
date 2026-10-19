@@ -4,11 +4,15 @@
  * GET with the frontend session token (Bearer). Resolves the token → DID (same
  * store the OAuth session endpoint uses), then returns the supporter row. Shape:
  *   { success, authenticated, supporter: { active, tier, source } | null }
+ * `supporter: null` with success:true means "not a supporter", so it is only
+ * ever sent for a row the read actually answered. When the supporter row can't
+ * be read (lib/stripe#getSupporter throws), this answers 503 success:false,
+ * which the client reads as unknown and keeps what it knew.
  * Never exposes Stripe ids to the client — just the badge-relevant bits.
  */
 
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { getSupporter, isStripeConfigured } = require('../../lib/stripe');
+const { getSupporter, isStripeConfigured, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -36,7 +40,15 @@ module.exports = async (req, res) => {
       return res.status(code).json({ success: false, authenticated: false });
     }
 
-    const row = await getSupporter(validation.userDid);
+    let row;
+    try {
+      row = await getSupporter(validation.userDid);
+    } catch (error) {
+      if (error && error.code === SUPPORTER_READ_FAILED) {
+        return res.status(503).json({ success: false, authenticated: true, error: 'Supporter status unavailable' });
+      }
+      throw error;
+    }
     const supporter = row
       ? { active: row.status === 'active', tier: row.tier || null, source: row.source || 'stripe' }
       : null;

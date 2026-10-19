@@ -22,7 +22,8 @@ import { joinChallenge, joinChallengeByClone, spaceOf, toggleCheckinTracker, upd
 import { pushToast } from '../../state/toastStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { checkinWords, joinModel, joinSentence, ruleLine } from '../../utils/groups.js'
-import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Challenge.module.css'
 
 export default function JoinSheet({ open, onClose, challenge, displayName, color }) {
@@ -101,7 +102,7 @@ export default function JoinSheet({ open, onClose, challenge, displayName, color
               value={o.value}
               title={o.title}
               description={o.description}
-              color={colorOf(o.tracker)}
+              color={colorIdOf(o.tracker)}
               icon={<TrackerGlyph tracker={o.tracker} size={13} />}
             />
           ))}

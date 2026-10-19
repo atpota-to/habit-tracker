@@ -83,19 +83,40 @@ async function upsertSupporter(did, fields) {
   return true;
 }
 
-/** Read a supporter row by DID, or null if none / Supabase unavailable. */
+/** The code on the error getSupporter throws when it couldn't read the row. */
+const SUPPORTER_READ_FAILED = 'SUPPORTER_READ_FAILED';
+
+function supporterReadError(message) {
+  const err = new Error(`Couldn't read supporter status: ${message}`);
+  err.code = SUPPORTER_READ_FAILED;
+  return err;
+}
+
+/**
+ * Read a supporter row by DID: the row, or null when there is none. Throws
+ * (err.code === SUPPORTER_READ_FAILED) when the row couldn't be read, because
+ * Supabase is unavailable or the query errored: "couldn't ask" is not "not a
+ * supporter", and a caller must never answer as if it were (status.js answers
+ * 503 so the client keeps what it knew instead of offering checkout again).
+ */
 async function getSupporter(did) {
   if (!did) return null;
   const supabase = getSupabaseClient();
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from(SUPPORTERS_TABLE)
-    .select('*')
-    .eq('did', did)
-    .maybeSingle();
+  if (!supabase) throw supporterReadError('Supabase unavailable');
+  let data;
+  let error;
+  try {
+    ({ data, error } = await supabase
+      .from(SUPPORTERS_TABLE)
+      .select('*')
+      .eq('did', did)
+      .maybeSingle());
+  } catch (e) {
+    error = e || { message: 'read threw' };
+  }
   if (error) {
     console.error('❌ Failed to read supporter row:', error.message);
-    return null;
+    throw supporterReadError(error.message);
   }
   return data || null;
 }
@@ -137,6 +158,7 @@ module.exports = {
   planForPriceId,
   upsertSupporter,
   getSupporter,
+  SUPPORTER_READ_FAILED,
   resolveUserDid,
   PLAN_ENV,
 };

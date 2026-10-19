@@ -51,7 +51,7 @@ import { formatReading } from './format.js'
 import { weekWindow, dayName } from './dates.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
-import { labelOf } from './labels.js'
+import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
 
 /** An upcoming check-in this close (minutes) reads as the hero's "6 to go" (D1 at 20:20, asking at 20:30). */
 export const SOON_MINUTES = 60
@@ -162,66 +162,6 @@ export function randomStretch(window, count, k) {
 }
 
 /* ==========================================================================
-   Tracker glyphs
-   ========================================================================== */
-
-// A tracker's emoji, its name or its kind → one of the shared glyphs in
-// src/ui/icons.jsx (the screen maps the name to the component). The artboards
-// draw line glyphs, never the emoji itself.
-const EMOJI_GLYPH = [
-  [/^(🏃|🏃‍♀|🏃‍♂|👟|🥾)/u, 'run'],
-  [/^(💧|🚰|🥤|🫗)/u, 'water'],
-  [/^(🙂|😊|😀|😃|😄|😐|🙁|😔|😌|🥰|😍|🤩|😢|😞)/u, 'mood'],
-  [/^(🤸|🧎|🙆)/u, 'stretch'],
-  [/^(🏋|💪|🤾)/u, 'strength'],
-  [/^(🌱|🪴|🌿|🌻|🌷|🥕|🍅|🌾)/u, 'garden'],
-  [/^(📖|📚|📕|📗|📘|📙|🔖)/u, 'book'],
-  [/^(🧘|🕯|☮)/u, 'meditate'],
-  [/^(⚖|🏷)/u, 'weight'],
-  [/^(😴|🛌|💤|🌙)/u, 'sleep'],
-  [/^(🏆|🥇|🎯|🏅)/u, 'trophy'],
-  [/^(🔨|🛠|🧱|🏗|🪚|🔧)/u, 'project'],
-]
-const NAME_GLYPH = [
-  [/\b(run|running|jog|jogging|5k|10k)\b/i, 'run'],
-  [/\b(water|drink|hydrat\w*)\b/i, 'water'],
-  [/\b(mood|feel\w*|happiness)\b/i, 'mood'],
-  [/\b(stretch\w*|yoga|mobility)\b/i, 'stretch'],
-  [/\b(strength|lift\w*|gym|workout|weights|squat\w*)\b/i, 'strength'],
-  [/\b(garden\w*|plant\w*|allotment)\b/i, 'garden'],
-  [/\b(read\w*|book\w*)\b/i, 'book'],
-  [/\b(meditat\w*|mindful\w*|breath\w*)\b/i, 'meditate'],
-  [/\b(weight|weigh\w*)\b/i, 'weight'],
-  [/\b(sleep\w*|bed\w*|nap)\b/i, 'sleep'],
-]
-const KIND_GLYPH = {
-  toggle: 'yesNo',
-  counter: 'count',
-  value: 'amount',
-  rating: 'rating',
-  time: 'time',
-  list: 'notes',
-  dataset: 'form',
-  project: 'project',
-  game: 'trophy',
-}
-
-/** The glyph name for a tracker: by its emoji, then its name, then its kind ('amount' when nothing fits). */
-export function glyphNameFor(tracker) {
-  const v = tracker?.value || {}
-  const emoji = String(v.icon || '').trim()
-  if (emoji) for (const [re, g] of EMOJI_GLYPH) if (re.test(emoji)) return g
-  const name = String(v.name || '')
-  for (const [re, g] of NAME_GLYPH) if (re.test(name)) return g
-  const sub = substrateOf(tracker)
-  if (sub === 'number') return KIND_GLYPH[inputMethodOf(tracker) || 'value'] || 'amount'
-  return KIND_GLYPH[sub] || 'amount'
-}
-
-/** A tracker's label id for data-label: its colour, or 'grey'. */
-export const colorOf = (tracker) => labelOf(tracker) || 'grey'
-
-/* ==========================================================================
    Check-ins: the hero, the rest, last night
    ========================================================================== */
 
@@ -239,7 +179,7 @@ export function hasCheckins(config) {
   return configOf(config).list.length > 0
 }
 
-const queueChips = (queue) => queue.map((q) => ({ id: q.uri, name: q.tracker?.value?.name || 'Untitled', color: colorOf(q.tracker) }))
+const queueChips = (queue) => queue.map((q) => ({ id: q.uri, name: q.tracker?.value?.name || 'Untitled', color: colorIdOf(q.tracker) }))
 
 /**
  * One ranked check-in as Home reads it at `now`: its state for the hero, the
@@ -523,7 +463,7 @@ export function homeCheckins({ config, deviceFor = () => null, records = [], tra
       reason: cu.reason,
       title: n === 1 ? 'One left from last night' : `${n} left from last night`,
       text: `${subject} ${verb} open until ${untilWords(cu.until)}, and will be dated ${weekdayOf(cu.date)}.`,
-      color: colorOf(byUri.get(uris[0])),
+      color: colorIdOf(byUri.get(uris[0])),
       uris,
       names,
     })
@@ -664,7 +604,7 @@ export function soFarToday({ trackers = [], entriesByTracker = {}, config = null
     if (!w) continue
     const last = onDay(entries, key).map(stampOf).filter((s) => Number.isFinite(Date.parse(s))).sort().pop()
     const clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null
-    out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorOf(t), glyph: glyphNameFor(t), value: clock ? `${w.text} · ${clock}` : w.text })
+    out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value: clock ? `${w.text} · ${clock}` : w.text })
   }
   return out
 }
@@ -816,7 +756,7 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
         value = zeroOf(`${figure(sum(thisWeek), scale)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(sum(lastWeek), scale)}`
       }
     }
-    if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorOf(t), glyph: glyphNameFor(t), value })
+    if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value })
   }
   return out
 }
@@ -924,7 +864,7 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
     ledgerRows(ts, entriesByTracker, { window: win, now, ctx }).map((r, i) => ({
       id: r.id,
       name: r.name,
-      color: colorOf(ts[i]),
+      color: colorIdOf(ts[i]),
       offProfile: ts[i].value?.visibility !== 'public',
       href: hrefFor(ts[i]),
       cells: r.cells.map((c) => ledgerCell(c, pending.has(r.trackerUri), pendingWords)),

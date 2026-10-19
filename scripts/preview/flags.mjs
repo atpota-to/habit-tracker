@@ -8,6 +8,15 @@ import { createHash } from 'node:crypto'
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
 export const STRIPE_MODES = ['off', 'configured', 'supporter']
 
+/**
+ * --report <mode>: what the fake BFF's /moderation/report answers, so every
+ * state of the report sheet can be shot: sent (the default: a stored
+ * report), not-set-up (503 not_configured: nowhere to keep reports),
+ * signed-out (401: the session has lapsed), rate-limited (429), error (500),
+ * hold (no answer before the shot: Send stays busy).
+ */
+export const REPORT_MODES = ['sent', 'not-set-up', 'signed-out', 'rate-limited', 'error', 'hold']
+
 /** --bsky-profile: the account's own Bluesky bio, on the record and the public profile. */
 export const BSKY_BIO = 'Runner, lifter, slow gardener.'
 
@@ -23,12 +32,13 @@ export function bskyProfileRecord(fixture) {
 /**
  * What a run-wide flag appends to a file name, so shots with and without it
  * never overwrite each other: -social, -appview-<mode>, -unread, -referral,
- * -stripe-<mode>, -bsky-profile, -offline, -fail-writes-<kind>[-<collection>].
- * '' when none is on.
+ * -stripe-<mode>, -bsky-profile, -offline, -fail-writes-<kind>[-<collection>],
+ * -report-<mode> (any but the default, sent). '' when none is on.
  */
 export function flagSuffix(sc = {}) {
   const fail = sc.failWrites && ['fail-writes', sc.failWrites.kind, sc.failWrites.collection && sc.failWrites.collection.replace(/[^A-Za-z0-9]+/g, '-')].filter(Boolean).join('-')
-  return [sc.social && 'social', sc.appview && `appview-${sc.appview}`, sc.unread && 'unread', sc.referral && 'referral', sc.stripe && `stripe-${sc.stripe}`, sc.bskyProfile && 'bsky-profile', sc.offline && 'offline', fail]
+  const report = sc.report && sc.report !== 'sent' && `report-${sc.report}`
+  return [sc.social && 'social', sc.appview && `appview-${sc.appview}`, sc.unread && 'unread', sc.referral && 'referral', sc.stripe && `stripe-${sc.stripe}`, sc.bskyProfile && 'bsky-profile', sc.offline && 'offline', fail, report]
     .filter(Boolean)
     .map((w) => `-${w}`)
     .join('')
@@ -87,11 +97,17 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     upload (two photos never share one)
  *   /oauth/proxy writes               with --fail-writes: 503 or 400, as the
  *                                     real BFF relays a PDS refusal
+ *   /moderation/report                with --report: what
+ *                                     backend/api/moderation/report.js
+ *                                     answers in that state (hold is
+ *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
+  const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
+  if (refused) return refused
   if (route === '/api/stripe/status' && stripe) {
     return json({
       success: true,
@@ -114,6 +130,23 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
     return json({ success: true, data: { blob: { $type: 'blob', ref: { $link: `bafkreipreview${digest.slice(0, 40)}` }, mimeType: b.encoding || 'image/jpeg', size: bytes.length || 1 } } })
   }
   return null
+}
+
+// The real endpoint's answer for a --report mode it refuses in, or null (sent,
+// hold, none: shoot.mjs#handleBff stores it as before).
+function reportAnswer(mode) {
+  switch (mode) {
+    case 'not-set-up':
+      return json({ success: false, code: 'not_configured', error: 'Reporting is not set up here' }, 503)
+    case 'signed-out':
+      return json({ success: false, authenticated: false }, 401)
+    case 'rate-limited':
+      return json({ success: false, code: 'rate_limited', error: 'Too many reports. Try again later.' }, 429)
+    case 'error':
+      return json({ success: false, error: 'Could not save report' }, 500)
+    default:
+      return null
+  }
 }
 
 function stripeUrl(route, postData) {

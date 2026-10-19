@@ -2,10 +2,15 @@
 // (your app profile wins field by field over Bluesky's, utils/profile.js),
 // the badge you wear beside your name, the supporter badge when you support
 // the app (P6.15: D15's chip; your status from the backend, or the public
-// supporters table, so it shows as soon as either knows), and Edit; the level card (Level 9
+// supporters table, so it shows as soon as either knows; beside the name on
+// desktop, on its own line under the handle on a phone, as D15's chip row,
+// so the name and handle stay a pair, and hung under the avatar's row so
+// the avatar, the pair and Edit sit exactly where they do without it), and
+// Edit; the level card (Level 9
 // Committed, XP to the next level, the ink bar, your check-in streak) and
 // your badges, both opening Achievements; then Settings as D16's rows
-// (SettingsRows, the same rows the Settings page shows) and Sign out.
+// (SettingsRows, the same rows the Settings page shows, less the Support
+// row's "Supporter": the head says it) and Sign out.
 //
 // Phone: one column, as D16 (the level card and badges, then Settings).
 // Desktop: the head across the top, Settings in the main column and the
@@ -37,7 +42,7 @@ import { BadgeIcon, BadgeStack } from './BadgeIcon.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import s from './You.module.css'
 
-function Head({ titleId, wearing }) {
+function Head({ titleId, wearing, phone }) {
   const { session } = useAuth()
   const { profile } = useTrackers()
   const p = effectiveProfile(profile?.value, session)
@@ -59,10 +64,15 @@ function Head({ titleId, wearing }) {
               <BadgeIcon id={wearing.id} size={24} />
             </span>
           )}
-          {supporter && <SupporterBadge className={s.supporter} />}
+          {supporter && !phone && <SupporterBadge className={s.supporter} />}
         </div>
         {showHandle && <span className={s.handle}>@{session.handle}</span>}
       </div>
+      {supporter && phone && (
+        <div className={s.meta}>
+          <SupporterBadge />
+        </div>
+      )}
       <Button variant="secondary" size="sm" pill href="/profile/edit" linkAs={Link} aria-label="Edit your profile" className={s.edit}>
         Edit
       </Button>
@@ -144,14 +154,14 @@ export default function You() {
       className={s.settings}
       action={{ label: 'All settings', href: SETTINGS_PATH, linkAs: Link }}
     >
-      <SettingsRows layout="list" labelledBy={settingsId} />
+      <SettingsRows layout="list" labelledBy={settingsId} supporterInHead />
     </Section>
   )
   const rail = phone ? undefined : railFits ? 'beside' : 'above'
   return (
     <Screen name="you" labelledBy={titleId} className={s.screen}>
       <div className={s.column}>
-        <Head titleId={titleId} wearing={wearing} />
+        <Head titleId={titleId} wearing={wearing} phone={phone} />
         <div className={s.syncRow}>
           <SyncStatus layout="phone" />
         </div>

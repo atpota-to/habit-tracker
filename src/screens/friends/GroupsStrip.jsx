@@ -15,7 +15,7 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
-import { labelOf } from '../../utils/labels.js'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
 import { featuredKicker, featuredLine, membersText } from '../../utils/friendsGroups.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
@@ -25,8 +25,7 @@ const cx = (...a) => a.filter(Boolean).join(' ')
 
 /** A challenge's colour: the tracker you count it with, else grey. */
 function colorOf(entry) {
-  const t = entry?.participation ? trackerByUri(entry.participation.value?.tracker) : null
-  return labelOf(t) || 'grey'
+  return colorIdOf(entry?.participation ? trackerByUri(entry.participation.value?.tracker) : null)
 }
 
 /** Your standing in one challenge, as the figure its card prints (the Groups row's rule). */

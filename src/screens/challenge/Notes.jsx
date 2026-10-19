@@ -17,7 +17,7 @@
 import { useRef, useState } from 'react'
 import { Card, FeedReplies, Icons, Menu, Section, initialsOf } from '../../ui'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
-import { whoWords } from '../../utils/moderation.js'
+import { personWords } from '../../utils/moderation.js'
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -102,7 +102,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
 function noteMenu(note, profile, viewerDid, mod) {
   if (!note?.did || note.did === viewerDid) return null
   const person = { did: note.did, handle: profile?.handle || undefined, name: profile?.displayName || undefined }
-  const who = person.name || whoWords(person)
+  const who = personWords(person)
   const report = reportItem(
     { type: 'comment', noun: 'note', uri: note.uri, did: note.did, collection: TRACKER_COLLECTIONS.comment, handle: person.handle, name: person.name, label: note.text },
     viewerDid,

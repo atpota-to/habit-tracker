@@ -9,7 +9,8 @@ import { stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { trackerPath } from '../../app/nav.js'
 import { substrateOf, inputMethodOf } from '../../constants/kinds.js'
 import { rowReading } from '../../utils/boardTiles.js'
-import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 
 // The word on a "sheet" action (D4): Rate a rating, Note a list, else Log.
 function sheetWord(tracker) {
@@ -46,7 +47,7 @@ export default function TrackerListRow({ tracker, entries, now, ctx, running, li
   return (
     <TrackerRow
       as={as}
-      color={colorOf(tracker)}
+      color={colorIdOf(tracker)}
       icon={<TrackerGlyph tracker={tracker} />}
       name={name}
       subtitle={subtitle}

@@ -6,9 +6,11 @@
 //   items: [{ label: 'Block', onSelect: () => mod.block(person) }, …]
 //   {mod.dialogs}
 //
-// - Block asks first (it also unfollows, and they aren't told), writes
+// - Block asks first, saying what it does (it also unfollows when you
+//   follow them; they aren't told, but a block is a public record), writes
 //   through the offline-first store (`blockUser`) and offers Undo, which
 //   puts the follow back too when there was one (screens/moderation/block.js).
+//   A person is named the one moderation way (utils/moderation.js#personWords).
 // - Report opens the one report sheet (screens/moderation/ReportSheet.jsx,
 //   through app/overlays.js#openReport), for an account, a tracker, a
 //   check-in, a reply or a challenge. A report is private: it goes to the
@@ -18,14 +20,14 @@
 import { useState } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { openReport } from '../../app/overlays.js'
-import { whoWords } from '../../utils/moderation.js'
-import { BLOCK_WORDS, blockWithUndo } from '../moderation/block.js'
+import { personWords, whoWords } from '../../utils/moderation.js'
+import { blockLine, blockWithUndo } from '../moderation/block.js'
 import { canReport } from '../moderation/items.jsx'
 
-export { whoWords, blockWithUndo, canReport }
+export { personWords, whoWords, blockWithUndo, canReport }
 
 function BlockDialog({ open, person, onClose }) {
-  const who = whoWords(person)
+  const who = personWords(person)
   const confirm = () => {
     onClose()
     blockWithUndo(person)
@@ -35,7 +37,7 @@ function BlockDialog({ open, person, onClose }) {
       open={open}
       onClose={onClose}
       title={`Block ${who}?`}
-      description={BLOCK_WORDS}
+      description={blockLine(person?.did)}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

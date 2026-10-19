@@ -6,9 +6,10 @@
 // A held overlay (one that arrived during the check-in, or over another
 // overlay) opens at the first moment nothing holds it: holdsCompose decides,
 // on every route change and every overlay change.
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Component, Suspense, lazy, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { setBskyComposeHandler } from '../state/uiStore.js'
+import { pushToast } from '../state/toastStore.js'
 import { closeOverlay, composeHandler, getOverlays, holdsCompose, releaseHeld, useOverlays } from './overlays.js'
 import Composer from './Composer.jsx'
 
@@ -17,6 +18,25 @@ const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
 
 // Long enough for the sheet's exit (--dur-sheet, 240ms) before it unmounts.
 const EXIT_MS = 260
+
+// A sheet that fails to load (its chunk isn't cached and the device is
+// offline) or throws while drawing closes with a toast, rather than taking
+// the screen under it to the route's error page.
+class OverlayBoundary extends Component {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    pushToast(offline ? 'That needs a connection the first time. Try again when you’re back online.' : 'Couldn’t open that. Try again.', 'error', 5000)
+    if (import.meta.env?.DEV) console.warn('Overlay failed:', error)
+    this.props.onFail()
+  }
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
 
 // What each overlay kind draws: ({ open, payload, onClose }) => node.
 const KINDS = {
@@ -46,7 +66,11 @@ function Overlay({ overlay }) {
     return () => clearTimeout(t)
   }, [open, overlay.id])
   if (!Draw) return null
-  return <Draw open={open} payload={overlay.payload} onClose={() => setOpen(false)} />
+  return (
+    <OverlayBoundary onFail={() => closeOverlay(overlay.id)}>
+      <Draw open={open} payload={overlay.payload} onClose={() => setOpen(false)} />
+    </OverlayBoundary>
+  )
 }
 
 export default function OverlayHost() {

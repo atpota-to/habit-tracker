@@ -25,7 +25,7 @@ on the page went wrong (see "Failure checks").
 | `socialFixture.mjs` | `--social`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`), the `--verbose` write log, the `choose:` step, and the `PREVIEW_URL` server check. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`), the `--verbose` write log, the `choose:` step, and the `PREVIEW_URL` server check. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
 entirely from outside the app. It imports one app module, the framework-free
@@ -62,7 +62,7 @@ real Gabarito and Rethink Sans with no font cache to fetch.
      change: add its rows to `fixture.records`.
    - `/spaces/read`, `/oauth/upload-blob` (a blob ref with a CID of its own
      per upload), `/oauth/logout`, `/moderation/report` (accepted, with a
-     report id), the Stripe hand-offs (`/api/stripe/create-checkout-session`
+     report id, unless `--report` says otherwise), the Stripe hand-offs (`/api/stripe/create-checkout-session`
      and `create-portal-session` answer 204, so the form POST leaves the page
      where it is; `--verbose` prints the dummy Stripe URL it would have gone
      to), `/api/stripe/status` with `--stripe`; anything else under
@@ -151,7 +151,8 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
                      first, then substring, then any visible text. Repeatable, in order.
                      sel:<css> clicks a selector, nth:<n>:<text> the n-th match (0-based),
                      choose:<label>=<option> picks an option (its text, else its value) in
-                     the native <select> with that label
+                     the native <select> with that label. A control marked aria-disabled
+                     (the report sheet's Send offline) is pressed anyway, as a person can
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
@@ -172,6 +173,8 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
                      name, a handle or a DID; as if the app was opened with ?ref=<handle>
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
                      configured (no subscription) or supporter (an active one)
+--report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
+                     not-set-up | signed-out | rate-limited | error | hold
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
 --offline            the browser goes offline once the app has booted and loaded
 --no-shortcuts       turn this device's keyboard shortcuts off (tracker-keyboard-shortcuts = 0)
@@ -251,8 +254,8 @@ path) and `create-account`; `--booting` gives `booting`; a variant is appended
 `settings-spaces-with-spaces` with it; a space record's own name already
 starts `space-`). The run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-stripe-<mode>`,
-`-bsky-profile`, `-offline`, `-fail-writes-<kind>[-<collection>]`
-(`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
+`-bsky-profile`, `-offline`, `-fail-writes-<kind>[-<collection>]`,
+`-report-<mode>` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
 `friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`).
 
 ## `--all`
@@ -421,7 +424,7 @@ that differs from the artboard (see "Known gaps" below):
 | **Mira Okafor** `miraokafor.bsky.social` | today 20:06 to 20:12: Run 8.4 km ("Canal loop, finally dry."), Water 8 of 8, Meditate, Reading 40m; 3 likes (Jonas, Sam and Alex: the filled heart) and Sam's reply "Dry at last. Same loop tomorrow?" on her Run; this week Run 32.1 km, Reading 5h 05m, the garden note "Picked chard. Last of the tomatoes are on the sill."; five nights of Sleep averaging 7h 20m under a mean goal (D15's tile, "7h 20m · average this week"); her own profile record ("Runner, slow gardener, reads on the bus."); Level 14 Dedicated, 212 followers, 180 following, the head on one line (no supporter chip, as D15 draws it); referred 5; an **unlisted** Mood she rates at 20:11, inside her card's window, which must never show |
 | **Sam Lee** `samlee.bsky.social` | today 19:15: Reading 1h 10m, Water 6 of 8; an **unlisted** Run, 22.4 km in October, that still counts on Autumn kilometres (and so stays off Discover and his profile); replies on Alex's Thursday run |
 | **Jonas Berg** `jonasberg.bsky.social` | today's morning check-in 07:40: Run 12.0 km, Sleep 6h 50m, Stretch; Run 58.3 km in October; shows his check-in streak (22 days; preferences, check-ins and their occurrences on his PDS); Level 16; his invite-only, unlisted **Sunday long runs** (Alex, Mira and Sam on the list) |
-| **Ana Ruiz** | Run 31.0 km in October, push-ups (only people she follows can reply, and she follows Alex, so Alex may); made **100 km in November** (starts on the 1st, 214 in, Jonas among them); follows Alex since Thursday |
+| **Ana Ruiz** | Run 31.0 km in October, push-ups (only people she follows can reply, and she follows Alex, so Alex may); made **100 km in November** (starts on the 1st, 214 in, Jonas among them, and his note on it: "Canal loop on the 1st, anyone?"); follows Alex since Thursday |
 | **Tomas Kral** | Couch to 5k, Run 9.8 km in October, steps (only his followers can reply, so Alex reads "Only followers can respond here."); followed Alex this morning |
 | **Priya Nair** | Climbing rows (a dataset: route, grade, attempts, sent), sleep; made **8 glasses, 30 days** (running to 31 December, 1,204 in: "1.2k"; D12's "Start any day" is a gap); the one supporter (the badge on the leaderboard and her cards) |
 | **Ben Ortiz** | guitar practice sessions (Scales, Songs); only people he follows can reply, and he doesn't follow Alex: "Only people the owner follows can respond here." (`activity:Ben`) |
@@ -508,6 +511,26 @@ node scripts/preview/shoot.mjs --stripe supporter /settings --full
 node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click Monthly --tag checkout
 ```
 
+## `--report <sent|not-set-up|signed-out|rate-limited|error|hold>`
+
+What the fake BFF's `/moderation/report` answers, so every state of the one
+report sheet (`screens/moderation/ReportSheet.jsx`) can be shot. Each answer
+is the one `backend/api/moderation/report.js` sends in that state: `sent` (the
+default: a stored report, then the thanks and Block), `not-set-up` (`503 {
+code: 'not_configured' }`: nowhere to keep reports, so the sheet says
+reporting isn't available and still offers Block), `signed-out` (401: the
+lapsed line and Sign in), `rate-limited` (`429 { code: 'rate_limited' }`),
+`error` (500: "Couldn't send the report"), `hold` (no answer before the shot,
+so Send stays busy). Offline needs no flag: `--offline` (Send is marked
+aria-disabled and says it needs a connection; `--click "Send report"` still
+presses it).
+
+```
+node scripts/preview/shoot.mjs --social --report signed-out /friends --click "More: report or block" --click "Report Run 8.4 km" --click Spam --click "Send report" --size both --theme both
+node scripts/preview/shoot.mjs --social --report hold /friends --click "More: report or block" --click "Report Run 8.4 km" --click Spam --click "Send report" --tag busy
+node scripts/preview/shoot.mjs --social "challenge:100 km in November" --click "More: Jonas Berg" --click "Report this note" --tag note   # someone else's note
+```
+
 ## `--bsky-profile`
 
 Puts an `app.bsky.actor.profile` record (rkey `self`: "Alex Rivera", a bio,
@@ -590,8 +613,10 @@ Mon(−6) … Sun(0). The account is `@alexrivera.bsky.social`, "Alex Rivera".
 
 Each tracker carries its check-in question in `prompt` ("How far did you
 run?", "How was today, overall?", "Did you train today?" from the artboards;
-the rest invented). None sets its own `engagement`, so they inherit the
-account default.
+the rest invented). None sets its own `engagement`, so every one is open to
+everyone (a viewer applies a tracker's own field, and one without it is
+open); the account default, `defaultEngagement: 'following'`, is only what a
+new tracker is stamped with.
 
 **Check-ins.** The `to.atpota.tracker.checkins` singleton holds three:
 `morning` (Meditate, Weight) and `evening` (Water, Stretch, Mood, Run,

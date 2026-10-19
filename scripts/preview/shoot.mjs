@@ -61,7 +61,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { buildDirectory, buildSocialFixture, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
-import { BSKY_BIO, STRIPE_MODES, bffExtra, bskyProfileRecord, chooseOption, describeWrite, flagSuffix, parseFailWrites, serverEnv, serverEnvProblems } from './flags.mjs'
+import { BSKY_BIO, REPORT_MODES, STRIPE_MODES, bffExtra, bskyProfileRecord, chooseOption, describeWrite, flagSuffix, parseFailWrites, serverEnv, serverEnvProblems } from './flags.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -177,6 +177,8 @@ Flags
   --referral <who>     a pending referral from one of the fixture people (key, name, handle or
                        DID), as if the app was opened with ?ref=<handle>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
+  --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
+                       | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
   --offline            take the browser offline once the app has booted and loaded
   --no-shortcuts       turn the device's keyboard shortcuts off (tracker-keyboard-shortcuts)
@@ -228,6 +230,7 @@ function parseArgs(argv) {
     unread: false,
     referral: null,
     stripe: null,
+    report: null,
     bskyProfile: false,
     offline: false,
     loggedOut: false,
@@ -286,6 +289,9 @@ function parseArgs(argv) {
     else if (a === '--stripe') {
       o.stripe = val()
       if (!STRIPE_MODES.includes(o.stripe)) throw new Error(`--stripe must be ${STRIPE_MODES.join(' | ')}`)
+    } else if (a === '--report') {
+      o.report = val()
+      if (!REPORT_MODES.includes(o.report)) throw new Error(`--report must be ${REPORT_MODES.join(' | ')}`)
     } else if (a === '--bsky-profile') o.bskyProfile = true
     else if (a === '--offline') o.offline = true
     else if (a === '--logged-out') o.loggedOut = true
@@ -654,7 +660,7 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
 function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, failWrites: extra.failWrites, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   if (route === '/oauth/session') {
     // --logged-out: what the real BFF says to a browser with no session, so
@@ -1064,7 +1070,7 @@ async function main() {
   const baseSocial = opts.social ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
-  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, failWrites: opts.failWrites }
+  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, failWrites: opts.failWrites, report: opts.report }
 
   const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces }
   const jobs = opts.all
@@ -1218,22 +1224,24 @@ async function main() {
 
     // The fake BFF, with a count of requests in flight so a shot waits for
     // the store's load to finish. --booting holds /oauth/session open until
-    // the shot is taken.
+    // the shot is taken, and --report hold a report's POST.
     const activity = { inflight: 0, last: 0 }
     let hold = null
     await context.route(`**${BFF_PATH}/**`, async (route) => {
       const req = route.request()
       const url = new URL(req.url())
-      const held = scenario.booting && url.pathname === `${BFF_PATH}/oauth/session` ? hold : null
+      const held =
+        (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) || (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) ? hold : null
       if (!held) activity.inflight++
       activity.last = Date.now()
       try {
         if (held) await held.promise
         const xrpc = req.headers()['x-xrpc-method']
-        const res = handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, state: bffState })
+        const res = handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
         // Every write the app makes lands in the fake PDS (and is echoed with --verbose).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
-        if (wrote) console.log(`    ${label} ${currentPath} ${res.status >= 400 ? `was refused (${res.status}, --fail-writes)` : 'wrote'} ${wrote}`)
+        const refusedBy = url.pathname.endsWith('/moderation/report') ? '--report' : '--fail-writes'
+        if (wrote) console.log(`    ${label} ${currentPath} ${res.status >= 400 ? `was refused (${res.status}, ${refusedBy})` : 'wrote'} ${wrote}`)
         await route.fulfill(res)
       } catch {
         // The page moved on (or the context closed) while a request was held.
@@ -1311,7 +1319,7 @@ async function main() {
     try {
       for (const job of unit.jobs) {
         currentPath = job.path
-        if (scenario.booting || opts.appview === 'hold') hold = deferred()
+        if (scenario.booting || opts.appview === 'hold' || opts.report === 'hold') hold = deferred()
         const file = join(outDir, `${job.name}-${sizeName}-${themeLabel}.png`)
         try {
           if (opts.offline) await context.setOffline(false)
@@ -1509,7 +1517,11 @@ async function runStep(page, step) {
         loc = (await exactText.count()) > nth ? exactText.nth(nth) : page.getByText(text, { exact: false }).nth(nth)
       }
     }
-    await loc.click({ timeout: 4000 })
+    // A control marked aria-disabled still takes a press (it stays focusable
+    // and says why it can't act, like the report sheet's Send offline), but
+    // Playwright waits for it to be enabled: press it as a person would.
+    const marked = await loc.evaluate((el) => !!el.closest('[aria-disabled="true"]'), null, { timeout: 4000 })
+    await loc.click({ timeout: 4000, force: marked })
   }
   await page.waitForTimeout(350)
 }

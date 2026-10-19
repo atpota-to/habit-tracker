@@ -2,7 +2,6 @@
 // inspector and the Trackers list print about one tracker. Plan P4.3, spec §6
 // "A tracker", artboards D6 and the DD3 inspector.
 //
-//   glyphFor(t)            the icon the tracker wears (an Icons name)
 //   visibilityOf(t)        Public / Off your profile / A private space (spec §7)
 //   goalRowWords(t)        "20 km a week" (D6's Goal row)
 //   askedIn(t, checkins)   which check-ins ask for it, and the row's words
@@ -11,6 +10,9 @@
 //   weekStats(...)         a number tracker's week in figures
 //   historyItems(...)      every entry, newest first, as lines
 //   mainAction(...)        the foot: the main action and the quick pick
+//
+// The glyph and colour a tracker wears are utils/trackerGlyph.js's, as on
+// every other screen.
 //
 // No React, no store, no Date.now() without a `now` argument where the answer
 // depends on the day: everything runs under plain Node
@@ -42,57 +44,6 @@ const nameOf = (t) => t?.value?.name || 'This tracker'
 const realOf = (e, scale) => {
   const v = Number(e?.value?.value)
   return Number.isFinite(v) ? fromStored(v, scale) : null
-}
-
-/* ==========================================================================
-   The icon
-   ========================================================================== */
-
-// The tracker's own emoji, read by its first code point (so 🏋️ and 🏃‍♀️ match).
-const EMOJI_GLYPH = {
-  '💧': 'water', '🚰': 'water', '🥤': 'water', '🫗': 'water',
-  '🤸': 'stretch', '🧎': 'stretch',
-  '🙂': 'mood', '😊': 'mood', '😀': 'mood', '😃': 'mood', '😌': 'mood', '🫠': 'mood',
-  '🏃': 'run', '👟': 'run', '🚴': 'run', '🏊': 'run', '🚶': 'run',
-  '🏋': 'strength', '💪': 'strength', '🤾': 'strength',
-  '🌱': 'garden', '🌿': 'garden', '🪴': 'garden', '🥕': 'garden', '🌻': 'garden', '🍅': 'garden',
-  '🧘': 'meditate', '🕯': 'meditate',
-  '⚖': 'weight',
-  '📖': 'book', '📚': 'book', '📕': 'book', '📗': 'book', '📘': 'book', '📙': 'book',
-  '😴': 'sleep', '🛌': 'sleep', '💤': 'sleep', '🌙': 'sleep',
-  '🏆': 'trophy', '🃏': 'trophy', '🎲': 'trophy', '♟': 'trophy', '🂡': 'trophy',
-  '🔨': 'project', '🛠': 'project', '🏗': 'project', '🧱': 'project',
-  '📝': 'notes', '✏': 'notes', '📓': 'notes', '📔': 'notes',
-  '⏱': 'time', '⏰': 'time', '⌛': 'time',
-}
-const NAME_GLYPH = [
-  [/\b(run|runs|running|jog|marathon|5k|10k)\b/i, 'run'],
-  [/\b(water|hydrat\w*|drink\w*)\b/i, 'water'],
-  [/\b(mood|feel\w*|happiness)\b/i, 'mood'],
-  [/\b(stretch\w*|yoga|mobility)\b/i, 'stretch'],
-  [/\b(strength|lift\w*|gym|workout|weights|training)\b/i, 'strength'],
-  [/\b(garden\w*|plants?|allotment)\b/i, 'garden'],
-  [/\b(read\w*|books?)\b/i, 'book'],
-  [/\b(meditat\w*|mindful\w*|breath\w*)\b/i, 'meditate'],
-  [/\b(weigh\w*|weight)\b/i, 'weight'],
-  [/\b(sleep\w*|bedtime|nap)\b/i, 'sleep'],
-]
-const KIND_GLYPH = { toggle: 'yesNo', counter: 'count', value: 'amount', timer: 'amount', rating: 'rating' }
-const SUBSTRATE_GLYPH = { time: 'time', list: 'notes', dataset: 'form', game: 'trophy', project: 'project' }
-
-/**
- * The icon a tracker wears, as a name in the `Icons` set: its emoji's match,
- * else a word in its name, else what kind of tracker it is.
- */
-export function glyphFor(tracker) {
-  const v = tracker?.value || {}
-  const first = Array.from(String(v.icon || ''))[0]
-  if (first && EMOJI_GLYPH[first]) return EMOJI_GLYPH[first]
-  for (const [re, glyph] of NAME_GLYPH) if (re.test(v.name || '')) return glyph
-  const substrate = substrateOf(tracker)
-  // One that logs itself wears the plug, as New tracker's "From another app" does (D7).
-  if (substrate === 'number') return hasConnection(tracker) ? 'plug' : KIND_GLYPH[inputMethodOf(tracker) || 'value'] || 'amount'
-  return SUBSTRATE_GLYPH[substrate] || 'amount'
 }
 
 /* ==========================================================================

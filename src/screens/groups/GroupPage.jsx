@@ -82,7 +82,7 @@ const memberHref = (did, r) => (r?.trackerUri ? trackerPath(r.trackerUri) : prof
  * line under them (the combined total, D-9; what the figures are; a member
  * whose server didn't answer).
  */
-function GroupChallenge({ challenge, myDid, now, trackers }) {
+function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   const v = challenge.value || {}
   // An ended one reads its standings only when asked (See how it ended).
   const ended = phaseOf(v, now) === 'ended'
@@ -90,7 +90,11 @@ function GroupChallenge({ challenge, myDid, now, trackers }) {
   const reading = !ended || asked
   const board = useGroupBoard(challenge, myDid, reading)
   const name = v.name || 'Challenge'
-  const color = challengeColor(challenge, colorTrackerFor(challenge, null, trackers, spaceOf))
+  // The tracker you count it with, as Groups' row has it: the row's colour
+  // and its glyph (a streak wears that tracker's) come from the same one.
+  const part = (participations || []).find((p) => p.value?.challenge === challenge.uri)
+  const yours = (part && (trackers || []).find((t) => t.uri === part.value?.tracker)) || null
+  const color = challengeColor(challenge, colorTrackerFor(challenge, yours, trackers, spaceOf))
   const rows = groupBoardRows(board.ranked, v, { hrefFor: memberHref })
   const place = groupPlace(board.ranked)
   const unit = v.substrate === 'time' ? '' : String(v.template?.unit || '').trim()
@@ -135,7 +139,7 @@ function GroupChallenge({ challenge, myDid, now, trackers }) {
         as="div"
         title={name}
         subtitle={<span className={s.oneLine}>{rowSubtitle(v, now)}</span>}
-        leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} />} />}
+        leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={yours} />} />}
         value={
           place ? (
             <>
@@ -153,7 +157,7 @@ function GroupChallenge({ challenge, myDid, now, trackers }) {
 }
 
 function ChallengesBlock({ group, now, owner, desk, myDid }) {
-  const { trackers } = useTrackers()
+  const { trackers, participations } = useTrackers()
   const list = group.challenges || []
   const start = owner ? (
     <Button variant="secondary" size="sm" href={NEW_CHALLENGE_PATH} linkAs={Link} state={{ group: group.uri }} icon={<Icons.plus size={18} />}>
@@ -177,7 +181,7 @@ function ChallengesBlock({ group, now, owner, desk, myDid }) {
     body = (
       <ul className={g.challenges} role="list" aria-label="The group’s challenges">
         {list.map((c) => (
-          <GroupChallenge key={c.uri} challenge={c} myDid={myDid} now={now} trackers={trackers} />
+          <GroupChallenge key={c.uri} challenge={c} myDid={myDid} now={now} trackers={trackers} participations={participations} />
         ))}
       </ul>
     )

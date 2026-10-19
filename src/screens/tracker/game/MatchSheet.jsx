@@ -15,7 +15,7 @@ import { SPACE_COPY } from '../../../constants/spaces.js'
 import { resultModeOf } from '../../../utils/game.js'
 import { longDay, privacyFor } from '../../../utils/trackerPageLog.js'
 import { RESULTS, isVersus, matchHead } from '../../../utils/gameScorecard.js'
-import { colorOf } from '../TrackerIcon.jsx'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import Scorecard from './Scorecard.jsx'
 import g from './Game.module.css'
 
@@ -70,7 +70,7 @@ export default function MatchSheet({ tracker, rkey, onClose }) {
             Close
           </Button>
           {(pickResult || versus) && (
-            <Button variant="label" color={colorOf(tracker)} full disabled={!resultChanged && !whoChanged} busy={match.busy} busyLabel="Saving" onClick={save}>
+            <Button variant="label" color={colorIdOf(tracker)} full disabled={!resultChanged && !whoChanged} busy={match.busy} busyLabel="Saving" onClick={save}>
               Save changes
             </Button>
           )}

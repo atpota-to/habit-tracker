@@ -28,7 +28,7 @@ import { useSync } from '../../state/syncStore.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { reportItem } from '../moderation/items.jsx'
-import { whoWords } from '../../utils/moderation.js'
+import { personWords } from '../../utils/moderation.js'
 import s from './Friends.module.css'
 
 export function replyRows(comments, profiles, me) {
@@ -55,7 +55,7 @@ function replyMenu(comment, name, handle, viewerDid, mod) {
     viewerDid,
     'Report this reply',
   )
-  const who = person.name || whoWords(person)
+  const who = personWords(person)
   const block = mod ? { label: `Block ${who}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) } : null
   const items = [report, block].filter(Boolean)
   if (!items.length) return null

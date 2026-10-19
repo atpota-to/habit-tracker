@@ -33,6 +33,31 @@ export function whoWords(person) {
   return clean(person?.name) || 'this account'
 }
 
+/**
+ * The one way moderation names a person (menus, the block confirm and its
+ * toast, the report sheet's title and its Block offer): their name, else
+ * "@handle", else "this account". Where both are known, the handle is the
+ * line under the title, so a name never stands alone for an account.
+ */
+export function personWords(person) {
+  const name = clean(person?.name)
+  if (name && !name.startsWith('@') && name !== 'Someone') return name
+  const handle = bareHandle(person?.handle)
+  return handle ? `@${handle}` : 'this account'
+}
+
+/**
+ * The line beside every Block, where the decision is made: what a block does,
+ * that they aren't told, and (spec §7, CLAUDE.md Privacy) that a block is a
+ * public record. "You'll stop following them" only when you do.
+ */
+export function blockWords({ following = false } = {}) {
+  const seen = following
+    ? 'You won’t see each other’s check-ins, likes or replies here, and you’ll stop following them.'
+    : 'You won’t see each other’s check-ins, likes or replies here.'
+  return `${seen} They aren’t told, but blocks are public records, as on Bluesky.`
+}
+
 /** Their name, else their handle, else '' (the detail line leaves it out). */
 export function ownerWords(target) {
   const name = clean(target?.name)
@@ -83,7 +108,7 @@ export function reportSubject(target) {
 export function reportTitle(target) {
   switch (target?.type) {
     case 'account':
-      return `Report ${whoWords(target)}`
+      return `Report ${personWords(target)}`
     case 'tracker': {
       const name = labelOf(target)
       return name ? `Report “${name}”` : 'Report this tracker'
@@ -112,8 +137,9 @@ export function reportDetail(target) {
   const join = (a, b) => [a, b].filter(Boolean).join(' · ')
   switch (target.type) {
     case 'account': {
-      const name = clean(target.name)
-      return name && bareHandle(target.handle) ? name : ''
+      // The title names them; the handle says which account, when the title doesn't.
+      const handle = bareHandle(target.handle)
+      return handle && personWords(target) !== `@${handle}` ? `@${handle}` : ''
     }
     case 'tracker':
       return owner ? `By ${owner}` : ''
@@ -132,21 +158,34 @@ export function reportDetail(target) {
 
 /**
  * What a send that failed means, for the sheet's words: 'offline' (no
- * connection), 'unavailable' (this server has nowhere to keep reports yet),
- * 'signed-out' (the session lapsed) or 'error' (anything else: try again).
- * `err` is what submitReport threw (`status`, `code`).
+ * connection), 'unavailable' (nowhere to keep reports yet), 'signed-out'
+ * (the session lapsed), 'rate-limited' (too many reports in a short time)
+ * or 'error' (anything else: try again). `err` is what submitReport threw
+ * (`status`, `code`).
  */
 export function reportFailure(err, { online = true } = {}) {
   if (online === false) return 'offline'
   if (err?.code === 'not_configured' || err?.code === 'not-configured') return 'unavailable'
   if (err?.status === 401) return 'signed-out'
+  if (err?.status === 429 || err?.code === 'rate_limited') return 'rate-limited'
   return 'error'
 }
 
 /** The words each failure shows (ink with the alert icon, never red). */
 export const FAILURE_WORDS = {
   offline: 'Reporting needs a connection. Send it once you’re back online.',
-  unavailable: 'Reporting isn’t set up on this server yet, so it can’t be sent.',
-  'signed-out': 'Your sign-in has lapsed. Sign in again, then send it.',
+  unavailable: 'Reporting isn’t available in this app yet, so it can’t be sent.',
+  'signed-out': 'Your sign-in has lapsed. Sign in again, then send it: what you chose here is kept.',
+  'rate-limited': 'You’ve sent a lot of reports in a short time. Try again in a while.',
   error: 'Couldn’t send the report. Try again.',
+}
+
+/**
+ * Where an unsent report's reason and note wait across a sign-in (the
+ * sheet keeps them in sessionStorage under this key, and clears it once the
+ * report is sent): one per thing reported.
+ */
+export function reportDraftKey(target) {
+  if (!target?.type || !target?.did) return ''
+  return `report-draft:${target.type}:${target.type === 'account' ? target.did : target.uri || target.did}`
 }

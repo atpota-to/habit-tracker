@@ -32,7 +32,7 @@ import History from './History.jsx'
 import TimeParts, { TimeTop } from './time/TimeParts.jsx'
 import GameParts, { GameTop } from './game/GameParts.jsx'
 import ProjectSteps from './project/ProjectSteps.jsx'
-import { colorOf } from './TrackerIcon.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -42,7 +42,7 @@ const VIS_ICON = { public: Icons.globe, 'off-profile': Icons.eyeOff, space: Icon
 export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
   const h = heroModel(tracker, entries, { now, ctx, liveSeconds })
   return (
-    <div className={s.fig} data-label={colorOf(tracker)}>
+    <div className={s.fig} data-label={colorIdOf(tracker)}>
       {h.label && <span className={s.figLabel}>{h.label}</span>}
       {h.value != null && (
         <span className={s.figure}>
@@ -90,7 +90,7 @@ function MonthSection({ tracker, entries, now, compact, headingLevel }) {
         </span>
       }
     >
-      <div data-label={colorOf(tracker)}>
+      <div data-label={colorIdOf(tracker)}>
         <MonthGrid
           days={m.days}
           startWeekday={m.startWeekday}

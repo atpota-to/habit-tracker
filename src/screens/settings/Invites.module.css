@@ -92,14 +92,6 @@
   color: var(--ink);
 }
 
-.nextCount {
-  margin: 0;
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  font-weight: var(--fw-bold);
-  color: var(--dim);
-}
-
 .steps {
   margin-top: var(--s-2);
 }

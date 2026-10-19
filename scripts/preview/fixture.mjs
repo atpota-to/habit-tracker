@@ -244,8 +244,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // A tracker record + its { substrate, uri, cid, rkey, value } store row.
-  // No tracker sets its own `engagement`: they inherit the account default
-  // (preferences.defaultEngagement, "People you follow" in D16).
+  // No tracker sets its own `engagement`, so every one is open to everyone (a
+  // viewer applies a tracker's own field, and one without it is open). The
+  // account default (preferences.defaultEngagement, "People you follow" in
+  // D16) is only what a new tracker is stamped with.
   const trackers = []
   function tracker(substrate, createdOff, value) {
     const created = at(now, createdOff, 9)

@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, IconButton, Icons, RowIcon } from '../../ui'
 import { moveChart, widgetTile } from '../../utils/dashboard.js'
-import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Boards.module.css'
 
 /**
@@ -45,7 +46,7 @@ export default function ArrangeList({ charts = [], trackers = [], entriesByTrack
           const last = i === charts.length - 1
           return (
             <li key={w.uri} className={s.arrangeRow} data-uri={w.uri}>
-              <RowIcon color={t ? colorOf(t) : 'grey'} icon={t ? <TrackerGlyph tracker={t} size={20} /> : <Icons.alert size={20} />} />
+              <RowIcon color={t ? colorIdOf(t) : 'grey'} icon={t ? <TrackerGlyph tracker={t} size={20} /> : <Icons.alert size={20} />} />
               <span className={s.arrangeWords}>
                 <span className={s.arrangeName}>{m.heading}</span>
                 <span className={s.arrangeMeta}>{[m.kindWord, t ? '' : 'Tracker deleted'].filter(Boolean).join(' · ')}</span>

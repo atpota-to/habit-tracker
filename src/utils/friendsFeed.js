@@ -257,7 +257,9 @@ export function occurrenceIndex(records = [], config = null) {
  * actorSupporter, occ, items (oldest first), lead, newest, oldest, at }`
  * (`actorSupporter`: true when any of its items says the person supports
  * the app, feedService#enrichEntries' flag, for the badge beside the name;
- * false when the AppView's rows say not; null when no item came with it), where `newest`, `oldest`
+ * false when the AppView's rows say not, which is also what they say when
+ * their supporter read failed, so a false is "not proven", never primed into
+ * hooks/useSupporters; null when no item came with it), where `newest`, `oldest`
  * and `at` are ms; `at` is the time the card prints (its check-in's finish,
  * else its newest item) and the order cards come in. The lead is the item a
  * caller showed as a lead before (`leads`, a Set of entry URIs), else the

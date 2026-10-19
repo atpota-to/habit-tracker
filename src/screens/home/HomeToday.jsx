@@ -15,9 +15,10 @@ import { elapsedSeconds } from '../../utils/clock.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { dayKey } from '../../utils/checkin.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
-import { colorOf, glyphNameFor, spaceSentence, steadySplit, trackerSubtitle } from '../../utils/homeModel.js'
+import { spaceSentence, steadySplit, trackerSubtitle } from '../../utils/homeModel.js'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { checkinDonePath, trackerPath } from '../../app/nav.js'
-import Glyph from './Glyph.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import s from './Home.module.css'
 
 /** "So far today": the rows D1 draws, a 32px icon, the name and "Done · 07:12". */
@@ -31,7 +32,7 @@ export function SoFarToday({ items, title = 'So far today', className }) {
             key={it.uri}
             title={it.name}
             value={it.value}
-            leading={<RowIcon size={32} color={it.color} icon={<Glyph name={it.glyph} />} />}
+            leading={<RowIcon size={32} color={it.color} icon={<TrackerGlyph name={it.glyph} size={18} />} />}
           />
         ))}
       </List>
@@ -121,8 +122,8 @@ function TodayRow({ tracker, now, where, onPress, offProfile }) {
 
   return (
     <TrackerRow
-      color={colorOf(tracker)}
-      icon={<Glyph name={glyphNameFor(tracker)} size={20} />}
+      color={colorIdOf(tracker)}
+      icon={<TrackerGlyph tracker={tracker} size={20} />}
       name={name}
       subtitle={subtitle}
       href={trackerPath(tracker.uri)}

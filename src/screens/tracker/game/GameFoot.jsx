@@ -16,7 +16,7 @@ import { isTouchDevice } from '../../../utils/device.js'
 import { derivedResult, endButton, resultModeOf } from '../../../utils/game.js'
 import { RESULTS, isVersus, matchTotals, oppName, recentOpponents } from '../../../utils/gameScorecard.js'
 import { privacyFor } from '../../../utils/trackerPageLog.js'
-import { colorOf } from '../TrackerIcon.jsx'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import g from './Game.module.css'
 
 // Long enough for a sheet to close and hand focus back before it moves on.
@@ -64,7 +64,7 @@ export function WhoSheet({ open, onClose, tracker, entries, onSave, busy, title 
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="label" color={colorOf(tracker)} full busy={busy} busyLabel={busyLabel} onClick={go}>
+          <Button variant="label" color={colorIdOf(tracker)} full busy={busy} busyLabel={busyLabel} onClick={go}>
             {submitLabel}
           </Button>
         </>
@@ -91,7 +91,7 @@ export function WhoSheet({ open, onClose, tracker, entries, onSave, busy, title 
         {recent.length > 0 && (
           <div className={g.picked}>
             <FieldLabel id={pickedId}>Played before</FieldLabel>
-            <PickGroup labelledBy={pickedId} options={recent.map((o) => ({ value: o, label: o }))} value={recent.find((o) => o === who.trim()) ?? null} onChange={setWho} color={colorOf(tracker)} />
+            <PickGroup labelledBy={pickedId} options={recent.map((o) => ({ value: o, label: o }))} value={recent.find((o) => o === who.trim()) ?? null} onChange={setWho} color={colorIdOf(tracker)} />
           </div>
         )}
         <PrivacyNote id={privacyId} kind={pv.kind} notEncrypted={pv.kind === 'space' ? SPACE_COPY.notEncrypted : undefined}>
@@ -117,7 +117,7 @@ function EndSheet({ open, onClose, tracker, session, onEnd, busy }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="label" color={colorOf(tracker)} full disabled={!result} busy={busy} busyLabel="Ending" onClick={() => result && onEnd(result)}>
+          <Button variant="label" color={colorIdOf(tracker)} full disabled={!result} busy={busy} busyLabel="Ending" onClick={() => result && onEnd(result)}>
             End the match
           </Button>
         </>
@@ -136,7 +136,7 @@ export default function GameFoot({ tracker, size = 'lg', className }) {
   const match = useGameMatch(tracker)
   const [sheet, setSheet] = useState(null) // 'start' | 'end'
   const live = match.live
-  const color = colorOf(tracker)
+  const color = colorIdOf(tracker)
   const name = tracker.value?.name || 'the game'
   const mode = resultModeOf(tracker)
 

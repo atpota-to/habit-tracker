@@ -3,7 +3,10 @@
  *
  * POST with the frontend session token (Bearer). Resolves the token → reporter
  * DID (the same store the OAuth session endpoint uses), then inserts one row into
- * the PRIVATE trackerapp_reports table with the service-role key.
+ * the PRIVATE trackerapp_reports table with the service-role key. Who reported
+ * is the session's DID alone: the body names no reporter (an old client's
+ * `reporterHandle` is ignored, so a moderator never reads a handle the client
+ * made up; resolve the DID if a handle is wanted).
  *
  * Why this is a backend endpoint and NOT a PDS record: every to.atpota.tracker.*
  * record is world-readable and on the firehose, so a report written to a repo
@@ -14,14 +17,23 @@
  * out-of-band (Supabase dashboard).
  *
  * Body: { subjectType, reason, subjectUri?, subjectDid?, subjectCollection?,
- *         details?, reporterHandle? }
+ *         details? }
  *   subjectType ∈ account | tracker | entry | comment | challenge
  *                 (comment: a reply to a check-in, or a note on a challenge)
  *   reason      ∈ spam | harassment | inappropriate | misleading | other
  * Response: { success, report: { id } }
+ *   200 { success, report: { id }, duplicate:true } the same open report from
+ *                                                the same account in the last day
+ *                                                (nothing new is stored)
  *   400 { success:false, error }                 the body doesn't validate
  *   401 { success:false, authenticated:false }   no or invalid session
- *   503 { success:false, code:'not_configured' } nowhere to keep reports (no Supabase)
+ *   429 { success:false, code:'rate_limited' }   more than RATE_MAX reports from
+ *                                                one account in the last hour
+ *   503 { success:false, code:'not_configured' } nowhere to keep reports: no
+ *                                                Supabase here (checked first, before
+ *                                                the session, which needs it too), or
+ *                                                no trackerapp_reports table (sql/021
+ *                                                not applied: 42P01 / PGRST205)
  *   503 { success:false, authenticated:false }   a transient session-store failure (retry)
  *
  * `validateReport(body, reporterDid)` is the pure check, exported for
@@ -35,7 +47,11 @@ const MAX_DETAILS = 1000;
 const MAX_URI = 512;
 const MAX_DID = 256;
 const MAX_NSID = 256;
-const MAX_HANDLE = 256;
+// One account's reports: at most RATE_MAX an hour; the same report (subject
+// and reason) again inside DUPE_WINDOW_MS answers with the open one.
+const RATE_MAX = 20;
+const RATE_WINDOW_MS = 60 * 60 * 1000;
+const DUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // A DID (did:plc:…, did:web:…), an NSID (to.atpota.tracker.entry) and an
 // at-uri (at://<did>/<nsid>/<rkey>, or the permissioned form
@@ -65,7 +81,6 @@ function validateReport(body, reporterDid) {
   const subjectUri = str(b.subjectUri) || null;
   const subjectDid = str(b.subjectDid) || null;
   const subjectCollection = str(b.subjectCollection) || null;
-  const reporterHandle = str(b.reporterHandle) || null;
   const details = b.details == null ? null : typeof b.details === 'string' ? b.details.trim() || null : undefined;
 
   if (details === undefined) return { error: 'Invalid details' };
@@ -73,7 +88,6 @@ function validateReport(body, reporterDid) {
   if (subjectDid && (subjectDid.length > MAX_DID || !DID_RE.test(subjectDid))) return { error: 'Invalid subject DID' };
   if (subjectCollection && (subjectCollection.length > MAX_NSID || !NSID_RE.test(subjectCollection))) return { error: 'Invalid subject collection' };
   if (subjectUri && (subjectUri.length > MAX_URI || !AT_URI_RE.test(subjectUri))) return { error: 'Invalid subject URI' };
-  if (reporterHandle && reporterHandle.length > MAX_HANDLE) return { error: 'Invalid reporter handle' };
 
   let repo = null;
   let nsid = null;
@@ -100,7 +114,8 @@ function validateReport(body, reporterDid) {
   return {
     row: {
       reporter_did: reporterDid,
-      reporter_handle: reporterHandle,
+      // Never the client's word for it (see the top of this file).
+      reporter_handle: null,
       subject_type: subjectType,
       subject_uri: subjectType === 'account' ? null : subjectUri,
       // The reported account, or whose the content is (its repo).
@@ -111,6 +126,16 @@ function validateReport(body, reporterDid) {
       status: 'open',
     },
   };
+}
+
+/** The table isn't there (sql/021 not applied): Postgres 42P01, or PostgREST's PGRST205. */
+function missingTable(error) {
+  const code = error && error.code;
+  return code === '42P01' || code === 'PGRST205';
+}
+
+function notConfigured(res) {
+  return res.status(503).json({ success: false, code: 'not_configured', error: 'Reporting is not set up here' });
 }
 
 async function handler(req, res) {
@@ -131,6 +156,11 @@ async function handler(req, res) {
     const { frontendSessionStore } = require('../../lib/oauth-storage');
     const { getSupabaseClient } = require('../../lib/supabase');
 
+    // Nowhere to keep reports: say so before anything else, since checking
+    // the session needs the same database (it would answer a bare 503).
+    const supabase = getSupabaseClient();
+    if (!supabase) return notConfigured(res);
+
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ success: false, authenticated: false, error: 'Missing authorization' });
@@ -148,19 +178,53 @@ async function handler(req, res) {
     if (checked.error) {
       return res.status(400).json({ success: false, error: checked.error });
     }
+    const row = checked.row;
+    const now = Date.now();
 
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      return res.status(503).json({ success: false, code: 'not_configured', error: 'Reporting is not set up on this server' });
+    // The same report again (a double tap, a retry after a lost answer):
+    // answer with the open one instead of storing it twice.
+    let dupe = supabase
+      .from('trackerapp_reports')
+      .select('id')
+      .eq('reporter_did', reporterDid)
+      .eq('subject_type', row.subject_type)
+      .eq('reason', row.reason)
+      .eq('status', 'open')
+      .gte('created_at', new Date(now - DUPE_WINDOW_MS).toISOString());
+    dupe = row.subject_uri ? dupe.eq('subject_uri', row.subject_uri) : dupe.eq('subject_did', row.subject_did).is('subject_uri', null);
+    const seen = await dupe.limit(1);
+    if (seen.error) {
+      if (missingTable(seen.error)) return notConfigured(res);
+      console.error('❌ [Report] duplicate check error:', seen.error);
+      return res.status(500).json({ success: false, error: 'Could not save report' });
+    }
+    if (seen.data && seen.data.length) {
+      return res.json({ success: true, duplicate: true, report: { id: seen.data[0].id ?? null } });
+    }
+
+    // One account can't fill the queue.
+    const recent = await supabase
+      .from('trackerapp_reports')
+      .select('id', { count: 'exact', head: true })
+      .eq('reporter_did', reporterDid)
+      .gte('created_at', new Date(now - RATE_WINDOW_MS).toISOString());
+    if (recent.error) {
+      if (missingTable(recent.error)) return notConfigured(res);
+      console.error('❌ [Report] rate check error:', recent.error);
+      return res.status(500).json({ success: false, error: 'Could not save report' });
+    }
+    if ((recent.count || 0) >= RATE_MAX) {
+      return res.status(429).json({ success: false, code: 'rate_limited', error: 'Too many reports. Try again later.' });
     }
 
     const { data, error } = await supabase
       .from('trackerapp_reports')
-      .insert({ ...checked.row, created_at: new Date().toISOString() })
+      .insert({ ...row, created_at: new Date(now).toISOString() })
       .select('id')
       .single();
 
     if (error) {
+      if (missingTable(error)) return notConfigured(res);
       console.error('❌ [Report] insert error:', error);
       return res.status(500).json({ success: false, error: 'Could not save report' });
     }
@@ -176,3 +240,5 @@ module.exports = handler;
 module.exports.validateReport = validateReport;
 module.exports.SUBJECT_TYPES = SUBJECT_TYPES;
 module.exports.REASONS = REASONS;
+module.exports.missingTable = missingTable;
+module.exports.RATE_MAX = RATE_MAX;

@@ -25,7 +25,7 @@ import {
   roundToDraft,
 } from '../../../utils/gameScorecard.js'
 import { cricketDecided } from '../../../utils/cricket.js'
-import { colorOf } from '../TrackerIcon.jsx'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import g from './Game.module.css'
 
 /* ---------------------------------------------------------------- totals */
@@ -38,7 +38,7 @@ export function Totals({ tracker, session, compact = false }) {
   const sides = [{ who: 'You', text: tot.mineText || '0', closed: grid?.mine.closed }]
   if (versus) sides.push({ who: oppName(session), text: tot.oppText || '0', closed: grid?.opp.closed })
   return (
-    <div className={[g.totals, compact && g.totalsCompact].filter(Boolean).join(' ')} data-label={colorOf(tracker)}>
+    <div className={[g.totals, compact && g.totalsCompact].filter(Boolean).join(' ')} data-label={colorIdOf(tracker)}>
       {sides.map((x) => (
         <p key={x.who} className={g.total}>
           <span className={g.totalWho}>{x.who}</span>
@@ -205,7 +205,7 @@ export function RoundSheet({ open, onClose, tracker, session, index, round, onSa
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} variant="label" color={colorOf(tracker)} full busy={busy} busyLabel="Saving">
+          <Button type="submit" form={formId} variant="label" color={colorIdOf(tracker)} full busy={busy} busyLabel="Saving">
             Save the round
           </Button>
         </>
@@ -254,7 +254,7 @@ export function CricketBoard({ tracker, session, match }) {
   const commit = () =>
     turn.commit((thrower, fieldValues) => match.addRound(session, thrower === 'mine' ? { fields: fieldValues } : { fields: [], oppFields: fieldValues }))
   return (
-    <div className={g.cricket} data-label={colorOf(tracker)} data-cricket-board="">
+    <div className={g.cricket} data-label={colorIdOf(tracker)} data-cricket-board="">
       <Segmented
         kind="radio"
         label="Who is throwing"

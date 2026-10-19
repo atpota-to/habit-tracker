@@ -28,7 +28,8 @@ import { TimeConflicts } from './time/TimeParts.jsx'
 import { substrateOf } from '../../constants/kinds.js'
 import { FullHistory } from './History.jsx'
 import RemoteTracker from './RemoteTracker.jsx'
-import { TrackerGlyph, colorOf } from './TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
 /** Is a record's repo the signed-in account's? */
@@ -140,7 +141,7 @@ function Page({ tracker }) {
     <Screen name="tracker" labelledBy={titleId} data-tabbar={phone && hasFoot ? 'off' : undefined}>
       <div className={s.page}>
         <SolidHero
-          color={colorOf(tracker)}
+          color={colorIdOf(tracker)}
           back={back}
           backActions={
             <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>

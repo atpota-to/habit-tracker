@@ -18,7 +18,10 @@
 // §10.5: "Offline" while the held record shows) sit in the hero's back row,
 // since the page has no ScreenHeader to carry them; on desktop they are in
 // the sidebar. Beside them, More: report the tracker (the one report sheet,
-// screens/moderation) and block its owner (or unblock them).
+// screens/moderation) and block its owner. A blocked pair never sees each
+// other: once you block the owner the page says so, with Unblock; if they
+// blocked you (once the AppView can say), it says the tracker isn't
+// available. Neither offers Track this too.
 import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Loading, Menu, PageBody, PrivacyNote, SkeletonText, SolidHero, SolidPanel } from '../../ui'
@@ -41,10 +44,12 @@ import { spaceOfUri } from '../../utils/spaceUri.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
-import { whoWords } from '../../utils/moderation.js'
+import { personWords } from '../../utils/moderation.js'
+import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
-import { TrackerGlyph, colorOf } from './TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
 const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
@@ -75,6 +80,10 @@ export default function RemoteTracker({ uri }) {
   const { session } = useAuth()
   const { blocks } = useTrackers()
   const [ownerProfile] = useProfiles(p?.did ? [p.did] : [])
+  // A blocked pair never sees each other (CLAUDE.md, Moderation): your
+  // blocks (the store's) and, once the AppView can say, theirs of you.
+  const blockSet = useChallengeBlocks(session?.did || null)
+  const mine = !!session?.did && p?.did === session.did
   const substrate = substrateForNsid(p?.collection)
   // A group's name, read once (spaceStore caches it), for "Who can see it".
   const memberOf = !!group
@@ -83,6 +92,39 @@ export default function RemoteTracker({ uri }) {
   }, [memberOf, space])
   const record = space ? priv.record : pub.record
   const status = space ? (priv.status === 'unavailable' ? 'missing' : priv.status) : pub.status
+  const person = { did: p?.did, handle: ownerProfile?.handle || undefined, name: ownerProfile?.displayName || undefined }
+  const blocked = !mine && !!p?.did && (blocks || []).some((b) => b.value?.subject === p.did)
+  const blockedBy = !mine && !blocked && !!p?.did && blockSet.has(p.did)
+
+  if (blocked || blockedBy) {
+    return (
+      <Screen name="tracker" labelledBy={titleId}>
+        <ScreenHeader back={back} title="Tracker" titleId={titleId} />
+        <PageBody className={s.state}>
+          <div className={s.stateInner}>
+            {blocked ? (
+              <Empty
+                icon={<Icons.block size={22} />}
+                title={`You blocked ${personWords(person)}`}
+                action={
+                  <Button variant="secondary" size="sm" onClick={() => unblockUser(p.did)}>
+                    Unblock
+                  </Button>
+                }
+              >
+                You won’t see each other’s check-ins, likes or replies here.
+              </Empty>
+            ) : (
+              <Empty icon={<Icons.block size={22} />} title="This tracker isn’t available" live>
+                You and this account can’t see each other’s check-ins, likes or replies here.
+              </Empty>
+            )}
+          </div>
+        </PageBody>
+        {mod.dialogs}
+      </Screen>
+    )
+  }
 
   if (status !== 'ready' || !record?.value || !substrate) {
     const loading = status === 'loading' || status === 'idle'
@@ -118,21 +160,14 @@ export default function RemoteTracker({ uri }) {
   // where you can write there: a group you're in whose type takes trackers.
   const canCopy = !space || (!!group && spaceAcceptsCollection(SPACE_TYPES.group, p.collection))
 
-  // More: report it, and block (or unblock) whoever it belongs to. Never on your own.
-  const mine = !!session?.did && p.did === session.did
-  const person = { did: p.did, handle: ownerProfile?.handle || undefined, name: ownerProfile?.displayName || undefined }
-  const blocked = (blocks || []).some((b) => b.value?.subject === p.did)
+  // More: report it, and block whoever it belongs to. Never on your own.
   const report = reportItem(
     { type: 'tracker', uri, did: p.did, collection: p.collection, handle: person.handle, name: person.name, label: name },
     session?.did || null,
     'Report this tracker',
   )
-  const blockRow = blocked
-    ? { label: `Unblock ${whoWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockUser(p.did) }
-    : { label: `Block ${whoWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }
-  const more = mine ? null : (
-    <Menu label={`More: ${report ? `report ${name} or ` : ''}${blocked ? 'unblock' : 'block'} ${whoWords(person)}`} items={[report, blockRow].filter(Boolean)} />
-  )
+  const blockRow = { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }
+  const more = mine ? null : <Menu label={`More: ${report ? `report ${name} or ` : ''}block ${personWords(person)}`} items={[report, blockRow].filter(Boolean)} />
 
   const trackToo = async () => {
     if (busy || !canCopy) return
@@ -152,7 +187,7 @@ export default function RemoteTracker({ uri }) {
     <Screen name="tracker" labelledBy={titleId}>
       <div className={s.page}>
         <SolidHero
-          color={colorOf(tracker)}
+          color={colorIdOf(tracker)}
           back={back}
           backActions={
             phone || more ? (

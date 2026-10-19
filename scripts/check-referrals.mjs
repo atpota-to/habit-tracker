@@ -12,8 +12,18 @@
  *                          first run share one component and one lookup
  *                          (settings/ReferralSheet + hooks/useReferralInvite)
  *   hooks/useSupporters    a list asks once for the DIDs it doesn't know
- *                          (one batched loadSupporterSet), never per row, and
- *                          a primed answer is never asked again
+ *                          (one batched readSupporterSet), never per row, a
+ *                          primed answer is never asked again, and a failed
+ *                          read records nothing (asked again, never "no")
+ *   hooks/useSupportInfo   a failed status read keeps a known supporter
+ *   backend stripe status  a supporter row the backend couldn't read is a 503
+ *                          (lib/stripe#getSupporter throws), never a 200 with
+ *                          supporter null; the portal says so too, not 404
+ *   the referral count     referralService#readReferralCount tells a failed
+ *                          read (null) from 0; the page hedges it
+ *   the invite's yes       acceptReferral keeps the invite when the yes
+ *                          couldn't be saved; the follow box only when a
+ *                          follow would write something
  *   utils/friendsFeed.js   a card carries actorSupporter (true from any item,
  *                          false only from the AppView's rows, else null), and
  *                          your merged items keep the AppView's flag
@@ -21,6 +31,7 @@
  *   node scripts/check-referrals.mjs     → exits 0, prints a line per check
  */
 import fs from 'node:fs'
+import Module, { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -149,10 +160,23 @@ await check('countWords: dark, loading, offline, unknown, live', () => {
   const unknown = R.countWords({ count: 0, state: 'unknown' })
   ok(!unknown.known && /may still be coming online/.test(unknown.line), 'unknown 0 is hedged')
   const live = R.countWords({ count: 0, state: 'live' })
-  ok(live.known && !live.figure && live.line === 'Nobody has joined through your link yet.', 'live 0 is a fact')
-  eq(R.countWords({ count: 3, state: 'unknown' }), { known: true, figure: '3', noun: 'people joined through your link', line: '' }, 'a count above 0 proves itself')
-  eq(R.countWords({ count: 1, state: 'live' }).noun, 'person joined through your link')
+  ok(live.known && !live.figure && live.line === 'Nobody yet.', 'live 0 is a fact')
+  eq(R.countWords({ count: 3, state: 'unknown' }), { known: true, figure: '3', noun: 'people', line: '' }, 'a count above 0 proves itself')
+  eq(R.countWords({ count: 1, state: 'live' }).noun, 'person')
   eq(R.countWords({ count: 1200, state: 'live' }).figure, '1,200')
+  // The heading is "Joined through your link": the reading never repeats it.
+  for (const n of [0, 1, 4]) for (const state of ['unknown', 'live']) {
+    const r = R.countWords({ count: n, state })
+    ok(!/joined through your link/i.test(`${r.noun} ${r.line}`), `no repeat of the heading at ${n} ${state}`)
+  }
+})
+
+await check('countWords: a failed read is never a count', () => {
+  const failed = R.countWords({ count: 4, state: 'live', failed: true })
+  ok(!failed.known && !failed.figure && /Couldn’t count/.test(failed.line), 'failed: hedged, even once the AppView was live')
+  ok(/offline/.test(R.countWords({ state: 'unknown', online: false, failed: true }).line), 'offline says offline')
+  const m = R.invitesModel({ count: 5, state: 'unknown', failed: true })
+  ok(!m.known && m.steps.every((s) => !s.reached) && !m.next && m.xp === 0, 'nothing reached on a failed read')
 })
 
 await check('invitesModel: reached, current, next and progress from a known count', () => {
@@ -208,11 +232,14 @@ await check('answerWords and inviteQuestion', () => {
   eq(R.answerWords('yes', null), 'Thanks. They get the credit.')
   eq(R.answerWords('no', 'Mira'), 'No problem. Nothing was saved.')
   eq(R.answerWords('none', 'Mira'), 'That invite was already answered.')
+  eq(R.answerWords('self', 'Mira'), 'That link is your own, so there’s nothing to answer.')
+  eq(R.answerWords('failed', 'Mira'), 'Couldn’t save that. Try again.')
+  eq(R.answerWords('failed', 'Mira', { offline: true }), 'Couldn’t save that while you’re offline. Try again once you’re back online.')
   eq(R.answerWords(null, 'Mira'), '')
   eq(R.inviteQuestion('Mira Okafor'), 'Did Mira Okafor invite you?')
   eq(R.inviteQuestion(null), 'Did someone invite you?')
   ok(/public record/.test(R.INVITE_PUBLIC) && /names who invited you/.test(R.INVITE_PUBLIC), 'the honest line')
-  for (const s of [R.INVITE_PUBLIC, R.INVITES_PUBLIC, R.answerWords('yes', 'A', { offline: true, followed: true })]) ok(!/—|!/.test(s), `no em dash or exclamation: ${s}`)
+  for (const s of [R.INVITE_PUBLIC, R.INVITES_PUBLIC, R.answerWords('yes', 'A', { offline: true, followed: true }), R.answerWords('failed', 'A', { offline: true })]) ok(!/—|!/.test(s), `no em dash or exclamation: ${s}`)
 })
 
 await check('one prompt, one lookup: Settings and first run share them', () => {
@@ -226,20 +253,39 @@ await check('one prompt, one lookup: Settings and first run share them', () => {
   ok(/INVITES_PATH/.test(rows) && !/shareLink\(/.test(rows), 'Invite friends opens the invites page')
   const hook = read('src/hooks/useReferralInvite.js')
   ok(/inviterName/.test(hook) && /getProfiles/.test(hook) && /acceptReferral/.test(hook) && /declineReferral/.test(hook) && /followUser/.test(hook), 'the hook owns all of it')
+  const first = code('src/screens/onboarding/FirstRun.jsx')
+  ok(!/acceptReferral|declineReferral|followUser|getProfiles|inviterName|answerInvite|onInvite/.test(first), 'first run keeps only the latched referrer')
+})
+
+await check('the invite’s yes: kept when it couldn’t be saved, follow only when it writes', () => {
+  const store = code('src/state/trackerStore.js')
+  const accept = store.slice(store.indexOf('export async function acceptReferral'), store.indexOf('export function declineReferral'))
+  ok(accept.indexOf('recordReferral(') < accept.indexOf('clearPendingRef()'), 'the code is cleared after the write is decided, not before')
+  ok(/res\.ok \|\| res\.reason === 'attributed' \|\| res\.reason === 'self'/.test(accept), 'cleared only once settled')
+  const record = store.slice(store.indexOf('export async function recordReferral'), store.indexOf('async function resolvePendingReferrer'))
+  for (const r of ['signedOut', 'self', 'unconfirmed', 'attributed']) ok(record.includes(`reason: '${r}'`), `recordReferral says ${r}`)
+  const hook = code('src/hooks/useReferralInvite.js')
+  ok(/canFollow = !!name && !following && !blocked/.test(hook), 'the box needs a name, no follow and no block')
+  ok(/followed = !before && isFollowing\(did\)/.test(hook), '"following them" only when a follow was written')
+  ok(/answerWords\('failed'/.test(hook) && /error: true/.test(hook), 'a yes that couldn’t be saved keeps the question and says why')
+  const sheet = code('src/screens/settings/ReferralSheet.jsx')
+  ok(/if \(!r \|\| r\.error\) return/.test(sheet), 'the sheet stays open on a failed yes')
+  ok(/description=\{inv\.handle \|\| CREDIT\}/.test(sheet), 'the handle sits under the title')
 })
 
 /* ------------------------------------------------------------ supporters */
 
 const SUP_STUB = `
-export async function loadSupporterSet(dids) {
+export async function readSupporterSet(dids) {
   globalThis.__supCalls.push([...dids])
   await new Promise((r) => setTimeout(r, 5))
+  if (globalThis.__supFail) return null
   return new Set(dids.filter((d) => globalThis.__supporters.has(d)))
 }`
 globalThis.__supCalls = []
 globalThis.__supporters = new Set(['did:plc:priya'])
 const S = await load('src/hooks/useSupporters.js', {
-  'services/feedService.js': SUP_STUB,
+  'services/supporterService.js': SUP_STUB,
   'services/supabase.js': 'export const supabase = {}',
 })
 
@@ -260,9 +306,203 @@ await check('useSupporters: one batched read for a list, none for what is known'
   ok(S.isKnownSupporter('did:plc:alex') && !S.isKnownSupporter('did:plc:ben') && !S.isKnownSupporter('did:plc:x'), 'priming takes booleans only')
 })
 
+await check('useSupporters: a failed read records nothing, and is asked again', async () => {
+  S.resetSupporters()
+  globalThis.__supCalls.length = 0
+  S.primeSupporters([['did:plc:priya', true]])
+  globalThis.__supFail = true
+  S.requestSupporters(['did:plc:mira'])
+  await new Promise((r) => setTimeout(r, 20))
+  ok(!S.isKnownSupporter('did:plc:mira'), 'unknown, not a supporter')
+  S.requestSupporters(['did:plc:mira', 'did:plc:priya'])
+  eq(globalThis.__supCalls, [['did:plc:mira'], ['did:plc:mira']], 'the failed DID is asked again; the known one is not')
+  await new Promise((r) => setTimeout(r, 20))
+  ok(S.isKnownSupporter('did:plc:priya'), 'a known yes survives a failed read')
+  globalThis.__supFail = false
+  globalThis.__supporters.add('did:plc:mira')
+  S.requestSupporters(['did:plc:mira'])
+  await new Promise((r) => setTimeout(r, 20))
+  ok(S.isKnownSupporter('did:plc:mira'), 'answered once the read works')
+  globalThis.__supporters.delete('did:plc:mira')
+  const card = code('src/screens/friends/FriendCard.jsx')
+  ok(/card\.actorSupporter === true\) primeSupporters\(\[\[card\.actorDid, true\]\]\)/.test(card), 'a feed card primes only a yes')
+})
+
+await check('readSupporterSet and readReferralCount: null when they couldn’t ask', async () => {
+  const sb = (answer) => `export const supabase = { from: () => { const q = { select: () => q, eq: () => q, in: () => q, maybeSingle: () => q, then: (ok, bad) => Promise.resolve(globalThis.${'__sb'}()).then(ok, bad) }; return q } }`
+  const Sup = await load('src/services/supporterService.js', { './supabase.js': sb() })
+  const Ref = await load('src/services/referralService.js', { './supabase.js': sb() })
+  globalThis.__sb = () => ({ data: [{ did: 'did:plc:a' }], error: null })
+  eq([...(await Sup.readSupporterSet(['did:plc:a', 'did:plc:b']))], ['did:plc:a'])
+  globalThis.__sb = () => ({ data: null, error: { message: 'boom' } })
+  eq(await Sup.readSupporterSet(['did:plc:a']), null, 'an error answer')
+  eq(await Ref.readReferralCount('did:plc:a'), null, 'an error answer')
+  eq(await Ref.loadReferralCount('did:plc:a'), 0, 'the lenient reader still says 0')
+  globalThis.__sb = () => {
+    throw new Error('offline')
+  }
+  eq(await Sup.readSupporterSet(['did:plc:a']), null, 'a thrown read')
+  eq(await Ref.readReferralCount('did:plc:a'), null, 'a thrown read')
+  globalThis.__sb = () => ({ data: null, error: null })
+  eq(await Ref.readReferralCount('did:plc:a'), 0, 'no row is a real 0')
+  globalThis.__sb = () => ({ data: { referrals: 4 }, error: null })
+  eq(await Ref.readReferralCount('did:plc:a'), 4)
+  const none = await load('src/services/referralService.js', { './supabase.js': 'export const supabase = null' })
+  eq(await none.readReferralCount('did:plc:a'), null, 'no AppView: unknown')
+  const stats = code('src/hooks/useReferralStats.js')
+  ok(/readReferralCount\(/.test(stats) && !/loadReferralCount\(/.test(stats), 'the invites page reads the strict count')
+})
+
+await check('useSupportInfo: a failed status read keeps a known supporter', async () => {
+  let answer = null
+  const H = await load('src/hooks/useSupportInfo.js', {
+    'services/supporterService.js': `export const PATREON_URL = ''; export const stripeEnabled = true; export function startCheckout() {} export function openBillingPortal() {}
+      export async function fetchSupportInfo() { return globalThis.__support() }`,
+    'hooks/useAuth.js': 'export function useAuth() { return {} }',
+    'state/toastStore.js': 'export function pushToast() {}',
+  })
+  globalThis.__support = () => answer
+  const client = { session: { did: 'did:plc:alex' } }
+  answer = { ok: true, supporter: { active: true, tier: 'monthly', source: 'stripe' }, stripeConfigured: true }
+  await H.readSupportStatus(client, { force: true })
+  ok(H.getSupportSnapshot().supporter?.active, 'read as a supporter')
+  answer = { ok: false, supporter: null, stripeConfigured: null }
+  await H.readSupportStatus(client, { force: true })
+  ok(H.getSupportSnapshot().supporter?.active && H.getSupportSnapshot().stripeConfigured === true, 'a failed read (a 503, offline) keeps both')
+  answer = { ok: true, supporter: null, stripeConfigured: true }
+  await H.readSupportStatus(client, { force: true })
+  eq(H.getSupportSnapshot().supporter, null, 'only an answered read says not a supporter')
+  answer = { ok: true, supporter: { active: true }, stripeConfigured: true }
+  await H.readSupportStatus(client, { force: true })
+  answer = { ok: false, supporter: null, stripeConfigured: null }
+  await H.readSupportStatus({ session: { did: 'did:plc:other' } }, { force: true })
+  eq(H.getSupportSnapshot().supporter, null, 'another account never inherits it')
+  const svc = code('src/services/supporterService.js')
+  ok((svc.match(/return unknown/g) || []).length >= 4 && /ok: true/.test(svc), 'fetchSupportInfo says ok only for an answered read')
+})
+
+/**
+ * Require a backend (CommonJS) file fresh, with `stubs` mapping a require
+ * specifier exactly ('./supabase', 'stripe') to the module it returns.
+ */
+const requireCjs = createRequire(import.meta.url)
+function loadBackend(rel, stubs = {}) {
+  const backend = path.join(ROOT, 'backend') + path.sep
+  for (const k of Object.keys(requireCjs.cache)) if (k.startsWith(backend)) delete requireCjs.cache[k]
+  const original = Module._load
+  Module._load = function (request, ...rest) {
+    if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request]
+    return original.call(this, request, ...rest)
+  }
+  try {
+    return requireCjs(path.join(ROOT, rel))
+  } finally {
+    Module._load = original
+  }
+}
+function fakeRes() {
+  return {
+    code: 200,
+    body: undefined,
+    location: null,
+    setHeader() {},
+    status(c) {
+      this.code = c
+      return this
+    },
+    json(b) {
+      this.body = b
+      return this
+    },
+    redirect(c, url) {
+      this.code = c
+      this.location = url
+      return this
+    },
+    end() {
+      return this
+    },
+  }
+}
+
+await check('backend status: a supporter row it couldn’t read is a 503, never “not a supporter”', async () => {
+  let client = null
+  const supabaseClient = (answer) => ({
+    from: () => {
+      const q = { select: () => q, eq: () => q, maybeSingle: async () => answer() }
+      return q
+    },
+  })
+  const stubs = {
+    './supabase': { getSupabaseClient: () => client },
+    stripe: () => ({ billingPortal: { sessions: { create: async () => ({ url: 'https://billing.example/portal' }) } } }),
+    '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: 'did:plc:alex', error: null }) } },
+    '../../lib/config': { frontendUrl: 'https://app.example' },
+  }
+  const status = loadBackend('backend/api/stripe/status.js', stubs)
+  const lib = loadBackend('backend/lib/stripe.js', stubs)
+  const ask = async () => {
+    const res = fakeRes()
+    await status({ method: 'GET', headers: { authorization: 'Bearer t' } }, res)
+    return res
+  }
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    client = supabaseClient(() => ({ data: null, error: { message: 'connection reset' } }))
+    let res = await ask()
+    eq([res.code, res.body?.success, 'supporter' in (res.body || {})], [503, false, false], 'a read error')
+    let thrown = null
+    await lib.getSupporter('did:plc:alex').catch((e) => (thrown = e))
+    ok(thrown && thrown.code === lib.SUPPORTER_READ_FAILED, 'getSupporter throws, coded')
+
+    client = supabaseClient(() => {
+      throw new Error('fetch failed')
+    })
+    res = await ask()
+    eq([res.code, res.body?.success], [503, false], 'a thrown read')
+
+    client = null
+    res = await ask()
+    eq([res.code, res.body?.success], [503, false], 'no Supabase')
+
+    client = supabaseClient(() => ({ data: null, error: null }))
+    res = await ask()
+    eq([res.code, res.body?.success, res.body?.supporter], [200, true, null], 'no row: answered, not a supporter')
+
+    client = supabaseClient(() => ({ data: { did: 'did:plc:alex', status: 'active', tier: 'monthly', source: 'stripe', stripe_customer: 'cus_1' }, error: null }))
+    res = await ask()
+    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'monthly', source: 'stripe' }], 'a row')
+
+    // The billing portal: a failed read is never "no Stripe customer on file".
+    const key = process.env.STRIPE_SECRET_KEY
+    process.env.STRIPE_SECRET_KEY = 'sk_test_check'
+    try {
+      const portal = loadBackend('backend/api/stripe/create-portal-session.js', stubs)
+      const open = async () => {
+        const r = fakeRes()
+        await portal({ method: 'POST', headers: { authorization: 'Bearer t' }, body: {} }, r)
+        return r
+      }
+      client = supabaseClient(() => ({ data: null, error: { message: 'timeout' } }))
+      eq((await open()).code, 503, 'portal: a read error')
+      client = supabaseClient(() => ({ data: null, error: null }))
+      eq((await open()).code, 404, 'portal: no row')
+      client = supabaseClient(() => ({ data: { did: 'did:plc:alex', status: 'active', stripe_customer: 'cus_1' }, error: null }))
+      const r = await open()
+      eq([r.code, r.location], [303, 'https://billing.example/portal'], 'portal: a customer')
+    } finally {
+      if (key === undefined) delete process.env.STRIPE_SECRET_KEY
+      else process.env.STRIPE_SECRET_KEY = key
+    }
+  } finally {
+    console.error = quiet
+  }
+})
+
 await check('useSupporters: no AppView, no reads', async () => {
   globalThis.__supCalls.length = 0
-  const D = await load('src/hooks/useSupporters.js', { 'services/feedService.js': SUP_STUB, 'services/supabase.js': 'export const supabase = null' })
+  const D = await load('src/hooks/useSupporters.js', { 'services/supporterService.js': SUP_STUB, 'services/supabase.js': 'export const supabase = null' })
   D.requestSupporters(['did:plc:priya'])
   eq(globalThis.__supCalls.length, 0)
   ok(!D.isKnownSupporter('did:plc:priya'), 'nobody wears the badge')

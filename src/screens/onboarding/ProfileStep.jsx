@@ -14,9 +14,12 @@
 // hooks/useReferralInvite: one name lookup, one yes, no and follow), which
 // keeps the answer for the session, so Back and Next never ask it twice.
 // The step's one privacy sentence says a yes is a public record naming who
-// invited you, and Yes is described by it.
+// invited you, and Yes is described by it; once the invite is answered no
+// (or was already answered), that clause no longer changes anything, so the
+// sentence is the profile's alone (and an invite-only step has none).
 import { useId, useRef } from 'react'
 import { Avatar, Button, ChoiceCard, ChoiceGroup, Field, PrivacyNote, TextArea } from '../../ui'
+import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { BIO_MAX, DISPLAY_NAME_MAX } from '../../utils/profile.js'
 import { INVITE_PUBLIC } from '../../utils/referrals.js'
 import { ReferralPrompt } from '../settings/ReferralSheet.jsx'
@@ -105,9 +108,11 @@ export default function ProfileStep({
   referrer,
   online,
 }) {
-  // FirstRun still passes inviter, invite, onInvite and onInviteFollow; the
-  // shared prompt owns that now and they are ignored.
   const noteId = useId()
+  // The invite clause stays while the question is open or answered yes (the
+  // record it names is then written); after a no it says nothing you can act on.
+  const invite = useReferralInvite(referrer)
+  const inviteOpen = !!referrer?.did && invite.answer !== 'no' && invite.answer !== 'none' && invite.answer !== 'self'
   // 'checking' is a retry after 'failed': the editor stays while it runs.
   const known = bskyStatus !== 'pending'
   const checking = bskyStatus === 'pending' || bskyStatus === 'checking'
@@ -167,12 +172,12 @@ export default function ProfileStep({
 
       {showProfile ? (
         <PrivacyNote kind="public" id={noteId}>
-          {referrer?.did
+          {inviteOpen
             ? 'Your profile is public, like a Bluesky profile, and a yes to the invite is a public record that names who invited you.'
             : 'Your profile is public, like a Bluesky profile.'}
         </PrivacyNote>
       ) : (
-        referrer?.did && (
+        inviteOpen && (
           <PrivacyNote kind="public" id={noteId}>
             {INVITE_PUBLIC}
           </PrivacyNote>

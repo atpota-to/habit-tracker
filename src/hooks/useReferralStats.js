@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
-import { loadReferralCount } from '../services/referralService.js'
+import { readReferralCount } from '../services/referralService.js'
 import { loadLevel } from '../services/levelingService.js'
 import { useSync } from '../state/syncStore.js'
 
@@ -15,7 +15,13 @@ import { useSync } from '../state/syncStore.js'
  * in the levels view (`loadLevel`), asked only when the count is 0 and
  * nothing else has proved it this session.
  *
- * Returns `{ count, loading, state, online, refresh }`; `state` is the
+ * It reads through referralService#readReferralCount, which tells a failed
+ * read (null) from a 0, rather than useLeveling().referrals (data-map §3.6),
+ * whose read turns any error into 0: a failed read here is `failed`, the
+ * state is 'unknown' whatever else has proved the AppView, and the page
+ * hedges and offers to count again instead of printing "nobody".
+ *
+ * Returns `{ count, loading, failed, state, online, refresh }`; `state` is the
  * AppView's ('dark' | 'unknown' | 'live'), for utils/referrals.js#countWords.
  */
 export function useReferralStats() {
@@ -24,6 +30,7 @@ export function useReferralStats() {
   const av = useFriendsAppView()
   const { online } = useSync()
   const [count, setCount] = useState(0)
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(av.configured)
   const [run, setRun] = useState(0)
 
@@ -38,9 +45,16 @@ export function useReferralStats() {
     }
     let alive = true
     setLoading(true)
-    loadReferralCount(did).then(async (n) => {
+    readReferralCount(did).then(async (n) => {
       if (!alive) return
-      const c = Number(n) || 0
+      if (n == null) {
+        // Couldn't ask (an error answer, a dropped connection): unknown, never 0.
+        setFailed(true)
+        setLoading(false)
+        return
+      }
+      const c = n
+      setFailed(false)
       setCount(c)
       if (c > 0) markAppViewLive()
       else if (!av.live) {
@@ -58,7 +72,8 @@ export function useReferralStats() {
   }, [av.configured, did, online, run])
 
   const refresh = useCallback(() => setRun((n) => n + 1), [])
-  return { count, loading, state: av.state, online: online !== false, refresh }
+  const state = av.state !== 'dark' && failed ? 'unknown' : av.state
+  return { count: failed ? 0 : count, loading, failed: av.state !== 'dark' && failed, state, online: online !== false, refresh }
 }
 
 export default useReferralStats

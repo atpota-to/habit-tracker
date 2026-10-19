@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { getProfiles } from '../services/bskyService.js'
-import { acceptReferral, declineReferral, followUser } from '../state/trackerStore.js'
+import { acceptReferral, declineReferral, followUser, isFollowing, useTrackers } from '../state/trackerStore.js'
 import { getSync, useSync } from '../state/syncStore.js'
 import { inviterHandle, inviterName } from '../utils/firstRunProfile.js'
 import { answerWords } from '../utils/referrals.js'
@@ -17,17 +17,25 @@ import { answerWords } from '../utils/referrals.js'
  *                          #inviterName: their display name, else "@handle",
  *                          else null when only a DID is known)
  *   inv.canFollow          "Also follow them" is offered only when they have a name
+ *                          and you don't already follow them, or block them
+ *                          (a follow would write nothing)
  *   inv.follow, setFollow  that box
- *   inv.yes()              (resolves { answer, words }) acceptReferral (the public referral record, once),
- *                          then followUser when the box is ticked. Both ride the
- *                          offline-first outbox, so a yes offline is kept and
- *                          sent later; the words say so
+ *   inv.yes()              (resolves { answer, words, error? }) acceptReferral (the public
+ *                          referral record, once), then followUser when the box is ticked
+ *                          and the referral was saved. Both ride the offline-first outbox,
+ *                          so a yes offline is kept and sent later; the words say so, and
+ *                          say "following them" only when a follow was really written.
+ *                          A yes that couldn't be saved (the referral record couldn't be
+ *                          read, so a write might replace one) is no answer: the question
+ *                          stays, the invite is kept, and it resolves { answer: null,
+ *                          error: true, words } with why
  *   inv.no()               (returns { answer, words }) declineReferral: writes nothing, forgets the code
- *   inv.answer             null | 'yes' | 'no' | 'none' (already answered)
+ *   inv.answer             null | 'yes' | 'no' | 'none' (already answered) | 'self' (your own link)
  *   inv.words              what to say once answered (utils/referrals.js#answerWords)
+ *   inv.error              what to say when a yes couldn't be saved, else ''
  *   inv.busy, inv.online
  *
- * Answering clears `pendingReferrer` at once, so callers keep the referrer
+ * An answer clears `pendingReferrer`, so callers keep the referrer
  * they opened with (the sheet holds it while it closes; first run latches
  * it). The answer is remembered here for the session, keyed by the
  * inviter's DID, so a step that unmounts and comes back (first run's Back and
@@ -65,11 +73,14 @@ export function useReferralInvite(referrer) {
   useSyncExternalStore(subscribe, read, read)
   const did = referrer?.did || null
   const { online } = useSync()
+  const { follows, blocks } = useTrackers()
   const [follow, setFollow] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     setFollow(false)
+    setError('')
   }, [did])
 
   useEffect(() => {
@@ -91,25 +102,43 @@ export function useReferralInvite(referrer) {
   const name = did ? inviterName(referrer, profile) : null
   const handle = did ? inviterHandle(referrer, profile) : null
   const done = did ? answers.get(did) || null : null
+  // A follow would write nothing when you already follow them, or block them.
+  const following = !!did && (follows || []).some((f) => f.value?.subject === did)
+  const blocked = !!did && (blocks || []).some((b) => b.value?.subject === did)
+  const canFollow = !!name && !following && !blocked
 
   const said = (d) => (d ? { answer: d.answer, words: answerWords(d.answer, name, { offline: d.offline, followed: d.followed }) } : null)
 
   const yes = async () => {
     if (!did || busy || answers.has(did)) return said(done)
     setBusy(true)
+    setError('')
     const offline = getSync().online === false
-    let answer = 'none'
-    let followed = false
+    let res
     try {
-      const res = await acceptReferral()
-      answer = res?.ok === false ? 'none' : 'yes'
-      if (follow && name) {
-        await followUser(did)
-        followed = true
-      }
+      res = await acceptReferral()
     } catch {
-      answer = 'none'
+      res = { ok: false, reason: 'error' }
     }
+    const reason = res?.ok ? null : res?.reason
+    // Not saved and not settled (the record couldn't be read): no answer yet.
+    if (!res?.ok && reason !== 'attributed' && reason !== 'self' && reason !== 'none') {
+      const words = answerWords('failed', name, { offline: offline || getSync().online === false })
+      setError(words)
+      setBusy(false)
+      return { answer: null, error: true, words }
+    }
+    let followed = false
+    if (res.ok && follow && canFollow) {
+      const before = isFollowing(did)
+      try {
+        await followUser(did)
+      } catch {
+        /* the referral stands; the words won't claim the follow */
+      }
+      followed = !before && isFollowing(did)
+    }
+    const answer = res.ok ? 'yes' : reason === 'self' ? 'self' : 'none'
     const d = { answer, followed, offline }
     answers.set(did, d)
     setBusy(false)
@@ -130,13 +159,14 @@ export function useReferralInvite(referrer) {
     did,
     name,
     handle: handle && handle !== name ? handle : null,
-    canFollow: !!name,
+    canFollow,
     follow,
     setFollow,
     busy,
     online: online !== false,
     answer: done?.answer || null,
     words: said(done)?.words || '',
+    error: done ? '' : error,
     yes,
     no,
   }

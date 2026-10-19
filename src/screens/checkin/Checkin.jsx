@@ -25,7 +25,7 @@ import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
 import { useClock, entriesFor, trackerByUri } from '../../state/trackerStore.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
-import { labelOf } from '../../utils/labels.js'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { addDays, dayKey, hhmm } from '../../utils/checkin.js'
 import {
   answerReading,
@@ -52,11 +52,10 @@ import {
 import { Button, CheckinCard, CheckinPanel, CheckinQueue, Empty, Loading, MiniBars, MiniLine, UndoStrip } from '../../ui'
 import CardInput from './CardInput.jsx'
 import NoteSheet from './NoteSheet.jsx'
-import { TrackerGlyph } from './trackerGlyph.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { useCheckinName } from './useCheckinName.js'
 import s from './Checkin.module.css'
 
-const colorOf = (t) => labelOf(t) || 'grey'
 const nameOf = (t) => String(t?.value?.name || '').trim() || 'This tracker'
 
 export default function Checkin() {
@@ -238,13 +237,13 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
     { enabled: !noteItem },
   )
 
-  const color = colorOf(t)
+  const color = colorIdOf(t)
   const progress = flow.progress
   const progressProps = progress ? { total: progress.total, current: progress.current, color, states: progress.states } : undefined
   const step = progress ? `${progress.current} of ${progress.total}` : undefined
   const meta = cardMeta(t, kind, entries, date)
   const offProfile = t.value?.visibility !== 'public'
-  const peek = !desk && flow.nextAsk ? colorOf(flow.nextAsk.tracker) : undefined
+  const peek = !desk && flow.nextAsk ? colorIdOf(flow.nextAsk.tracker) : undefined
 
   const strip = flow.strip
   const stripNote = strip?.noteItem ? () => setNoteItem(strip.noteItem) : undefined
@@ -267,7 +266,7 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
       className={s.card}
       layout={layout}
       color={color}
-      icon={<TrackerGlyph tracker={t} kind={kind} />}
+      icon={<TrackerGlyph tracker={t} kind={kind} size={22} />}
       name={nameOf(t)}
       offProfile={offProfile}
       meta={meta}
@@ -377,7 +376,7 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
 function queueItem(x, current, occurrence, date, today, show, running) {
   const t = x.tracker
   const isCurrent = x.uri === current.uri
-  const base = { id: x.uri, name: nameOf(t), color: colorOf(t) }
+  const base = { id: x.uri, name: nameOf(t), color: colorIdOf(t) }
   if (isCurrent) return { ...base, state: 'current' }
   if (x.status === 'ask') return { ...base, state: 'todo' }
   const kind = cardKindFor(t)

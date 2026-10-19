@@ -21,8 +21,9 @@
 //                 shows his check-in streak on his profile
 //   Autumn kilometres (Alex's): Jonas 58.3, Mira 52.0, Alex 47.6, Ana 31.0,
 //                 Sam 22.4, Tomas 9.8; Read every day: Mira and Sam joined
-//   Starting soon: 100 km in November (Ana's, 214 in, Jonas among them) and
-//                 8 glasses, 30 days (Priya's, 1,204 in)
+//   Starting soon: 100 km in November (Ana's, 214 in, Jonas among them, with
+//                 his note "Canal loop on the 1st, anyone?") and 8 glasses,
+//                 30 days (Priya's, 1,204 in)
 //   An invite:    Jonas's Sunday long runs (invite only, off the broadcast
 //                 surfaces), with Alex, Mira and Sam on its list
 // plus Ana Ruiz, Tomas Kral, Priya Nair (climbing rows, a dataset), Ben Ortiz
@@ -611,6 +612,10 @@ export function buildSocialFixture(base, now, opts = {}) {
   challenges.push(november)
   P.ana.join(november.uri, ana.run, at(now, 5, 10, 5))
   P.jonas.join(november.uri, jonas.run, at(now, 4, 7, 55))
+  // A note someone else left on it (a comment on the challenge, data-map
+  // §6.11), so a note's More menu (Report this note, Block Jonas Berg) can be
+  // shot. It notifies Ana, not Alex.
+  P.jonas.reply(november.uri, 'Canal loop on the 1st, anyone?', at(now, 4, 8, 0))
   // D12: 8 glasses, 30 days, Priya's, running; 1,204 in ("1.2k joined").
   const glasses = P.priya.challenge(at(now, 25, 9, 0), {
     name: '8 glasses, 30 days',

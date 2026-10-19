@@ -23,7 +23,7 @@ import { useCheckinConfig, useTrackers } from '../../../state/trackerStore.js'
 import { askedIn } from '../../../utils/trackerPage.js'
 import { changesSource, checkinStopWords, recountWords, summaryRows } from '../../../utils/connectionForm.js'
 import { shortDate } from '../../../utils/dates.js'
-import { colorOf } from '../TrackerIcon.jsx'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import ConnectionFields, { autoUnitHint } from './ConnectionFields.jsx'
 import { PrecisionField } from './FieldsEditor.jsx'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
@@ -160,7 +160,7 @@ export default function ConnectionSection({ tracker, online = true, onConnected,
           scale={ed.shapes ? ed.saveScale : ed.storedScale}
           unit={ed.shapes ? ed.unit : tracker.value?.unit || ''}
           counted={ed.again}
-          color={colorOf(tracker)}
+          color={colorIdOf(tracker)}
           importPast={ed.importPast}
           onImportPast={ed.setImportPast}
           connectedAt={settings ? c?.connectedAt || null : null}

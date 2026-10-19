@@ -17,7 +17,8 @@
 
 import { buildLandingWeek, landingMoment } from './landingSample.js'
 import { progressFor, queueFor, streak } from './checkin.js'
-import { checkinTitle, colorOf, streakText, timeWords, weekLedger } from './homeModel.js'
+import { checkinTitle, streakText, timeWords, weekLedger } from './homeModel.js'
+import { colorIdOf } from './trackerGlyph.js'
 import { tileModel } from './boardTiles.js'
 import { dayKey } from './dates.js'
 
@@ -66,7 +67,7 @@ function heroFor(sample, now) {
     line: words,
     lineDesktop: `${words}. It asks at ${time}.`,
     streak: streakText(streak(evening, sample.checkinRecords, now, { device: sample.device.evening })),
-    queue: queue.map((q) => ({ id: q.uri, name: q.tracker.value.name, color: colorOf(q.tracker) })),
+    queue: queue.map((q) => ({ id: q.uri, name: q.tracker.value.name, color: colorIdOf(q.tracker) })),
     pending: queue.map((q) => q.uri),
   }
 }
@@ -97,7 +98,7 @@ function moodFor(sample, now) {
   const word = last != null ? labels[last - 1] || String(last) : null
   return {
     tracker: mood,
-    color: colorOf(mood),
+    color: colorIdOf(mood),
     name: mood.value.name,
     question: mood.value.prompt,
     offProfile: mood.value.visibility !== 'public',

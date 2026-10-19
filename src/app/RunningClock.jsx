@@ -36,7 +36,7 @@ import { isLocalClock, setClockCategory, useClock, useTrackers } from '../state/
 import { stopClockWithToast } from '../hooks/useTrackerClock.js'
 import { formatDuration } from '../utils/duration.js'
 import { categoryChoices, clockModel } from '../utils/timeTracking.js'
-import { labelOf } from '../utils/labels.js'
+import { colorIdOf } from '../utils/trackerGlyph.js'
 import { Button, Icons, Select, formatElapsed } from '../ui'
 import { trackerPath } from './nav.js'
 import s from './RunningClock.module.css'
@@ -139,7 +139,7 @@ export default function RunningClock({ place = 'top', className }) {
   if (!shown) return null
 
   const tracker = trackers.find((t) => t.uri === running.trackerUri)
-  const color = labelOf(tracker) || 'grey'
+  const color = colorIdOf(tracker)
   const cats = clock.categories
   const local = isLocalClock(running)
 

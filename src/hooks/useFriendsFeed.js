@@ -190,7 +190,9 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     configured,
     live: av.live,
     followingCount: configured ? feed.followingCount : (follows || []).length,
-    ownOnly: all && (!configured || !(feed.items || []).length),
+    // Not while the AppView's read is still out: an empty page so far is not
+    // "only yours".
+    ownOnly: all && (!configured || (!feed.loading && !(feed.items || []).length)),
     online: online !== false,
     refresh,
   }

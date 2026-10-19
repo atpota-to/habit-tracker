@@ -27,20 +27,36 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
   collection?, handle?, name?, label?, noun? }` (`label` is the thing in words:
   a tracker's or challenge's name, an entry's reading, a reply's text; `noun:
   'note'` for a note on a challenge). `utils/moderation.js` builds its title
-  ("Report @mira.bsky.social", "Report “Morning run”", "Report this check-in",
+  ("Report Mira Okafor", "Report “Morning run”", "Report this check-in",
   "Report this reply", "Report this note", "Report this challenge"), the line
-  that says which one ("Run 8.4 km · Mira Okafor"), and the subject it sends.
+  that says which one ("Run 8.4 km · Mira Okafor", an account's handle,
+  "100 km in November · made by Ana Ruiz"), and the subject it sends. A person
+  is named one way everywhere in moderation (`personWords`: their name, else
+  their handle, else "this account").
 - **The sheet:** a reason (`spam | harassment | inappropriate | misleading |
   other`, `services/reportService.js#REPORT_REASONS`, one ChoiceCard each), an
-  optional note (at most 1000 characters), Send (busy while it goes), and the
-  one privacy sentence: reports go to the app's moderators, not to a public
-  record, and nobody is told who reported them. Send without a reason says so
-  beside the reasons. A failure says why in ink with the alert icon and keeps
-  everything chosen. Offline, Send says it needs a connection. Sent, the sheet
-  thanks you and offers to block whoever it was too (with Undo). Where there is
-  nowhere to send reports (no backend URL, or a backend whose Supabase isn't
-  set, which answers `503 { code: 'not_configured' }`), the sheet says
-  reporting isn't set up here and still offers Block.
+  optional note (at most 1000 characters, two lines tall), Send (busy while it
+  goes), and the one privacy sentence, a PrivacyNote with the eye-slash:
+  reports go to the app's moderators, not to a public record, and nobody is
+  told who reported them. The sentence sits in the sheet's head, under the
+  line that says which one, so it never scrolls or is cut. Send without a
+  reason says so beside the reasons (the group is marked invalid and
+  described by it). A failure says why in ink with the alert icon, at the top
+  of the body, and keeps everything chosen; a lapsed sign-in turns Send into
+  Sign in (the same button, so focus stays) and keeps the reason and the note
+  for that report until you are back (sessionStorage). Offline, Send is marked
+  aria-disabled and the line says it needs a connection. Every state fits a
+  390x844 phone whole; where the body holds more than it shows (the 1280x800
+  dialog with a state's line, a shorter window), a fade and a hairline sit at
+  its foot until it is scrolled to the end. While it holds a draft the overlay
+  is busy, so an app update waits. `scripts/preview/shoot.mjs --report <mode>`
+  shoots each answer the backend can give. Sent, the sheet thanks
+  you and offers to block whoever it was too: that Block doesn't ask again
+  (the line beside it says what a block does, the same words the confirm uses)
+  and its toast carries Undo, which takes focus. Where there is nowhere to
+  send reports (no backend URL, or a backend answering
+  `503 { code: 'not_configured' }`), the sheet says reporting isn't available
+  and still offers Block.
 - **Never your own.** `utils/moderation.js#canReportTarget` refuses a target
   whose DID is the viewer's, and `screens/moderation/items.jsx#reportItem` (the
   Report item every More menu uses) leaves the item out then, and when there is
@@ -58,15 +74,24 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
     the hero's More), a tile on a profile's Trackers tab, and a tile on
     Discover (`screens/friends/Discover.jsx`);
   - a challenge someone else made (`screens/challenge/Challenge.jsx`, More).
-- Backend: `backend/api/moderation/report.js` authenticates the session
-  (`frontendSessionStore.validateWithDetails`), resolves the reporter DID, checks
-  the body with `validateReport` (strict: the five subject types, the five
-  reasons, a DID that looks like one, an at-uri whose repo and collection agree
-  with the DID and collection sent, details at most 1000 characters, no
-  account self-report) and inserts into `trackerapp_reports` with the
-  **service-role** key. Routed via a `vercel.json` rewrite
-  (`/moderation/report`). `scripts/check-moderation.mjs` checks the validator,
-  the words and the frontend/backend parity.
+- Backend: `backend/api/moderation/report.js` first checks there is somewhere
+  to keep reports (no Supabase answers `503 { code: 'not_configured' }`, before
+  the session check, which needs Supabase too), authenticates the session
+  (`frontendSessionStore.validateWithDetails`), takes the reporter from it alone
+  (the body names no reporter; `reporter_handle` stays empty rather than hold a
+  handle the client made up), checks the body with `validateReport` (strict:
+  the five subject types, the five reasons, a DID that looks like one, an
+  at-uri whose repo and collection agree with the DID and collection sent,
+  details at most 1000 characters, no account self-report), answers a repeat
+  (the same subject and reason, still open, within a day) with the open report
+  instead of storing it twice, caps one account at 20 reports an hour
+  (`429 { code: 'rate_limited' }`), and inserts into `trackerapp_reports` with
+  the **service-role** key. A missing table (`sql/021` not applied: `42P01`,
+  `PGRST205`) also answers `not_configured`, so the sheet says reporting isn't
+  available instead of asking for a retry that can't work. Routed via a
+  `vercel.json` rewrite (`/moderation/report`). `scripts/check-moderation.mjs`
+  checks the validator, the handler's answers (with stand-ins for the session
+  store and Supabase), the words and the frontend/backend parity.
 - Storage: `sql/021_moderation.sql`: `trackerapp_reports` has RLS **enabled
   with no permissive policy** and privileges revoked from `anon`/`authenticated`,
   so PostgREST never serves a row to a client. Moderators read the queue
@@ -97,11 +122,20 @@ surfaces. It is **not encryption**; the records stay world-readable.
   what a new tracker is stamped with (`trackerStore.createTracker`), what a
   tracker's settings mark as "your default", and what "Use it for all N
   trackers" stamps onto every tracker (`trackerStore.applyEngagementToAll`;
-  space trackers are left out).
+  space trackers are left out). The Settings sheet says exactly that ("New
+  trackers start with this. Each tracker can change it in its own
+  settings.") and how many trackers use something else now. The lexicon
+  descriptions and `sql/021` say absent is everyone.
+- **A gate applies from when it is set.** Likes and replies a tracker already
+  has stay (they are records in other people's repos, and threads still show
+  them), so the words never promise they go: "No new likes or replies", and a
+  tracker's settings say "Likes and replies it already has stay." when a
+  narrower mode is chosen.
 - **Settings stamp a real mode.** A tracker's Sharing section
   (`screens/tracker/settings/SharingSection.jsx`) and New tracker use the one
   control, `WhoFields#EngagementChoice`: the five modes with the account
-  default marked ("Followers · your default"). Save writes the mode chosen
+  default marked ("Followers · your default"), shown and named as "Likes and
+  replies from" (the visible words are its accessible name). Save writes the mode chosen
   (`engagementToSave`), never "inherit"; before P6.12 "Your default" saved
   `undefined`, which left a tracker open to everyone whatever the default
   said. A tracker in a space can't be liked or replied to and says so instead
@@ -120,6 +154,14 @@ surfaces. It is **not encryption**; the records stay world-readable.
 - UI: a tracker's settings, Sharing; New tracker's who step; and the account
   default in Settings ("Who can like and reply", with "Use it for all N
   trackers").
+- **Open (owner decision).** D16 draws the You and Settings row as "Who can
+  like and reply · People you follow" (`screens/settings/SettingsRows.jsx`,
+  `utils/youSettings.js#engagementWord`), which on its own reads as
+  account-wide, though the default only reaches new trackers (the sheet behind
+  it says so: "New trackers start with this…"). Three ways out: title the row
+  for new trackers, like "New trackers start as" above it; keep D16's words
+  with a line under the row ("For new trackers"); or make the default reach
+  viewers (the consumer would index `preferences`, which it ignores today).
 
 ## 3. Account blocks
 
@@ -152,11 +194,19 @@ hides each account's content from the other **on this app's surfaces only**.
   leaderboard, the people picker, and Discover). A thread and a challenge's
   notes also drop someone the moment you block them from a reply's or note's
   More menu. A blocked pair never sees each other.
-- UI: Block (asks first: `profile/Moderation.jsx#useModeration`) from a
-  profile, a feed card, a reply, a note, someone else's tracker, and the
-  report sheet once a report is sent; the profile of someone you blocked shows
-  only that, with Unblock (as does their check-in's page); Settings, **Blocked
-  accounts** (`/settings/blocked`) lists them with Unblock, each with Undo.
+- UI: Block from a profile, a feed card, a reply, a note and someone else's
+  tracker asks first (`profile/Moderation.jsx#useModeration`); the report
+  sheet's Block, once a report is sent (or where reporting isn't available),
+  doesn't, with its line beside it. Every one of them shows the same words
+  (`utils/moderation.js#blockWords`): what a block does, "you'll stop following
+  them" only when you do, and that they aren't told but blocks are public
+  records, as on Bluesky. Its toast's Undo takes focus when the block takes
+  the button you pressed with it, stays while it holds focus or the pointer,
+  and hands focus to the screen when it goes (`screens/moderation/block.js`).
+  The profile of someone you blocked shows only that, with Unblock (as do
+  their check-in's page and their tracker's page; a tracker whose owner
+  blocked you says it isn't available); Settings, **Blocked accounts**
+  (`/settings/blocked`) lists them with Unblock, each with Undo.
 
 ## Honest limits
 
@@ -175,4 +225,5 @@ hides each account's content from the other **on this app's surfaces only**.
 Apply `sql/021_moderation.sql` (all tables/columns) **before** redeploying the
 consumer: `db.js` treats a missing table/column as a real error, so a block
 upsert or the `engagement` promotion would fail otherwise. Redeploy the backend
-for the `comment` subject type and the `not_configured` answer.
+for the `comment` subject type, the `not_configured` answers, the repeat and
+rate answers, and the session-only reporter.

@@ -9,7 +9,7 @@
 
 const config = require('../../lib/config');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { getStripe, getSupporter } = require('../../lib/stripe');
+const { getStripe, getSupporter, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -41,7 +41,16 @@ module.exports = async (req, res) => {
       return res.status(401).json({ error: 'Invalid or expired session' });
     }
 
-    const row = await getSupporter(validation.userDid);
+    let row;
+    try {
+      row = await getSupporter(validation.userDid);
+    } catch (error) {
+      // Couldn't read the row: say so, never "no customer on file".
+      if (error && error.code === SUPPORTER_READ_FAILED) {
+        return res.status(503).json({ error: 'Supporter status unavailable. Try again.' });
+      }
+      throw error;
+    }
     if (!row || !row.stripe_customer) {
       return res.status(404).json({ error: 'No Stripe customer on file for this account.' });
     }

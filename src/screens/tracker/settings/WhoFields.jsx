@@ -2,7 +2,7 @@
 // tracker (a checkbox per check-in, plus "Not in a check-in"), who can see
 // it, in the three words (spec §7) with what each one means, who can like
 // and reply, and the folders it is filed in.
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
 import { Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, PrivacyNote, Select } from '../../../ui'
 import { SPACE_COPY } from '../../../constants/spaces.js'
 import { effectiveEngagement, engagementOptions } from '../../../utils/engagement.js'
@@ -113,13 +113,19 @@ export const ENGAGEMENT_SPACE_REASON = "A tracker in a space can't be liked or r
 /**
  * Who can like and reply: the five modes, the account default marked
  * ("Followers · your default"), so what is chosen is always a real mode a
- * viewer applies (data-map §2.15, §6.7, §6.8). `value` '' stands for
- * `unset`: in New tracker the account default (createTracker stamps it); in
- * a tracker's settings what its viewers apply to a tracker with no mode of
- * its own, 'everyone' (utils/engagement.js#effectiveEngagement). `blocked`:
- * why there is no choice (a tracker in a space), shown instead of it.
+ * viewer applies (data-map §2.15, §6.7, §6.8). Its visible label, "Who can
+ * like and reply", is its name (WCAG 2.5.3: the words you see are the words
+ * a reader or voice control uses), over a select that shows the mode in
+ * full. `value` '' stands for `unset`: in New tracker the account default
+ * (createTracker stamps it); in a tracker's settings what its viewers apply
+ * to a tracker with no mode of its own, 'everyone'
+ * (utils/engagement.js#effectiveEngagement). `saved` (settings only): the
+ * mode it has now; choosing a narrower one says what the control can't
+ * show, that the likes and replies it already has stay. `blocked`: why
+ * there is no choice (a tracker in a space), shown instead.
  */
-export function EngagementChoice({ value = '', onChange, defaultEngagement = 'everyone', unset, blocked = '' }) {
+export function EngagementChoice({ value = '', onChange, defaultEngagement = 'everyone', unset, saved, blocked = '' }) {
+  const labelId = useId()
   if (blocked) {
     return (
       <div className={s.group}>
@@ -129,15 +135,18 @@ export function EngagementChoice({ value = '', onChange, defaultEngagement = 'ev
     )
   }
   const shown = effectiveEngagement({ engagement: value || unset || defaultEngagement })
+  // Narrower than it is now: what was already given stays, which the select can't show.
+  const narrower = !!saved && shown !== saved && shown !== 'everyone'
   return (
-    <Select
-      label="Who can like and reply"
-      lead="Likes and replies"
-      look="outline"
-      value={shown}
-      options={engagementOptions(defaultEngagement)}
-      onChange={onChange}
-    />
+    <div className={s.tight}>
+      <span id={labelId} className={s.legendLike}>
+        Who can like and reply
+      </span>
+      <div>
+        <Select aria-labelledby={labelId} look="outline" value={shown} options={engagementOptions(defaultEngagement)} onChange={onChange} />
+      </div>
+      {narrower && <p className={s.note}>Likes and replies it already has stay.</p>}
+    </div>
   )
 }
 

@@ -69,7 +69,7 @@ import FriendCard from '../friends/FriendCard.jsx'
 import { profileLink, shareLink } from '../friends/share.js'
 import PublicTiles from './PublicTiles.jsx'
 import FollowButton from './FollowButton.jsx'
-import { useModeration, whoWords } from './Moderation.jsx'
+import { useModeration, personWords } from './Moderation.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import { splitAtUri } from '../../utils/permalinks.js'
 import s from './Profile.module.css'
@@ -226,7 +226,7 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
   const handle = p.handle
   const name = displayName || (handle ? `@${handle}` : 'An account')
   // The words a sentence uses for them: their name or handle, else
-  // whoWords' "this account" (never the placeholder above, mid-sentence).
+  // personWords' "this account" (never the placeholder above, mid-sentence).
   const person = { did, handle, name: displayName || undefined }
   const sayName = displayName || (handle ? `@${handle}` : undefined)
   // A count prints only once the AppView has shown it answers (data-map §3.1),
@@ -238,10 +238,10 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
   const chip = levelChip(level)
   const streakText = streakWords(streak)
   const items = [
-    ...[reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${whoWords(person)}`)].filter(Boolean),
+    ...[reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)].filter(Boolean),
     p.blocked
-      ? { label: `Unblock ${whoWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockUser(did) }
-      : { label: `Block ${whoWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
+      ? { label: `Unblock ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockUser(did) }
+      : { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
     ...(!p.blocked
       ? [
           {
@@ -264,7 +264,7 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
         </BackLink>
         <span className={s.backTools}>
           {!desktop && <SyncStatus layout="phone" />}
-          <Menu label={`More: report or block ${whoWords(person)}`} items={items} />
+          <Menu label={`More: report or block ${personWords(person)}`} items={items} />
         </span>
       </div>
       <div className={s.who}>
@@ -540,7 +540,7 @@ function ProfileView({ did, actor, tab, hint }) {
     content = (
       <Empty
         icon={<Icons.block size={22} />}
-        title={`You blocked ${whoWords({ handle: p.handle, name: displayName || undefined })}`}
+        title={`You blocked ${personWords({ handle: p.handle, name: displayName || undefined })}`}
         action={
           <Button variant="secondary" size="sm" onClick={() => unblockUser(did)}>
             Unblock
@@ -598,7 +598,7 @@ function PeopleList({ did, actor, tab, hint }) {
   const mine = !!viewer && did === viewer
   const p = useUserProfile(did, { actor: hint })
   const known = p.effective.displayName || (p.handle ? `@${p.handle}` : '')
-  // A sentence names them, else says "this account" (whoWords' words).
+  // A sentence names them, else says "this account" (personWords' words).
   const sayName = known || 'this account'
   const back = useBack(mine ? YOU_PATH : profilePath(actor), mine ? 'You' : known || 'Profile')
   const exclude = useBlockSet(viewer)

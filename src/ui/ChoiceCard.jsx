@@ -32,8 +32,10 @@
 //   input props go to the <input>.
 //
 // ChoiceGroup({ legend, hideLegend, hint, layout: 'stack' | 'grid', name,
-//   value, onChange(value), children })
-//   a fieldset with its legend (14px, 800) and an optional hint under it.
+//   value, onChange(value), children, ...fieldset props })
+//   a fieldset with its legend (14px, 800) and an optional hint under it;
+//   other props (aria-invalid, aria-describedby while a choice is missing)
+//   go to the <fieldset>.
 //   With `value` and `onChange` it runs its cards like a radio group: each
 //   ChoiceCard gives only its `value`, and the group supplies the shared
 //   name (generated unless given, so the platform's arrow keys work),
@@ -154,12 +156,12 @@ const ChoiceCard = forwardRef(function ChoiceCard(
 
 export default ChoiceCard
 
-export function ChoiceGroup({ legend, hideLegend = false, hint, layout = 'stack', type = 'radio', name, value, onChange, className, children }) {
+export function ChoiceGroup({ legend, hideLegend = false, hint, layout = 'stack', type = 'radio', name, value, onChange, className, children, ...rest }) {
   const autoName = useId()
   const managed = value !== undefined && typeof onChange === 'function'
   const body = <div className={layout === 'grid' ? s.grid : s.stack}>{children}</div>
   return (
-    <fieldset className={cx(s.group, className)}>
+    <fieldset className={cx(s.group, className)} {...rest}>
       <legend className={hideLegend ? 'sr' : s.legend}>{legend}</legend>
       {managed ? <GroupContext.Provider value={{ type, name: name || autoName, value, onChange }}>{body}</GroupContext.Provider> : body}
       {hint && <p className={s.hint}>{hint}</p>}

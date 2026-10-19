@@ -108,7 +108,8 @@ import {
   ruleSentence,
   standingFor,
 } from '../../utils/groups.js'
-import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import JoinSheet from './JoinSheet.jsx'
 import InviteSheet from './InviteSheet.jsx'
 import Notes from './Notes.jsx'
@@ -268,7 +269,7 @@ function CountedWith({ tracker }) {
         <ListRow
           title={tracker.value?.name || 'Your tracker'}
           subtitle={spaceOf(tracker) ? 'A private space' : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
-          leading={<RowIcon color={colorOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
+          leading={<RowIcon color={colorIdOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
           href={trackerPath(tracker.uri)}
           linkAs={Link}
         />
@@ -406,6 +407,9 @@ function Page({ challenge }) {
   const board = useChallengeBoard(challenge, { myDid, joined, tracker, now })
   // How many are in (D14 "214 people"), which the board can't say before anyone logs.
   const people = useChallengePeople(challenge, { enabled: !space })
+  // Whoever made it, by name, for Report's words ("made by Ana Ruiz", "Block Ana Ruiz").
+  const makerDid = splitAtUri(challenge.uri)?.did || null
+  const [maker] = useProfiles(!owner && makerDid ? [makerDid] : [])
   const status = board.status
   const ranked = board.ranked
   const peopleIn = Math.max(ranked.length > 1 ? ranked.length : 0, people.count || 0) || null
@@ -486,9 +490,17 @@ function Page({ challenge }) {
   const report = owner
     ? null
     : reportItem(
-        { type: 'challenge', uri: challenge.uri, did: splitAtUri(challenge.uri)?.did, collection: TRACKER_COLLECTIONS.challenge, label: v.name || undefined },
+        {
+          type: 'challenge',
+          uri: challenge.uri,
+          did: makerDid,
+          collection: TRACKER_COLLECTIONS.challenge,
+          handle: maker?.handle || undefined,
+          name: maker?.displayName || undefined,
+          label: v.name || undefined,
+        },
         myDid,
-        'Report the challenge',
+        'Report this challenge',
         { separated: joined },
       )
   const menuItems = [

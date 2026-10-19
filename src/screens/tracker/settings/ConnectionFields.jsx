@@ -49,7 +49,7 @@ import {
   withSource,
 } from '../../../utils/connectionForm.js'
 import { dayName, shortDate } from '../../../utils/dates.js'
-import { labelOf } from '../../../utils/labels.js'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import f from './Form.module.css'
 import s from './Connection.module.css'
 
@@ -696,7 +696,7 @@ export function ConnectionDraftFields({ form, tried = false, headingLevel = 2 })
       onMetric={(metric) => setDraft((d) => withMetric(d, metric))}
       scale={Number(draft.config?.scale) || 0}
       unit={draft.config?.unit || ''}
-      color={labelOf(draft.color) || 'grey'}
+      color={colorIdOf(draft.color)}
       importPast={!!draft.connectionBackfill}
       onImportPast={(on) => setDraft((d) => ({ ...d, connectionBackfill: on }))}
       tried={tried}

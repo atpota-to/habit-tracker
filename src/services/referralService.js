@@ -75,6 +75,26 @@ export async function loadReferralCount(did) {
   }
 }
 
+// The same count, telling "nobody" from "couldn't ask": a number (0 when the
+// view has no row for the DID, which is a real "nobody yet" once the AppView
+// answers), or null when the AppView isn't configured or the read failed (an
+// error answer, a thrown fetch). The invites page reads this one, so a failed
+// read is hedged rather than printed as 0 (hooks/useReferralStats).
+export async function readReferralCount(did) {
+  if (!supabase || !did) return null
+  try {
+    const { data, error } = await supabase
+      .from(REFERRALS_VIEW)
+      .select('referrals')
+      .eq('referrer_did', did)
+      .maybeSingle()
+    if (error) return null
+    return Math.max(0, Number(data?.referrals) || 0)
+  } catch {
+    return null
+  }
+}
+
 // Count + perks in one call (what the ReferralSection reads).
 export async function loadReferralStats(did) {
   const count = await loadReferralCount(did)

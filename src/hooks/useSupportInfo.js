@@ -19,6 +19,9 @@ import {
  *   You head's badge and the Settings rows never ask twice.
  * - `stripeConfigured` is null while unknown: the Stripe path stays offered
  *   (`showStripe`) unless the backend says it is not set up.
+ * - A read that fails (supporterService#fetchSupportInfo `ok: false`) changes
+ *   nothing this account already knew: a known supporter stays one until the
+ *   backend answers otherwise.
  * - `support(plan)` ('monthly' | 'yearly') starts checkout, a full-page
  *   redirect; signed out it toasts instead. `manage()` opens the billing
  *   portal. Both toast an error rather than throw. Coming back to the page
@@ -49,7 +52,11 @@ const subscribe = (l) => {
 }
 const snapshot = () => shared
 
-/** One read at a time; a read in the last moment is reused unless `force`. */
+/**
+ * One read at a time; a read in the last moment is reused unless `force`.
+ * Exported as `readSupportStatus` (and the shared reading as
+ * `getSupportSnapshot`) for scripts/check-referrals.mjs.
+ */
 function readStatus(oauthClient, { force = false } = {}) {
   if (oauthClient) client = oauthClient
   const c = oauthClient || client
@@ -60,10 +67,13 @@ function readStatus(oauthClient, { force = false } = {}) {
   inflight = fetchSupportInfo(c)
     .then((info) => {
       const same = shared.did === did
+      // A failed read (offline, a 503, a thrown fetch: `ok` false) is unknown,
+      // not "not a supporter": it keeps what was known for this account, so a
+      // supporter is never offered checkout again on a flaky connection. Only
+      // a status the backend answered may set `supporter` to null.
       emit({
         did,
-        supporter: info.supporter,
-        // An unknown answer (a failed read) keeps what was known for this account.
+        supporter: info.ok ? info.supporter : same ? shared.supporter : null,
         stripeConfigured: info.stripeConfigured != null ? info.stripeConfigured : same ? shared.stripeConfigured : null,
       })
       return shared
@@ -74,6 +84,9 @@ function readStatus(oauthClient, { force = false } = {}) {
     })
   return inflight
 }
+
+export const readSupportStatus = readStatus
+export const getSupportSnapshot = snapshot
 
 /** After a successful checkout: read again at 3, 8 and 15 s, stopping once active. */
 export function recheckSupportAfterCheckout(delays = [3000, 8000, 15000]) {

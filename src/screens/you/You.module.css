@@ -19,21 +19,27 @@
   min-width: 0;
 }
 
-/* ---- the head ---- */
+/* ---- the head ----
+   A grid: the avatar, the name and handle, and Edit centred on one row; the
+   supporter chip (a phone only) on a row of its own under the pair, so it
+   never moves the avatar, the name or Edit from where they sit without it. */
 .head {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  column-gap: 14px;
   min-width: 0;
   padding: calc(var(--safe-top) + var(--s-3)) var(--gutter) 0 var(--gutter-title);
 }
 
 .avatar {
-  flex: none;
+  grid-row: 1;
+  grid-column: 1;
 }
 
 .who {
-  flex: 1;
+  grid-row: 1;
+  grid-column: 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -47,9 +53,21 @@
   min-width: 0;
 }
 
-/* The supporter badge (D15's chip) wraps under the name when the row is full. */
+/* The supporter badge (D15's chip): beside the name on desktop; on a phone
+   its own row under the handle (D15's chip row), so it never comes between
+   the name and the handle. The pair is centred on the 60px avatar, 5px
+   short of the row's foot for a one-line name, so 5px more makes D15's 10px
+   chip-row gap. */
 .supporter {
   flex: none;
+}
+
+.meta {
+  grid-row: 2;
+  grid-column: 2;
+  display: flex;
+  min-width: 0;
+  margin-top: 5px;
 }
 
 .name {
@@ -79,7 +97,8 @@
 }
 
 .edit {
-  flex: none;
+  grid-row: 1;
+  grid-column: 3;
 }
 
 /* The sync words get their own line under the head on a phone (spec 10.5);
@@ -207,7 +226,7 @@
 
   .head {
     padding: 0;
-    gap: var(--s-5);
+    column-gap: var(--s-5);
   }
 
   .name {

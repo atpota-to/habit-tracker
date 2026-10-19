@@ -9,7 +9,7 @@ import { trackerPath } from '../../app/nav.js'
 import { tileModel } from '../../utils/boardTiles.js'
 import { toStored } from '../../utils/scale.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
-import { colorOf } from '../tracker/TrackerIcon.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 
 function Chart({ model, phone, wide }) {
   const c = model.chart
@@ -58,7 +58,7 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
   return (
     <Tile
       as="li"
-      color={colorOf(tracker)}
+      color={colorIdOf(tracker)}
       title={name}
       offProfile={visibilityOf(tracker).kind === 'off-profile'}
       meta={meta || undefined}

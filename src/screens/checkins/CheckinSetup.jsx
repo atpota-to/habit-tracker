@@ -41,7 +41,7 @@ import { PROMPT_MAX } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { questionFor } from '../../utils/checkinFlow.js'
-import { glyphFor } from '../../utils/trackerPage.js'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import {
   ERROR_ORDER,
   MAX_CHECKINS,
@@ -169,7 +169,6 @@ function TrackersSection({ st, errorRef }) {
           <p className={s.note}>A tracker asks the same question in every check-in it is in.</p>
           <ol className={s.order} aria-label="Ask order">
             {rows.map((r, i) => {
-              const Glyph = Icons[glyphFor(r.tracker)] || Icons.amount
               const first = i === 0
               const last = i === rows.length - 1
               return (
@@ -178,7 +177,7 @@ function TrackersSection({ st, errorRef }) {
                     <span className={s.pos} aria-hidden="true">
                       {i + 1}
                     </span>
-                    <RowIcon size={32} color={r.color} icon={<Glyph size={18} />} />
+                    <RowIcon size={32} color={r.color} icon={<TrackerGlyph tracker={r.tracker} size={18} />} />
                     <span className={s.orderText}>
                       <span className={s.orderName}>{r.name}</span>
                       {!r.asked && <span className={s.orderWhy}>{r.why}</span>}

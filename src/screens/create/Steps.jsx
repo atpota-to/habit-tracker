@@ -6,16 +6,19 @@ import { ChoiceCard, ChoiceGroup, Icons, List, ListRow, RowIcon, SearchField } f
 import { focusSearch, useShortcuts } from '../../app/keyboard.js'
 import { PRESETS } from '../../constants/onboardingPresets.js'
 import { AUTO_KIND, KINDS, draftFromIdea, ideaWords, kindById, kindOf, pickKind, searchIdeas } from '../../utils/trackerForm.js'
-import { labelOf } from '../../utils/labels.js'
+import { colorIdOf, draftAsTracker } from '../../utils/trackerGlyph.js'
 import { ColourField, NameField, PromptField } from '../tracker/settings/DetailsFields.jsx'
 import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
 import PicksEditor from '../tracker/settings/PicksEditor.jsx'
 import { ConnectionDraftFields } from '../tracker/settings/ConnectionFields.jsx'
 import GoalFields from '../tracker/settings/GoalFields.jsx'
 import { CheckinChoice, ENGAGEMENT_SPACE_REASON, EngagementChoice, FolderChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { PreviewCard } from './Preview.jsx'
 import s from './Create.module.css'
 
+// A kind's own icon, for D7's kind cards only: an idea (and the preview)
+// wears the glyph of the tracker it makes (TrackerGlyph).
 function KindIcon({ id, size = 22 }) {
   const Icon = Icons[kindById(id)?.icon] || Icons.amount
   return <Icon size={size} />
@@ -83,7 +86,7 @@ export function KindStep({ c, onIdea }) {
                     key={p.id}
                     title={p.name}
                     subtitle={ideaWords(p)}
-                    leading={<RowIcon color={labelOf(p.color) || 'grey'} icon={<KindIcon id={kindOf(d)} size={20} />} size={40} />}
+                    leading={<RowIcon color={colorIdOf(p.color)} icon={<TrackerGlyph tracker={draftAsTracker(d)} size={20} />} size={40} />}
                     onClick={() => onIdea(d)}
                   />
                 )

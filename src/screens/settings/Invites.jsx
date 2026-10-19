@@ -12,12 +12,17 @@
 //                    ?ref=<your handle> (utils/og.js#shareUrl), so it unfurls
 //                    anywhere and lands on Home.
 //   Joined through your link   the count (hooks/useReferralStats over
-//                    referralService.loadReferralCount: AppView). Dark, it
-//                    says counting comes online soon; configured but not yet
-//                    seen answering, a 0 is hedged; offline, it says it needs
-//                    a connection. Never a made-up figure.
+//                    referralService.readReferralCount: AppView), as a figure
+//                    and a plain noun ("4 people"; the heading says the
+//                    rest). Dark, it says counting comes online soon;
+//                    configured but not yet seen answering, a 0 is hedged; a
+//                    read that failed says so and offers to count again;
+//                    offline, it says it needs a connection. Never a made-up
+//                    figure.
 //   What it earns    the ladder (utils/referrals.js#invitesModel): the next
-//                    step and how far you are, then one row per step (the
+//                    step and a bar toward it (how far you are is the bar's
+//                    value, "4 of 10", for a screen reader: the figure above
+//                    already prints the count), then one row per step (the
 //                    badge and the rank it earns, Reached once it is, the
 //                    highest reached marked as where you are), and the XP
 //                    each person earns you. Only rewards that exist: the
@@ -117,11 +122,11 @@ function Ladder({ m }) {
     <Section title="What it earns" className={s.panel}>
       {m.next && (
         <Card tone="sunken" className={s.next}>
-          <p className={s.nextWords}>{m.next.words}</p>
-          <ProgressBar value={m.progress.value} max={m.progress.max} tone="ink" label={m.next.words} valueText={m.progress.words} />
-          <p className={s.nextCount} aria-hidden="true">
-            {m.progress.words}
+          {/* The bar is named by these words, so they are said once, by it. */}
+          <p className={s.nextWords} aria-hidden="true">
+            {m.next.words}
           </p>
+          <ProgressBar value={m.progress.value} max={m.progress.max} tone="ink" label={m.next.words} valueText={m.progress.words} />
         </Card>
       )}
       <List label="What invites earn" className={s.steps}>
@@ -148,7 +153,7 @@ export default function Invites() {
   const titleId = useId()
   const { session } = useAuth()
   const stats = useReferralStats()
-  const m = invitesModel({ count: stats.count, state: stats.state, online: stats.online, loading: stats.loading })
+  const m = invitesModel({ count: stats.count, state: stats.state, online: stats.online, loading: stats.loading, failed: stats.failed })
   const payload = referralInvitePayload({ session })
   return (
     <Screen name="invites" labelledBy={titleId}>

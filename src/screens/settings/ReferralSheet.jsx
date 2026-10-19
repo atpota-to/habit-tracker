@@ -12,9 +12,12 @@
 //       points Yes at it), so the card carries none of its own.
 //   <ReferralSheet open onClose referrer />
 //       the Settings row "You were invited · Mira Okafor": the same question
-//       as a sheet (a dialog on desktop) with the one honest line, Yes in
-//       the foot. An answer closes it with a toast; onClose(true) says the
-//       row that opened it has gone.
+//       as a sheet (a dialog on desktop), the inviter's handle right under
+//       it (as a person's name and handle are drawn everywhere), then what a
+//       yes does and the one honest line, Yes in the foot. An answer closes
+//       it with a toast; onClose(true) says the row that opened it has gone.
+//       A yes that couldn't be saved is no answer: the sheet stays open and
+//       says why, and the row stays.
 //
 // Yes writes the referral record (acceptReferral, once; it names who invited
 // you, so it is public like a follow), plus a follow when the box is ticked;
@@ -63,9 +66,10 @@ export function ReferralPrompt({ referrer, describedBy, headingLevel = 2, classN
             </div>
           </>
         )}
-        {/* Mounted from the start, so the answer is read out when it lands. */}
-        <p className={inv.words ? s.text : 'sr'} role="status">
-          {inv.words}
+        {/* Mounted from the start, so the answer (or why a yes couldn't be
+            saved, the question still there) is read out when it lands. */}
+        <p className={inv.words || inv.error ? s.text : 'sr'} role="status">
+          {inv.words || inv.error}
         </p>
       </div>
     </Card>
@@ -85,9 +89,10 @@ export default function ReferralSheet({ open, onClose, referrer }) {
   const inv = useReferralInvite(held || referrer)
   const noteId = useId()
 
-  // An answer closes the sheet and says what happened in a toast.
+  // An answer closes the sheet and says what happened in a toast; a yes
+  // that couldn't be saved keeps it open, the reason in the sheet.
   const answered = (r) => {
-    if (!r) return
+    if (!r || r.error) return
     pushToast(r.words, 'info', 4000)
     onClose(true)
   }
@@ -99,7 +104,8 @@ export default function ReferralSheet({ open, onClose, referrer }) {
       open={open}
       onClose={() => !inv.busy && onClose()}
       title={inviteQuestion(inv.name)}
-      description={CREDIT}
+      // The handle sits under the name in the title, as it does everywhere.
+      description={inv.handle || CREDIT}
       footer={
         <>
           <Button variant="secondary" onClick={no} disabled={inv.busy}>
@@ -112,11 +118,14 @@ export default function ReferralSheet({ open, onClose, referrer }) {
       }
     >
       <div className={s.sheetBody}>
-        {inv.handle && <p className={s.handle}>{inv.handle}</p>}
+        {inv.handle && <p className={s.text}>{CREDIT}</p>}
         <FollowBox inv={inv} />
         <PrivacyNote kind="public" id={noteId}>
           {INVITE_PUBLIC}
         </PrivacyNote>
+        <p className={inv.error ? s.text : 'sr'} role="status">
+          {inv.error}
+        </p>
       </div>
     </ResponsiveSheet>
   )

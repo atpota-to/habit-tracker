@@ -27,7 +27,7 @@ export const REPORT_REASONS = [
   { value: 'harassment', label: 'Harassment', help: 'Aimed at someone, or abusive' },
   { value: 'inappropriate', label: 'Inappropriate', help: 'Something that doesn’t belong here' },
   { value: 'misleading', label: 'Misleading', help: 'Pretending to be someone else, or false claims' },
-  { value: 'other', label: 'Something else', help: 'Say what in the note' },
+  { value: 'other', label: 'Something else', help: 'Tell us what in the note, if you can' },
 ]
 
 export const REPORT_DETAILS_MAX = 1000
@@ -53,7 +53,10 @@ export function subjectLabel(type) {
 // (utils/moderation.js#reportSubject builds it). Throws on failure so the
 // caller can say so: the error carries `status` (the HTTP status, absent when
 // the request never got an answer) and `code` ('not_configured' when there is
-// nowhere to keep reports, from the backend or from a missing backend URL).
+// nowhere to keep reports, from the backend or from a missing backend URL;
+// 'rate_limited' with a 429 when one account sends too many in an hour).
+// Who reports comes from the session on the backend alone: the body names
+// no reporter.
 export async function submitReport(oauthClient, subject, reason, details = '') {
   if (!BACKEND_URL) {
     const err = new Error('Reporting is not configured.')
@@ -74,7 +77,6 @@ export async function submitReport(oauthClient, subject, reason, details = '') {
     subjectDid: subject?.did || null,
     subjectCollection: subject?.collection || null,
     details: details ? String(details).slice(0, REPORT_DETAILS_MAX) : null,
-    reporterHandle: oauthClient?.session?.handle || null,
   }
 
   const res = await fetch(`${BACKEND_URL}/moderation/report`, {

@@ -32,7 +32,7 @@ import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/check
 import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { substrateOf } from '../../constants/kinds.js'
-import { labelOf } from '../../utils/labels.js'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
 import { readingText, valueFormatter } from '../../utils/challengeView.js'
@@ -55,11 +55,11 @@ import {
 } from '../../utils/checkinFlow.js'
 import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, UndoStrip } from '../../ui'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
-import { TrackerGlyph } from './trackerGlyph.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { useCheckinName } from './useCheckinName.js'
 import s from './CheckinDone.module.css'
 
-const colorOf = (t) => labelOf(t) || 'grey'
 const nameOf = (t) => String(t?.value?.name || '').trim() || 'This tracker'
 const NO_URIS = []
 
@@ -217,7 +217,7 @@ function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswe
             as="div"
             variant="card"
             className={s.race}
-            leading={<RowIcon color={race.color} icon={<Icons.trophy size={20} />} />}
+            leading={<RowIcon color={race.color} icon={<ChallengeIcon challenge={challenge} tracker={race.tracker} />} />}
             title={race.title}
             subtitle={race.subtitle}
             href={challengePath(challenge.uri)}
@@ -311,7 +311,7 @@ function AnswerRow({ item, checkin, occ, st, date, today, onChange }) {
     <ListRow
       size="sm"
       className={s.row}
-      leading={<RowIcon size={32} color={colorOf(t)} icon={<TrackerGlyph tracker={t} kind={kind} size={18} />} />}
+      leading={<RowIcon size={32} color={colorIdOf(t)} icon={<TrackerGlyph tracker={t} kind={kind} size={18} />} />}
       title={nameOf(t)}
       value={value}
       onClick={() => onChange(item.uri)}
@@ -330,7 +330,8 @@ function challengeLine(challenge, part, st) {
   return {
     title: <span className={s.raceTitle}>{name}</span>,
     subtitle: reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined,
-    color: labelOf(tracker) || 'grey',
+    color: colorIdOf(tracker),
+    tracker,
   }
 }
 

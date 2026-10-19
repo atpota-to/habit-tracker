@@ -147,7 +147,8 @@ Common `value` fields: `$type`, `name`, `description?`, `color?` (label id
 `utils/labels.js#labelOf`, which also maps legacy hexes), `icon?` (an emoji),
 `prompt?` (P1.1: the check-in question), `visibility: 'public' | 'unlisted'`,
 `engagement?: 'everyone' | 'followers' | 'following' | 'mutuals' | 'nobody'`
-(absent = inherit `preferences.defaultEngagement`), `goal?`,
+(absent = everyone: a viewer applies the tracker's own field, never the owner's
+`preferences.defaultEngagement`, which is only stamped onto new trackers), `goal?`,
 `source?: { uri, did?, handle? }` (copied from), `share?: { enabled, every,
 includeStreak, message, trigger? }`, `archivedAt?`, `createdAt`, `updatedAt`.
 `reminders` is declared on three lexicons but never written: don't start, it
@@ -333,7 +334,7 @@ publishes its history.
 | `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, presets, rating labels, counter step, categories, vocabulary, fields, rollups |
 | `toggleArchive(t)` | reads the passed object's `archivedAt` |
 | `setVisibility(t, 'public' \| 'unlisted')` | |
-| `setTrackerEngagement(t, mode \| '')` | `''` inherits the account default |
+| `setTrackerEngagement(t, mode \| '')` | `''` clears it, and viewers then read everyone (the account default is never inherited). Tracker settings save a real mode instead: `updateTracker(t, { engagement: utils/engagement.js#engagementToSave(mode) })` |
 | `applyEngagementToAll(mode)` async → count | overwrites per-tracker choices |
 | `deleteTracker(t)` async | deletes the record and **every entry** (bulk), removes it from folders. Does not clean linked milestones, widgets, participations, a running clock on it, or (P1.3) `checkins.trackers[]`: add that cleanup in P1.3 or skip unknown URIs at read time |
 
@@ -549,11 +550,13 @@ UI must exclude game from challenges.
 | `likeSubject({ subjectUri, subjectDid?, subjectCollection? })`, `unlikeSubject(subjectUri)` | for feed items, `subjectCollection = feedService.FEED_SUBJECT_COLLECTION` |
 | `postComment({ subjectUri, subjectDid?, subjectCollection?, text, visibility = 'public' })` async → `{ uri, rkey, value }` | **not kept in state**: hold your own replies in a module cache until the AppView indexes them. On a group-space subject the comment is written into that space (the group type declares `comment`), but the returned `uri` is still public-form |
 | `blockUser(did)`, `unblockUser(did)` | block also unfollows; never notifies |
-| `setDefaultEngagement(mode)`, `getDefaultEngagement()` | account default "Who can like and reply" |
+| `setDefaultEngagement(mode)`, `getDefaultEngagement()` | account default "Who can like and reply": what new trackers are stamped with (`createTracker`), never read by a viewer; `applyEngagementToAll` stamps it onto existing ones |
 
 Engagement gate (`utils/engagement.js`): `canEngage({ ownerDid, viewerDid,
 mode, rel: { viewerFollowsOwner, ownerFollowsViewer } })` (an unknown edge
-denies), `effectiveEngagement(t, defaultMode)`, `needsOwnerEdge(mode)` (then
+denies), `effectiveEngagement(t)` (the tracker's own mode, else everyone: viewers
+can't read the owner's default), `engagementToSave(mode)`, `engagementOptions(defaultMode)`
+(the five modes, the default marked), `needsOwnerEdge(mode)` (then
 `feedService.loadRelationship`, AV), `engagementBlockedReason(mode)`,
 `ENGAGEMENT_OPTIONS`, `engagementLabel`. A feed item's `engagement: null`
 means "everyone" to other viewers. Like count including your own fresh tap:
@@ -743,7 +746,7 @@ two URL helpers.
 | `loadFollowerDids(did, limit = 200)`, `loadFollowingDids(did)` | DID[] | `[]` |
 | `loadPublicTrackers(did, limit = 30)` | discovery rows (§3.15) | `[]` |
 | `loadSupporterSet(dids)` | `Set<did>` | empty Set |
-| `loadBlockExclusion(viewerDid, extra = [])` | `Set<did>` (blocks both ways) | `Set(extra)` |
+| `loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false })` | `Set<did>` (blocks both ways; with `localOutgoing` only who blocked you, since your own come from the store and an Unblock must count at once). `hooks/useChallengeBlocks(viewerDid)` is the cached both-ways set screens use | `Set(extra)` |
 | `FEED_SUBJECT_COLLECTION` | `TRACKER_COLLECTIONS.entry` | |
 
 Paging: page size N; `hasMore = page.length === N`; next
@@ -828,9 +831,14 @@ for pre-built posts. Payload helpers: `utils/richtext.js`, `utils/shareText.js`,
 
 `reportingEnabled` (`!!VITE_BACKEND_URL`), `REPORT_REASONS [{ value, label, help }]`,
 `REPORT_DETAILS_MAX` 1000, `submitReport(oauthClient, subject, reason, details)`
-(subject `{ type: 'account', did }` or `{ type: 'tracker' | 'entry' | 'challenge',
-uri, did, collection }`; throws). A private table, deliberately not a PDS
-record; the reported person is never told.
+(subject `{ type: 'account', did }` or `{ type: 'tracker' | 'entry' | 'comment' |
+'challenge', uri, did, collection }`, built by `utils/moderation.js#reportSubject`;
+throws with `status` and `code`: `not_configured` (503: no backend, no Supabase,
+or no report table), `rate_limited` (429: 20 an hour per account), and 401 for a
+lapsed session; `utils/moderation.js#reportFailure` turns that into the sheet's
+words). The reporter is the session's DID alone (the body names none); the same
+open report again within a day answers with it. A private table, deliberately
+not a PDS record; the reported person is never told.
 
 ### 3.11 `services/supporterService.js` (BFF)
 
@@ -873,7 +881,7 @@ the cold activity mapper):
 
 ```js
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
-  actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = inherit (everyone) */,
+  actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
   substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, goal, rating /* the tracker's, from its record */, date, value,
   title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
   likeCount, likedByMe, commentCount }
@@ -1323,7 +1331,7 @@ lives before deleting its legacy screen.
 | Game settings (**gap**: none after create today) | `updateTracker` | OFF |
 | Goal: add, change, remove; last periods; Save only when changed | §2.5 | OFF |
 | Who can see it (Public, Off your profile; a space shows the not-encrypted sentence and locks it) | `setVisibility` | OFF |
-| Who can like and reply (account default or a mode) | `setTrackerEngagement` | OFF |
+| Who can like and reply ("Likes and replies from": one of the five modes, your default marked; choosing a narrower one says the likes and replies it has stay) | `updateTracker({ engagement: engagementToSave(mode) })` | OFF |
 | Auto-share to Bluesky: on, trigger, every N (1 to 365), include the figure, message (max 200), preview; space and connected show why not | §2.19 | OFF write, NET post |
 | Auto-tracking: source, counts, field, filters, suggest fields, preview, import past, backfill now, disconnect | §2.13; salvaged `hooks/useConnectionEditor.js` | NET |
 | Spec text and copy spec (only if paste-a-spec survives) | salvaged `utils/spec.js` | |
@@ -1462,7 +1470,7 @@ lives before deleting its legacy screen.
 | Level-up toast | §5.3 | OFF |
 | Goal-met and streak celebrations | §5.3 | |
 | Sync status | `useSync` | |
-| Report and block from any person, tracker, entry or challenge (P6.12) | `openReport` target `{ type, did, uri?, collection?, handle?, label? }`, `submitReport`, `blockUser` | BFF, OFF |
+| Report and block from any person, tracker, entry, reply, note or challenge (P6.12) | `openReport` target `{ type: 'account' \| 'tracker' \| 'entry' \| 'comment' \| 'challenge', did, uri?, collection?, handle?, name?, label?, noun? }` (`noun: 'note'` for a note on a challenge; menus build it with `screens/moderation/items.jsx#reportItem`), `submitReport`; Block through `screens/moderation/block.js#blockWithUndo` (`blockUser`, Undo, focus to the toast's Undo), its words `utils/moderation.js#blockWords`, a person named by `personWords` | BFF, OFF |
 | Bluesky composer: edit message, remove mentions, link card, copy link, post, skip on first run (skips that one post only; only a post marks the tracker shared) (P6.14) | `sendComposedPost`, `markTrackerShared`; salvaged grapheme budget, `hostOf`; `utils/shareCompose.js` | NET |
 | Empty, loading, error, offline, syncing states (P6.18) | `status`, `useSync`, `!!supabase` | |
 

@@ -21,7 +21,7 @@ import { formatDurationPadded } from '../../../utils/duration.js'
 import { clockModel, liveConflicts, todaySessions, weekByCategory } from '../../../utils/timeTracking.js'
 import { formatElapsed } from '../../../ui'
 import { editEntry } from '../History.jsx'
-import { colorOf } from '../TrackerIcon.jsx'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import ReconcileCard from './ReconcileCard.jsx'
 import t from './Time.module.css'
 import s from '../Tracker.module.css'
@@ -67,7 +67,7 @@ function RunningHere({ tracker, clock, running, headingLevel, compact }) {
   }
   return (
     <Section title="Running now" headingLevel={headingLevel} meta={compact ? undefined : clock.since ? `Since ${clock.since}` : undefined}>
-      <div className={[t.running, compact && t.runningCompact].filter(Boolean).join(' ')} data-label={colorOf(tracker)}>
+      <div className={[t.running, compact && t.runningCompact].filter(Boolean).join(' ')} data-label={colorIdOf(tracker)}>
         <span className={t.dot} aria-hidden="true" />
         <span className={t.elapsedBlock}>
           <span className={t.elapsed} role="timer" aria-live="off" aria-label={`${clock.name}, running for ${spoken(clock.seconds)}`}>
@@ -172,7 +172,7 @@ export default function TimeParts({ tracker, entries, now, headingLevel = 2, com
     <>
       {split.length > 0 && (
         <Section title="This week by category" headingLevel={headingLevel}>
-          <div className={s.hbar} data-label={colorOf(tracker)}>
+          <div className={s.hbar} data-label={colorIdOf(tracker)}>
             <HBar layout="rows" tone="surface" segments={split.map((g) => ({ label: g.label, value: g.seconds, display: g.display }))} />
           </div>
         </Section>

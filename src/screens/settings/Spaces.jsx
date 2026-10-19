@@ -29,7 +29,8 @@ import { GROUPS_PATH, NEW_GROUP_PATH, NEW_TRACKER_PATH, SETTINGS_PATH, TRACKERS_
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
 import { groupRowWords } from '../../utils/spacesView.js'
-import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Spaces.module.css'
 
 const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
@@ -99,7 +100,7 @@ function JustYou({ m }) {
             key={t.uri}
             title={t.value?.name || 'Untitled'}
             subtitle={t.value?.archivedAt ? 'Archived' : undefined}
-            leading={<RowIcon color={colorOf(t)} icon={<TrackerGlyph tracker={t} size={20} />} />}
+            leading={<RowIcon color={colorIdOf(t)} icon={<TrackerGlyph tracker={t} size={20} />} />}
             href={trackerPath(t.uri)}
             linkAs={Link}
           />

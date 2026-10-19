@@ -14,7 +14,7 @@ import { lastCategoryFor, startClockWithToast, stopClockWithToast, useTrackerClo
 import { useTimeCategoryFit } from '../../../hooks/useTimeCategoryFit.js'
 import { writeLastClock } from '../../../utils/clock.js'
 import { categoryChoices, startCategory } from '../../../utils/timeTracking.js'
-import { colorOf } from '../TrackerIcon.jsx'
+import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import t from './Time.module.css'
 
 // The choices (with "No category") show as one segmented row while every
@@ -27,7 +27,7 @@ export default function TimeFoot({ tracker, size = 'lg', className }) {
   const [picked, setPicked] = useState(null)
   const [busy, setBusy] = useState(false)
   const name = tracker.value?.name || 'this tracker'
-  const color = colorOf(tracker)
+  const color = colorIdOf(tracker)
   const cats = tracker.value?.categories || []
   const mine = !!running && running.trackerUri === tracker.uri
   const next = startCategory(cats, { picked, last: lastCategoryFor(tracker) })

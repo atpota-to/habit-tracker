@@ -9,7 +9,7 @@
 // §2.14) the rail shows your own figure and says the rest is coming.
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
-import { Card, Icons, PrivacyNote, RowIcon, Standings } from '../../ui'
+import { Card, PrivacyNote, RowIcon, Standings } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { supabase } from '../../services/supabase.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -19,7 +19,9 @@ import { challengeSelfProgress, spaceOf, trackerByUri, useTrackers } from '../..
 import { challengeLifecycle } from '../../utils/challenge.js'
 import { challengeWindow, valueFormatter, whenText } from '../../utils/challengeView.js'
 import { fmtFor, rankOrder } from '../../utils/groups.js'
-import { colorOf, pickChallenge, rankLine, whenAsked } from '../../utils/homeModel.js'
+import { pickChallenge, rankLine, whenAsked } from '../../utils/homeModel.js'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
+import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
 import s from './Home.module.css'
 
@@ -41,7 +43,7 @@ export default function HomeChallenge({ picked, now, pendingAt, spaceNote = true
   const { challenge, participation } = picked
   const v = challenge.value || {}
   const tracker = trackerByUri(participation.value?.tracker)
-  const color = colorOf(tracker)
+  const color = colorIdOf(tracker)
   const status = challengeSelfProgress(challenge)
   const fmt = valueFormatter(v.substrate, status)
   const unit = status?.unit || v.template?.unit || ''
@@ -85,7 +87,7 @@ export default function HomeChallenge({ picked, now, pendingAt, spaceNote = true
   return (
     <Card as="section" aria-labelledby={titleId} className={s.challenge}>
       <Link to={challengePath(challenge.uri)} className={s.challengeHead}>
-        <RowIcon color={color} icon={<Icons.trophy size={20} />} />
+        <RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />
         <span className={s.challengeWords}>
           <h2 id={titleId} className={s.challengeName}>
             {v.name || 'Challenge'}

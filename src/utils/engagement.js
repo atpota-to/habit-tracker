@@ -20,13 +20,15 @@
 export const ENGAGEMENT_MODES = ['everyone', 'followers', 'following', 'mutuals', 'nobody']
 export const DEFAULT_ENGAGEMENT = 'everyone'
 
-// Picker options, permissive → restrictive.
+// Picker options, permissive → restrictive. A gate applies from the moment
+// it is set: likes and replies a tracker already has stay (they are records
+// in other people's repos), so no line promises they go.
 export const ENGAGEMENT_OPTIONS = [
   { value: 'everyone', label: 'Everyone', help: 'Anyone can like or reply.' },
   { value: 'followers', label: 'Followers', help: 'Only accounts that follow you.' },
   { value: 'following', label: 'People you follow', help: 'Only accounts you follow.' },
   { value: 'mutuals', label: 'Mutuals', help: 'Only people you follow who follow you back.' },
-  { value: 'nobody', label: 'No one', help: 'Turn off likes and replies entirely.' },
+  { value: 'nobody', label: 'No one', help: 'No new likes or replies. Ones already given stay.' },
 ]
 
 const LABELS = Object.fromEntries(ENGAGEMENT_OPTIONS.map((o) => [o.value, o.label]))

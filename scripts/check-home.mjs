@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
+import * as G from '../src/utils/trackerGlyph.js'
 
 let passed = 0
 let failed = 0
@@ -106,17 +107,17 @@ check('random stretch: the window cut in equal parts', () => {
 
 check('glyphs: emoji, then name, then kind', () => {
   const t = (value, substrate = 'number') => ({ uri: 'at://x/y/z', substrate, value })
-  eq(H.glyphNameFor(t({ name: 'Run', icon: '🏃' })), 'run')
-  eq(H.glyphNameFor(t({ name: 'Lift', icon: '🏋️' })), 'strength')
-  eq(H.glyphNameFor(t({ name: 'Weight', icon: '⚖️' })), 'weight')
-  eq(H.glyphNameFor(t({ name: 'Evening jog' })), 'run')
-  eq(H.glyphNameFor(t({ name: 'Pages', inputMethod: 'counter' })), 'count')
-  eq(H.glyphNameFor(t({ name: 'Did it', inputMethod: 'toggle' })), 'yesNo')
-  eq(H.glyphNameFor(t({ name: 'Thing' }, 'time')), 'time')
-  eq(H.glyphNameFor(t({ name: 'Thing' }, 'list')), 'notes')
-  eq(H.glyphNameFor(t({ name: 'Thing' }, 'dataset')), 'form')
-  eq(H.glyphNameFor(t({ name: 'Thing' }, 'project')), 'project')
-  eq(H.glyphNameFor(t({ name: 'Thing' })), 'amount')
+  eq(G.glyphNameFor(t({ name: 'Run', icon: '🏃' })), 'run')
+  eq(G.glyphNameFor(t({ name: 'Lift', icon: '🏋️' })), 'strength')
+  eq(G.glyphNameFor(t({ name: 'Weight', icon: '⚖️' })), 'weight')
+  eq(G.glyphNameFor(t({ name: 'Evening jog' })), 'run')
+  eq(G.glyphNameFor(t({ name: 'Pages', inputMethod: 'counter' })), 'count')
+  eq(G.glyphNameFor(t({ name: 'Did it', inputMethod: 'toggle' })), 'yesNo')
+  eq(G.glyphNameFor(t({ name: 'Thing' }, 'time')), 'time')
+  eq(G.glyphNameFor(t({ name: 'Thing' }, 'list')), 'notes')
+  eq(G.glyphNameFor(t({ name: 'Thing' }, 'dataset')), 'form')
+  eq(G.glyphNameFor(t({ name: 'Thing' }, 'project')), 'project')
+  eq(G.glyphNameFor(t({ name: 'Thing' })), 'amount')
 })
 
 check('visibility sentence from the rows', () => {

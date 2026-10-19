@@ -16,7 +16,8 @@
 //   Your data · Download          (P6.17: the account as one JSON file)
 //   Support the app · Supporter   (P6.15: Monthly, Yearly, Patreon; Manage
 //                                 once you are one; hidden when none of
-//                                 them is set up and you aren't one)
+//                                 them is set up and you aren't one; no
+//                                 value on You, whose head wears the badge)
 //   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
 //                                 same prompt as first run (ReferralSheet)
 //   Invite friends                the invites page (/settings/invites)
@@ -54,6 +55,7 @@ import { openOnboarding } from '../../state/onboardingStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { exportAllJson } from '../../utils/exportData.js'
+import { effectiveEngagement } from '../../utils/engagement.js'
 import { isHapticsSupported } from '../../utils/haptics.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { spacesRowValue } from '../../utils/spacesView.js'
@@ -105,7 +107,7 @@ function canVibrate() {
 }
 
 /** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick? }]. */
-function useRows({ full, open, theme, referrerName }) {
+function useRows({ full, open, theme, referrerName, supporterInHead }) {
   const { preferences, trackers, blocks, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
@@ -151,7 +153,14 @@ function useRows({ full, open, theme, referrerName }) {
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: when(blockedWord(blocks?.length)), href: '/settings/blocked' },
     { id: 'data', group: 'account', title: 'Your data', value: 'Download', onClick: () => open('data') },
     support.showStripe || support.patreonUrl || support.isSupporter
-      ? { id: 'support', group: 'support', title: 'Support the app', value: support.isSupporter ? 'Supporter' : '', onClick: () => open('support') }
+      ? {
+          id: 'support',
+          group: 'support',
+          title: 'Support the app',
+          // Where the head already wears the Supporter badge (You), the row doesn't say it again.
+          value: support.isSupporter && !supporterInHead ? 'Supporter' : '',
+          onClick: () => open('support'),
+        }
       : null,
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, onClick: () => open('referral') } : null,
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
@@ -222,10 +231,12 @@ function About() {
 }
 
 /**
- * @param {{ layout?: 'list' | 'sections', full?: boolean, labelledBy?: string }} props
+ * @param {{ layout?: 'list' | 'sections', full?: boolean, labelledBy?: string, supporterInHead?: boolean }} props
  *   labelledBy: the heading that names the one list (You's "Settings")
+ *   supporterInHead: the screen's head wears the Supporter badge whenever you
+ *   are one (You), so the Support row prints no value (one fact, one place)
  */
-export default function SettingsRows({ layout = 'list', full = false, labelledBy }) {
+export default function SettingsRows({ layout = 'list', full = false, labelledBy, supporterInHead = false }) {
   const [sheet, setSheet] = useState(null)
   const close = () => setSheet(null)
   const { online } = useSync()
@@ -234,7 +245,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const store = useTrackers()
   // Who sent a pending invite, by the same lookup the prompt uses.
   const referrerName = useReferralInvite(store.pendingReferrer).name || ''
-  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName })
+  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
   const [applying, setApplying] = useState(false)
   const supportRef = useRef(null)
   // Support that came through Patreon is changed there, not in Stripe's portal.
@@ -250,6 +261,9 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const engagement = engagementOf(p)
   // Trackers in a space can't be liked or replied to: they aren't counted or rewritten.
   const targets = engagementTargets(trackers, inSpace)
+  // A viewer reads a tracker's own mode, never this default (utils/engagement.js),
+  // so the sheet says how many don't use it yet.
+  const differ = targets.filter((t) => effectiveEngagement(t) !== engagement).length
   const applyAll = async () => {
     setApplying(true)
     try {
@@ -306,19 +320,21 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         open={sheet === 'engagement'}
         onClose={close}
         title="Who can like and reply"
-        description="For trackers that don’t set their own."
+        description="New trackers start with this. Each tracker can change it in its own settings."
         options={engagementChoices()}
         value={engagement}
         onChange={(v) => setDefaultEngagement(v)}
       >
-        {targets.length > 0 && (
+        {differ > 0 && (
           <div className={s.sheetExtra}>
             <div>
               <Button variant="secondary" size="sm" onClick={applyAll} busy={applying} busyLabel="Changing every tracker">
                 {`Use it for all ${plural(targets.length, 'tracker')}`}
               </Button>
             </div>
-            <p className={s.sheetNote}>This replaces what each tracker says, including any you set yourself.</p>
+            <p className={s.sheetNote}>
+              {`${differ === targets.length ? 'None of them use it yet' : `${differ} of them ${differ === 1 ? 'uses' : 'use'} something else now`}. This replaces what each one says; likes and replies they already have stay.`}
+            </p>
           </div>
         )}
       </ChoiceSheet>

@@ -81,7 +81,9 @@ import {
   targetKind,
   winOptions,
 } from '../../utils/groups.js'
-import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
+import ChallengeIcon from './ChallengeIcon.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import s from './NewChallenge.module.css'
 
@@ -137,7 +139,7 @@ function WhatStep({ draft, patch, trackers }) {
               value={t.uri}
               title={t.value?.name || 'Untitled'}
               description={sourceWords(t)}
-              color={colorOf(t)}
+              color={colorIdOf(t)}
               icon={<TrackerGlyph tracker={t} size={13} />}
             />
           ))}
@@ -301,6 +303,12 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
 function Preview({ draft, trackers }) {
   const fields = challengeFields(draft, { trackers })
   const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) : null
+  // The glyph is the tracker you'll count it with: the one it was built from
+  // when that one counts as it is (as making it binds it), else none, so a
+  // streak wears what its own setup makes (ChallengeIcon), which is what
+  // taking part with a new tracker set up for it gets, and what Groups shows
+  // when you don't take part.
+  const counted = draft.takePart && tracker && bindsAsIs(tracker, draft, spaceOf) ? tracker : null
   const rule = draftRule(draft, { trackers })
   const name = String(draft.name || '').trim()
   return (
@@ -312,7 +320,7 @@ function Preview({ draft, trackers }) {
             <ListRow
               title={name}
               subtitle={rule || undefined}
-              leading={<RowIcon color={challengeColor({ uri: 'draft', value: fields }, tracker)} icon={<Icons.trophy size={20} />} />}
+              leading={<RowIcon color={challengeColor({ uri: 'draft', value: fields }, tracker)} icon={<ChallengeIcon challenge={{ value: fields }} tracker={counted} />} />}
             />
           </List>
         ) : (
