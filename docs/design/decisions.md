@@ -32,6 +32,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-19 | How the summary finds a list, time or dataset answer to change | P1.1, P3.7 | decided (rec) |
 | D-20 | Do copies follow the default visibility | P1.4 | decided (rec) |
 | D-21 | What "No" on a yes/no card writes | P3.6 | decided (rec) |
+| D-22 | What a signed-out visitor sees on a shared link | P6.14, P7.3 | open |
+| D-23 | What referral rewards promise | P6.15 | open |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15.
@@ -282,3 +284,44 @@ new tracker.
 the tracker counts as answered on the occurrence. For a yes/no tracker "no" is
 the value, not a skip. "No run today" on an amount, count or other card is a
 skip on the occurrence and writes no entry (D-2).
+
+## D-22 · What a signed-out visitor sees on a shared link
+
+Shared posts and invites link to public pages: a profile, a tracker, a board,
+a challenge. On Bluesky the link unfurls as a card (`/s` and `api/og.js`), but
+opening it signed out shows the sign-in page first; after signing in you land
+on the page. Everything those pages show is already public on the network.
+
+**Options.**
+1. Keep it: sign in first, then the page. Nothing to build; a stranger who
+   isn't on the app yet meets a wall.
+2. Read-only public pages for signed-out visitors: the profile, a tracker, a
+   challenge and an activity page render without a session (they read the
+   public AppView and PDS, which needs no sign-in), with one bar offering
+   Sign in or Create an account and nothing that writes. The gate gains a
+   signed-out branch for those routes.
+3. Only the challenge page is public (the invite case), the rest asks to sign in.
+
+**Recommendation.** Option 2. The growth loop sends people to these pages,
+the data is public either way, and the pages already degrade when the AppView
+is dark. It costs a signed-out mode for four screens and a gate change.
+
+**Decision.** _(open)_
+
+## D-23 · What referral rewards promise
+
+The legacy referral ladder unlocked premium colour schemes at 3 referrals and
+supporter perks at 10. Concept D has only System, Light and Dark, so a colour
+scheme unlocks nothing visible, and supporter perks are described as coming
+soon.
+
+**Options.** Show only rewards that exist (referral XP, the recruiter,
+evangelist and ambassador badges, the tier name) and drop the scheme and perk
+rungs; or keep the rungs and build what they unlock; or remove the ladder and
+keep only the count.
+
+**Recommendation.** Show only what exists, and add rungs back when there is
+something real behind them.
+
+**Decision.** _(open; the invites page (P6.15) is built to the recommendation)_
+
