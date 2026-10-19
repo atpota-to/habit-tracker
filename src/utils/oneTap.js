@@ -1,0 +1,79 @@
+// The one-tap action a tracker offers in a list row (D4's Trackers list, Home
+// when no check-in is due): what the button says and what pressing it does.
+// The check-in is optional (D-15), so every tracker must be loggable from a
+// row in one tap or one sheet. Pure: the hook (hooks/useOneTap.js) binds the
+// result to the store and the log sheet.
+import { substrateOf, inputMethodOf } from '../constants/kinds.js'
+import { hasConnection } from './connection.js'
+import { todayValueScaled } from './metrics.js'
+import { toStored } from './scale.js'
+
+/**
+ * @param {object} tracker   a store tracker ({ uri, value })
+ * @param {Array}  entries   its entries (state.entriesByTracker[uri] or [])
+ * @param {object|null} running  state.runningTimer
+ * @returns {null | {
+ *   action: 'toggle'|'step'|'sheet'|'start'|'stop'|'open',
+ *   label: string,        the visible word ('Done', '+1', 'Log', 'Start', 'Stop', 'Open')
+ *   ariaLabel: string,    the full name for assistive tech
+ *   done: boolean,        logged today (a toggle that's done, a counter above 0)
+ *   pressed: boolean|null a toggle's pressed state (aria-pressed), else null
+ *   step: number|null,    a counter's step (scaled)
+ * }}
+ * null when the tracker takes no action from a row (archived, auto-tracked).
+ */
+export function oneTapFor(tracker, entries = [], running = null) {
+  if (!tracker?.uri) return null
+  const v = tracker.value || {}
+  if (v.archivedAt) return null
+  const name = v.name || 'this tracker'
+  const substrate = substrateOf(tracker)
+
+  if (substrate === 'number') {
+    if (hasConnection(tracker)) return null
+    const input = inputMethodOf(tracker) || 'value'
+    const today = todayValueScaled(entries)
+    const logged = today != null
+    if (input === 'toggle') {
+      const done = (today || 0) >= 1
+      return {
+        action: 'toggle',
+        label: 'Done',
+        ariaLabel: done ? `${name}, done today. Undo` : `Mark ${name} done today`,
+        done,
+        pressed: done,
+        step: null,
+      }
+    }
+    if (input === 'counter') {
+      // A counter's step is a real number (value.entry.step), as
+      // readings.pickerBounds reads it; stepCounter takes the scaled delta.
+      const scale = v.scale || 0
+      const stepReal = Number(v.entry?.step) > 0 ? Number(v.entry.step) : 1
+      const step = toStored(stepReal, scale) || 1
+      return {
+        action: 'step',
+        label: `+${stepReal}`,
+        ariaLabel: `Add ${stepReal} to ${name}`,
+        done: (today || 0) > 0,
+        pressed: null,
+        step,
+      }
+    }
+    return { action: 'sheet', label: 'Log', ariaLabel: `Log ${name}`, done: logged, pressed: null, step: null }
+  }
+
+  if (substrate === 'time') {
+    const mine = running && running.trackerUri === tracker.uri
+    return mine
+      ? { action: 'stop', label: 'Stop', ariaLabel: `Stop the clock on ${name}`, done: false, pressed: null, step: null }
+      : { action: 'start', label: 'Start', ariaLabel: `Start the clock on ${name}`, done: false, pressed: null, step: null }
+  }
+
+  if (substrate === 'list' || substrate === 'dataset') {
+    return { action: 'sheet', label: 'Log', ariaLabel: `Log ${name}`, done: false, pressed: null, step: null }
+  }
+
+  // Games keep score on their page; projects tick steps on theirs.
+  return { action: 'open', label: 'Open', ariaLabel: `Open ${name}`, done: false, pressed: null, step: null }
+}
