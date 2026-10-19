@@ -254,9 +254,21 @@ the solid alone to be found.
   The sheet scrim is `rgba(23,22,29,.45)`.
 - **Focus:** `outline: 3px solid var(--ink); outline-offset: 2px` on
   `:focus-visible`; white on dark.
-- **Motion:** not drawn. Proposal: the next card slides in from the right over
-  220ms ease-out; Back reverses it; a sheet rises over 240ms. Under
-  `prefers-reduced-motion` both become a 120ms fade. Record the final values here.
+- **Motion:** the next card slides in from the right over 220ms ease-out;
+  Back reverses it; a sheet rises over 240ms. Under `prefers-reduced-motion`
+  both become a 120ms fade (tokens `--dur-card`, `--dur-sheet`, `--dur-fade`).
+
+**Deviations made in the tokens for contrast** (src/ui/tokens.css is the
+source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):
+`--checkin-track` is `#6B6A75` in both themes (the desktop artboard's
+`#4A4954` is 2:1 on the check-in page); unselected answers on a card use a
+dark wash except on plum, so 14px white text keeps 4.5:1; hint text on the
+brick and kraft solids is near-white (`#FFF6F4`, `#FFFAF5`); mustard marks on
+the mustard tint use `#A87508`. Dark values the spec didn't give were chosen
+in the tokens file (`--checkin-raised`, `--checkin-strip`, `--raised`,
+`--line-strong`, `--line-dash`, the label `--l-ink-deep`, `--l-mark`,
+`--l-soft`, `--l-mid` roles). The dashed "still to come" outline
+(`--line-dash`) is decorative and carries hidden text.
 
 ## 4. Layout
 

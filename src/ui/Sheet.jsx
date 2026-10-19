@@ -38,7 +38,8 @@
 // under 1000px, a centred dialog from 1000px), and Modal ({ kind:
 // 'sheet' | 'dialog' | 'responsive', ...the props above }), which Dialog.jsx
 // uses.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import useLayoutEffect from './useIsoLayoutEffect.js'
 import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'

@@ -4,7 +4,8 @@
 .hero {
   --hero-pad-x: 20px;
   min-width: 0;
-  padding: calc(var(--safe-top) + var(--s-1)) var(--hero-pad-x) 44px 22px;
+  /* 8px above the back row, so its 5px focus ring stays on the screen. */
+  padding: calc(var(--safe-top) + var(--s-2)) var(--hero-pad-x) 44px 22px;
   background: var(--l-solid);
   color: var(--l-on-solid);
   display: flex;

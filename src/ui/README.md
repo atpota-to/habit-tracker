@@ -20,7 +20,7 @@ The presentational layer of the new UI (`docs/design/spec.md` section 5,
 Import from the barrel or from the file:
 
 ```js
-import { Button, Sheet, Tile, MiniBars } from '../ui'
+import { Button, Sheet, Tile, MiniBars, Icons } from '../ui'
 import Button from '../ui/Button.jsx'
 ```
 
@@ -64,8 +64,15 @@ attribute to a set of roles that every descendant reads:
 Rules:
 
 - Never read the raw palette (`--brick-solid`) from a component; read `--l-*`.
-- Many components take `color` (a label id) and set `data-label` themselves.
-  Any of them also inherits a `data-label` from an ancestor, so a `Pick` or
+- **`color` is always a label id, `label` is always words.** Every component
+  that paints a tracker's colour takes `color` (and every data item that does
+  carries `color`: feed items and notes, queue entries, ledger rows); `label`
+  is only ever an accessible name or a legend. Components put `color` on
+  `data-label` through `labels.js#labelAttr`, which warns in dev when the value
+  is not one of the seven (so a name passed as a colour shows up in the
+  console; the gallery shoot fails on it). `LABEL_IDS` and `LABEL_NAMES` live
+  in `labels.js`.
+- Any component also inherits a `data-label` from an ancestor, so a `Pick` or
   `Button variant="label"` inside a `CheckinCard` takes the card's colour with
   no prop.
 - Status is never a colour (spec 2.3): done is the tint with a check, missed is
@@ -86,7 +93,8 @@ focus rings, `Kbd` hints and native controls inside it stay visible
 - `data-surface="solid"`: a label solid such as a check-in card. The focus ring
   takes `--l-on-solid`.
 
-`CheckinHero`, `CheckinCard`, `UndoStrip` and `FocusBar` set these themselves.
+`CheckinHero`, `CheckinCard`, `CheckinQueue`, `CheckinPanel`, `UndoStrip`,
+`FocusBar` and `SolidHero` set these themselves.
 
 ### Themes
 
@@ -109,6 +117,51 @@ self-hosted through `@fontsource` in `fonts.css` (SIL OFL 1.1).
 `tabular-nums` is global. Every interactive element gets a 3px ring at a 2px
 offset on `:focus-visible` (`--focus`, ink, or white on dark). Text fields draw
 their focus as a 2px ink inset ring on the field box instead (spec 5, Field).
+Anything that sits at a screen edge keeps 5px between itself and the edge so
+the ring is never cut (FocusBar's exit, the back rows of PageHeader and
+SolidHero); a ring that would be clipped by an ellipsis is drawn on the row
+instead (Standings, Tile).
+
+### Conventions
+
+- **Callbacks.** A custom control calls `onChange(value)` with the value
+  (Segmented, PickGroup, Swatches, Select, ChipRadioGroup, ChoiceGroup with
+  `value`, Stepper, AmountInput, CountInput, RatingInput, NoteInput,
+  FeedReplies, ChipToggle). A field that wraps one native element passes the
+  native event instead (Field, TextArea, SearchField, Checkbox, ChoiceCard
+  alone), as React's own inputs do. Opening the item a row stands for is
+  `onOpen` (TrackerRow, LevelCard, Tile's `href`); `onSelect` chooses in place
+  without leaving the page (Tile in the inspector, CheckinQueue, StepList,
+  Menu items); `onName` opens a person from a FeedCard; anything else is an
+  action verb (`onLog`, `onEdit`, `onUndo`, `onLater`). With only a callback
+  and no `href`, every one of them renders a `<button>` (`LinkOrButton`).
+- **Headings.** The heading level prop is `headingLevel` everywhere (Section,
+  PageHeader, Empty, Card, CheckinCard, CheckinHero, FeedCard, RepeatForm,
+  Disclosure, SolidHero, CheckinQueue, CheckinPanel, Inspector).
+- **Phone and desktop.** Most pieces switch at 1000px in CSS (media or
+  container queries): Segmented, Swatches, PageHeader, Tile, Board, PageBody,
+  Rail, ResponsiveSheet, SolidHero. The check-in pieces and the focus bar take
+  `layout: 'phone' | 'desktop'` (CheckinCard, CheckinHero, RatingInput,
+  YesNoInput, Progress, UndoStrip, FocusBar, FeedCard) because the gallery and
+  the summary show both side by side and the check-in screen picks one for the
+  whole flow; the screen reads one breakpoint hook and passes it down.
+- **The check-in surface or a light page** is `surface: 'checkin' | 'light'`
+  (Progress, FocusBar); an input's background is `surface: 'card' | 'page'`.
+- **Refs and focus hand-off.** Every input forwards its ref to the control
+  that holds its tab stop: AmountInput (the slider, or the field while it is
+  open), CountInput and Stepper (the spinbutton), RatingInput (the radio with
+  the tab stop), YesNoInput (the answer logged, else Yes), NoteInput and
+  TextArea (the textarea), Select (the select), ChipRadio (the input), Chip
+  (the chip; `removeRef` for its remove button). CheckinCard forwards its ref
+  to the card and takes `questionRef` for its `h1` (tabIndex -1). When an
+  answer swaps the card, the screen moves focus to the new question or input;
+  when "Add a note" opens, to the NoteInput; when a chip is removed, to the
+  next chip's remove button or Add (the 13-Lists demo does this); a sheet
+  passes one of these refs as `initialFocus`.
+- **Disabled at a limit.** A control that becomes unavailable while it has
+  focus (a nudge at min or max, Log with an empty note, Reply with nothing
+  typed) uses `aria-disabled` and ignores presses, so focus never falls to
+  `<body>`.
 
 ---
 
@@ -117,8 +170,8 @@ their focus as a 2px ink inset ring on the field box instead (spec 5, Field).
 | Command | What it asserts |
 |---|---|
 | `node scripts/design/check-tokens.mjs` | AA contrast for every declared token pair in both themes and all seven labels (4.5:1 text, 3:1 non-text); every `--l-*` role resolves; every `var()` used in `src/ui` is defined; no hex anywhere in `src/` outside `tokens.css` (legacy paths excepted); rule 1 imports; `theme.js` `PAGE_COLORS` match `--page`. Add a pair when you add a role or put a text token on a new surface. |
-| `node scripts/design/check-controls.mjs` | Drives sections 10 to 14 with keyboard and pointer: sheets and dialogs trap and restore focus, close on Esc and the scrim, make the page inert; the menu button pattern; roving radiogroups; names and descriptions; every target at least 44px. |
-| `node scripts/design/shoot-gallery.mjs [regex] [--size phone,desktop] [--theme light,dark]` | Shoots each gallery section full page at phone (390, 2x, touch) and desktop (1280) in both themes to `scripts/design/out/gallery/`. Fails on any console error (StrictMode warnings included), a failed or external request, missing web fonts, or a page wider than its viewport. |
+| `node scripts/design/check-controls.mjs` | Drives sections 10 to 14 and 20 to 24 with keyboard and pointer. In every section at both sizes: names, dangling ids, every target at least 44px (hit-tested, so a pseudo-element that extends a link counts; the documented exceptions are listed in `SMALL_OK`), and a Tab walk that asserts every stop draws a ring and no ring is cut off by an overflow ancestor. Then: sheets and dialogs trap and restore focus, close on Esc and the scrim, make the page inert; the menu button pattern (also in a FeedCard); roving and native radiogroups (the day chips); ChoiceGroup's managed name; Stepper and the nudges keep focus at a limit; AmountInput's slider takes "5.9", "12", "7.35" as typed; RatingInput's arrows never change aria-checked until a commit; the Disclosure, the Select, the Ledger's `rowgroup` heads, the queue's `aria-current="step"`, the sidebar check-in's name order. |
+| `node scripts/design/shoot-gallery.mjs [regex] [--size phone,desktop] [--theme light,dark]` | Shoots each gallery section full page at phone (390, 2x, touch) and desktop (1280) in both themes to `scripts/design/out/gallery/`. Fails on any console error or warning (StrictMode warnings and the primitives' dev warnings included), a failed or external request, missing web fonts, or a page wider than its viewport. |
 
 Then read the PNGs and compare them with `docs/design/artboards/png/`.
 
@@ -135,25 +188,26 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
   them; `gallery/sections.js` picks them up with `import.meta.glob`, and the
   shoot script finds them by file name, so a new section needs no wiring.
 - Helpers, gallery only: `controls-demo.jsx` (`Demos`, `Demo`, `Stack`, `Row`,
-  `Note`) and `controls-icons.jsx` (`I`, demo icons) for sections 10 to 14;
-  `alexWeek.jsx` (Alex Rivera's sample week from the artboards, plus icons) for
-  sections 20 to 24; `contrast.js` for the on-page contrast readouts.
+  `Note`) for sections 10 to 14; `alexWeek.jsx` (Alex Rivera's sample week
+  from the artboards) for sections 20 to 24; `contrast.js` for the on-page
+  contrast readouts. Their icon names (`I` in `controls-icons.jsx`, `Icon` in
+  `alexWeek.jsx`) are the shared `Icons` set under the names the demos use.
 - The gallery sets `data-gallery-ready="1"` on `<html>` once fonts are loaded;
   the scripts wait for it.
 
 | Section | Shows |
 |---|---|
 | `00-Tokens` | Every token in the current theme, the text-on-surface contrast table, each label's roles drawn on a card, a tile and the check-in, and the type scale |
-| `10-Actions` | Button, IconButton, Pick, PickGroup, Kbd |
-| `11-Choosing` | Segmented (three kinds), ChoiceCard, Checkbox, Swatches, ChipToggle |
+| `10-Actions` | Button (incl. the two-line primary), IconButton, Pick, PickGroup, Kbd |
+| `11-Choosing` | Segmented (three kinds), ChoiceCard, ChoiceGroup (managed), Checkbox, Swatches, ChipToggle, Select (three looks), ChipRadioGroup and DayPicker, Stepper |
 | `12-Fields` | Field, TextArea, SearchField and their states |
-| `13-Lists` | Avatar, Chip, ListRow, Section, PageHeader, BackLink, Empty, Skeleton |
-| `14-Overlays` | Toast, Sheet, Dialog, ResponsiveSheet, Menu (live and inline) |
+| `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow, Section, PageHeader, SolidHero and SolidPanel, BackLink, Empty, Skeleton |
+| `14-Overlays` | Toast, Sheet (D4b built from DayPicker, AmountInput and PrivacyNote), Dialog, ResponsiveSheet, Menu (live and inline) |
 | `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, ProgressBar |
-| `21-Tiles` | Tile (every drawing), Ledger, TrackerRow |
-| `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the inputs on a page, UndoStrip |
-| `23-Social` | FeedCard, FeedReplies, Standings, LevelCard |
-| `24-Shell` | TabBar, Sidebar, FocusBar |
+| `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Ledger in a Card, TrackerRow, Disclosure |
+| `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
+| `23-Social` | FeedCard (with a Menu), FeedReplies, Standings, LevelCard (link and button), Card |
+| `24-Shell` | TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, FocusBar, StepList |
 
 ---
 
@@ -163,13 +217,54 @@ Notation: `prop = default`. `...rest` goes to the root element (or the native
 input where noted). `linkAs` is always a router link component that receives
 `to={href}`. A label id is one of the seven above.
 
+### Foundations
+
+#### Icons (`icons.jsx`)
+Every UI and tracker glyph the artboards draw, on one 24px grid. Primitives import from here; screens do too.
+- Props (each icon): `forwardRef({ size = 20, strokeWidth, className, style })`; `Icons.heart` also takes `filled`.
+- Glyphs: trackers `run`, `water`, `mood`, `stretch`, `strength`, `garden`, `book`, `meditate`, `weight`, `sleep`, `trophy`; kinds `yesNo`, `count`, `amount`, `rating`, `time`, `notes`, `form`, `project`, `plug`; UI `check`, `dash`, `plus`, `minus`, `close`, `arrowRight`, `chevronLeft`, `chevronRight`, `chevronDown`, `dots`, `search`, `invite`, `bell`, `share`, `globe`, `eyeOff`, `lock`, `pencil` (Add a note), `edit`, `noteDoc`, `alert`, `calendar`, `bubble`, `heart`, `flag`, `block`, `leave`, `people`, `star`, `offline`, `play`, `stop`.
+- Accessibility: always `aria-hidden` and `focusable="false"`; the control carries the name.
+
+#### LinkOrButton (`LinkOrButton.jsx`)
+The one decision between a link and a button: `href` renders `linkAs` (or `<a>`), otherwise a `<button type="button">`. `forwardRef({ href, linkAs, type = 'button', children, ...rest })`. Used by Section, LevelCard, FeedCard, Standings, TrackerRow, CheckinHero, Ledger, FocusBar, StepList and the shell (`NavLink` is this).
+
+#### labels.js
+`LABEL_IDS`, `LABEL_NAMES`, `labelAttr(color, where)` (see How colour works).
+
+#### useIsoLayoutEffect (`useIsoLayoutEffect.js`)
+`useLayoutEffect` in a browser, `useEffect` without a DOM; Sheet and Ledger use it.
+
+### Layout
+
+#### PageBody, PageColumns, MainColumn, Rail (`PageColumns.jsx`)
+Desktop page structure (spec 4.2). Artboards: DD1, DD5.
+- Props: `PageBody({ as = 'div', wide = false })` (the phone gutter under 1000px, `--main-pad` from 1000px, centred at `--content-max`); `PageColumns({ gap = 'md' })` (`'md'` 24 · `'lg'` 32, a wrapping row); `MainColumn({ as = 'div' })` (flex 999 1 560px, blocks 16px apart); `Rail({ as = 'aside', label, hideOnPhone = false })` (flex 1 1 300px, at most 340px beside the main column, wraps below it when narrow).
+- Accessibility: the rail is an `<aside>` named by `label`.
+
+#### Card (`Card.jsx`)
+A panel: DD1 "This week", "Friends today", DD5's rail cards, a promo on the tint.
+- Props: `{ title, headingLevel = 2, meta, action, id, tone = 'surface', color, pad = 'md', as, className, children, ...rest }`; `tone`: `'surface'` (a 1px `--fill-2` ring) · `'sunken'` · `'tint'` (with `color`); `pad`: `'md'` 20 · `'lg'` 22 24 16 · `'list'` 20 20 8.
+- Accessibility: with a title it is a `Section` (a `<section>` labelled by its heading, the action named with the title appended); without, a plain `<div>`.
+
+#### Board (`Board.jsx`)
+The tile grid. Artboards: D5 (two columns, 10px), DD3 (auto-fill, 220px or wider, 14px).
+- Props: `{ as = 'ul', label, labelledBy, min = 220, className, children }`; give each Tile `as="li"`. The column rule depends on the board's own width (`min(220px, half)`), so a board is never fewer than two across; `span={2}` tiles take two columns.
+
+#### Inspector (`Inspector.jsx`)
+The desktop panel for the selected item. Artboard: DD3.
+- Props: `{ title, headingLevel = 2, titleId, actions, onClose, closeLabel = 'Close panel', foot, label, sticky = true, as = 'aside', className, children }`
+- States: 340px on `--surface` with a rule on its left; the body scrolls; `foot` (the primary, "5 km · Log a run") stays at the bottom; `sticky` keeps it in view (`--inspector-h`, the viewport by default).
+- Accessibility: an `<aside>` labelled by its title; Close is a 44px named button.
+
 ### Actions
 
 #### Button (`Button.jsx`)
 The one button. Artboards: D1, D4b, D7 to D16, DD4, DD5.
-- Props: `forwardRef({ variant = 'primary', size = 'lg', color, full = false, pill = false, icon, iconEnd, kbd, busy = false, busyLabel, disabled = false, href, linkAs, type = 'button', className, children, onClick, ...rest })`
+- Props: `forwardRef({ variant = 'primary', size = 'lg', color, full = false, sub, pill = false, icon, iconEnd, kbd, busy = false, busyLabel, disabled = false, href, linkAs, type = 'button', className, children, onClick, ...rest })`
   - `variant`: `'primary'` (ink, one per screen) · `'secondary'` (`--fill`) · `'label'` (the tracker's solid; from `color` or an ancestor's `data-label`) · `'on-dark'` (white on the check-in) · `'on-solid'` (white with `--l-on-white` text on a card, D2b "Log 5.9 km") · `'on-solid-outline'` (D2c "Change it first") · `'outline'` (surface with a field outline, DD4) · `'text'`
   - `size`: `'lg'` 56 · `'md'` 52 (desktop panel) · `'sm'` 44
+  - `full` takes what is left of a flex row; every other button (and a Pick) beside it keeps its natural width (it never shrinks below its words: "Cancel" is 22 + words + 22, as D4b and D14 draw it).
+  - `sub`: a second line under the words (D0b "First check-in" over "4 questions, about a minute"): 60px, the words at 18/22, the line at 12/600. Part of the accessible name.
 - States: hover and press (a `currentColor` state layer, same rule in both themes), disabled, busy (spinner; a static arc under reduced motion).
 - Accessibility: `busy` sets `aria-busy` and `aria-disabled`, keeps focus and the name, ignores presses; `busyLabel` adds hidden words. A disabled link gets `aria-disabled` and loses its `href`. Icons are `aria-hidden`; the `kbd` hint is a `Kbd`.
 
@@ -184,6 +279,7 @@ A round button with an icon and no words. Artboards: D1, D4b, D9, D11, D13, D15.
 A quick-pick button ("5 km", "5.9 km reaches 20"). Artboards: D2b, D4b, D6, D8, DD3.
 - Props: `Pick: forwardRef({ color, onCard = false, sub, selected, size = 'md', className, children, type = 'button', ...rest })`; `PickGroup({ options: [{ value, label, sub?, disabled? }], value, onChange(value), label, labelledBy, color, onCard = false, size, columns, className })`
   - `onCard`: translucent `--l-glass` on a solid, 60px, white with `--l-on-white` when chosen. On the page: the label's tint and ink with a 2px ink ring when chosen. `size`: `'md'` 52 · `'lg'` 56.
+  - A label longer than its cell ("Non-fiction", "Same as Thursday") wraps onto a second line inside the pick, which grows; it never runs into the edges.
 - States: hover, chosen, disabled.
 - Accessibility: a lone `Pick` with `selected` is `aria-pressed`. `PickGroup` is a `radiogroup` with roving tabindex (arrows move and choose, wrap, Home and End).
 
@@ -200,11 +296,12 @@ A track with a raised selected segment; one look, three semantics. Artboards: D4
   - `kind`: `'nav'` (links with `aria-current="page"`; an item without `href` is a button) · `'filter'` (a `role="group"` of `aria-pressed` buttons) · `'radio'` (a `radiogroup`)
   - `stretch = false` sizes segments to their words (desktop headers); `surface`: `'page'` (`--fill` on phone, `--fill-2` from 1000px) · `'sunken'` (`--fill-3`)
 - `useRovingRadio({ count, selectedIndex, onSelect(i), isDisabled?(i) })` returns `itemProps(i) => { ref, tabIndex, onKeyDown }`: the keyboard model for any custom radiogroup.
-- Accessibility: radio has one Tab stop; arrows move and choose with wrap; Home and End. Segments are at least 44 by 44.
+- Accessibility: radio has one Tab stop; arrows move and choose with wrap; Home and End. Segments are at least 44 by 44. Words that do not fit (320px, larger text, text-spacing overrides, WCAG 1.4.10 and 1.4.12) wrap onto a second line inside the segment, and a track narrower than 360px (a container query) tightens its segments' padding; nothing is cut. In a sunken track the words are 15px (D9).
 
 #### ChoiceCard, ChoiceGroup (`ChoiceCard.jsx`)
 A radio or checkbox inside a light card, the one selection style for cards. Artboards: D7, D9, D10, D14, DD4.
-- Props: `ChoiceCard: forwardRef({ type = 'radio', layout = 'row', title, description, badge, icon, color, outline = false, align = 'start', checked, disabled, id, className, children, ...inputProps })`; `ChoiceGroup({ legend, hideLegend = false, hint, layout = 'stack', className, children })`
+- Props: `ChoiceCard: forwardRef({ type = 'radio', layout = 'row', title, description, badge, icon, color, outline = false, align = 'start', checked, disabled, id, className, children, ...inputProps })`; `ChoiceGroup({ legend, hideLegend = false, hint, layout = 'stack', type = 'radio', name, value, onChange(value), className, children })`
+  - With `value` and `onChange`, ChoiceGroup runs its cards: each ChoiceCard gives only its `value` and the group supplies one generated `name` (so the platform's arrow keys work), `checked` and `onChange`. `type="checkbox"` takes and returns an array. Without them, each card takes its own `name`, `checked` and `onChange`.
   - `layout`: `'row'` (dot leading) · `'tile'` (D7's kinds, check badge top right) · `'wide'` (icon leading, check badge right); `outline` for D7's "From another app"; with `color` and `icon` the tracker's solid tile sits beside the title (D14).
   - `children`: settings shown inside the chosen card (D9 "Reach an amount"); render them only when checked.
 - States: unchecked, checked (2px ink inset ring plus a filled dot or the native ink checkbox), disabled, focus.
@@ -218,7 +315,7 @@ A native 22px checkbox in ink. Artboards: D0b, D10.
 
 #### Swatches (`Swatches.jsx`)
 The tracker colour picker: seven 44px circles. Artboards: D8, DD4.
-- Props: `{ value, onChange(id), label = 'Colour', labelledBy, options = LABEL_IDS, names = {}, surface = 'page', spread = true, className }`; also exports `LABEL_IDS`, `LABEL_NAMES`
+- Props: `{ value, onChange(id), label = 'Colour', labelledBy, options = LABEL_IDS, names = {}, surface = 'page', spread = true, className }`; re-exports `LABEL_IDS`, `LABEL_NAMES` from `labels.js`
   - `surface` (`'page'` · `'canvas'` · `'surface'` · `'sunken'`) sets the gap colour; `spread` spaces them across a phone row and packs them left from 1000px.
 - States: selected (`--l-ring-shadow`, a 3px gap in the surface colour, a 2px ink ring); a focused selected swatch moves its focus ring out to 7px.
 - Accessibility: a `radiogroup` with roving tabindex; each circle is named ("Brick") with a tooltip.
@@ -228,6 +325,28 @@ Multi-select idea chips. Artboard: D0a.
 - Props: `ChipToggle: forwardRef({ pressed = false, onChange(next), onClick, note, className, children, type = 'button', ...rest })`; `ChipToggleGroup({ options: [{ value, label, note?, disabled? }], value: any[], onChange(array), label, labelledBy, className })`
 - States: off, pressed (2px ink ring, 800 weight and a check, never colour alone), disabled.
 - Accessibility: buttons with `aria-pressed` in a labelled `role="group"`; Tab moves between them.
+
+#### Select (`Select.jsx`)
+One choice from a short list, showing its value and a chevron. Artboards: D0b (each row's visibility), D4 "Grouped by check-in", D5 "This week", DD3 "Group by Check-in", "Show This week".
+- Props: `forwardRef({ value, onChange(value), options: [{ value, label, disabled? }], label, lead, look = 'sunken', size = 'md', disabled, ...select })`
+  - `look`: `'sunken'` (D0b: a 40px `--sunken` face, 12px radius, 14/700) · `'outline'` (DD3: `--surface` with a hairline and a `--dim` `lead` word) · `'bare'` (D4, D5: words and a chevron, 14/800); `size`: `'md'` 14px · `'sm'` 13px.
+- Accessibility: a native `<select>` laid invisibly over the drawn face, so the platform supplies the picker (a sheet on a phone), the keys and the semantics; named by `label` (required: logs an error without it; keep the visible `lead` inside it). The target is 44px; the focus ring is drawn on the face.
+
+#### ChipRadio, ChipRadioGroup (`ChipRadio.jsx`)
+A single choice as separate chips with a check badge. Artboard: D4b's day chips.
+- Props: `ChipRadioGroup({ legend, hideLegend = false, value, onChange(value), options: [{ value, label, disabled? }], name, wrap = true, className, children })`; `ChipRadio: forwardRef({ label, checked, onChange, name, value, disabled, className, children, ...input })`
+- States: 44px on `--chip-fill` (sunken in light, lifted in dark), 15/700; chosen: 800, a 2px ink ring and a 16px ink disc with a check; disabled.
+- Accessibility: native radios inside labels in a fieldset with a legend: one Tab stop, the arrows choose. The ring goes round the chip (`:has(input:focus-visible)`).
+
+#### DayPicker (`DayPicker.jsx`)
+Which day an entry is for, outside a check-in (spec 6 "Log something", D4b).
+- Props: `{ day = 'today', onDay(day), date = '', onDate(iso), min, max, legend = 'Day', labels: { today, yesterday, pick, field }, dateHint, className }`; `day` is `'today'`, `'yesterday'` or `'pick'`.
+- Behaviour: three chip radios; "Pick a day" adds a native date `Field` ("Which day") under them. The caller turns the choice into a date.
+
+#### Stepper (`Stepper.jsx`)
+A compact amount inside a form, "− 20 km +". Artboard: D9's goal card.
+- Props: `forwardRef({ value = 0, onChange(n), step = 1, min = 0, max, unit, label, lessLabel, moreLabel, format, surface = 'sunken', className })`; `surface`: `'sunken'` (white 48px nudges with a field outline, inside a sunken card) · `'page'` (`--fill` nudges).
+- Accessibility: the 44px figure is a text field with `role="spinbutton"`, `aria-valuenow`, min, max and "20 km" as its value text; arrows, Page Up and Down (ten steps), Home and End; typing commits on Enter or blur, Esc reverts. A decimal `step` (0.5) allows decimals. At a limit a nudge keeps focus and says `aria-disabled`.
 
 ### Fields
 
@@ -240,8 +359,8 @@ A label above a 52px input. Artboards: D4b, D8, DD4 (outline per spec 10.1).
 
 #### TextArea (`TextArea.jsx`)
 A Field for more than a line. Spec 10.3 (the note card), D4b.
-- Props: `forwardRef({ label, note, hideLabel = false, hint, error, rows = 3, maxLength, showCount = false, active = false, id, className, disabled, readOnly, value, 'aria-describedby', ...input })`
-- Accessibility: as Field. `showCount` prints "n of max", announced politely only in the last tenth.
+- Props: `forwardRef({ label, note, hideLabel = false, hint, error, rows = 3, maxLength, showCount = false, active = false, id, className, disabled, readOnly, value, defaultValue, onChange, 'aria-describedby', ...input })`; also exports `CharCount({ id, length, max, always, className })` and `countShows(length, max, always)`, the one character counter (NoteInput uses it).
+- Accessibility: as Field. With `maxLength` the count ("40 characters left") appears in the last 20% and is announced politely there; `showCount` keeps it visible. It counts a controlled `value` or what is typed into an uncontrolled one (`defaultValue`).
 
 #### SearchField (`SearchField.jsx`)
 A search box with its icon and an optional key hint. Artboards: D7, DD3, DD5.
@@ -253,15 +372,15 @@ A search box with its icon and an optional key hint. Artboards: D7, DD3, DD5.
 
 #### Avatar, AvatarStack, initialsOf (`Avatar.jsx`)
 Initials on `--avatar` in `--ink-2`, never coloured. Artboards: D1, D11, D13, D15, D16.
-- Props: `Avatar({ name, initials, size = 40, src, label, tone = 'neutral', className, style })` (`size`: 32 · 36 · 40 · 60 · 76; `tone = 'ink'` is your own row, D13); `AvatarStack({ names: string[], size = 32, max = 3, className })`; `initialsOf(name)`
+- Props: `Avatar({ name, initials, size = 40, src, label, tone = 'neutral', className, style })` (`size`: 32 · 36 · 40 · 44 (DD5's feed) · 60 · 76; any other size warns in dev and draws at 40; `tone = 'ink'` is your own row, D13); `AvatarStack({ names: string[], size = 32, max = 3, className })`; `initialsOf(name)`
 - States: initials, image (falls back to initials on error, tracked per `src`).
 - Accessibility: `aria-hidden` unless `label` is given (then `role="img"`); leave it out when the name is printed beside it. In a stack earlier faces sit on top so their initials stay whole.
 
 #### Chip (`Chip.jsx`)
 A display chip, not a control. Artboards: D1, D2, D8, D10, D11, D15.
-- Props: `{ tone = 'tint', color, size = 'md', dot, icon, as = 'span', onRemove, removeLabel, outline = false, className, children, ...rest }`
+- Props: `forwardRef({ tone = 'tint', color, size = 'md', dot, icon, as = 'span', onRemove, removeLabel, removeRef, outline = false, className, children, ...rest })`
   - `tone`: `'tint'` (D11's logged chips) · `'dark'` (the queue chip on the check-in, with an `--l-dot` dot) · `'neutral'` (D15 level chip) · `'badge'` (D10 "Default") · `'on-solid'` (the pill on a card); `size`: `'md'` 32 · `'sm'` 28 · `'lg'` 44; `as = 'li'` when chips are a list.
-- Accessibility: `onRemove` makes D8's editable chip with a 44px remove button named "Remove <text>" (or `removeLabel`).
+- Accessibility: `onRemove` makes D8's editable chip with a 44px remove button named "Remove <text>" (or `removeLabel`). The removed chip takes its focused button with it: move focus to the next chip's remove button (`removeRef`) or to Add.
 
 #### ListRow, List, RowIcon (`ListRow.jsx`)
 A row in a list, 50 to 64px. Artboards: D1, D12, D16, DD3.
@@ -272,14 +391,26 @@ A row in a list, 50 to 64px. Artboards: D1, D12, D16, DD3.
 
 #### Section (`Section.jsx`)
 A heading, an optional action and its content. Artboards: D1, D11, D12, D16, DD3, DD5.
-- Props: `{ title, level = 2, meta, action, as = 'section', id, className, headClassName, children }`; `action` is a node or `{ label, href, onClick, linkAs }`
+- Props: `{ title, headingLevel = 2, meta, action, as = 'section', id, className, headClassName, children, ...rest }`; `action` is a node or `{ label, href, onClick, linkAs }`
 - Accessibility: the `<section>` is `aria-labelledby` its heading. The action is a 44px text link whose name gets the title appended ("See all, Groups and challenges"). `as = 'div'` drops the landmark.
+
+#### Disclosure (`Disclosure.jsx`)
+A group that folds into one row. Artboard: D4 (a finished check-in on the Trackers list).
+- Props: `{ title, meta, icon, headingLevel = 2, open, defaultOpen = false, onToggle(open), className, children }`
+- States: a 52px `--sunken` row with a 16px radius: the icon, the title at 15/800, the meta at 13/600 `--dim`, a chevron that turns when open (no turn under reduced motion).
+- Accessibility: a button inside a heading with `aria-expanded` and `aria-controls`; the content is rendered only while open.
 
 #### PageHeader (`PageHeader.jsx`)
 The top of a page and its one `h1`. Artboards: D1, D4, D11, D12, D15, D16, DD3, DD5.
-- Props: `{ title, kicker, description, actions, back, backActions, level = 1, titleId, flush = false, className }`; `back` is `{ label, href, onClick, linkAs }` or a node
+- Props: `{ title, kicker, description, actions, back, backActions, headingLevel = 1, titleId, flush = false, className }`; `back` is `{ label, href, onClick, linkAs }` or a node
 - States: tab page (34px title, 42 from 1000px, `actions` on the right); sub-page when `back` is set (the back row on top with `backActions`, then a 28px title, 34 on desktop).
-- Accessibility: one `h1` per screen; `titleId` lets the page's `main` be labelled by it. On phone it adds its own gutters and the top safe-area inset.
+- Accessibility: one `h1` per screen; `titleId` lets the page's `main` be labelled by it. On phone it adds its own gutters and the top safe-area inset (plus 8px above a back row, so its ring stays on screen).
+
+#### SolidHero, SolidPanel (`SolidHero.jsx`)
+The top of a tracker's or a challenge's page, in its colour. Artboards: D6, D13.
+- Props: `SolidHero({ color, back, backActions, eyebrow, eyebrowIcon, icon, title, headingLevel = 1, titleId, description, figureLabel, value, unit, aside, progress: { value, max }, note, className })`; `SolidPanel({ as = 'div', className, children, ...rest })`
+- States: the band is the label's solid with on-solid words (`data-surface="solid"`): the back row and buttons, an eyebrow (D13 "Public challenge · 6 people"), a 44px wash circle with the icon (D6), the title (28/32; 30/36 from 1000px), the figure (56px; 62 from 1000px) with its unit or `aside` words, an on-solid ProgressBar (decorative) and a note. The SolidPanel is a `--page` panel with a 32px top radius that rises over the band; from 1000px the band is a rounded card and the panel does not overlap.
+- Accessibility: the title is the page's heading; BackLink names itself "Back to Trackers".
 
 #### BackLink (`BackLink.jsx`)
 "‹ Friends", the way up from a sub-page. Artboards: D0b, D12, D13, D15, DD3.
@@ -288,21 +419,26 @@ The top of a page and its one `h1`. Artboards: D1, D4, D11, D12, D15, D16, DD3, 
 
 #### Empty (`Empty.jsx`)
 An empty, error or offline state (spec 10.5, not drawn).
-- Props: `{ title, icon, action, tone = 'card', level = 2, live = false, className, children }`; `tone`: `'card'` (a sunken card) · `'plain'`
-- Accessibility: a heading that says what is missing, one `--dim` line, at most one action. Errors are ink with an icon, never red. `live` adds `role="status"` for a state that replaces content in place. A secondary button in the card's action row sits on `--fill-3` so it stays visible on the sunken card.
+- Props: `{ title, icon, action, tone = 'card', headingLevel = 2, live = false, className, children }`; `tone`: `'card'` (a sunken card) · `'plain'`
+- Accessibility: a heading that says what is missing, one `--dim` line, at most one action. Errors are ink with an icon, never red. `live` (a state that replaces content in place) adds a polite status whose hidden copy of the title and line arrives just after it mounts, so it is read once (a live region inserted with its text is often not). A secondary button in the card's action row sits on `--fill-3` so it stays visible on the sunken card.
 
 #### Skeleton, SkeletonText, SkeletonRow, Loading (`Skeleton.jsx`)
 Loading blocks (spec 10.5, not drawn).
 - Props: `Skeleton({ width, height = 14, radius, circle = false, size, className })`; `SkeletonText({ lines = 2, widths, className })`; `SkeletonRow({ subtitle = true, className })`; `Loading({ label = 'Loading', className, children })`
 - States: a colour-mix sweep that works in both themes; still under reduced motion.
-- Accessibility: blocks are `aria-hidden`; wrap them in `Loading` (`role="status"`, `aria-busy`, hidden words) so a reader hears it once.
+- Accessibility: blocks are `aria-hidden`; wrap them in `Loading` (`role="status"` with hidden words that arrive just after it mounts, so a reader hears it once; no `aria-busy`, which makes readers hold the announcement back). Also exports `useLateWords(words, delay)`.
+
+#### PrivacyNote (`PrivacyNote.jsx`)
+The one privacy sentence on a screen (spec 2.4, 7). Artboards: D3, D4b, D14 (globe), DD1 (eye-slash).
+- Props: `{ kind = 'public', notEncrypted, size = 'sm', tone = 'dim', id, as = 'p', className, children }`; `kind`: `'public'` (globe) · `'off-profile'` (eye-slash) · `'space'` (lock, always followed by `notEncrypted`, the one constant the screen passes, decision D-8; warns in dev without it); `size`: `'sm'` 13px · `'md'` 14px; `tone`: `'dim'` · `'ink'` (`--ink-2`).
+- Accessibility: plain text with a decorative icon; give it an `id` and point the control it is about at it (`aria-describedby`), as the log sheet's note field does.
 
 ### Overlays and feedback
 
 #### Toast, ToastRegion (`Toast.jsx`)
 One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/toastStore.js`.
 - Props: `Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children })` (`action` is `{ label, onClick }`); `ToastRegion({ urgent = false, inline = false, label = 'Notifications', className, children })`
-- States: default (ink on `--surface`, hairline, dialog shadow), error (an icon and a hidden "Error:" prefix, never red text).
+- States: default (ink on `--surface`, hairline, dialog shadow), error (a 1.5px ink outline, the alert icon and a hidden "Error:" prefix, never red text).
 - Accessibility: the region is a polite live region (assertive with `urgent`). Keep exactly one mounted, even when empty. Unless `inline` it portals into `<body>` with `data-toast-region`, which an open sheet leaves out of its inert sweep. Above the tab bar on phone, bottom right on desktop.
 
 #### Sheet, ResponsiveSheet, Modal, tabbables (`Sheet.jsx`)
@@ -320,6 +456,7 @@ The desktop centred dialog with the sheet's anatomy (spec 10.4). Styles live in 
 #### Menu (`Menu.jsx`)
 A small menu behind a "more" button (report, block, leave). Artboards: D13, D15, DD5 (the open menu is not drawn).
 - Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, className }`
+- Use it wherever a ⋯ button opens choices, including FeedCard's `more` slot (`more={<Menu … />}`).
 - Accessibility: the APG menu button. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`; Enter, Space or ArrowDown opens on the first item, ArrowUp on the last; arrows wrap and skip disabled items; Home, End and letter typeahead; Esc closes and returns focus (and is stopped, so a menu in a sheet closes only itself); Tab and a press outside close. Choosing returns focus to the trigger, then calls `onSelect`.
 
 ### Charts
@@ -340,7 +477,7 @@ Ratings or scores as a line with dots. Artboards: D2 context, D5 and DD3 "Mood",
 
 #### DayBoxes (`charts/DayBoxes.jsx`)
 A yes/no streak as day boxes. Artboards: D5 "Meditate", DD3 "Stretch".
-- Props: `{ days: ('done'|'missed'|'pending'|'future'|'todo')[], columns = 7, size = 'md', tone = 'tint', label, className }`
+- Props: `{ days: ('done'|'missed'|'pending'|'future'|'todo')[], columns = 7, size = 'md', tone = 'tint', label, noun, className }`; the composed text says "5 of 6 days done", or "steps" when any box is `todo` (`noun` overrides)
   - Done is filled with `--l-mark`; missed is a 2px outline mixed from the mark (D5's weight, visible in dark); pending is dashed; future is a faint outline; `todo` is a soft filled box for project steps (D5 "Kitchen reno"). 14 days wrap to two rows; `size`: `'sm'` 13px · `'md'` 16px.
 
 #### Ring (`charts/Ring.jsx`)
@@ -361,7 +498,7 @@ A month as a calendar. Artboards: D6, the DD3 inspector.
 #### HBar (`charts/HBar.jsx`)
 A distribution in horizontal bars. Artboard: D5 "Reading".
 - Props: `{ segments: [{ label, value, display? }], layout = 'stacked', total, tone = 'tint', label, className }`
-  - `'stacked'`: one 12px bar split into mark, mid and soft with 2px gaps (`role="img"` listing each share). `'rows'`: a list of real text rows (name, a decorative bar, the value), aligned with subgrid. `tone`: `'tint'` · `'surface'`.
+  - `'stacked'`: one 12px bar split into mark, mid and soft with 2px gaps (`role="img"` listing each share). `'rows'`: a list of real text rows (name, a decorative bar, the value), aligned with subgrid. `tone`: `'tint'` · `'surface'` (tracks on `--fill`, visible in dark, so a zero row still shows its scale).
 
 #### ProgressBar (`ProgressBar.jsx`)
 A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level.
@@ -373,20 +510,20 @@ A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level.
 
 #### Tile, TileSession, TileQuote (`Tile.jsx`)
 A board tile on the label's tint, drawn to fit what it tracks. Artboards: D5, DD3, D15.
-- Props: `Tile({ as = 'div', label, title, offProfile = false, offProfileText = ', off your profile', meta, value, unit, valueSize = 'md', note, children, caption, action, href, linkAs, onSelect, linkLabel, selected = false, size = 'md', span = 1, layout = 'column', className, ...rest })`; `TileSession({ when, rows })` (the last workout); `TileQuote({ text, when })` (the last note)
-  - `children` is the one chart (MiniBars, Ring, DayBoxes, MiniLine, TrendLine, HBar, TileSession, TileQuote); `action` is `{ label, icon?, text?, onClick, pressed? }`, one 44px round button; `valueSize`: `'lg'` 44 · `'md'` 34 · `'sm'` 28; `size`: `'md'` 140 · `'lg'` 164 · `'auto'`; `span = 2` takes two grid columns; `layout = 'row'` is a wide tile (D5 "Run").
+- Props: `Tile({ as = 'div', color, title, offProfile = false, offProfileText = ', off your profile', meta, value, unit, valueSize = 'md', note, children, caption, action, href, linkAs, onSelect, linkLabel, selected = false, size = 'md', span = 1, layout = 'column', className, ...rest })`; `TileSession({ when, rows })` (the last workout); `TileQuote({ text, when })` (the last note)
+  - `children` is the one chart (MiniBars, Ring, DayBoxes, MiniLine, TrendLine, HBar, TileSession, TileQuote); `action` is `{ label, icon?, text?, onClick, pressed? }`, one 44px round button; `valueSize`: `'xl'` 44 (D5's wide Run) · `'lg'` 38 (D5's streak) · `'md'` 34 · `'sm'` 28; `size`: `'md'` (150 under 1000px as D5, 140 from 1000px as DD3) · `'lg'` 164 · `'auto'`; `span = 2` takes two grid columns (use a Board); `layout = 'row'` is a wide tile (D5 "Run"). Under 1000px tiles take D5's 26px radius and a half tile's 14px 16px padding. The unit is `--l-ink-deep` ("/ 20 km").
 - States: static, linked or selectable (hover), `selected` (a 2px canvas gap and a 4px ink ring: the tile in the inspector).
 - Accessibility: with `href` or `onSelect` the title becomes the link or button and its hit area stretches over the tile, so the action stays a separate control. The focus ring is drawn on the tile. `selected` sets `aria-current="true"` on the link. `offProfile` adds an eye-slash with hidden words.
 
 #### Ledger (`Ledger.jsx`)
 The week as a real table, one row per tracker grouped by check-in. Artboard: DD1 "This week".
-- Props: `{ caption, days: [{ short, long?, today? }], summaryLabel = 'This week', groups: [{ id, title, rows: [{ id, name, label, offProfile?, href?, cells, summary }] }], footnote, footnoteIcon, minWidth = 620, nameWidth = 132, summaryWidth = 118, words, scrollLabel, linkAs, className }`
-  - Each cell is a string (the value on the tint) or `{ kind: 'value'|'done'|'note'|'nothing'|'pending'|'partial', text?, sr? }`; `words` overrides the hidden words; `footnoteIcon = 'off-profile'`.
-- Accessibility: a `<table>` with a hidden caption and a colgroup; day heads carry hidden long names, today has `aria-current="date"`; each group is a `tbody` with a `scope="colgroup"` header; row heads are `th scope="row"`. Visual-only cells carry hidden text (Nothing, Done, A note, Still to come tonight, ", so far"). On phone the table scrolls inside a positioned scroller (spec 8 pitfall), which becomes `tabIndex=0 role="group"` only while it overflows.
+- Props: `{ caption, days: [{ short, long?, today? }], summaryLabel = 'This week', groups: [{ id, title, rows: [{ id, name, color, offProfile?, href?, cells, summary }] }], footnote, footnoteKind = 'off-profile', minWidth = 620, nameWidth = 132, summaryWidth = 118, words, scrollLabel, linkAs, className }`
+  - Each cell is a string (the value on the tint) or `{ kind: 'value'|'done'|'note'|'nothing'|'pending'|'partial', text?, sr? }`; `words` overrides the hidden words; `footnote` is drawn as a PrivacyNote of `footnoteKind`.
+- Accessibility: a `<table>` with a hidden caption and a colgroup; day heads carry hidden long names, today has `aria-current="date"`; each group is a `tbody` headed by a `th scope="rowgroup"`, so "Evening check-in" heads its own rows; row heads are `th scope="row"`. A row name with `href` is a link whose hit area fills DD1's 37px row pitch (Known gaps). Visual-only cells carry hidden text (Nothing, Done, A note, Still to come tonight, ", so far"). On phone the table scrolls inside a positioned scroller (spec 8 pitfall), which becomes `tabIndex=0 role="group"` only while it overflows.
 
 #### TrackerRow (`TrackerRow.jsx`)
 A tracker with its one-tap action on the right. Artboard: D4.
-- Props: `{ as = 'li', label, icon, name, subtitle, href, linkAs, onOpen, action, className, ...rest }`; `action` is `{ label?, text?, icon?, onClick?, href?, pressed?, kind?: 'tint'|'toggle'|'solid', wide? }`
+- Props: `{ as = 'li', color, icon, name, subtitle, href, linkAs, onOpen, action, className, ...rest }`; `action` is `{ label?, text?, icon?, onClick?, href?, pressed?, kind?: 'tint'|'toggle'|'solid', wide? }`
 - States: tint action, toggle (an `--line-field` outline; pressed turns it to the tint with a check), solid (Stop while a clock runs); `wide` is 76px for a word with an icon.
 - Accessibility: 58px row; the open target (icon, name, subtitle) is a link or button separate from the 64 by 44 action; a toggle is `aria-pressed`; `label` names an icon-only action.
 
@@ -394,76 +531,76 @@ A tracker with its one-tap action on the right. Artboard: D4.
 
 #### FeedCard, FeedReplies (`FeedCard.jsx`)
 A friend's check-in in the feed. Artboards: D11, DD5.
-- Props: `FeedCard({ name, initials, avatarSrc, nameHref, linkAs, onName, meta, items: [{ id, text, label }], notes: [{ id, tracker, label, text }], notePrefix = 'On', likes, replies, more, children, layout = 'phone', headingLevel = 3, className })`; `likes` is `{ count, pressed, onToggle }`, `replies` is `{ count, onClick, expanded?, controls? }`, `more` is `{ label, onClick }`. `FeedReplies({ id, replies: [{ id, name, initials?, text }], value = '', onChange, onSend, replyTo, sendLabel = 'Reply', note = 'Replies are public, like the check-in.' })`
+- Props: `FeedCard({ name, initials, avatarSrc, nameHref, linkAs, onName, meta, items: [{ id, text, color }], notes: [{ id, tracker, color, text }], notePrefix = 'On', likes, replies, more, children, layout = 'phone', headingLevel = 3, className })`; `likes` is `{ count, pressed, onToggle }`, `replies` is `{ count, onClick, expanded?, controls? }`; `more` is a node, normally `<Menu label="More: mute or report" items={…} />` (which owns its button and popup), or `{ label, onClick }` for a plain button that opens something else (it claims no popup). `FeedReplies({ id, replies: [{ id, name, initials?, text }], value = '', onChange, onSend, replyTo, sendLabel = 'Reply', note = 'Replies are public, like the check-in.' })`
   - `layout`: `'phone'` (an outlined card) · `'desktop'` (a surface, 44px avatar, the thread inline).
-- Accessibility: an `article` labelled by the name heading; logged items are a list of tint chips; each note is attached to its tracker ("On Run"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
+- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more) while the ring stays on the name. Logged items are a list of tint chips; each note is attached to its tracker ("On Run"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
 
 #### Standings (`Standings.jsx`)
 A challenge's ranking. Artboards: D13; compact in the DD1 rail.
-- Props: `{ rows: [{ id, rank, name, initials?, value, fraction, you?, href? }], label, youLabel = 'You', unit, compact = false, linkAs, ariaLabel, className }`
-  - `fraction` (0 to 1) is the bar's length (the leader is 1); `label` is the challenge's label id; `compact` drops avatars and bars (40px rows).
-- Accessibility: an `ol` of 56px rows with hidden "Rank"; neutral avatars; your row is on the tint with an ink "You" avatar, the solid bar and `aria-current="true"`; `unit` is read after each value. Copy around it names ranks, not people.
+- Props: `{ rows: [{ id, rank, name, initials?, value, fraction, you?, href? }], color, youLabel = 'You', unit, compact = false, linkAs, ariaLabel, className }`
+  - `fraction` (0 to 1) is the bar's length (the leader is 1); `color` is the challenge's label id; `compact` drops avatars and bars (40px rows; 44 for a row with a link).
+- Accessibility: an `ol` of 56px rows with hidden "Rank"; neutral avatars; your row is on the tint with an ink "You" avatar, the solid bar and `aria-current="true"`; `unit` is read after each value. A row with `href` is a link whose hit area is the whole row, and its focus ring is drawn round the row (the name's ellipsis never clips it). Copy around it names ranks, not people.
 
 #### LevelCard (`LevelCard.jsx`)
 Your level on You. Artboard: D16. Titles come from `utils/leveling.js`; the screen passes them in.
 - Props: `{ level, title, xpToNext, nextLevel, progress = 0, note, href, linkAs, onOpen, label, className }`
-- States: static (a section with an `aria-label` summary), or a link with a chevron (`href` or `onOpen`) to achievements.
+- States: static (a section with an `aria-label` summary); with `href` a link, with only `onOpen` a button, either with a chevron, to achievements.
 - Accessibility: the ink ProgressBar is decorative (the figures are printed); the default summary is "Level 9, Committed. 340 XP to level 10", and the link's name includes the note.
 
 ### The check-in
 
 #### Progress (`Progress.jsx`)
 Segmented progress through a check-in or a flow. Artboards: D2, D2b, DD2; D8 for a light flow.
-- Props: `{ total = 1, current = 1, states, label, surface = 'checkin', size = 'phone', ariaLabel = 'Check-in progress', valueText, showCount = false, countText, className }`
-  - `states`: one `'done'|'todo'` per segment (a card saved for later stays todo); `surface = 'light'` uses ink and `--icon-dim`; `size`: `'phone'` 5px · `'desktop'` 6px.
+- Props: `{ total = 1, current = 1, states, color, surface = 'checkin', layout = 'phone', ariaLabel = 'Check-in progress', valueText, showCount = false, countText, className }`
+  - `color` is the current card's label id; `states`: one `'done'|'todo'` per segment (a card saved for later stays todo); `surface = 'light'` uses ink and `--icon-dim`; `layout`: `'phone'` 5px · `'desktop'` 6px.
 - Accessibility: `role="progressbar"` with min 1, max `total`, now `current` and `aria-valuetext` ("Question 3 of 6"; pass "Step 2 of 4" in a flow). The printed count is `aria-hidden`.
 
 #### CheckinHero, CheckinCatchUp (`CheckinHero.jsx`)
 The next check-in on Home, the one dark thing on the page. Artboards: D1, D1b, DD1; other states from spec 5.
-- Props: `CheckinHero({ name, state = 'due', remaining = 0, done = 0, total = 0, nextTime, headline, line, streak, streakHref, onStreak, queue: [{ id, name, label }], queueLabel = 'In the order it will ask', startLabel, onStart, startHref, startKey, linkAs, layout = 'compact', headingLevel = 2, className })`; `CheckinCatchUp({ label, title = 'One left from last night', text, answerLabel = 'Answer it now', letGoLabel = 'Let it go', onAnswer, answerHref, onLetGo, linkAs, headingLevel = 2, className })`
-  - `state`: `'due'` ("6 to go") · `'upcoming'` ("Next at 20:30") · `'waiting'` ("One is waiting") · `'partial'` ("2 of 3 today") · `'catchup'` ("One left from last night"), each with a default Start label. `layout = 'wide'` (DD1) puts the number and Start side by side with the "or press Space" hint; its number steps down to the phone size when the hero is narrower than 520px (a container query).
+- Props: `CheckinHero({ name, state = 'due', remaining = 0, done = 0, total = 0, nextTime, headline, line, streak, streakHref, onStreak, queue: [{ id, name, color }], queueLabel = 'In the order it will ask', startLabel, onStart, startHref, startKey, linkAs, layout = 'phone', headingLevel = 2, className })`; `CheckinCatchUp({ color, title = 'One left from last night', text, answerLabel = 'Answer it now', letGoLabel = 'Let it go', onAnswer, answerHref, onLetGo, linkAs, headingLevel = 2, className })`
+  - `state`: `'due'` ("6 to go") · `'upcoming'` ("Next at 20:30") · `'waiting'` ("One is waiting") · `'partial'` ("2 of 3 today") · `'catchup'` ("One left from last night"), each with a default Start label. `layout = 'desktop'` (DD1) puts the number and Start side by side with the "or press Space" hint; its number steps down to the phone size when the hero is narrower than 520px (a container query).
   - The caller writes `line`; copy for times and random schedules must not promise a reminder (spec 10.10).
-- Accessibility: `data-surface="dark"` on `--checkin`; the name is a heading; the streak link has a 44px hit area; the queue is an `ol` of 32px chips with `--l-dot` dots; Start is the 60px white `--checkin-on` button. `CheckinCatchUp` is D1b's tinted card.
+- Accessibility: `data-surface="dark"` on `--checkin`; the name is a heading; the streak link has a 44px hit area (13px above and below its 18px line); the queue is an `ol` of 32px chips with `--l-dot` dots; Start is the 60px white `--checkin-on` button. `CheckinCatchUp` is D1b's tinted card.
 
 #### CheckinCard (`CheckinCard.jsx`)
 One card of a check-in. Artboards: D2, D2b, D2c, DD2; spec 10.3 for the undrawn kinds.
-- Props: `{ as = 'section', label, icon, name, offProfile = false, offProfileLabel = 'Off your profile', meta, question, hint, headingLevel = 1, context, children, onBack, backLabel = 'Back', backDisabled = false, onNote, noteLabel = 'Add a note', no, onLater, laterLabel = 'Later', keys = false, peekLabel, layout = 'phone', enter, className }`
-  - `children` is the input, or a function receiving `{ questionId, hintId }` for `aria-labelledby` and `aria-describedby`; `no` is `{ label: 'No run today', onClick }`, the real no; `context` is centred in the free space above the input; `peekLabel` draws the next card peeking 16px behind (phone); `enter`: `'forward'` or `'back'` slides in over `--dur-card` (a fade under reduced motion); `keys` shows ←, N and L hints on desktop.
-- Accessibility: the label solid with `data-surface="solid"`, a 36px radius and `--shadow-card`; the question is the screen's `h1`. Swapping cards by key and the exit animation belong to the screen; the shortcut layer belongs to `app/keyboard.js`.
+- Props: `forwardRef({ as = 'section', color, icon, name, offProfile = false, offProfileLabel = 'Off your profile', meta, question, hint, headingLevel = 1, context, children, onBack, backLabel = 'Back', backDisabled = false, onNote, noteLabel = 'Add a note', no, onLater, laterLabel = 'Later', keys = false, peekColor, layout = 'phone', enter, questionRef, className })`
+  - `children` is the input, or a function receiving `{ questionId, hintId }` for `aria-labelledby` and `aria-describedby`; `no` is `{ label: 'No run today', onClick }`, the real no; `context` is centred in the free space above the input; `peekColor` draws the next card peeking 16px behind (phone); `enter`: `'forward'` or `'back'` slides in over `--dur-card` (a fade under reduced motion); `keys` shows ←, N and L hints on desktop.
+- Accessibility: the label solid with `data-surface="solid"`, a 36px radius and `--shadow-card`; the question is the screen's `h1`, with tabIndex -1 so the screen can move focus to it when the card changes (`questionRef`, or the ref's `[data-question]`); the ref is the card. The foot's buttons are at least 44 by 44. Swapping cards by key and the exit animation belong to the screen; the shortcut layer belongs to `app/keyboard.js`.
 
 #### RatingInput (`RatingInput.jsx`)
 Five answers, 1 to 5 left to right, each with its word. Artboards: D2, DD2.
-- Props: `{ options = DEFAULT_RATING, value = null, onChange(v), labelledBy, describedBy, label, surface = 'card', size = 'phone', digitKeys = true, className }`; also exports `DEFAULT_RATING` (Awful, Low, Okay, Good, Great)
-- States: unselected (`--l-glass` on a card, the tint on a page), selected (white with `--l-on-white`; the solid on a page). 132px tall on a card, 96 on a page. The desktop size takes the phone's metrics in a column narrower than 360px.
-- Accessibility: a `radiogroup` of `role="radio"` buttons with one Tab stop. Arrows, Home and End move focus and the marker without logging; Space, Enter, a click or a digit (while focus is in the group) logs. Each radio is named "4, Good".
+- Props: `forwardRef({ options = DEFAULT_RATING, value = null, onChange(v), labelledBy, describedBy, label, surface = 'card', layout = 'phone', digitKeys = true, className })`; also exports `DEFAULT_RATING` (Awful, Low, Okay, Good, Great)
+- States: unselected (`--l-glass` on a card, the tint on a page), logged (white with `--l-on-white`; the solid on a page), under focus but not logged (`data-cursor`: a light wash beside the ring). 132px tall on a card, 96 on a page. The desktop layout takes the phone's metrics in a column narrower than 360px.
+- Accessibility: a `radiogroup` of `role="radio"` buttons with one Tab stop. `aria-checked` is only ever the logged answer. Arrows, Home and End move focus and the tab stop without logging; Space, Enter, a click or a digit (while focus is in the group) logs. Each radio is named "4, Good". The ref is the radio with the tab stop.
 
 #### AmountInput (`AmountInput.jsx`)
 One big value you drag or type, with nudges and quick picks. Artboards: D2b (card), D4b (page).
-- Props: `{ value, onChange(n), step = 1, min = 0, max, unit, label, picks = [], picksLabel = 'Quick picks', onLog, logLabel, showLog = true, hint, hintId, lessLabel, moreLabel, surface = 'card', format, dragPx = 8, className }`
-  - `picks` feed a `PickGroup` (one can read "reaches 20"); the Log button defaults to "Log 5.9 km" (white on a card, the solid on a page); `showLog = false` leaves it to a sheet's foot (D4b).
-- Accessibility: the number is a `role="slider"` with `aria-valuenow` and `aria-valuetext` ("5.9 km"). Drag sideways (one step per `dragPx`), arrows (one step), Page Up and Down (ten), Home and End. A tap, Enter or a digit swaps in a real `input type="text" inputMode="decimal"` (focused inside the tap so a phone opens its keyboard); Enter or blur commits, rounded to the step; Esc reverts and returns focus to the slider. Nudges are 56px on a card, 52 on a page.
+- Props: `forwardRef({ value, onChange(n), step = 1, min = 0, max, unit, label, picks = [], picksLabel = 'Quick picks', onLog, logLabel, showLog = true, hint, hintId, lessLabel, moreLabel, surface = 'card', color, format, dragPx = 8, className })`
+  - `picks` feed a `PickGroup` (one can read "reaches 20"); the Log button defaults to "Log 5.9 km" (white on a card, the solid on a page); `showLog = false` leaves it to a sheet's foot (D4b); `color` paints the picks and Log on a page (a card gives its own).
+- Accessibility: the number is a `role="slider"` with `aria-valuenow` and `aria-valuetext` ("5.9 km"). Drag sideways (one step per `dragPx`), arrows (one step), Page Up and Down (ten), Home and End. A tap, Enter or a digit swaps in a real `input type="text" inputMode="decimal"` (focused inside the tap so a phone opens its keyboard). A tap or Enter selects the current value, so typing replaces it; a digit starts the new value with that digit and the caret after it ("5", ".9" is 5.9). Enter or blur commits, rounded to the step; Esc reverts and returns focus to the slider. Nudges are 56px on a card, 52 on a page; at a limit they keep focus and say `aria-disabled`. The ref is the slider, or the field while it is open.
 
 #### RepeatForm (`RepeatForm.jsx`)
 The fast path for a workout card: "Same as Thursday?". Artboard: D2c.
-- Props: `{ title, rows: [{ name, detail, id? }], onRepeat, repeatLabel = 'Log the same again', onChange, changeLabel = 'Change it first', surface = 'card', headingLevel = 2, className }`
+- Props: `{ title, rows: [{ name, detail, id? }], onRepeat, repeatLabel = 'Log the same again', onEdit, editLabel = 'Change it first', surface = 'card', headingLevel = 2, className }`
 - Accessibility: the title is an `h2` inside the card (the question is the `h1`); a white 56px primary and an `--l-on-solid-line` outline secondary.
 
 #### YesNoInput (`YesNoInput.jsx`)
 Two large buttons, Yes and the real no (spec 10.3, not drawn).
-- Props: `{ value = null, onYes, onNo, yesLabel = 'Yes', noLabel = 'No, not today', labelledBy, label, surface = 'card', size = 'phone', className }`
+- Props: `forwardRef({ value = null, onYes, onNo, yesLabel = 'Yes', noLabel = 'No, not today', labelledBy, label, surface = 'card', layout = 'phone', className })`; the ref is the answer logged, else Yes
 - Accessibility: a `role="group"` named by the question; two 132px buttons with a check and a dash; a tap logs; `aria-pressed` shows an answer already logged when you come back.
 
 #### CountInput (`CountInput.jsx`)
 The number with minus and plus (spec 10.3, not drawn).
-- Props: `{ value = 0, onChange(n), min = 0, max, step = 1, unit, target, label, picks = [], picksLabel = 'Quick picks', onLog, logLabel, lessLabel = 'One less', moreLabel = 'One more', surface = 'card', className }`
-  - `target` prints after the unit ("glasses of 8"); omit `onLog` when a tap on plus is the log.
-- Accessibility: a text input (`inputMode="numeric"`) with `role="spinbutton"`, `aria-valuenow`, min and max; arrows and Page Up and Down step it; typing commits on Enter or blur, Esc reverts. Minus and plus are 56px on a card, 52 on a page.
+- Props: `forwardRef({ value = 0, onChange(n), min = 0, max, step = 1, unit, target, label, picks = [], picksLabel = 'Quick picks', onLog, logLabel, lessLabel = 'One less', moreLabel = 'One more', surface = 'card', color, className })`
+  - `target` prints after the unit ("glasses of 8"); omit `onLog` when a tap on plus is the log; a decimal `step` (0.5) allows decimals. For a compact number in a form use Stepper.
+- Accessibility: a text input (`inputMode="numeric"`, or `"decimal"` with a decimal step) with `role="spinbutton"`, `aria-valuenow`, min and max; arrows, Page Up and Down, Home and End step it; typing commits on Enter or blur, Esc reverts. Minus and plus are 56px on a card, 52 on a page; at a limit they keep focus and say `aria-disabled`. The ref is the field.
 
 #### NoteInput (`NoteInput.jsx`)
 A text area with Log (spec 10.3, not drawn); also the "Add a note" field.
-- Props: `{ value = '', onChange(s), onLog(s), logLabel = 'Log', allowEmpty = false, label, hideLabel = false, labelledBy, placeholder, rows = 4, maxLength, surface = 'card', className }`
-- States: on a card a dark wash with a 1.5px `--l-on-solid-line` outline (3:1); on a page a surface with `--line-field`. Log is disabled while empty unless `allowEmpty`.
-- Accessibility: named by `label` or `labelledBy` (the card's question); Cmd or Ctrl + Enter logs, plain Enter adds a line; the characters-left count appears in the last 20% and is wired to `aria-describedby`.
+- Props: `forwardRef({ value = '', onChange(s), onLog(s), logLabel = 'Log', allowEmpty = false, label, hideLabel = false, labelledBy, describedBy, placeholder, rows = 4, maxLength, surface = 'card', id, autoFocus, className })`
+- States: on a card a dark wash with a 1.5px `--l-on-solid-line` outline (3:1); on a page a surface with `--line-field`. Log is `aria-disabled` while empty unless `allowEmpty` (it keeps focus).
+- Accessibility: named by `label` or `labelledBy` (the card's question); Cmd or Ctrl + Enter logs, plain Enter adds a line; the count is TextArea's `CharCount` ("40 characters left", the last 20%), wired to `aria-describedby`. The ref is the textarea, so a screen can focus it after "Add a note" or as a sheet's `initialFocus`.
 
 #### ClockFace, formatElapsed (`ClockFace.jsx`)
 A time tracker's clock (spec 10.3, not drawn). The caller ticks `elapsed` and owns the clock.
@@ -475,6 +612,18 @@ A time tracker's clock (spec 10.3, not drawn). The caller ticks `elapsed` and ow
 The last answer, still changeable, until the next. Artboards: D2b, DD2.
 - Props: `{ text, onUndo, undoLabel = 'Undo', onNote, noteLabel = 'Add a note', layout = 'phone', keys = false, undoKey, className }`; `layout`: `'phone'` (a 48px strip) · `'desktop'` (a 44px pill)
 - Accessibility: `data-surface="dark"` on `--checkin-strip`. The `role="status"` region wraps only the check and the words and is always mounted, so the buttons are not re-read on each answer. Buttons keep 44px hit areas through pseudo-elements.
+
+#### CheckinQueue (`CheckinQueue.jsx`)
+The desktop check-in's left column, the queue in the order it asks. Artboard: DD2 "Tonight".
+- Props: `{ title, headingLevel = 2, items: [{ id, name, color, state: 'done'|'current'|'todo', reading?, onSelect?, selectLabel? }], nowLabel = 'Now', doneLabel = 'Done', as = 'nav', className }`
+- States: 44px rows, 14px radius, 15px words: done (a check, `--checkin-ink-2`, the reading at the right), current (`--checkin-chip`, 800, "Now"), to come (the label's `--l-dot`, `--checkin-faint`).
+- Accessibility: a `nav` labelled by its heading holding an `ol`; the current row has `aria-current="step"`; a done item with `onSelect` is a button named "Water, 8 of 8. Change it". Lay it out as a 240px column (`flex: 0 1 var(--focus-col-w)`) and hide it under 1000px.
+
+#### CheckinPanel (`CheckinPanel.jsx`)
+A context panel in the desktop check-in's right column. Artboard: DD2 "Mood, this week", "Your note yesterday".
+- Props: `{ title, headingLevel = 2, text, note, className, children }`; `children` is a chart (`MiniLine tone="dark"`), `text` a 15/21 line, `note` a 13px foot line.
+- States: `--checkin-raised` (the one raised grey on the check-in page in both themes), 24px radius, 18px padding, a 13/700 `--checkin-dim` heading.
+- Accessibility: a `section` labelled by its heading; stack panels in an `<aside aria-label="Context">`, hidden under 1000px.
 
 ### Shell
 
@@ -488,13 +637,20 @@ The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D
 The desktop navigation column, 232px with a rule on its right edge. Artboards: DD1, DD3, DD5.
 - Props: `{ as = 'div', brand, appName = '[App name]', items = DESTINATIONS, current, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, className }`
   - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
-- Accessibility: a labelled `nav` of 44px items with `aria-current="page"`; the check-in button is the dark `--checkin` button named "Start Evening check-in, 6 to go". The inner column is sticky; its height is `--sidebar-h` (the viewport by default).
+- States: the check-in button is `--checkin-sidebar`: the dark check-in in light; in dark, where the sidebar is the surface grey, it lifts to the chip grey and its Start becomes the hero's white button, so it stays the sidebar's one strong thing.
+- Accessibility: a labelled `nav` of 44px items with `aria-current="page"`; the check-in button is named in the order it reads, "6 to go, Start Evening check-in" (WCAG 2.5.3). The inner column is sticky; its height is `--sidebar-h` (the viewport by default).
 
 #### FocusBar (`shell/FocusBar.jsx`)
 The top bar of a flow: the way out, progress or a title, the step count. Artboards: D2, DD2 (check-in), D8, DD4 (new tracker).
-- Props: `{ as = 'header', variant = 'checkin', layout = 'phone', exit, progress, title, step, context, linkAs, className }`
-  - `exit`: `{ label: 'Leave' | 'Cancel', ariaLabel?, onClick?, href?, kbd? }`; `progress`: props for `Progress`; `variant = 'light'` on desktop is a 64px surface bar with a hairline; `context` is the right side on desktop and truncates rather than overlapping the progress.
+- Props: `{ as = 'header', surface = 'checkin', layout = 'phone', exit, progress, title, step, context, linkAs, className }`
+  - `exit`: `{ label: 'Leave' | 'Cancel', ariaLabel?, onClick?, href?, kbd? }`; `progress`: props for `Progress` (`color`, …; its surface and layout follow the bar's); `surface = 'light'` on desktop is a 64px surface bar with a hairline; `context` is the right side on desktop and truncates rather than overlapping the progress.
 - Accessibility: on phone only the 44px X shows, so `ariaLabel` (or `label`) names it ("Leave the check-in. Answers so far are saved"); `step` is `aria-hidden` when the progress already says it.
+
+#### StepList (`StepList.jsx`)
+The steps of a desktop flow beside its form. Artboard: DD4 (What kind · Details · Goal · When and who).
+- Props: `{ steps: [{ id, title, value?, state: 'done'|'current'|'todo', href?, onSelect? }], label = 'Steps', linkAs, changeLabel = 'Change it', className }`
+- States: rows at least 60px, 16px radius, a 30px disc: done (`--fill-on` with a check, the chosen value under the name), current (a surface card with a 2px ink ring, an ink disc with the number), to come (a `--line-field` ring, `--dim`).
+- Accessibility: a `nav` named "Steps" with an `ol`; the current step has `aria-current="step"`; a done step with `href` or `onSelect` is a link or button back to it ("What kind: An amount. Change it"); numbers are read as "Step 1, done". Hide it under 1000px (the FocusBar's "2 of 4" carries it).
 
 #### DESTINATIONS, NAV_ICONS (`shell/navIcons.jsx`)
 The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers`, friends `/friends`, you `/profile`) and their icons (`NAV_ICONS[id]({ size = 22, current })`). Screens pass their own hrefs when they differ.
@@ -506,9 +662,29 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
 - **Not drawn, needs review:** the yes/no, count, note and clock cards, and the
   hero's upcoming, waiting, partial and catch-up states, are built from spec
   5 and 10.3. They need an artboard or an owner review.
-- **D4b's day picker** (Today, Yesterday, Pick a day as chip radios with a
-  check badge) has no primitive; the gallery stands in a `Segmented` radio.
-  The log sheet screen (P3.8) decides.
+- **Selected and current states rest on low-contrast fills** (WCAG 1.4.11):
+  Segmented's raised white segment on its track (1.13:1 light, 1.29:1 dark),
+  the current TabBar and Sidebar pill (1.22:1, 1.50:1); the other cues are
+  weight and a `--dim` to `--ink` text change (2.66:1, 2.11:1). Spec 5
+  mandates the raised-white look, so this needs the owner (decisions.md):
+  a 2px ink ring or underline on the selected segment and current item, or
+  accept weight plus colour and record it as a spec 10 override. Pick on a
+  page already uses a 2px ink ring.
+- **Ledger row-name links are 37px tall**, the row pitch DD1 draws (32px cells
+  with 5px spacing), under spec 8's 44px; the hit area fills the pitch
+  without overlapping the next row. Making them 44 means 12px between rows.
+  Owner to choose (record in spec 10); check-controls lists it in `SMALL_OK`.
+- **Composed, not primitives:** D0b's compact time field in a checkbox row
+  (use `Field type="time"` as the Checkbox's `trailing`; a compact field size
+  is not built), D16's "12 badges" stack of label-coloured badge icons
+  (RowIcons in a row), D3's "Check-in streak 24 days" stat card and DD5's
+  challenge promo (a `Card`, `tone="tint"` for the promo).
+- **Portals on the first render.** Sheet (an initially open Modal) and
+  ToastRegion portal into `<body>` on their first render, and render in place
+  when there is no document; a server render would not match the client's.
+  The app is client-only, so they stay as they are (moving the portal after
+  mount would delay the sheet's focus move by a frame); layout effects use
+  `useIsoLayoutEffect`.
 - **Rounded to tokens:** Field values and Pick labels are 16px (artboards 17),
   the primary button text is 20px (D7 has 19), fields are 52px (D8 draws 50).
 - **Literal sizes without a token:** the 60px Start, the 132px rating answer,
@@ -528,7 +704,8 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
 - **CheckinCard** slides in on mount only; swapping cards by key and an exit
   animation are the screen's job (P3.4). The keyboard layer (Esc, 1 to 5, N,
   L, Space, /) belongs to the screen and `app/keyboard.js`.
-- **Tile** has no built-in project-steps chart; use `DayBoxes` with `'todo'`.
+- **Tile** has no built-in project-steps chart; use `DayBoxes` with `'todo'`
+  (its text alternative then says "steps").
 - **Sidebar's** brand is the "[App name]" placeholder (spec 10.7), and there is
   no `SyncStatus` component yet; the `sync` slot takes any node.
 - **TabBar and Sidebar** take hrefs as data; mapping the route to `current` is

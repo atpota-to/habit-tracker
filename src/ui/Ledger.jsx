@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import useLayoutEffect from './useIsoLayoutEffect.js'
 import LinkOrButton from './LinkOrButton.jsx'
 import PrivacyNote from './PrivacyNote.jsx'
 import { Icons } from './icons.jsx'

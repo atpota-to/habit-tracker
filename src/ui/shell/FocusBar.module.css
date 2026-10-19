@@ -6,7 +6,8 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: calc(var(--safe-top) + 10px) 12px 0 4px;
+  /* 6px on the left: the exit's 5px focus ring stays inside the screen. */
+  padding: calc(var(--safe-top) + 10px) 12px 0 6px;
   color: var(--fb-ink);
   min-width: 0;
 }

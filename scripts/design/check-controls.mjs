@@ -1,9 +1,14 @@
 #!/usr/bin/env node
-// Drives the controls in the UI gallery (sections 10 to 14) with a keyboard
-// and a pointer and asserts the behaviour spec 5 and 8 ask for: sheets and
-// dialogs trap and restore focus, close on Esc and on the scrim, and make the
-// page inert; the menu button pattern; roving radiogroups; native radios and
-// toggles; names and descriptions resolve; every target is at least 44px.
+// Drives the controls in the UI gallery (sections 10 to 14 and 20 to 24) with
+// a keyboard and a pointer and asserts the behaviour spec 5 and 8 ask for:
+// sheets and dialogs trap and restore focus, close on Esc and on the scrim,
+// and make the page inert; the menu button pattern; roving radiogroups;
+// native radios and toggles; names and descriptions resolve; every target is
+// at least 44px (measured by hit-testing, so a pseudo-element that extends a
+// link's hit area counts); no focus ring is cut off by an overflow ancestor;
+// and the check-in inputs: a digit typed on the amount slider starts the
+// value, arrows on a rating never mark an answer that was not logged, and a
+// nudge that reaches its limit keeps focus.
 //
 //   node scripts/design/check-controls.mjs
 //   GALLERY_URL=http://localhost:3000/ui-gallery.html node scripts/design/check-controls.mjs
@@ -18,7 +23,13 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
-const SECTIONS = ['10-Actions', '11-Choosing', '12-Fields', '13-Lists', '14-Overlays']
+const SECTIONS = ['10-Actions', '11-Choosing', '12-Fields', '13-Lists', '14-Overlays', '20-Data', '21-Tiles', '22-Checkin', '23-Social', '24-Shell']
+
+// Targets under 44px on purpose, with the reason (README, Known gaps). Matched
+// against the element's outerHTML.
+const SMALL_OK = [
+  [/class="[^"]*_name_[^"]*" href="#run"/, "the Ledger's row-name link fills DD1's 37px row pitch"],
+]
 
 function loadPlaywright() {
   const roots = [join(ROOT, 'node_modules/')]
@@ -109,6 +120,72 @@ const active = (page) =>
     }
   })
 
+// ------------------------------------------------------------ focus rings
+
+// Tab through the section and, at each stop, find the outline that marks it
+// (on the element; or, when the element is invisible or draws none, on an
+// ancestor or a sibling of one, the :has(:focus-visible) pattern) and check
+// that no ancestor with clipping overflow cuts it. Text fields draw their
+// focus as an inset ring (spec 5, Field), so they are not asked for one.
+async function focusRings(page) {
+  await page.evaluate(() => {
+    window.scrollTo(0, 0)
+    document.activeElement?.blur?.()
+    document.querySelector('[data-section]')?.setAttribute('tabindex', '-1')
+    document.querySelector('[data-section]')?.focus()
+  })
+  const seen = new Set()
+  const clipped = []
+  const missing = []
+  for (let i = 0; i < 400; i++) {
+    await page.keyboard.press('Tab')
+    const r = await page.evaluate(() => {
+      const el = document.activeElement
+      const root = document.querySelector('[data-section]')
+      if (!el || !root || !root.contains(el) || el === root) return { out: true }
+      const id = el.outerHTML.slice(0, 140)
+      const css = (n) => getComputedStyle(n)
+      const visible = (n) => {
+        const s = css(n)
+        const b = n.getBoundingClientRect()
+        return s.opacity !== '0' && s.visibility !== 'hidden' && b.width > 2 && b.height > 2 && !n.classList.contains('sr')
+      }
+      const ringed = (n) => {
+        const s = css(n)
+        return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && visible(n)
+      }
+      let ring = ringed(el) ? el : null
+      for (let a = el.parentElement, k = 0; !ring && a && k < 5; a = a.parentElement, k++) {
+        if (ringed(a)) ring = a
+        else for (const c of a.children) if (c !== el && ringed(c)) ring = c
+      }
+      const textual = el.matches('textarea, input:not([type]), input[type="text"], input[type="search"], input[type="date"], input[type="email"], input[type="number"], input[role="spinbutton"]')
+      if (!ring) return { id, missing: !textual }
+      const s = css(ring)
+      const grow = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset || 0)
+      const b = ring.getBoundingClientRect()
+      const box = { l: b.left - grow, t: b.top - grow, r: b.right + grow, b: b.bottom + grow }
+      for (let a = ring.parentElement; a && a !== document.body; a = a.parentElement) {
+        const o = css(a)
+        if ([o.overflowX, o.overflowY].every((v) => v === 'visible')) continue
+        const ab = a.getBoundingClientRect()
+        const clip = { l: ab.left + a.clientLeft, t: ab.top + a.clientTop }
+        clip.r = clip.l + a.clientWidth
+        clip.b = clip.t + a.clientHeight
+        const cut = [box.l < clip.l - 0.5 && o.overflowX !== 'visible' ? 'left' : null, box.r > clip.r + 0.5 && o.overflowX !== 'visible' ? 'right' : null, box.t < clip.t - 0.5 && o.overflowY !== 'visible' ? 'top' : null, box.b > clip.b + 0.5 && o.overflowY !== 'visible' ? 'bottom' : null].filter(Boolean)
+        if (cut.length) return { id, clipped: `${cut.join('+')} by ${a.tagName.toLowerCase()}.${String(a.className).split(' ')[0]}` }
+      }
+      return { id }
+    })
+    if (r.out) break
+    if (seen.has(r.id)) continue
+    seen.add(r.id)
+    if (r.clipped) clipped.push(`${r.clipped}: ${r.id}`)
+    if (r.missing) missing.push(r.id)
+  }
+  return { clipped, missing }
+}
+
 // ------------------------------------------------------------ static audit
 
 // Names, ids, and 44px targets in every controls section, at both sizes.
@@ -125,15 +202,38 @@ async function audit(section, phone) {
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return (el.getAttribute('title') || '').trim()
       return (el.textContent || '').trim()
     }
+    // How far the hit area reaches from the box's centre along one axis: a
+    // pseudo-element that extends a link (::before, ::after) answers
+    // elementFromPoint as the link, so it counts.
+    const hits = (target, x, y) => {
+      const at = document.elementFromPoint(x, y)
+      return !!at && (at === target || target.contains(at) || (target.htmlFor && at === target.control))
+    }
+    const reach = (target, cx, cy, dx, dy) => {
+      let n = 0
+      for (let i = 1; i <= 60; i++) {
+        if (!hits(target, cx + dx * i, cy + dy * i)) break
+        n = i
+      }
+      return n
+    }
     const interactive = root.querySelectorAll('button, a[href], input, textarea, select, [role="radio"], [role="menuitem"]')
     for (const el of interactive) {
       if (el.closest('[aria-hidden="true"]')) continue
       if (!nameOf(el)) out.unnamed.push(el.outerHTML.slice(0, 120))
       // The target is the element, or the label that wraps a native input.
       const box = (el.matches('input[type="radio"], input[type="checkbox"]') && el.closest('label')) || el
-      const r = box.getBoundingClientRect()
+      let r = box.getBoundingClientRect()
       if (r.width === 0 && r.height === 0) continue
-      if (r.width < 43.5 || r.height < 43.5) out.small.push(`${Math.round(r.width)}x${Math.round(r.height)} ${el.outerHTML.slice(0, 100)}`)
+      if (r.width >= 43.5 && r.height >= 43.5) continue
+      box.scrollIntoView({ block: 'center', inline: 'center' })
+      r = box.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      if (!hits(box, cx, cy)) continue // covered (a picture, a closed state): not a target here
+      const w = r.width >= 43.5 ? r.width : reach(box, cx, cy, -1, 0) + reach(box, cx, cy, 1, 0) + 1
+      const h = r.height >= 43.5 ? r.height : reach(box, cx, cy, 0, -1) + reach(box, cx, cy, 0, 1) + 1
+      if (w < 43.5 || h < 43.5) out.small.push(`${Math.round(w)}x${Math.round(h)} ${el.outerHTML.slice(0, 160)}`)
     }
     for (const el of root.querySelectorAll('[aria-labelledby], [aria-describedby], [aria-controls], label[for]')) {
       for (const attr of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'for']) {
@@ -145,9 +245,13 @@ async function audit(section, phone) {
     return out
   })
   const tag = `${section} ${phone ? 'phone' : 'desktop'}`
+  const small = report.small.filter((s) => !SMALL_OK.some(([re]) => re.test(s)))
   check(`${tag}: every control has a name`, report.unnamed.length === 0, report.unnamed.join(' | '))
   check(`${tag}: every aria id reference resolves`, report.danglingIds.length === 0, report.danglingIds.join(', '))
-  check(`${tag}: every target is at least 44px`, report.small.length === 0, report.small.join(' | '))
+  check(`${tag}: every target is at least 44px`, small.length === 0, small.join(' | '))
+  const rings = await focusRings(page)
+  check(`${tag}: no focus ring is cut off by an overflow ancestor`, rings.clipped.length === 0, rings.clipped.join(' | '))
+  check(`${tag}: every Tab stop draws a focus ring`, rings.missing.length === 0, rings.missing.join(' | '))
   check(`${tag}: no console errors`, errors.length === 0, errors.join(' | '))
   await ctx.close()
 }
@@ -192,11 +296,16 @@ async function overlays(phone) {
   }
   check(`${tag} sheet: Shift+Tab stays inside`, !escaped)
 
-  // The day picker inside is a roving radiogroup: one Tab stop for three radios.
-  const radios = await page.evaluate(() =>
-    [...document.querySelectorAll('[role="dialog"][aria-modal="true"] [role="radiogroup"][aria-label="Day"] [role="radio"]')].map((r) => r.tabIndex),
-  )
-  check(`${tag} sheet: the day radiogroup has one Tab stop`, radios.filter((t) => t === 0).length === 1, JSON.stringify(radios))
+  // The day picker inside is a group of native radios: one name, three
+  // radios, Today chosen, and the arrows choose.
+  const day = dialog.getByRole('group', { name: 'Day' })
+  const days = await day.locator('input[type="radio"]').evaluateAll((els) => ({ n: els.length, names: new Set(els.map((e) => e.name)).size }))
+  check(`${tag} sheet: the day chips are three native radios in one group`, days.n === 3 && days.names === 1, JSON.stringify(days))
+  await day.getByRole('radio', { name: 'Today' }).focus()
+  await page.keyboard.press('ArrowRight')
+  check(`${tag} sheet: arrows choose the next day`, await day.getByRole('radio', { name: 'Yesterday' }).isChecked())
+  await page.keyboard.press('ArrowRight')
+  check(`${tag} sheet: Pick a day opens a date field`, (await dialog.locator('input[type="date"]').count()) === 1)
 
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
@@ -409,6 +518,155 @@ async function actions() {
   await ctx.close()
 }
 
+// ------------------------------------------------------------ the check-in
+
+async function checkin(phone) {
+  const tag = phone ? 'phone' : 'desktop'
+  const { ctx, page, errors } = await open('22-Checkin', { phone })
+
+  // AmountInput: a digit on the focused slider starts the value with it.
+  const slider = page.getByRole('slider', { name: 'Distance in km' }).first()
+  for (const [typed, want] of [
+    ['5.9', '5.9 km'],
+    ['12', '12.0 km'],
+    ['7.35', '7.4 km'],
+  ]) {
+    await slider.focus()
+    await page.keyboard.type(typed)
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(50)
+    const v = await slider.getAttribute('aria-valuetext')
+    check(`${tag} amount: typing ${typed} on the slider logs ${want}`, v === want, v)
+  }
+  // Enter opens the field with the value selected, so typing replaces it.
+  await slider.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('3')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(50)
+  check(`${tag} amount: Enter then typing replaces the value`, (await slider.getAttribute('aria-valuetext')) === '3.0 km')
+  // A nudge that reaches the minimum keeps focus.
+  await slider.focus()
+  await page.keyboard.press('Home')
+  const less = page.getByRole('button', { name: '0.1 km less' }).first()
+  await less.focus()
+  await page.keyboard.press('Enter')
+  let a = await active(page)
+  check(`${tag} amount: at the minimum the nudge keeps focus`, a.name === '0.1 km less', JSON.stringify(a))
+  check(`${tag} amount: and says aria-disabled`, (await less.getAttribute('aria-disabled')) === 'true')
+  await page.getByRole('button', { name: '0.1 km more' }).first().focus()
+  await page.keyboard.press('Enter')
+  check(`${tag} amount: the other nudge still works`, (await slider.getAttribute('aria-valuetext')) === '0.1 km')
+
+  // CountInput: pressing One less down to 0 keeps focus on the button.
+  const glasses = page.getByRole('spinbutton', { name: 'Glasses of water today' })
+  const fewer = page.getByRole('button', { name: 'One less' }).first()
+  await fewer.focus()
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Enter')
+  a = await active(page)
+  check(`${tag} count: reaching 0 keeps focus on One less`, a.name === 'One less', JSON.stringify(a))
+  check(`${tag} count: the value is 0`, (await glasses.getAttribute('aria-valuenow')) === '0')
+
+  // RatingInput: arrows move focus, never aria-checked; only a commit logs.
+  const mood = page.getByRole('radiogroup', { name: 'How was today, overall?' }).first()
+  await mood.getByRole('radio', { name: '4, Good' }).click()
+  // The words of the checked answers (the digit beside each is aria-hidden).
+  const checkedNow = () =>
+    mood.locator('[role="radio"][aria-checked="true"]').evaluateAll((els) => els.map((e) => e.textContent.slice(1)).join('|'))
+  check(`${tag} rating: a click logs Good`, (await checkedNow()) === '4, Good', await checkedNow())
+  await page.keyboard.press('ArrowRight')
+  a = await active(page)
+  check(`${tag} rating: ArrowRight moves focus to Great`, /5, Great$/.test(a.name), JSON.stringify(a))
+  check(`${tag} rating: and Good is still the checked answer`, (await checkedNow()) === '4, Good', await checkedNow())
+  await page.keyboard.press('Tab')
+  check(`${tag} rating: leaving the group leaves Good checked`, (await checkedNow()) === '4, Good', await checkedNow())
+  await mood.getByRole('radio', { name: '4, Good' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press(' ')
+  check(`${tag} rating: Space logs the answer under focus`, (await checkedNow()) === '5, Great', await checkedNow())
+
+  // The desktop check-in's queue marks the current card.
+  if (!phone) {
+    const queue = page.getByRole('navigation', { name: 'Tonight' })
+    check('desktop queue: one row is aria-current="step"', (await queue.locator('[aria-current="step"]').allTextContents()).join() === 'MoodNow')
+    check('desktop queue: an answered card reopens by name', (await queue.getByRole('button', { name: 'Water, 8 of 8. Change it' }).count()) === 1)
+  }
+
+  check(`${tag} check-in: no console errors`, errors.length === 0, errors.join(' | '))
+  await ctx.close()
+}
+
+async function social() {
+  const { ctx, page, errors } = await open('23-Social')
+  // The more slot hosts a Menu that owns its popup.
+  const more = page.getByRole('button', { name: 'More: mute or report' })
+  check('feed: the more button is a menu button', (await more.getAttribute('aria-haspopup')) === 'menu' && (await more.getAttribute('aria-expanded')) === 'false')
+  await more.focus()
+  await page.keyboard.press('Enter')
+  check('feed: Enter opens it on the first item', (await active(page)).name === 'Mute Mira')
+  await page.keyboard.press('Escape')
+  // A LevelCard with only onOpen is a button.
+  check('level card: onOpen alone makes a button', (await page.getByRole('button', { name: /^Level 4, Seedling/ }).count()) === 1)
+  // A standings name link: the row draws the ring, and it is not cut.
+  const mira = page.getByRole('link', { name: 'Mira Okafor' }).first()
+  check('standings: the name is a link', (await mira.count()) === 1)
+  check('social: no console errors', errors.length === 0, errors.join(' | '))
+  await ctx.close()
+}
+
+async function tiles() {
+  const { ctx, page, errors } = await open('21-Tiles', { phone: true })
+  // Disclosure: Enter toggles aria-expanded and the rows appear.
+  const fold = page.getByRole('button', { name: /Morning check-in/ })
+  check('disclosure: starts folded', (await fold.getAttribute('aria-expanded')) === 'false')
+  await fold.focus()
+  await page.keyboard.press('Enter')
+  check('disclosure: Enter opens it', (await fold.getAttribute('aria-expanded')) === 'true')
+  const panel = await fold.getAttribute('aria-controls')
+  check('disclosure: its rows are shown', (await page.locator(`[id="${panel}"] li`).count()) === 2)
+  // Select: a native select under the face; choosing updates the face.
+  const show = page.getByRole('combobox', { name: 'Show' }).first()
+  await show.selectOption({ label: 'This month' })
+  check('select: choosing an option changes the shown value', (await show.evaluate((el) => el.parentElement.textContent)).includes('This month'))
+  // Ledger group heads head their rows.
+  check('ledger: group heads are scope="rowgroup"', (await page.locator('th[scope="rowgroup"]').count()) === 3 && (await page.locator('th[scope="colgroup"]').count()) === 0)
+  check('tiles: no console errors', errors.length === 0, errors.join(' | '))
+  await ctx.close()
+}
+
+async function shell() {
+  const { ctx, page, errors } = await open('24-Shell')
+  const start = page.getByRole('link', { name: /Start Evening check-in/ }).or(page.getByRole('button', { name: /Start Evening check-in/ })).first()
+  const name = await start.getAttribute('aria-label')
+  check('sidebar: the check-in is named in the order it reads', name === '6 to go, Start Evening check-in', name)
+  const step = page.locator('[aria-current="step"]')
+  check('step list: the current step is aria-current="step"', (await step.count()) === 1 && /Details/.test(await step.textContent()))
+  check('shell: no console errors', errors.length === 0, errors.join(' | '))
+  await ctx.close()
+}
+
+async function choosingMore() {
+  const { ctx, page, errors } = await open('11-Choosing')
+  // Stepper: at its minimum the nudge keeps focus.
+  const coffee = page.getByRole('spinbutton', { name: 'Coffee limit' })
+  await coffee.focus()
+  await page.keyboard.press('Home')
+  const less = page.getByRole('button', { name: '1 cups less' })
+  await less.focus()
+  await page.keyboard.press('Enter')
+  check('stepper: at the minimum the nudge keeps focus', (await active(page)).name === '1 cups less')
+  // A decimal step.
+  const goal = page.getByRole('spinbutton', { name: 'Weekly goal in km' })
+  await page.getByRole('button', { name: '0.5 km more' }).click()
+  check('stepper: a decimal step adds 0.5', (await goal.getAttribute('aria-valuetext')) === '6.0 km', await goal.getAttribute('aria-valuetext'))
+  // ChoiceGroup with value/onChange: the group names the radios.
+  const who = page.getByRole('group', { name: 'Who can see it' })
+  const names = await who.locator('input[type="radio"]').evaluateAll((els) => new Set(els.map((e) => e.name)).size)
+  check('choice group: a managed group gives its cards one name', names === 1)
+  check('choosing more: no console errors', errors.length === 0, errors.join(' | '))
+  await ctx.close()
+}
+
 try {
   // Warm the dev server.
   const warm = await open('10-Actions')
@@ -417,8 +675,14 @@ try {
   await overlays(false)
   await overlays(true)
   await choosing()
+  await choosingMore()
   await fields()
   await actions()
+  await checkin(false)
+  await checkin(true)
+  await tiles()
+  await social()
+  await shell()
 } catch (e) {
   failures.push(`crashed: ${e.stack || e.message}`)
 } finally {

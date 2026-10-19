@@ -7,6 +7,11 @@ import Disclosure from '../../Disclosure.jsx'
 import Ledger from '../../Ledger.jsx'
 import TrackerRow from '../../TrackerRow.jsx'
 import Select from '../../Select.jsx'
+import Inspector from '../../Inspector.jsx'
+import Button from '../../Button.jsx'
+import Pick from '../../Pick.jsx'
+import ProgressBar from '../../ProgressBar.jsx'
+import MonthGrid from '../../charts/MonthGrid.jsx'
 import { Icons } from '../../icons.jsx'
 import MiniBars from '../../charts/MiniBars.jsx'
 import MiniLine from '../../charts/MiniLine.jsx'
@@ -102,7 +107,9 @@ function DeskBoard() {
   }
   const [group, setGroup] = useState('checkin')
   const [range, setRange] = useState('week')
+  const [open, setOpen] = useState(true)
   return (
+    <div className={s.deskRoom}>
     <div className={s.deskBoard}>
       <div className={s.deskTools}>
         <Select look="outline" label="Group by" lead="Group by" value={group} onChange={setGroup} options={[
@@ -191,6 +198,48 @@ function DeskBoard() {
           </Tile>
         </Board>
       </section>
+    </div>
+      {open && selected === 'run' ? (
+        <Inspector
+          headingLevel={4}
+          sticky={false}
+          className={s.inspector}
+          title="Run"
+          actions={
+            <Button variant="secondary" size="sm">
+              Edit
+            </Button>
+          }
+          onClose={() => setOpen(false)}
+          foot={
+            <>
+              <Pick color="brick">5 km</Pick>
+              <Button variant="label" color="brick" size="md" full>
+                Log a run
+              </Button>
+            </>
+          }
+        >
+          <div className={s.inspectorBody} data-label="brick">
+            <span className={s.inspectorLabel}>This week</span>
+            <span className={s.inspectorFigure}>
+              14.1 <span className={s.inspectorUnit}>of 20 km</span>
+            </span>
+            <ProgressBar value={14.1} max={20} />
+            <span className={s.inspectorNote}>5.9 km to go this week.</span>
+            <span className={s.inspectorLabel}>October · 47.6 km</span>
+            <MonthGrid
+              size="sm"
+              days={31}
+              startWeekday={3}
+              done={[2, 4, 7, 9, 11, 15, 17]}
+              today={18}
+              weekdays={DAYS}
+              label="October so far: runs on the 2nd, 4th, 7th, 9th, 11th, 15th and 17th"
+            />
+          </div>
+        </Inspector>
+      ) : null}
     </div>
   )
 }
@@ -354,7 +403,7 @@ export function Section() {
       <Group title="Tile on a Board, phone" note="D5. Two columns; wide tiles span both. The water tile's plus is its one action. Under 1000px tiles take D5's 26px radius and 150px height.">
         <PhoneBoard />
       </Group>
-      <Group title="Tile on a Board, desktop" note="DD3. Tiles open the inspector; the selected one has an ink ring and aria-current. Pick another to move it. The header's controls are outline Selects.">
+      <Group title="Tile on a Board, desktop" note="DD3. Tiles open the Inspector; the selected one has an ink ring and aria-current. The header's controls are outline Selects. The Inspector shows Run, with its primary at the foot.">
         <DeskBoard />
       </Group>
       <Group title="Ledger, in a Card" note="DD1. A real table; on a phone it scrolls sideways inside its card. The card is the Card primitive; the footnote is a PrivacyNote.">

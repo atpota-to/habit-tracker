@@ -63,7 +63,9 @@
 }
 
 .sub {
-  padding: calc(var(--safe-top) + var(--s-1)) var(--s-3) 0 var(--s-2);
+  /* 8px above the back row and beside it, so its 5px focus ring stays on
+     the screen. */
+  padding: calc(var(--safe-top) + var(--s-2)) var(--s-3) 0 var(--s-2);
 }
 
 .backRow {

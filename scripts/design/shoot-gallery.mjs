@@ -11,8 +11,9 @@
 // scripts/design/out/gallery/<section>-<size>-<theme>.png (git-ignored).
 // Without GALLERY_URL it starts its own Vite dev server on a free port.
 //
-// A shot fails, and the script exits 1, on any console error or page error
-// (React warnings included: the gallery runs in StrictMode), a failed or
+// A shot fails, and the script exits 1, on any console error, console warning
+// or page error (React warnings included: the gallery runs in StrictMode; the
+// primitives' dev warnings too, such as a colour that is not a label id), a failed or
 // external request, the web fonts not loading, or a page wider than the
 // viewport. Read the PNGs and compare them with docs/design/artboards/png/.
 import { createRequire } from 'node:module'

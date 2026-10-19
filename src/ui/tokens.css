@@ -148,7 +148,6 @@
   --r-choice: 22px;         /* radio cards */
   --r-button: 20px;         /* primary buttons (56px) */
   --r-field: 16px;          /* fields, segmented tracks (16-18) */
-  --r-track: 16px;
   --r-pick: 18px;           /* quick picks */
   --r-segment: 12px;        /* segments (12-14) */
   --r-nav: 14px;            /* nav items, chips */
@@ -177,7 +176,6 @@
 
   /* @group Sizes */
   --target: 44px;           /* minimum target */
-  --control-h: 44px;
   --button-h: 56px;         /* primary */
   --button-h-panel: 52px;   /* primary in a desktop panel */
   --button-h-sm: 44px;

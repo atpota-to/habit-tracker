@@ -5,6 +5,10 @@ import TabBar from '../../shell/TabBar.jsx'
 import Sidebar from '../../shell/Sidebar.jsx'
 import FocusBar from '../../shell/FocusBar.jsx'
 import StepList from '../../StepList.jsx'
+import PageColumns, { MainColumn, PageBody, Rail } from '../../PageColumns.jsx'
+import Card from '../../Card.jsx'
+import PageHeader from '../../PageHeader.jsx'
+import { SkeletonText } from '../../Skeleton.jsx'
 import s from './24-Shell.module.css'
 
 export const title = 'Shell'
@@ -115,6 +119,29 @@ export function Section() {
             }
           />
         </Spec>
+      </Group>
+
+      <Group title="Page layout" note="Spec 4.2: PageBody pads and centres the main area; PageColumns puts a growing main column beside a 300 to 340px rail, which wraps below it when the window is narrow.">
+        <div className={`${s.canvasPage} ${s.layoutPage}`}>
+          <PageBody className={s.layoutBody}>
+            <PageHeader headingLevel={3} flush title="Good evening" kicker="Sunday 18 October" />
+            <PageColumns>
+              <MainColumn>
+                <Card title="This week" headingLevel={4} pad="lg" action={{ label: 'All trackers', href: '#trackers' }}>
+                  <SkeletonText lines={3} />
+                </Card>
+              </MainColumn>
+              <Rail label="Friends and challenges">
+                <Card title="Friends today" headingLevel={4} pad="list" action={{ label: 'See all', href: '#friends' }}>
+                  <SkeletonText lines={2} />
+                </Card>
+                <Card tone="tint" color="brick" title="Autumn kilometres" headingLevel={4}>
+                  <SkeletonText lines={1} />
+                </Card>
+              </Rail>
+            </PageColumns>
+          </PageBody>
+        </div>
       </Group>
 
       <Group title="FocusBar" note="Flows have no sidebar or tabs: the way out, progress or the title, and the step count.">

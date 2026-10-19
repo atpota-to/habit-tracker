@@ -96,23 +96,23 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 2 · Foundation UI and the swap (D-7, D-12 decided)
 
-- [ ] **P2.1** Tokens (`src/ui/tokens.css`) from spec §3 in light and dark
+- [x] **P2.1** Tokens (`src/ui/tokens.css`) from spec §3 in light and dark
   (§3.3a), including the field-outline fix (§10.1); a script that checks every
   text pair for AA in both themes and that no hex appears outside the tokens
   file; the theme setting (System, Light, Dark) applied before first paint.
-- [ ] **P2.2** Fonts: self-host Gabarito and Rethink Sans (confirm their
+- [x] **P2.2** Fonts: self-host Gabarito and Rethink Sans (confirm their
   licences; both are on Google Fonts) so the offline PWA keeps its type; teach
   `scripts/preview/fetch-fonts.mjs` to cache them.
-- [ ] **P2.3** CSS approach. Proposal: CSS Modules next to each component
+- [x] **P2.3** CSS approach. Proposal: CSS Modules next to each component
   (Vite supports them without a dependency) plus the global tokens file.
   Record the choice in `spec.md`.
-- [ ] **P2.4** Primitives, part 1: `Button`, `IconButton`, `Pick`, `Segmented`,
+- [x] **P2.4** Primitives, part 1: `Button`, `IconButton`, `Pick`, `Segmented`,
   `ChoiceCard`, `Checkbox`, `Swatches`, `ChipToggle`, `Field`, `Avatar`, `Kbd`.
-- [ ] **P2.5** Primitives, part 2: `ListRow`, `TrackerRow`, `Tile` (all seven
+- [x] **P2.5** Primitives, part 2: `ListRow`, `TrackerRow`, `Tile` (all seven
   drawings), `Ledger`, `Standings`, `LevelCard`, `Progress`, `UndoStrip`.
-- [ ] **P2.6** Overlays: `Sheet` (phone) and `Dialog` (desktop) with focus
+- [x] **P2.6** Overlays: `Sheet` (phone) and `Dialog` (desktop) with focus
   handling, `inert` background and Esc; `Toast`.
-- [ ] **P2.7** A dev-only gallery route that renders every primitive and state,
+- [x] **P2.7** A dev-only gallery route that renders every primitive and state,
   so primitives can be shot and reviewed before screens use them.
 - [ ] **P2.8** The shell: `TabBar` under 1000px, `Sidebar` above, `FocusBar`
   for flows, a slot for the sync status, and the keyboard-shortcut layer with
@@ -243,6 +243,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-10-19 | claude/concept-d-build | P2.1–P2.7, salvage | `src/ui/` (tokens light and dark, self-hosted fonts, about 60 primitives with a gallery at `ui-gallery.html`; `check-tokens.mjs` 520 pairs, `check-controls.mjs` 268 checks, `shoot-gallery.mjs` 44 shots). Salvage modules and hooks for P2.11 with `check-tracker-models.mjs` (2758) and `check-social-models.mjs` (990). CSS Modules chosen (P2.3). |
 | 2026-10-19 | claude/concept-d-build | P1.1–P1.8 | Check-in records, store actions, `utils/checkin.js` (491 assertions), leak fixes, offline and session robustness, fixture. Left for the shell: mount `useForegroundResync`, show `useAuth().needsSignIn`, gate first run with `utils/onboarding.js#needsOnboarding`. Open edge: a transient space read failure can make a space clock look orphaned (`localClockOrphaned`). |
 | 2026-10-19 | #155 | P0.4 | Owner accepted the recommendations, with changes: hard swap (no users yet), any number of check-ins with four schedule kinds, Trackers kept as a complete direct path, a one-page create. D-8 still open. |
 | 2026-10-19 | #155 | P0.1–P0.3 | Design docs, artboards and renderer committed; CLAUDE.md updated. |
