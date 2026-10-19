@@ -1,0 +1,103 @@
+/* NoteInput: on a card, a dark wash with a 3:1 outline; on a page, a field. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--l-on-solid-dim);
+}
+
+.root[data-surface-tone='page'] .label {
+  color: var(--dim);
+}
+
+.field {
+  width: 100%;
+  min-height: 120px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--r-field);
+  background: var(--on-solid-wash);
+  box-shadow: inset 0 0 0 1.5px var(--l-on-solid-line);
+  color: var(--l-on-solid);
+  caret-color: currentColor;
+  font-family: var(--font-text);
+  font-size: var(--fs-row);
+  line-height: 22px;
+  font-weight: var(--fw-medium);
+  resize: vertical;
+}
+
+.field::placeholder {
+  color: var(--l-on-solid-dim);
+  opacity: 0.85;
+}
+
+.field:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2.5px var(--l-on-solid);
+}
+
+.root[data-surface-tone='page'] .field {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-field);
+  color: var(--ink);
+}
+
+.root[data-surface-tone='page'] .field::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+.root[data-surface-tone='page'] .field:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.left {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--l-on-solid-dim);
+  text-align: right;
+}
+
+.root[data-surface-tone='page'] .left {
+  color: var(--dim);
+}
+
+.log {
+  text-align: center;
+  height: 60px;
+  border-radius: var(--r-button);
+  background: var(--white);
+  color: var(--l-on-white);
+  font-family: var(--font-display);
+  font-size: var(--fs-button);
+  line-height: var(--lh-button);
+  font-weight: var(--fw-heavy);
+  touch-action: manipulation;
+}
+
+.root[data-surface-tone='page'] .log {
+  height: var(--button-h);
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+.log:disabled {
+  background: var(--on-solid-wash);
+  color: var(--l-on-solid-dim);
+}
+
+.root[data-surface-tone='page'] .log:disabled {
+  background: var(--fill-on);
+  color: var(--dim);
+  box-shadow: none;
+}

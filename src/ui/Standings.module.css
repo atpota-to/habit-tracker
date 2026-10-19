@@ -1,0 +1,124 @@
+/* Standings (D13: 56px rows; DD1 rail: 40px). */
+.list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.list[data-compact] {
+  gap: 2px;
+}
+
+.row {
+  position: relative;
+  min-height: 56px;
+  padding: 0 10px;
+  border-radius: var(--r-field);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.list[data-compact] .row {
+  min-height: 40px;
+  border-radius: var(--r-segment);
+  font-size: var(--fs-secondary);
+}
+
+.row[data-you] {
+  background: var(--l-tint);
+}
+
+.rank {
+  flex: none;
+  width: 16px;
+  font-size: var(--fs-secondary);
+  font-weight: var(--fw-heavy);
+  color: var(--dim);
+}
+
+.list[data-compact] .rank {
+  width: 14px;
+}
+
+.row[data-you] .rank {
+  color: var(--l-ink);
+}
+
+.youAvatar {
+  font-size: 11px;
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.name {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list[data-compact] .name {
+  font-size: var(--fs-secondary);
+}
+
+.row[data-you] .name {
+  font-weight: var(--fw-heavy);
+}
+
+.nameLink {
+  color: inherit;
+  border-radius: 4px;
+}
+
+@media (hover: hover) {
+  .nameLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.track {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--l-mid);
+}
+
+.row[data-you] .track {
+  background: var(--surface);
+}
+
+.row[data-you] .fill {
+  background: var(--l-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+.value {
+  flex: none;
+  min-width: 62px;
+  text-align: right;
+  font-size: var(--fs-row-sm);
+  font-weight: var(--fw-heavy);
+}
+
+.list[data-compact] .value {
+  min-width: 0;
+  font-size: var(--fs-secondary);
+}

@@ -1,0 +1,212 @@
+/*
+ * Concept D base: a small reset, the type defaults, the focus ring, reduced
+ * motion and two utilities. Global CSS is only this file, tokens.css and
+ * fonts.css; everything else is a CSS Module beside its component.
+ * No colour literals here: read tokens.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  color-scheme: light;
+  accent-color: var(--ink);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--fw-heavy);
+  text-wrap: balance;
+}
+
+p,
+figure,
+blockquote,
+dl,
+dd {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+/* Safari drops list semantics when list-style is none, unless the list says
+   role="list". Components that want an unmarked list add role="list". */
+:where(ul, ol)[role="list"] {
+  list-style: none;
+}
+
+img,
+picture,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+svg {
+  flex: none;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A link in running text (no component class) stays underlined: colour alone
+   never marks a link. */
+a:not([class]) {
+  text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.15em;
+}
+
+::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+/* Focus: 3px ink ring, 2px offset (spec 3.5), on everything interactive. */
+:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Surfaces. Put data-surface on the element that paints a dark or solid
+   background so focus rings and native controls inside it stay visible:
+   - "dark": the check-in hero, flow and sidebar Start (white ring, dark keys)
+   - "solid": a label solid such as a check-in card (the ring takes the
+     on-solid colour: white, or ink on mustard) */
+[data-surface="dark"] {
+  --focus: var(--checkin-focus);
+  --kbd-bg: var(--checkin-key);
+  --kbd-edge: transparent;
+  --kbd-ink: var(--checkin-kbd-ink);
+  color-scheme: dark;
+}
+
+[data-surface="solid"] {
+  --focus: var(--l-on-solid);
+}
+
+/* Visually hidden, still read. Pitfall (spec 8): inside a horizontal
+   scroller, give the scroller a positioned ancestor (position: relative on
+   the scroller itself), or these absolutely positioned spans escape it and
+   widen the page on phones. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A skip link or similar: hidden until it takes focus. */
+.sr-focusable:not(:focus):not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Key hints mean nothing on a touch-only device. */
+@media (hover: none) and (pointer: coarse) {
+  [data-kbd] {
+    display: none !important;
+  }
+}
+
+/* Reduced motion: tokens.css turns slides into a 120ms fade
+   (--dur-card, --dur-sheet, --motion-slide); here nothing loops or scrolls
+   smoothly. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

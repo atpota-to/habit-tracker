@@ -1,0 +1,105 @@
+/* RatingInput (D2, DD2): five 132px answers, 20px radius (22 on desktop). */
+.group {
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  gap: 8px;
+  /* Sized by its own width: see the @container rule at the end. A size
+     container cannot take its width from its content, so it fills the row
+     (five answers always span the card). */
+  container: rating / inline-size;
+  width: 100%;
+}
+
+/* 10px, but never more than 3% of the row, so five answers stay 44px wide in
+   a narrow column (a container query cannot style the container itself). */
+.group[data-size='desktop'] {
+  gap: min(10px, 3%);
+}
+
+.option {
+  position: relative;
+  height: 132px;
+  padding: 12px 0;
+  border-radius: var(--r-button);
+  background: var(--l-glass);
+  color: var(--l-on-solid);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  touch-action: manipulation;
+  transition: background-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out);
+}
+
+.group[data-size='desktop'] .option {
+  padding: 14px 0;
+  border-radius: var(--r-choice);
+}
+
+.option[aria-checked='true'] {
+  background: var(--white);
+  color: var(--l-on-white);
+}
+
+@media (hover: hover) {
+  .option[aria-checked='false']:hover {
+    background: color-mix(in srgb, var(--l-glass), var(--l-on-solid) 10%);
+  }
+}
+
+.num {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 34px;
+  font-weight: var(--fw-heavy);
+}
+
+.group[data-size='desktop'] .num {
+  font-size: 36px;
+  line-height: 38px;
+}
+
+.word {
+  max-width: 100%;
+  padding: 0 2px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  /* A long custom answer ("Excellent") hyphenates before it breaks. */
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.group[data-size='desktop'] .word {
+  font-size: var(--fs-row);
+  font-weight: var(--fw-heavy);
+}
+
+/* The desktop size in a narrow column (a 1000px window, a rail) takes the
+   phone's metrics, so "Great" never breaks and each answer stays 44px wide. */
+@container rating (max-width: 360px) {
+  .group[data-size='desktop'] .word {
+    font-size: var(--fs-secondary);
+    font-weight: var(--fw-bold);
+  }
+
+  .group[data-size='desktop'] .num {
+    font-size: 32px;
+    line-height: 34px;
+  }
+}
+
+/* On a page (outside a card): the tint with its ink; the answer is the solid. */
+.group[data-surface-tone='page'] .option {
+  height: 96px;
+  background: var(--l-tint);
+  color: var(--l-ink);
+}
+
+.group[data-surface-tone='page'] .option[aria-checked='true'] {
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
+}

@@ -1,0 +1,108 @@
+/* RepeatForm (D2c): a darker panel on the card, pale rows, white primary. */
+.root {
+  padding: 16px;
+  border-radius: var(--r-card);
+  background: var(--on-solid-wash);
+  color: var(--l-on-solid);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.root[data-surface-tone='page'] {
+  background: var(--l-tint);
+  color: var(--ink);
+}
+
+.title {
+  font-family: var(--font-text);
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--r-segment);
+  background: color-mix(in srgb, var(--l-on-solid) 12%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+}
+
+.root[data-surface-tone='page'] .row {
+  background: color-mix(in srgb, var(--surface) 65%, transparent);
+}
+
+.rowDetail {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.repeat,
+.change {
+  text-align: center;
+  position: relative;
+  isolation: isolate;
+  touch-action: manipulation;
+}
+
+.repeat {
+  height: var(--button-h);
+  border-radius: var(--r-pick);
+  background: var(--white);
+  color: var(--l-on-white);
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: var(--lh-button);
+  font-weight: var(--fw-heavy);
+}
+
+.root[data-surface-tone='page'] .repeat {
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+.change {
+  min-height: var(--target);
+  border-radius: var(--r-chip);
+  box-shadow: inset 0 0 0 1.5px var(--l-on-solid-line);
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+}
+
+.root[data-surface-tone='page'] .change {
+  box-shadow: inset 0 0 0 1.5px var(--line-field);
+}
+
+.repeat::after,
+.change::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .repeat:hover::after,
+  .change:hover::after {
+    opacity: 0.08;
+  }
+}

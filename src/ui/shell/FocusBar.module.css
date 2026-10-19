@@ -1,0 +1,125 @@
+/* FocusBar (D2, DD2, D8, DD4). */
+.bar {
+  --fb-ink: var(--checkin-ink);
+  --fb-dim: var(--checkin-dim);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 10px) 12px 0 4px;
+  color: var(--fb-ink);
+  min-width: 0;
+}
+
+.bar[data-variant='light'] {
+  --fb-ink: var(--ink);
+  --fb-dim: var(--dim);
+}
+
+.bar[data-layout='desktop'] {
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 640px) minmax(0, 1fr);
+  gap: 24px;
+  padding: calc(var(--safe-top) + 24px) clamp(16px, 4vw, 40px) 0;
+}
+
+.bar[data-layout='desktop'][data-variant='light'] {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 16px;
+  min-height: 64px;
+  padding: var(--safe-top) clamp(16px, 3vw, 32px) 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-hairline);
+}
+
+.start {
+  justify-self: start;
+  min-width: 0;
+}
+
+.centre {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Stretched over its track (not justify-self: end, which sizes it to its
+   nowrap words and lets them run left over the progress), so a long context
+   ends in an ellipsis instead. */
+.end {
+  justify-self: stretch;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* A phone keeps the count in a 44px slot so the bar sits centred. */
+.bar[data-layout='phone'] .centre > * {
+  flex: 1;
+}
+
+.exit {
+  width: var(--target);
+  height: var(--target);
+  border-radius: var(--r-chip);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fb-ink);
+}
+
+.bar[data-layout='desktop'] .exit {
+  width: auto;
+  padding: 0 12px 0 8px;
+  gap: 8px;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+}
+
+.bar[data-layout='desktop'][data-variant='light'] .exit {
+  padding: 0 10px 0 6px;
+}
+
+@media (hover: hover) {
+  .exit:hover {
+    background: color-mix(in srgb, var(--fb-ink) 10%, transparent);
+  }
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--fs-button-sm);
+  line-height: var(--lh-button-sm);
+  font-weight: var(--fw-heavy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar[data-layout='phone'] .title {
+  text-align: center;
+}
+
+.step,
+.context {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--fb-dim);
+  white-space: nowrap;
+}
+
+.bar[data-layout='phone'] .step {
+  min-width: var(--target);
+  text-align: right;
+}
+
+.context {
+  min-width: 0;
+  font-size: var(--fs-row-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

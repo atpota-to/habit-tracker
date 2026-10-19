@@ -1,0 +1,67 @@
+/* D8: seven 44px circles spread across 358px; DD4: packed left, 10px apart.
+   Selected: 0 0 0 3px <the surface>, 0 0 0 5px ink. */
+.group {
+  --swatch-gap: var(--page);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.spread {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, var(--swatch));
+  justify-content: space-between;
+  gap: 10px 2px;
+}
+
+@media (min-width: 1000px) {
+  .spread {
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+}
+
+.onPage {
+  --swatch-gap: var(--page);
+}
+
+.onCanvas {
+  --swatch-gap: var(--canvas);
+}
+
+.onSurface {
+  --swatch-gap: var(--surface);
+}
+
+.onSunken {
+  --swatch-gap: var(--sunken);
+}
+
+.swatch {
+  flex: none;
+  width: var(--swatch);
+  height: var(--swatch);
+  border-radius: var(--r-full);
+  background: var(--l-solid);
+  box-shadow: var(--l-ring-shadow);
+  cursor: pointer;
+  transition: box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.swatch[aria-checked='true'] {
+  box-shadow:
+    var(--l-ring-shadow),
+    0 0 0 3px var(--swatch-gap),
+    0 0 0 5px var(--ink);
+}
+
+/* Keep the focus ring clear of the selection ring, and above neighbours. */
+.swatch:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.swatch[aria-checked='true']:focus-visible {
+  outline-offset: 7px;
+}

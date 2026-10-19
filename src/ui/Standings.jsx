@@ -1,0 +1,84 @@
+import Avatar from './Avatar.jsx'
+import s from './Standings.module.css'
+
+/**
+ * Standings: a challenge's ranking (spec 5, D13; compact in the DD1 rail).
+ * Rank, a neutral avatar, the name, a bar on the challenge's tint (yours in
+ * the solid) and the value. Your row sits on the tint with
+ * aria-current="true". Copy around it names ranks, not people
+ * ("4.4 km to 2nd").
+ *
+ * Props
+ *   rows      [{ id, rank, name, initials?, value: "47.6", fraction: 0..1,
+ *             you?: true, href? }]; fraction is the bar's length (the
+ *             leader is 1)
+ *   label     the challenge's label id
+ *   youLabel  the word in your avatar ("You")
+ *   unit      read after each value by screen readers ("km")
+ *   compact   the rail version: rank, name, value; no avatars or bars
+ *   linkAs    a router link for names with href
+ *   ariaLabel the list's name ("Standings")
+ */
+export default function Standings({
+  rows = [],
+  label,
+  youLabel = 'You',
+  unit,
+  compact = false,
+  linkAs: LinkAs,
+  ariaLabel,
+  className,
+}) {
+  return (
+    <ol
+      className={[s.list, className].filter(Boolean).join(' ')}
+      data-label={label}
+      data-compact={compact || undefined}
+      aria-label={ariaLabel}
+    >
+      {rows.map((r) => {
+        const pct = Math.max(0, Math.min(1, r.fraction ?? 0)) * 100
+        const nameEl =
+          r.href !== undefined ? (
+            LinkAs ? (
+              <LinkAs className={s.nameLink} to={r.href}>
+                {r.name}
+              </LinkAs>
+            ) : (
+              <a className={s.nameLink} href={r.href}>
+                {r.name}
+              </a>
+            )
+          ) : (
+            r.name
+          )
+        return (
+          <li key={r.id ?? r.rank} className={s.row} data-you={r.you || undefined} aria-current={r.you ? 'true' : undefined}>
+            <span className={s.rank}>
+              <span className="sr">Rank </span>
+              {r.rank}
+            </span>
+            {!compact &&
+              (r.you ? (
+                <Avatar initials={youLabel} size={32} tone="ink" className={s.youAvatar} />
+              ) : (
+                <Avatar name={r.name} initials={r.initials} size={32} />
+              ))}
+            <span className={s.who}>
+              <span className={s.name}>{nameEl}</span>
+              {!compact && (
+                <span className={s.track} aria-hidden="true">
+                  <span className={s.fill} style={{ width: `${pct}%` }} />
+                </span>
+              )}
+            </span>
+            <span className={s.value}>
+              {r.value}
+              {unit && <span className="sr"> {unit}</span>}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}

@@ -1,0 +1,318 @@
+/* CheckinHero (D1, D1b, DD1). The check-in surface: dark in light, raised in dark. */
+.hero {
+  padding: 20px 22px;
+  border-radius: var(--r-hero);
+  background: var(--checkin);
+  color: var(--checkin-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.hero[data-layout='wide'] {
+  padding: 26px 32px 28px;
+  border-radius: var(--r-hero-desk);
+  gap: 18px;
+  /* The wide hero sizes its number by its own width (see the @container
+     rule below), so a narrow window or rail never breaks "2 of 3 today".
+     A size container cannot take its width from its content, so it fills
+     its column (it always does in DD1). */
+  container: hero / inline-size;
+  width: 100%;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 24px;
+}
+
+.name {
+  font-family: var(--font-text);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--checkin-dim);
+}
+
+.hero[data-layout='wide'] .name {
+  font-size: var(--fs-row-sm);
+}
+
+/* A small link with a 44px hit area that does not move the layout. */
+.streak {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 6px;
+  margin: -11px -6px;
+  border-radius: var(--r-chip);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--checkin-ink);
+}
+
+.hero[data-layout='wide'] .streak {
+  font-size: var(--fs-secondary);
+}
+
+@media (hover: hover) {
+  a.streak:hover,
+  button.streak:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.streakDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-full);
+  background: var(--checkin-ink);
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.big {
+  font-family: var(--font-display);
+  font-size: var(--fs-hero);
+  line-height: var(--lh-hero);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+  text-wrap: balance;
+}
+
+/* Long headlines ("One left from last night") step down a size. */
+.hero:is([data-state='catchup'], [data-state='upcoming']) .big {
+  font-size: 40px;
+  line-height: 44px;
+}
+
+.line {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
+  color: var(--checkin-dim);
+}
+
+.hero[data-layout='wide'] .words {
+  gap: 4px;
+}
+
+.hero[data-layout='wide'] .big {
+  font-size: 60px;
+  line-height: 62px;
+}
+
+.hero[data-layout='wide']:is([data-state='catchup'], [data-state='upcoming']) .big {
+  font-size: var(--fs-hero);
+  line-height: var(--lh-hero);
+}
+
+.hero[data-layout='wide'] .line {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+}
+
+/* Narrower than a desktop main column: the phone hero's sizes. */
+@container hero (max-width: 520px) {
+  .hero[data-layout='wide'] .big {
+    font-size: var(--fs-hero);
+    line-height: var(--lh-hero);
+  }
+
+  .hero[data-layout='wide']:is([data-state='catchup'], [data-state='upcoming']) .big {
+    font-size: 40px;
+    line-height: 44px;
+  }
+}
+
+.middle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.middle .words {
+  flex: 1 1 320px;
+}
+
+.go {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.press {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--checkin-dim);
+}
+
+.queue {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hero[data-layout='wide'] .queue {
+  gap: 8px;
+}
+
+.chip {
+  height: var(--chip-h);
+  padding: 0 12px 0 9px;
+  border-radius: 16px;
+  background: var(--checkin-chip);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-secondary);
+  line-height: 1;
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.hero[data-layout='wide'] .chip {
+  height: 36px;
+  padding: 0 14px 0 11px;
+  border-radius: 18px;
+  gap: 8px;
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-full);
+  background: var(--l-dot);
+}
+
+.start {
+  position: relative;
+  isolation: isolate;
+  margin-top: 2px;
+  height: 60px;
+  border-radius: var(--r-button);
+  background: var(--checkin-on);
+  color: var(--checkin-on-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: var(--fs-button);
+  line-height: var(--lh-button);
+  font-weight: var(--fw-heavy);
+  touch-action: manipulation;
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.start::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .start:hover::after {
+    opacity: 0.08;
+  }
+}
+
+.start:active {
+  transform: scale(calc(1 - 0.02 * var(--motion-slide)));
+}
+
+.go .start {
+  margin-top: 0;
+  padding: 0 34px;
+}
+
+/* CheckinCatchUp (D1b): the tint of the tracker that is left. */
+.catch {
+  padding: 12px 16px;
+  border-radius: var(--r-choice);
+  background: var(--l-tint);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.catchWords {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.catchTitle {
+  font-family: var(--font-text);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+}
+
+.catchText {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--l-ink-deep);
+}
+
+.catchActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.catchAnswer,
+.catchLetGo {
+  min-height: var(--target);
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-row-sm);
+  font-weight: var(--fw-heavy);
+  border-radius: var(--r-chip);
+}
+
+.catchAnswer {
+  padding: 0 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--line-field);
+}
+
+.catchLetGo {
+  padding: 0 12px;
+  font-weight: var(--fw-bold);
+}
+
+@media (hover: hover) {
+  .catchLetGo:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}

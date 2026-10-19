@@ -1,0 +1,160 @@
+// The shell: the phone's tab bar, the desktop sidebar and the focus bar for
+// flows. D1, DD1, DD3, DD5, D2, DD2, D8, DD4.
+import { useState } from 'react'
+import TabBar from '../../shell/TabBar.jsx'
+import Sidebar from '../../shell/Sidebar.jsx'
+import FocusBar from '../../shell/FocusBar.jsx'
+import s from './24-Shell.module.css'
+
+export const title = 'Shell'
+
+const ITEMS = [
+  { id: 'home', label: 'Home', href: '#home' },
+  { id: 'trackers', label: 'Trackers', href: '#trackers' },
+  { id: 'friends', label: 'Friends', href: '#friends' },
+  { id: 'you', label: 'You', href: '#you' },
+]
+const ACCOUNT = { name: 'Alex Rivera', handle: '@alexrivera.bsky.social', href: '#you' }
+
+function Group({ title, note, children }) {
+  return (
+    <div className={s.group}>
+      <h3 className={s.groupTitle}>{title}</h3>
+      {note && <p className={s.note}>{note}</p>}
+      {children}
+    </div>
+  )
+}
+
+function Spec({ caption, children }) {
+  return (
+    <div className={s.spec}>
+      <span className={s.caption}>{caption}</span>
+      {children}
+    </div>
+  )
+}
+
+function Tabs({ start, items = ITEMS, label }) {
+  const [current, setCurrent] = useState(start)
+  return (
+    <div className={s.phoneFoot}>
+      <div className={s.phoneBody}>The page scrolls above the bar.</div>
+      <TabBar
+        items={items}
+        current={current}
+        label={label}
+        onNavigate={(id, e) => {
+          e.preventDefault()
+          setCurrent(id)
+        }}
+      />
+    </div>
+  )
+}
+
+function Desk({ start, checkin, sync, title, text, navLabel }) {
+  const [current, setCurrent] = useState(start)
+  return (
+    <div className={s.desk}>
+      <Sidebar
+        className={s.sideFrame}
+        navLabel={navLabel}
+        items={ITEMS}
+        current={current}
+        onNavigate={(id, e) => {
+          e.preventDefault()
+          setCurrent(id)
+        }}
+        newTracker={{ label: 'New tracker', href: '#new', kbd: 'N', onClick: (e) => e.preventDefault() }}
+        checkin={checkin}
+        account={ACCOUNT}
+        sync={sync}
+      />
+      <div className={s.deskMain}>
+        <h4 className={s.deskTitle}>{title}</h4>
+        <p className={s.deskText}>{text}</p>
+      </div>
+    </div>
+  )
+}
+
+const noop = (e) => e?.preventDefault?.()
+
+export function Section() {
+  return (
+    <>
+      <Group title="TabBar" note="Phone only: four destinations, the current one on a pill with aria-current. A count rides on the icon and in the link's name.">
+        <div className={s.phones}>
+          <Spec caption="Home (D1)">
+            <Tabs start="home" label="Main, Home example" />
+          </Spec>
+          <Spec caption="Trackers, with 3 new on Friends">
+            <Tabs start="trackers" label="Main, badge example" items={ITEMS.map((it) => (it.id === 'friends' ? { ...it, badge: 3 } : it))} />
+          </Spec>
+        </div>
+      </Group>
+
+      <Group title="Sidebar" note="Desktop only: 232px, sticky inside. On pages other than Home it carries the next check-in as its one dark thing; the sync status sits under the account.">
+        <Spec caption="Home (DD1): no check-in button, the hero is on the page">
+          <Desk start="home" navLabel="Main, Home example" title="Good evening" text="Sunday 18 October" />
+        </Spec>
+        <Spec caption="Trackers (DD3): the next check-in, offline with changes waiting">
+          <Desk
+            start="trackers"
+            navLabel="Main, Trackers example"
+            title="Trackers"
+            text="The board and the list live here."
+            checkin={{ name: 'Evening check-in', text: '6 to go', startLabel: 'Start', href: '#checkin', onClick: noop }}
+            sync={
+              <span className={s.sync}>
+                <span className={s.syncDot} aria-hidden="true" />
+                Offline · 3 changes to sync
+              </span>
+            }
+          />
+        </Spec>
+      </Group>
+
+      <Group title="FocusBar" note="Flows have no sidebar or tabs: the way out, progress or the title, and the step count.">
+        <div className={s.phones}>
+          <Spec caption="Check-in, phone (D2)">
+            <div className={`${s.checkinPage} ${s.phoneWide}`} data-surface="dark">
+              <FocusBar
+                exit={{ label: 'Leave', ariaLabel: 'Leave the check-in. Answers so far are saved', onClick: noop }}
+                progress={{ total: 6, current: 3, label: 'plum' }}
+                step="3 of 6"
+              />
+            </div>
+          </Spec>
+          <Spec caption="New tracker, phone (D8)">
+            <div className={`${s.lightPage} ${s.phoneWide}`}>
+              <FocusBar
+                variant="light"
+                exit={{ label: 'Cancel', onClick: noop }}
+                progress={{ total: 4, current: 2, ariaLabel: 'New tracker', valueText: 'Step 2 of 4' }}
+                step="2 of 4"
+              />
+            </div>
+          </Spec>
+        </div>
+        <Spec caption="Check-in, desktop (DD2)">
+          <div className={s.checkinPage} data-surface="dark">
+            <FocusBar
+              layout="desktop"
+              exit={{ label: 'Leave', ariaLabel: 'Leave the check-in. Answers so far are saved', kbd: 'Esc', onClick: noop }}
+              progress={{ total: 6, current: 3, label: 'plum' }}
+              step="3 of 6"
+              context="Evening check-in"
+            />
+          </div>
+        </Spec>
+        <Spec caption="New tracker, desktop (DD4)">
+          <div className={s.canvasPage}>
+            <FocusBar variant="light" layout="desktop" exit={{ label: 'Cancel', kbd: 'Esc', onClick: noop }} title="New tracker" step="2 of 4" />
+          </div>
+        </Spec>
+      </Group>
+    </>
+  )
+}

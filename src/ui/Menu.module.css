@@ -1,0 +1,90 @@
+/* Not drawn. A raised surface like the toast: 16px radius, 6px padding,
+   44px items in 15 / 600, the focused item on --fill. */
+.wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.menu {
+  position: absolute;
+  z-index: var(--z-overlay);
+  min-width: 200px;
+  max-width: min(280px, calc(100vw - 2 * var(--gutter)));
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: var(--r-field);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow-dialog);
+  animation: menuIn var(--dur-quick) var(--ease-out) both;
+}
+
+.below {
+  top: calc(100% + var(--s-1));
+}
+
+.above {
+  bottom: calc(100% + var(--s-1));
+}
+
+.end {
+  right: 0;
+}
+
+.start {
+  left: 0;
+}
+
+.separated {
+  margin-top: 6px;
+  padding-top: 6px;
+  box-shadow: 0 -1px 0 var(--rule);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-cell);
+  color: var(--ink);
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-semibold);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.item:focus,
+.item:hover {
+  background: var(--fill);
+}
+
+/* The ring sits inside the item, so the popup's edge never clips it. */
+.item:focus-visible {
+  outline-offset: -3px;
+}
+
+.item[aria-disabled='true'] {
+  color: var(--dim);
+  cursor: not-allowed;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--ink-3);
+}
+
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * -4px));
+  }
+}

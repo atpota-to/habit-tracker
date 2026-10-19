@@ -1,0 +1,280 @@
+/*
+ * Overlays. The phone sheet (D4b, D14): white (the surface colour), 32px top
+ * radius, 10px top padding with a 40x5 grabber, 16px sides, a 30px foot that
+ * grows with the home-indicator inset, --shadow-sheet, over --scrim.
+ * The desktop dialog (spec 10.4, not drawn): centred, max 520px, the same
+ * anatomy, --shadow-dialog. A responsive one is the sheet under 1000px and
+ * the dialog from 1000px.
+ */
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+  justify-content: center;
+}
+
+.inline {
+  position: absolute;
+  z-index: auto;
+}
+
+.closing {
+  pointer-events: none;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: fadeIn var(--dur-sheet) var(--ease-out) both;
+}
+
+.closing .scrim {
+  animation: fadeOut var(--dur-sheet) var(--ease-in-out) both;
+}
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--ink);
+  outline: none;
+}
+
+/* The panel takes focus on open so a screen reader starts at the title; it
+   is not a control, so it draws no ring. */
+.panel:focus,
+.panel:focus-visible {
+  outline: none;
+}
+
+.grabber {
+  align-self: center;
+  flex: none;
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--grabber);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  flex: none;
+  padding: 0 6px;
+}
+
+.withLeading {
+  align-items: center;
+}
+
+.leading {
+  display: inline-flex;
+  flex: none;
+}
+
+.titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--s-1);
+}
+
+.withLeading .titles {
+  padding-top: 0;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--fs-sheet);
+  line-height: var(--lh-sheet);
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.01em;
+}
+
+.withLeading .title {
+  font-size: 24px;
+  line-height: 28px;
+}
+
+.desc {
+  margin-top: var(--s-1);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+.withLeading .desc {
+  margin-top: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+}
+
+.close {
+  margin-right: -6px;
+}
+
+/* The scrolling middle. Its padding leaves room for focus rings. */
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 calc(-1 * var(--s-4));
+  padding: var(--s-4) var(--s-4) var(--s-1);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: none;
+  margin-top: var(--s-4);
+}
+
+/* ---------------------------------------------------------------- sheet */
+
+.sheet,
+.responsive {
+  align-items: flex-end;
+}
+
+.sheet .panel,
+.responsive .panel {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100dvh - var(--safe-top) - var(--s-6));
+  padding: 10px var(--s-4) max(var(--s-7), calc(var(--safe-bottom) + var(--s-3)));
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow: var(--shadow-sheet);
+  animation: sheetIn var(--dur-sheet) var(--ease-out) both;
+}
+
+.sheet .head,
+.responsive .head {
+  margin-top: 14px;
+}
+
+.sheet.closing .panel,
+.responsive.closing .panel {
+  animation: sheetOut var(--dur-sheet) var(--ease-in-out) both;
+}
+
+/* ---------------------------------------------------------------- dialog */
+
+.dialog {
+  align-items: center;
+  padding: var(--s-6) var(--gutter);
+}
+
+.dialog .panel {
+  width: 100%;
+  max-width: var(--dialog-max);
+  max-height: calc(100dvh - 2 * var(--s-6));
+  padding: var(--s-6) var(--s-6) var(--s-6);
+  border-radius: var(--r-card-lg);
+  box-shadow: var(--shadow-dialog);
+  animation: dialogIn var(--dur-sheet) var(--ease-out) both;
+}
+
+.dialog .grabber {
+  display: none;
+}
+
+.dialog .body {
+  margin: 0 calc(-1 * var(--s-6));
+  padding: var(--s-4) var(--s-6) var(--s-1);
+}
+
+.dialog.closing .panel {
+  animation: dialogOut var(--dur-fade) var(--ease-in-out) both;
+}
+
+@media (min-width: 1000px) {
+  .responsive {
+    align-items: center;
+    padding: var(--s-6) var(--gutter);
+  }
+
+  .responsive .panel {
+    max-width: var(--dialog-max);
+    max-height: calc(100dvh - 2 * var(--s-6));
+    padding: var(--s-6);
+    border-radius: var(--r-card-lg);
+    box-shadow: var(--shadow-dialog);
+    animation-name: dialogIn;
+  }
+
+  .responsive .grabber {
+    display: none;
+  }
+
+  .responsive .head {
+    margin-top: 0;
+  }
+
+  .responsive .body {
+    margin: 0 calc(-1 * var(--s-6));
+    padding: var(--s-4) var(--s-6) var(--s-1);
+  }
+
+  .responsive.closing .panel {
+    animation-name: dialogOut;
+    animation-duration: var(--dur-fade);
+  }
+}
+
+/* A static picture: no motion, so a screenshot is never caught mid-rise. */
+.inline .scrim,
+.inline .panel {
+  animation: none;
+}
+
+/* ---------------------------------------------------------------- motion */
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * 100%));
+  }
+}
+
+@keyframes sheetOut {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * 100%));
+  }
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * 12px)) scale(calc(1 - var(--motion-slide) * 0.02));
+  }
+}
+
+@keyframes dialogOut {
+  to {
+    opacity: 0;
+    transform: scale(calc(1 - var(--motion-slide) * 0.02));
+  }
+}

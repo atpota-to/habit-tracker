@@ -1,0 +1,114 @@
+/* MiniLine (D2, D5, DD2, DD3). */
+.root {
+  --mark: var(--l-mark);
+  --line-c: var(--l-mark);
+  --line-o: 1;
+  --last: var(--l-mark);
+  --hollow: var(--l-tint);
+  --pending-c: var(--l-mark);
+  --base: var(--l-soft);
+  --day: var(--l-ink);
+  --day-now: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.root[data-tone='solid'] {
+  --mark: var(--l-on-solid);
+  --line-c: var(--l-on-solid);
+  --line-o: 0.55;
+  --last: var(--l-on-solid);
+  --hollow: transparent;
+  --pending-c: var(--l-on-solid);
+  --base: color-mix(in srgb, var(--l-on-solid) 35%, transparent);
+  --day: var(--l-on-solid-dim);
+  --day-now: var(--l-on-solid);
+}
+
+.root[data-tone='dark'] {
+  --mark: var(--l-bright);
+  --line-c: var(--l-bright);
+  --last: var(--checkin-ink);
+  --hollow: transparent;
+  --pending-c: var(--icon-dim);
+  --base: var(--checkin-track);
+  --day: var(--checkin-faint);
+  --day-now: var(--checkin-ink);
+}
+
+.plot {
+  position: relative;
+  height: var(--h);
+}
+
+.svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.line {
+  fill: none;
+  stroke: var(--line-c);
+  stroke-opacity: var(--line-o);
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.root[data-tone='solid'] .line,
+.root[data-tone='dark'] .line {
+  stroke-width: 2.5px;
+}
+
+.baseline {
+  stroke: var(--base);
+  stroke-width: 1.5px;
+  stroke-dasharray: 3 5;
+}
+
+.dot,
+.pending {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--r-full);
+  transform: translate(-50%, -50%);
+}
+
+.dot {
+  background: var(--mark);
+}
+
+.root[data-tone='solid'] .dot[data-last],
+.root[data-tone='dark'] .dot[data-last] {
+  width: 11px;
+  height: 11px;
+  background: var(--last);
+}
+
+.pending {
+  width: 13px;
+  height: 13px;
+  border: 2px dashed var(--pending-c);
+  background: var(--hollow);
+}
+
+.labels {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  text-align: center;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--day);
+  white-space: nowrap;
+}
+
+.labels [data-today] {
+  color: var(--day-now);
+}

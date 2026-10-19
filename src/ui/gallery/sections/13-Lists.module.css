@@ -1,0 +1,75 @@
+/* A page-width strip for a header demo, padded at the bottom. */
+.frame {
+  padding-bottom: var(--s-4);
+  box-shadow: var(--shadow-hairline);
+}
+
+.frame:last-child {
+  box-shadow: none;
+}
+
+@media (min-width: 1000px) {
+  .frame {
+    padding: var(--s-4) var(--s-5);
+  }
+}
+
+/* D16: three badge circles on their tints, ringed in the page colour. */
+.badges {
+  display: flex;
+}
+
+.badges > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-full);
+  background: var(--l-tint);
+  color: var(--l-ink);
+  box-shadow: 0 0 0 2px var(--page);
+}
+
+.badges > span + span {
+  margin-left: calc(-1 * var(--s-2));
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* A slice of a check-in card header, to show the on-solid pill (D2). */
+.card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
+  font-size: var(--fs-row);
+  font-weight: var(--fw-bold);
+}
+
+.solidHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin: 0 calc(-1 * var(--s-2));
+}
+
+.skelTile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: var(--s-3);
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--sunken);
+}

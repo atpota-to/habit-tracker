@@ -1,0 +1,132 @@
+/* Gallery frames for the shell pieces. Demo layout only. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.groupTitle {
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+}
+
+.note {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  max-width: 70ch;
+}
+
+.caption {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.spec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.phones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));
+  gap: var(--s-4);
+  align-items: start;
+}
+
+/* The bottom of a phone screen, the tab bar under it. */
+.phoneFoot {
+  max-width: 390px;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--page);
+  outline: 1px solid var(--line);
+}
+
+.phoneBody {
+  height: 96px;
+  padding: var(--s-4) var(--gutter-title);
+  font-size: var(--fs-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* A desktop frame: the sidebar beside a slice of the canvas. */
+.desk {
+  display: flex;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--canvas);
+  box-shadow: inset 0 0 0 1px var(--line);
+  /* Sidebar's inner column takes the frame's height, not the viewport's. */
+  --sidebar-h: 600px;
+}
+
+.sideFrame {
+  --sidebar-h: 600px;
+}
+
+.deskMain {
+  flex: 1;
+  min-width: 0;
+  padding: 36px clamp(16px, 4vw, 48px);
+}
+
+.deskTitle {
+  font-size: var(--fs-title-xl);
+  line-height: var(--lh-title-xl);
+  letter-spacing: var(--ls-tight);
+}
+
+.deskText {
+  margin-top: var(--s-2);
+  font-size: var(--fs-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.syncDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-full);
+  box-shadow: inset 0 0 0 2px var(--dim);
+}
+
+/* Focus bars on their pages. */
+.checkinPage {
+  padding-bottom: var(--s-6);
+  border-radius: var(--r-card);
+  background: var(--checkin-page);
+  overflow: hidden;
+}
+
+.lightPage {
+  padding-bottom: var(--s-6);
+  border-radius: var(--r-card);
+  background: var(--page);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.canvasPage {
+  padding-bottom: var(--s-6);
+  border-radius: var(--r-card);
+  background: var(--canvas);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.phoneWide {
+  max-width: 390px;
+}

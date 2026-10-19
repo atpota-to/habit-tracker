@@ -1,0 +1,288 @@
+// Sheet: the phone bottom sheet, and the modal engine Dialog and
+// ResponsiveSheet share (spec 4.1, 5 "Overlays", 10.4; D4b, D14).
+//
+//   const [open, setOpen] = useState(false)
+//   <Button onClick={() => setOpen(true)}>Log a run</Button>
+//   <Sheet open={open} onClose={() => setOpen(false)} title="Log a run"
+//     description="This week: 14.1 of 20 km" leading={<RowIcon color="brick" icon={...} />}
+//     footer={<><Button variant="secondary" onClick={close}>Cancel</Button>
+//              <Button variant="label" color="brick" full>Log 5.9 km</Button></>}>
+//     ...
+//   </Sheet>
+//
+// Behaviour (every kind)
+// - Rendered in a portal on <body>, over a scrim. role="dialog", aria-modal,
+//   labelled by its title and described by its description.
+// - On open, focus moves to initialFocus (a ref) or to the panel itself (so a
+//   screen reader starts at the title); on close it goes back to whatever had
+//   it before, usually the button that opened it.
+// - Tab and Shift+Tab cycle inside it. Esc and a press on the scrim call
+//   onClose. Everything else on <body> is inert while it is open, and the
+//   page behind does not scroll. Sheets stack: the topmost one owns Esc.
+// - It rises over --dur-sheet (a 120ms fade under reduced motion) and plays
+//   the reverse before it unmounts.
+//
+// Props
+//   open, onClose          controlled; onClose runs on Esc, scrim, the close button
+//   title, description     the heading (h2) and the line under it
+//   leading                a node before the title (the tracker's RowIcon, D4b)
+//   showClose              the round close button (default true); closeLabel
+//   footer                 the actions row at the foot (Cancel + the primary)
+//   initialFocus           a ref to focus on open
+//   labelledBy             label it by another element instead of the title
+//   inline                 render in place with no portal, no focus or inert
+//                          handling and no aria-modal: a static picture for the
+//                          gallery and docs, inside a position: relative frame
+//
+// Exports: default Sheet (always a bottom sheet), ResponsiveSheet (a sheet
+// under 1000px, a centred dialog from 1000px), and Modal ({ kind:
+// 'sheet' | 'dialog' | 'responsive', ...the props above }), which Dialog.jsx
+// uses.
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import IconButton from './IconButton.jsx'
+import s from './Sheet.module.css'
+
+const cx = (...a) => a.filter(Boolean).join(' ')
+const KINDS = { sheet: s.sheet, dialog: s.dialog, responsive: s.responsive }
+
+// Open modals, topmost last; and the scroll lock they share.
+const stack = []
+let lockCount = 0
+let savedOverflow = ''
+
+const FOCUSABLE = [
+  'a[href]',
+  'area[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'iframe',
+  'audio[controls]',
+  'video[controls]',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex]',
+].join(',')
+
+// What Tab can reach inside root, in order: visible, not inert, tabIndex >= 0,
+// and one radio per named group (the checked one, else the first).
+export function tabbables(root) {
+  const seenGroups = new Map()
+  const out = []
+  for (const el of root.querySelectorAll(FOCUSABLE)) {
+    if (el.tabIndex < 0 || el.closest('[inert]')) continue
+    if (!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)) continue
+    if (getComputedStyle(el).visibility === 'hidden') continue
+    if (el.type === 'radio' && el.name) {
+      const key = el.name
+      const prev = seenGroups.get(key)
+      if (prev) {
+        if (el.checked && !prev.checked) out[out.indexOf(prev)] = el
+        if (el.checked) seenGroups.set(key, el)
+        continue
+      }
+      seenGroups.set(key, el)
+    }
+    out.push(el)
+  }
+  return out
+}
+
+function CloseIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  )
+}
+
+export function Modal({
+  kind = 'sheet',
+  open,
+  onClose,
+  title,
+  description,
+  leading,
+  showClose = true,
+  closeLabel = 'Close',
+  footer,
+  initialFocus,
+  labelledBy,
+  inline = false,
+  className,
+  children,
+}) {
+  const uid = useId()
+  const titleId = `${uid}-title`
+  const descId = `${uid}-desc`
+  const panelRef = useRef(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  // Mounted while open and while the exit plays.
+  const [mounted, setMounted] = useState(!!open)
+  const [closing, setClosing] = useState(false)
+  const [prevOpen, setPrevOpen] = useState(!!open)
+  if (!!open !== prevOpen) {
+    setPrevOpen(!!open)
+    if (open) {
+      setMounted(true)
+      setClosing(false)
+    } else if (mounted) {
+      setClosing(true)
+    }
+  }
+
+  const [host] = useState(() => (inline || typeof document === 'undefined' ? null : document.createElement('div')))
+  const active = mounted && !closing && !inline
+
+  useLayoutEffect(() => {
+    if (!host || !mounted) return
+    host.setAttribute('data-overlay', '')
+    document.body.appendChild(host)
+    return () => host.remove()
+  }, [host, mounted])
+
+  // While active: inert the rest of the page, lock scroll, move focus in;
+  // on the way out, undo all three and give focus back.
+  const activeRef = useRef(false)
+  useLayoutEffect(() => {
+    if (!active) return
+    const me = uid
+    activeRef.current = true
+    stack.push(me)
+    const previous = document.activeElement
+    const madeInert = []
+    for (const el of document.body.children) {
+      if (el === host || el.inert || el.hasAttribute('data-toast-region')) continue
+      if (['SCRIPT', 'STYLE', 'TEMPLATE', 'LINK'].includes(el.tagName)) continue
+      el.inert = true
+      madeInert.push(el)
+    }
+    if (lockCount++ === 0) {
+      savedOverflow = document.documentElement.style.overflow
+      document.documentElement.style.overflow = 'hidden'
+    }
+    const target = initialFocus?.current || panelRef.current
+    target?.focus({ preventScroll: true })
+
+    function onKeyDown(e) {
+      if (stack[stack.length - 1] !== me || e.defaultPrevented) return
+      const panel = panelRef.current
+      if (!panel) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCloseRef.current?.()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = tabbables(panel)
+      const current = document.activeElement
+      if (!items.length) {
+        e.preventDefault()
+        panel.focus({ preventScroll: true })
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      const inside = panel.contains(current)
+      if (e.shiftKey && (!inside || current === first || current === panel)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && (!inside || current === last)) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      const i = stack.lastIndexOf(me)
+      if (i >= 0) stack.splice(i, 1)
+      for (const el of madeInert) el.inert = false
+      if (--lockCount === 0) document.documentElement.style.overflow = savedOverflow
+      activeRef.current = false
+      // Give focus back after the commit: React puts focus back where it was
+      // before a commit (the panel), which would undo a move made here. Skip
+      // it if this sheet is active again (StrictMode re-runs the effect) or
+      // if something outside it has already taken focus on purpose.
+      queueMicrotask(() => {
+        if (activeRef.current) return
+        const now = document.activeElement
+        const free = !now || now === document.body || (host && host.contains(now))
+        if (free && previous && previous.isConnected && typeof previous.focus === 'function') {
+          previous.focus({ preventScroll: true })
+        }
+      })
+    }
+    // initialFocus is read once, on open, so it is not a dependency.
+  }, [active, host, uid])
+
+  // The exit: unmount when the panel's animation ends, or after a beat if
+  // there is none.
+  useEffect(() => {
+    if (!closing) return
+    const t = setTimeout(() => {
+      setMounted(false)
+      setClosing(false)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [closing])
+
+  if (!mounted) return null
+
+  const hasHead = title || leading || showClose
+  const node = (
+    <div className={cx(s.layer, KINDS[kind] || s.sheet, inline && s.inline, closing && s.closing)}>
+      <div className={s.scrim} aria-hidden="true" onClick={inline ? undefined : () => onCloseRef.current?.()} />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal={inline ? undefined : 'true'}
+        aria-labelledby={labelledBy || (title ? titleId : undefined)}
+        aria-describedby={description ? descId : undefined}
+        tabIndex={inline ? undefined : -1}
+        className={cx(s.panel, className)}
+        onAnimationEnd={(e) => {
+          if (closing && e.target === e.currentTarget) {
+            setMounted(false)
+            setClosing(false)
+          }
+        }}
+      >
+        <span className={s.grabber} aria-hidden="true" />
+        {hasHead && (
+          <div className={cx(s.head, leading && s.withLeading)}>
+            {leading && <span className={s.leading}>{leading}</span>}
+            <div className={s.titles}>
+              {title && (
+                <h2 id={titleId} className={s.title}>
+                  {title}
+                </h2>
+              )}
+              {description && (
+                <p id={descId} className={s.desc}>
+                  {description}
+                </p>
+              )}
+            </div>
+            {showClose && <IconButton className={s.close} label={closeLabel} icon={<CloseIcon />} onClick={() => onCloseRef.current?.()} />}
+          </div>
+        )}
+        <div className={s.body}>{children}</div>
+        {footer && <div className={s.foot}>{footer}</div>}
+      </div>
+    </div>
+  )
+  return host ? createPortal(node, host) : node
+}
+
+export default function Sheet(props) {
+  return <Modal {...props} kind="sheet" />
+}
+
+export function ResponsiveSheet(props) {
+  return <Modal {...props} kind="responsive" />
+}
