@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept D desktop · Friends</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800;900&amp;family=Rethink+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer}
+input::placeholder{color:#6E6C78}
+:focus-visible{outline:3px solid #17161D;outline-offset:2px}
+[data-on=dark] :focus-visible{outline-color:#FFFFFF}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+kbd{min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:6px;background:#F1F0F5;box-shadow:inset 0 -1px 0 #DAD8E2;font-family:'Rethink Sans',ui-sans-serif,system-ui,sans-serif;font-size:12px;font-weight:700;color:#4A4954;display:inline-flex;align-items:center;justify-content:center}
+[data-on=dark] kbd{background:#2E2D36;box-shadow:none;color:#E2E0EA}
+.dd-tabs,.dd-narrow{display:none}
+@media (max-width: 999px){
+.dd-side,.dd-wide{display:none !important}
+.dd-tabs{display:grid}
+.dd-narrow{display:flex}
+.dd-room{padding-bottom:108px !important}
+}
+@media (hover: none) and (pointer: coarse){.kbd{display:none !important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; background: #F7F6FA; color: #17161D; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <aside class="dd-side" style="flex: 0 0 232px; background: #FFFFFF; box-shadow: 1px 0 0 #EDECF2; display: flex"><div style="position: sticky; top: 0; flex: 1; min-width: 0; min-height: 100vh; align-self: flex-start; box-sizing: border-box; padding: 28px 16px 24px; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px">
+      <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 11px; background: #17161D; display: flex; align-items: center; justify-content: center"><span style="width: 12px; height: 12px; border-radius: 6px; background: #FFFFFF; box-shadow: 0 0 0 4px rgba(255,255,255,.22)"></span></span>
+      <span style="font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 18px; font-weight: 800">[App name]</span>
+    </div>
+    <nav aria-label="Main" style="display: flex; flex-direction: column; gap: 4px">
+      <a href="DD1-Home.dc.html" style="height: 44px; padding: 0 12px; border-radius: 14px; color: #4A4954; font-weight: 700; display: flex; align-items: center; gap: 12px; font-size: 15px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"></path></svg>
+        Home
+      </a>
+      <a href="DD3-Trackers.dc.html" style="height: 44px; padding: 0 12px; border-radius: 14px; color: #4A4954; font-weight: 700; display: flex; align-items: center; gap: 12px; font-size: 15px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"></rect><rect x="13" y="4" width="7" height="7" rx="2"></rect><rect x="4" y="13" width="7" height="7" rx="2"></rect><rect x="13" y="13" width="7" height="7" rx="2"></rect></svg>
+        Trackers
+      </a>
+      <a href="DD5-Friends.dc.html" aria-current="page" style="height: 44px; padding: 0 12px; border-radius: 14px; background: #E9E8EF; color: #17161D; font-weight: 800; display: flex; align-items: center; gap: 12px; font-size: 15px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"></circle><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"></path><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M17.5 14.8c1.9.8 3.1 2.6 3.5 5.2"></path></svg>
+        Friends
+      </a>
+      <a href="#" style="height: 44px; padding: 0 12px; border-radius: 14px; color: #4A4954; font-weight: 700; display: flex; align-items: center; gap: 12px; font-size: 15px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4.5 20.5c1-4 4-6.2 7.5-6.2s6.5 2.2 7.5 6.2"></path></svg>
+        You
+      </a>
+    </nav>
+    <a href="DD4-NewTracker.dc.html" style="height: 44px; padding: 0 10px 0 12px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px #E2E0E8; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      New tracker
+      <kbd class="kbd" aria-hidden="true" style="margin-left: auto">N</kbd>
+    </a>
+    <div style="padding: 0 4px; display: flex; flex-direction: column; gap: 6px">
+      <span style="padding-left: 4px; font-size: 12px; font-weight: 700; color: #5C5A66">Evening check-in</span>
+      <a href="DD2-Checkin.dc.html" style="height: 44px; padding: 0 12px; border-radius: 14px; background: #17161D; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 800">6 to go <span style="display: flex; align-items: center; gap: 4px; font-weight: 700">Start <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></a>
+    </div>
+    <a href="#" style="margin-top: auto; padding: 8px; border-radius: 14px; display: flex; align-items: center; gap: 10px">
+      <span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 18px; background: #EDECF2; color: #3E3C47; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">AR</span>
+      <span style="min-width: 0; display: flex; flex-direction: column">
+        <span style="font-size: 14px; font-weight: 800">Alex Rivera</span>
+        <span style="font-size: 12px; font-weight: 500; color: #5C5A66; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">@alexrivera.bsky.social</span>
+      </span>
+    </a>
+  </div></aside>
+
+  <main class="dd-room" style="flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 32px clamp(16px, 4vw, 48px) 48px">
+    <div style="max-width: 1120px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+
+      <!-- Feed -->
+      <div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <header style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+          <h1 style="margin: 0; flex: 1 1 auto; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 40px; line-height: 46px; font-weight: 800; letter-spacing: -0.02em">Friends</h1>
+          <label style="flex: 0 1 280px; height: 44px; padding: 0 14px; box-sizing: border-box; border-radius: 14px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #E2E0E8; display: flex; align-items: center; gap: 8px">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5C5A66" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4 4"></path></svg>
+            <input placeholder="Find people by name or handle" aria-label="Find people" style="flex: 1; min-width: 0; border: 0; background: none; padding: 0; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-size: 15px; color: #17161D; outline: none">
+          </label>
+        </header>
+
+        <div role="group" aria-label="Show check-ins from" style="align-self: flex-start; padding: 4px; border-radius: 16px; background: #ECEBF1; display: flex; gap: 4px">
+          <button aria-pressed="true" style="height: 40px; padding: 0 18px; border-radius: 12px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(23,22,29,.14), 0 0 0 1px #E2E0E8; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 800">Following</button>
+          <button aria-pressed="false" style="height: 40px; padding: 0 18px; border-radius: 12px; color: #4A4954; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 700">All</button>
+          <button aria-pressed="false" style="height: 40px; padding: 0 18px; border-radius: 12px; color: #4A4954; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 700">Discover</button>
+        </div>
+
+        <!-- Mira, with the reply thread open -->
+        <article aria-labelledby="mo-n" style="padding: 18px 20px 12px; border-radius: 26px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #ECEBF1; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 22px; background: #EDECF2; color: #3E3C47; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">MO</span>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+              <a id="mo-n" href="#" style="font-size: 16px; font-weight: 800">Mira Okafor</a>
+              <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Evening check-in · 20:12</span>
+            </div>
+            <button aria-label="More: mute or report" style="width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: #4A4954">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="18.5" cy="12" r="1.8"></circle></svg>
+            </button>
+          </div>
+          <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px">
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #F9E1DB; color: #A8361F; font-size: 14px; font-weight: 700; display: flex; align-items: center">Run 8.4 km</li>
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #E0EAFA; color: #1F4C99; font-size: 14px; font-weight: 700; display: flex; align-items: center">Water 8 of 8</li>
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #DDEFE5; color: #1C5E3D; font-size: 14px; font-weight: 700; display: flex; align-items: center">Meditate</li>
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #E9E5FB; color: #4232A8; font-size: 14px; font-weight: 700; display: flex; align-items: center">Reading 40m</li>
+          </ul>
+          <p style="margin: 0; font-size: 15px; line-height: 21px"><span style="font-size: 13px; font-weight: 800; color: #A8361F">On Run</span> &nbsp;Canal loop, finally dry.</p>
+          <div style="display: flex; gap: 4px; margin-left: -8px">
+            <button aria-pressed="true" aria-label="Like, 3 likes" style="height: 44px; padding: 0 10px; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="#C8432B" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"></path></svg>3
+            </button>
+            <button aria-label="Replies, 1" aria-expanded="true" style="height: 44px; padding: 0 10px; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #4A4954">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 18.5v-12A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H8z"></path></svg>1
+            </button>
+          </div>
+          <div style="margin: 0 -8px; padding: 12px 8px 4px; box-shadow: 0 -1px 0 #EDECF2; display: flex; flex-direction: column; gap: 10px">
+            <div style="display: flex; gap: 10px; align-items: flex-start">
+              <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 16px; background: #EDECF2; color: #3E3C47; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">SL</span>
+              <p style="margin: 6px 0 0; font-size: 14px; line-height: 20px"><strong style="font-weight: 800">Sam Lee</strong> Dry at last. Same loop tomorrow?</p>
+            </div>
+            <label style="height: 48px; padding: 0 6px 0 14px; border-radius: 16px; background: #F4F3F8; display: flex; align-items: center; gap: 8px">
+              <input placeholder="Reply to Mira" aria-label="Reply to Mira" style="flex: 1; min-width: 0; border: 0; background: none; padding: 0; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-size: 15px; color: #17161D; outline: none">
+              <button style="height: 36px; padding: 0 14px; border-radius: 12px; background: #17161D; color: #FFFFFF; font-size: 14px; font-weight: 800">Reply</button>
+            </label>
+            <span style="padding-left: 4px; font-size: 12px; font-weight: 600; color: #5C5A66">Replies are public, like the check-in.</span>
+          </div>
+        </article>
+
+        <article aria-labelledby="sl-n" style="padding: 18px 20px 16px; border-radius: 26px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #ECEBF1; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 22px; background: #EDECF2; color: #3E3C47; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">SL</span>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+              <span id="sl-n" style="font-size: 16px; font-weight: 800">Sam Lee</span>
+              <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Evening check-in · 19:15</span>
+            </div>
+          </div>
+          <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px">
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #FCEFCF; color: #7A5404; font-size: 14px; font-weight: 700; display: flex; align-items: center">Reading 1h 10m</li>
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #E0EAFA; color: #1F4C99; font-size: 14px; font-weight: 700; display: flex; align-items: center">Water 6 of 8</li>
+          </ul>
+        </article>
+
+        <article aria-labelledby="jb-n" style="padding: 18px 20px 16px; border-radius: 26px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #ECEBF1; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 22px; background: #EDECF2; color: #3E3C47; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">JB</span>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+              <span id="jb-n" style="font-size: 16px; font-weight: 800">Jonas Berg</span>
+              <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Morning check-in · 07:40</span>
+            </div>
+          </div>
+          <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px">
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #F9E1DB; color: #A8361F; font-size: 14px; font-weight: 700; display: flex; align-items: center">Run 12.0 km</li>
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #EEEEF2; color: #4A4954; font-size: 14px; font-weight: 700; display: flex; align-items: center">Sleep 6h 50m</li>
+            <li style="height: 32px; padding: 0 11px; border-radius: 12px; background: #DDEFE5; color: #1C5E3D; font-size: 14px; font-weight: 700; display: flex; align-items: center">Stretch</li>
+          </ul>
+        </article>
+      </div>
+
+      <!-- Rail -->
+      <div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 4px">
+        <section aria-labelledby="gc" style="padding: 20px 20px 8px; border-radius: 26px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #ECEBF1">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 4px">
+            <h2 id="gc" style="margin: 0; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 18px; font-weight: 800">Groups and challenges</h2>
+            <a href="#" style="min-height: 32px; display: flex; align-items: center; font-size: 14px; font-weight: 700">See all</a>
+          </div>
+          <ul style="list-style: none; margin: 0; padding: 0">
+            <li style="box-shadow: 0 1px 0 #EDECF2"><a href="#" style="height: 56px; padding: 0 4px; display: flex; align-items: center; gap: 12px">
+              <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 11px; background: #C8432B; color: #FFFFFF; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5h8v4.5a4 4 0 0 1-8 0z"></path><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.6M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.6M12 13v3.5M8.5 20h7M10 16.5h4"></path></svg></span>
+              <span style="flex: 1; min-width: 0; font-size: 15px; font-weight: 700">Autumn kilometres</span>
+              <span style="font-size: 14px; font-weight: 800">3rd <span style="font-weight: 600; color: #5C5A66">of 6</span></span>
+            </a></li>
+            <li style="box-shadow: 0 1px 0 #EDECF2"><a href="#" style="height: 56px; padding: 0 4px; display: flex; align-items: center; gap: 12px">
+              <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 11px; background: #F2B53A; color: #17161D; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3.5 6A1.5 1.5 0 0 1 5 4.5h5A2 2 0 0 1 12 6.5v13a1.8 1.8 0 0 0-1.8-1.5H3.5z"></path><path d="M20.5 6A1.5 1.5 0 0 0 19 4.5h-5A2 2 0 0 0 12 6.5v13a1.8 1.8 0 0 1 1.8-1.5h6.7z"></path></svg></span>
+              <span style="flex: 1; min-width: 0; font-size: 15px; font-weight: 700">Read every day</span>
+              <span style="font-size: 14px; font-weight: 800">17 <span style="font-weight: 600; color: #5C5A66">of 18 days</span></span>
+            </a></li>
+            <li style="box-shadow: 0 1px 0 #EDECF2"><a href="#" style="height: 56px; padding: 0 4px; display: flex; align-items: center; gap: 12px">
+              <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 11px; background: #EDECF2; color: #17161D; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"></path></svg></span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 700">Morning run crew</span><span style="font-size: 12px; font-weight: 600; color: #5C5A66">Private group</span></span>
+              <span style="font-size: 14px; font-weight: 800">268 <span style="font-weight: 600; color: #5C5A66">of 400 km</span></span>
+            </a></li>
+            <li><a href="#" style="height: 56px; padding: 0 4px; display: flex; align-items: center; gap: 12px">
+              <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 11px; background: #EDECF2; color: #17161D; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"></path></svg></span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 700">Book club</span><span style="font-size: 12px; font-weight: 600; color: #5C5A66">Private group</span></span>
+              <span style="font-size: 14px; font-weight: 600; color: #5C5A66">5 members</span>
+            </a></li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="ss" style="padding: 20px; border-radius: 26px; background: #F9E1DB">
+          <span style="font-size: 13px; font-weight: 700; color: #7A3A2B">Public challenge · starts Sunday 1 November</span>
+          <h2 id="ss" style="margin: 2px 0 0; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 22px; font-weight: 800">100 km in November</h2>
+          <p style="margin: 4px 0 14px; font-size: 14px; font-weight: 600; color: #7A3A2B">214 people in, including Jonas</p>
+          <button aria-haspopup="dialog" style="height: 44px; padding: 0 20px; border-radius: 16px; background: #C8432B; color: #FFFFFF; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 16px; font-weight: 800">Join</button>
+        </section>
+
+        <section aria-labelledby="bs" style="padding: 20px 20px 10px; border-radius: 26px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #ECEBF1">
+          <h2 id="bs" style="margin: 0 4px 4px; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 18px; font-weight: 800">You follow them on Bluesky</h2>
+          <ul style="list-style: none; margin: 0; padding: 0">
+            <li style="height: 60px; padding: 0 4px; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 0 #EDECF2">
+              <span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 18px; background: #EDECF2; color: #3E3C47; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">PN</span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 700">Priya Nair</span><span style="font-size: 13px; font-weight: 500; color: #5C5A66">Tracks climbing, sleep</span></span>
+              <button style="height: 40px; padding: 0 16px; border-radius: 14px; background: #F1F0F5; font-size: 14px; font-weight: 800">Follow</button>
+            </li>
+            <li style="height: 60px; padding: 0 4px; display: flex; align-items: center; gap: 12px">
+              <span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 18px; background: #EDECF2; color: #3E3C47; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">BO</span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 700">Ben Ortiz</span><span style="font-size: 13px; font-weight: 500; color: #5C5A66">Tracks guitar practice</span></span>
+              <button style="height: 40px; padding: 0 16px; border-radius: 14px; background: #F1F0F5; font-size: 14px; font-weight: 800">Follow</button>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <nav class="dd-tabs" aria-label="Main" style="position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; height: 84px; box-sizing: border-box; padding: 8px 8px 24px; background: #FFFFFF; box-shadow: 0 -1px 0 #EDECF2; grid-template-columns: repeat(4, minmax(0, 1fr))">
+    <a href="DD1-Home.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5C5A66">
+      <span style="width: 60px; height: 30px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"></path></svg></span>
+      <span style="font-size: 12px; font-weight: 700">Home</span>
+    </a>
+    <a href="DD3-Trackers.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5C5A66">
+      <span style="width: 60px; height: 30px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"></rect><rect x="13" y="4" width="7" height="7" rx="2"></rect><rect x="4" y="13" width="7" height="7" rx="2"></rect><rect x="13" y="13" width="7" height="7" rx="2"></rect></svg></span>
+      <span style="font-size: 12px; font-weight: 700">Trackers</span>
+    </a>
+    <a href="DD5-Friends.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #17161D">
+      <span style="width: 60px; height: 30px; border-radius: 15px; background: #E9E8EF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"></circle><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"></path><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M17.5 14.8c1.9.8 3.1 2.6 3.5 5.2"></path></svg></span>
+      <span style="font-size: 12px; font-weight: 800">Friends</span>
+    </a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5C5A66">
+      <span style="width: 60px; height: 30px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4.5 20.5c1-4 4-6.2 7.5-6.2s6.5 2.2 7.5 6.2"></path></svg></span>
+      <span style="font-size: 12px; font-weight: 700">You</span>
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

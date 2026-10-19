@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Concept D · Check-in card, a rating</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800;900&amp;family=Rethink+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer}
+:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
+</style>
+</helmet>
+<div data-on="dark" style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #17161D; color: #FFFFFF; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <!-- Progress through the check-in -->
+  <div style="padding: 54px 12px 0 4px; display: flex; align-items: center; gap: 8px">
+    <a href="D1-Home.dc.html" aria-label="Leave the check-in. Answers so far are saved" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; flex: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+    </a>
+    <div role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="3" aria-valuetext="Question 3 of 6" aria-label="Check-in progress" style="flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px">
+      <span style="height: 5px; border-radius: 3px; background: #FFFFFF"></span>
+      <span style="height: 5px; border-radius: 3px; background: #FFFFFF"></span>
+      <span style="height: 5px; border-radius: 3px; background: #A99DF0"></span>
+      <span style="height: 5px; border-radius: 3px; background: #6B6A75"></span>
+      <span style="height: 5px; border-radius: 3px; background: #6B6A75"></span>
+      <span style="height: 5px; border-radius: 3px; background: #6B6A75"></span>
+    </div>
+    <span aria-hidden="true" style="width: 44px; text-align: right; font-size: 14px; font-weight: 700; color: #C4C2CF; flex: none">3 of 6</span>
+  </div>
+
+  <!-- Next card (Run), peeking -->
+  <div aria-hidden="true" style="position: absolute; top: 132px; left: 28px; right: 28px; bottom: 46px; border-radius: 36px; background: #C8432B"></div>
+
+  <!-- This card -->
+  <main style="position: absolute; top: 114px; left: 12px; right: 12px; bottom: 62px; border-radius: 36px; background: #5B47D6; padding: 22px 20px 12px 22px; display: flex; flex-direction: column; box-shadow: 0 20px 40px rgba(0,0,0,.35)">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 20px; background: rgba(23,22,29,.18); display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.6 14.2c.9 1.2 2 1.8 3.4 1.8s2.5-.6 3.4-1.8"></path><path d="M9.2 9.6h.01M14.8 9.6h.01" stroke-width="2.6"></path></svg>
+      </span>
+      <span style="flex: 1; font-size: 16px; font-weight: 700">Mood</span>
+      <span style="height: 28px; padding: 0 10px; border-radius: 14px; background: rgba(23,22,29,.22); display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z"></path><path d="M4 20L20 4"></path></svg>
+        Off your profile
+      </span>
+    </div>
+
+    <h1 id="q" style="margin: 26px 0 0; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 40px; line-height: 44px; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance">How was today, overall?</h1>
+    <p id="q-hint" style="margin: 8px 0 0; font-size: 15px; font-weight: 600; color: #E2DEF8">Tap an answer to log it and move on.</p>
+
+    <!-- The last week, for context -->
+    <div role="img" aria-label="Your last six days: 3, 4, 2, 3, 4, 4. Yesterday was Good." style="margin: auto 0; padding: 14px 4px 0">
+      <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 64px; overflow: visible">
+        <polyline points="10,32 56,18 102,46 148,32 194,18 240,18" fill="none" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+        <circle cx="10" cy="32" r="4" fill="#FFFFFF"></circle><circle cx="56" cy="18" r="4" fill="#FFFFFF"></circle><circle cx="102" cy="46" r="4" fill="#FFFFFF"></circle><circle cx="148" cy="32" r="4" fill="#FFFFFF"></circle><circle cx="194" cy="18" r="4" fill="#FFFFFF"></circle><circle cx="240" cy="18" r="5.5" fill="#FFFFFF"></circle>
+        <circle cx="288" cy="32" r="6" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="3 3"></circle>
+      </svg>
+      <div aria-hidden="true" style="margin-top: 6px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-size: 12px; font-weight: 700; color: #E2DEF8">
+        <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span style="color: #FFFFFF">S</span><span style="color: #FFFFFF">Today</span>
+      </div>
+    </div>
+
+    <div role="radiogroup" aria-labelledby="q" aria-describedby="q-hint" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px">
+      <sc-for list="{{opts}}" as="o" hint-placeholder-count="5">
+        <button role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" style="height: 132px; border-radius: 20px; padding: 12px 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: {{o.bg}}; color: {{o.fg}}">
+          <span style="font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 32px; line-height: 34px; font-weight: 800">{{o.v}}</span>
+          <span style="font-size: 14px; font-weight: 700">{{o.label}}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center">
+      <a href="D1-Home.dc.html" style="height: 44px; padding: 0 6px 0 2px; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"></path></svg>
+        Back
+      </a>
+      <button style="height: 44px; padding: 0 6px; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10z"></path></svg>
+        Add a note
+      </button>
+      <a href="D2b-CardRun.dc.html" style="height: 44px; padding: 0 2px 0 6px; display: flex; align-items: center; font-size: 15px; font-weight: 700">Later</a>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { picked: null };
+  }
+  renderVals() {
+    const picked = this.state.picked;
+    const scale = [
+      { v: 1, label: 'Awful' },
+      { v: 2, label: 'Low' },
+      { v: 3, label: 'Okay' },
+      { v: 4, label: 'Good' },
+      { v: 5, label: 'Great' }
+    ];
+    const opts = scale.map((o) => {
+      const on = picked === o.v;
+      return {
+        v: o.v,
+        label: o.label,
+        checked: on ? 'true' : 'false',
+        bg: on ? '#FFFFFF' : 'rgba(255,255,255,.14)',
+        fg: on ? '#3B2BA8' : '#FFFFFF',
+        pick: () => this.setState({ picked: o.v })
+      };
+    });
+    return { opts };
+  }
+}
+</script>
+</body>
+</html>

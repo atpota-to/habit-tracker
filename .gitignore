@@ -20,3 +20,6 @@ public/main.css
 # headless preview harness output (scripts/preview/shoot.mjs)
 scripts/preview/out/
 scripts/preview/fonts/
+
+# reference artboard renders (scripts/design/shoot-artboards.mjs); the committed set lives in docs/design/artboards/png/
+scripts/design/out/

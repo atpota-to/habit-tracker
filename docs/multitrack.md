@@ -1,6 +1,12 @@
 # MULTITRACK — the design contract
 
-**Status: binding.** Every agent building or converting this app builds against
+> **LEGACY.** Multitrack is being replaced by Concept D
+> (`docs/design/spec.md`, built per `docs/design/plan.md`). This document still
+> describes the UI that ships until cutover, and binds fixes to that UI only.
+> Don't build new screens against it, and don't import its components into the
+> new UI. It will be removed at cutover (plan item P7.3).
+
+**Status (legacy): binding for the shipped UI.** Every agent building or converting this app builds against
 this document literally. It replaces **GRAIN** (`docs/grain.md`, now historical)
 the way GRAIN replaced the Observatory. If something you need is not in here,
 build it in the spirit of the reference artboards and add it to this document in

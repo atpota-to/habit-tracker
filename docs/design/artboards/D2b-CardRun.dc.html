@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Concept D · Check-in card, an amount</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800;900&amp;family=Rethink+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer}
+:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
+</style>
+</helmet>
+<div data-on="dark" style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #17161D; color: #FFFFFF; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <!-- Progress through the check-in -->
+  <div style="padding: 54px 12px 0 4px; display: flex; align-items: center; gap: 8px">
+    <a href="D1-Home.dc.html" aria-label="Leave the check-in. Answers so far are saved" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; flex: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+    </a>
+    <div role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="4" aria-valuetext="Question 4 of 6" aria-label="Check-in progress" style="flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px">
+      <span style="height: 5px; border-radius: 3px; background: #FFFFFF"></span>
+      <span style="height: 5px; border-radius: 3px; background: #FFFFFF"></span>
+      <span style="height: 5px; border-radius: 3px; background: #FFFFFF"></span>
+      <span style="height: 5px; border-radius: 3px; background: #EE9A87"></span>
+      <span style="height: 5px; border-radius: 3px; background: #6B6A75"></span>
+      <span style="height: 5px; border-radius: 3px; background: #6B6A75"></span>
+    </div>
+    <span aria-hidden="true" style="width: 44px; text-align: right; font-size: 14px; font-weight: 700; color: #C4C2CF; flex: none">4 of 6</span>
+  </div>
+
+  <!-- The last answer, still changeable. Stays until the next answer. -->
+  <div role="status" style="margin: 10px 12px 0; height: 48px; box-sizing: border-box; padding: 0 4px 0 14px; border-radius: 16px; background: #2A2933; display: flex; align-items: center; gap: 8px">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"></path></svg>
+    <span style="flex: 1; font-size: 14px; font-weight: 700">Mood: Good</span>
+    <a href="D2-Card.dc.html" style="height: 40px; padding: 0 10px; border-radius: 12px; display: flex; align-items: center; font-size: 14px; font-weight: 800">Undo</a>
+    <button style="height: 40px; padding: 0 10px; border-radius: 12px; font-size: 14px; font-weight: 800">Add a note</button>
+  </div>
+
+  <!-- Next card (Strength), peeking -->
+  <div aria-hidden="true" style="position: absolute; top: 188px; left: 28px; right: 28px; bottom: 46px; border-radius: 36px; background: #8A6F4A"></div>
+
+  <!-- This card -->
+  <main style="position: absolute; top: 170px; left: 12px; right: 12px; bottom: 62px; border-radius: 36px; background: #C8432B; padding: 20px 20px 12px 22px; display: flex; flex-direction: column; box-shadow: 0 20px 40px rgba(0,0,0,.35)">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 20px; background: rgba(23,22,29,.18); display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="6" cy="18" r="2.2"></circle><circle cx="18" cy="6" r="2.2"></circle><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"></path></svg>
+      </span>
+      <span style="flex: 1; font-size: 16px; font-weight: 700">Run</span>
+      <span style="font-size: 14px; font-weight: 600">This week: 14.1 of 20 km</span>
+    </div>
+
+    <h1 id="q" style="margin: 22px 0 0; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 38px; line-height: 42px; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance">How far did you run?</h1>
+
+    <!-- One big number: drag it, type it, or nudge it -->
+    <div style="margin: auto 0; display: flex; align-items: center; justify-content: space-between; gap: 8px">
+      <button aria-label="0.1 km less" style="width: 56px; height: 56px; border-radius: 28px; background: rgba(23,22,29,.18); display: flex; align-items: center; justify-content: center; flex: none">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg>
+      </button>
+      <label style="flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center">
+        <input value="5.9" inputmode="decimal" aria-label="Distance in km" aria-describedby="drag-hint" style="width: 100%; border: 0; background: none; padding: 0; text-align: center; color: #FFFFFF; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 96px; line-height: 100px; font-weight: 800; letter-spacing: -0.03em">
+        <span style="font-size: 18px; font-weight: 700">km</span>
+      </label>
+      <button aria-label="0.1 km more" style="width: 56px; height: 56px; border-radius: 28px; background: rgba(23,22,29,.18); display: flex; align-items: center; justify-content: center; flex: none">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      </button>
+    </div>
+
+    <!-- Quick picks: the tracker's presets, plus the amount that reaches the goal -->
+    <div role="radiogroup" aria-label="Quick picks" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <button role="radio" aria-checked="false" style="height: 60px; border-radius: 18px; background: rgba(23,22,29,.18); font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 19px; font-weight: 800">5 km</button>
+      <button role="radio" aria-checked="true" style="height: 60px; border-radius: 18px; background: #FFFFFF; color: #A8361F; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px">
+        <span style="font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 19px; line-height: 22px; font-weight: 800">5.9 km</span>
+        <span style="font-size: 12px; font-weight: 700">reaches 20</span>
+      </button>
+      <button role="radio" aria-checked="false" style="height: 60px; border-radius: 18px; background: rgba(23,22,29,.18); font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 19px; font-weight: 800">10 km</button>
+    </div>
+
+    <a href="D2c-CardForm.dc.html" style="margin-top: 10px; height: 60px; border-radius: 20px; background: #FFFFFF; color: #A8361F; display: flex; align-items: center; justify-content: center; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 20px; font-weight: 800">Log 5.9 km</a>
+
+    <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center">
+      <a href="D2-Card.dc.html" style="height: 44px; padding: 0 6px 0 2px; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"></path></svg>
+        Back
+      </a>
+      <a href="D2c-CardForm.dc.html" style="height: 44px; padding: 0 6px; display: flex; align-items: center; font-size: 15px; font-weight: 700">No run today</a>
+      <a href="D2c-CardForm.dc.html" style="height: 44px; padding: 0 2px 0 6px; display: flex; align-items: center; font-size: 15px; font-weight: 700">Later</a>
+    </div>
+  </main>
+
+  <p id="drag-hint" style="position: absolute; left: 0; right: 0; bottom: 14px; margin: 0; text-align: center; font-size: 13px; font-weight: 600; color: #C4C2CF">Drag the number, or tap it to type</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
