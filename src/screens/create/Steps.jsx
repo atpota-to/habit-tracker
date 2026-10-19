@@ -10,6 +10,7 @@ import { labelOf } from '../../utils/labels.js'
 import { ColourField, NameField, PromptField } from '../tracker/settings/DetailsFields.jsx'
 import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
 import PicksEditor from '../tracker/settings/PicksEditor.jsx'
+import { ConnectionDraftFields } from '../tracker/settings/ConnectionFields.jsx'
 import GoalFields from '../tracker/settings/GoalFields.jsx'
 import { CheckinChoice, EngagementChoice, FolderChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
 import { PreviewCard } from './Preview.jsx'
@@ -97,8 +98,20 @@ export function KindStep({ c, onIdea }) {
 }
 
 /** Step 2 (D8, DD4): name, question, how precise, colour, quick picks, the kind's own settings. */
-export function DetailsStep({ c, isMobile, nameRef }) {
+export function DetailsStep({ c, isMobile, nameRef, tried = false }) {
   const { form } = c
+  // From another app: where it counts from comes first (it names the
+  // tracker), then the name, the unit and the colour (P6.9).
+  if (kindOf(c.draft) === 'auto') {
+    return (
+      <>
+        <ConnectionDraftFields form={form} tried={tried} />
+        <NameField form={form} inputRef={nameRef} />
+        <UnitPrecision form={form} />
+        <ColourField form={{ ...form, surface: isMobile ? 'page' : 'canvas' }} />
+      </>
+    )
+  }
   return (
     <>
       {/* No check-in asks about one that logs itself, or one in a space. */}

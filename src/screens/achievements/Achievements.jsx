@@ -1,9 +1,152 @@
-// Achievements (placeholder; P6.13 builds it): level, badges, how XP was
-// earned. The level-up toast's See it opens it.
+// Achievements (/achievements; plan P6.13; not drawn, built from the
+// primitives): your level and title with the XP to the next level (the
+// LevelCard, D16's) and the way to the leaderboard; the badge you wear
+// beside your name on You (one of the ones you have earned, or none), the
+// badges still to earn and how, and how your XP was earned. The level-up
+// toast's "See it" opens this page.
+//
+// XP is derived, never stored (utils/leveling.js): from the AppView when it
+// answers (it also counts invites, which only other people's records hold),
+// else from this device's records. Badges always come from this device.
+// The badge you wear is the one thing written: the progress record's
+// `equippedBadge`, through the offline-first outbox (equipBadge). A badge
+// you wore and then lost (a streak badge, once the streak breaks) is still
+// named by the record, so the page says so and offers to take it off.
+import { useRef } from 'react'
+import { Link } from 'react-router-dom'
+import { Button, ChoiceCard, ChoiceGroup, Empty, Icons, LevelCard, List, ListRow, MainColumn, PageColumns, Rail, Section } from '../../ui'
+import { Page } from '../../app/Screen.jsx'
 import { YOU_PATH, useBack } from '../../app/nav.js'
-import Placeholder from '../Placeholder.jsx'
+import { useLeveling } from '../../hooks/useLeveling.js'
+import { supabase } from '../../services/supabase.js'
+import { equipBadge } from '../../state/trackerStore.js'
+import { pushToast } from '../../state/toastStore.js'
+import { badgeGallery, levelCardProps, levelNote, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
+import { BadgeIcon } from '../you/BadgeIcon.jsx'
+import s from './Achievements.module.css'
+
+// The value no card has: a lost badge leaves None unchecked, so choosing
+// None is a real change (a checked radio fires no change when clicked).
+const LOST = '__lost__'
+
+function Wear({ earned, wearing, lost }) {
+  const noneRef = useRef(null)
+  // The button goes with the note: focus lands on None, now chosen.
+  const takeOff = () => {
+    equipBadge('')
+    pushToast(`Took off ${lost.name}.`)
+    requestAnimationFrame(() => (noneRef.current || document.getElementById('main'))?.focus())
+  }
+  if (!earned.length && !lost) {
+    return (
+      <Empty icon={<Icons.star size={22} />} title="No badges yet">
+        Log your first entry to earn one. The ones you earn can be worn beside your name.
+      </Empty>
+    )
+  }
+  return (
+    <div className={s.tight}>
+      {lost && (
+        <div className={s.lost} role="status">
+          <p className={s.lostText}>
+            {`You still wear ${lost.name}, which you no longer hold. Take it off, or wear one you have.`}
+          </p>
+          <div>
+            <Button variant="secondary" size="sm" onClick={takeOff}>
+              {`Take off ${lost.name}`}
+            </Button>
+          </div>
+        </div>
+      )}
+      {earned.length > 0 && (
+        <ChoiceGroup legend="Wear one beside your name" hideLegend value={wearing?.id || (lost ? LOST : '')} onChange={(id) => equipBadge(id)}>
+          <ChoiceCard ref={noneRef} value="" title="None" description="Just your name." />
+          {earned.map((b) => (
+            <ChoiceCard key={b.id} value={b.id} icon={<BadgeIcon id={b.id} size={24} />} title={b.name} description={b.how} />
+          ))}
+        </ChoiceGroup>
+      )}
+    </div>
+  )
+}
+
+function ToEarn({ locked }) {
+  if (!locked.length) return <p className={s.note}>You have every badge there is.</p>
+  return (
+    <List label="Badges still to earn">
+      {locked.map((b) => (
+        <ListRow key={b.id} title={b.name} subtitle={b.how} leading={<BadgeIcon id={b.id} size={44} locked />} size="lg" />
+      ))}
+    </List>
+  )
+}
+
+function Earned({ leveling }) {
+  const rows = xpRows(leveling.sources)
+  const counted = xpRowsTotal(rows)
+  const differs = leveling.source === 'appview' && counted !== leveling.xp
+  if (!rows.length) {
+    return <p className={s.note}>Nothing yet. Logging, showing up each day and joining challenges all earn XP.</p>
+  }
+  return (
+    <div className={s.tight}>
+      <List label="XP by where it came from">
+        {rows.map((r) => (
+          <ListRow key={r.key} title={r.title} subtitle={r.detail} value={<strong>{r.xpText}</strong>} size="lg" />
+        ))}
+      </List>
+      <p className={s.note}>
+        {differs
+          ? `This device counts ${counted.toLocaleString()} XP. Your total, ${leveling.xp.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`
+          : 'Streaks and boards earn badges, not XP.'}
+      </p>
+    </div>
+  )
+}
 
 export default function Achievements() {
   const back = useBack(YOU_PATH, 'You')
-  return <Placeholder name="achievements" title="Achievements" back={back} plan="P6.13" what="your level, badges and how you earned them" />
+  const leveling = useLeveling()
+  const card = levelCardProps(leveling)
+  const { earned, locked, wearing, lost } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
+
+  return (
+    <Page name="achievements" title="Achievements" back={back}>
+      <PageColumns>
+        <MainColumn>
+          <div className={s.levelPanel}>
+            <LevelCard
+              level={card.level}
+              title={card.title}
+              xpToNext={card.xpToNext}
+              nextLevel={card.nextLevel}
+              progress={card.progress}
+              label={card.label}
+              note={levelNote(leveling)}
+            />
+            <List label="More about your level" className={s.levelLinks}>
+              <ListRow
+                title="Leaderboard"
+                subtitle={supabase ? 'Everyone’s levels, ranked by XP' : 'Comes online soon'}
+                href="/leaderboard"
+                linkAs={Link}
+                size="md"
+              />
+            </List>
+          </div>
+          <Section title="The badge you wear" meta={`${earned.length} of ${earned.length + locked.length} earned`} className={s.panel}>
+            <Wear earned={earned} wearing={wearing} lost={lost} />
+          </Section>
+          <Section title="Still to earn" className={s.panel}>
+            <ToEarn locked={locked} />
+          </Section>
+        </MainColumn>
+        <Rail as="div">
+          <Section title="How you earned XP" className={s.panel}>
+            <Earned leveling={leveling} />
+          </Section>
+        </Rail>
+      </PageColumns>
+    </Page>
+  )
 }

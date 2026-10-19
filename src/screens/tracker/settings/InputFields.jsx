@@ -4,16 +4,17 @@
 // tracker's settings; what a tracker with entries can no longer change says
 // why (spec §7, "fixed once you log").
 import { useId } from 'react'
-import { Checkbox, Field, FieldLabel, Icons, PickGroup, Segmented, Select, Stepper } from '../../../ui'
-import { GAME_TEMPLATES } from '../../../constants/gamePresets.js'
+import { Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { MAX_RATING_LABELS, cleanCategories } from '../../../utils/trackerDraft.js'
 import { lockNote } from '../../../utils/trackerSettings.js'
-import { NOTE_STYLES, NUMBER_INPUTS, SOURCES, inputWords, kindOf, setColumns, setNoteStyle, setPolarity, setPrecision, setTotals } from '../../../utils/trackerForm.js'
-import { serializeFields, NUMERIC_FIELD_TYPES } from '../../../utils/dataset.js'
+import { NOTE_STYLES, NUMBER_INPUTS, inputWords, kindOf, setColumns, setNoteStyle, setPolarity, setPrecision, setTotals } from '../../../utils/trackerForm.js'
 import FieldsEditor, { PrecisionField } from './FieldsEditor.jsx'
 import PicksEditor from './PicksEditor.jsx'
 import StepsEditor from './StepsEditor.jsx'
 import WordsEditor from './WordsEditor.jsx'
+import CategoryEditor from './CategoryEditor.jsx'
+import GameEditor from './GameEditor.jsx'
+import { ConnectionDraftFields, autoUnitHint } from './ConnectionFields.jsx'
 import s from './Form.module.css'
 
 /** "Fixed once you log: 71 entries already use it." with a lock. */
@@ -41,18 +42,21 @@ export function UnitPrecision({ form }) {
             label="Unit"
             value={c.unit || ''}
             maxLength={16}
-            placeholder={k === 'count' ? 'glasses' : k === 'amount' ? 'km' : undefined}
+            placeholder={k === 'count' ? 'glasses' : k === 'amount' ? 'km' : autoUnitHint(draft.connection)}
             autoComplete="off"
             onChange={(e) => patchConfig({ unit: e.target.value })}
           />
         </div>
-        <div className={s.pairWide}>
-          {k === 'count' ? (
-            <CountStep form={form} />
-          ) : (
-            <PrecisionField value={Number(c.scale) || 0} locked={scaleLocked} onChange={(scale) => setDraft((d) => setPrecision(d, scale))} />
-          )}
-        </div>
+        {/* Counting records is whole numbers: only a total has a precision. */}
+        {(k !== 'auto' || draft.connection?.metric === 'sum') && (
+          <div className={s.pairWide}>
+            {k === 'count' ? (
+              <CountStep form={form} />
+            ) : (
+              <PrecisionField value={Number(c.scale) || 0} locked={scaleLocked} onChange={(scale) => setDraft((d) => setPrecision(d, scale))} />
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -185,134 +189,6 @@ function NotesConfig({ form }) {
   )
 }
 
-const TEMPLATE_OPTIONS = [
-  ...GAME_TEMPLATES.flatMap((t) => (t.variants ? t.variants.map((v) => ({ value: v.id, label: `${t.label}: ${v.label}`, config: v.config })) : [{ value: t.id, label: t.label, config: t.config }])),
-]
-
-function GameConfig({ form }) {
-  const { draft, setDraft, patchConfig, locks } = form
-  const c = draft.config || {}
-  const fmtId = useId()
-  const winId = useId()
-  if (locks?.game && form.mode === 'settings') {
-    return (
-      <ul className={s.reads}>
-        <li className={s.readRow}>
-          <span className={s.readTitle}>Played</span>
-          <span className={s.readValue}>{c.format === 'solo' ? 'On my own' : 'Against someone'}</span>
-        </li>
-        <li className={s.readRow}>
-          <span className={s.readTitle}>Scores</span>
-          <span className={s.readValue}>{serializeFields(c.roundFields || []).map((f) => f.label).join(', ') || 'None'}</span>
-        </li>
-        <li className={s.readRow}>
-          <span className={s.readTitle}>Who wins</span>
-          <span className={s.readValue}>{c.scoring?.direction === 'low' ? 'Lowest score' : c.entryMode === 'cricket' ? 'By cricket rules' : 'Highest score'}</span>
-        </li>
-        <li>
-          <LockNote>A game's scorecard is fixed once it is made. Duplicate it to start a new one.</LockNote>
-        </li>
-      </ul>
-    )
-  }
-  const scoreKey = (rows) => serializeFields(rows).find((f) => NUMERIC_FIELD_TYPES.includes(f.type))?.key
-  return (
-    <div className={s.stack}>
-      <Select
-        label="Start from"
-        lead="Start from"
-        look="outline"
-        value={c.templateId || 'custom'}
-        options={TEMPLATE_OPTIONS.map(({ value, label }) => ({ value, label }))}
-        onChange={(id) => {
-          const t = TEMPLATE_OPTIONS.find((o) => o.value === id)
-          if (t) setDraft((d) => ({ ...d, config: { ...t.config(), templateId: id } }))
-        }}
-      />
-      <div className={s.group}>
-        <FieldLabel id={fmtId}>Played</FieldLabel>
-        <Segmented
-          kind="radio"
-          labelledBy={fmtId}
-          value={c.format === 'solo' ? 'solo' : 'versus'}
-          items={[
-            { value: 'versus', label: 'Against someone' },
-            { value: 'solo', label: 'On my own' },
-          ]}
-          onChange={(format) => patchConfig({ format })}
-        />
-      </div>
-      {c.entryMode === 'cricket' ? (
-        <p className={s.note}>Cricket keeps its own scorecard: 20 down to 15, and the bull.</p>
-      ) : (
-        <>
-          <FieldsEditor
-            noun="Score"
-            withTotals={false}
-            fields={c.roundFields || []}
-            onFields={(roundFields) => {
-              const key = scoreKey(roundFields)
-              patchConfig({ roundFields, scoring: key ? { aggregation: 'sum', direction: 'high', ...(c.scoring || {}), key } : undefined })
-            }}
-          />
-          <div className={s.group}>
-            <FieldLabel id={winId}>Who wins</FieldLabel>
-            <Segmented
-              kind="radio"
-              labelledBy={winId}
-              value={c.scoring?.direction === 'low' ? 'low' : 'high'}
-              items={[
-                { value: 'high', label: 'Highest score' },
-                { value: 'low', label: 'Lowest score' },
-              ]}
-              onChange={(direction) => {
-                const key = c.scoring?.key || scoreKey(c.roundFields || [])
-                if (key) patchConfig({ scoring: { aggregation: 'sum', ...(c.scoring || {}), key, direction } })
-              }}
-            />
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-function SourceConfig({ form }) {
-  const { draft, setDraft, online = true } = form
-  const id = useId()
-  const conn = draft.connection || {}
-  const known = SOURCES.some((o) => o.value === conn.collection)
-  const setConn = (p) => setDraft((d) => ({ ...d, connection: { ...(d.connection || { metric: 'count', dateField: 'createdAt' }), ...p } }))
-  return (
-    <div className={s.tight}>
-      <div className={s.group}>
-        <FieldLabel id={id}>What it counts</FieldLabel>
-        <PickGroup labelledBy={id} options={SOURCES} value={known ? conn.collection : null} onChange={(collection) => setConn({ collection })} color={draft.color || 'grey'} columns={1} />
-      </div>
-      <Field
-        label="Or the records' name"
-        hint="The records' name from the other app, like app.bsky.feed.post. One day's records make one day's figure."
-        value={known ? '' : conn.collection || ''}
-        placeholder="app.bsky.feed.post"
-        spellCheck={false}
-        autoComplete="off"
-        onChange={(e) => setConn({ collection: e.target.value.trim() })}
-      />
-      <Checkbox
-        label="Bring in the past too"
-        description={
-          online
-            ? 'Days before today are added once it is made. Without this it starts counting from today.'
-            : "Days before today come in once it is made, which needs a connection. You're offline, so bring them in from its settings later."
-        }
-        checked={!!draft.connectionBackfill && online}
-        disabled={!online}
-        onChange={(e) => setDraft((d) => ({ ...d, connectionBackfill: e.target.checked }))}
-      />
-    </div>
-  )
-}
-
 function PolarityConfig({ form }) {
   const { draft, setDraft } = form
   const id = useId()
@@ -345,15 +221,13 @@ export function KindConfig({ form, linkedName }) {
   if (k === 'yesno') return mode === 'settings' ? null : <PolarityConfig form={form} />
   if (k === 'rating') return <RatingEditor form={form} />
   if (k === 'time') {
+    // Raw words while editing (a row being renamed may be blank for a moment); Save cleans them.
     return (
-      <WordsEditor
-        label="Categories"
-        addLabel="Add a category"
-        placeholder={['Fiction', 'Non-fiction', 'Practice', 'Work']}
+      <CategoryEditor
         hint={form.categoryNote || 'A session can go in one, like Fiction or Non-fiction.'}
         words={draft.config?.categories || []}
-        onChange={(categories) => patchConfig({ categories: cleanCategories(categories) })}
-        outline={form.surface === 'canvas'}
+        sessions={mode === 'settings' ? locks?.count || 0 : 0}
+        onChange={(categories) => patchConfig({ categories })}
       />
     )
   }
@@ -374,13 +248,15 @@ export function KindConfig({ form, linkedName }) {
   if (k === 'project') {
     return (
       <div className={s.stack}>
-        <StepsEditor steps={draft.config?.milestones || []} onChange={(milestones) => patchConfig({ milestones })} linkedName={linkedName} />
+        <StepsEditor steps={draft.config?.milestones || []} onChange={(milestones) => patchConfig({ milestones })} space={draft.space || null} />
         <Field label="Finish by" note="optional" type="date" value={draft.config?.targetDate || ''} onChange={(e) => patchConfig({ targetDate: e.target.value })} />
       </div>
     )
   }
-  if (k === 'game') return <GameConfig form={form} />
-  if (k === 'auto') return mode === 'settings' ? null : <SourceConfig form={form} />
+  if (k === 'game') return <GameEditor form={form} />
+  // From another app: its source, counts and import (P6.9); in a tracker's
+  // settings that is its own section (ConnectionSection).
+  if (k === 'auto') return mode === 'settings' ? null : <ConnectionDraftFields form={form} />
   return null
 }
 

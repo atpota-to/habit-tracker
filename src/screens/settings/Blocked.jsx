@@ -1,16 +1,129 @@
-// Blocked accounts (placeholder; P5.5 and P6.12 build it).
-import { SETTINGS_PATH, useBack } from '../../app/nav.js'
-import Placeholder from '../Placeholder.jsx'
+// Blocked accounts (/settings/blocked; plan P5.5, P6.12): everyone you have
+// blocked, each a row that opens their profile, with Unblock beside it
+// (offline-first, with Undo in the toast). Names come from Bluesky when it
+// answers; otherwise the row, its button and its toast name the handle or
+// the short DID, so no two read alike. Undo puts the row back and focus on
+// its Unblock. Blocks are public records, as on Bluesky, and the page says
+// so once.
+import { useEffect, useId, useMemo, useRef } from 'react'
+import { Link } from 'react-router-dom'
+import { Avatar, Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, SkeletonRow } from '../../ui'
+import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { SETTINGS_PATH, profilePath, useBack } from '../../app/nav.js'
+import { useProfiles } from '../../hooks/useProfiles.js'
+import { blockUser, unblockUser, useTrackers } from '../../state/trackerStore.js'
+import { pushToast } from '../../state/toastStore.js'
+import { blockedAccountWords } from '../../utils/youSettings.js'
+import s from './Settings.module.css'
 
 export default function Blocked() {
   const back = useBack(SETTINGS_PATH, 'Settings')
+  const titleId = useId()
+  const listId = useId()
+  const { blocks, status } = useTrackers()
+  const dids = useMemo(() => (blocks || []).map((b) => b.value?.subject).filter(Boolean), [blocks])
+  const profiles = useProfiles(dids)
+  const byDid = useMemo(() => new Map(profiles.map((p) => [p.did, p])), [profiles])
+
+  // After an unblock the row goes, and its button with it: focus moves to
+  // the next row's Unblock, else the last one, else the page. After Undo
+  // (the toast's button goes too) it moves to the restored row's Unblock.
+  const buttons = useRef(new Map())
+  const focusAfter = useRef(null)
+  const focusRestored = useRef(null)
+  useEffect(() => {
+    const back = focusRestored.current
+    if (back && dids.includes(back)) {
+      focusRestored.current = null
+      focusAfter.current = null
+      buttons.current.get(back)?.focus()
+      return
+    }
+    const at = focusAfter.current
+    if (at == null) return
+    focusAfter.current = null
+    const next = dids[Math.min(at, dids.length - 1)]
+    const el = next ? buttons.current.get(next) : document.getElementById('main')
+    el?.focus()
+  }, [dids])
+
+  const unblock = (did, index, who) => {
+    focusAfter.current = index
+    unblockUser(did).catch(() => pushToast('Couldn’t unblock. Try again.', 'error'))
+    pushToast(`Unblocked ${who}.`, 'info', 6000, {
+      label: 'Undo',
+      onAction: () => {
+        focusRestored.current = did
+        blockUser(did).catch(() => pushToast('Couldn’t block again. Try from their profile.', 'error'))
+      },
+    })
+  }
+
+  let body
+  if (!dids.length && (status === 'loading' || status === 'idle')) {
+    body = (
+      <Loading label="Loading your blocks">
+        <SkeletonRow />
+        <SkeletonRow />
+      </Loading>
+    )
+  } else if (!dids.length) {
+    body = (
+      <Empty title="No one is blocked" icon={<Icons.block size={22} />}>
+        Block someone from their profile. Neither of you then sees the other’s activity, likes or replies here.
+      </Empty>
+    )
+  } else {
+    body = (
+      <div className={s.stack}>
+        <h2 id={listId} className="sr">
+          {dids.length === 1 ? 'One blocked account' : `${dids.length} blocked accounts`}
+        </h2>
+        <div className={`${s.panel} ${s.blockedList}`}>
+          <List labelledBy={listId}>
+            {dids.map((did, i) => {
+              const p = byDid.get(did)
+              const handle = p?.handle || ''
+              const w = blockedAccountWords(did, p)
+              const who = w.who
+              return (
+                <ListRow
+                  key={did}
+                  title={w.name}
+                  subtitle={w.sub}
+                  leading={<Avatar name={p?.displayName || handle || ''} initials={w.initials} src={p?.avatar || undefined} size={40} />}
+                  href={profilePath(handle || did)}
+                  linkAs={Link}
+                  trailing={
+                    <Button
+                      ref={(el) => {
+                        if (el) buttons.current.set(did, el)
+                        else buttons.current.delete(did)
+                      }}
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`Unblock ${who}`}
+                      onClick={() => unblock(did, i, who)}
+                    >
+                      Unblock
+                    </Button>
+                  }
+                />
+              )
+            })}
+          </List>
+        </div>
+        <PrivacyNote kind="public">Blocks are public records, as on Bluesky: anyone can see who you blocked.</PrivacyNote>
+      </div>
+    )
+  }
+
   return (
-    <Placeholder
-      name="blocked"
-      title="Blocked accounts"
-      back={back}
-      plan="P5.5"
-      what="the accounts you have blocked, and unblocking them"
-    />
+    <Screen name="blocked" labelledBy={titleId}>
+      <div className={s.column}>
+        <ScreenHeader title="Blocked accounts" back={back} titleId={titleId} />
+        <ScreenBody>{body}</ScreenBody>
+      </div>
+    </Screen>
   )
 }

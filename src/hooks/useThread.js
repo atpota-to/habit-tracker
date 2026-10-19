@@ -30,6 +30,7 @@ function keepReply(viewerDid, uri, row) {
 const LIMITED = 'Responses are limited here.'
 const IN_SPACE = 'Likes and replies aren’t available in a private space yet.'
 const RUNNING = 'Still running. It files when you stop the clock.'
+const BLOCKED = 'You blocked this account, so you can’t like or reply.'
 
 /**
  * One entry's thread: its likes, its replies and whether you may add to
@@ -44,6 +45,7 @@ const RUNNING = 'Still running. It files when you stop the clock.'
  *   denies. Your own entry is always open to you.
  * - A running clock (`item.live`) and anything in a space take no likes or
  *   replies (a like or a reply is a public record that would name the space).
+ * - Nor does anyone you blocked: the gate is closed whatever their mode.
  * - The like count folds in your own fresh tap (`likeCountWithLocal`).
  * - Your replies show at once and stay for the session, until the AppView
  *   returns the same reply.
@@ -55,23 +57,31 @@ const RUNNING = 'Still running. It files when you stop the clock.'
  *   has what it needs (the item, and the edge when the mode asks for one).
  *
  * Returns `{ allowed, ready, reason, mode, isMine, liked, likeCount,
- * comments, busy, toggleLike, reply }`. `reason` is the sentence to show
- * where the like or reply would be (empty while the item loads);
- * `reply(text)` resolves true when it was posted.
+ * comments, busy, toggleLike, reply, loaded, found }`. `reason` is the
+ * sentence to show where the like or reply would be (empty while the item
+ * loads); `reply(text)` resolves true when it was posted. `loaded` says the
+ * AppView read for this URI has come back (until then `likeCount` and
+ * `comments` hold only your own); `found` that it held a like or a reply.
+ * An empty answer from an AppView that isn't indexing yet reads the same as
+ * none, so a caller prints a figure only once it trusts the AppView.
  */
 export function useThread(uri, item) {
   const { session } = useAuth()
-  const { likes } = useTrackers()
+  const { likes, blocks } = useTrackers()
   const viewerDid = session?.did || null
   const ownerDid = item?.actorDid || null
   const known = !!item && !!ownerDid
   const isMine = !!ownerDid && ownerDid === viewerDid
+  // You never like or reply to someone you blocked, from any surface.
+  const blockedOwner = !!ownerDid && !isMine && (blocks || []).some((b) => b.value?.subject === ownerDid)
   const mode = item?.engagement || 'everyone'
   const live = !!item?.live
   const inSpace = isSpaceUri(uri)
   const needsEdge = known && !isMine && needsOwnerEdge(mode) && !!viewerDid
 
-  const [eng, setEng] = useState({ likeCount: 0, likedByMe: false, comments: [] })
+  // `uri` and `loaded` say which subject the counts are for and that the read
+  // has come back, so nobody prints a figure from before it landed.
+  const [eng, setEng] = useState({ uri: null, loaded: false, likeCount: 0, likedByMe: false, comments: [] })
   // The owner-to-viewer edge, tagged with the pair it was read for so a stale
   // answer for another owner never opens the gate. null = unknown (denies).
   const edgeKey = needsEdge ? `${viewerDid} ${ownerDid}` : ''
@@ -82,10 +92,10 @@ export function useThread(uri, item) {
   useEffect(() => {
     if (!uri) return undefined
     let alive = true
-    setEng({ likeCount: 0, likedByMe: false, comments: [] })
+    setEng({ uri, loaded: false, likeCount: 0, likedByMe: false, comments: [] })
     setMine(repliesOf(viewerDid, uri))
     if (live || inSpace) return undefined
-    loadEngagement(uri, viewerDid, blockedDids()).then((e) => alive && setEng(e))
+    loadEngagement(uri, viewerDid, blockedDids()).then((e) => alive && setEng({ ...e, uri, loaded: true }))
     return () => {
       alive = false
     }
@@ -114,17 +124,19 @@ export function useThread(uri, item) {
       mode,
       rel: { viewerFollowsOwner: isFollowing(ownerDid), ownerFollowsViewer },
     })
-  const allowed = !!uri && !live && !inSpace && gate
-  const ready = !!uri && (live || inSpace || (known && edgeSettled))
+  const allowed = !!uri && !live && !inSpace && !blockedOwner && gate
+  const ready = !!uri && (live || inSpace || blockedOwner || (known && edgeSettled))
   const reason = allowed
     ? ''
     : live
       ? RUNNING
       : inSpace
         ? IN_SPACE
-        : !known
-          ? ''
-          : engagementBlockedReason(mode) || LIMITED
+        : blockedOwner
+          ? BLOCKED
+          : !known
+            ? ''
+            : engagementBlockedReason(mode) || LIMITED
 
   const { liked, count: likeCount } = likeCountWithLocal(eng, likes, uri)
 
@@ -167,5 +179,10 @@ export function useThread(uri, item) {
     [busy, allowed, reason, uri, ownerDid, session?.handle, viewerDid],
   )
 
-  return { allowed, ready, reason, mode, isMine, liked, likeCount, comments, busy, toggleLike, reply }
+  // The read has landed for this subject; `found` when it held anything at
+  // all (proof the AppView answers, hooks/useFriendsAppView).
+  const loaded = eng.loaded && eng.uri === uri
+  const found = loaded && ((Number(eng.likeCount) || 0) > 0 || eng.comments.length > 0)
+
+  return { allowed, ready, reason, mode, isMine, liked, likeCount, comments, busy, toggleLike, reply, loaded, found }
 }

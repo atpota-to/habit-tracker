@@ -40,3 +40,25 @@ export function returnPathFor(path) {
   if (/^\/(sign-in|create-account)\/?$/.test(p)) return '/'
   return p
 }
+
+/** A typed handle as login() takes it: trimmed, no leading "@", lower case. */
+export function cleanHandle(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^@/, '')
+    .toLowerCase()
+}
+
+/**
+ * Why a typed handle can't be right, before the redirect ('' when it may be):
+ * a handle is a domain ("alex.bsky.social"); a DID or a host's address also
+ * signs in, so those pass. Empty is the caller's case (focus the field).
+ */
+export function handleProblem(raw) {
+  const h = cleanHandle(raw)
+  if (!h || h.startsWith('did:') || /^https?:\/\//.test(h)) return ''
+  if (/\s/.test(h)) return 'A handle has no spaces. It looks like alex.bsky.social.'
+  if (!/^[a-z0-9.-]+$/.test(h)) return 'A handle is letters, numbers, dots and dashes, like alex.bsky.social.'
+  if (!h.includes('.') || h.startsWith('.') || h.endsWith('.')) return 'Use your full handle, like alex.bsky.social.'
+  return ''
+}

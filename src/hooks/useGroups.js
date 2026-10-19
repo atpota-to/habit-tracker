@@ -2,58 +2,92 @@
 // with its name, how many members it has and what it is doing together.
 //
 //   const { supported, status, groups } = useGroupRows()
-//   groups: [{ uri, name, mine, members: number | null, challenge: { uri, value } | null }]
+//   groups: [{ uri, name, mine, members: number | null, memberList: [{ did }] | null,
+//              challenge: { uri, value } | null, challenges: [{ uri, value }],
+//              challengesState: 'loading' | 'ready' | 'error' }]
 //
 // The name comes from the group's descriptor record (spaceStore#loadSpaceLabel,
-// one read the first time, then cached); the member count from
+// one read the first time, then cached); the members from
 // spaceStore#loadMembers (a member who isn't the group's owner may be refused
-// the list, which leaves the count unknown, never a false 0). The challenge
-// is the first one held in that space that you made or joined: the store
-// holds your own records there. Reads are NET; offline the last known name
-// and count stay.
-import { useEffect, useMemo } from 'react'
+// the list, which leaves the count unknown, never a false 0). The group's
+// challenges are read across every member's repo (the BFF's /spaces/read,
+// loadGroupChallenges below): a member who isn't the owner holds none of them
+// in their own repo, so the store's `challenges` alone would leave their row
+// at "Nothing running yet". Your own records in the space (the store's) are
+// folded in, so one you just made shows before the read. `challenge` is the
+// one the row names: a running one first (yours or one you joined before
+// others), else the next to start, else the latest. Reads are NET; offline
+// the last known name, count and challenges stay.
+import { useEffect, useMemo, useState } from 'react'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { spaceOfUri } from '../utils/spaceUri.js'
 import { dayOf, phaseOf, rankRows } from '../utils/groups.js'
+import { useAuth } from './useAuth.js'
 import { useSpaceLeaderboard } from './useSpaceLeaderboard.js'
+import { groupChallengesOf, isGroupReadInflight, loadGroupChallenges, useGroupCacheVersion } from './useGroupsChallenges.js'
 
 const asked = new Set()
 
+// The group-challenge cache lives in its own module (no store import), so
+// useChallengeRecord can read through it without pulling in the boards.
+export { forgetGroupChallenge, groupChallengeByUri, groupChallengesOf, loadGroupChallenges, useGroupCacheVersion } from './useGroupsChallenges.js'
+
+// Running first (ending soonest), then the next to start, then the latest to end.
+const PHASE = { active: 0, upcoming: 1, ended: 2 }
+function sortGroupChallenges(list, today) {
+  return [...list].sort((a, b) => {
+    const pa = PHASE[phaseOf(a.value, today)]
+    const pb = PHASE[phaseOf(b.value, today)]
+    if (pa !== pb) return pa - pb
+    const ka = String(dayOf(pa === 1 ? a.value?.startDate : a.value?.endDate))
+    const kb = String(dayOf(pb === 1 ? b.value?.startDate : b.value?.endDate))
+    return pa === 2 ? kb.localeCompare(ka) : ka.localeCompare(kb)
+  })
+}
+
 export function useGroupRows(now = new Date()) {
   const spaces = useSpaces()
+  const { oauthClient } = useAuth()
   const { challenges, participations } = useTrackers()
+  const version = useGroupCacheVersion()
 
   const uris = (spaces.groups || []).map((g) => g.uri).join(' ')
   useEffect(() => {
     for (const uri of uris ? uris.split(' ') : []) {
-      if (asked.has(uri)) continue
-      asked.add(uri)
-      loadSpaceLabel(uri).catch(() => {})
-      loadMembers(uri).catch(() => {})
+      if (!asked.has(uri)) {
+        asked.add(uri)
+        loadSpaceLabel(uri).catch(() => {})
+        loadMembers(uri).catch(() => {})
+      }
+      if (groupChallengesOf(uri)?.status !== 'ready') loadGroupChallenges(oauthClient, uri)
     }
-  }, [uris])
+  }, [uris, oauthClient])
 
   const day = now.toDateString()
   const groups = useMemo(() => {
     const today = new Date(day)
     return (spaces.groups || []).map((g) => {
-      const inside = (challenges || []).filter((c) => spaceOf(c) === g.uri)
+      const own = (challenges || []).filter((c) => spaceOf(c) === g.uri)
+      const read = groupChallengesOf(g.uri)
+      const byUri = new Map((read?.challenges || []).map((c) => [c.uri, c]))
+      for (const c of own) byUri.set(c.uri, c)
+      const inside = sortGroupChallenges([...byUri.values()], today)
       const joinedUris = new Set((participations || []).filter((p) => spaceOfUri(p.value?.challenge) === g.uri).map((p) => p.value.challenge))
-      const pool = [...inside.filter((c) => joinedUris.has(c.uri)), ...inside.filter((c) => !joinedUris.has(c.uri))]
-      // A running one first, else the next to start, else the latest.
-      const rank = (c) => ({ active: 0, upcoming: 1, ended: 2 })[phaseOf(c.value, today)]
-      const challenge = [...pool].sort((a, b) => rank(a) - rank(b) || String(dayOf(a.value?.endDate)).localeCompare(String(dayOf(b.value?.endDate))))[0] || null
+      const challenge = inside.find((c) => joinedUris.has(c.uri) && phaseOf(c.value, today) !== 'ended') || inside[0] || null
       const members = spaces.membersBySpace?.[g.uri]
       return {
         uri: g.uri,
         name: spaces.labelsBySpace?.[g.uri] || '',
         mine: !!g.mine,
         members: Array.isArray(members) && members.length ? members.length : null,
+        memberList: Array.isArray(members) && members.length ? members : null,
         challenge,
+        challenges: inside,
+        challengesState: read ? read.status : isGroupReadInflight(g.uri) || oauthClient?.readSpace ? 'loading' : 'error',
       }
     })
-  }, [spaces, challenges, participations, day])
+  }, [spaces, challenges, participations, day, version, oauthClient]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { supported: !!spaces.supported, status: spaces.status, groups, busy: !!spaces.busy }
 }
@@ -84,6 +118,30 @@ export function useGroupBoard(challenge, myDid, active = true) {
     return rankRows(rows, challenge.value)
   }, [board.rows, challenge, myDid])
   return { ...board, ranked }
+}
+
+/**
+ * One group space for its page: the row useGroupRows builds for it (or a
+ * bare one while the spaces load), re-reading its members and challenges
+ * when the page opens online, so a change someone else made shows.
+ */
+export function useGroup(uri, now = new Date()) {
+  const state = useGroupRows(now)
+  const { oauthClient } = useAuth()
+  const [fresh, setFresh] = useState(false)
+  useEffect(() => {
+    if (!uri) return
+    let alive = true
+    loadMembers(uri)
+      .catch(() => {})
+      .finally(() => alive && setFresh(true))
+    loadGroupChallenges(oauthClient, uri, { force: true })
+    return () => {
+      alive = false
+    }
+  }, [uri, oauthClient])
+  const group = state.groups.find((g) => g.uri === uri) || null
+  return { ...state, group, membersLoaded: fresh }
 }
 
 export default useGroupRows

@@ -1,0 +1,408 @@
+/*
+ * The landing (P6.1). No artboard: it speaks D1, D2, D5 and DD1's language.
+ * Phone: the page on --page with the 16px gutter (headings at 22px), the
+ * hero sentence, the sample check-in hero, the sections, and the way in as a
+ * sticky flow foot (spec 4.1: 12px 16px 30px, a rule on top).
+ * Desktop (1000px): the canvas, a centred 1120px measure, the header with the
+ * way in at its right, the sentence beside the sample hero, the week's
+ * ledger in a card, then each section as words beside its picture.
+ */
+
+.frame {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  min-width: 0;
+}
+
+.screen:focus {
+  outline: none;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: var(--target);
+  padding: calc(var(--safe-top) + var(--s-4)) var(--gutter) 0 var(--gutter-title);
+}
+
+.page {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-10);
+  padding: var(--s-5) var(--gutter) var(--s-10);
+}
+
+/* ---- the hero --------------------------------------------------------- */
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+.heroText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+  text-wrap: balance;
+}
+
+.lede {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+}
+
+.small {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+.heroSample {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.sampleNote {
+  margin: 0;
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+  font-size: var(--fs-caption);
+  line-height: 22px;
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.sampleTag {
+  display: inline-block;
+  margin-right: var(--s-1);
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  background: var(--fill-on);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-heavy);
+}
+
+/* ---- the way in ------------------------------------------------------- */
+
+.wayIn {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-bar);
+  padding: var(--s-3) var(--gutter) calc(30px + var(--safe-bottom) / 2);
+  background: var(--page);
+  box-shadow: var(--shadow-hairline-top);
+}
+
+.foot .wayIn {
+  flex-wrap: nowrap;
+}
+
+.foot .signIn {
+  flex: 1;
+}
+
+/* A focused control never parks under the foot (WCAG 2.4.11). */
+:global(html):has(.foot) {
+  scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--s-4));
+}
+
+/* ---- sections --------------------------------------------------------- */
+
+.split,
+.data,
+.end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-width: 0;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+.words p,
+.dataLede,
+.end p {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+  max-width: 60ch;
+}
+
+.h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 28px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+/* The Mood card: D2's card at a phone's width and a check-in card's height. */
+.cardStage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.cardStage > section {
+  height: 560px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.cardAfter {
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+.cardStatus {
+  margin: 0;
+  flex: 1;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+}
+
+.cardStatus:empty {
+  display: none;
+}
+
+.board {
+  min-width: 0;
+}
+
+.challenge {
+  min-width: 0;
+}
+
+.rankLine {
+  margin: var(--s-3) 0 0;
+  padding: 0 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* ---- how your data works ---------------------------------------------- */
+
+.data .h2,
+.data .dataLede,
+.end .h2,
+.end p {
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+.levels {
+  margin: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.level {
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-card);
+  background: var(--sunken);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.level dt {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+}
+
+.levelIcon {
+  display: inline-flex;
+  color: var(--ink-3);
+}
+
+.level dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+
+.more {
+  color: var(--dim);
+}
+
+/* ---- desktop ---------------------------------------------------------- */
+
+@media (min-width: 1000px) {
+  .frame {
+    background: var(--canvas);
+  }
+
+  .top,
+  .page {
+    width: 100%;
+    max-width: calc(var(--content-max) + 2 * var(--main-pad));
+    margin: 0 auto;
+    padding-left: var(--main-pad);
+    padding-right: var(--main-pad);
+  }
+
+  .top {
+    padding-top: calc(var(--safe-top) + var(--s-6));
+  }
+
+  .page {
+    gap: var(--s-14);
+    padding-top: var(--s-10);
+    padding-bottom: var(--s-16);
+  }
+
+  .hero {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s-10);
+  }
+
+  .heroText {
+    flex: 1 1 380px;
+    gap: var(--s-4);
+    padding: 0;
+  }
+
+  .heroText .wayIn {
+    margin: var(--s-2) 0 0;
+  }
+
+  .heroSample {
+    flex: 1.4 1 560px;
+  }
+
+  .sampleNote {
+    padding: 0;
+  }
+
+  .title {
+    font-size: var(--fs-title-xl);
+    line-height: var(--lh-title-xl);
+  }
+
+  .week {
+    margin-top: calc(-1 * var(--s-6));
+  }
+
+  .split {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--s-10);
+  }
+
+  .split > .words {
+    flex: 1 1 340px;
+    position: sticky;
+    top: var(--s-8);
+    padding: 0;
+  }
+
+  .split > :last-child {
+    flex: 1.6 1 560px;
+  }
+
+  .cardStage {
+    align-items: flex-start;
+  }
+
+  .cardStage > section {
+    height: 600px;
+  }
+
+  .cardAfter {
+    padding: 0;
+  }
+
+  .h2 {
+    font-size: 28px;
+    line-height: 32px;
+  }
+
+  .data .h2,
+  .data .dataLede,
+  .end .h2,
+  .end p {
+    padding: 0;
+  }
+
+  .levels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s-4);
+  }
+
+  .level {
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--fill-2);
+  }
+
+  .end {
+    align-items: flex-start;
+    gap: var(--s-3);
+  }
+}

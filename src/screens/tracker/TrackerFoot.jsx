@@ -12,7 +12,10 @@ import { mainAction } from '../../utils/trackerPage.js'
 import { presetWrite } from '../../utils/trackerPageLog.js'
 import { lastSession } from '../../utils/dataset.js'
 import { toStored } from '../../utils/scale.js'
+import { substrateOf } from '../../constants/kinds.js'
 import { colorOf } from './TrackerIcon.jsx'
+import TimeFoot from './time/TimeFoot.jsx'
+import GameFoot from './game/GameFoot.jsx'
 import s from './Tracker.module.css'
 
 export default function TrackerFoot({ tracker, size = 'lg', className }) {
@@ -24,6 +27,12 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const { main, quick, reason } = mainAction(tracker, entries, running, { ctx, now })
   const name = tracker.value?.name || 'Tracker'
   const color = colorOf(tracker)
+  // A timer's foot chooses the category before Start (time/TimeFoot); a
+  // game's starts, scores and ends a match (game/GameFoot). Archived, they
+  // fall through to Unarchive.
+  const substrate = substrateOf(tracker)
+  if (!tracker.value?.archivedAt && substrate === 'time') return <TimeFoot tracker={tracker} size={size} className={className} />
+  if (!tracker.value?.archivedAt && substrate === 'game') return <GameFoot tracker={tracker} size={size} className={className} />
 
   const onQuick = async () => {
     if (!quick) return

@@ -16,6 +16,19 @@
     flex-direction: column;
   }
 
+  /* D13's title (34/38) and big figure ("3rd", 64/60): larger than D6's,
+     which SolidHero draws by default. The figure is the first word of the
+     hero's last block (the figure line). */
+  .hero h1 {
+    font-size: 34px;
+    line-height: 38px;
+  }
+
+  .hero > div:last-child > span:last-child > span:first-child {
+    font-size: 64px;
+    line-height: 60px;
+  }
+
   .page {
     flex: 1;
     display: flex;
@@ -54,6 +67,15 @@
 
 .privacy {
   margin: var(--s-3) 10px 0;
+}
+
+/* Why there is nothing to do here (archived, tracked automatically, invite only). */
+.reason {
+  margin: 0 6px var(--s-4);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
 }
 
 .youList {
@@ -126,4 +148,40 @@
   .privacy {
     margin-left: 6px;
   }
+}
+
+/* ---- notes ---- */
+
+/* On a phone the sections follow each other down the panel. */
+.afterSection {
+  margin-top: var(--s-5);
+}
+
+.notes {
+  min-width: 0;
+  padding: var(--s-1) 6px 0;
+}
+
+.noteList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.noteRow {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.noteText {
+  min-width: 0;
+  margin-top: 6px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  overflow-wrap: anywhere;
+}
+
+.noteName {
+  font-weight: var(--fw-heavy);
 }

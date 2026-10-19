@@ -11,6 +11,10 @@
 //     not-encrypted sentence);
 //   - Cancel and Join. A copy wears the colour the challenge shows (`color`).
 //
+// Focus moves to the chosen card's radio on open (spec 5). Joining again,
+// after the tracker you joined with is gone, upserts the same participant
+// record (its rkey is deterministic).
+//
 // Writes go through the store's offline-first actions.
 import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ChoiceCard, ChoiceGroup, PrivacyNote, ResponsiveSheet } from '../../ui'

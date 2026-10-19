@@ -18,7 +18,7 @@ function readOnline() {
  *   canAttach    signed in, the agent can upload blobs, and not `disabled`
  *                (pass true while editing an entry: images only go on new ones)
  *   online       the browser's online state, kept current
- *   full         four drafts already
+ *   full         no room for another draft (four, or `max`)
  *   upload()     → the entry's `images` (undefined with no drafts); throws
  *                when offline, since an image needs a connection (the
  *                text of an entry still rides the offline outbox)
@@ -27,10 +27,13 @@ function readOnline() {
  * unmount. Salvaged from the legacy `LogComposerSheet.jsx` and
  * `FormComposerSheet.jsx`.
  *
- * @param {{ noun?: string, disabled?: boolean }} [opts]  `noun` names what
- *   the images belong to in the cap toast ("an entry", "a row")
+ * @param {{ noun?: string, disabled?: boolean, max?: number }} [opts]  `noun`
+ *   names what the images belong to in the cap toast ("an entry", "a row");
+ *   `max` is how many new photos fit (an edit that keeps two of an entry's
+ *   photos passes 2; default 4)
  */
-export function useImageDrafts({ noun = 'an entry', disabled = false } = {}) {
+export function useImageDrafts({ noun = 'an entry', disabled = false, max = MAX_ENTRY_IMAGES } = {}) {
+  const cap = Math.max(0, Math.min(MAX_ENTRY_IMAGES, Number.isFinite(Number(max)) ? Number(max) : MAX_ENTRY_IMAGES))
   const { oauthClient, isAuthenticated } = useAuth()
   const [drafts, setDrafts] = useState([])
   const [online, setOnline] = useState(readOnline)
@@ -64,7 +67,7 @@ export function useImageDrafts({ noun = 'an entry', disabled = false } = {}) {
       if (input?.target && 'value' in input.target) input.target.value = ''
       if (!files.length) return
       const ds = draftsRef.current
-      const room = Math.max(0, MAX_ENTRY_IMAGES - ds.length)
+      const room = Math.max(0, cap - ds.length)
       if (files.length > room) pushToast(`Up to ${MAX_ENTRY_IMAGES} images ${noun}.`, 'info')
       if (!room) return
       const next = files.slice(0, room).map((file) => ({
@@ -75,7 +78,7 @@ export function useImageDrafts({ noun = 'an entry', disabled = false } = {}) {
       }))
       commit([...ds, ...next])
     },
-    [noun, commit],
+    [noun, commit, cap],
   )
 
   const remove = useCallback(
@@ -121,8 +124,8 @@ export function useImageDrafts({ noun = 'an entry', disabled = false } = {}) {
     upload,
     canAttach,
     online,
-    full: drafts.length >= MAX_ENTRY_IMAGES,
-    max: MAX_ENTRY_IMAGES,
+    full: drafts.length >= cap,
+    max: cap,
   }
 }
 

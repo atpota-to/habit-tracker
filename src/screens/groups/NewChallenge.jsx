@@ -15,29 +15,44 @@
 //
 // The draft lives here only; leaving with something chosen asks first.
 // Writes go through the store (createChallenge, joinChallenge,
-// joinChallengeByClone) and spaceStore (createGroup, addMember).
+// joinChallengeByClone) and spaceStore (createGroup, addMember). Opened from
+// a group's page (`location.state.group`), it starts in that group.
+//
+// Next with something missing marks the first problem where it is (its
+// field's error, or a line under How it's won) and focuses it, and the foot
+// says the same words (utils/groups.js#draftProblem).
+//
+// Taking part binds the tracker it was built from only where it can count as
+// it is (the same repo, and public for a public challenge: D-3); otherwise a
+// new tracker set up the same way counts (bindsAsIs, takePartWords). A
+// tracker in a private space is marked as one, and when its setup would
+// leave the space (a public challenge, another group) the privacy sentence
+// says so (setupLeaves).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import {
+  AlertIcon,
   Button,
   Card,
   Checkbox,
   ChoiceCard,
   ChoiceGroup,
   Field,
+  FieldLabel,
   Icons,
   List,
   ListRow,
   PrivacyNote,
   ResponsiveSheet,
   RowIcon,
+  Segmented,
   Select,
   StepList,
 } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, challengePath } from '../../app/nav.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
-import { addMember, createGroup, useSpaces } from '../../state/spaceStore.js'
+import { addMember, createGroup, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -47,19 +62,22 @@ import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { sameRepo } from '../../utils/spaceUri.js'
-import { kindById, kindOf } from '../../utils/trackerForm.js'
+import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
 import {
-  PRECISION,
   SCRATCH_KINDS,
+  bindsAsIs,
   challengeColor,
   challengeFields,
   colorTrackerFor,
-  draftBlocker,
+  draftProblem,
   draftRule,
   emptyDraft,
+  groupChoices,
   metricOf,
+  setupLeaves,
   sourceTrackers,
+  takePartWords,
   targetKind,
   winOptions,
 } from '../../utils/groups.js'
@@ -75,11 +93,22 @@ const STEPS = [
 const TITLES = { what: 'What will it count?', rules: 'How does it work?', who: 'Who’s it for?' }
 const NEXT = { what: 'Next: the rules', rules: 'Next: who it’s for' }
 
-// What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km".
+// What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
 function sourceWords(t) {
   const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t) }))
   const unit = String(t.value?.unit || '').trim()
-  return [kind?.title, unit].filter(Boolean).join(' · ') || undefined
+  return [kind?.title, unit, spaceOf(t) ? 'A private space' : ''].filter(Boolean).join(' · ') || undefined
+}
+
+/** DD4's "How precise": 5 · 5.2 · 5.25, a radio Segmented (fixed for everyone once it is made). */
+function Precision({ value, onChange }) {
+  const id = useId()
+  return (
+    <div className={s.precision}>
+      <FieldLabel id={id}>How precise</FieldLabel>
+      <Segmented kind="radio" labelledBy={id} value={value} onChange={onChange} items={precisionOptions(value)} />
+    </div>
+  )
 }
 
 function WhatStep({ draft, patch, trackers }) {
@@ -125,14 +154,7 @@ function WhatStep({ draft, patch, trackers }) {
           {kind && (kind.inputMethod === 'value' || kind.inputMethod === 'counter') && (
             <div className={s.pair}>
               <Field label="Unit" placeholder={kind.inputMethod === 'value' ? 'km, pages, kg' : 'glasses, push-ups'} value={draft.unit} maxLength={32} onChange={(e) => patch({ unit: e.target.value })} className={s.grow} />
-              {kind.inputMethod === 'value' && (
-                <div className={s.precision}>
-                  <span className={s.fieldLabel} aria-hidden="true">
-                    How precise
-                  </span>
-                  <Select label="How precise" look="sunken" value={String(draft.scale || 0)} onChange={(v) => patch({ scale: Number(v) })} options={PRECISION} />
-                </div>
-              )}
+              {kind.inputMethod === 'value' && <Precision value={Number(draft.scale) || 0} onChange={(v) => patch({ scale: Number(v) })} />}
             </div>
           )}
         </>
@@ -141,74 +163,89 @@ function WhatStep({ draft, patch, trackers }) {
   )
 }
 
-function RulesStep({ draft, patch, metric, tried, nameRef }) {
+function RulesStep({ draft, patch, metric, problem, refs }) {
+  const uid = useId()
   const wins = winOptions(metric)
   const tk = targetKind(metric)
   const unit = tk === 'hours' ? 'h' : tk === 'count' ? (metric?.substrate === 'dataset' ? 'rows' : 'entries') : metric?.unit || ''
-  const nameError = tried && !String(draft.name || '').trim() ? 'Give it a name.' : undefined
-  const dateError = tried && draft.end && draft.start && draft.end < draft.start ? 'The end is before the start.' : undefined
+  const errorOf = (field) => (problem?.field === field ? problem.message : undefined)
+  const winError = errorOf('win')
+  const winErrorId = `${uid}-win-e`
   return (
     <>
       {wins.length > 0 ? (
-        <ChoiceGroup legend="How it’s won" value={draft.win} onChange={(w) => patch({ win: w })}>
-          {wins.map((w) => (
-            <ChoiceCard key={w.id} value={w.id} title={w.title} description={w.description}>
-              {w.id === 'reach' && draft.win === 'reach' && (
-                <Field
-                  label={tk === 'hours' ? 'Target, in hours' : 'Target'}
-                  type="number"
-                  unit={unit || undefined}
-                  value={draft.target}
-                  onChange={(e) => patch({ target: e.target.value })}
-                  error={tried && !(Number(draft.target) > 0) ? 'Set a target above 0.' : undefined}
-                />
-              )}
-            </ChoiceCard>
-          ))}
-        </ChoiceGroup>
+        <div className={s.labelled}>
+          <p className={s.whereLine} aria-hidden="true">
+            How it’s won
+          </p>
+          {winError && (
+            <p id={winErrorId} className={s.choiceError}>
+              <AlertIcon />
+              <span>{winError}</span>
+            </p>
+          )}
+          <ChoiceGroup legend="How it’s won" hideLegend value={draft.win} onChange={(w) => patch({ win: w })}>
+            {wins.map((w, i) => (
+              <ChoiceCard
+                key={w.id}
+                ref={i === 0 ? refs.win : undefined}
+                id={`${uid}-${w.id}`}
+                value={w.id}
+                title={w.title}
+                description={w.description}
+                aria-describedby={[`${uid}-${w.id}-d`, winError ? winErrorId : ''].filter(Boolean).join(' ')}
+              >
+                {w.id === 'reach' && draft.win === 'reach' && (
+                  <Field
+                    ref={refs.target}
+                    label={tk === 'hours' ? 'Target, in hours' : 'Target'}
+                    type="number"
+                    unit={unit || undefined}
+                    value={draft.target}
+                    onChange={(e) => patch({ target: e.target.value })}
+                    error={errorOf('target')}
+                  />
+                )}
+              </ChoiceCard>
+            ))}
+          </ChoiceGroup>
+        </div>
       ) : (
         <p className={s.lede}>The most steps done wins.</p>
       )}
       <Field
-        ref={nameRef}
+        ref={refs.name}
         label="Name"
         placeholder="Autumn kilometres"
         value={draft.name}
         maxLength={200}
         onChange={(e) => patch({ name: e.target.value })}
-        error={nameError}
+        error={errorOf('name')}
       />
       <div className={s.pair}>
-        <Field label="Starts" type="date" value={draft.start} onChange={(e) => patch({ start: e.target.value })} className={s.grow} />
-        <Field label="Ends" type="date" value={draft.end} min={draft.start || undefined} onChange={(e) => patch({ end: e.target.value })} error={dateError} className={s.grow} />
+        <Field ref={refs.start} label="Starts" type="date" value={draft.start} onChange={(e) => patch({ start: e.target.value })} error={errorOf('start')} className={s.grow} />
+        <Field ref={refs.end} label="Ends" type="date" value={draft.end} min={draft.start || undefined} onChange={(e) => patch({ end: e.target.value })} error={errorOf('end')} className={s.grow} />
       </div>
     </>
   )
 }
 
-/** Can the tracker it is built from count as it is, where the challenge will live (the leak rule: same repo)? */
-function bindsHere(tracker, draft) {
-  if (!tracker) return false
-  const at = spaceOf(tracker) || null
-  if (draft.where !== 'group') return !at
-  return !!draft.group && at === draft.group
-}
-
-function WhoStep({ draft, patch, spaces, tracker, myGroups }) {
+function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef }) {
   const group = draft.where === 'group'
-  const binds = bindsHere(tracker, draft)
-  const offProfile = binds && !group && tracker.value?.visibility !== 'public'
-  const takeLabel = binds ? `Take part, counting ${tracker.value?.name || 'your tracker'}` : 'Take part with a tracker set up for it'
+  const take = takePartWords(tracker, draft, spaceOf)
+  const leaves = setupLeaves(tracker, draft, spaceOf)
+  const setupName = tracker?.value?.name || 'your tracker'
+  const groupError = problem?.field === 'group' ? problem.message : undefined
   return (
     <>
-      <ChoiceGroup legend="Where it runs" value={draft.where} onChange={(w) => patch({ where: w })}>
-        <ChoiceCard value="public" title="A public challenge" description="Anyone with the link can join. Names and totals show on the board." />
-        {spaces.supported && (
+      {spaces.supported ? (
+        <ChoiceGroup legend="Where it runs" value={draft.where} onChange={(w) => patch({ where: w })}>
+          <ChoiceCard value="public" title="A public challenge" description="Anyone with the link can join. Names and totals show on the board." />
           <ChoiceCard value="group" title="A private group" description="Only the people you add can open it.">
             {group && (
               <div className={s.inner}>
                 {myGroups.length > 0 && (
-                  <div className={s.precision}>
+                  <div className={s.labelled}>
                     <span className={s.fieldLabel} aria-hidden="true">
                       Which group
                     </span>
@@ -217,35 +254,46 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups }) {
                       look="outline"
                       value={draft.group || ''}
                       onChange={(v) => patch({ group: v || null })}
-                      options={[{ value: '', label: 'A new group' }, ...myGroups.map((g) => ({ value: g.uri, label: g.name || 'A private group' }))]}
+                      options={[{ value: '', label: 'A new group' }, ...groupChoices(myGroups)]}
                     />
                   </div>
                 )}
-                {!draft.group && <Field label="Group name" placeholder="Morning run crew" value={draft.groupName} maxLength={100} onChange={(e) => patch({ groupName: e.target.value })} />}
+                {!draft.group && (
+                  <Field
+                    ref={groupRef}
+                    label="Group name"
+                    placeholder="Morning run crew"
+                    value={draft.groupName}
+                    maxLength={100}
+                    onChange={(e) => patch({ groupName: e.target.value })}
+                    error={groupError}
+                  />
+                )}
               </div>
             )}
           </ChoiceCard>
-        )}
-      </ChoiceGroup>
+        </ChoiceGroup>
+      ) : (
+        // One place it can run: a line, not a choice of one.
+        <p className={s.whereLine}>A public challenge</p>
+      )}
       {group ? (
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
-          Only members can open a group.
+          {leaves ? `Only members can open a group, and they see how ${setupName} is set up.` : 'Only members can open a group.'}
         </PrivacyNote>
       ) : (
-        <PrivacyNote kind="public">The challenge, its board and who joined are public.</PrivacyNote>
+        <PrivacyNote kind="public">
+          {leaves ? `The challenge, its board and who joined are public, and so is how ${setupName} is set up.` : 'The challenge, its board and who joined are public.'}
+        </PrivacyNote>
       )}
       <PeoplePicker
         value={draft.invitees}
         onChange={(v) => patch({ invitees: v })}
         label={group ? 'Add people' : 'Invite people'}
+        verb={group ? 'Add' : 'Invite'}
         hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
       />
-      <Checkbox
-        label={takeLabel}
-        description={draft.takePart && offProfile ? `${tracker.value?.name} is off your profile; its totals for this challenge show on the board.` : undefined}
-        checked={draft.takePart}
-        onChange={(e) => patch({ takePart: e.target.checked })}
-      />
+      <Checkbox label={take.label} description={draft.takePart && take.description ? take.description : undefined} checked={draft.takePart} onChange={(e) => patch({ takePart: e.target.checked })} />
     </>
   )
 }
@@ -281,27 +329,51 @@ export default function NewChallenge() {
   const phone = useIsMobile()
   const now = useMinute()
   const titleId = useId()
-  const nameRef = useRef(null)
+  const refs = { win: useRef(null), target: useRef(null), name: useRef(null), start: useRef(null), end: useRef(null), group: useRef(null) }
   const { session } = useAuth()
   const { trackers } = useTrackers()
   const spaces = useSpaces()
   const { online } = useSync()
   const cameFromApp = useRef(location.key !== 'default')
-  const [draft, setDraft] = useState(() => emptyDraft(new Date()))
+  // From a group's page: start in that group.
+  const [draft, setDraft] = useState(() => {
+    const d = emptyDraft(new Date())
+    const g = location.state?.group
+    return typeof g === 'string' && g ? { ...d, where: 'group', group: g } : d
+  })
   const [step, setStep] = useState('what')
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [made, setMade] = useState(null)
   const done = useRef(false)
   const patch = useCallback((p) => setDraft((d) => ({ ...d, ...p })), [])
-  useEffect(() => setTried(false), [step])
+  // A new step starts unmarked, unless Create sent you back to a problem on it.
+  const keepTried = useRef(false)
+  const focusField = useRef(null)
+  useEffect(() => {
+    if (keepTried.current) keepTried.current = false
+    else setTried(false)
+    const field = focusField.current
+    focusField.current = null
+    if (field) requestAnimationFrame(() => refs[field]?.current?.focus())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
 
   const metric = metricOf(draft, trackers)
   const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) || null : null
   const myGroups = useMemo(
-    () => (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, name: spaces.labelsBySpace?.[g.uri] || '' })),
+    () => (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, skey: g.skey, name: spaces.labelsBySpace?.[g.uri] || '' })),
     [spaces.groups, spaces.labelsBySpace],
   )
+  // The groups' names: read here too, since this flow opens without the
+  // Groups screen (which reads them for its rows) having been visited.
+  const unnamed = (spaces.groups || [])
+    .filter((g) => g.mine && spaces.labelsBySpace?.[g.uri] === undefined)
+    .map((g) => g.uri)
+    .join(' ')
+  useEffect(() => {
+    for (const uri of unnamed ? unnamed.split(' ') : []) loadSpaceLabel(uri).catch(() => {})
+  }, [unnamed])
   const index = STEPS.findIndex((x) => x.id === step)
 
   const hasDraft = !!draft.source && !made
@@ -343,7 +415,7 @@ export default function NewChallenge() {
       const fields = challengeFields(draft, { trackers, myDid: session?.did || null })
       const challenge = await createChallenge(fields, { space })
       if (draft.takePart) {
-        if (tracker && bindsHere(tracker, draft) && sameRepo(tracker.uri, challenge.uri)) {
+        if (tracker && bindsAsIs(tracker, draft, spaceOf) && sameRepo(tracker.uri, challenge.uri)) {
           await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate: fields.substrate, joinedVia: 'bind', displayName })
         } else {
           // The copy wears the colour the challenge shows, so it looks the same once you're in.
@@ -360,12 +432,19 @@ export default function NewChallenge() {
   }
 
   // The last step checks everything before it makes anything.
-  const blocker = draftBlocker(draft, { trackers, now, step: step === 'who' ? 'all' : step })
+  const problem = draftProblem(draft, { trackers, now, step: step === 'who' ? 'all' : step })
+  const blocker = problem?.message || ''
+  const shown = tried ? problem : null
   const onSubmit = (e) => {
     e.preventDefault()
-    if (blocker) {
+    if (problem) {
       setTried(true)
-      if (step === 'rules' && !String(draft.name || '').trim()) nameRef.current?.focus()
+      if (problem.step !== step) {
+        // A problem on an earlier step (only the last step checks them all): go back to it, marked.
+        keepTried.current = true
+        focusField.current = problem.field
+        setStep(problem.step)
+      } else refs[problem.field]?.current?.focus()
       return
     }
     if (step === 'who') create()
@@ -408,6 +487,10 @@ export default function NewChallenge() {
     return (
       <FocusScreen name="new-challenge" labelledBy={titleId} title="Start something together" exit={{ label: 'Close', ariaLabel: 'Close', onClick: open }} bodyClassName={s.body}>
         <div className={s.columns}>
+          {/* The steps stay where they were, all done, so the page doesn't jump. */}
+          <div className={s.steps}>
+            <StepList steps={steps} label="Steps" />
+          </div>
           <div className={s.form}>
             <div className={s.content}>
               <h1 id={titleId} className={s.title}>
@@ -446,6 +529,7 @@ export default function NewChallenge() {
               </div>
             </div>
           </div>
+          {!phone && <Preview draft={draft} trackers={trackers} />}
         </div>
       </FocusScreen>
     )
@@ -472,8 +556,8 @@ export default function NewChallenge() {
               {TITLES[step]}
             </h1>
             {step === 'what' && <WhatStep draft={draft} patch={patch} trackers={trackers} />}
-            {step === 'rules' && <RulesStep draft={draft} patch={patch} metric={metric} tried={tried} nameRef={nameRef} />}
-            {step === 'who' && <WhoStep draft={draft} patch={patch} spaces={spaces} tracker={tracker} myGroups={myGroups} />}
+            {step === 'rules' && <RulesStep draft={draft} patch={patch} metric={metric} problem={shown} refs={refs} />}
+            {step === 'who' && <WhoStep draft={draft} patch={patch} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} groupRef={refs.group} />}
           </div>
           <div className={s.foot}>
             {tried && blocker && (
@@ -487,7 +571,7 @@ export default function NewChallenge() {
                   Back
                 </Button>
               )}
-              <Button type="submit" full busy={busy} busyLabel="Creating" aria-describedby={tried && blocker ? `${titleId}-why` : undefined}>
+              <Button type="submit" full busy={busy} busyLabel="Creating" kbd={phone ? undefined : 'Enter'} aria-describedby={tried && blocker ? `${titleId}-why` : undefined}>
                 {last ? (name ? `Create ${name}` : 'Create it') : NEXT[step]}
               </Button>
             </div>

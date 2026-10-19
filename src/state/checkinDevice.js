@@ -22,6 +22,7 @@
 // change, so `useSyncExternalStore(subscribeCheckinDevice, getCheckinDevice)`
 // re-renders only when something here changes.
 import { useSyncExternalStore } from 'react'
+import { dropDeviceSubscription, forgetPushAccount } from '../services/pushService.js'
 
 export const CHECKIN_DEVICE_KEYS = {
   settings: (did) => `tracker-checkin-device-${did}`,
@@ -119,7 +120,10 @@ export function initCheckinDevice(didArg) {
 
 // Sign-out: delete what this device kept for an account (its check-in times,
 // windows, reminders and Later), which D-1 keeps off the PDS because it shows
-// the user's routine. The device-wide shortcuts setting stays.
+// the user's routine. The device-wide shortcuts setting stays. Reminders
+// (P6.3): the browser's push subscription goes too, so nothing reminds this
+// device after sign-out (the backend's logout deletes the account's
+// subscriptions on its side).
 export function forgetCheckinDeviceAccount(didArg) {
   if (!didArg) return
   try {
@@ -127,6 +131,8 @@ export function forgetCheckinDeviceAccount(didArg) {
     localStorage.removeItem(CHECKIN_DEVICE_KEYS.later(didArg))
     localStorage.removeItem(CHECKIN_DEVICE_KEYS.letGo(didArg))
   } catch {}
+  forgetPushAccount(didArg)
+  dropDeviceSubscription()
   if (didArg === did) emit(freshSnapshot(did))
 }
 

@@ -28,6 +28,7 @@ import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
 import { looksLikeNsid } from './connection.js'
+import { connectionBlocker } from './connectionForm.js'
 import { sameRepo } from './spaceUri.js'
 import { fieldsToRows, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
@@ -272,6 +273,9 @@ export function createBlocker(d) {
     const c = String(d.connection.collection || '').trim()
     if (!c) return 'Pick what it counts to continue'
     if (!looksLikeNsid(c)) return 'Name the records like app.bsky.feed.post'
+    // A new-ones count or a total reads a field; a half-made condition would be dropped.
+    const why = connectionBlocker(d.connection)
+    if (why) return `${why} to continue`
   }
   if (d?.substrate === 'dataset') {
     const rows = d.config?.fields || []
@@ -853,7 +857,10 @@ export function locksFor(tracker, count = 0) {
     scale: on && substrate === 'number',
     ratingRange: on && substrate === 'number' && v.inputMethod === 'rating',
     fieldKeys: on && (substrate === 'dataset' || substrate === 'game') ? new Set(((substrate === 'game' ? v.roundFields : v.fields) || []).map((f) => f.key)) : new Set(),
-    game: substrate === 'game',
+    // A game with matches keeps its format and a cricket scorecard (past
+    // matches were played that way) and its stored score columns' type and
+    // precision; its other settings stay open (utils/gameScorecard.js#gameLocks).
+    game: on && substrate === 'game',
   }
 }
 
@@ -874,8 +881,8 @@ export const sameValue = (a, b) => stable(a) === stable(b)
 
 // Handled by their own setters, or by the project's step actions.
 const NOT_IN_PATCH = new Set(['goal', 'visibility', 'engagement', 'connection', 'milestones', 'startDate'])
-// Game settings have no editor after create (data-map §2.4 "gap").
-const GAME_KEYS = new Set(['format', 'entryMode', 'roundFields', 'rollups', 'scoring', 'resultMode'])
+// What a game's first match fixes (the rest of its settings stay open).
+const GAME_KEYS = new Set(['format', 'entryMode'])
 
 /**
  * The `updateTracker` fields an edited draft makes, against the draft it was
@@ -915,9 +922,10 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
   if ('rating' in patch && locks.ratingRange && cur.rating) {
     patch.rating = { ...(patch.rating || {}), min: cur.rating.min, max: cur.rating.max }
   }
-  if ('fields' in patch && locks.fieldKeys?.size) {
-    const stored = new Map((cur.fields || []).map((f) => [f.key, f]))
-    patch.fields = (patch.fields || []).map((f) => {
+  for (const k of ['fields', 'roundFields']) {
+    if (!(k in patch) || !locks.fieldKeys?.size) continue
+    const stored = new Map((cur[k] || []).map((f) => [f.key, f]))
+    patch[k] = (patch[k] || []).map((f) => {
       const old = locks.fieldKeys.has(f.key) ? stored.get(f.key) : null
       if (!old) return f
       const out = { ...f, type: old.type }
@@ -995,7 +1003,10 @@ export function checkinWhen(checkin, device = {}) {
  * A project's edited steps → the stored `#milestone[]`: a step that was
  * there keeps everything it had (done, doneAt, a link, its weight and due
  * date) with its new title and place; a new step starts not done; a blank
- * new step is dropped. The store strips `done` off linked steps.
+ * new step is dropped. A row that names a different link (its own
+ * `trackerUri` key: a tracker, or null to unlink) is relinked, losing any
+ * `done`, or becomes a step you tick, not done. The store strips `done` off
+ * linked steps.
  *
  * @param {object[]} stored  the tracker's milestones now
  * @param {Array<{ id, title, trackerUri? }>} rows  the editor's rows, in order
@@ -1007,6 +1018,11 @@ export function mergeMilestones(stored = [], rows = []) {
     .map((r, i) => {
       const old = byId.get(r.id)
       const title = String(r.title || '').trim()
+      if (old && 'trackerUri' in r && (r.trackerUri || null) !== (old.trackerUri || null)) {
+        const { done, doneAt, trackerUri, ...keep } = old
+        const base = { ...keep, title: title || old.title || 'Milestone', order: i }
+        return r.trackerUri ? { ...base, trackerUri: r.trackerUri } : { ...base, done: false }
+      }
       if (old) return { ...old, title: title || old.title || 'Milestone', order: i }
       const m = { id: r.id || generateRkey(), title: title || 'Milestone', order: i }
       return r.trackerUri ? { ...m, trackerUri: r.trackerUri } : { ...m, done: false }

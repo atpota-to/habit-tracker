@@ -1,0 +1,167 @@
+// useChallengeNotes(challenge): the notes people leave on a challenge
+// (data-map §6.11: "Notes on a challenge"). A note is a `…comment` record
+// with the challenge as its subject (`postComment`, written through the
+// offline-first outbox):
+//
+//   - a public challenge: everyone's notes from the AppView (`loadEngagement`,
+//     dark until the consumer deploys, so empty) and your own read off your
+//     repo (so they show today, on any device);
+//   - a group's challenge: the note follows the challenge into its space (the
+//     group type declares comments) and every member's notes are read across
+//     the group (the BFF's /spaces/read), which works today;
+//   - a note you just posted shows at once and is kept on this device until a
+//     read returns it (the outbox may not have sent it yet).
+//
+// Accounts you blocked, or who blocked you, are left out (`blockedDids`).
+//
+//   const { notes, loading, busy, post } = useChallengeNotes(challenge)
+//   notes: [{ id, uri, did, text, createdAt, mine }], oldest first
+//   post(text) → Promise<boolean>
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAuth } from './useAuth.js'
+import { blockedDids, postComment, spaceOf } from '../state/trackerStore.js'
+import { pushToast } from '../state/toastStore.js'
+import { loadEngagement } from '../services/feedService.js'
+import { readAcrossMembers } from '../services/spaceService.js'
+import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
+import { splitAtUri } from '../utils/permalinks.js'
+import { mergeNotes, NOTE_MAX } from '../utils/groupsNotes.js'
+
+export { NOTE_MAX }
+
+const KEY = 'tracker-challenge-notes-'
+const KEEP = 30 // your own unsent or unread notes kept per challenge
+const PAGES = 3 // pages of your own comments read (100 each, newest first)
+
+/* ---- your notes posted on this device, per account, until a read returns them ---- */
+
+function readKept(did) {
+  if (!did) return {}
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY + did) || '{}')
+    return raw && typeof raw === 'object' ? raw : {}
+  } catch {
+    return {}
+  }
+}
+function writeKept(did, all) {
+  if (!did) return
+  try {
+    localStorage.setItem(KEY + did, JSON.stringify(all))
+  } catch {}
+}
+function keptFor(did, uri) {
+  const list = readKept(did)[uri]
+  return Array.isArray(list) ? list : []
+}
+function setKept(did, uri, list) {
+  const all = readKept(did)
+  if (list.length) all[uri] = list.slice(-KEEP)
+  else delete all[uri]
+  writeKept(did, all)
+}
+
+/* ---- reads ---- */
+
+async function readOwn(agent, did, subject) {
+  const out = []
+  let cursor
+  for (let page = 0; page < PAGES; page++) {
+    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection: TRACKER_COLLECTIONS.comment, limit: 100, cursor })
+    for (const r of res?.data?.records || []) {
+      if (r?.value?.subject === subject) out.push({ uri: r.uri, did, text: r.value.text, createdAt: r.value.createdAt })
+    }
+    cursor = res?.data?.cursor
+    if (!cursor) break
+  }
+  return out
+}
+
+async function readGroup(oauthClient, space, subject) {
+  const out = await readAcrossMembers(oauthClient, space, [TRACKER_COLLECTIONS.comment])
+  return {
+    notes: (out?.records || [])
+      .filter((r) => r?.collection === TRACKER_COLLECTIONS.comment && r.value?.subject === subject)
+      .map((r) => ({ uri: r.uri, did: r.did || splitAtUri(r.uri)?.did || null, text: r.value.text, createdAt: r.value.createdAt })),
+    partial: !!out?.partial,
+  }
+}
+
+export function useChallengeNotes(challenge) {
+  const { oauthClient, session } = useAuth()
+  const myDid = session?.did || null
+  const uri = challenge?.uri || null
+  const space = challenge ? spaceOf(challenge) : null
+  const [read, setRead] = useState({ uri: null, notes: [], loading: false, partial: false })
+  const [kept, setKeptState] = useState(() => (uri ? keptFor(myDid, uri) : []))
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    setKeptState(uri ? keptFor(myDid, uri) : [])
+  }, [uri, myDid])
+
+  useEffect(() => {
+    if (!uri) return undefined
+    let alive = true
+    setRead({ uri, notes: [], loading: true, partial: false })
+    const blocked = new Set(blockedDids())
+    const load = space
+      ? oauthClient?.readSpace
+        ? readGroup(oauthClient, space, uri)
+        : Promise.resolve({ notes: [], partial: false })
+      : Promise.all([
+          loadEngagement(uri, myDid, [...blocked]).then((e) => e.comments || []),
+          myDid && oauthClient?.agent ? readOwn(oauthClient.agent, myDid, uri).catch(() => []) : Promise.resolve([]),
+        ]).then(([theirs, own]) => ({ notes: [...theirs, ...own], partial: false }))
+    load
+      .then(({ notes, partial }) => {
+        if (!alive) return
+        const shown = notes.filter((n) => n.did === myDid || !blocked.has(n.did))
+        setRead({ uri, notes: shown, loading: false, partial })
+        // A note this device kept that the read now returns needs keeping no longer.
+        const have = new Set(shown.map((n) => n.uri).filter(Boolean))
+        const left = keptFor(myDid, uri).filter((n) => !n.uri || !have.has(n.uri))
+        setKept(myDid, uri, left)
+        setKeptState(left)
+      })
+      .catch(() => {
+        if (alive) setRead({ uri, notes: [], loading: false, partial: true })
+      })
+    return () => {
+      alive = false
+    }
+  }, [uri, space, myDid, oauthClient])
+
+  const post = useCallback(
+    async (raw) => {
+      const text = String(raw || '').trim()
+      if (!text || busy || !uri) return false
+      setBusy(true)
+      try {
+        const res = await postComment({
+          subjectUri: uri,
+          subjectDid: splitAtUri(uri)?.did || undefined,
+          subjectCollection: TRACKER_COLLECTIONS.challenge,
+          text: Array.from(text).slice(0, NOTE_MAX).join(''),
+        })
+        if (!res) return false
+        const row = { uri: res.uri || null, did: myDid, text: res.value?.text || text, createdAt: res.value?.createdAt || new Date().toISOString() }
+        const next = [...keptFor(myDid, uri), row]
+        setKept(myDid, uri, next)
+        setKeptState(next)
+        return true
+      } catch {
+        pushToast('Couldn’t post the note. Try again.', 'error')
+        return false
+      } finally {
+        setBusy(false)
+      }
+    },
+    [busy, uri, myDid],
+  )
+
+  const notes = useMemo(() => mergeNotes(read.uri === uri ? read.notes : [], kept, myDid), [read, uri, kept, myDid])
+  return { notes, loading: read.uri !== uri || read.loading, partial: read.partial, busy, post }
+}
+
+export default useChallengeNotes

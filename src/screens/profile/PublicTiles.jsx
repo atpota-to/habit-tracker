@@ -1,15 +1,21 @@
 // Someone's public trackers as tiles (D15's Trackers tab, and Discover on
 // Friends): each tile on its tracker's colour with what anyone could read
 // of it (utils/friendsProfile.js#trackerTile) and one action, "Track this
-// too", or, once you have your copy, a way to it.
-import { Board, Icons, Tile, TileQuote } from '../../ui'
+// too", or, once you have your copy, "Tracking it", which opens your copy.
+//
+// A caller may replace the tile's words under its title (`note`, Discover's
+// "what it tracks" and "By @handle") and put a control in its head (`meta`,
+// Discover's More menu).
+import { Board, Icons, Tile } from '../../ui'
 import { openTracker } from '../../app/nav.js'
 import { trackThisToo } from '../friends/trackToo.js'
 import s from './Profile.module.css'
 
-export function PublicTile({ row, tile, copy, meta, caption }) {
+export function PublicTile({ row, tile, copy, meta, caption, note }) {
+  // Once you track it, the action is a way to your copy, not a toggle (it
+  // can't be un-pressed): a plain button named for where it goes.
   const action = copy
-    ? { label: `Tracking it: open your ${tile.title}`, icon: <Icons.check size={16} strokeWidth={2.6} />, text: 'Tracking it', pressed: true, onClick: () => openTracker(copy.uri) }
+    ? { label: `Tracking it. Open your ${tile.title}`, icon: <Icons.check size={16} strokeWidth={2.6} />, text: 'Tracking it', onClick: () => openTracker(copy.uri) }
     : { label: `Track this too: ${tile.title}`, icon: <Icons.plus size={14} strokeWidth={2.8} />, text: 'Track this too', onClick: () => trackThisToo(row) }
   return (
     <Tile
@@ -20,14 +26,14 @@ export function PublicTile({ row, tile, copy, meta, caption }) {
       value={tile.value ?? undefined}
       unit={tile.unit || undefined}
       valueSize="sm"
-      note={tile.quote ? undefined : tile.note || undefined}
+      // A list's last note reads under its title (D15 "Garden log"), so the
+      // action keeps the foot to itself.
+      note={note !== undefined ? note : tile.quote ? `“${tile.quote.text}”` : tile.note || undefined}
       caption={caption}
       action={action}
       size="auto"
-      className={s.tile}
-    >
-      {tile.quote ? <TileQuote text={tile.quote.text} /> : null}
-    </Tile>
+      className={tile.quote && note === undefined ? `${s.tile} ${s.quoteTile}` : s.tile}
+    />
   )
 }
 

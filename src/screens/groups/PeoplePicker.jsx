@@ -6,19 +6,26 @@
 //   value: [{ did, handle, displayName }]
 //
 // The chosen are chips you can remove (focus moves to the next chip, else the
-// search field); the matches are rows you tap to add. Searching needs a
-// connection, and says so offline. `inputRef` reaches the search field (a
-// sheet's initialFocus).
+// search field); the matches are rows you tap to add, named with `verb`
+// ("Invite Rowan, @rowan…", "Add Rowan, @rowan…"). Searching needs a
+// connection, and says so offline; the status line stays in the page while
+// empty, so what it says next is announced. Accounts you blocked, or who
+// blocked you, are left out. `inputRef` reaches the search field (a sheet's
+// initialFocus).
 import { useId, useRef, useState } from 'react'
 import { Avatar, Chip, FieldLabel, List, ListRow, SearchField } from '../../ui'
 import { useActorSearch } from '../../hooks/useActorSearch.js'
+import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useSync } from '../../state/syncStore.js'
 import s from './NewChallenge.module.css'
 
-export default function PeoplePicker({ value = [], onChange, label = 'Invite people', hint, max = 50, exclude = [], inputRef }) {
+export default function PeoplePicker({ value = [], onChange, label = 'Invite people', verb = 'Invite', hint, max = 50, exclude = [], inputRef }) {
   const id = useId()
   const [query, setQuery] = useState('')
   const { online } = useSync()
+  const { session } = useAuth()
+  const blocked = useChallengeBlocks(session?.did || null)
   const searchRef = useRef(null)
   const setSearch = (el) => {
     searchRef.current = el
@@ -26,7 +33,7 @@ export default function PeoplePicker({ value = [], onChange, label = 'Invite peo
     else if (inputRef) inputRef.current = el
   }
   const removeRefs = useRef([])
-  const skip = [...value.map((p) => p.did), ...exclude]
+  const skip = [...value.map((p) => p.did), ...exclude, ...blocked, ...(session?.did ? [session.did] : [])]
   const { results, loading, settled } = useActorSearch(online ? query : '', { exclude: skip, limit: 6 })
   const full = value.length >= max
 
@@ -93,7 +100,7 @@ export default function PeoplePicker({ value = [], onChange, label = 'Invite peo
         aria-describedby={[hint ? `${id}-h` : '', status ? `${id}-s` : ''].filter(Boolean).join(' ') || undefined}
         autoComplete="off"
       />
-      <p id={`${id}-s`} className={s.hint} role="status">
+      <p id={`${id}-s`} className={[s.hint, s.status].join(' ')} role="status">
         {status || (loading && query.trim() ? <span className="sr">Searching</span> : null)}
       </p>
       {online && query.trim() && results.length > 0 && (
@@ -107,7 +114,7 @@ export default function PeoplePicker({ value = [], onChange, label = 'Invite peo
               leading={<Avatar name={p.displayName || p.handle} size={36} />}
               onClick={() => add(p)}
               chevron={false}
-              aria-label={`Invite ${p.displayName || p.handle}, @${p.handle}`}
+              aria-label={`${verb} ${p.displayName || p.handle}, @${p.handle}`}
             />
           ))}
         </List>

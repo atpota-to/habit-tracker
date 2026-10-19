@@ -68,6 +68,9 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        // Check-in reminders (P6.3): the push and notificationclick handlers,
+        // a plain script in public/ the generated worker imports.
+        importScripts: ['sw-push.js'],
         // The web fonts are self-hosted (src/ui/fonts.css, @fontsource): their
         // woff2 files are build assets, so the precache glob above already
         // carries them and the type works offline with no runtime caching.

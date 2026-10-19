@@ -2,8 +2,8 @@
 // drawn: D0b's "when", D10's checkbox rows and privacy wording, D16's rows).
 // Name · the trackers it asks about, their order (move up and down, said
 // aloud) and each one's question · when it asks (the four kinds of D-11,
-// with this device's times or window) · reminders (not available yet,
-// spec 10.10) · pause and delete. One Save writes the shape to the public
+// with this device's times or window) · reminders (this device, by web push:
+// Reminders.jsx, hooks/useReminders.js) · pause and delete. One Save writes the shape to the public
 // setup record, the times to this device only (D-1), and each question
 // edited here to its tracker (hooks/useCheckinSetup.js). Leaving with
 // something unsaved asks first (Back, a tab, the N shortcut).
@@ -22,8 +22,6 @@ import {
   FieldMessages,
   IconButton,
   Icons,
-  List,
-  ListRow,
   Loading,
   PrivacyNote,
   ResponsiveSheet,
@@ -36,6 +34,9 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { CHECKINS_PATH, useBack, useGoBack } from '../../app/nav.js'
 import { useCheckinSetup } from '../../hooks/useCheckinSetup.js'
+import { useCheckinReminder } from '../../hooks/useReminders.js'
+import { PRIVACY_LINE_REMINDING } from '../../utils/reminders.js'
+import RemindersSection from './Reminders.jsx'
 import { PROMPT_MAX } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -397,7 +398,7 @@ function CountFields({ st }) {
   )
 }
 
-function WhenSection({ st, errorRef }) {
+function WhenSection({ st, errorRef, reminding }) {
   const d = st.draft
   const fields = { times: TimesFields, random: RandomFields, count: CountFields }
   return (
@@ -413,7 +414,8 @@ function WhenSection({ st, errorRef }) {
             )
           })}
         </ChoiceGroup>
-        <PrivacyNote kind="public">{PRIVACY_LINE}</PrivacyNote>
+        {/* With reminders on, the times also reach the app's server (D-1's note). */}
+        <PrivacyNote kind="public">{reminding ? PRIVACY_LINE_REMINDING : PRIVACY_LINE}</PrivacyNote>
       </div>
     </Section>
   )
@@ -423,7 +425,7 @@ function WhenSection({ st, errorRef }) {
    The page
    ========================================================================== */
 
-function DeleteCheckin({ st, name, allowLeave }) {
+function DeleteCheckin({ st, name, allowLeave, reminder }) {
   const goBack = useGoBack(CHECKINS_PATH)
   const [open, setOpen] = useState(false)
   const remove = () => {
@@ -431,6 +433,7 @@ function DeleteCheckin({ st, name, allowLeave }) {
     // Leave first, so the page never shows the check-in as missing.
     allowLeave()
     goBack()
+    reminder.forget()
     st.remove().then(() => pushToast(`Deleted the ${name} check-in.`))
   }
   return (
@@ -471,6 +474,7 @@ function SetupForm({ st, titleId }) {
     window: useRef(null),
   }
   const name = checkinName(st.checkin)
+  const reminder = useCheckinReminder({ checkin: st.checkin, device: st.device, draft: d, isNew: st.isNew, saving: st.saving })
 
   // Leaving with something unsaved asks first. Our own moves (Cancel, a
   // save, a delete) skip it.
@@ -510,8 +514,10 @@ function SetupForm({ st, titleId }) {
 
   const submit = async (e) => {
     e.preventDefault()
+    const sent = st.draft
     const res = await st.save()
     if (res.ok) {
+      reminder.afterSave(res, sent)
       saved(res)
       allowLeave()
       goBack()
@@ -528,6 +534,7 @@ function SetupForm({ st, titleId }) {
       h.focus()
     }
     st.reset()
+    reminder.discard()
   }
   const cancel = () => {
     allowLeave()
@@ -537,8 +544,10 @@ function SetupForm({ st, titleId }) {
   const blocked = blocker.state === 'blocked'
   const stay = () => blocked && blocker.reset()
   const saveAndLeave = async () => {
+    const sent = st.draft
     const res = await st.save()
     if (res.ok) {
+      reminder.afterSave(res, sent)
       saved(res)
       allowLeave()
       if (blocker.state === 'blocked') blocker.proceed()
@@ -564,15 +573,8 @@ function SetupForm({ st, titleId }) {
         />
       </div>
       <TrackersSection st={st} errorRef={errorRef} />
-      <WhenSection st={st} errorRef={errorRef} />
-      <Section title="Reminders" className={s.panel}>
-        <div className={s.tight}>
-          <List label="Reminders">
-            <ListRow title="On this device" value="Not available yet" />
-          </List>
-          <p className={s.note}>For now a check-in shows up when you open the app.</p>
-        </div>
-      </Section>
+      <WhenSection st={st} errorRef={errorRef} reminding={reminder.reminding} />
+      <RemindersSection reminder={reminder} />
       {!st.isNew && (
         <Section title="Pause or delete" className={s.panel}>
           <div className={s.tight}>
@@ -583,7 +585,7 @@ function SetupForm({ st, titleId }) {
               checked={!!d.paused}
               onChange={(e) => st.update({ paused: e.target.checked })}
             />
-            <DeleteCheckin st={st} name={name} allowLeave={allowLeave} />
+            <DeleteCheckin st={st} name={name} allowLeave={allowLeave} reminder={reminder} />
           </div>
         </Section>
       )}

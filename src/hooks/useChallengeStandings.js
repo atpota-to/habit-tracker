@@ -1,38 +1,47 @@
 // useChallengeStandings(challenge): a public challenge's cross-user standings
 // from the AppView (AV), for D13. The consumer indexes every participant
 // record and entry, and `trackerapp_challenge_leaderboard` (sql/020) sums
-// each participant's entries inside the window (number and list
-// challenges; a streak reads the days logged). Names come from Bluesky.
+// each participant's entries inside the window and counts the days logged.
+// Names come from Bluesky.
 //
-//   const { rows, configured, loading } = useChallengeStandings(challenge, { enabled })
+//   const { rows, configured, loading, measure } = useChallengeStandings(challenge, { enabled, blocked })
 //   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries)
 //
-// Until the consumer is deployed every table is empty, so `rows` is [] and the
-// screen shows your own standing with an honest note. A challenge in a space
-// never reaches the AppView (it is off the firehose): pass `enabled: false`
-// and use hooks/useSpaceLeaderboard instead. Never throws.
-import { useEffect, useState } from 'react'
+// It reads only where the view measures what this app scores you by
+// (utils/groups.js#boardMeasure): a reach that adds up (number, list) as the
+// window's total, a streak as the days logged. A mean, a limit, a range,
+// time, datasets and projects would set your figure beside a different one
+// for everyone else, so they read nothing and the screen shows your own
+// figure with an honest note. `blocked` (a Set of DIDs) drops their rows.
+//
+// Until the consumer is deployed every table is empty, so `rows` is []. A
+// challenge in a space never reaches the AppView (it is off the firehose):
+// pass `enabled: false` and use hooks/useSpaceLeaderboard instead. Never throws.
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../services/supabase.js'
 import { getProfiles } from '../services/bskyService.js'
 import { fromStored } from '../utils/scale.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
+import { boardMeasure } from '../utils/groups.js'
 
 const VIEW = 'trackerapp_challenge_leaderboard'
 const LIMIT = 200
 
-/** One leaderboard row → a real-valued figure, by what the challenge ranks. */
+/** One leaderboard row → a real-valued figure, by the board's measure. */
 export function standingValue(row, v) {
   if (!row) return null
-  if (v?.goal?.type === 'streak' || row.rank_by === 'days_logged') return Number(row.days_logged) || 0
+  const measure = boardMeasure(v)
+  if (measure === 'days') return Number(row.days_logged) || 0
   const total = Number(row.total) || 0
   if (v?.substrate === 'number') return fromStored(total, Math.max(0, Math.min(6, Number(v?.template?.scale) || 0)))
   return total
 }
 
-export function useChallengeStandings(challenge, { enabled = true } = {}) {
+export function useChallengeStandings(challenge, { enabled = true, blocked = null } = {}) {
   const uri = challenge?.uri || null
   const v = challenge?.value || null
-  const on = !!(enabled && uri && supabase && !isSpaceUri(uri) && (v?.substrate === 'number' || v?.substrate === 'list'))
+  const measure = boardMeasure(v)
+  const on = !!(enabled && uri && supabase && !isSpaceUri(uri) && measure)
   const [state, setState] = useState({ rows: [], loading: on })
 
   useEffect(() => {
@@ -68,7 +77,8 @@ export function useChallengeStandings(challenge, { enabled = true } = {}) {
     // The figures depend on the substrate, goal and scale, which never change after create.
   }, [on, uri]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { rows: state.rows, loading: state.loading, configured: !!supabase }
+  const rows = useMemo(() => (blocked && blocked.size ? state.rows.filter((r) => !blocked.has(r.did)) : state.rows), [state.rows, blocked])
+  return { rows, loading: state.loading, configured: !!supabase, measure: on ? measure : null }
 }
 
 export default useChallengeStandings

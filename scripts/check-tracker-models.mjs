@@ -43,6 +43,7 @@ import * as charts from '../src/utils/charts.js'
 import * as completions from '../src/utils/completions.js'
 
 import { deriveGoalStatus } from '../src/utils/goals.js'
+import * as connM from '../src/utils/connection.js'
 import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
 
@@ -1759,21 +1760,21 @@ if (esbuild) {
       h.render()
       ok(h.result.connected && h.result.connection === posts.value.connection && !h.result.editing, 'a connected tracker')
       h.result.begin()
-      ok(h.result.editing && same(h.result.draft, posts.value.connection) && h.result.draft !== posts.value.connection, 'editing starts on a copy of the stored config')
+      ok(h.result.editing && same(connM.cleanConnection(h.result.draft), connM.cleanConnection(posts.value.connection)) && h.result.draft !== posts.value.connection && Array.isArray(h.result.draft.filters), 'editing starts on a copy of the stored config, conditions ready for rows')
       h.result.setDraft({ metric: 'count' })
-      ok((await h.result.save()) === false && G.toasts[0] === 'Pick a collection to connect.' && callsOf('connectTracker').length === 0, 'no collection, no save')
+      ok((await h.result.save()) === false && G.toasts[0] === 'Pick where it counts from.' && callsOf('connectTracker').length === 0, 'no collection, no save')
       h.result.setDraft({ collection: 'app.bsky.feed.post', metric: 'count', dateField: 'createdAt' })
       h.result.setImportPast(true)
       ok((await h.result.save()) === true, 'a collection saves')
       const order = G.calls.map((c) => c[0])
       ok(same(order, ['connectTracker', 'backfillWithFeedback']) && callsOf('connectTracker')[0][1] === posts, `the config is written, THEN the import reads it: ${order}`)
-      ok(!h.result.editing && !h.result.importPast && !h.result.saving && !h.result.backfilling && G.toasts[1] === 'Connected. Importing history…', 'the form closes and says so')
+      ok(!h.result.editing && !h.result.importPast && !h.result.saving && !h.result.backfilling && G.toasts[1] === 'Saved. Bringing in past history…', `the form closes and says so: ${G.toasts[1]}`)
       await h.result.disconnect()
-      ok(callsOf('disconnectTracker').length === 1 && G.toasts[2] === 'Disconnected. Everything already logged stays.', 'disconnect keeps the data, and says so')
+      ok(callsOf('disconnectTracker').length === 1 && G.toasts[2] === 'Disconnected. What it counted stays.', 'disconnect keeps the data, and says so')
       const fresh = H.renderHook(() => H.useConnectionEditor(weight))
       fresh.render()
       fresh.result.begin()
-      ok(!fresh.result.connected && same(fresh.result.draft, { metric: 'count', dateField: 'createdAt' }), 'an unconnected tracker begins on a fresh count')
+      ok(!fresh.result.connected && same(fresh.result.draft, { metric: 'count', dateField: 'createdAt', filters: [] }), 'an unconnected tracker begins on a fresh count')
     })
 
     await groupAsync('hooks · useTrackerDraft', async () => {
@@ -1808,7 +1809,7 @@ if (esbuild) {
       h.result.patch({ connectionBackfill: true })
       ok(h.result.willImport, 'asking for the past is an import')
       await h.result.submit()
-      ok(callsOf('backfillWithFeedback').length === 1 && callsOf('refreshConnection').length === 0 && G.toasts.includes('Importing history…'), 'or imports the past, instead')
+      ok(callsOf('backfillWithFeedback').length === 1 && callsOf('refreshConnection').length === 0 && G.toasts.includes('Bringing in past history…'), 'or imports the past, instead')
       reset()
       G.returns.createTracker = () => {
         throw new Error('offline')

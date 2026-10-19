@@ -143,8 +143,18 @@ div.body {
   min-width: 0;
 }
 
+/* A labelled control on its own line (Which group, in the chosen card): no
+   flex basis, which in a column would become a 150px minimum height. */
+.labelled {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* How precise beside Unit (DD4's Segmented, 5 · 5.2 · 5.25). */
 .precision {
-  flex: 1 1 150px;
+  flex: 1 1 180px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -251,6 +261,7 @@ div.body {
 /* ---- the people picker ---- */
 
 .picker {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
@@ -266,8 +277,45 @@ div.body {
   color: var(--dim);
 }
 
-.hint:empty {
+.hint:empty:not(.status) {
   display: none;
+}
+
+/* The picker's live region stays in the page while empty (a live region that
+   arrives with its words is often not read), out of the layout. */
+.status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The error under How it's won, as Field draws one. */
+.choiceError {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: -6px var(--s-1) 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+
+.choiceError > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.whereLine {
+  margin: 0 var(--s-1);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
 }
 
 .chips {

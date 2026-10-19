@@ -181,7 +181,7 @@ function Settings({ tracker, entries, section }) {
               spaceLabel={tracker.space ? spaces.labelsBySpace?.[tracker.space] || (tracker.space === spaces.personal ? 'just you' : '') : ''}
             />
           )}
-          {show('connection') && isConnectable(tracker) && <ConnectionSection tracker={tracker} online={online} bare={!!section} onDisconnected={st.clearConnection} />}
+          {show('connection') && isConnectable(tracker) && <ConnectionSection tracker={tracker} online={online} bare={!!section} onConnected={st.adoptConnection} onDisconnected={st.clearConnection} pageDirty={st.dirty} />}
           {show('more') && <MoreSection tracker={tracker} entries={entries} bare={!!section} onLeave={allowLeave} />}
           {st.dirty && (
             <div className={s.save}>

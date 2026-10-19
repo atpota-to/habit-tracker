@@ -129,6 +129,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
     handle: profile?.handle,
     displayName: profile?.displayName,
     avatar: profile?.avatar,
+    description: profile?.description,
   })
   const name = effective.displayName || (did ? `${did.slice(0, 18)}…` : '')
   // Your own handle is in the session, so your public page still names you
@@ -151,7 +152,8 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
     avatarUrl,
     followerCount,
     followingCount,
-    countsKnown: { followers: !dark, following: !dark || isMe },
+    // Not known until the reads land, so a loading page never prints a false 0.
+    countsKnown: { followers: !dark && !loading, following: isMe || (!dark && !loading) },
     supporter: data.supporter,
     feed: data.feed,
     feedMore: data.feedMore,

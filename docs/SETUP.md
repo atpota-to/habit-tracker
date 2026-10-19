@@ -20,6 +20,7 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
 - ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
+- ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -38,6 +39,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/012_challenge_allowlist.sql` | adds `allowlist`/`visibility` cols to `…_challenge_records`; rebuilds `…_challenge_leaderboard` to enforce the allowlist | (alters existing) |
 | `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
 | `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`) — the Feed tab's graph + engagement | on + public SELECT |
+| `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -202,3 +204,85 @@ See `jetstream-consumer/README.md` for the systemd unit and details.
   Exposed schemas (see §1).
 - **The backend root `/` shows a Vercel `404: NOT_FOUND`.** Expected — there is no
   `/` route. Health-check `/oauth-client-metadata.json` or `/jwks.json` instead.
+- **The Reminders switch says the server isn't set up.** `/push/config` answers
+  `configured: false`: one of the §8 env vars, Supabase or the `web-push`
+  package is missing (the backend log lists which). A deploy with
+  `"*/5 * * * *"` refused on the Hobby plan: see §8 step 4.
+- **Reminders stopped on one device.** Notification permission was revoked or
+  the push service expired the subscription (the next send deletes it). Opening
+  that check-in's setup on the device shows the switch's real state; turn it
+  on again.
+
+## 8. Check-in reminders (web push) — ▢ optional
+
+A device can turn on reminders for a check-in at set times or random moments
+(the Reminders switch on `/check-ins/:id`), so it is reminded when the app is
+closed. Design: `docs/design/reminders.md`. It is **env-gated**: until every
+step below is done, `/push/config` answers `configured: false` and the switch
+says "Reminders aren't set up on this app's server yet", and nothing else
+changes.
+
+**What turning it on shares.** The device sends that check-in's times (or its
+random window), days and its time zone to the backend, which keeps them in two
+private tables (service role only, like the moderation reports). That is the
+one exception to decision D-1's "times stay on the device" (its note), and the
+switch says so. Nothing goes to the user's PDS.
+
+1. **Apply the migration.** Run `sql/024_push_reminders.sql` in the Supabase SQL
+   editor (idempotent). It creates `trackerapp_push_subscriptions` and
+   `trackerapp_push_schedules` in the `trackerapp` schema with RLS on, no
+   policy, and privileges revoked from `anon` and `authenticated`.
+2. **Generate the VAPID keys and a cron secret.**
+   ```bash
+   cd backend
+   npm run vapid      # prints VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, CRON_SECRET
+   ```
+   (Same format as `npx web-push generate-vapid-keys`.) Keep the private key
+   and the secret secret. Changing the key pair later strands existing
+   subscriptions; devices re-subscribe when someone next opens a check-in's
+   setup.
+3. **Set the backend env** (Vercel project for `backend/`):
+
+   | Var | Value |
+   |-----|-------|
+   | `VAPID_PUBLIC_KEY` | from `npm run vapid` (public; the app subscribes with it) |
+   | `VAPID_PRIVATE_KEY` | from `npm run vapid` (secret) |
+   | `VAPID_SUBJECT` | `mailto:you@yourdomain` or an `https://` URL: a contact for the push services |
+   | `CRON_SECRET` | from `npm run vapid` (secret); Vercel sends it to the cron as a Bearer token |
+   | `PUSH_ENDPOINT_HOSTS` | optional: extra push-service host suffixes, comma-separated (FCM, Mozilla, Apple and Windows are built in; anything else is refused) |
+   | `PLC_URL` | optional: the PLC directory for finding a user's PDS (default `https://plc.directory`) |
+
+   The frontend needs nothing new: it already reaches the backend through
+   `VITE_BACKEND_URL`.
+4. **The cron.** `backend/vercel.json` declares
+   `{"path": "/api/push/send", "schedule": "*/5 * * * *"}`. Vercel runs crons on
+   production deployments only, and **every 5 minutes needs a paid plan**: on
+   Hobby a cron may run at most once a day and a more frequent one fails the
+   deploy. On Hobby, delete the `crons` block and call the endpoint from any
+   scheduler instead (a GitHub Actions `schedule`, cron-job.org, a VPS crontab):
+   ```bash
+   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<backend-domain>/push/send
+   ```
+   Each run sends the reminders that are due (a reminder more than 30 minutes
+   late is skipped, not sent) and answers counts only:
+   `{ success, due, sent, gone, failed, skipped }`.
+5. **Redeploy the backend** (it installs `web-push`), then check:
+   `https://<backend-domain>/push/config` → `{"configured": true, "publicKey": "B…"}`.
+   If it says `false`, the backend log names what is missing (never the values).
+6. **Try it.** Install the app (on iPhone and iPad web push works only from a
+   home screen app, iOS 16.4 or later), open a check-in at set times, turn on
+   **Remind me on this device**, and allow notifications. At its next time a
+   notification reads "Time for your evening check-in" and opens the check-in.
+   `select checkin_id, next_due_at from trackerapp.trackerapp_push_schedules;`
+   in the SQL editor shows what is scheduled.
+
+**Rows go away** when the device turns the reminder off, when the account signs
+out (`/oauth/logout` deletes every subscription of the account, as it ends
+every session), when a push service says the subscription is gone (404/410),
+and when the public check-ins record stops listing the check-in (after a day,
+so a schedule ahead of the device's outbox isn't lost).
+
+**Checks.** `node backend/scripts/check-push.mjs` (or `npm run check` in
+`backend/`) asserts the schedule maths and that the random moments match the
+app's; with `web-push` installed it also signs and encrypts a test push with a
+generated key pair.

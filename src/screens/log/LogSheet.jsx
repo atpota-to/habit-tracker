@@ -30,6 +30,10 @@ import {
 import { pushToast } from '../../state/toastStore.js'
 import { trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
+import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
+import { splitAtUri } from '../../utils/permalinks.js'
+import { savedWords } from '../../utils/journal.js'
+import JournalBody from './JournalBody.jsx'
 import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -54,7 +58,7 @@ import {
   sheetHeading,
 } from '../../utils/trackerPageLog.js'
 import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
-import { AmountBody, CountBody, FormBody, ListBody, MatchBody, RatingBody, SessionBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
+import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
 import s from './LogSheet.module.css'
 
 const NUMBER_KINDS = ['amount', 'count', 'rating', 'yesno']
@@ -121,8 +125,13 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // Anything typed, picked or changed since the inputs were seeded: a reload
   // (a waiting app update) must not throw it away.
   const [touched, setTouched] = useState(false)
-  const images = useImageDrafts({ noun: kind === 'form' ? 'a row' : 'an entry', disabled: edit })
-  useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && (touched || images.drafts.length > 0))
+  // A journal (a list) keeps or removes the photos it has and adds new ones,
+  // also while editing (hooks/useJournalPhotos); a dataset row takes photos
+  // only when it is new.
+  const listKind = ['note', 'composer', 'choice'].includes(kind)
+  const images = useImageDrafts({ noun: kind === 'form' ? 'a row' : 'an entry', disabled: edit || listKind })
+  const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind })
+  useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && (touched || images.drafts.length > 0 || photos.changed))
   const touch = (set) => (...args) => {
     setTouched(true)
     set(...args)
@@ -217,17 +226,16 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
         else if (kind === 'yesno') words = yes ? `${name} done` : `${name} logged as not done`
         else words = `${edit ? 'Saved' : 'Logged'} ${label.replace(/^(Log|Save|Set to) /, '')} of ${name}`
         if (res?.ok) done(`${words}${when}`)
-      } else if (['note', 'composer', 'choice'].includes(kind)) {
-        if (entry) {
-          const res = await editListEntry(tracker, entry, { text, title: kind === 'choice' ? undefined : title, choice: kind === 'choice' ? choice : undefined })
-          if (res?.ok) done('Saved the entry')
-        } else {
-          const imgs = await images.upload()
-          const res = await addListEntry(tracker, { text, title: kind === 'choice' ? undefined : title, choice: kind === 'choice' ? choice : undefined, date, images: imgs })
-          if (res?.ok) {
-            images.clear()
-            done(`Added to ${name}`)
-          }
+      } else if (listKind) {
+        // New photos go up first (they need a connection); the entry itself rides the outbox.
+        const uploaded = await photos.upload()
+        const pick = kind === 'choice' ? choice : undefined
+        const res = entry
+          ? await editListEntry(tracker, entry, { text, title, choice: pick, images: photos.imagesFor(uploaded) })
+          : await addListEntry(tracker, { text, title, choice: pick, date, images: uploaded })
+        if (res?.ok) {
+          photos.clear()
+          done(savedWords(name, { edit: !!entry }))
         }
       } else if (kind === 'form') {
         const fields = draftToFields(defs, draft)
@@ -327,8 +335,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
         </Button>
       )
     } else {
-      const pv = privacyFor(tracker, kind === 'match' ? 'match' : ['note', 'composer'].includes(kind) ? 'entry' : 'entry and its note')
-      const showNote = kind !== 'match' && !['note', 'composer'].includes(kind)
+      const pv = privacyFor(tracker, kind === 'match' ? 'match' : listKind ? (photos.total ? 'entry and its photos' : 'entry') : 'entry and its note')
+      // A journal's words are its own text area (JournalBody), never a second Note field.
+      const showNote = kind !== 'match' && !listKind
       // An amount asks how it went; a rating, a yes/no or a count just leaves room.
       const notePlace = kind === 'session' ? 'What was it?' : kind === 'amount' || kind === 'form' ? 'How did it go?' : 'Anything to add?'
       body = (
@@ -347,8 +356,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           {kind === 'yesno' && (
             <YesNoBody tracker={tracker} value={yes} onChange={touch(setYes)} inputRef={inputRef} hint={existingReal != null && !edit ? `${dayChoiceFor(date, now) === 'today' ? 'Today' : 'That day'} is logged already. Saving changes it.` : ''} />
           )}
-          {['note', 'composer', 'choice'].includes(kind) && (
-            <ListBody
+          {listKind && (
+            <JournalBody
               kind={kind}
               tracker={tracker}
               text={text}
@@ -357,8 +366,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               setTitle={touch(setTitle)}
               choice={choice}
               setChoice={touch(setChoice)}
-              images={images}
-              edit={!!entry}
+              photos={photos}
+              did={splitAtUri(tracker.uri)?.did}
               describedBy={privacyId}
               inputRef={noteRef}
             />
@@ -407,7 +416,16 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   }
 
   return (
-    <ResponsiveSheet open={open} onClose={onClose} title={headTitle} description={description || undefined} leading={leading} footer={footer}>
+    <ResponsiveSheet
+      open={open}
+      onClose={onClose}
+      title={headTitle}
+      description={description || undefined}
+      leading={leading}
+      footer={footer}
+      // A journal opens on its words, so you can start writing at once.
+      initialFocus={tracker && !refusal && (kind === 'note' || kind === 'composer') ? noteRef : undefined}
+    >
       {body}
     </ResponsiveSheet>
   )

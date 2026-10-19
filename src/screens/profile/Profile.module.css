@@ -83,6 +83,10 @@
   overflow-wrap: anywhere;
 }
 
+.handleSkeleton {
+  margin-top: 4px;
+}
+
 .bio {
   margin-top: var(--s-2);
   font-size: var(--fs-body);
@@ -185,6 +189,15 @@
 
 .tile {
   min-height: 150px;
+}
+
+/* D15's quote (the tile's note, its first span): three lines at most, so a
+   long note never pushes the action off the tile. */
+.quoteTile > span:first-of-type {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .tileSkeletons {

@@ -14,12 +14,13 @@
 //                   signed in with nothing to show yet: the first load (no
 //                   snapshot, or an empty one) is in flight, a bare loading
 //                   screen, which says so when the device is offline
-//      signed-out   the sign-in (P2.10) at any address, or Create an account
+//      signed-out   the landing at / (P6.1), Create an account at
+//                   /create-account, the sign-in at any other address
 //      onboarding   first run, in FocusLayout, while needsOnboarding holds
 //                   (utils/onboarding.js: only after a complete online load)
 //                   or a replay is open
 //      ready        the routes: <Outlet/>, inside Shell or FocusLayout
-import { useEffect } from 'react'
+import { lazy, useEffect } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { hadSession, useAuth } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
@@ -46,6 +47,9 @@ import BootScreen from './BootScreen.jsx'
 import { Lazy, S } from './screens.jsx'
 import { gatePhase } from './gate.js'
 
+// The signed-out landing at / (P6.1): drawn by the gate, not a route.
+const Landing = lazy(() => import('../screens/landing/Landing.jsx'))
+
 function Gate({ phase, auth, sync }) {
   const { pathname } = useLocation()
   if (phase === 'booting') {
@@ -57,7 +61,12 @@ function Gate({ phase, auth, sync }) {
     if (!auth.isReady) return hadSession() ? <Shell booting /> : <BootScreen />
     return <BootScreen offline={sync.online === false} />
   }
-  if (phase === 'signed-out') return <Lazy screen={pathname === '/create-account' ? S.CreateAccount : S.SignIn} />
+  if (phase === 'signed-out') {
+    // / is the landing (P6.1); /create-account its own page; any other
+    // address (a deep link, /sign-in) the sign-in, which returns there.
+    const screen = pathname === '/' ? Landing : /^\/create-account\/?$/.test(pathname) ? S.CreateAccount : S.SignIn
+    return <Lazy screen={screen} />
+  }
   if (phase === 'onboarding') {
     return (
       <FocusLayout>

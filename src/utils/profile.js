@@ -9,7 +9,9 @@ export const DISPLAY_NAME_MAX = 64
 export const BIO_MAX = 256
 
 // profileValue: the custom record `value` (or null). session: { handle,
-// displayName, avatar } from useAuth. Returns display-ready fields plus the raw
+// displayName, avatar, description? } from useAuth, or someone's Bluesky
+// profile (bskyService.getProfiles). Every field falls back on its own: the
+// custom bio wins, else the Bluesky one. Returns display-ready fields plus the raw
 // avatar/banner blob refs (resolve with useAvatarUrl) and the Bluesky avatar URL
 // used as the avatar fallback.
 export function effectiveProfile(profileValue, session) {
@@ -19,7 +21,7 @@ export function effectiveProfile(profileValue, session) {
     hasCustom: !!(profileValue && Object.keys(profileValue).length),
     handle,
     displayName: v.displayName || session?.displayName || handle || '',
-    description: v.description || '',
+    description: v.description || session?.description || '',
     avatarBlob: v.avatar || null,
     bannerBlob: v.banner || null,
     bskyAvatarUrl: session?.avatar || null,

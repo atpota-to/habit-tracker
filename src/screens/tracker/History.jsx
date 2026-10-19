@@ -26,6 +26,8 @@ import { historyItems } from '../../utils/trackerPage.js'
 import { refusalFor } from '../../utils/trackerPageLog.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import EntryImages from './EntryImages.jsx'
+import MatchSheet from './game/MatchSheet.jsx'
+import Journal from './journal/Journal.jsx'
 import s from './Tracker.module.css'
 
 const ACTIONS = { clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession, toggleMilestone, restoreEntry }
@@ -56,6 +58,8 @@ function refocusAfterDelete(list, section, index) {
 export function HistoryList({ tracker, items, compact = false, editable = true }) {
   const did = splitAtUri(tracker.uri)?.did
   const listRef = useRef(null)
+  // A game's match is corrected in its scorecard (game/MatchSheet), not the log sheet.
+  const [matchRkey, setMatchRkey] = useState(null)
   const canEdit = editable && !refusalFor(tracker)
   // An auto-tracked tracker's entries are the app's to keep in step with
   // their source (data-map §2.13): no hand edits or deletes; the page's foot
@@ -75,33 +79,36 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
     refocusAfterDelete(list, section, index)
   }
   return (
-    <ul role="list" className={s.history} ref={listRef}>
-      {items.map((it, index) => (
-        <li key={it.id} className={s.item}>
-          <span className={s.when}>
-            <span>{it.day}</span>
-            {it.time && <span className={s.whenTime}>{it.time}</span>}
-          </span>
-          <span className={s.what}>
-            {it.title && <span className={s.entryTitle}>{it.title}</span>}
-            {it.reading && <span className={s.reading}>{it.reading}</span>}
-            {it.text && <span className={s.text}>{compact && it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text}</span>}
-            {it.flag && <span className={s.flag}>{it.flag}</span>}
-            {!compact && it.images.length > 0 && <EntryImages did={did} images={it.images} />}
-          </span>
-          {!compact && canChange && (
-            <Menu
-              className={s.itemMenu}
-              label={`Change the entry from ${it.day}`}
-              items={[
-                ...(canEdit && substrate !== 'game' ? [{ label: 'Edit', onSelect: () => editEntry(tracker, it.entry) }] : []),
-                { label: 'Delete', onSelect: () => remove(it.entry, index) },
-              ]}
-            />
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul role="list" className={s.history} ref={listRef}>
+        {items.map((it, index) => (
+          <li key={it.id} className={s.item}>
+            <span className={s.when}>
+              <span>{it.day}</span>
+              {it.time && <span className={s.whenTime}>{it.time}</span>}
+            </span>
+            <span className={s.what}>
+              {it.title && <span className={s.entryTitle}>{it.title}</span>}
+              {it.reading && <span className={s.reading}>{it.reading}</span>}
+              {it.text && <span className={s.text}>{compact && it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text}</span>}
+              {it.flag && <span className={s.flag}>{it.flag}</span>}
+              {!compact && it.images.length > 0 && <EntryImages did={did} images={it.images} />}
+            </span>
+            {!compact && canChange && (
+              <Menu
+                className={s.itemMenu}
+                label={`Change the entry from ${it.day}`}
+                items={[
+                  ...(canEdit ? [{ label: 'Edit', onSelect: () => (substrate === 'game' ? setMatchRkey(it.entry?.rkey || null) : editEntry(tracker, it.entry)) }] : []),
+                  { label: 'Delete', onSelect: () => remove(it.entry, index) },
+                ]}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+      {substrate === 'game' && !compact && <MatchSheet tracker={tracker} rkey={matchRkey} onClose={() => setMatchRkey(null)} />}
+    </>
   )
 }
 
@@ -110,6 +117,8 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
  * "Journal" for a list).
  */
 export default function History({ tracker, entries, now, compact = false, headingLevel = 2, limit }) {
+  // A list's history is its journal: day headings, titles and photos (journal/Journal.jsx).
+  if (!compact && substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} />
   const max = limit ?? (compact ? 3 : 10)
   const all = historyItems(tracker, entries, { now })
   const items = all.slice(0, max)
@@ -134,6 +143,7 @@ export default function History({ tracker, entries, now, compact = false, headin
 /** The whole history, a page at a time (…/history). */
 export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
   const [shown, setShown] = useState(50)
+  if (substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} full />
   const all = historyItems(tracker, entries, { now })
   const items = all.slice(0, shown)
   return (

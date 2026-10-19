@@ -4,7 +4,8 @@
   position: fixed;
   left: var(--gutter);
   right: var(--gutter);
-  bottom: calc(var(--tabbar-h) + var(--s-3));
+  /* --clock-h: the running clock strip above the tab bar (app/RunningClock), 0 without it. */
+  bottom: calc(var(--tabbar-h) + var(--clock-h, 0px) + var(--s-3));
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;

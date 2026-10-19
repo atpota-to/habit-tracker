@@ -3,39 +3,89 @@
 //
 // - The name opens their profile (yours opens You), carrying what the card
 //   already knows so the profile's head paints at once.
-// - Like toggles at once through the offline-first store (`likeSubject`),
-//   its count folding in your fresh tap (`likeCountWithLocal`).
-// - Replies: on a phone they open the entry's own page (the thread); on
-//   desktop the thread opens inline under the card (FeedThread).
+// - Like counts every entry on the card (`cardLikes`): pressed when you like
+//   any of them, and Unlike clears them all. A new like goes on the lead
+//   (the card's earliest entry, which "Show older" and a refresh never move:
+//   utils/friendsFeed.js clusterItems). It toggles at once through the
+//   offline-first store.
+// - The figures beside like and replies print only where the app knows them
+//   (`cardFigures`): not while the AppView hasn't answered this session
+//   (other people's likes can't be read then, so a 0 would be made up), and
+//   on the activity page not before its thread and the other entries' counts
+//   (`countsReady`) have come back.
+// - Replies: on a phone they open the lead entry's own page (the thread),
+//   carrying the card's entries so the page shows what the card showed; on
+//   desktop the thread opens inline under the card (FeedThread). While a
+//   thread is open, the card takes its figures and its gate from it, so the
+//   counts and the buttons always agree with the thread under them.
 // - Where the owner limits who can respond, the buttons give way to a
 //   gentle line saying who can (utils/engagement.js).
-// - More (someone else's card): report or block them.
+// - More: on someone else's card, report the check-in or block them; on
+//   your own, for each of your entries on it, who can see it (Public or Off
+//   your profile) and Delete, with Undo. On a card of several entries each
+//   choice names its entry ("Take Water off your profile", "Delete Run
+//   8.4 km"); the lead comes first.
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FeedCard, Icons, Menu } from '../../ui'
-import { YOU_PATH, activityPath, openActivity, openProfile, profilePath } from '../../app/nav.js'
-import { likeSubject, unlikeSubject, useTrackers } from '../../state/trackerStore.js'
+import { YOU_PATH, activityPath, go, openProfile, profilePath } from '../../app/nav.js'
+import {
+  clearDay,
+  deleteGameSession,
+  deleteListEntry,
+  deleteRow,
+  deleteTimeEntry,
+  likeSubject,
+  restoreEntry,
+  setEntryVisibility,
+  spaceOf,
+  toggleMilestone,
+  unlikeSubject,
+  useTrackers,
+} from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
+import { useSync } from '../../state/syncStore.js'
 import { FEED_SUBJECT_COLLECTION } from '../../services/feedService.js'
-import { likeCountWithLocal } from '../../utils/engagement.js'
-import { cardWords } from '../../utils/friendsFeed.js'
+import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { deleteEntry } from '../../utils/entryActions.js'
+import { cardFigures, cardWords, entryNames, hasCounts, listWords, offProfileWords } from '../../utils/friendsFeed.js'
 import { canReport } from '../profile/Moderation.jsx'
 import FeedThread from './FeedThread.jsx'
 import s from './Friends.module.css'
 
 const modified = (e) => e && (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+const ACTIONS = { clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession, toggleMilestone, restoreEntry }
 
 export function personName(card) {
   return card?.actorName || (card?.actorHandle ? `@${card.actorHandle}` : 'Someone')
+}
+
+/** Your own entry behind one of a card's items, from the store: `{ item, tracker, entry, visibility }` or null. */
+export function ownEntryOf(item, trackers, entriesByTracker) {
+  if (!item?.uri || item.type === 'milestone' || item.live) return null
+  const tracker = (trackers || []).find((t) => t.uri === item.trackerUri)
+  if (!tracker || spaceOf(tracker)) return null
+  const rkey = String(item.uri).split('/').pop()
+  const entry = (entriesByTracker?.[tracker.uri] || []).find((e) => e.uri === item.uri || e.rkey === rkey) || null
+  if (!entry) return null
+  const visibility = (entry.value?.visibility || tracker.value?.visibility) === 'public' ? 'public' : 'unlisted'
+  return { item, tracker, entry, visibility }
 }
 
 /**
  * `thread`: how the replies open. 'link' (a phone's feed: the entry's own
  * page), 'toggle' (desktop: inline under the card, `expanded` and
  * `onToggleThread`), or 'open' (the activity page: always open under the
- * card; Replies moves focus to the reply field).
+ * card; Replies moves focus to the reply field). `onDeleted` runs after you
+ * delete the lead entry from the menu (the activity page leaves).
+ * `countsReady` is false while the other entries' counts are still being
+ * read (hooks/useFriendsCounts).
  */
-export default function FriendCard({ card, viewerDid, now, layout = 'phone', headingLevel = 2, thread, expanded = false, onToggleThread, threadCount, onThreadCount, mod }) {
-  const { likes } = useTrackers()
+export default function FriendCard({ card, viewerDid, now, layout = 'phone', headingLevel = 2, thread, expanded = false, onToggleThread, threadCount, onThreadCount, mod, onDeleted, countsReady = true }) {
+  const { likes, trackers, entriesByTracker } = useTrackers()
+  const av = useFriendsAppView()
+  const { online } = useSync()
+  const [threadState, setThreadState] = useState(null)
   const words = cardWords(card, now)
   const lead = card.lead
   const mine = !!viewerDid && card.actorDid === viewerDid
@@ -49,43 +99,103 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     openProfile(card.actorDid, { hint })
   }
 
-  const { allowed, reason } = card.gate || {}
-  const { liked, count } = likeCountWithLocal(lead, likes)
+  const mode = thread || (desk ? 'toggle' : 'link')
+  const threadOpen = mode === 'open' || (mode === 'toggle' && expanded)
+  // The open thread's own reading, once it has what its gate needs.
+  const live = threadOpen && threadState?.ready ? threadState : null
+
+  const { allowed, reason } = live ? { allowed: live.allowed, reason: live.reason } : card.gate || {}
+  // The figures (utils/friendsFeed.js cardFigures). The thread's read is
+  // trusted once it has landed, and only online: a read that failed comes
+  // back as 0.
+  const fig = cardFigures(card, likes, {
+    known: av.live,
+    thread: threadOpen && threadState?.loaded && online !== false ? threadState : null,
+    needThread: mode === 'open' && !hasCounts(lead),
+    countsReady,
+    threadCount,
+  })
+  const liked = fig.liked
   const toggleLike = () => {
     if (!allowed) {
       pushToast(reason || 'Responses are limited here.', 'info')
       return
     }
-    if (liked) unlikeSubject(lead.uri)
+    if (liked) fig.likedUris.forEach((u) => unlikeSubject(u))
     else likeSubject({ subjectUri: lead.uri, subjectDid: card.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }
-  const replyCount = Math.max(Number(lead.commentCount) || 0, Number(threadCount) || 0)
+  const replyCount = fig.replies
   const threadId = `thread-${String(card.id).replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const mode = thread || (desk ? 'toggle' : 'link')
   const focusReply = () => document.getElementById(threadId)?.querySelector('input, textarea')?.focus()
   const replies =
     mode === 'open'
       ? { count: replyCount, expanded: true, controls: threadId, onClick: focusReply }
       : mode === 'toggle'
         ? { count: replyCount, expanded, controls: threadId, onClick: () => onToggleThread?.(card.id) }
-        : { count: replyCount, onClick: () => openActivity(lead.uri, undefined, { item: lead }) }
+        : { count: replyCount, onClick: () => go(activityPath(lead.uri), { state: { hint: { item: lead, items: card.items } } }) }
 
-  const person = { did: card.actorDid, handle: card.actorHandle, name }
-  const more =
-    !mine && card.actorDid && mod ? (
+  // Your own entries on the card, the lead first: who can see each, and
+  // Delete. A card of several names each one; a card of one says "it".
+  const owns = mine
+    ? [lead, ...card.items.filter((i) => i !== lead)].map((i) => ownEntryOf(i, trackers, entriesByTracker)).filter(Boolean)
+    : []
+  const names = entryNames(owns.map((o) => o.item))
+  const single = owns.length === 1
+  // The one privacy sentence (spec §7): what of the card is off your profile.
+  const privacy = offProfileWords(
+    owns.filter((o) => o.visibility !== 'public').map((o) => names[owns.indexOf(o)].short),
+    card.items.length,
+  )
+  const person = { did: card.actorDid, handle: card.actorHandle, name: card.actorName || undefined }
+  let more
+  if (owns.length) {
+    const setVis = async (o, what, v) => {
+      const r = await setEntryVisibility(o.tracker, o.entry, v)
+      if (r?.ok) pushToast(v === 'public' ? `${what} is public: on your profile and in friends’ feeds.` : `${what} is off your profile. It can still be looked up.`, 'info', 4000)
+    }
+    const shown = owns.map((o, i) => {
+      const what = names[i].long
+      const who = single ? 'it' : names[i].short
+      return o.visibility === 'public'
+        ? { label: `Take ${who} off your profile`, icon: <Icons.eyeOff size={18} />, onSelect: () => setVis(o, what, 'unlisted') }
+        : { label: `Make ${who} public`, icon: <Icons.globe size={18} />, onSelect: () => setVis(o, what, 'public') }
+    })
+    const deletes = owns.map((o, i) => ({
+      label: `Delete ${names[i].long}`,
+      icon: <Icons.close size={18} />,
+      separated: i === 0,
+      onSelect: async () => {
+        const done = await deleteEntry(o.tracker, o.entry, { actions: ACTIONS, toast: pushToast })
+        if (done && o.item.uri === lead.uri) onDeleted?.()
+      },
+    }))
+    more = <Menu label={`More: who can see or delete ${listWords(names.map((n) => n.long))}`} items={[...shown, ...deletes]} />
+  } else if (!mine && card.actorDid && mod) {
+    more = (
       <Menu
         label={`More: report or block ${name}`}
         items={[
-          ...(canReport ? [{ label: 'Report this check-in', icon: <Icons.flag size={18} />, onSelect: () => mod.report({ type: 'entry', uri: lead.uri, did: card.actorDid, collection: FEED_SUBJECT_COLLECTION, handle: card.actorHandle, name }) }] : []),
+          ...(canReport ? [{ label: 'Report this check-in', icon: <Icons.flag size={18} />, onSelect: () => mod.report({ type: 'entry', uri: lead.uri, did: card.actorDid, collection: FEED_SUBJECT_COLLECTION, handle: card.actorHandle, name: card.actorName || undefined }) }] : []),
           { label: `Block ${name}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
         ]}
       />
-    ) : undefined
+    )
+  }
 
   // A project step or a running clock has no entry to answer; a gated card
   // says who can respond instead of offering buttons that refuse.
   const answerable = !!lead?.uri && lead.type !== 'milestone' && !lead.live
   const gateNote = answerable && !allowed && reason ? <p className={s.gateNote}>{reason}</p> : null
+  const threadEl = (
+    <FeedThread
+      id={threadId}
+      item={lead}
+      replyTo={mine ? undefined : name.split(' ')[0]}
+      onCount={onThreadCount}
+      onState={setThreadState}
+      privacy={privacy}
+    />
+  )
 
   return (
     <FeedCard
@@ -99,18 +209,11 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       meta={words.meta}
       items={words.chips}
       notes={words.notes}
-      likes={answerable && allowed ? { count, pressed: liked, onToggle: toggleLike } : undefined}
+      likes={answerable && allowed ? { count: fig.likes, pressed: liked, onToggle: toggleLike } : undefined}
       replies={answerable && allowed ? replies : undefined}
       more={more}
     >
-      {mode === 'open' ? (
-        <FeedThread id={threadId} item={lead} replyTo={mine ? undefined : name.split(' ')[0]} onCount={onThreadCount} />
-      ) : (
-        gateNote ||
-        (mode === 'toggle' && expanded && answerable && allowed ? (
-          <FeedThread id={threadId} item={lead} replyTo={mine ? undefined : name.split(' ')[0]} onCount={onThreadCount} />
-        ) : null)
-      )}
+      {mode === 'open' ? threadEl : gateNote || (mode === 'toggle' && expanded && answerable && allowed ? threadEl : null)}
     </FeedCard>
   )
 }

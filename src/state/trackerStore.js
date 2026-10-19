@@ -867,15 +867,15 @@ export async function backfillWithFeedback(tracker) {
     // Unlike a log, an import can't ride the outbox — it has to READ the source
     // collection first, so offline it simply hasn't happened yet.
     pushToast(
-      isOnline() ? 'Backfill failed. Try again.' : 'Can’t import history offline. Try again when you’re back.',
+      isOnline() ? 'Couldn’t bring in past history. Try again.' : 'Bringing in past history needs a connection. Try again when you’re back online.',
       'error',
     )
     return res
   }
   pushToast(
     res.changed
-      ? `Backfilled ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ' (capped)' : ''}.`
-      : 'Already up to date.',
+      ? `Brought in ${res.changed} day${res.changed === 1 ? '' : 's'}${res.capped ? ', from your latest records only' : ''}.`
+      : 'Nothing new to bring in.',
     'success',
   )
   return res
@@ -1396,7 +1396,7 @@ export async function logNumber(tracker, value, opts = {}) {
   // Connected trackers are auto-tracked (read-only); manual logs would be
   // clobbered on the next refresh, so refuse them up front.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
-    pushToast('This tracker auto-tracks from a connected lexicon.')
+    pushToast('This tracker logs itself from another app.')
     return { ok: false }
   }
   const date = opts.date || svc.todayLocalDate()
@@ -1469,7 +1469,7 @@ export async function editDay(tracker, date, value, opts = {}) {
   if (!usesDayRkey(tracker)) return { ok: false } // list/dataset pages edit via editListEntry/editRow
   // Connected trackers are auto-tracked; a manual edit would fight the next sync.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
-    pushToast('This tracker auto-tracks from a connected lexicon.')
+    pushToast('This tracker logs itself from another app.')
     return { ok: false }
   }
   const collection = svc.TRACKER_COLLECTIONS.entry
@@ -1562,7 +1562,7 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
   if (!usesDayRkey(tracker)) return Promise.resolve({ ok: false })
   if (refuseArchived(tracker)) return Promise.resolve({ ok: false })
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
-    pushToast('This tracker auto-tracks from a connected lexicon.')
+    pushToast('This tracker logs itself from another app.')
     return Promise.resolve({ ok: false })
   }
   haptic('light')
@@ -1931,7 +1931,10 @@ export async function addListEntry(tracker, { text, title, choice, date, images 
 
 // Edit one page in place (identified by rkey, not date — days hold many pages).
 // Keeps the original date/createdAt/visibility so the timeline doesn't reorder.
-export async function editListEntry(tracker, entry, { text, title, choice } = {}) {
+// `images` (optional) replaces the photos: the ones kept plus any just
+// uploaded (already blob refs, so this still rides the outbox); [] removes
+// them all; undefined leaves them as they are.
+export async function editListEntry(tracker, entry, { text, title, choice, images } = {}) {
   if (!entry?.rkey) return { ok: false }
   const body = text !== undefined ? String(text || '').trim() : String(entry.value?.note || '').trim()
   const pick = choice !== undefined ? String(choice || '').trim() : String(entry.value?.choice || '').trim()
@@ -1945,6 +1948,10 @@ export async function editListEntry(tracker, entry, { text, title, choice } = {}
   const head = title !== undefined ? String(title).trim() : entry.value?.title
   if (head) record.title = head
   else delete record.title
+  if (Array.isArray(images)) {
+    if (images.length) record.images = images.slice(0, 4)
+    else delete record.images
+  }
   const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
@@ -2857,7 +2864,8 @@ export async function postComment({ subjectUri, subjectDid, subjectCollection, t
 // power the following feed and follower/following counts. Deterministic rkey per
 // (me, subject) → re-following upserts (no duplicate); unfollow deletes.
 export async function followUser(subjectDid) {
-  if (!subjectDid || subjectDid === did || isFollowing(subjectDid)) return
+  // Blocking means no follow (blockUser drops one): unblock first.
+  if (!subjectDid || subjectDid === did || isFollowing(subjectDid) || isBlocked(subjectDid)) return
   const collection = svc.TRACKER_COLLECTIONS.follow
   const rkey = await deterministicRkey(`${did}|${subjectDid}`)
   const record = { $type: collection, subject: subjectDid, createdAt: nowIso() }
@@ -2965,11 +2973,15 @@ export function setTrackerEngagement(tracker, mode) {
 }
 // Stamp the given engagement mode onto EVERY tracker (the "apply across all
 // trackers" action). Overwrites any per-tracker override — a deliberate bulk set.
-// Returns the number of trackers touched. Rides the offline-first outbox.
-export async function applyEngagementToAll(mode) {
+// `include(tracker)` narrows the set (You's settings pass "not in a space": a
+// space tracker can't be liked or replied to); a tracker that already says
+// `mode` is counted but not rewritten. Returns the number of trackers the
+// set covers. Rides the offline-first outbox.
+export async function applyEngagementToAll(mode, { include } = {}) {
   const m = mode || 'everyone'
-  const list = state.trackers.slice()
+  const list = state.trackers.filter((t) => (typeof include === 'function' ? include(t) : true))
   for (const t of list) {
+    if (t.value?.engagement === m) continue
     await updateTracker(t, { engagement: m })
   }
   return list.length
@@ -3687,9 +3699,11 @@ export const unanswer = unanswerOccurrence
 // merge over what's there. Blob refs (avatar/banner) must already be uploaded —
 // the caller uploads the blob (needs a connection), then the record write itself
 // rides the outbox.
+// Resolves { ok: true } once written locally (and queued), { ok: false } when
+// refused (signed out, or the record isn't known yet and can't be read now).
 export async function saveProfile(fields = {}) {
-  if (!did) return
-  if (!singletonKnown('profile') && !(await singletonReady('profile'))) return
+  if (!did) return { ok: false }
+  if (!singletonKnown('profile') && !(await singletonReady('profile'))) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.profile
   const rkey = 'self'
   const cur = state.profile?.value || {}
@@ -3701,6 +3715,7 @@ export async function saveProfile(fields = {}) {
   set({ profile: { uri: svc.buildAtUri(did, collection, rkey), cid: state.profile?.cid || null, rkey, value: record } })
   persist()
   await enqueuePut(collection, rkey, record)
+  return { ok: true }
 }
 
 // Read the user's raw Bluesky profile record (or null). Onboarding uses this to
@@ -3721,8 +3736,8 @@ export async function importBskyProfile() {
   if (bsky.description) fields.description = bsky.description
   if (bsky.avatar) fields.avatar = bsky.avatar
   if (bsky.banner) fields.banner = bsky.banner
-  await saveProfile(fields)
-  return { ok: true }
+  const res = await saveProfile(fields)
+  return { ok: res?.ok !== false, refused: res?.ok === false }
 }
 
 // ---- leveling / progression (synced singleton, rkey 'self') ----

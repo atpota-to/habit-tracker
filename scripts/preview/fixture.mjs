@@ -111,7 +111,20 @@ export const CHECKIN_DEVICE_KEYS = {
 //   count         plus a "Weigh in" check-in, twice a week, done once this week
 //   first-run     no onboardedAt and nothing else: the first-run flow (D0a, D0b)
 //   legacy-extra  plus the Cribbage scorecard and a running clock on Reading
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra']
+//   depth         plus Game night (points, a match in play against Sam), Darts
+//                 (cricket, a match in play against Jonas), and three linked
+//                 steps on Kitchen reno (to Run, to Meditate, and one whose
+//                 tracker is gone): P6.5, P6.6
+//   double-stop   plus a double stop on today's Reading (one clock, stopped on
+//                 two devices at 19:40 and 19:52): P6.4
+//   journal       Garden log entries with titles and photos (alt text, no
+//                 bytes), plus "Sky", a pick-a-word list: P6.7
+//   dashboards    two custom boards: "Weekly review" (five charts) and
+//                 "Garden" (one): P6.8
+//   connected     records from other apps in the repo (Bluesky posts, likes
+//                 and follows, teal.fm plays, a statusphere app) and "Posts",
+//                 a tracker counting the posts since 12 days ago: P6.9
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected']
 
 // ---------------------------------------------------------------- rkeys / cids
 
@@ -199,7 +212,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -799,6 +812,306 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     runningTimer = { trackerUri: reading.uri, startedAt: iso(startedAt), category: 'Fiction', note: null }
   }
 
+  // =========================================================== depth only
+  // The parts of time, projects and games the artboards don't draw (P6.4 to
+  // P6.6): two scorecards with a match in play, and linked steps.
+  if (has('depth')) {
+    // Game night: points, against someone, the higher total wins.
+    const gameNight = tracker('game', 70, {
+      name: 'Game night',
+      description: 'Cards on Fridays.',
+      inputMethod: 'scorecard',
+      format: 'versus',
+      entryMode: 'generic',
+      color: 'slate',
+      icon: '\u{1F0CF}',
+      roundFields: [{ key: 'points', label: 'Points', type: 'number', scale: 0 }],
+      scoring: { key: 'points', aggregation: 'sum', direction: 'high' },
+      resultMode: 'derived',
+      visibility: 'public',
+    })
+    // [dayOffset, opponent, [[mine, theirs], ...], finished]
+    const NIGHTS = [
+      [9, 'Sam', [[42, 35], [38, 40], [51, 33]], true],
+      [2, 'Ada', [[30, 44], [36, 41]], true],
+      [0, 'Sam', [[44, 38], [29, 35]], false],
+    ]
+    NIGHTS.forEach(([off, opp, hands, finished], m) => {
+      const start = at(now, off, off ? 20 : 19, off ? 0 : 40)
+      const end = plusMin(start, 50)
+      const mine = hands.reduce((n, h) => n + h[0], 0)
+      const theirs = hands.reduce((n, h) => n + h[1], 0)
+      entry(gameNight.uri, tidAt(start.getTime(), LANE.game + 20 + m), {
+        trackerKind: 'game',
+        date: dateKey(start),
+        rounds: hands.map(([a, b], i) => ({ index: i, fields: [{ key: 'points', value: a }], oppFields: [{ key: 'points', value: b }] })),
+        startedAt: iso(start),
+        ...(finished ? { endedAt: iso(end), result: mine > theirs ? 'win' : mine < theirs ? 'loss' : 'draw' } : {}),
+        opponent: opp,
+        value: mine,
+        visibility: gameNight.value.visibility,
+        createdAt: iso(finished ? end : start),
+      })
+    })
+
+    // Darts: cricket against someone; a finished match, and one in play.
+    const darts = tracker('game', 60, {
+      name: 'Darts',
+      description: 'Cricket at the pub.',
+      inputMethod: 'scorecard',
+      format: 'versus',
+      entryMode: 'cricket',
+      color: 'brick',
+      icon: '\u{1F3AF}',
+      roundFields: ['n20', 'n19', 'n18', 'n17', 'n16', 'n15', 'bull'].map((key) => ({ key, label: key === 'bull' ? 'Bull' : key.slice(1), type: 'number', scale: 0 })),
+      resultMode: 'derived',
+      visibility: 'public',
+    })
+    const turn = (marks) => Object.entries(marks).map(([key, value]) => ({ key, value }))
+    const MATCHES = [
+      // A won match a week ago: every number closed with the lead.
+      [7, 'Jonas', [
+        [{ n20: 3, n19: 2 }, { n20: 2 }],
+        [{ n19: 1, n18: 3 }, { n19: 3, n18: 1 }],
+        [{ n17: 3, n16: 3 }, { n17: 1 }],
+        [{ n15: 3, bull: 2 }, { n16: 2 }],
+        [{ bull: 1, n20: 1 }, { n15: 1 }],
+      ], true],
+      // Tonight, in play: three turns each.
+      [0, 'Jonas', [
+        [{ n20: 3, n19: 1 }, { n20: 2, n18: 1 }],
+        [{ n20: 1, n19: 2 }, { n18: 3 }],
+        [{ n17: 2 }, { n20: 1, n17: 1 }],
+      ], false],
+    ]
+    MATCHES.forEach(([off, opp, turns, finished], m) => {
+      const start = at(now, off, off ? 21 : 20, off ? 10 : 5)
+      const end = plusMin(start, 35)
+      const rounds = []
+      for (const [mine, theirs] of turns) {
+        rounds.push({ index: rounds.length, fields: turn(mine) })
+        rounds.push({ index: rounds.length, fields: [], oppFields: turn(theirs) })
+      }
+      entry(darts.uri, tidAt(start.getTime(), LANE.game + 40 + m), {
+        trackerKind: 'game',
+        date: dateKey(start),
+        rounds,
+        startedAt: iso(start),
+        ...(finished ? { endedAt: iso(end), result: 'win' } : {}),
+        opponent: opp,
+        visibility: darts.value.visibility,
+        createdAt: iso(finished ? end : start),
+      })
+    })
+
+  }
+
+  // ===================================================== double-stop only
+  // A double stop on today's Reading: one clock (19:05) stopped on two devices.
+  if (has('double-stop')) {
+    const dbl = at(now, 0, 19, 5)
+    for (const [k, min] of [[0, 35], [1, 47]]) {
+      entry(reading.uri, tidAt(dbl.getTime(), LANE.time + 30 + k), {
+        trackerKind: 'time',
+        date: dateKey(dbl),
+        value: min * 60,
+        startedAt: iso(dbl),
+        endedAt: iso(plusMin(dbl, min)),
+        choice: 'Fiction',
+        visibility: reading.value.visibility,
+        createdAt: iso(plusMin(dbl, min)),
+      })
+    }
+  }
+
+  if (has('depth')) {
+    // Kitchen reno: three linked steps. One to Run's weekly goal (not met
+    // yet), one to Meditate's streak (met), one to a tracker that is gone.
+    const ms = kitchen.value.milestones
+    const linkAt = (title, trackerUri) => ms.push({ id: tidAt(at(now, 20, 9).getTime(), 50 + ms.length), title, order: ms.length, weight: 1, trackerUri })
+    linkAt('Run 20 km this week', run.uri)
+    linkAt('Meditate every morning', meditate.uri)
+    linkAt('Water the herbs', `at://${did}/${C.number}/3mgone2tracker`)
+  }
+
+  // ====================================================== connected only
+  // P6.9: what other apps keep in Alex's repo, for the "From another app"
+  // picker, its field suggestions and its preview: Bluesky posts (some with
+  // a link card), likes and follows, teal.fm plays, the Bluesky profile (one
+  // record, which the picker hides) and an app it can't name. "Posts" counts
+  // the posts since it was connected 12 days ago; its entries are exactly
+  // what the sync writes (auto, the per-day rkey, noon createdAt), so the
+  // sync after load finds nothing to change.
+  if (has('connected')) {
+    let seq = 0
+    const foreign = (collection, when, value, rkey) => {
+      records[collection] ||= []
+      return push(collection, rkey || tidAt(when.getTime(), 800 + (seq++ % 150)), { $type: collection, ...value, createdAt: value.createdAt || iso(when) })
+    }
+    const r = rng(69)
+    const TEXTS = ['Hill repeats before work.', 'Garlic in, bed three.', 'Reading on the train again.', 'First frost on the car.', 'Long day, good dinner.', 'New shoes, same route.']
+    const postDays = new Map()
+    for (let off = 59; off >= 0; off--) {
+      const n = off === 0 ? 2 : Math.floor(r() * 4)
+      for (let i = 0; i < n; i++) {
+        const when = off === 0 ? at(now, 0, i ? 13 : 9, i ? 40 : 14) : at(now, off, 8 + Math.floor(r() * 12), Math.floor(r() * 60))
+        const link = r() < 0.3
+        foreign('app.bsky.feed.post', when, {
+          text: TEXTS[Math.floor(r() * TEXTS.length)],
+          langs: ['en'],
+          ...(link ? { embed: { $type: 'app.bsky.embed.external', external: { uri: 'https://example.com/route', title: 'A route', description: 'Ten km by the canal' } } } : {}),
+        })
+        postDays.set(dateKey(when), (postDays.get(dateKey(when)) || 0) + 1)
+      }
+    }
+    for (let off = 59; off >= 0; off--) {
+      const n = Math.floor(r() * 7)
+      for (let i = 0; i < n; i++) {
+        const when = at(now, off, 7 + Math.floor(r() * 12), Math.floor(r() * 60))
+        if (when > now) continue
+        foreign('app.bsky.feed.like', when, { subject: { uri: `at://${FRIENDS[i % FRIENDS.length].did}/app.bsky.feed.post/3l${off}x${i}`, cid: fakeCid(`like/${off}/${i}`) } })
+      }
+    }
+    const SONGS = [
+      ['Pink Moon', 'Nick Drake', 124],
+      ['Holocene', 'Bon Iver', 337],
+      ['Night Owl', 'Gerry Rafferty', 382],
+      ['Harvest Moon', 'Neil Young', 303],
+      ['Teardrop', 'Massive Attack', 330],
+      ['Re: Stacks', 'Bon Iver', 401],
+      ['River Man', 'Nick Drake', 261],
+      ['Roygbiv', 'Boards of Canada', 151],
+    ]
+    for (let off = 29; off >= 0; off--) {
+      const n = Math.floor(r() * 9)
+      for (let i = 0; i < n; i++) {
+        const played = at(now, off, 7 + Math.floor(r() * 12), Math.floor(r() * 60))
+        if (played > now) continue
+        const [trackName, artistName, duration] = SONGS[Math.floor(r() * SONGS.length)]
+        foreign('fm.teal.alpha.feed.play', played, {
+          trackName,
+          artistName,
+          artists: [{ artistName }],
+          duration,
+          playedTime: iso(played),
+          createdAt: iso(plusMin(played, 1)),
+        })
+      }
+    }
+    FRIENDS.forEach((f, i) => foreign('app.bsky.graph.follow', at(now, 200 - i * 17, 21), { subject: f.did }))
+    foreign('app.bsky.actor.profile', at(now, 300, 9), { displayName: PREVIEW_DISPLAY_NAME }, 'self')
+    for (let off = 20; off >= 0; off -= 4) foreign('xyz.statusphere.status', at(now, off, 8), { status: '🏃' })
+
+    const connectedAt = at(now, 12, 9, 30)
+    const posts = tracker('number', 12, {
+      name: 'Posts',
+      description: 'What I post on Bluesky.',
+      inputMethod: 'value',
+      unit: 'posts',
+      scale: 0,
+      color: 'plum',
+      icon: '💬',
+      connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: iso(connectedAt) },
+      visibility: 'unlisted',
+    })
+    const since = dateKey(connectedAt)
+    for (const [date, n] of [...postDays].sort()) {
+      if (date < since) continue
+      entry(posts.uri, deterministicEntryRkey(posts.uri, date), {
+        trackerKind: 'number',
+        date,
+        value: n,
+        visibility: posts.value.visibility,
+        auto: true,
+        createdAt: `${date}T12:00:00.000Z`,
+      })
+    }
+  }
+
+  // ======================================================== journal only
+  // P6.7: Garden log entries with a title and photos (blob refs with alt
+  // text; the harness serves no image bytes, so the app shows the words),
+  // and "Sky", a pick-a-word list with a week of picks.
+  if (has('journal')) {
+    const blob = (seed) => ({ $type: 'blob', ref: { $link: `bafkrei${base32(sha(`photo/${seed}`)).slice(0, 52)}` }, mimeType: 'image/jpeg', size: 182000 })
+    const gardenOn = (off) => (entriesByTracker[garden.uri] || []).find((e) => e.value.date === dateKey(dayOf(now, off)))
+    const tue = gardenOn(5)
+    if (tue) {
+      tue.value.title = 'Bean rows'
+      tue.value.images = [
+        { image: blob('beans-1'), alt: 'The cleared bean rows, canes stacked at the far end' },
+        { image: blob('beans-2'), alt: 'Seed pods drying on a tray by the window' },
+      ]
+    }
+    const tomatoes = gardenOn(9)
+    if (tomatoes) tomatoes.value.images = [{ image: blob('tomatoes'), alt: 'Six green tomatoes on the kitchen sill' }]
+    const sky = tracker('list', 30, {
+      name: 'Sky',
+      description: 'One word for the sky each morning.',
+      prompt: 'What was the sky like?',
+      inputMethod: 'choice',
+      vocabulary: ['Clear', 'Cloudy', 'Rain', 'Fog', 'Frost'],
+      color: 'slate',
+      icon: '☁️',
+      visibility: 'unlisted',
+    })
+    const PICKS = { 6: 'Cloudy', 5: 'Rain', 4: 'Rain', 3: 'Fog', 2: 'Clear', 1: 'Cloudy', 0: 'Frost' }
+    for (const [off, word] of Object.entries(PICKS)) {
+      const when = at(now, Number(off), 7, 50)
+      entry(sky.uri, tidAt(when.getTime(), LANE.list + 50), {
+        trackerKind: 'list',
+        date: dateKey(when),
+        value: 1,
+        choice: word,
+        ...(word === 'Frost' ? { note: 'First frost on the car.' } : {}),
+        visibility: sky.value.visibility,
+        createdAt: iso(when),
+      })
+    }
+  }
+
+  // ===================================================== dashboards only
+  // P6.8 (D-4): custom boards beside "Your trackers", each an ordered list of
+  // widget records that backlink to the board and the tracker they chart.
+  const dashboards = []
+  const widgets = []
+  if (has('dashboards')) {
+    const board = (title, createdOff, charts) => {
+      const created = at(now, createdOff, 21)
+      const rkey = tidAt(created.getTime(), 700)
+      const uri = uriOf(C.dashboard, rkey)
+      const uris = charts.map(([t, type, config, title2], i) => {
+        const wkey = tidAt(created.getTime(), 710 + i)
+        const value = {
+          $type: C.dashboardWidget,
+          dashboard: uri,
+          tracker: t.uri,
+          type,
+          ...(title2 ? { title: title2 } : {}),
+          config,
+          createdAt: iso(created),
+          updatedAt: iso(created),
+        }
+        const row = push(C.dashboardWidget, wkey, value)
+        widgets.push({ uri: row.uri, cid: row.cid, rkey: wkey, value })
+        return row.uri
+      })
+      const value = { $type: C.dashboard, title, widgets: uris, visibility: 'unlisted', createdAt: iso(created), updatedAt: iso(created) }
+      const row = push(C.dashboard, rkey, value)
+      dashboards.push({ uri: row.uri, cid: row.cid, rkey, value })
+    }
+    board('Weekly review', 20, [
+      [run, 'bar', { rangeDays: 90, period: 'week', aggregation: 'sum', showGoal: true }],
+      [mood, 'line', { rangeDays: 30 }],
+      [water, 'heatmap', { rangeDays: 90 }],
+      [reading, 'stat', { stat: 'total' }, 'Reading time'],
+      [strength, 'bar', { rangeDays: 90, period: 'week', aggregation: 'sum', basis: 'rollup', fieldKey: 'volume' }, 'Strength volume'],
+    ])
+    board('Garden', 10, [[garden, 'heatmap', { rangeDays: 90 }]])
+    // trackerStore lists the newest board first.
+    dashboards.reverse()
+  }
+
   // ------------------------------------------------------------------ folders
   // D-13 keeps folders as the second grouping on Trackers.
   const folders = []
@@ -983,7 +1296,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     // what a brand new account has once the app has stamped its defaults.
     delete preferencesValue.onboardedAt
     for (const nsid of Object.keys(records)) if (nsid !== C.preferences && nsid !== C.progress) records[nsid] = []
-    for (const list of [trackers, folders, challenges, participations, follows, blocks, occurrences]) list.length = 0
+    for (const list of [trackers, folders, challenges, participations, follows, blocks, occurrences, dashboards, widgets]) list.length = 0
     for (const uri of Object.keys(entriesByTracker)) delete entriesByTracker[uri]
     checkins = null
     later = {}
@@ -1029,8 +1342,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     follows,
     likes: [],
     blocks,
-    dashboards: [],
-    widgets: [],
+    dashboards,
+    widgets,
     preferences: { uri: prefsRow.uri, cid: prefsRow.cid, rkey: 'self', value: prefsRow.value },
     progress: { uri: progressRow.uri, cid: progressRow.cid, rkey: 'self', value: progressRow.value },
     referral: null,

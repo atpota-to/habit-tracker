@@ -1,4 +1,4 @@
-// Create an account (plan P2.10): pick a host, and its own sign-up page
+// Create an account (plan P2.10, P6.1): pick a host, and its own sign-up page
 // does the rest (config/pdsHosts.js; the logic of the legacy
 // PdsHostChooser, kept): the host's base URL goes to useAuth().login, which
 // OAuth-redirects to that host's authorize page, where the account is made.
@@ -17,6 +17,7 @@ import { AlertIcon, BackLink, List, ListRow } from '../../ui'
 import AuthFrame from './AuthFrame.jsx'
 import { returnPathFor, signInErrorWords } from './authWords.js'
 import { useRestored } from './useRestored.js'
+import { useOnline } from './useOnline.js'
 import s from './Auth.module.css'
 
 export default function CreateAccount() {
@@ -25,6 +26,7 @@ export default function CreateAccount() {
   const from = returnPathFor(location.state?.from)
   const [redirecting, setRedirecting] = useState(null)
   const [error, setError] = useState(null)
+  const online = useOnline()
   useRestored(() => setRedirecting(null))
 
   const pick = (h) => {
@@ -44,7 +46,7 @@ export default function CreateAccount() {
     <AuthFrame
       name="create-account"
       title="Create an account"
-      lede="Your account lives on a host you pick. It holds your handle and your data, and you can move to another host later and keep everything."
+      lede="Your account lives on a host you pick, the server that keeps your handle and your data. You can move to another host later and keep everything."
       top={
         <div>
           <BackLink href={from === '/' ? '/sign-in' : from} linkAs={Link}>
@@ -57,6 +59,12 @@ export default function CreateAccount() {
         <p className={s.alert} role="alert">
           <AlertIcon />
           <span>{error}</span>
+        </p>
+      )}
+      {online === false && (
+        <p className={s.alert} role="status">
+          <AlertIcon />
+          <span>You’re offline. Making an account needs a connection.</span>
         </p>
       )}
       <List label="Choose a host">
@@ -75,7 +83,7 @@ export default function CreateAccount() {
           )
         })}
       </List>
-      <p className={s.small}>You choose a handle and password on the host’s own page, then come back here signed in.</p>
+      <p className={s.small}>You choose a handle and a password on the host’s own page, then come back here signed in. The same account works in Bluesky and other AT Protocol apps.</p>
     </AuthFrame>
   )
 }

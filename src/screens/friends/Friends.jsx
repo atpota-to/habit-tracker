@@ -12,8 +12,14 @@
 // Following and All read the AppView (hooks/useFriendsFeed), which is dark
 // until the consumer deploys: the screen says so plainly and keeps working.
 // All also carries your own public check-ins from the store, so it is never
-// empty of you, offline included. Discover lists public trackers other
-// people made (hooks/useFriendsDiscover), each a "Track this too" away.
+// empty of you, offline included. Pull down on a phone to read the feed
+// again (it also does when the app comes back after a while away). While
+// you follow nobody, Following offers people to follow, each with Follow.
+// Discover lists public trackers other people made (hooks/useFriendsDiscover),
+// each a "Track this too" away, searchable and narrowed by kind.
+//
+// "/" focuses Find people (spec §8): the header's field on desktop, and on
+// a phone it opens the search row under the title.
 //
 // "You follow them on Bluesky" (DD5's last rail card) needs a reader for
 // your Bluesky follows that aren't on the app yet; there is none, so the
@@ -21,15 +27,18 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Empty, IconButton, Icons, Loading, MainColumn, Menu, PageColumns, Rail, Segmented, Skeleton } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { useShortcuts } from '../../app/keyboard.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useFriendsFeed } from '../../hooks/useFriendsFeed.js'
 import { useFriendsGroups } from '../../hooks/useFriendsGroups.js'
+import { THRESHOLD, useFriendsPull } from '../../hooks/useFriendsPull.js'
 import { useModeration } from '../profile/Moderation.jsx'
 import FriendCard from './FriendCard.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
-import Discover from './Discover.jsx'
+import FindPeople from './FindPeople.jsx'
+import Discover, { DISCOVER_DEFAULTS } from './Discover.jsx'
 import { FeaturedChallenge, GroupsCard, GroupsCarousel } from './GroupsStrip.jsx'
 import { canShare, copyLink, inviteLink, shareLink } from './share.js'
 import s from './Friends.module.css'
@@ -106,20 +115,28 @@ function FeedEmpty({ scope, feed, onFind }) {
       </Empty>
     )
   }
+  // Following nobody: people to follow, right here.
+  const nobody = scope === 'following' && feed.followingCount === 0
   if (!feed.configured) {
     return (
-      <Empty icon={<Icons.people size={22} />} title="Friends’ check-ins are coming online" action={find}>
-        {feed.followingCount > 0
-          ? `You follow ${people(feed.followingCount)}. Their public check-ins will show here once the social feed is switched on.`
-          : 'Find people to follow now. Their public check-ins will show here once the social feed is switched on.'}
-      </Empty>
+      <>
+        <Empty icon={<Icons.people size={22} />} title="Friends’ check-ins are coming online" action={nobody ? undefined : find}>
+          {feed.followingCount > 0
+            ? `You follow ${people(feed.followingCount)}. Their public check-ins will show here once the social feed is switched on.`
+            : 'Find people to follow now. Their public check-ins will show here once the social feed is switched on.'}
+        </Empty>
+        {nobody && <FindPeople />}
+      </>
     )
   }
-  if (scope === 'following' && feed.followingCount === 0) {
+  if (nobody) {
     return (
-      <Empty icon={<Icons.people size={22} />} title="You don’t follow anyone yet" action={find}>
-        Find people by name or handle, or see everyone’s check-ins in All.
-      </Empty>
+      <>
+        <Empty icon={<Icons.people size={22} />} title="You don’t follow anyone yet">
+          Find people by name or handle, or see everyone’s check-ins in All.
+        </Empty>
+        <FindPeople />
+      </>
     )
   }
   return (
@@ -133,8 +150,33 @@ function FeedEmpty({ scope, feed, onFind }) {
   )
 }
 
+/** The pull-to-refresh strip at the top of the feed (touch only). */
+function PullStrip({ pull }) {
+  const words = pull.phase === 'armed' ? 'Release to refresh' : pull.phase === 'refreshing' ? 'Refreshing' : 'Pull to refresh'
+  return (
+    <>
+      {pull.phase !== 'idle' && (
+        <div className={s.pull} data-phase={pull.phase} style={{ height: pull.offset }} aria-hidden="true">
+          {pull.offset > THRESHOLD / 3 && (
+            <span className={s.pullWords}>
+              <span className={s.pullIcon}>
+                <Icons.chevronDown size={16} />
+              </span>
+              {words}
+            </span>
+          )}
+        </div>
+      )}
+      <span role="status" className="sr">
+        {pull.phase === 'refreshing' ? 'Refreshing check-ins' : ''}
+      </span>
+    </>
+  )
+}
+
 function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
   const feed = useFriendsFeed(scope, { now })
+  const pull = useFriendsPull({ onRefresh: feed.refresh })
   const [open, setOpen] = useState(() => new Set())
   const [counts, setCounts] = useState({})
   const toggle = (id) =>
@@ -146,12 +188,14 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
     })
   const headId = useId()
 
-  const cards = feed.cards.filter((c) => c.items.length)
+  // The hook leaves out a card with nothing worth showing (only a "No").
+  const cards = feed.cards
   return (
     <section aria-labelledby={headId} className={s.feedSection}>
       <h2 id={headId} className="sr">
         Check-ins
       </h2>
+      <PullStrip pull={pull} />
       {feed.ownOnly && cards.length > 0 && (
         <p className={s.feedNote}>{feed.configured ? 'Only your own check-ins show here so far.' : 'Only your own public check-ins show here until the social feed comes online.'}</p>
       )}
@@ -204,6 +248,8 @@ export default function Friends() {
   }
   const groups = useFriendsGroups(now)
   const mod = useModeration()
+  // Discover's search and narrowing, kept across a switch of scope.
+  const [discover, setDiscover] = useState(DISCOVER_DEFAULTS)
 
   // The phone's search row: the Find people button opens it under the title.
   const [searching, setSearching] = useState(false)
@@ -222,6 +268,16 @@ export default function Friends() {
     else if (searching) searchRef.current?.focus()
     else setSearching(true)
   }
+  // "/" on a phone-width window opens the search row (its field mounts with
+  // it, so the shell's focusSearch would find nothing); on desktop the
+  // shell's own "/" focuses the header field.
+  useShortcuts({
+    '/': () => {
+      if (desktop) return false
+      onFind()
+      return true
+    },
+  })
 
   const filter = (
     <Segmented
@@ -236,7 +292,7 @@ export default function Friends() {
   )
   const body =
     scope === 'discover' ? (
-      <Discover now={now} />
+      <Discover now={now} mod={mod} filters={discover} onFilters={setDiscover} />
     ) : (
       <Feed scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} onFind={onFind} />
     )
@@ -259,7 +315,7 @@ export default function Friends() {
               {filter}
               {body}
             </MainColumn>
-            <Rail label="Groups and challenges">
+            <Rail label="Groups and challenges" className={s.rail}>
               <GroupsCard entries={groups.entries} groups={groups.groups} />
               <FeaturedChallenge entry={groups.featured} />
             </Rail>

@@ -1,0 +1,356 @@
+#!/usr/bin/env node
+/**
+ * check-you — asserts utils/youSettings.js (the words and choices behind You,
+ * settings and achievements: D16, plan P5.5, P6.13),
+ * utils/youNotifications.js (how a notification row reads, P6.11) and
+ * utils/exportData.js (Download my data and one tracker's CSV, P6.17).
+ *
+ * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
+ * Rivera's account) at the artboards' moment, Sunday 18 October 2026, 20:20,
+ * in en-GB and Europe/London, so the words are the ones D16 prints: "Level 9
+ * Committed", "340 XP to 10", "Off your profile", "People you follow", "2".
+ *
+ *   node scripts/check-you.mjs     → exits 0, prints a line per check
+ */
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+if (process.env.CHECK_YOU_CHILD !== '1') {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+    stdio: 'inherit',
+    env: { ...process.env, CHECK_YOU_CHILD: '1', TZ: 'Europe/London', LC_ALL: 'en_GB.UTF-8', LANG: 'en_GB.UTF-8' },
+  })
+  process.exit(r.status ?? 1)
+}
+
+const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
+const Y = await import('../src/utils/youSettings.js')
+const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
+const { exportDocument, trackerCsv } = await import('../src/utils/exportData.js')
+const N = await import('../src/utils/youNotifications.js')
+
+let failed = 0
+let passed = 0
+function check(name, fn) {
+  try {
+    fn()
+    passed++
+    console.log(`ok    ${name}`)
+  } catch (e) {
+    failed++
+    console.log(`FAIL  ${name}\n      ${e.message}`)
+  }
+}
+function eq(a, b, msg = '') {
+  const A = JSON.stringify(a)
+  const B = JSON.stringify(b)
+  if (A !== B) throw new Error(`${msg ? `${msg}: ` : ''}expected ${B}, got ${A}`)
+}
+function ok(v, msg) {
+  if (!v) throw new Error(msg || 'expected truthy')
+}
+
+const L = 'en-GB'
+const now = new Date(ARTBOARD_NOW)
+const fx = buildFixture(PREVIEW_DID, now)
+const state = fx.snapshot
+const prefs = state.preferences.value
+const leveling = deriveLeveling(state)
+
+// ---------------------------------------------------------------- D16 rows
+check('D16 rows read the fixture as the artboard prints them', () => {
+  eq(Y.visibilityWord(Y.defaultVisibilityOf(prefs)), 'Off your profile')
+  eq(Y.engagementWord(Y.engagementOf(prefs)), 'People you follow')
+  eq(Y.blockedWord(state.blocks.length), '2')
+  eq(Y.checkinsWord(state.checkins.value.checkins.length), '3')
+  eq(Y.onOffWord(Y.showStreakOf(prefs)), 'Off')
+  eq(Y.pauseWord(Y.pauseOf(state.checkins.value, now), now, L), 'Off')
+})
+
+check('row values: the defaults and edge cases', () => {
+  eq(Y.defaultVisibilityOf(null), 'unlisted', 'absent means off your profile (D-6)')
+  eq(Y.defaultVisibilityOf({ defaultVisibility: 'public' }), 'public')
+  eq(Y.defaultVisibilityOf({ defaultVisibility: 'weird' }), 'unlisted')
+  eq(Y.visibilityWord('public'), 'Public')
+  eq(Y.engagementOf({}), 'everyone')
+  eq(Y.engagementOf({ defaultEngagement: 'nope' }), 'everyone')
+  eq(Y.engagementWord('nobody'), 'No one')
+  eq(Y.showStreakOf({ showStreak: 'yes' }), false, 'only true shows it (D-16)')
+  eq(Y.checkinsWord(0), 'None')
+  eq(Y.checkinsWord(4, false), '', 'unknown reads nothing, never None')
+  eq(Y.blockedWord(0), 'None')
+  eq(Y.notificationsWord(0), '')
+  eq(Y.notificationsWord(3), '3 new')
+  eq(Y.themeWord('dark'), 'Dark')
+  eq(Y.themeWord('nonsense'), 'System')
+})
+
+check('the choices use the three visibility words and plain engagement lines', () => {
+  eq(Y.visibilityChoices().map((c) => c.title), ['Public', 'Off your profile'])
+  eq(Y.visibilityChoices().map((c) => c.badge), [undefined, 'Default'], 'D10 marks the app default')
+  ok(Y.visibilityChoices()[1].description.includes('Still public data'), 'Off your profile says the record can still be looked up')
+  eq(Y.engagementChoices().map((c) => c.value), ['everyone', 'followers', 'following', 'mutuals', 'nobody'])
+  eq(Y.themeChoices().map((c) => c.title), ['System', 'Light', 'Dark'])
+  eq(Y.shortcutChoices().map((c) => c.value), ['on', 'off'])
+})
+
+check('no em dashes and no exclamation marks in any copy', () => {
+  const texts = [
+    ...Y.visibilityChoices().flatMap((c) => [c.title, c.description]),
+    ...Y.engagementChoices().flatMap((c) => [c.title, c.description]),
+    ...Y.themeChoices().flatMap((c) => [c.title, c.description]),
+    ...Y.shortcutChoices().flatMap((c) => [c.title, c.description]),
+    ...Y.autoShareChoices().flatMap((c) => [c.title, c.description]),
+    ...Y.streakChoices().flatMap((c) => [c.title, c.description]),
+    ...Y.pauseChoices(now, L).flatMap((c) => [c.title, c.description]),
+    ...BADGES.flatMap((b) => [Y.badgeLook(b.id).name, Y.badgeLook(b.id).how]),
+    Y.STREAK_HONESTY,
+    Y.STREAK_HONESTY_FULL,
+    Y.signOutWarning(1),
+    Y.signOutWarning(3),
+    Y.signOutMessage(2, true),
+    Y.YOUR_DATA_WORDS,
+    Y.updateCheckWords(true),
+    Y.updateCheckWords(false),
+    Y.updateCheckWords(null),
+  ]
+  for (const t of texts) {
+    ok(!/[—!]/.test(t), `"${t}"`)
+    ok(!/\bprivate\b|\bencrypt/i.test(t), `never private or encrypted outside a space: "${t}"`)
+  }
+})
+
+// ---------------------------------------------------------------- pause
+check('pause choices come back on a day, at midnight', () => {
+  const c = Y.pauseChoices(now, L)
+  eq(c.map((x) => x.value), ['tomorrow', 'week', 'fortnight', 'pick'])
+  eq(c[0].day, '2026-10-19')
+  eq(c[0].description, 'Back on Monday 19 October')
+  eq(c[1].day, '2026-10-25')
+  eq(c[2].description, 'Back on Sunday 1 November')
+  const end = Y.pauseEnd('week', '', now, L)
+  eq(end.until.getTime(), new Date(2026, 9, 25).getTime())
+  eq(end.words, 'Sunday 25 October')
+})
+
+check('a picked day must be after today and within a year', () => {
+  eq(Y.pauseEnd('pick', '', now, L), { error: 'Pick a day.' })
+  eq(Y.pauseEnd('pick', '2026-10-18', now, L), { error: 'Pick a day after today.' })
+  eq(Y.pauseEnd('pick', '2027-12-01', now, L), { error: 'Pick a day within a year.' })
+  eq(Y.pauseEnd('pick', '2026-02-30', now, L), { error: 'Pick a day.' }, 'an impossible date')
+  eq(Y.pauseEnd('nope', '', now, L), { error: 'Choose how long.' })
+  eq(Y.pauseEnd('pick', '2026-10-30', now, L).words, 'Friday 30 October')
+})
+
+check('the pause row reads Off, Until tomorrow, or a short day', () => {
+  eq(Y.pauseWord(Y.pauseOf({ pausedUntil: new Date(2026, 9, 19).toISOString() }, now), now, L), 'Until tomorrow')
+  eq(Y.pauseWord(Y.pauseOf({ pausedUntil: new Date(2026, 9, 26).toISOString() }, now), now, L), 'Until Mon 26 Oct')
+  eq(Y.pauseWord(Y.pauseOf({ pausedUntil: new Date(2026, 9, 1).toISOString() }, now), now, L), 'Off', 'a pause in the past is off')
+  eq(Y.pauseWord(Y.pauseOf({ pausedUntil: 'garbage' }, now), now, L), 'Off')
+  eq(Y.pauseWord(Y.pauseOf({ pausedUntil: new Date(2027, 0, 4).toISOString() }, now), now, L), 'Until Mon, 4 Jan 2027', 'another year says so (the locale puts the comma)')
+})
+
+// ---------------------------------------------------------------- level card
+check('D16 level card: Level 9 Committed, 340 XP to 10', () => {
+  eq(leveling.xp, 4160, 'the fixture derives 4160 XP')
+  const p = Y.levelCardProps(leveling)
+  eq([p.level, p.title, p.xpToNext, p.nextLevel], [9, 'Committed', '340', 10])
+  eq(Math.round(p.progress * 100), 62, 'D16 draws the bar at 62%')
+  eq(p.label, 'Level 9, Committed. 340 XP to level 10.')
+})
+
+check('level card from XP alone, and at zero', () => {
+  const p = Y.levelCardProps(levelingFromXp(0))
+  eq([p.level, p.title, p.xpToNext, p.progress], [1, 'Sprout', '100', 0])
+  const q = Y.levelCardProps(levelingFromXp(12345))
+  eq(q.xpToNext, (levelingFromXp(12345).progress.toNext).toLocaleString())
+})
+
+check('the next title and the achievements note', () => {
+  eq(Y.nextTitle(9), { title: 'Dedicated', level: 10 })
+  eq(Y.nextTitle(1), { title: 'Habitual', level: 3 })
+  eq(Y.nextTitle(30), null, 'Legendary is the top')
+  eq(Y.levelNote(leveling), '4,160 XP in all · Dedicated at level 10')
+  eq(Y.levelNote(levelingFromXp(999999)), '999,999 XP in all')
+})
+
+check('your streak is the longest current one across your check-ins', () => {
+  const st = Y.yourStreak(state.checkins.value, state.checkinRecords, now)
+  eq(st, { length: 24, unit: 'day' }, 'Morning has run 24 days by Sunday evening; Evening 23 with tonight to come')
+  eq(Y.yourStreak({ checkins: [] }, [], now), null)
+  eq(Y.yourStreak(null, [], now), null)
+  eq(Y.yourStreak(state.checkins.value, [], now), null, 'no records, no streak')
+})
+
+check('the streak note is the streak alone: who sees it is the row\'s (one privacy sentence)', () => {
+  eq(Y.streakNote({ length: 23, unit: 'day' }), '23 days checked in')
+  eq(Y.streakNote({ length: 1, unit: 'day' }), '1 day checked in')
+  eq(Y.streakNote({ length: 6, unit: 'week' }), '6 weeks checked in', 'a weekly count says weeks (spec §10.11)')
+  eq(Y.streakNote(null), '')
+  eq(Y.streakNote({ length: 0, unit: 'day' }), '')
+  ok(!/profile|only you/i.test(Y.streakNote({ length: 3, unit: 'day' })), 'no visibility words in the note')
+  ok(Y.STREAK_HONESTY.length <= 32, 'the row line fits one line at phone width')
+  ok(/public/.test(Y.STREAK_HONESTY) && /public/.test(Y.STREAK_HONESTY_FULL), 'both forms say the records are public (D-10)')
+})
+
+// ---------------------------------------------------------------- badges
+check('every badge has a look: an icon, a label colour, a name and how to earn it', () => {
+  const ids = new Set(['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft', 'grey'])
+  for (const b of BADGES) {
+    const l = Y.badgeLook(b.id)
+    ok(l.icon && ids.has(l.color) && l.name && l.how.endsWith('.'), b.id)
+    ok(l.name[0] === l.name[0].toUpperCase() && l.name.slice(1) === l.name.slice(1).toLowerCase(), `sentence case: ${l.name}`)
+  }
+  eq(Y.badgeLook('nope').color, 'grey')
+})
+
+check('the gallery splits earned and locked, and wears only an earned badge', () => {
+  const g = Y.badgeGallery(leveling.earnedIds, 'onFire')
+  eq(g.earned.map((b) => b.id), ['firstSteps', 'onFire', 'centurion', 'collector', 'finisher', 'dedicated', 'competitor'])
+  eq(g.earned.length + g.locked.length, BADGES.length)
+  eq(g.wearing?.id, 'onFire')
+  eq(Y.badgeGallery(leveling.earnedIds, 'ambassador').wearing, null, 'a badge not earned is not worn')
+  eq(Y.badgeGallery(leveling.earnedIds, 'ambassador').lost?.id, 'ambassador', 'but the record still names it: lost, so it can be taken off')
+  eq(Y.badgeGallery(leveling.earnedIds, 'onFire').lost, null)
+  eq(Y.badgeGallery([], '').wearing, null)
+  eq(Y.badgeGallery([], '').lost, null)
+  eq(Y.stackOrder(g.earned, g.wearing).slice(0, 3), ['onFire', 'firstSteps', 'centurion'], 'the worn badge leads the stack')
+  eq(Y.stackOrder(g.earned, null).slice(0, 2), ['firstSteps', 'onFire'])
+  eq(Y.stackOrder(g.earned, Y.badgeLook('ambassador')).slice(0, 1), ['firstSteps'], 'a badge not held never jumps the stack')
+  eq(Y.badgesWord(7), '7 badges')
+  eq(Y.badgesWord(1), '1 badge')
+  eq(Y.badgesWord(0), 'No badges yet')
+})
+
+// ---------------------------------------------------------------- XP
+check('the XP breakdown adds up to the total, biggest first', () => {
+  const rows = Y.xpRows(leveling.sources)
+  eq(Y.xpRowsTotal(rows), leveling.xp)
+  eq(rows[0], { key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' })
+  eq(rows.find((r) => r.key === 'follow').detail, '3 people followed × 6 XP')
+  ok(rows.every((r, i) => i === 0 || rows[i - 1].xp >= r.xp), 'sorted')
+  eq(Y.xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2 }])[0].detail, '1 like given × 2 XP')
+  eq(Y.xpRows([]), [])
+})
+
+// ---------------------------------------------------------------- sign out
+check('sign-out warns about changes still to sync', () => {
+  eq(Y.signOutWarning(0), '')
+  eq(Y.signOutWarning(1), 'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here.')
+  eq(Y.signOutWarning(3), '3 changes haven’t synced yet. They stay on this device and sync the next time you sign in here.')
+})
+
+check('sign-out asks when it would lose this device\'s check-in settings', () => {
+  ok(Y.hasDeviceCheckinSettings({ checkins: fx.device?.checkins || { evening: { times: ['20:30'] } }, later: {} }))
+  ok(!Y.hasDeviceCheckinSettings({ checkins: {}, later: {} }))
+  ok(!Y.hasDeviceCheckinSettings({ checkins: { evening: {} }, later: { evening: {} } }), 'empty entries are nothing to lose')
+  ok(Y.hasDeviceCheckinSettings({ checkins: {}, later: { evening: { '2026-10-18': ['at://x'] } } }), 'Later alone counts')
+  eq(Y.signOutMessage(0, false), '', 'nothing to lose: no question')
+  eq(Y.signOutMessage(0, true), Y.SIGN_OUT_DEVICE_LINE)
+  eq(Y.signOutMessage(1, true), `${Y.signOutWarning(1)} ${Y.SIGN_OUT_DEVICE_LINE}`)
+  eq(Y.signOutMessage(2, false), Y.signOutWarning(2))
+})
+
+// ---------------------------------------------------------------- names
+check('You\'s head says each fact once', () => {
+  eq(Y.youName({ displayName: 'Alex Rivera' }, { handle: 'alex.bsky.social' }), { name: 'Alex Rivera', showHandle: true })
+  eq(Y.youName({}, { handle: 'alex.bsky.social', displayName: 'Alex B' }), { name: 'Alex B', showHandle: true }, 'the Bluesky name')
+  eq(Y.youName(null, { handle: 'alex.bsky.social' }), { name: '@alex.bsky.social', showHandle: false }, 'no name: the handle once')
+  eq(Y.youName(null, null), { name: 'You', showHandle: false })
+})
+
+check('a blocked account is named by what resolves, never "that account"', () => {
+  const did = 'did:plc:preview7harness7blocked7two'
+  eq(Y.blockedAccountWords(did, { displayName: 'Mira', handle: 'mira.bsky.social' }), { name: 'Mira', sub: '@mira.bsky.social', who: 'Mira', initials: undefined })
+  eq(Y.blockedAccountWords(did, { handle: 'mira.bsky.social' }).who, '@mira.bsky.social')
+  const bare = Y.blockedAccountWords(did, { did, handle: '', displayName: '' })
+  eq(bare.who, Y.shortDid(did))
+  eq(bare.name, bare.who)
+  eq(bare.initials, 'PR', 'initials from the DID')
+  ok(Y.blockedAccountWords('did:plc:aaaaaaaaaaaaaaaaaaaaaaaaone', null).who !== Y.blockedAccountWords('did:plc:aaaaaaaaaaaaaaaaaaaaaaaatwo', null).who, 'two unknown accounts read differently')
+})
+
+check('"Use it for all" leaves trackers in a space out', () => {
+  const ts = [{ uri: 'at://did:plc:x/to.atpota.tracker.number/a' }, { uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/b' }]
+  eq(Y.engagementTargets(ts, (t) => t.uri.includes('/space/')).length, 1)
+  eq(Y.engagementTargets(null).length, 0)
+})
+
+check('a failed version check never says "latest"', () => {
+  ok(/ready/.test(Y.updateCheckWords(true)))
+  ok(/latest/.test(Y.updateCheckWords(false)))
+  ok(/Couldn’t check/.test(Y.updateCheckWords(null)) && !/latest/.test(Y.updateCheckWords(null)))
+  ok(!/everything/i.test(Y.YOUR_DATA_WORDS) && /replies/i.test(Y.YOUR_DATA_WORDS), 'Your data says what the file holds, and what it doesn\'t')
+})
+
+// ---------------------------------------------------------------- notifications
+check('a notification row: short title, the reply\'s words under it, then when', () => {
+  const at = new Date(2026, 9, 18, 18, 50).toISOString()
+  const reply = { type: 'comment', actor_handle: 'sam.bsky.social', actor_did: 'did:plc:sam', record: { text: '  Nice hill repeats,\n how long was the climb?  ' }, indexed_at: at }
+  eq(N.notificationTitle(reply), '@sam.bsky.social replied')
+  eq(N.notificationQuote(reply), 'Nice hill repeats, how long was the climb?')
+  eq(N.notificationMeta(reply, true), 'New · 18:50')
+  eq(N.notificationMeta(reply, false), '18:50')
+  eq(N.notificationTitle({ type: 'challenge_invite', actor_handle: 'mira', record: { name: 'Autumn kilometres' } }), '@mira invited you to “Autumn kilometres”')
+  eq(N.notificationTitle({ type: 'follow' }), 'Someone followed you')
+  eq(N.notificationQuote({ type: 'like', record: { text: 'x' } }), '', 'only a reply quotes')
+  eq(N.actorInitials({ actor_handle: 'sam.bsky.social' }), 'SA')
+  eq(N.actorInitials({ actor_did: 'did:plc:zq3abc' }), 'ZQ')
+  eq(N.actorInitials({}), '?')
+})
+
+// ---------------------------------------------------------------- export
+check('Download my data holds every record kind the store loads', () => {
+  const doc = exportDocument(state, now)
+  for (const k of Object.keys(state)) ok(k in doc, `the export keeps ${k}`)
+  eq(doc.exportedAt, now.toISOString())
+  eq(doc.blocks.length, 2)
+  eq(doc.profile.value.displayName, 'Alex Rivera')
+  ok(doc.checkinRecords.length > 0)
+  const empty = exportDocument({}, now)
+  eq([empty.trackers, empty.entriesByTracker, empty.preferences, empty.runningTimer], [[], {}, null, null])
+  // Nothing device-local leaks in: the check-in times live in storage only.
+  ok(!/"(times|window|remind|later)":/.test(JSON.stringify(doc)), 'no device times, windows or Later in the export (D-1)')
+})
+
+check('one tracker\'s CSV: a game is one row per match, its scores at the scoring field\'s scale', () => {
+  const game = {
+    substrate: 'game',
+    uri: 'at://did:plc:x/to.atpota.tracker.game/g',
+    value: {
+      $type: 'to.atpota.tracker.game',
+      name: 'Game night',
+      format: 'versus',
+      scoring: { key: 'points', aggregation: 'sum', direction: 'high' },
+      roundFields: [{ key: 'points', label: 'Points', type: 'number', scale: 1 }],
+    },
+  }
+  const entries = [
+    {
+      rkey: 'm1',
+      value: {
+        date: '2026-10-17',
+        startedAt: '2026-10-17T19:00:00.000Z',
+        endedAt: '2026-10-17T20:10:00.000Z',
+        opponent: 'Sam',
+        result: 'win',
+        value: 215,
+        rounds: [
+          { index: 0, fields: [{ key: 'points', value: 120 }], oppFields: [{ key: 'points', value: 95 }] },
+          { index: 1, fields: [{ key: 'points', value: 95 }], oppFields: [{ key: 'points', value: 80 }] },
+        ],
+      },
+    },
+  ]
+  const lines = trackerCsv(game, entries).split('\n')
+  eq(lines[0], 'date,startedAt,endedAt,opponent,result,score,opponentScore,rounds,note')
+  eq(lines[1], '2026-10-17,2026-10-17T19:00:00.000Z,2026-10-17T20:10:00.000Z,Sam,win,21.5,17.5,2,', 'scale 1: 215 stored is 21.5, never the raw 215')
+  const cricket = { substrate: 'game', uri: 'at://x', value: { name: 'Darts', entryMode: 'cricket', format: 'versus' } }
+  const c = trackerCsv(cricket, [{ rkey: 'c', value: { date: '2026-10-18', rounds: [{ index: 0, fields: [{ key: 'n20', value: 3 }] }, { index: 1, fields: [{ key: 'n20', value: 2 }] }] } }]).split('\n')
+  eq(c[1].split(',').slice(5, 8), ['40', '0', '2'], 'cricket: my points after closing 20 and scoring two more')
+  const number = trackerCsv({ substrate: 'number', value: { name: 'Run', scale: 1, unit: 'km' } }, [{ value: { date: '2026-10-15', value: 80 } }]).split('\n')
+  eq(number[1], '2026-10-15,8,km,,,', 'number keeps its own scale')
+})
+
+console.log(`\n${passed} passed, ${failed} failed`)
+process.exit(failed ? 1 : 0)

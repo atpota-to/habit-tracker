@@ -1,0 +1,47 @@
+/* The mark (D0a: a 30px ink tile with a white dot) and the name. The tile is
+   the check-in's colour, so in dark it is the lifted grey, not a hole. */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mark {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--checkin);
+  box-shadow: inset 0 0 0 1px var(--solid-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-full);
+  background: var(--checkin-on);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--checkin-on) 22%, transparent);
+}
+
+.name {
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+  white-space: nowrap;
+}
+
+.sm .mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+}
+
+.sm .dot {
+  width: 10px;
+  height: 10px;
+}

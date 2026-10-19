@@ -538,3 +538,123 @@
 .state {
   padding-top: var(--s-2);
 }
+
+/* ---- Discover ---- */
+
+.discTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.discSearch {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.discSelects {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+/* The tile's words (in its note slot, above Track this too): what it
+   tracks, its description in two lines at most, and whose it is. */
+.discWords {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.discWhat {
+  color: var(--l-ink-deep);
+}
+
+.discDesc {
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.discBy {
+  margin-top: 2px;
+  font-weight: var(--fw-bold);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+
+/* ---- The desktop rail (DD5: 340px) ---- */
+
+/* PageColumns' rail starts at 300px and the main column out-grows it 999
+   to 1; this one takes the free space first, up to its 340px cap, so DD5's
+   rows keep to one line. Below the breakpoint where they wrap it is as
+   before. */
+.rail.rail {
+  flex-grow: 2000;
+}
+
+/* ---- Pull to refresh (touch) ---- */
+
+/* The browser's own pull-to-refresh would reload the whole app. */
+:global(html):has(main[data-screen='friends']) {
+  overscroll-behavior-y: contain;
+}
+
+.pull {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+  transition: height var(--dur-fade) var(--ease-out);
+}
+
+.pull[data-phase='pulling'],
+.pull[data-phase='armed'] {
+  transition: none;
+}
+
+.pullWords {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+
+.pullIcon {
+  display: inline-flex;
+  transition: transform var(--dur-fade) var(--ease-out);
+}
+
+.pull[data-phase='armed'] .pullIcon {
+  transform: rotate(180deg);
+}
+
+/* ---- Find people (you follow nobody yet) ---- */
+
+.finder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.finderNote {
+  padding: 0 var(--s-1);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}

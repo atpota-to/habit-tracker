@@ -18,9 +18,18 @@
 // never a score ("3 of 4"). A recorded miss on a yes/no tracker (a 0) is not
 // shown: a friend's card lists what they did.
 //
-// A card's likes and replies hang off one entry, its lead (the earliest item,
-// so the target stays put as later items join the card); `cardGate` decides
-// whether the viewer may add to them (utils/engagement.js).
+// A card's likes and replies hang off one entry, its lead: the earliest item
+// (D11 and DD5 hang the thread off the check-in's first answer, and it stays
+// put as later answers join the card). What is loaded can still change under
+// a card in both directions ("Show older" pulls an earlier entry into it at a
+// page boundary; a refresh adds later ones), so a caller passes the leads it
+// has already shown (`leads`) and a card keeps the one it had: its lead, its
+// id, an open thread and the target of a like all stay put for the visit.
+// The like a card shows counts every entry on it (`cardLikes`), so a like
+// given on any of them reads as given and Unlike clears it; `cardFigures`
+// prints a like or reply figure only where the app actually knows it (never
+// a 0 from an AppView that can't answer yet). `cardGate` decides whether the
+// viewer may add to them (utils/engagement.js).
 //
 // Nothing here reads a store, a service or the DOM.
 
@@ -31,7 +40,7 @@ import { labelOf } from './labels.js'
 import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
 import { isSpaceUri } from './spaceUri.js'
-import { canEngage, engagementBlockedReason, needsOwnerEdge } from './engagement.js'
+import { canEngage, engagementBlockedReason, likeCountWithLocal, needsOwnerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
 export const SESSION_GAP_MIN = 60
@@ -193,10 +202,13 @@ export function rowWords(schema = [], fields = []) {
  * singleton (its `value.checkins` names them).
  *
  * An entry the occurrence lists by URI belongs to it (list, time and dataset
- * answers, D-19). A number entry belongs to the occurrence that answered its
- * tracker that day (one entry a day, so the latest such occurrence). Other
- * entries of an answered tracker belong when they were logged between the
- * occurrence's start and finish.
+ * answers, D-19). Any other entry of an answered tracker belongs when it was
+ * logged between the occurrence's start and finish (five minutes either
+ * side). That holds for a number too: its one entry a day is rewritten in
+ * place, and a re-log later in the day stamps a new `createdAt`, so the
+ * evening's 5 glasses never read as the morning check-in's answer. A number
+ * entry with no `createdAt` at all falls back to the occurrence that
+ * answered its tracker that day.
  */
 export function occurrenceIndex(records = [], config = null) {
   const list = config?.value?.checkins || config?.checkins || []
@@ -222,10 +234,12 @@ export function occurrenceIndex(records = [], config = null) {
     if (item.uri && byEntry.has(item.uri)) return byEntry.get(item.uri)
     const tracker = item.trackerUri
     if (!tracker) return null
-    if (item.substrate === 'number' || !item.substrate) return byTrackerDay.get(`${tracker}|${item.date}`) || null
-    const t = itemTime(item)
+    const number = item.substrate === 'number' || !item.substrate
+    const stamped = parse(item.createdAt)
+    if (number && stamped == null) return byTrackerDay.get(`${tracker}|${item.date}`) || null
+    const t = number ? stamped : itemTime(item)
     if (t == null) return null
-    const hit = spans.find((s) => s.tracker === tracker && t >= s.from && t <= s.to)
+    const hit = spans.find((s) => s.tracker === tracker && t >= s.from && t <= s.to && (!number || s.occ.date === item.date))
     return hit ? hit.occ : null
   }
 }
@@ -240,10 +254,13 @@ export function occurrenceIndex(records = [], config = null) {
  * stretch of entries within `gapMin` minutes on one day.
  *
  * Each card: `{ id, actorDid, actorHandle, actorName, actorAvatar, occ,
- * items (oldest first), lead (the earliest item), newest, oldest }`, where
- * `newest` and `oldest` are ms. Items with no time are dropped.
+ * items (oldest first), lead, newest, oldest, at }`, where `newest`, `oldest`
+ * and `at` are ms; `at` is the time the card prints (its check-in's finish,
+ * else its newest item) and the order cards come in. The lead is the item a
+ * caller showed as a lead before (`leads`, a Set of entry URIs), else the
+ * earliest. Items with no time are dropped.
  */
-export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = SESSION_GAP_MIN } = {}) {
+export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = SESSION_GAP_MIN, leads = null } = {}) {
   const gap = gapMin * MIN
   const rows = []
   for (const it of items || []) {
@@ -287,11 +304,162 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
     if (!card.actorAvatar && r.it.actorAvatar) card.actorAvatar = r.it.actorAvatar
   }
   for (const c of cards) {
-    c.lead = c.items[0]
+    c.lead = (leads && leads.size ? c.items.find((i) => i.uri && leads.has(i.uri)) : null) || c.items[0]
     c.id = `${c.actorDid || ''}|${c.occ ? c.occ.key : c.lead.id || c.lead.uri}`
+    c.at = cardTime(c)
   }
-  cards.sort((a, b) => b.newest - a.newest)
+  cards.sort((a, b) => b.at - a.at || b.newest - a.newest)
   return cards
+}
+
+/** The moment a card prints: its check-in's finish (else start), else its newest item. */
+function cardTime(card) {
+  const occAt = card?.occ?.at ? parse(card.occ.at) : null
+  return occAt ?? card?.newest ?? 0
+}
+
+/**
+ * The like a card shows, over every entry on it: `{ liked, count, likedUris }`.
+ * `liked` is true when you like any of them (your local likes, so a fresh tap
+ * counts at once); `count` adds each entry's likes with your tap folded in
+ * (`likeCountWithLocal`); `likedUris` are the entries you like, which Unlike
+ * clears. An entry with no URI (a project step, a running clock) counts nothing.
+ */
+export function cardLikes(card, likes = []) {
+  let count = 0
+  const likedUris = []
+  for (const it of card?.items || []) {
+    if (!it?.uri || it.live || it.type === 'milestone') continue
+    const r = likeCountWithLocal(it, likes, it.uri)
+    count += r.count
+    if (r.liked) likedUris.push(it.uri)
+  }
+  return { liked: likedUris.length > 0, count, likedUris }
+}
+
+/** Can an item take likes and replies at all (an entry with a URI, not a running clock or a project step)? */
+export const answerableItem = (it) => !!it?.uri && !it.live && it.type !== 'milestone'
+
+/** Has the AppView given this item its counts (a feed row has them; a store or PDS read doesn't)? */
+export const hasCounts = (it) => typeof it?.likeCount === 'number'
+
+/**
+ * Items with the counts read for them since (`counts`, a Map from entry URI
+ * to `{ likeCount, likedByMe, commentCount }`) filled in, for the ones that
+ * came without. An item that has its own keeps them. Returns the same array
+ * when there is nothing to fill.
+ */
+export function withCounts(items = [], counts = null) {
+  if (!counts || !counts.size) return items
+  let changed = false
+  const out = (items || []).map((it) => {
+    const c = it?.uri && !hasCounts(it) ? counts.get(it.uri) : null
+    if (!c) return it
+    changed = true
+    return { ...it, likeCount: Number(c.likeCount) || 0, likedByMe: !!c.likedByMe, commentCount: Number(c.commentCount) || 0 }
+  })
+  return changed ? out : items
+}
+
+/**
+ * The figures a card prints beside its like and reply buttons:
+ * `{ liked, likedUris, likes, replies }`, where `likes` and `replies` are a
+ * number, or null when the app doesn't know it (the button then shows no
+ * figure). `liked` and `likedUris` are `cardLikes`'.
+ *
+ * - `known`: the AppView has answered this session (hooks/useFriendsAppView).
+ *   Until it has, an empty answer reads the same as an AppView that isn't
+ *   indexing yet, and other people's likes can't be read at all, so both are
+ *   null, as the profile's counts are.
+ * - `thread`: the open thread's reading (`{ likeCount, replies, loaded }`,
+ *   FeedThread), trusted once `loaded`: the lead's likes and the replies are
+ *   then the thread's own, and the other entries' likes are added to them.
+ * - Without a loaded thread the card's own counts stand, unless the lead came
+ *   without any (an entry read from the store or its PDS: `needThread`), when
+ *   they wait for the thread.
+ * - `countsReady`: false while the other entries' counts are still being
+ *   read (the activity page), so the like figure waits rather than printing
+ *   the lead's alone.
+ * - `threadCount`: the replies an inline thread showed before it closed.
+ */
+export function cardFigures(card, likes = [], { known = true, thread = null, needThread = false, countsReady = true, threadCount = 0 } = {}) {
+  const agg = cardLikes(card, likes)
+  const base = { liked: agg.liked, likedUris: agg.likedUris }
+  if (!known) return { ...base, likes: null, replies: null }
+  const lead = card?.lead
+  if (thread && thread.loaded) {
+    const leadOwn = answerableItem(lead) ? likeCountWithLocal(lead, likes).count : 0
+    return {
+      ...base,
+      likes: countsReady ? Math.max(0, agg.count - leadOwn + (Number(thread.likeCount) || 0)) : null,
+      replies: Math.max(0, Number(thread.replies) || 0),
+    }
+  }
+  if (needThread) return { ...base, likes: null, replies: null }
+  return {
+    ...base,
+    likes: countsReady ? agg.count : null,
+    replies: Math.max(Number(lead?.commentCount) || 0, Number(threadCount) || 0),
+  }
+}
+
+/** "Run", "Run and Water", "Run, Water and Stretch". */
+export function listWords(names = []) {
+  const n = (names || []).filter(Boolean)
+  if (n.length <= 1) return n[0] || ''
+  return `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
+}
+
+/**
+ * Names for the entries on one card that tell them apart in a menu, aligned
+ * with `items`: `{ short, long }`. `long` is the tracker and what was logged
+ * ("Run 8.4 km", "Stretch"); `short` is the tracker alone ("Run"). Where two
+ * entries would read the same (two rows of one workout, two sessions), the
+ * short name takes the long one, then the first words of the note ("Strength:
+ * Squat"), then a count ("Garden log (2)").
+ */
+export function entryNames(items = []) {
+  const list = (items || []).map((it) => {
+    const name = it?.name || 'A tracker'
+    const reading = itemReading(it)
+    return { name, long: reading ? `${name} ${reading}` : name, note: String(itemNote(it) || '').split(' · ')[0].trim() }
+  })
+  const dupes = (key) => {
+    const n = new Map()
+    for (const x of list) n.set(x[key], (n.get(x[key]) || 0) + 1)
+    return (x) => n.get(x[key]) > 1
+  }
+  const nameTwice = dupes('name')
+  const longTwice = dupes('long')
+  for (const x of list) {
+    x.short = nameTwice(x) ? x.long : x.name
+    if (longTwice(x) && x.note) {
+      x.long = `${x.long}: ${x.note}`
+      x.short = x.long
+    }
+  }
+  const seen = new Map()
+  const stillTwice = dupes('long')
+  return list.map((x) => {
+    if (!stillTwice(x)) return { short: x.short, long: x.long }
+    const k = (seen.get(x.long) || 0) + 1
+    seen.set(x.long, k)
+    return { short: `${x.short} (${k})`, long: `${x.long} (${k})` }
+  })
+}
+
+/**
+ * The one privacy sentence on your own card (spec §7), from the names of
+ * its entries that are off your profile (`off`) out of `total` entries on
+ * the card: undefined when none is, "This check-in is off your profile.
+ * Replies are public." when all are, else "Mood is off your profile. The
+ * rest, and replies, are public."
+ */
+export function offProfileWords(off = [], total = 0) {
+  const names = (off || []).filter(Boolean)
+  if (!names.length) return undefined
+  if (names.length >= total) return 'This check-in is off your profile. Replies are public.'
+  return `${listWords(names)} ${names.length === 1 ? 'is' : 'are'} off your profile. The rest, and replies, are public.`
 }
 
 const colorOfItem = (item) => labelOf(item?.color) || 'grey'
@@ -327,8 +495,7 @@ export function cardWords(card, now = new Date()) {
     const reading = c.item.substrate === 'time' ? formatDurationPadded(c.seconds) : c.reading
     return { id: c.id, text: reading ? `${c.name} ${reading}` : c.name, color: c.color }
   })
-  const at = card?.occ?.at ? parse(card.occ.at) ?? card.newest : card?.newest
-  const when = whenWords(at, now)
+  const when = whenWords(cardTime(card), now)
   let meta = when
   if (card?.occ) meta = `${card.occ.name} · ${when}`
   else if (out.length === 1 && chips[0]) meta = `${chips[0].name} · ${when}`
@@ -434,4 +601,17 @@ export function decorateOwnItem(item, tracker, defaultEngagement = null) {
   }
   if (!out.fieldSchema && Array.isArray(v.fields)) out.fieldSchema = v.fields
   return out
+}
+
+/**
+ * Someone else's item with the words its tracker's public record gives (the
+ * AppView row and the cold PDS read carry the tracker's `goal` and `rating`):
+ * a counter's daily target ("Water 8 of 8", D11) and the rating's own words.
+ * Returns the item itself when there is nothing to add.
+ */
+export function decorateAppItem(item) {
+  if (!item || (!item.goal && !item.rating)) return item
+  if (item.target != null || item.ratingLabels) return item
+  const tracker = { value: { goal: item.goal || undefined, rating: item.rating || undefined, scale: item.scale || 0 } }
+  return decorateOwnItem(item, tracker, null)
 }

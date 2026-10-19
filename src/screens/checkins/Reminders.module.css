@@ -1,0 +1,34 @@
+/*
+ * The reminders switch on a check-in's setup (P6.3). It is the Pause row's
+ * inline checkbox (Checkins.module.css .inset) with the switch role; these
+ * rules only draw "unavailable": the switch keeps its Tab stop and says
+ * aria-disabled (so its reason can be found), and looks it: the box faded,
+ * the words dim, no pointer.
+ */
+.switch:has(input[aria-disabled='true']) label,
+.switch:has(input[aria-disabled='true']) input {
+  cursor: not-allowed;
+}
+
+.switch input[aria-disabled='true'] {
+  opacity: 0.45;
+}
+
+.switch:has(input[aria-disabled='true']) label > span > span:first-child {
+  color: var(--dim);
+}
+
+/* While it turns on or off, a wait cursor instead. */
+.switch:has(input[aria-busy='true']) label,
+.switch:has(input[aria-busy='true']) input {
+  cursor: progress;
+}
+
+/* The lines under the label: the state, then the privacy sentence. */
+.line {
+  display: block;
+}
+
+.privacy {
+  margin-top: var(--s-1);
+}

@@ -3,6 +3,8 @@
 
 import { fromStored } from './scale.js'
 import { substrateOf } from '../constants/kinds.js'
+import { gameSessionTotal } from './analytics.js'
+import { cricketState } from './cricket.js'
 
 export function downloadFile(filename, mime, content) {
   const blob = new Blob([content], { type: mime })
@@ -32,12 +34,22 @@ function csvCell(v) {
 // column (a local civil date) and every timestamp shown in the app.
 const localTime = (iso) => (iso ? new Date(iso).toTimeString().slice(0, 8) : '')
 
+// The decimals a game's score is stored at: the scored round field's own
+// scale, 0 for a round count (trackerStore#scoringScale, utils/game.js#scoreScale).
+function gameScale(v) {
+  const sc = v.scoring || null
+  if (!sc?.key || sc.aggregation === 'count') return 0
+  return (v.roundFields || []).find((f) => f?.key === sc.key)?.scale || 0
+}
+
 // One CSV per tracker, columns shaped by substrate: Number is one row/day of
 // real (unscaled) values; Time is one row per session (whole seconds, scale 0
 // by definition — no unscaling); List is a text timeline; Dataset spreads its
-// fields into dynamic columns (each unscaled by its own field scale); Project
-// lists its milestones (there are no entries — the milestones ARE the data).
-export function exportTrackerCsv(tracker, entries) {
+// fields into dynamic columns (each unscaled by its own field scale); Game is
+// one row per match (who against, the result, both scores as real values
+// from the rounds, the round count); Project lists its milestones (there are
+// no entries — the milestones ARE the data). Pure: returns the CSV text.
+export function trackerCsv(tracker, entries) {
   const substrate = substrateOf(tracker)
   const v = tracker.value || {}
   let head
@@ -71,6 +83,27 @@ export function exportTrackerCsv(tracker, entries) {
       })
       return [ev.date, localTime(ev.createdAt), ...cells, ev.note || '']
     })
+  } else if (substrate === 'game') {
+    const cricket = v.entryMode === 'cricket'
+    const scoring = v.scoring || null
+    const scale = gameScale(v)
+    const versus = v.format !== 'solo'
+    const real = (n) => (n == null || !Number.isFinite(n) ? '' : Number(n.toFixed(Math.max(0, scale))))
+    head = ['date', 'startedAt', 'endedAt', 'opponent', 'result', 'score', 'opponentScore', 'rounds', 'note']
+    rows = (entries || []).map((e) => {
+      const ev = e.value || {}
+      let mine = null
+      let opp = null
+      if (cricket) {
+        const cs = cricketState(e)
+        mine = cs.mine.points
+        opp = versus ? cs.opp.points : null
+      } else if (scoring?.key || scoring?.aggregation === 'count') {
+        mine = gameSessionTotal(e, scoring, { side: 'mine', scale })
+        opp = versus ? gameSessionTotal(e, scoring, { side: 'opp', scale }) : null
+      }
+      return [ev.date, ev.startedAt || ev.createdAt || '', ev.endedAt || '', ev.opponent || '', ev.result || '', real(mine), real(opp), (ev.rounds || []).length, ev.note || '']
+    })
   } else if (substrate === 'project') {
     head = ['title', 'done', 'linkedTrackerUri']
     rows = (v.milestones || []).map((m) => [m.title || '', m.done ? 'true' : '', m.trackerUri || ''])
@@ -84,8 +117,12 @@ export function exportTrackerCsv(tracker, entries) {
     })
   }
 
-  const csv = [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')
-  downloadFile(`${slug(v.name)}.csv`, 'text/csv;charset=utf-8', csv)
+  return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')
+}
+
+// The one-tracker spreadsheet download (tracker settings, More).
+export function exportTrackerCsv(tracker, entries) {
+  downloadFile(`${slug(tracker?.value?.name)}.csv`, 'text/csv;charset=utf-8', trackerCsv(tracker, entries))
 }
 
 // The raw records (tracker + entries) exactly as they live in the PDS.
@@ -98,24 +135,37 @@ export function exportTrackerJson(tracker, entries) {
   downloadFile(`${slug(tracker.value?.name)}.json`, 'application/json', JSON.stringify(doc, null, 2))
 }
 
-// Everything the store holds, for a whole-account local backup.
-export function exportAllJson(state) {
-  const doc = {
-    exportedAt: new Date().toISOString(),
-    trackers: state.trackers,
-    entriesByTracker: state.entriesByTracker,
-    folders: state.folders,
-    challenges: state.challenges,
-    participations: state.participations,
-    follows: state.follows,
-    likes: state.likes,
-    dashboards: state.dashboards,
-    widgets: state.widgets,
-    preferences: state.preferences,
+// Everything the store holds about the account, as one document (pure; the
+// whole-account download below writes it). Every record kind the store
+// loads is here: blocks, the progress, referral and profile singletons and
+// the running clock included (data-map §4.2 listed them missing).
+export function exportDocument(state = {}, now = new Date()) {
+  return {
+    exportedAt: now.toISOString(),
+    trackers: state.trackers || [],
+    entriesByTracker: state.entriesByTracker || {},
+    folders: state.folders || [],
+    challenges: state.challenges || [],
+    participations: state.participations || [],
+    follows: state.follows || [],
+    likes: state.likes || [],
+    blocks: state.blocks || [],
+    dashboards: state.dashboards || [],
+    widgets: state.widgets || [],
+    preferences: state.preferences ?? null,
+    profile: state.profile ?? null,
+    progress: state.progress ?? null,
+    referral: state.referral ?? null,
+    runningTimer: state.runningTimer ?? null,
     // The check-in setup singleton and every occurrence record. This device's
     // times, windows and Later aren't account data and stay out of it.
-    checkins: state.checkins,
-    checkinRecords: state.checkinRecords,
+    checkins: state.checkins ?? null,
+    checkinRecords: state.checkinRecords || [],
   }
+}
+
+// Everything the store holds, for a whole-account local backup.
+export function exportAllJson(state) {
+  const doc = exportDocument(state)
   downloadFile('tracker-data.json', 'application/json', JSON.stringify(doc, null, 2))
 }

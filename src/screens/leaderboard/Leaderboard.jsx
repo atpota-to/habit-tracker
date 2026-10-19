@@ -1,5 +1,5 @@
 // The leaderboard (plan P6.16; not drawn: built from the primitives as rows)
-// at /leaderboard, under You.
+// at /leaderboard, under You, reached from Achievements.
 //
 // Accounts ranked by XP from the AppView (hooks/useLeaderboard over
 // levelingService#loadLeaderboard, the `trackerapp_levels` view), each with
@@ -9,7 +9,8 @@
 //
 // The board needs the AppView. Until the consumer is deployed (or with no
 // connection) it is empty, so the page says so plainly and shows your own
-// level from this device, never a made-up list.
+// level from this device, never a made-up list. Accounts you blocked, or who
+// blocked you, are left out (hooks/useChallengeBlocks), and the ranks close up.
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, SkeletonRow } from '../../ui'
@@ -19,6 +20,7 @@ import { useSync } from '../../state/syncStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useLeaderboard } from '../../hooks/useLeaderboard.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
+import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { formatNum } from '../../utils/format.js'
 import { ordinal } from '../../utils/groups.js'
 import s from './Leaderboard.module.css'
@@ -34,10 +36,13 @@ function Rank({ n }) {
 
 export default function Leaderboard() {
   const titleId = useId()
-  const back = useBack(YOU_PATH, 'You')
+  // The way in is Achievements (its Leaderboard row), so Back names it.
+  const back = useBack('/achievements', 'Achievements')
   const { session } = useAuth()
   const { online } = useSync()
-  const board = useLeaderboard()
+  const raw = useLeaderboard()
+  const blocked = useChallengeBlocks(session?.did || null)
+  const board = { ...raw, rows: raw.rows.filter((r) => !blocked.has(r.did)).map((r, i) => ({ ...r, rank: i + 1 })) }
   const me = useLeveling()
   const myName = session?.displayName || session?.handle || 'You'
 

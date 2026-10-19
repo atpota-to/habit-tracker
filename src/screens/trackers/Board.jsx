@@ -3,11 +3,12 @@
 // tracks, grouped like the list. On a phone a tile opens the tracker's page;
 // from 1000px selecting a tile opens the inspector beside the board (the
 // tracker's body, compact, with its main action at the foot) and the tile
-// takes the selected ring. Custom dashboards (D-4) are extra boards you can
-// switch to when you have any; making and editing them is P6.8.
+// takes the selected ring. Custom boards (D-4, P6.8) sit beside it in the
+// Board Select (`?board=<rkey>`): New board, Rename, Delete, and on a board
+// its charts as tiles with Add a chart and Arrange (screens/boards/).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Board as Grid, Button, Empty, Inspector, PageBody, RowIcon, Select, Tile, TrendLine, MiniBars, HBar } from '../../ui'
+import { Board as Grid, Button, Empty, Inspector, PageBody, RowIcon, Select } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { TRACKERS_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
@@ -17,16 +18,19 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
-import { widgetModel, capBars } from '../../utils/charts.js'
 import { archivedTracks } from '../../utils/trackers.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
 import { GroupSelect, ListState } from './Trackers.jsx'
 import BoardTile from './BoardTile.jsx'
 import { useTrackersView } from './useTrackersView.js'
+import { useDashboardBoard } from '../../hooks/useDashboardBoard.js'
+import { useBoardControls } from '../boards/BoardControls.jsx'
+import DashboardView from '../boards/DashboardView.jsx'
 import TrackerBody from '../tracker/TrackerBody.jsx'
 import TrackerFoot from '../tracker/TrackerFoot.jsx'
 import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
 import s from './Trackers.module.css'
+import b from '../boards/Boards.module.css'
 
 // The tile that opened the inspector, by its tracker (BoardTile marks its <li>).
 function tileLink(uri) {
@@ -40,45 +44,12 @@ const WEEKS = [
   { value: -1, label: 'Last week' },
 ]
 
-/** One chart of a custom dashboard as a tile (utils/charts.js#widgetModel). */
-function WidgetTile({ widget, tracker, entries }) {
-  const m = widgetModel(widget, tracker, entries)
-  const b = m.body
-  let chart = null
-  let note
-  if (b?.kind === 'days') chart = <TrendLine values={b.points.map((p) => (p.empty ? null : p.value))} label={`${m.heading}, ${m.kindWord.toLowerCase()}`} />
-  else if (b?.kind === 'bars') {
-    const { rows } = capBars(b.bars, 12)
-    chart = <MiniBars values={rows.map((x) => (x.empty ? null : x.value))} label={`${m.heading}, ${m.kindWord.toLowerCase()}`} />
-  } else if (b?.kind === 'distribution') {
-    chart = <HBar segments={b.data.slice(0, 3).map((d) => ({ label: d.label || 'Other', value: d[b.valueKey] || 0 }))} label={`${m.heading} split`} />
-  } else if (b?.kind === 'empty' || b?.kind === 'missing') note = b.text
-  return (
-    <Tile
-      as="li"
-      color={tracker ? colorOf(tracker) : 'grey'}
-      title={m.heading}
-      meta={[m.kindWord, m.scope].filter(Boolean).join(' · ')}
-      value={m.headline?.value != null ? String(m.headline.value) : undefined}
-      unit={m.headline?.unit || undefined}
-      caption={m.headline?.sublabel || undefined}
-      note={note}
-      href={tracker ? trackerPath(tracker.uri) : undefined}
-      linkAs={Link}
-      size="lg"
-    >
-      {chart}
-    </Tile>
-  )
-}
-
 export default function Board() {
   const titleId = useId()
   const phone = useIsMobile()
   const view = useTrackersView()
   const [searchOpen, setSearchOpen] = useState(false)
   const [weekOffset, setWeekOffset] = useState(0)
-  const [board, setBoard] = useState('')
   const [selected, setSelected] = useState(null)
   const store = useTrackers()
   const groups = useTrackerGroups(view.group)
@@ -95,9 +66,10 @@ export default function Board() {
   const archivedCount = useMemo(() => archivedTracks(store.trackers).length, [store.trackers])
   const shown = filterGroups(groups, view.query)
   const ctx = useMemo(() => ({ trackers: store.trackers, entriesByTracker: store.entriesByTracker }), [store.trackers, store.entriesByTracker])
-  const dashboards = (store.dashboards || []).filter((d) => !d.value?.archivedAt)
-  const dashboard = dashboards.find((d) => d.uri === board) || null
-  const selectedTracker = !phone && selected ? store.trackers.find((t) => t.uri === selected) : null
+  const board = useDashboardBoard()
+  const controls = useBoardControls({ phone, board })
+  const dashboard = board.dashboard
+  const selectedTracker = !phone && !dashboard && selected ? store.trackers.find((t) => t.uri === selected) : null
   const blocked = ListState({ status: store.status, error: store.error, total: total + archivedCount, query: '', onClear: null })
 
   const select = (uri) => {
@@ -140,51 +112,36 @@ export default function Board() {
   // Esc closes the panel (app/keyboard.js leaves it alone while a sheet is open or a field has focus).
   useShortcuts({ Escape: () => (selectedTracker ? close() : false) }, { enabled: !!selectedTracker })
 
-  const tools = (
-    <div className={s.boardTools}>
-      {dashboards.length > 0 && (
-        <Select
-          look={phone ? 'bare' : 'outline'}
-          label="Board"
-          lead={phone ? undefined : 'Board'}
-          value={board}
-          onChange={setBoard}
-          options={[{ value: '', label: 'Your trackers' }, ...dashboards.map((d) => ({ value: d.uri, label: d.value?.title || 'Untitled board' }))]}
-        />
+  // The default board's tools. On desktop, one row (DD3's order: Group by,
+  // then Show), the Board Select first once you have a board and New board
+  // last. On a phone, D5's row (This week · Grouped by) stays as drawn: the
+  // Board Select and New board get a row of their own above it, and with no
+  // boards yet New board waits at the end of the board.
+  const weekSelect = <Select look={phone ? 'bare' : 'outline'} label="Show" lead={phone ? undefined : 'Show'} value={weekOffset} onChange={setWeekOffset} options={WEEKS} />
+  const tools = phone ? (
+    <>
+      {controls.select && (
+        <div className={s.boardTools}>
+          {controls.select}
+          {controls.newButton}
+        </div>
       )}
-      {!dashboard &&
-        (phone ? (
-          <>
-            <Select look="bare" label="Show" value={weekOffset} onChange={setWeekOffset} options={WEEKS} />
-            <GroupSelect phone group={view.group} setGroup={view.setGroup} />
-          </>
-        ) : (
-          // DD3's order: Group by, then Show.
-          <>
-            <GroupSelect phone={false} group={view.group} setGroup={view.setGroup} />
-            <Select look="outline" label="Show" lead="Show" value={weekOffset} onChange={setWeekOffset} options={WEEKS} />
-          </>
-        ))}
+      <div className={s.boardTools}>
+        {weekSelect}
+        <GroupSelect phone group={view.group} setGroup={view.setGroup} />
+      </div>
+    </>
+  ) : (
+    <div className={s.boardTools}>
+      {controls.select}
+      <GroupSelect phone={false} group={view.group} setGroup={view.setGroup} />
+      {weekSelect}
+      {controls.newButton}
     </div>
   )
 
   let content
-  if (dashboard) {
-    const order = dashboard.value?.widgets || []
-    const widgets = (store.widgets || [])
-      .filter((w) => w.value?.dashboard === dashboard.uri)
-      .sort((a, b) => order.indexOf(a.uri) - order.indexOf(b.uri))
-    content = widgets.length ? (
-      <Grid label={dashboard.value?.title || 'Board'}>
-        {widgets.map((w) => {
-          const t = store.trackers.find((x) => x.uri === w.value?.tracker) || null
-          return <WidgetTile key={w.uri} widget={w} tracker={t} entries={t ? store.entriesByTracker[t.uri] || [] : []} />
-        })}
-      </Grid>
-    ) : (
-      <p className={s.dashNote}>This board has no charts yet.</p>
-    )
-  } else if (view.query.trim() && !shown.length) {
+  if (view.query.trim() && !shown.length) {
     content = <ListState status="ready" total={1} query={view.query} onClear={() => view.setQuery('')} />
   } else if (!total && archivedCount) {
     // Only archived trackers: the board draws live ones, the list keeps the rest.
@@ -265,12 +222,17 @@ export default function Board() {
                 setSearchOpen={setSearchOpen}
               />
             )}
-            {blocked || (
-              <>
-                {tools}
-                {content}
-              </>
-            )}
+            {blocked ||
+              (dashboard ? (
+                <DashboardView dashboard={dashboard} phone={phone} controls={controls} />
+              ) : (
+                <>
+                  {tools}
+                  {content}
+                  {phone && !controls.select && <div className={b.addBelow}>{controls.newButton}</div>}
+                  {controls.sheets}
+                </>
+              ))}
           </PageBody>
         </div>
         {selectedTracker && (

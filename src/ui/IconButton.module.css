@@ -40,6 +40,18 @@
   opacity: 0.14;
 }
 
+/* At a limit (a Move up on the first row): it keeps focus and says so with
+   aria-disabled (README "Disabled at a limit"); the icon dims, and the
+   caller ignores the press. */
+.button[aria-disabled='true'] {
+  color: var(--icon-dim);
+  cursor: not-allowed;
+}
+
+.button[aria-disabled='true']::after {
+  display: none;
+}
+
 .icon {
   display: inline-flex;
 }

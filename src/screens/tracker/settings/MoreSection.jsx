@@ -28,6 +28,18 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   const name = v.name || 'this tracker'
   const archived = !!v.archivedAt
   const n = entries.length
+  // A project logs no entries: its steps are its data, and the export
+  // (utils/exportData.js#trackerCsv) writes them.
+  const project = substrateOf(tracker) === 'project'
+  const steps = project ? (v.milestones || []).length : 0
+  const exportable = project ? steps > 0 : n > 0
+  const exportNote = project
+    ? steps
+      ? `A file of its ${plural(steps, 'step', 'steps')}, saved to this device.`
+      : 'No steps yet, so nothing to export.'
+    : n
+      ? `A file of its ${plural(n, 'entry', 'entries')}, saved to this device.`
+      : 'Nothing logged yet, so nothing to export.'
 
   const duplicate = async () => {
     setBusy(true)
@@ -71,14 +83,14 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
         {archived && <p className={s.note}>Archived: kept with its history, out of your lists and check-ins, and nothing can be logged until it is back.</p>}
         <div className={s.tight}>
           <div className={s.actions}>
-            <Button variant="secondary" size="sm" disabled={!n} onClick={() => exportTrackerCsv(tracker, entries)}>
+            <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerCsv(tracker, entries)}>
               Export CSV
             </Button>
-            <Button variant="secondary" size="sm" disabled={!n} onClick={() => exportTrackerJson(tracker, entries)}>
+            <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerJson(tracker, entries)}>
               Export JSON
             </Button>
           </div>
-          <p className={s.note}>{n ? `A file of its ${plural(n, 'entry', 'entries')}, saved to this device.` : 'Nothing logged yet, so nothing to export.'}</p>
+          <p className={s.note}>{exportNote}</p>
         </div>
         <div>
           <Button variant="secondary" size="sm" onClick={() => setConfirm(true)}>

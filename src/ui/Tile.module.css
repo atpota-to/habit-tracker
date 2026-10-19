@@ -192,6 +192,12 @@
   width: 100%;
 }
 
+/* A chart beside the action takes the width the action leaves (a board
+   chart's line or bars); a chart with its own size (a ring) keeps it. */
+.foot[data-action] .chart {
+  flex: 1 1 auto;
+}
+
 .caption {
   margin-top: 6px;
   font-size: var(--fs-micro);
@@ -244,6 +250,19 @@
 .action:not([data-text]) {
   width: var(--target);
   padding: 0;
+}
+
+/* A worded action never runs past its tile (D15's "Track this too" at
+   320px, WCAG 1.4.10): it may shrink to the tile's width and its words wrap,
+   growing the button rather than overflowing it. */
+.action[data-text] {
+  flex-shrink: 1;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--target);
+  padding-block: 4px;
+  line-height: var(--lh-caption);
+  text-align: left;
 }
 
 .actionIcon {

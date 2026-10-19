@@ -1,53 +1,155 @@
-// You (placeholder; P5.5 builds it): your profile, level and badges, and the
-// settings rows. Wired already: the rows to the pages under You, and sign
-// out (which resets the stores and reloads, hooks/useAuth.js).
-import { useState } from 'react'
+// You (/profile; plan P5.5; artboard D16): your avatar, name and handle
+// (your app profile wins field by field over Bluesky's, utils/profile.js),
+// the badge you wear beside your name, and Edit; the level card (Level 9
+// Committed, XP to the next level, the ink bar, your check-in streak) and
+// your badges, both opening Achievements; then Settings as D16's rows
+// (SettingsRows, the same rows the Settings page shows) and Sign out.
+//
+// Phone: one column, as D16 (the level card and badges, then Settings).
+// Desktop: the head across the top, Settings in the main column and the
+// level and badges in a 340px rail beside it (spec 4.2: main flex 999 1
+// 560px). When the window is too narrow for both (about 1000 to 1260px), the
+// level card and badges sit side by side ABOVE Settings rather than wrapping
+// under the whole list, below the fold: they come first, as on a phone
+// (hooks/useYouRail measures the row). The DOM follows what you see on each,
+// so Tab never jumps across.
+import { Fragment, useId } from 'react'
 import { Link } from 'react-router-dom'
+import { Avatar, Button, LevelCard, ListRow, Loading, Section, Skeleton } from '../../ui'
+import { Screen } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
+import { SETTINGS_PATH } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useLeveling } from '../../hooks/useLeveling.js'
+import { useYouRail } from '../../hooks/useYouRail.js'
+import { useYouStreak } from '../../hooks/useYouStreak.js'
 import { useTrackers } from '../../state/trackerStore.js'
-import { unreadCount, useNotifications } from '../../state/notificationStore.js'
 import { effectiveProfile } from '../../utils/profile.js'
-import { Button, List, ListRow } from '../../ui'
-import { CHECKINS_PATH, SETTINGS_PATH } from '../../app/nav.js'
-import Placeholder from '../Placeholder.jsx'
-import s from '../Screens.module.css'
+import { badgeGallery, badgesWord, levelCardProps, stackOrder, streakNote, youName } from '../../utils/youSettings.js'
+import SettingsRows from '../settings/SettingsRows.jsx'
+import { BadgeIcon, BadgeStack } from './BadgeIcon.jsx'
+import s from './You.module.css'
+
+function Head({ titleId, wearing }) {
+  const { session } = useAuth()
+  const { profile } = useTrackers()
+  const p = effectiveProfile(profile?.value, session)
+  const avatarUrl = useAvatarUrl(session?.did, p.avatarBlob, p.bskyAvatarUrl)
+  const { name, showHandle } = youName(profile?.value, session)
+  return (
+    <header className={s.head}>
+      <Avatar name={name} src={avatarUrl || undefined} size={60} className={s.avatar} />
+      <div className={s.who}>
+        <div className={s.nameRow}>
+          <h1 id={titleId} className={s.name}>
+            {name}
+          </h1>
+          {wearing && (
+            <span className={s.worn} role="img" aria-label={`Wearing ${wearing.name}`}>
+              <BadgeIcon id={wearing.id} size={24} />
+            </span>
+          )}
+        </div>
+        {showHandle && <span className={s.handle}>@{session.handle}</span>}
+      </div>
+      <Button variant="secondary" size="sm" pill href="/profile/edit" linkAs={Link} aria-label="Edit your profile" className={s.edit}>
+        Edit
+      </Button>
+    </header>
+  )
+}
+
+function Progress({ leveling, earned, wearing }) {
+  const { status } = useTrackers()
+  const streak = useYouStreak()
+  // Before the first load lands (a new device, no snapshot) the store is
+  // empty, so the level would read "Level 1" and "No badges yet": hold the
+  // shapes instead.
+  if (status !== 'ready') {
+    return (
+      <div className={s.progress}>
+        <Loading label="Loading your level">
+          <div className={s.levelSkeleton}>
+            <Skeleton width="55%" height={26} />
+            <Skeleton height={8} radius={4} />
+            <Skeleton width="40%" height={13} />
+          </div>
+          <div className={s.badgesSkeleton}>
+            <Skeleton circle size={34} />
+            <Skeleton width="30%" height={16} />
+          </div>
+        </Loading>
+      </div>
+    )
+  }
+  const card = levelCardProps(leveling)
+  const note = streakNote(streak)
+  return (
+    <div className={s.progress}>
+      <LevelCard
+        className={s.levelCard}
+        level={card.level}
+        title={card.title}
+        xpToNext={card.xpToNext}
+        nextLevel={card.nextLevel}
+        progress={card.progress}
+        label={card.label}
+        note={note || undefined}
+        href="/achievements"
+        linkAs={Link}
+      />
+      <ListRow
+        as="div"
+        variant="card"
+        className={s.badgesRow}
+        title={<span className={s.badgesTitle}>{badgesWord(earned.length)}</span>}
+        leading={earned.length ? <BadgeStack ids={stackOrder(earned, wearing)} /> : <BadgeIcon id="firstSteps" locked />}
+        href="/achievements"
+        linkAs={Link}
+      />
+    </div>
+  )
+}
 
 export default function You() {
-  const { session, logout } = useAuth()
-  const { profile, checkins } = useTrackers()
-  const { items, lastSeen } = useNotifications()
-  const [leaving, setLeaving] = useState(false)
-  const p = effectiveProfile(profile?.value, session)
-  const unread = unreadCount(items, lastSeen)
-  const count = (checkins?.value?.checkins || []).length
-
-  const signOut = async () => {
-    setLeaving(true)
-    const res = await logout()
-    if (!res?.ok) setLeaving(false)
-  }
-
-  return (
-    <Placeholder
-      name="you"
-      title={p.displayName || 'You'}
-      kicker={p.handle ? `@${p.handle}` : undefined}
-      plan="P5.5"
-      what="You: your profile, level, badges and settings"
+  const titleId = useId()
+  const settingsId = useId()
+  const phone = useIsMobile()
+  const [layoutRef, railFits] = useYouRail(!phone)
+  const leveling = useLeveling()
+  const { earned, wearing } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
+  // Keyed, so a resize that moves the level and badges above or beside
+  // Settings moves them rather than mounting them again.
+  const progress = (
+    <Fragment key="progress">
+      <Progress leveling={leveling} earned={earned} wearing={wearing} />
+    </Fragment>
+  )
+  const settings = (
+    <Section
+      key="settings"
+      id={settingsId}
+      title="Settings"
+      className={s.settings}
+      action={{ label: 'All settings', href: SETTINGS_PATH, linkAs: Link }}
     >
-      <List label="You">
-        <ListRow title="Check-ins" value={String(count)} href={CHECKINS_PATH} linkAs={Link} />
-        <ListRow title="Notifications" value={unread ? `${unread} new` : undefined} href="/notifications" linkAs={Link} />
-        <ListRow title="Achievements" href="/achievements" linkAs={Link} />
-        <ListRow title="Leaderboard" href="/leaderboard" linkAs={Link} />
-        <ListRow title="Edit profile" href="/profile/edit" linkAs={Link} />
-        <ListRow title="Settings" href={SETTINGS_PATH} linkAs={Link} />
-      </List>
-      <div className={s.row}>
-        <Button variant="secondary" size="sm" busy={leaving} busyLabel="Signing out" onClick={signOut}>
-          Sign out
-        </Button>
+      <SettingsRows layout="list" labelledBy={settingsId} />
+    </Section>
+  )
+  const rail = phone ? undefined : railFits ? 'beside' : 'above'
+  return (
+    <Screen name="you" labelledBy={titleId} className={s.screen}>
+      <div className={s.column}>
+        <Head titleId={titleId} wearing={wearing} />
+        <div className={s.syncRow}>
+          <SyncStatus layout="phone" />
+        </div>
+        <div ref={layoutRef} className={s.layout} data-rail={rail}>
+          {phone || rail === 'above' ? [progress, settings] : [settings, progress]}
+        </div>
       </div>
-    </Placeholder>
+    </Screen>
   )
 }

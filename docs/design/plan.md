@@ -181,15 +181,15 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 5 · Friends and You (D-3, D-9, D-10 decided)
 
-- [ ] **P5.1** Friends feed (D11, DD5): Following, All, Discover; likes;
+- [x] **P5.1** Friends feed (D11, DD5): Following, All, Discover; likes;
   replies inline on desktop; paging.
-- [ ] **P5.2** Someone's profile (D15) with Track this too (`copyTracker`),
+- [x] **P5.2** Someone's profile (D15) with Track this too (`copyTracker`),
   follow, followers and following.
-- [ ] **P5.3** Groups and challenges (D12) and a challenge (D13) with
+- [x] **P5.3** Groups and challenges (D12) and a challenge (D13) with
   standings.
-- [ ] **P5.4** Joining (D14): your tracker when compatible, else a copy;
+- [x] **P5.4** Joining (D14): your tracker when compatible, else a copy;
   leaving; inviting from Bluesky.
-- [ ] **P5.5** You (D16): profile edit, level and badges, and settings rows
+- [x] **P5.5** You (D16): profile edit, level and badges, and settings rows
   (check-ins, pause, default visibility, who can like and reply, streak on
   profile, keyboard shortcuts, blocked accounts, your data).
 
@@ -215,15 +215,15 @@ straight from the primitives if it's just rows. Note which in the PR.
   backfill.
 - [ ] **P6.10** Private spaces and groups: destination choice, members, the
   space leaderboard, the not-encrypted sentence (needs D-8).
-- [ ] **P6.11** Notifications.
+- [x] **P6.11** Notifications.
 - [ ] **P6.12** Moderation: report, block, who can like and reply.
-- [ ] **P6.13** Achievements, badges and the level-up toast.
+- [x] **P6.13** Achievements, badges and the level-up toast.
 - [ ] **P6.14** Sharing to Bluesky: the composer, auto-share settings, invites.
   Includes D3's "Share to Bluesky" beside Done on the check-in summary
   (left out of P3.7 until the composer exists).
 - [ ] **P6.15** Supporters and referrals.
-- [ ] **P6.16** Leaderboard.
-- [ ] **P6.17** Export and "Download my data".
+- [x] **P6.16** Leaderboard.
+- [x] **P6.17** Export and "Download my data".
 - [ ] **P6.18** Empty, loading, error, offline and syncing states everywhere.
 
 ## Phase 7 · Cleanup
@@ -250,6 +250,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-10-19 | claude/concept-d-build | P5.1–P5.5, P6.11, P6.13, P6.16, P6.17 | Friends (Following, All, Discover; grouped cards, likes, replies inline on desktop, the Activity page, people search, Invite), someone's profile with tabs, followers and following pages, Track this too, Follow, the More menu (a minimal Report and Block); Groups and challenges (`utils/groups.js`, `check-groups.mjs`): the list, a challenge with standings, joining with your tracker or a copy, leaving, Start something together; You (profile edit, level and badges, every settings row), Notifications, Achievements, the leaderboard, Blocked accounts, export (`utils/exportData.js#exportDocument` now covers every record kind). `check-friends.mjs`, `check-groups.mjs`. Open: no screen for a private group itself (members, delete group; members are added from the challenge); owner edit of a challenge beyond name; leaving doesn't offer to delete the cloned tracker; a challenge `color` field (lexicon, additive); the harness keeps the AppView dark, so notifications with rows, others' notes and live engagement counts are unshot (a `--social` fixture mode would cover them); the Bluesky composer is still the preview (P6.14); P6.12 and P6.15 are partial. |
 | 2026-10-19 | claude/concept-d-build | P2.11 (deletion half), review fixes | Deleted the legacy UI: `src/components/` (incl. `mt/`), `src/styles/main/`, `src/App.jsx`, `public/theme.css`, `dev/`, `scripts/build-main-css.js` (and the `build:main-css` prefix on `dev`/`build`: both are plain `vite` now), `scripts/check-timeline.mjs`, `scripts/preview/fetch-fonts.mjs`, `chromeStore`, `timelineStore`, `screenStore`, `clockStore`, `useChrome`, `useClosePage`, `sheetRoutes`, `utils/timeline.js`, the view-model utils and `constants/uiStyles.js`. `check-tokens.mjs` bans any import of a legacy path from `src/app`, `src/screens` and `src/main.jsx`. The harness targets the new routes (`shoot.mjs --all`) and spawns vite directly, killing its process group on exit. Review fixes: an empty snapshot waits on the loading screen for this session's first load (`store.settledAt`, `gate.js#awaitingFirstLoad`), signed in with nothing to show the boot screen is bare (no tabs before first run) and says when the device is offline; a failed first load with no snapshot raises a Try again toast (`effects/LoadErrorPrompt`); the signed-out toast can't be dismissed and comes back (`effects/useStateToast`); the sync status reads `useAuth().offline` ("Can’t reach the server"), sits on its own line on a phone and under the FocusBar in flows; opening Notifications marks them read; a flow's route error has Leave, no raw exception, and a failed chunk reloads once; Checkin preloads CheckinDone; the sidebar is an `aside`, the clock strip a region; `tabForPath` knows your handle; the check-in page sets the theme-color meta; the List/Board switch keeps focus; sign-in errors are plain words, a back/forward-cache restore unlocks the sign-in buttons, and Create an account returns to the deep link it came from. Unreferenced salvage is listed in data-map §7.4 and bundled by `check-social-models`. Checks: check-tracker-models 881 (`CHECK_WITHOUT_LEGACY=1` too), check-social-models 332, check-checkin 549, check-shell 187, check-tokens 520, check-controls 268. CLAUDE.md still describes the legacy tree and commands: its rewrite needs the owner (P7.1). |
 | 2026-10-19 | claude/concept-d-build | P2.8–P2.10, P2.11 (boot half) | `index.html` boots the new app: `src/main.jsx` (ref capture, theme, data router over `app/routes.jsx`), `app/AppRoot.jsx` (effects above the gate; `html[data-app]`), `Shell`/`FocusLayout`, `nav.js`, `overlays.js` (the composer placeholder, held during a check-in), `keyboard.js`, `SyncStatus`, `RunningClock`, every route as a lazy placeholder screen under `src/screens/`, the minimal sign-in. `state/uiStore.js` is the composer registry only. Legacy files are still on disk but unreachable; deleting them is the rest of P2.11. `check-tokens.mjs` now also checks `src/app`, `src/screens` and the `index.html` pre-paint script. |
 | 2026-10-19 | claude/concept-d-build | P3.1–P3.7, P3.9 | Home (`utils/homeModel.js`, `check-home.mjs`) with the ledger, rails and every undrawn state; the check-in flow and summary (`utils/checkinFlow.js`, `check-checkin-flow.mjs`); check-in setup (`utils/checkinSetup.js`). Open: "Let it go" on an unfinished catch-up is not yet respected by the check-in route; a challenge rank source for "Now 2nd in …"; reordering check-ins; fixture variants for no trackers and running-clock catch-ups. |

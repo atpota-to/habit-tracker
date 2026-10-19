@@ -57,7 +57,7 @@ export function useTrackerDraft(initial = EMPTY_DRAFT) {
         if (t?.value?.connection?.collection) {
           // A history import derives every day, so it replaces the forward refresh.
           if (d.connectionBackfill) {
-            pushToast('Importing history…')
+            pushToast('Bringing in past history…')
             backfillWithFeedback(t)
           } else {
             refreshConnection(t)

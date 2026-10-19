@@ -59,6 +59,16 @@ windows and reminder choices stay on each device; a second device asks when to
 remind you there. Each tracker gets an optional `prompt` string (the question;
 public is fine). Move times into the personal space once Spaces is stable.
 
+**Note (2026-10-19, reminders, P6.3).** A reminder has to be sent by a server
+while the app is closed, so the server has to know when. Turning reminders on
+for a check-in on a device sends that check-in's times (or its random window),
+days and the device's time zone to the app's backend, never to the PDS: they
+sit in two private, service-role-only tables (`sql/024_push_reminders.sql`)
+until the device turns the reminder off or signs out. Times stay on the device
+for everyone who leaves reminders off. The switch says this in one sentence
+("Turning this on sends this check-in's times and time zone to this app's
+server, not to your public records."). Design: `docs/design/reminders.md`.
+
 Sketch (P1.1 finalises names):
 
 ```

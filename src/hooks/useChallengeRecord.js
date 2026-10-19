@@ -1,64 +1,187 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
-import { isSpaceUri } from '../utils/spaceUri.js'
+import { isSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
+import { useAuth } from './useAuth.js'
+import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.js'
+
+/*
+ * Reading a challenge you don't hold in the store: one you joined in someone
+ * else's repo, or one opened from a link. Shared by useChallengeRecord (a
+ * challenge's page) and useChallengeList (Groups and challenges).
+ *
+ *   - A public challenge is read off its owner's PDS (getRecordFromPds). A
+ *     not-found answer (400 or 404) means it is gone; anything else (offline,
+ *     the PLC directory or the host not answering) means it is unreachable
+ *     for now and is tried again next time.
+ *   - A challenge in a group space is read across the group's members
+ *     (useGroups#loadGroupChallenges, the BFF's /spaces/read): a member who
+ *     isn't its owner holds nothing of it in their own repo.
+ *   - Public challenges read are kept on this device per account, so a
+ *     joined one still opens offline (it is a public record already).
+ */
 
 const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
+const STORE_PREFIX = 'tracker-challenges-read-'
+const session = new Map() // uri → { uri, value } | null (gone), read this session
+const unreachable = new Set() // uris whose last read failed without saying it was gone
+const inflight = new Map()
+const listeners = new Set()
+let version = 0
+const notify = () => {
+  version++
+  listeners.forEach((l) => l())
+}
+
+let storedFor = null
+let stored = {} // uri → value, this account's public challenges read on an earlier visit
+function loadStored(did) {
+  if (storedFor === did) return
+  storedFor = did
+  stored = {}
+  if (!did) return
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_PREFIX + did) || '{}')
+    if (raw && typeof raw === 'object') stored = raw
+  } catch {
+    stored = {}
+  }
+}
+function writeStored() {
+  if (!storedFor) return
+  try {
+    localStorage.setItem(STORE_PREFIX + storedFor, JSON.stringify(stored))
+  } catch {}
+}
+
+/**
+ * A challenge read earlier: `{ uri, value }`, null (gone) or undefined (not
+ * read yet). `did` (the signed-in account) also looks in this device's copy.
+ */
+export function cachedChallenge(uri, did = storedFor) {
+  if (session.has(uri)) return session.get(uri)
+  if (isSpaceUri(uri)) return groupChallengeByUri(uri) || undefined
+  loadStored(did)
+  return stored[uri] ? { uri, value: stored[uri] } : undefined
+}
+
+/** 'ready' | 'gone' | 'unreachable' | 'loading' | 'unread' for a uri not in the store. */
+export function readState(uri) {
+  if (inflight.has(uri)) return 'loading'
+  if (session.has(uri)) return session.get(uri) ? 'ready' : 'gone'
+  if (unreachable.has(uri)) return 'unreachable'
+  return 'unread'
+}
+
+/**
+ * Read one challenge (deduped; once per session unless `force`). Resolves
+ * `{ uri, value }`, or null when it is gone or unreachable (see readState).
+ */
+export function readChallenge(uri, { oauthClient = null, did = null, force = false } = {}) {
+  if (!uri) return Promise.resolve(null)
+  if (!force && session.has(uri)) return Promise.resolve(session.get(uri))
+  if (inflight.has(uri)) return inflight.get(uri)
+  loadStored(did)
+  let p
+  if (isSpaceUri(uri)) {
+    p = loadGroupChallenges(oauthClient, spaceOfUri(uri), { force }).then((out) => {
+      const found = out?.challenges?.find((c) => c.uri === uri) || null
+      if (found) {
+        session.set(uri, { uri, value: found.value })
+        unreachable.delete(uri)
+        return session.get(uri)
+      }
+      // Only a whole, successful read of the group says it is gone.
+      if (out?.status === 'ready' && !out.partial) session.set(uri, null)
+      else unreachable.add(uri)
+      return null
+    })
+  } else {
+    const m = PUBLIC_URI.exec(uri)
+    if (!m) {
+      session.set(uri, null)
+      notify()
+      return Promise.resolve(null)
+    }
+    p = getRecordFromPds(m[1], m[2], m[3])
+      .then((r) => {
+        const rec = r?.value ? { uri: r.uri || uri, value: r.value } : null
+        session.set(uri, rec)
+        unreachable.delete(uri)
+        if (rec) stored[uri] = rec.value
+        else delete stored[uri]
+        writeStored()
+        return rec
+      })
+      .catch((err) => {
+        // The PDS's not-found (RecordNotFound is a 400; some hosts say 404): it is gone.
+        if (err?.status === 400 || err?.status === 404) {
+          session.set(uri, null)
+          unreachable.delete(uri)
+          delete stored[uri]
+          writeStored()
+        } else unreachable.add(uri)
+        return null
+      })
+  }
+  p = p.finally(() => {
+    inflight.delete(uri)
+    notify()
+  })
+  inflight.set(uri, p)
+  notify()
+  return p
+}
+
+/** Re-render when any read lands. */
+export function useChallengeReads() {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => version,
+    () => version,
+  )
+}
 
 /**
  * A challenge record by at-uri: yours from the store, else (a challenge you
- * joined, or one opened from a link) read publicly off its owner's PDS.
- * Salvaged from `ChallengeDetailSheet` and `ChallengesView` (data-map §7.2).
+ * joined, or one opened from a link) read as above. Salvaged from
+ * `ChallengeDetailSheet` and `ChallengesView` (data-map §7.2).
  *
- * `initial` (a challenge value the caller already holds) is used without a
- * read. A challenge in a space that the store doesn't hold can't be read
- * publicly, so it is missing here.
+ * `initial` (a challenge value the caller already holds) shows at once while
+ * the record is read; the record wins when it lands.
  *
- * Returns `{ challenge, local, loading, missing }`: `challenge` is `{ uri,
- * value }` or null, `local` whether it came from the store.
+ * Returns `{ challenge, local, loading, missing, unreachable, retry }`:
+ * `challenge` is `{ uri, value }` or null, `local` whether it came from the
+ * store, `missing` that it is gone (deleted, or not in a group you are in),
+ * `unreachable` that it couldn't be read just now (offline, a host that
+ * didn't answer), `retry()` reads again.
  */
 export function useChallengeRecord(uri, { initial = null } = {}) {
   const { challenges } = useTrackers()
+  const { oauthClient, session: auth } = useAuth()
+  const did = auth?.did || null
+  useChallengeReads()
   const local = (uri && (challenges || []).find((c) => c.uri === uri)) || null
   const hasLocal = !!local
-  const [remote, setRemote] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [missing, setMissing] = useState(false)
+  const [tries, setTries] = useState(0)
 
-  const given = !!initial
   useEffect(() => {
-    setMissing(false)
-    if (!uri || hasLocal || given) {
-      setRemote(null)
-      setLoading(false)
-      return undefined
-    }
-    const m = isSpaceUri(uri) ? null : PUBLIC_URI.exec(uri)
-    if (!m) {
-      setRemote(null)
-      setLoading(false)
-      setMissing(true)
-      return undefined
-    }
-    let alive = true
-    setLoading(true)
-    getRecordFromPds(m[1], m[2], m[3])
-      .then((r) => {
-        if (!alive) return
-        setRemote(r ? { uri: r.uri, value: r.value } : null)
-        setMissing(!r)
-      })
-      .catch(() => {
-        if (!alive) return
-        setRemote(null)
-        setMissing(true)
-      })
-      .finally(() => alive && setLoading(false))
-    return () => {
-      alive = false
-    }
-  }, [uri, hasLocal, given])
+    if (!uri || hasLocal) return
+    readChallenge(uri, { oauthClient, did, force: tries > 0 })
+  }, [uri, hasLocal, oauthClient, did, tries])
 
-  const challenge = local || (initial && uri ? { uri, value: initial } : remote)
-  return { challenge, local: hasLocal, loading, missing: !hasLocal && !given && missing }
+  const read = uri && !hasLocal ? cachedChallenge(uri, did) : undefined
+  const state = uri && !hasLocal ? readState(uri) : 'ready'
+  const challenge = local || read || (initial && uri && state !== 'gone' ? { uri, value: initial } : null)
+  return {
+    challenge,
+    local: hasLocal,
+    loading: !hasLocal && !read && (state === 'loading' || state === 'unread'),
+    missing: !hasLocal && state === 'gone',
+    unreachable: !hasLocal && !read && state === 'unreachable',
+    retry: () => setTries((n) => n + 1),
+  }
 }

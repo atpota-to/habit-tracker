@@ -181,7 +181,7 @@ export default function NewTracker() {
               c.setDraft(d)
               go('details')
             }} />}
-            {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} />}
+            {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} />}
             {step === 'goal' && <GoalStep c={c} />}
             {step === 'who' && <WhoStep c={c} />}
             {onePage && <OnePage c={c} isMobile={isMobile} />}

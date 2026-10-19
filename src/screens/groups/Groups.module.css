@@ -181,3 +181,38 @@ div.body {
 :global(html):has(.foot) {
   scroll-padding-bottom: calc(98px + var(--safe-bottom) + var(--s-4));
 }
+
+/* D12's rows hold one line under the title: a long rule ends in an ellipsis
+   (the whole line is still read out). */
+.oneLine {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---- a group's page ---- */
+
+.blockAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin: var(--s-3) 0 var(--s-2);
+}
+
+.blockAction .line {
+  margin: 0;
+}
+
+.groupDelete {
+  display: flex;
+  margin-top: var(--s-2);
+}
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}

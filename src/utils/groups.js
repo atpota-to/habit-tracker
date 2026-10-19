@@ -26,7 +26,7 @@ import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { LABEL_IDS, labelOf } from './labels.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
-import { dayKey, isoToDate, parseDayKey } from './dates.js'
+import { dayKey, parseDayKey } from './dates.js'
 import { fromStored, toStored } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
 import { spaceOfUri } from './spaceUri.js'
@@ -65,14 +65,24 @@ export function joinedCount(n) {
    When it runs (local days)
    ========================================================================== */
 
-/** A record's datetime as its local day, 'YYYY-MM-DD', or ''. */
-export const dayOf = (iso) => (iso ? isoToDate(iso) : '')
+/**
+ * The day a challenge's datetime names, 'YYYY-MM-DD', or '': the date part as
+ * written. A challenge's window is calendar days, the same for everyone ("1 to
+ * 31 October"), and every reader takes the date part: the scoring
+ * (utils/challenge.js#challengeProgressFor slices it) and the AppView's board
+ * (sql/020 casts it with `::date`). Reading it as an instant in the viewer's
+ * zone would move it a day in UTC+12 and beyond.
+ */
+export const dayOf = (iso) => {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(iso || ''))
+  return m ? m[1] : ''
+}
 
-/** A local day key as the datetime a challenge stores: local noon, so the date part reads the same in any zone. */
-export function localNoonIso(key) {
+/** A day key as the datetime a challenge stores: noon UTC on that date, so its date part is the day in every reader and every zone. */
+export function dayIso(key) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ''))) return undefined
-  const d = new Date(`${key}T12:00:00`)
-  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+  const d = new Date(`${key}T12:00:00.000Z`)
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== key ? undefined : d.toISOString()
 }
 
 /**
@@ -243,14 +253,22 @@ export function ruleLine(v) {
   return what
 }
 
-/** D13's line under the name: "Most km in October. Ends Saturday 31 October." */
+/**
+ * D13's line under the name: "Most km in October. Ends Saturday 31 October."
+ * Each date is said once (spec 7): the second sentence carries the day that
+ * matters now (when it starts, ends or ended), so the rule names only the
+ * other end: "Reach 400 km from 20 September. Ends Tuesday 20 October.",
+ * "Reach 100 km in November. Starts Sunday 1 November."
+ */
 export function ruleSentence(v, now = new Date()) {
   const phase = phaseOf(v, now)
   const start = dayOf(v?.startDate)
   const end = dayOf(v?.endDate)
-  const when =
-    phase === 'upcoming' && start ? `Starts ${longDay(start)}.` : phase === 'ended' && end ? `Ended ${longDay(end)}.` : end ? `Ends ${longDay(end)}.` : ''
-  return [`${ruleLine(v)}.`, when].filter(Boolean).join(' ')
+  const what = whatWords(v)
+  const month = start && end && wholeMonth(v) ? ` in ${monthOf(start)}` : ''
+  if (phase === 'upcoming' && start) return `${what}${month || (end ? ` until ${dayMonth(end)}` : '')}. Starts ${longDay(start)}.`
+  if (end) return `${what}${month || (start ? ` from ${dayMonth(start)}` : '')}. ${phase === 'ended' ? 'Ended' : 'Ends'} ${longDay(end)}.`
+  return `${ruleLine(v)}.`
 }
 
 /** D12's row subtitle: "Most km in October · 13 days left". */
@@ -374,7 +392,7 @@ export function gapWords(ranked, v, fmt = fmtFor(v), unit = unitOf(v)) {
  * `{ done, of }`. A recorded miss (a 0) is not a day logged; a row, a note or
  * a session is.
  */
-export function daysLogged(entries, v, now = new Date()) {
+export function daysLogged(entries, v, now = new Date(), { misses = false } = {}) {
   const today = dayKey(now)
   const start = dayOf(v?.startDate) || '0000-00-00'
   const end = dayOf(v?.endDate) || '9999-12-31'
@@ -384,7 +402,8 @@ export function daysLogged(entries, v, now = new Date()) {
     const d = e?.value?.date
     if (!d || d < start || d > last) continue
     const val = e.value.value
-    if (val != null && Number(val) <= 0) continue
+    // `misses`: count a day with any entry, as the AppView's board does (sql/020's days_logged).
+    if (!misses && val != null && Number(val) <= 0) continue
     days.add(d)
   }
   const w = windowDays(v, now)
@@ -415,10 +434,41 @@ export function standingFor({ v, status = null, board = null, entries = null, no
   const fmt = fmtFor(v, status.type)
   const unit = v?.substrate === 'time' ? '' : unitOf(v) || (countsEntries(v) ? (v?.substrate === 'dataset' ? 'rows' : 'entries') : '')
   if (hasTarget(v) && status.type === 'reach') {
-    const tgt = num(status.target)
-    return { strong: fmt(cur), rest: `of ${fmt(tgt ?? 0)}${unit ? ` ${unit}` : ''}`, kind: 'target' }
+    // The target as the rule writes it ("of 400 km", not "of 400.0 km"): a
+    // figure you reach shows its decimals, the round goal doesn't.
+    const tgt = num(status.target) ?? 0
+    return { strong: fmt(cur), rest: `of ${v?.substrate === 'number' ? formatNum(tgt) : fmt(tgt)}${unit ? ` ${unit}` : ''}`, kind: 'target' }
   }
   return { strong: fmt(cur), rest: unit, kind: 'total' }
+}
+
+/**
+ * What the AppView's public board (sql/020) measures for a challenge, when it
+ * measures what this app scores you by: 'total' (the window's sum: a reach
+ * that adds up, a list's entries), 'days' (a streak, read as the days logged)
+ * or null. Null (a mean, a latest value, a limit, a range, time, a dataset, a
+ * project, no goal) means the view would rank a different figure than yours,
+ * so the challenge shows your own figure until a later migration scores it.
+ */
+export function boardMeasure(v) {
+  const g = v?.goal
+  if (!g?.type || (v.substrate !== 'number' && v.substrate !== 'list')) return null
+  if (g.type === 'streak') return 'days'
+  if (g.type !== 'reach') return null
+  if (v.substrate === 'list') return !g.aggregation || g.aggregation === 'sum' || g.basis === 'count' ? 'total' : null
+  return g.aggregation === 'sum' && g.basis !== 'count' ? 'total' : null
+}
+
+/**
+ * Your figure on the AppView's board, measured the way it measures everyone:
+ * the window's total (your goal status's `current`), or the days you logged
+ * in the window. Null when there is no board measure or nothing to read.
+ */
+export function boardSelfValue(v, { status = null, entries = null, now = new Date() } = {}) {
+  const m = boardMeasure(v)
+  if (m === 'days') return entries ? daysLogged(entries, v, now, { misses: true }).done : null
+  if (m === 'total') return status && !status.indeterminate ? num(status.current) : null
+  return null
 }
 
 /** A board row's figure ("47.6", "1h 06m", "12"), from its status. */
@@ -434,15 +484,21 @@ export function eyebrowFor({ space = false, visibility, count = null } = {}) {
   return count ? `${what} · ${peopleWords(count)}` : what
 }
 
-/** The note under a board: "Totals in km, from each person's tracker for this challenge." */
-export function boardNote(v) {
+/**
+ * The note under a board: "Totals in km, from each person's tracker for this
+ * challenge." `days`: the board counts the days logged (the AppView's board
+ * for a streak), not the current run.
+ */
+export function boardNote(v, { days = false } = {}) {
   const g = v?.goal
   const u = unitOf(v)
   const what =
     v?.substrate === 'project'
       ? 'Steps done'
       : g?.type === 'streak'
-        ? 'Streaks in days'
+        ? days
+          ? 'Days logged'
+          : 'Streaks in days'
         : v?.substrate === 'time'
           ? 'Totals in hours and minutes'
           : countsEntries(v)
@@ -469,6 +525,50 @@ export function togetherWords(rows, v) {
   return `${figure}${u ? ` ${u}` : ''} together`
 }
 
+/* ==========================================================================
+   Naming a group to choose it
+   ========================================================================== */
+
+const TID_CHARS = '234567abcdefghijklmnopqrstuvwxyz'
+
+/** When a TID record key was made (ms since 1970), or null for anything that isn't one. */
+export function tidTime(key) {
+  const k = String(key || '')
+  if (!/^[2-7a-z]{13}$/.test(k)) return null
+  let n = 0n
+  for (const c of k) n = (n << 5n) | BigInt(TID_CHARS.indexOf(c))
+  const ms = Number(n >> 10n) / 1000
+  return Number.isFinite(ms) && ms > 0 ? Math.floor(ms) : null
+}
+
+/**
+ * Your groups as choices, each named so no two read the same: its name, else
+ * "A private group"; where two would read the same, the day each was made
+ * ("Crew, made 3 October", from its TID key), else a number.
+ *   groups: [{ uri, name, skey? }] → [{ value: uri, label }]
+ */
+export function groupChoices(groups = []) {
+  const base = (g) => String(g?.name || '').trim() || 'A private group'
+  const counts = new Map()
+  for (const g of groups) counts.set(base(g), (counts.get(base(g)) || 0) + 1)
+  const made = (g) => {
+    const t = tidTime(g?.skey ?? String(g?.uri || '').split('/').pop())
+    return t ? `made ${new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}` : ''
+  }
+  const labels = groups.map((g) => (counts.get(base(g)) > 1 && made(g) ? `${base(g)}, ${made(g)}` : base(g)))
+  // Still alike (made the same day, or no date): number them in order.
+  const seen = new Map()
+  const total = new Map()
+  for (const l of labels) total.set(l, (total.get(l) || 0) + 1)
+  return groups.map((g, i) => {
+    const l = labels[i]
+    if (total.get(l) < 2) return { value: g.uri, label: l }
+    const n = (seen.get(l) || 0) + 1
+    seen.set(l, n)
+    return { value: g.uri, label: `${l} (${n})` }
+  })
+}
+
 /** D12's group row: "3 members · 361 km together". */
 export function groupLine({ members = null, together = '', running = '' } = {}) {
   return [members ? memberWords(members) : '', together || running].filter(Boolean).join(' · ')
@@ -480,8 +580,36 @@ export function groupLine({ members = null, together = '', running = '' } = {}) 
 
 const nameOf = (t) => t?.value?.name || 'this tracker'
 
-/** Is the challenge open to anyone to join today (not over)? */
+/** Is the challenge open to join today (not over)? */
 export const joinable = (v, now = new Date()) => !!v?.substrate && phaseOf(v, now) !== 'ended' && v.substrate !== 'game'
+
+/**
+ * Is a public challenge invite only, without you on its list? Its board
+ * counts only the people on the allowlist (sql/020), so joining would put you
+ * on no board. A group's challenge is its members (no allowlist check).
+ */
+export function notInvited(challenge, viewerDid) {
+  if (spaceOfUri(challenge?.uri)) return false
+  const allow = Array.isArray(challenge?.value?.allowlist) ? challenge.value.allowlist : []
+  return allow.length > 0 && !(viewerDid && allow.includes(viewerDid))
+}
+
+/**
+ * The main action's words on a challenge page, naming the tracker where the
+ * tracker page's own words don't (its name is that page's title): "Start
+ * Reading", "Stop Reading", "Add a note to Garden log", "Unarchive Run".
+ * "Log Run" and "Mark Tiles done" already say what they act on.
+ */
+export function actionWords(main, name) {
+  if (!main?.label) return ''
+  const n = String(name || '').trim()
+  if (!n || main.label.includes(n) || main.kind === 'milestone') return main.label
+  if (main.kind === 'start' || main.kind === 'stop' || main.kind === 'unarchive') return `${main.label} ${n}`
+  if (main.label === 'Add a note') return `Add a note to ${n}`
+  if (main.label === 'Pick one') return `Pick one for ${n}`
+  if (main.label === 'Write an entry') return `Write in ${n}`
+  return `${main.label}: ${n}`
+}
 
 /**
  * Why your tracker can count (D14): "What you log in Run from 1 October
@@ -570,20 +698,13 @@ export function checkinWords(checkin) {
 /** What a challenge can count from scratch (the kinds a race or a streak makes sense for). */
 export const SCRATCH_KINDS = [
   { id: 'amount', title: 'An amount', sub: 'Km run, pages read', icon: 'amount', substrate: 'number', inputMethod: 'value' },
-  { id: 'count', title: 'A count', sub: 'Glasses of water, push-ups', icon: 'count', substrate: 'number', inputMethod: 'counter' },
+  { id: 'count', title: 'A count', sub: 'Glasses, push-ups', icon: 'count', substrate: 'number', inputMethod: 'counter' },
   { id: 'yesno', title: 'Yes or no', sub: 'Meditated, no sugar', icon: 'yesNo', substrate: 'number', inputMethod: 'toggle' },
   { id: 'time', title: 'Time spent', sub: 'Reading, practice', icon: 'time', substrate: 'time', inputMethod: 'clock' },
   { id: 'notes', title: 'Entries', sub: 'Books finished, walks', icon: 'notes', substrate: 'list', inputMethod: 'note' },
 ]
 
 const KIND_BY_ID = Object.fromEntries(SCRATCH_KINDS.map((k) => [k.id, k]))
-
-/** Precision for an amount from scratch ("How precise"). */
-export const PRECISION = [
-  { value: '0', label: 'Whole numbers' },
-  { value: '1', label: 'One decimal' },
-  { value: '2', label: 'Two decimals' },
-]
 
 /** Your trackers a challenge can be built from: live, a challenge substrate, not a game. */
 export function sourceTrackers(trackers) {
@@ -694,29 +815,81 @@ export function emptyDraft(now = new Date()) {
   return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true }
 }
 
-/** Why the draft can't be made yet, in a sentence, or ''. */
-export function draftBlocker(draft, { trackers = [], now = new Date(), step = 'all' } = {}) {
+/**
+ * The first thing stopping the draft, with the control it belongs to, so the
+ * screen can mark and focus that control and say the same words in the foot:
+ * `{ step, field, message }` (field: 'source' | 'tracker' | 'kind' | 'win' |
+ * 'target' | 'name' | 'start' | 'end' | 'group'), or null.
+ */
+export function draftProblem(draft, { trackers = [], now = new Date(), step = 'all' } = {}) {
   const d = draft || {}
   const m = metricOf(d, trackers)
   const steps = step === 'all' ? ['what', 'rules', 'who'] : [step]
+  const at = (st, field, message) => ({ step: st, field, message })
   if (steps.includes('what')) {
-    if (!d.source) return 'Pick what it counts.'
-    if (d.source === 'tracker' && !m) return 'Pick one of your trackers.'
-    if (d.source === 'scratch' && !m) return 'Pick what it counts.'
+    if (!d.source) return at('what', 'source', 'Pick what it counts.')
+    if (d.source === 'tracker' && !m) return at('what', 'tracker', 'Pick one of your trackers.')
+    if (d.source === 'scratch' && !m) return at('what', 'kind', 'Pick what it counts.')
   }
   if (steps.includes('rules')) {
     const wins = winOptions(m)
-    if (wins.length && !wins.some((w) => w.id === d.win)) return 'Pick how it’s won.'
-    if (d.win === 'reach' && !(Number(d.target) > 0)) return 'Set the target.'
-    if (!String(d.name || '').trim()) return 'Give it a name.'
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.start || '') || !/^\d{4}-\d{2}-\d{2}$/.test(d.end || '')) return 'Pick a start and an end.'
-    if (d.end < d.start) return 'The end is before the start.'
-    if (d.end < dayKey(now)) return 'The end has already passed.'
+    if (wins.length && !wins.some((w) => w.id === d.win)) return at('rules', 'win', 'Pick how it’s won.')
+    if (d.win === 'reach' && !(Number(d.target) > 0)) return at('rules', 'target', 'Set a target above 0.')
+    if (!String(d.name || '').trim()) return at('rules', 'name', 'Give it a name.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.start || '')) return at('rules', 'start', 'Pick a start and an end.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.end || '')) return at('rules', 'end', 'Pick a start and an end.')
+    if (d.end < d.start) return at('rules', 'end', 'The end is before the start.')
+    if (d.end < dayKey(now)) return at('rules', 'end', 'The end has already passed.')
   }
   if (steps.includes('who')) {
-    if (d.where === 'group' && !d.group && !String(d.groupName || '').trim()) return 'Name the new group, or pick one.'
+    if (d.where === 'group' && !d.group && !String(d.groupName || '').trim()) return at('who', 'group', 'Name the new group, or pick one.')
   }
-  return ''
+  return null
+}
+
+/** Why the draft can't be made yet, in a sentence, or ''. */
+export function draftBlocker(draft, opts = {}) {
+  return draftProblem(draft, opts)?.message || ''
+}
+
+/**
+ * Can the tracker it is built from count for it as it is? It has to live
+ * where the challenge will (the leak rule: the same repo), and a public
+ * challenge's board shows its totals, so it has to be public too (decision
+ * D-3, as the join sheet's compatibleTrackers asks). Otherwise the maker
+ * takes part with a new tracker set up the same way.
+ */
+export function bindsAsIs(tracker, draft, spaceOf) {
+  if (!tracker) return false
+  const at = (spaceOf && spaceOf(tracker)) || null
+  if (draft?.where === 'group') return !!draft.group && at === draft.group
+  return !at && tracker.value?.visibility === 'public'
+}
+
+/** Taking part as you make it: `{ label, description }` for the checkbox. */
+export function takePartWords(tracker, draft, spaceOf) {
+  const name = String(tracker?.value?.name || '').trim() || 'your tracker'
+  if (bindsAsIs(tracker, draft, spaceOf)) return { label: `Take part, counting ${name}`, description: '' }
+  const label = 'Take part with a tracker set up for it'
+  if (!tracker) return { label, description: '' }
+  const inSpace = !!(spaceOf && spaceOf(tracker))
+  const group = draft?.where === 'group'
+  if (inSpace) return { label, description: `${name} is in a private space, so a new one set up the same way counts for you${group ? ' in the group' : ''}.` }
+  if (!group && tracker.value?.visibility !== 'public') return { label, description: `${name} is off your profile, so a new public one set up the same way counts for you.` }
+  if (group) return { label, description: `${name} isn’t in the group, so a new one set up the same way counts for you there.` }
+  return { label, description: '' }
+}
+
+/**
+ * Does starting it copy a private tracker's setup somewhere it isn't? A
+ * tracker in a space (its unit, choices, steps or fields and its icon become
+ * the challenge's template) built into a public challenge, or a group other
+ * than its own. The screen says so where the choice is made.
+ */
+export function setupLeaves(tracker, draft, spaceOf) {
+  const at = (tracker && spaceOf && spaceOf(tracker)) || null
+  if (!at) return false
+  return !(draft?.where === 'group' && draft.group === at)
 }
 
 /**
@@ -732,8 +905,8 @@ export function challengeFields(draft, { trackers = [], myDid = null } = {}) {
   const fields = {
     name: graphemes(String(d.name || '').trim()).slice(0, NAME_MAX).join(''),
     substrate: m.substrate,
-    startDate: localNoonIso(d.start),
-    endDate: localNoonIso(d.end),
+    startDate: dayIso(d.start),
+    endDate: dayIso(d.end),
   }
   const goal = m.substrate === 'project' ? null : goalForWin(d.win, m, d.target)
   if (goal) fields.goal = goal

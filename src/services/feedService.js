@@ -188,7 +188,7 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
 
   const [trackersRes, likesRes, commentsRes, profiles, levels, supporters] = await Promise.all([
     trackerUris.length
-      ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,input_method,unit,scale,color,fields,engagement').in('uri', trackerUris)
+      ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record').in('uri', trackerUris)
       : Promise.resolve({ data: [] }),
     supabase.from(LIKE_TABLE).select('subject,did').in('subject', entryUris),
     supabase.from(COMMENT_TABLE).select('subject,did').eq('visibility', 'public').in('subject', entryUris),
@@ -216,6 +216,10 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
 
   return rows.map((e) => {
     const t = trackerByUri[e.tracker_uri] || {}
+    // The consumer no longer promotes unit or scale (sql/019 left those
+    // columns null for the recut lexicons), so they come from the record;
+    // so do the goal and the rating scale a card's words need.
+    const tr = t.record || {}
     const p = profiles.get(e.did) || {}
     const lvl = levels.get(e.did) || null
     return {
@@ -243,9 +247,11 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       // The owner's tape label — the one job colour has in Multitrack. The
       // column is already selected above; without it every feed line and
       // inspector swatch draws grey.
-      color: t.color || '',
-      unit: t.unit || '',
-      scale: t.scale || 0,
+      color: t.color || tr.color || '',
+      unit: t.unit || tr.unit || '',
+      scale: t.scale || tr.scale || 0,
+      goal: tr.goal || null, // a counter's daily target ("Water 8 of 8")
+      rating: tr.rating || null, // the rating's own words
       date: e.entry_date,
       value: e.value,
       title: e.title || '',

@@ -144,6 +144,9 @@
 
 .act {
   min-height: var(--target);
+  /* an icon with no figure is still a full target */
+  min-width: var(--target);
+  justify-content: center;
   padding: 0 10px;
   border-radius: var(--r-full);
   display: inline-flex;

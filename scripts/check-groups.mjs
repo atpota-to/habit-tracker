@@ -73,8 +73,8 @@ const november = {
     ...autumn.value,
     name: '100 km in November',
     goal: { ...autumn.value.goal, targetValue: 1000 },
-    startDate: G.localNoonIso('2026-11-01'),
-    endDate: G.localNoonIso('2026-11-30'),
+    startDate: G.dayIso('2026-11-01'),
+    endDate: G.dayIso('2026-11-30'),
   },
 }
 
@@ -108,13 +108,25 @@ check('the window in local days (D12 "13 days left")', () => {
   eq(G.whenWords(november.value, new Date('2026-10-31T10:00')), 'Starts tomorrow')
 })
 
-check('local noon keeps the day in any zone', () => {
-  const iso = G.localNoonIso('2026-11-01')
+check('a stored day reads the same in every zone and every reader', () => {
+  const iso = G.dayIso('2026-11-01')
+  eq(iso, '2026-11-01T12:00:00.000Z', 'noon UTC on that date')
   eq(G.dayOf(iso), '2026-11-01')
-  eq(G.localNoonIso('nope'), undefined)
+  eq(G.dayIso('nope'), undefined)
+  eq(G.dayIso('2026-02-30'), undefined, 'not a real day')
+  // A record written as local noon in Auckland (UTC+13) names its date as
+  // the scoring and the AppView read it: the date part.
+  eq(G.dayOf('2026-09-30T23:00:00.000Z'), '2026-09-30')
+  eq(G.dayOf('2026-10-01T00:00:00+13:00'), '2026-10-01', 'an offset keeps the author’s day')
+  eq(G.dayOf(''), '')
+  // utils/challenge.js windows with the same date part, so the last day counts.
+  const v = { startDate: G.dayIso('2026-10-01'), endDate: G.dayIso('2026-10-31'), goal: { type: 'reach', aggregation: 'sum' } }
+  const t = { uri: 'at://x/to.atpota.tracker.number/t', value: { inputMethod: 'value', scale: 0 }, substrate: 'number' }
+  const res = challengeProgressFor(v, t, [{ value: { date: '2026-09-30', value: 5 } }, { value: { date: '2026-10-01', value: 1 } }, { value: { date: '2026-10-31', value: 2 } }], { substrateOf, deriveGoalStatus })
+  eq(res.current, 3, 'the first and the last day count, the day before does not')
   ok(G.wholeMonth(autumn.value), 'October is a whole month')
   ok(G.wholeMonth(november.value), 'November is a whole month')
-  ok(!G.wholeMonth({ startDate: G.localNoonIso('2026-10-03'), endDate: G.localNoonIso('2026-10-31') }), 'a part month is not')
+  ok(!G.wholeMonth({ startDate: G.dayIso('2026-10-03'), endDate: G.dayIso('2026-10-31') }), 'a part month is not')
 })
 
 /* ---- the rule in words ---- */
@@ -124,9 +136,25 @@ check('rule lines (D12, D13, D14)', () => {
   eq(G.rowSubtitle(autumn.value, now), 'Most km in October · 13 days left')
   eq(G.ruleSentence(autumn.value, now), 'Most km in October. Ends Saturday 31 October.')
   eq(G.ruleLine(november.value), 'Reach 100 km between 1 and 30 November')
-  eq(G.ruleSentence(november.value, now), 'Reach 100 km between 1 and 30 November. Starts Sunday 1 November.')
+  eq(G.ruleSentence(november.value, now), 'Reach 100 km in November. Starts Sunday 1 November.', 'each date once')
   eq(G.ruleLine(reading.value), 'Every day in October')
   eq(G.ruleSentence(autumn.value, new Date('2026-11-03T10:00')), 'Most km in October. Ended Saturday 31 October.')
+})
+
+check('the line under the name says each date once (D13)', () => {
+  const crew = {
+    substrate: 'number',
+    template: { unit: 'km', scale: 1 },
+    goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 },
+    startDate: G.dayIso('2026-09-20'),
+    endDate: G.dayIso('2026-10-20'),
+  }
+  eq(G.ruleLine(crew), 'Reach 400 km between 20 September and 20 October')
+  eq(G.ruleSentence(crew, now), 'Reach 400 km from 20 September. Ends Tuesday 20 October.')
+  eq(G.ruleSentence(crew, new Date('2026-09-10T10:00')), 'Reach 400 km until 20 October. Starts Sunday 20 September.')
+  eq(G.ruleSentence(crew, new Date('2026-10-25T10:00')), 'Reach 400 km from 20 September. Ended Tuesday 20 October.')
+  eq(G.ruleSentence(reading.value, now), 'Every day in October. Ends Saturday 31 October.')
+  eq(G.ruleSentence({ substrate: 'number', template: { unit: 'km' }, goal: { type: 'reach', aggregation: 'sum' } }, now), 'Most km.')
 })
 
 check('what wins, by goal', () => {
@@ -219,12 +247,14 @@ check('your standing from your own tracker (no board yet)', () => {
     rest: 'of 18 days',
     kind: 'days',
   })
-  eq(G.standingFor({ v: november.value, status: { type: 'reach', current: 47.6, target: 100 }, now }), { strong: '47.6', rest: 'of 100.0 km', kind: 'target' })
+  eq(G.standingFor({ v: november.value, status: { type: 'reach', current: 47.6, target: 100 }, now }), { strong: '47.6', rest: 'of 100 km', kind: 'target' })
+  eq(G.standingFor({ v: november.value, status: { type: 'reach', current: 37.9, target: 400 }, now }).rest, 'of 400 km', 'a round target keeps no decimals')
+  eq(G.standingFor({ v: november.value, status: { type: 'reach', current: 2, target: 12.5 }, now }).rest, 'of 12.5 km', 'a target with a fraction keeps it')
   eq(G.standingFor({ v: autumn.value, status: null }), null)
 })
 
 check('a recorded miss is not a day logged', () => {
-  const v = { startDate: G.localNoonIso('2026-10-12'), endDate: G.localNoonIso('2026-10-31'), goal: { type: 'streak' } }
+  const v = { startDate: G.dayIso('2026-10-12'), endDate: G.dayIso('2026-10-31'), goal: { type: 'streak' } }
   const entries = [
     { value: { date: '2026-10-12', value: 0 } },
     { value: { date: '2026-10-13', value: 1 } },
@@ -248,6 +278,61 @@ check('eyebrow and board note (D13)', () => {
   eq(G.eyebrowFor({ space: true, count: 3 }), 'Private group · 3 people')
   eq(G.boardNote(autumn.value), 'Totals in km, from each person’s tracker for this challenge.')
   eq(G.boardNote(reading.value), 'Streaks in days, from each person’s tracker for this challenge.')
+})
+
+/* ---- the AppView's board measures what you are scored by ---- */
+
+check('the public board only where it measures the same thing', () => {
+  eq(G.boardMeasure(autumn.value), 'total', 'a sum')
+  eq(G.boardMeasure(november.value), 'total', 'a target that adds up')
+  eq(G.boardMeasure({ substrate: 'number', goal: { type: 'streak', cadence: { frequency: 'daily' } } }), 'days')
+  eq(G.boardMeasure({ substrate: 'list', goal: { type: 'reach', basis: 'count' } }), 'total')
+  eq(G.boardMeasure({ substrate: 'list', goal: { type: 'streak' } }), 'days')
+  eq(G.boardMeasure({ substrate: 'number', goal: { type: 'reach', basis: 'value', aggregation: 'mean' } }), null, 'a mean would sit beside sums')
+  eq(G.boardMeasure({ substrate: 'number', goal: { type: 'reach', aggregation: 'latest' } }), null)
+  eq(G.boardMeasure({ substrate: 'number', goal: { type: 'limit', targetValue: 2 } }), null)
+  eq(G.boardMeasure({ substrate: 'number', goal: { type: 'range' } }), null)
+  eq(G.boardMeasure(reading.value), null, 'time is not on the AppView board')
+  eq(G.boardMeasure({ substrate: 'dataset', goal: { type: 'reach', basis: 'count' } }), null)
+  eq(G.boardMeasure({ substrate: 'number' }), null, 'no goal')
+})
+
+check('your figure on the board is measured as everyone’s is', () => {
+  eq(G.boardSelfValue(autumn.value, { status: statusFor(autumn), now }), 47.6, 'the window total')
+  const v = { substrate: 'number', startDate: G.dayIso('2026-10-12'), endDate: G.dayIso('2026-10-31'), goal: { type: 'streak' } }
+  const entries = [
+    { value: { date: '2026-10-12', value: 0 } },
+    { value: { date: '2026-10-13', value: 1 } },
+    { value: { date: '2026-10-15', value: 1 } },
+    { value: { date: '2026-10-16', value: 1 } },
+    { value: { date: '2026-10-11', value: 1 } },
+  ]
+  // The view counts every day with an entry (days_logged), not the current run (2).
+  eq(G.boardSelfValue(v, { status: { type: 'streak', current: 2 }, entries, now }), 4)
+  eq(G.boardSelfValue({ ...v, goal: { type: 'reach', aggregation: 'mean' } }, { status: { current: 4.2 } }), null)
+  eq(G.boardSelfValue(autumn.value, { status: { indeterminate: true } }), null)
+  eq(G.boardNote(reading.value, { days: true }), 'Days logged, from each person’s tracker for this challenge.')
+})
+
+check('invite only: the board counts only the people on its list', () => {
+  const c = { uri: 'at://did:plc:maker/to.atpota.tracker.challenge/3x', value: { ...november.value, allowlist: ['did:plc:maker', 'did:plc:mira'] } }
+  ok(G.notInvited(c, 'did:plc:sam'), 'not on the list')
+  ok(!G.notInvited(c, 'did:plc:mira'), 'on the list')
+  ok(!G.notInvited(c, null) === false, 'signed out is not on it')
+  ok(!G.notInvited(november, 'did:plc:sam'), 'an open challenge')
+  const space = 'at://did:plc:maker/space/to.atpota.tracker.group/3g'
+  ok(!G.notInvited({ uri: `${space}/did:plc:maker/to.atpota.tracker.challenge/3c`, value: c.value }, 'did:plc:sam'), 'a group is its members')
+})
+
+check('the main action names the tracker on a challenge page', () => {
+  eq(G.actionWords({ kind: 'start', label: 'Start' }, 'Reading'), 'Start Reading')
+  eq(G.actionWords({ kind: 'stop', label: 'Stop' }, 'Reading'), 'Stop Reading')
+  eq(G.actionWords({ kind: 'sheet', label: 'Add a note' }, 'Garden log'), 'Add a note to Garden log')
+  eq(G.actionWords({ kind: 'sheet', label: 'Pick one' }, 'Mood words'), 'Pick one for Mood words')
+  eq(G.actionWords({ kind: 'sheet', label: 'Log Run' }, 'Run'), 'Log Run', 'already named')
+  eq(G.actionWords({ kind: 'unarchive', label: 'Unarchive' }, 'Run'), 'Unarchive Run')
+  eq(G.actionWords({ kind: 'milestone', label: 'Mark Tiles done' }, 'Kitchen reno'), 'Mark Tiles done')
+  eq(G.actionWords(null, 'Run'), '')
 })
 
 /* ---- groups (D-9) ---- */
@@ -299,6 +384,7 @@ check('joining a group: no check-in, the members see it', () => {
 
 check('what it can count, and how it is won', () => {
   eq(G.SCRATCH_KINDS.map((k) => k.id), ['amount', 'count', 'yesno', 'time', 'notes'])
+  ok(G.SCRATCH_KINDS.every((k) => k.sub.length <= 21), 'each caption fits one line of a two-up tile at 390px')
   const fromRun = G.metricOf({ source: 'tracker', trackerUri: run.uri }, st.trackers)
   eq(fromRun, { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null })
   eq(G.winOptions(fromRun).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
@@ -330,7 +416,7 @@ check('the draft: what stops it, and the record it writes', () => {
   d.trackerUri = run.uri
   eq(G.draftBlocker(d, { trackers: st.trackers, now }), 'Pick how it’s won.')
   d.win = 'reach'
-  eq(G.draftBlocker(d, { trackers: st.trackers, now }), 'Set the target.')
+  eq(G.draftBlocker(d, { trackers: st.trackers, now }), 'Set a target above 0.', 'the same words as the field')
   d.target = '100'
   eq(G.draftBlocker(d, { trackers: st.trackers, now }), 'Give it a name.')
   d.name = '  100 km in November  '
@@ -357,6 +443,39 @@ check('the draft: what stops it, and the record it writes', () => {
   eq(G.draftBlocker({ ...d, end: '2026-10-01', start: '2026-09-01' }, { trackers: st.trackers, now }), 'The end has already passed.')
 })
 
+check('the first problem names its control', () => {
+  const d = { ...G.emptyDraft(now), source: 'tracker', trackerUri: run.uri }
+  eq(G.draftProblem(d, { trackers: st.trackers, now, step: 'rules' }), { step: 'rules', field: 'win', message: 'Pick how it’s won.' })
+  eq(G.draftProblem({ ...d, win: 'reach' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'target')
+  eq(G.draftProblem({ ...d, win: 'most' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'name')
+  eq(G.draftProblem({ ...d, win: 'most', name: 'x', end: '2026-01-01' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'end')
+  eq(G.draftProblem({ ...d, win: 'most', name: 'x' }, { trackers: st.trackers, now, step: 'rules' }), null)
+  eq(G.draftProblem({ ...d, win: 'most', name: 'x', where: 'group' }, { trackers: st.trackers, now })?.field, 'group')
+  eq(G.draftProblem({ ...d, win: null, name: 'x', where: 'group' }, { trackers: st.trackers, now })?.step, 'rules', 'the last step finds an earlier one')
+})
+
+check('taking part as you make it: bound only where it can count as it is (D-3)', () => {
+  const spaceOfT = (t) => t?.space || null
+  const pub = { uri: 'at://me/to.atpota.tracker.number/run', value: { name: 'Run', visibility: 'public' } }
+  const off = { uri: 'at://me/to.atpota.tracker.number/mood', value: { name: 'Mood', visibility: 'unlisted' } }
+  const grp = 'at://me/space/to.atpota.tracker.group/3g'
+  const inGroup = { uri: `${grp}/me/to.atpota.tracker.number/c`, space: grp, value: { name: 'Crew km', visibility: 'unlisted' } }
+  const personal = { uri: 'at://me/space/to.atpota.tracker.personal/self/me/to.atpota.tracker.number/p', space: 'at://me/space/to.atpota.tracker.personal/self', value: { name: 'Resting pulse', visibility: 'unlisted' } }
+  ok(G.bindsAsIs(pub, { where: 'public' }, spaceOfT), 'a public tracker in a public challenge')
+  ok(!G.bindsAsIs(off, { where: 'public' }, spaceOfT), 'off your profile: a copy, as the join sheet would')
+  ok(G.bindsAsIs(inGroup, { where: 'group', group: grp }, spaceOfT), 'in its own group')
+  ok(!G.bindsAsIs(inGroup, { where: 'group', group: null }, spaceOfT), 'a new group')
+  ok(!G.bindsAsIs(personal, { where: 'public' }, spaceOfT), 'a private space')
+  eq(G.takePartWords(pub, { where: 'public' }, spaceOfT), { label: 'Take part, counting Run', description: '' })
+  eq(G.takePartWords(off, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: 'Mood is off your profile, so a new public one set up the same way counts for you.' })
+  eq(G.takePartWords(personal, { where: 'public' }, spaceOfT).description, 'Resting pulse is in a private space, so a new one set up the same way counts for you.')
+  eq(G.takePartWords(null, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: '' })
+  ok(G.setupLeaves(personal, { where: 'public' }, spaceOfT), 'a private tracker’s setup into a public challenge')
+  ok(G.setupLeaves(inGroup, { where: 'group', group: 'at://me/space/to.atpota.tracker.group/other' }, spaceOfT), 'into another group')
+  ok(!G.setupLeaves(inGroup, { where: 'group', group: grp }, spaceOfT), 'its own group')
+  ok(!G.setupLeaves(pub, { where: 'public' }, spaceOfT), 'a public tracker')
+})
+
 check('from scratch', () => {
   const d = { ...G.emptyDraft(now), source: 'scratch', kind: 'amount', unit: 'km', scale: '1', win: 'most', name: 'Autumn kilometres', start: '2026-10-01', end: '2026-10-31' }
   const f = G.challengeFields(d)
@@ -366,6 +485,68 @@ check('from scratch', () => {
   const y = G.challengeFields({ ...d, kind: 'yesno', unit: 'ignored', win: 'daily' })
   eq(y.template, { inputMethod: 'toggle' })
   eq(G.ruleLine(y), 'Every day in October')
+})
+
+/* ---- naming groups to choose one (Start something together, step 3) ---- */
+
+check('a group named in the chooser, never two alike', () => {
+  const t = Date.UTC(2026, 9, 3, 9, 30)
+  // A TID the way the app makes one (src/utils/tid.js): microseconds << 10 | clock id.
+  const tid = (ms) => {
+    let n = (BigInt(ms * 1000) << 10n) | 7n
+    let out = ''
+    for (let i = 0; i < 13; i++) {
+      out = '234567abcdefghijklmnopqrstuvwxyz'[Number(n & 31n)] + out
+      n >>= 5n
+    }
+    return out
+  }
+  eq(G.tidTime(tid(t)), t)
+  eq(G.tidTime('self'), null)
+  eq(G.tidTime(''), null)
+  const grp = (skey, name) => ({ uri: `at://did:plc:me/space/to.atpota.tracker.group/${skey}`, skey, name })
+  eq(G.groupChoices([grp(tid(t), 'Morning run crew')]), [{ value: grp(tid(t)).uri, label: 'Morning run crew' }])
+  eq(G.groupChoices([grp(tid(t), '')])[0].label, 'A private group', 'no name yet')
+  const two = G.groupChoices([grp(tid(t), ''), grp(tid(t + 9 * 86400000), '')])
+  eq(two.map((c) => c.label), ['A private group, made 3 October', 'A private group, made 12 October'])
+  const same = G.groupChoices([grp(tid(t), 'Crew'), grp(tid(t + 60000), 'Crew'), grp('notatid', 'Crew')])
+  eq(same.map((c) => c.label), ['Crew, made 3 October (1)', 'Crew, made 3 October (2)', 'Crew'])
+})
+
+/* ---- notes on a challenge ---- */
+
+const N = await import('../src/utils/groupsNotes.js')
+
+check('notes: each once, oldest first, yours marked', () => {
+  const me = 'did:plc:me'
+  const read = [
+    { uri: 'at://did:plc:mira/to.atpota.tracker.comment/3b', did: 'did:plc:mira', text: 'Out in the rain', createdAt: '2026-10-17T08:00:00Z' },
+    { uri: `at://${me}/to.atpota.tracker.comment/3a`, did: me, text: 'Week one done', createdAt: '2026-10-12T19:00:00Z' },
+    { uri: 'at://did:plc:jonas/to.atpota.tracker.comment/3c', did: 'did:plc:jonas', text: '   ', createdAt: '2026-10-18T08:00:00Z' },
+  ]
+  const kept = [
+    { uri: `at://${me}/to.atpota.tracker.comment/3a`, did: me, text: 'Week one done', createdAt: '2026-10-12T19:00:00Z' },
+    { uri: `at://${me}/to.atpota.tracker.comment/3d`, did: me, text: 'Just now', createdAt: '2026-10-18T20:20:00Z' },
+  ]
+  const notes = N.mergeNotes(read, kept, me)
+  eq(notes.map((n) => n.text), ['Week one done', 'Out in the rain', 'Just now'])
+  eq(notes.map((n) => n.mine), [true, false, true])
+  // A space read and the post's answer name the same record the same way.
+  const sp = 'at://did:plc:me/space/to.atpota.tracker.group/3grp'
+  const inSpace = N.mergeNotes(
+    [{ uri: `${sp}/did:plc:rowan/to.atpota.tracker.comment/3x`, did: 'did:plc:rowan', text: 'Go crew', createdAt: '2026-10-18T07:00:00Z' }],
+    [{ uri: `${sp}/did:plc:rowan/to.atpota.tracker.comment/3x`, did: 'did:plc:rowan', text: 'Go crew', createdAt: '2026-10-18T07:00:00Z' }],
+    me,
+  )
+  eq(inSpace.length, 1)
+  eq(N.noteAuthor(notes[0]), 'You')
+  eq(N.noteAuthor(notes[1], { displayName: 'Mira Okafor', handle: 'mira.bsky.social' }), 'Mira Okafor')
+  eq(N.noteAuthor(notes[1], { displayName: '', handle: 'mira.bsky.social' }), '@mira.bsky.social')
+  eq(N.noteAuthor(notes[1], null), 'Someone')
+  eq(N.noteAuthor(notes[1], null, { space: true }), 'A member')
+  eq(N.notesPrivacy({ visibility: 'public' }), 'Notes are public, like the challenge.')
+  eq(N.notesPrivacy({ visibility: 'unlisted' }), 'Notes show to anyone who opens the challenge.')
+  eq(N.notesPrivacy({ visibility: 'unlisted' }, { space: true }), '', 'a group says it under its standings')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

@@ -7,11 +7,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Button,
-  Checkbox,
-  CheckboxList,
-  ChipRadioGroup,
-  HBar,
   IconButton,
   Icons,
   List,
@@ -22,28 +17,21 @@ import {
   Section,
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import {
-  resolveTimerConflict,
-  setClockCategory,
-  toggleMilestone,
-  useCheckinConfig,
-  useClock,
-  useTimerConflicts,
-  useTrackers,
-} from '../../state/trackerStore.js'
+import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { askedIn, goalRowWords, heroModel, monthModel, rowWords, shiftMonth, visibilityOf, weekStats } from '../../utils/trackerPage.js'
-import { sessionsForDay, durationByCategory } from '../../utils/analytics.js'
-import { formatDurationPadded } from '../../utils/duration.js'
-import { dayKey, hhmm, isoToDate, shortDate, weekWindow } from '../../utils/dates.js'
+import { dayKey, shortDate } from '../../utils/dates.js'
 import { bestByName, bestPerField, lastSession } from '../../utils/dataset.js'
-import { matchRecord, recordLine } from '../../utils/game.js'
-import { linkedNote, resolveMilestones } from '../../utils/project.js'
-import { runOut } from '../../utils/goalText.js'
+import { finishByWords } from '../../utils/projectSteps.js'
+import { hasConnection } from '../../utils/connection.js'
+import { sourceOf } from '../../utils/connectionForm.js'
 import History from './History.jsx'
+import TimeParts, { TimeTop } from './time/TimeParts.jsx'
+import GameParts, { GameTop } from './game/GameParts.jsx'
+import ProjectSteps from './project/ProjectSteps.jsx'
 import { colorOf } from './TrackerIcon.jsx'
 import s from './Tracker.module.css'
 
@@ -124,7 +112,8 @@ function AboutRows({ tracker, editable }) {
   const vis = visibilityOf(tracker)
   const VisIcon = VIS_ICON[vis.kind]
   const link = (href) => (editable ? { href, linkAs: Link } : {})
-  const due = substrateOf(tracker) === 'project' && tracker.value?.targetDate
+  // A project's finish-by date, set or not, opens the settings where it is set.
+  const finishBy = substrateOf(tracker) === 'project' ? finishByWords(tracker) : null
   return (
     <>
       <List label="About this tracker">
@@ -135,13 +124,11 @@ function AboutRows({ tracker, editable }) {
           {...link(asked.href ? checkinSetupPath(asked.href) : CHECKINS_PATH)}
         />
         {goal != null && <ListRow size="md" title="Goal" value={goal} {...link(trackerSettingsPath(tracker.uri, 'goal'))} />}
-        {due && (
-          <ListRow
-            size="md"
-            title="Due"
-            value={`${shortDate(isoToDate(tracker.value.targetDate))} · ${runOut(tracker.value.targetDate)}`}
-            {...link(trackerSettingsPath(tracker.uri))}
-          />
+        {finishBy && (finishBy.set || editable) && (
+          <ListRow size="md" title="Finish by" value={finishBy.value} {...link(trackerSettingsPath(tracker.uri, 'input'))} />
+        )}
+        {hasConnection(tracker) && (
+          <ListRow size="md" title="Counts" value={sourceOf(tracker.value.connection.collection).name} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
         )}
         <ListRow
           size="md"
@@ -179,85 +166,6 @@ function NumberWeek({ tracker, entries, now, headingLevel }) {
   )
 }
 
-function TimeParts({ tracker, entries, now, headingLevel, compact }) {
-  const conflicts = useTimerConflicts().filter((c) => c.trackerUri === tracker.uri)
-  const { running } = useClock()
-  const cats = tracker.value?.categories || []
-  const mine = running && running.trackerUri === tracker.uri
-  const today = sessionsForDay(entries, dayKey(now))
-  const win = weekWindow(now, now)
-  const week = entries.filter((e) => e.value?.date >= win.cols[0].key && e.value?.date <= win.cols[6].key)
-  const split = durationByCategory(week).filter((g) => g.seconds > 0)
-  return (
-    <>
-      {conflicts.map((c) => (
-        <Section key={c.startedAt} title="Stopped twice" headingLevel={headingLevel}>
-          <p className={s.note}>{`The session that started at ${hhmm(c.startedAt)} was stopped on two devices. Keep one stop:`}</p>
-          <div className={s.copyRow}>
-            {c.sessions.map((x) => (
-              <Button
-                key={x.rkey}
-                variant="secondary"
-                size="sm"
-                onClick={() =>
-                  resolveTimerConflict(
-                    tracker.uri,
-                    c.sessions.filter((y) => y.rkey !== x.rkey).map((y) => y.rkey),
-                  )
-                }
-              >
-                {`Keep ${hhmm(x.endedAt)}, ${formatDurationPadded(x.seconds)}`}
-              </Button>
-            ))}
-          </div>
-        </Section>
-      ))}
-      {mine && cats.length > 0 && (
-        // The running session's category, changeable while it runs (it syncs with the clock).
-        <Section title="Running now" headingLevel={headingLevel}>
-          <ChipRadioGroup
-            legend={`Category of the running ${tracker.value?.name || ''} session`.replace(/\s+/g, ' ')}
-            hideLegend
-            value={running.category || ''}
-            onChange={(c) => setClockCategory(c || null)}
-            options={[...cats.map((c) => ({ value: c, label: c })), { value: '', label: 'No category' }]}
-          />
-        </Section>
-      )}
-      {split.length > 0 && (
-        <Section title="This week by category" headingLevel={headingLevel}>
-          <div className={s.hbar} data-label={colorOf(tracker)}>
-            <HBar
-              layout="rows"
-              tone="surface"
-              segments={split.map((g) => ({ label: g.label || 'No category', value: g.seconds, display: formatDurationPadded(g.seconds) }))}
-            />
-          </div>
-        </Section>
-      )}
-      {!compact && (
-        <Section title="Today" headingLevel={headingLevel}>
-          {today.length ? (
-            <List label="Today's sessions">
-              {today.map((x) => (
-                <ListRow
-                  key={x.rkey || x.startedAt}
-                  size="sm"
-                  title={`${hhmm(x.startedAt)} to ${hhmm(x.endedAt)}`}
-                  subtitle={[x.category, x.note].filter(Boolean).join(' · ') || undefined}
-                  value={formatDurationPadded(x.seconds)}
-                />
-              ))}
-            </List>
-          ) : (
-            <p className={s.note}>No sessions yet today.</p>
-          )}
-        </Section>
-      )}
-    </>
-  )
-}
-
 function DatasetParts({ tracker, entries, headingLevel }) {
   const fields = tracker.value?.fields || []
   const last = lastSession(entries)
@@ -286,52 +194,6 @@ function DatasetParts({ tracker, entries, headingLevel }) {
   )
 }
 
-function GameRecord({ tracker, entries, headingLevel }) {
-  const r = matchRecord(tracker, entries)
-  if (!r.played) return null
-  const rows = [
-    { label: 'Played', value: String(r.played) },
-    { label: r.draws ? 'Won, lost, drew' : 'Won, lost', value: recordLine(r.wins, r.losses, r.draws) },
-  ]
-  if (r.winPct != null) rows.push({ label: 'Won', value: `${r.winPct}%` })
-  if (r.bestText) rows.push({ label: 'Best', value: r.bestText })
-  return (
-    <Section title="Record" headingLevel={headingLevel}>
-      <List label="The record so far">
-        {rows.map((x) => (
-          <ListRow key={x.label} size="sm" title={x.label} value={x.value} />
-        ))}
-      </List>
-    </Section>
-  )
-}
-
-function ProjectSteps({ tracker, ctx, headingLevel, editable }) {
-  const rows = resolveMilestones(tracker, ctx.trackers, ctx.entriesByTracker).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-  const done = rows.filter((m) => m.done).length
-  return (
-    <Section title="Steps" meta={rows.length ? `${done} of ${rows.length}` : undefined} headingLevel={headingLevel}>
-      {rows.length ? (
-        <CheckboxList legend="Steps" hideLegend>
-          {rows.map((m) => (
-            <Checkbox
-              key={m.id}
-              row
-              label={m.title || 'A step'}
-              description={m.linked ? linkedNote(m, ctx.trackers) : m.dueDate ? `Due ${shortDate(isoToDate(m.dueDate))}` : undefined}
-              checked={!!m.done}
-              disabled={m.linked || !editable || !!tracker.value?.archivedAt}
-              onChange={() => toggleMilestone(tracker, m.id)}
-            />
-          ))}
-        </CheckboxList>
-      ) : (
-        <p className={s.note}>No steps yet. Add them in settings.</p>
-      )}
-    </Section>
-  )
-}
-
 /**
  * @param {{ tracker, compact?: boolean, headingLevel?: 2|3, editable?: boolean, history?: boolean }} props
  *   `compact` is the inspector; `history` false leaves the history to the
@@ -348,13 +210,16 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   return (
     <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')}>
       {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveFor(tracker.uri)} />}
+      {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
+      {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
+      {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
+      {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
       {substrate !== 'project' && <MonthSection {...props} />}
       <AboutRows tracker={tracker} editable={editable} />
       {substrate === 'number' && !compact && <NumberWeek {...props} />}
       {substrate === 'time' && <TimeParts {...props} />}
       {substrate === 'dataset' && !compact && <DatasetParts {...props} />}
-      {substrate === 'game' && <GameRecord {...props} />}
-      {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} />}
+      {substrate === 'game' && <GameParts {...props} />}
       {history && substrate !== 'project' && <History tracker={tracker} entries={entries} now={now} compact={compact} headingLevel={headingLevel} />}
     </div>
   )

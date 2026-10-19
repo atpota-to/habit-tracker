@@ -1,0 +1,47 @@
+// One chart on a custom board, as a Tile on its tracker's tint (D5, DD3's
+// tile anatomy): the chart's name, what it draws, the lead figure with its
+// words, and the chart. The title opens the tracker's page; the round action
+// edits the chart. A chart whose tracker was deleted says so, in grey.
+import { Link } from 'react-router-dom'
+import { Icons, Tile } from '../../ui'
+import { trackerPath } from '../../app/nav.js'
+import { widgetTile } from '../../utils/dashboard.js'
+import { colorOf } from '../tracker/TrackerIcon.jsx'
+import ChartPicture from './ChartPicture.jsx'
+import s from './Boards.module.css'
+
+/**
+ * @param {{ widget, tracker, entries, phone, onEdit?: Function, as?: string, preview?: boolean }} props
+ *   `preview` is the chart sheet's live picture: no link and no action.
+ */
+export default function WidgetTile({ widget, tracker, entries, phone, onEdit, as = 'li', preview = false }) {
+  const m = widgetTile(widget, tracker, entries)
+  const name = tracker?.value?.name || 'the tracker'
+  const linked = !preview && !!tracker
+  return (
+    <Tile
+      as={as}
+      color={tracker ? colorOf(tracker) : 'grey'}
+      title={m.heading}
+      meta={m.meta || undefined}
+      value={m.value || undefined}
+      unit={m.unit || undefined}
+      valueSize={m.value && m.value.length > 7 ? 'sm' : 'md'}
+      note={m.note || undefined}
+      href={linked ? trackerPath(tracker.uri) : undefined}
+      linkAs={Link}
+      linkLabel={linked ? `${m.heading}: ${[m.value, m.unit].filter(Boolean).join(' ')} ${m.note || ''}. Open ${name}` : undefined}
+      action={
+        onEdit && !preview
+          ? { label: `Edit the chart ${m.heading}`, icon: <Icons.edit size={18} />, onClick: onEdit }
+          : undefined
+      }
+      size={preview ? 'auto' : 'lg'}
+      span={!preview && (phone ? m.wide : m.deskWide) ? 2 : 1}
+      className={s.tile}
+      data-chart={m.chart?.kind || 'figure'}
+    >
+      {m.chart ? <ChartPicture chart={m.chart} alt={m.alt} height={phone ? 56 : 64} /> : null}
+    </Tile>
+  )
+}

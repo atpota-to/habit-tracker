@@ -56,9 +56,13 @@ export async function blobForDraft(oauthClient, draft) {
  *   not typed in yet takes its words, one you have keeps yours.
  * - Avatar and banner are `useImageDraft`s over the saved images.
  * - `save()` uploads picked images first, then merge-writes the record
- *   through the offline-first outbox, sending null for a cleared name, bio or
- *   image (saveProfile deletes null fields). It toasts and resolves true on
- *   success, toasts the error and resolves false otherwise.
+ *   through the offline-first outbox. It sends only what changed: null for a
+ *   cleared name, bio or image (saveProfile deletes null fields, and the app
+ *   then falls back to Bluesky's), the new words otherwise; an untouched name
+ *   is left out, so saving only a bio never copies the Bluesky name into the
+ *   record. It toasts and resolves true on success, and resolves false when
+ *   the upload or the write fails or the store refuses the write (the profile
+ *   isn't known yet: saveProfile says so in a toast), so the form stays open.
  * - `hasBsky` is true when there is a Bluesky profile to import and no custom
  *   record yet (probed once the store is ready); `importFromBluesky()` copies
  *   it across and resolves true when it did.
@@ -118,15 +122,15 @@ export function useProfileDraft() {
   const save = useCallback(async () => {
     setBusy(true)
     try {
-      const fields = {
-        displayName: displayName.trim() || null,
-        description: description.trim() || null,
-      }
+      const fields = {}
+      if (displayName !== savedName) fields.displayName = displayName.trim() || null
+      if (description !== savedBio) fields.description = description.trim() || null
       const a = await blobForDraft(oauthClient, avatar.draft)
       if (a !== undefined) fields.avatar = a
       const b = await blobForDraft(oauthClient, banner.draft)
       if (b !== undefined) fields.banner = b
-      await saveProfile(fields)
+      const res = await saveProfile(fields)
+      if (res?.ok === false) return false
       pushToast('Profile saved', 'success', 2000)
       return true
     } catch (e) {
@@ -135,7 +139,7 @@ export function useProfileDraft() {
     } finally {
       setBusy(false)
     }
-  }, [displayName, description, avatar.draft, banner.draft, oauthClient])
+  }, [displayName, description, savedName, savedBio, avatar.draft, banner.draft, oauthClient])
 
   const importFromBluesky = useCallback(async () => {
     setBusy(true)
@@ -145,7 +149,8 @@ export function useProfileDraft() {
         pushToast('Imported your Bluesky profile', 'success')
         return true
       }
-      pushToast('No Bluesky profile to import', 'info')
+      // A refused write has already said why (the profile hasn't loaded yet).
+      if (!res.refused) pushToast('No Bluesky profile to import', 'info')
       return false
     } catch {
       pushToast('Couldn’t import. Try again.', 'error')

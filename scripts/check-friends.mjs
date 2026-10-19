@@ -203,11 +203,30 @@ check('cards are newest first and never mix people', () => {
   ok(ownCards.every((c) => c.items.every((i) => i.actorDid === PREVIEW_DID)))
 })
 
-check('the lead is the earliest item, so likes stay put as items join', () => {
+check('the lead is the earliest item, so it stays put as answers join', () => {
   for (const c of ownCards) {
     const t = c.items.map((i) => F.itemTime(i))
     eq(F.itemTime(c.lead), Math.min(...t))
   }
+})
+
+check('cards come in the order they print (a check-in by its finish)', () => {
+  for (let i = 1; i < ownCards.length; i++) ok(ownCards[i - 1].at >= ownCards[i].at, `${ownCards[i - 1].id} before ${ownCards[i].id}`)
+  const morning = ownCards.find((c) => c.occ?.name === 'Morning check-in' && c.items.some((x) => x.date === '2026-10-18'))
+  eq(morning.at, Date.parse(morning.occ.at))
+})
+
+check('a number re-logged later in the day is no longer the check-in answer', () => {
+  const water = own.find((i) => i.name === 'Water' && i.date === '2026-10-17')
+  const occ = idx(water)
+  ok(occ, 'yesterday evening asked for Water')
+  // The one entry a day, rewritten at 23:10 by a one-tap from Trackers.
+  const relogged = { ...water, createdAt: '2026-10-17T23:10:00' }
+  eq(idx(relogged), null)
+  const cards2 = F.clusterItems([relogged], { occurrenceOf })
+  eq(F.cardWords(cards2[0], NOW).meta, 'Water · Yesterday 23:10')
+  // An entry with no stamp at all still files under the day's answer.
+  eq(idx({ ...water, createdAt: undefined })?.key, occ.key)
 })
 
 /* ---- other people (AppView rows) ---- */
@@ -236,7 +255,104 @@ check('a person within the hour is one card (D11 Mira, 20:12)', () => {
   eq(w.chips.map((c) => c.text), ['Run 8.4 km', 'Water 8 glasses', 'Meditate', 'Reading 40m'])
   eq(w.chips.map((c) => c.color), ['brick', 'slate', 'moss', 'plum'])
   eq(w.notes, [{ id: `${miraEvening[0].id}-note`, tracker: 'Run', color: 'brick', text: 'Canal loop, finally dry.' }])
-  eq(m.lead.uri, miraEvening[0].uri)
+  eq(m.lead.uri, miraEvening[0].uri, 'the earliest entry')
+})
+
+check('Show older pulling an older entry into a card keeps its id and lead', () => {
+  // Page 1 ends inside Mira's evening: only her last two entries are loaded.
+  const page1 = F.clusterItems(miraEvening.slice(2))
+  const leads = new Set(page1.map((c) => c.lead.uri))
+  const both = F.clusterItems(miraEvening, { leads })
+  eq(both[0].id, page1[0].id)
+  eq(both[0].lead.uri, page1[0].lead.uri)
+  eq(both[0].items.length, 4, 'the older entries joined the same card')
+  eq(F.clusterItems(miraEvening)[0].lead.uri, miraEvening[0].uri, 'a fresh visit takes the earliest')
+})
+
+check('the like a card shows counts every entry on it', () => {
+  const [m] = F.clusterItems(miraEvening.map((r, i) => ({ ...r, likeCount: i === 0 ? 3 : i === 3 ? 1 : 0, likedByMe: i === 0 })))
+  const mine = [{ value: { subject: miraEvening[0].uri } }]
+  eq(F.cardLikes(m, mine), { liked: true, count: 4, likedUris: [miraEvening[0].uri] }, 'a like on the old lead still reads as given')
+  eq(F.cardLikes(m, []), { liked: false, count: 3, likedUris: [] }, 'an unlike counts at once')
+  const fresh = F.cardLikes(m, [...mine, { value: { subject: miraEvening[3].uri } }])
+  eq([fresh.liked, fresh.count, fresh.likedUris.length], [true, 5, 2])
+})
+
+check('a figure prints only where the app knows it', () => {
+  const rows = miraEvening.map((r, i) => ({ ...r, likeCount: i === 0 ? 3 : i === 3 ? 1 : 0, likedByMe: i === 0, commentCount: i === 0 ? 2 : 0 }))
+  const [m] = F.clusterItems(rows)
+  const mine = [{ value: { subject: miraEvening[0].uri } }]
+  eq(F.cardFigures(m, mine, { known: false }), { liked: true, likedUris: [miraEvening[0].uri], likes: null, replies: null }, 'the AppView has not answered: no figure, the like still pressed')
+  eq(F.cardFigures(m, mine), { liked: true, likedUris: [miraEvening[0].uri], likes: 4, replies: 2 }, 'a feed card: every entry, the lead\'s replies')
+  eq(F.cardFigures(m, mine, { threadCount: 3 }).replies, 3, 'a closed thread that showed more')
+  // The open thread reads the lead afresh: 5 likes now, 4 replies.
+  const open = F.cardFigures(m, mine, { thread: { loaded: true, likeCount: 5, replies: 4 } })
+  eq([open.likes, open.replies], [6, 4], 'the lead\'s from the thread, the rest from the rows')
+  eq(F.cardFigures(m, mine, { thread: { loaded: false, likeCount: 0, replies: 0 } }).likes, 4, 'a thread still loading leaves the card\'s own')
+})
+
+check('the activity page adds up the same likes as the feed card', () => {
+  // The feed's card: AppView rows, every entry with its counts.
+  const counted = miraEvening.map((r, i) => ({ ...r, likeCount: [2, 1, 0, 3][i], likedByMe: false, commentCount: i === 0 ? 1 : 0 }))
+  const [feedCard] = F.clusterItems(counted)
+  const feed = F.cardFigures(feedCard, [])
+  // The same check-in read cold (from the store, or the lead off its PDS): no counts.
+  const [cold] = F.clusterItems(miraEvening.map(({ likeCount, likedByMe, commentCount, ...r }) => r))
+  ok(!F.hasCounts(cold.lead))
+  const thread = { loaded: true, likeCount: 2, replies: 1 }
+  eq(F.cardFigures(cold, [], { needThread: true }).likes, null, 'nothing before the thread lands')
+  eq(F.cardFigures(cold, [], { needThread: true, thread, countsReady: false }), { liked: false, likedUris: [], likes: null, replies: 1 }, 'the like waits for the other entries')
+  const others = new Map(counted.slice(1).map((r) => [r.uri, { likeCount: r.likeCount, likedByMe: false, commentCount: r.commentCount }]))
+  const items = F.withCounts(cold.items, others)
+  const page = F.cardFigures({ ...cold, items, lead: items.find((i) => i.uri === cold.lead.uri) }, [], { needThread: true, thread, countsReady: true })
+  eq([page.likes, page.replies], [feed.likes, feed.replies], 'the page and the card agree')
+  eq(page.likes, 6)
+  // Your own tap on Water counts at once on both.
+  const tap = [{ value: { subject: miraEvening[1].uri } }]
+  eq(F.cardFigures({ ...cold, items, lead: items[0] }, tap, { thread, countsReady: true }).likes, F.cardFigures(feedCard, tap).likes)
+})
+
+check('withCounts fills only what came without', () => {
+  const a = { uri: 'at://x/e/1', likeCount: 4, likedByMe: true }
+  const b = { uri: 'at://x/e/2' }
+  const counts = new Map([['at://x/e/1', { likeCount: 9 }], ['at://x/e/2', { likeCount: 2, likedByMe: true, commentCount: 1 }]])
+  const out = F.withCounts([a, b], counts)
+  eq(out[0], a, 'its own counts stand')
+  eq(out[1], { uri: 'at://x/e/2', likeCount: 2, likedByMe: true, commentCount: 1 })
+  const same = [a]
+  ok(F.withCounts(same, counts) === same, 'nothing to fill: the same array')
+  ok(F.withCounts(same, new Map()) === same)
+})
+
+check('your own entries are told apart in the menu', () => {
+  const own = ownItems()
+  const thu = own.filter((i) => i.name === 'Strength' && i.date === '2026-10-15')
+  eq(F.entryNames(thu).map((n) => n.short).sort(), ['Strength: Bench', 'Strength: Squat'], 'two rows of one workout by their exercise')
+  const run = own.find((i) => i.name === 'Run' && i.date === '2026-10-15')
+  const water = own.find((i) => i.name === 'Water' && i.date === '2026-10-15')
+  eq(F.entryNames([run, water]), [
+    { short: 'Run', long: `Run ${F.itemReading(run)}` },
+    { short: 'Water', long: `Water ${F.itemReading(water)}` },
+  ])
+  const twice = F.entryNames([{ name: 'Stretch', inputMethod: 'toggle', value: 1 }, { name: 'Stretch', inputMethod: 'toggle', value: 1 }])
+  eq(twice.map((n) => n.long), ['Stretch (1)', 'Stretch (2)'], 'nothing else to go on: a count')
+})
+
+check('the privacy sentence names what is off your profile', () => {
+  eq(F.offProfileWords([], 3), undefined)
+  eq(F.offProfileWords(['Mood'], 1), 'This check-in is off your profile. Replies are public.')
+  eq(F.offProfileWords(['Mood'], 3), 'Mood is off your profile. The rest, and replies, are public.')
+  eq(F.offProfileWords(['Mood', 'Weight'], 3), 'Mood and Weight are off your profile. The rest, and replies, are public.')
+  eq(F.listWords(['Run', 'Water', 'Stretch']), 'Run, Water and Stretch')
+  for (const w of [F.offProfileWords(['Mood'], 2), F.listWords(['a', 'b'])]) ok(!/\u2014/.test(w), 'no em dash')
+})
+
+check('another person\'s counter reads against its daily target (D11 "Water 8 of 8")', () => {
+  const water = F.decorateAppItem({ ...miraEvening[1], goal: { type: 'reach', targetValue: 8, aggregation: 'latest' } })
+  eq(F.itemReading(water), '8 of 8')
+  eq(F.decorateAppItem(miraEvening[1]), miraEvening[1], 'nothing to add, the same item')
+  const mood = F.decorateAppItem({ ...miraEvening[0], inputMethod: 'rating', value: 3, scale: 0, unit: '', rating: { min: 1, max: 5, labels: ['Low', 'Meh', 'Fine', 'Good', 'Great'] } })
+  eq(F.itemReading(mood), 'Fine')
 })
 
 check('the same person hours apart is two cards', () => {
@@ -359,7 +475,47 @@ check('tiles: a weekly sum, a time total, a list quote, a yes/no, a project', ()
   const reno = P.trackerTile(rowOf(byName('Kitchen reno')), [], NOW)
   eq([reno.value, reno.unit], ['5', 'of 9 steps'])
   const weight = P.trackerTile(rowOf(byName('Weight')), S.entriesByTracker[byName('Weight').uri], NOW)
-  eq([weight.value, weight.unit, weight.note, weight.color], ['71.4', 'kg', 'latest', 'grey'])
+  eq([weight.value, weight.unit, weight.note, weight.color], ['71.4', 'kg', 'today', 'grey'])
+  const water = P.trackerTile(rowOf(byName('Water')), S.entriesByTracker[byName('Water').uri].filter((e) => e.value.date < '2026-10-18'), NOW)
+  eq([water.value, water.note], ['8', 'last logged'])
+})
+
+check('a list quotes its latest note in either order (store oldest first, AppView newest first)', () => {
+  const garden = S.entriesByTracker[byName('Garden log').uri]
+  const oldestFirst = P.trackerTile(rowOf(byName('Garden log')), garden, NOW)
+  const newestFirst = P.trackerTile(rowOf(byName('Garden log')), [...garden].reverse(), NOW)
+  ok(/Garlic in/.test(oldestFirst.quote.text))
+  eq(newestFirst.quote, oldestFirst.quote)
+  const sameDay = [
+    { rkey: 'a', value: { date: '2026-10-18', createdAt: '2026-10-18T09:00:00', note: 'Morning' } },
+    { rkey: 'b', value: { date: '2026-10-18', createdAt: '2026-10-18T18:00:00', note: 'Evening' } },
+  ]
+  eq(P.latestEntry(sameDay).rkey, 'b')
+  eq(P.latestEntry([...sameDay].reverse()).rkey, 'b')
+})
+
+check('a week that may not reach Monday says "lately", never "this week"', () => {
+  const run = P.trackerTile(rowOf(byName('Run')), S.entriesByTracker[byName('Run').uri], NOW, { partial: true })
+  eq([run.value, run.note], ['14.1', 'lately'])
+  const stretch = P.trackerTile(rowOf(byName('Stretch')), S.entriesByTracker[byName('Stretch').uri], NOW, { partial: true })
+  eq(stretch.note, 'lately')
+})
+
+check('Discover: what a tracker tracks, in plain words, and its kind filter', () => {
+  eq(P.discoverLine(rowOf(byName('Run'))), 'An amount · 20 km a week')
+  eq(P.discoverLine(rowOf(byName('Water'))), 'A count · 8 glasses a day')
+  eq(P.discoverLine(rowOf(byName('Meditate'))), 'Yes or no · every day')
+  eq(P.discoverLine(rowOf(byName('Mood'))), 'A rating')
+  eq(P.discoverLine(rowOf(byName('Reading'))), 'Time spent')
+  eq(P.discoverLine(rowOf(byName('Garden log'))), 'Notes')
+  eq(P.discoverLine(rowOf(byName('Kitchen reno'))), 'A project · 9 steps')
+  ok(/^A form/.test(P.discoverLine(rowOf(byName('Strength')))))
+  eq(P.matchesKind(rowOf(byName('Water')), 'counter'), true)
+  eq(P.matchesKind(rowOf(byName('Water')), 'value'), false)
+  eq(P.matchesKind(rowOf(byName('Run')), 'value'), true)
+  eq(P.matchesKind(rowOf(byName('Reading')), 'time'), true)
+  eq(P.matchesKind(rowOf(byName('Reading')), 'all'), true)
+  for (const k of P.DISCOVER_KINDS) ok(!/number|dataset|substrate|toggle|counter/i.test(k.label), `${k.label} is plain words`)
 })
 
 check('a tile with nothing public this week shows its description', () => {

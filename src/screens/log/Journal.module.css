@@ -1,0 +1,119 @@
+/* The journal composer (D4b's sheet anatomy): the pick, the title, the words
+   and the photos, 16px apart, as the rest of the log sheet. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.tight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.line {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* Photos: the ones kept and the new ones, then Add. */
+.photos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.photoList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.photo {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+/* A new photo's alt field sits on the photo's baseline (its label is above the box). */
+.photo[data-draft] {
+  align-items: end;
+}
+
+.thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-segment);
+  background: var(--sunken);
+  color: var(--icon-dim);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo[data-removed] .thumb {
+  opacity: 0.4;
+}
+
+.photoWords {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.photoName {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.photoAlt {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.photo[data-removed] .photoAlt {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+
+.altField {
+  min-width: 0;
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

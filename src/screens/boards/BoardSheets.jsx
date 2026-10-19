@@ -1,0 +1,131 @@
+// The board's own sheets (plan P6.8): name a new board or rename one, and
+// delete one after a confirm that says what goes with it. Writes go through
+// the store (createDashboard, updateDashboard, deleteDashboard), offline
+// first. A board is a record in your repo kept off your profile, which the
+// new-board sheet says once, where the board is made.
+import { useEffect, useRef, useState } from 'react'
+import { Button, Field, PrivacyNote, ResponsiveSheet } from '../../ui'
+import { createDashboard, deleteDashboard, updateDashboard, useTrackers } from '../../state/trackerStore.js'
+import { BOARD_NAME_MAX, boardName, boardNameError, deleteBoardWords } from '../../utils/dashboard.js'
+import s from './Boards.module.css'
+
+/**
+ * New board or Rename: one field. `dashboard` set renames it.
+ * @param {{ open, onClose, dashboard?: object|null, onDone?: (dashboard) => void }} props
+ */
+export function BoardNameSheet({ open, onClose, dashboard = null, onDone }) {
+  const { dashboards } = useTrackers()
+  const [name, setName] = useState(dashboard ? boardName(dashboard) : '')
+  const [tried, setTried] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const field = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    setName(dashboard ? boardName(dashboard) : '')
+    setTried(false)
+  }, [open, dashboard])
+  const error = boardNameError(name, dashboards, dashboard?.uri || null)
+  const save = async () => {
+    setTried(true)
+    if (error || busy) return
+    setBusy(true)
+    try {
+      const title = name.trim()
+      if (dashboard) {
+        await updateDashboard(dashboard, { title })
+        onDone?.(dashboard)
+      } else {
+        const d = await createDashboard({ title })
+        onDone?.(d)
+      }
+      onClose()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <ResponsiveSheet
+      open={open}
+      onClose={onClose}
+      title={dashboard ? 'Rename the board' : 'New board'}
+      initialFocus={field}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" full busy={busy} busyLabel="Saving" onClick={save}>
+            {dashboard ? 'Save' : 'Make the board'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className={s.form}
+        onSubmit={(e) => {
+          e.preventDefault()
+          save()
+        }}
+      >
+        <Field
+          ref={field}
+          label="Name"
+          placeholder="Weekly review"
+          value={name}
+          maxLength={BOARD_NAME_MAX}
+          onChange={(e) => setName(e.target.value)}
+          error={tried && error ? error : undefined}
+          autoComplete="off"
+          enterKeyHint="done"
+          // The press on New board or Rename is the deliberate act (utils/mobileAutofocus.js).
+          data-tap-focus=""
+        />
+        {!dashboard && (
+          <PrivacyNote kind="off-profile">Boards are kept off your profile. Like everything you log, they can still be looked up.</PrivacyNote>
+        )}
+      </form>
+    </ResponsiveSheet>
+  )
+}
+
+/**
+ * Delete a board, after saying what goes with it. `dashboard` is the board as
+ * it was when the sheet opened (the screen keeps it, so the sheet can close
+ * after the board is gone); `onDone` runs once it is deleted.
+ * @param {{ open, onClose, dashboard, count: number, onDone?: () => void }} props
+ */
+export function DeleteBoardSheet({ open, onClose, dashboard, count = 0, onDone }) {
+  const [busy, setBusy] = useState(false)
+  if (!dashboard) return null
+  const w = deleteBoardWords(dashboard, count)
+  const go = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await deleteDashboard(dashboard)
+      onClose()
+      onDone?.()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <ResponsiveSheet
+      open={open}
+      onClose={onClose}
+      title={w.title}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" full busy={busy} busyLabel="Deleting" onClick={go}>
+            Delete the board
+          </Button>
+        </>
+      }
+    >
+      <p className={s.line}>{w.text}</p>
+    </ResponsiveSheet>
+  )
+}

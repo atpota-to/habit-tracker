@@ -15,6 +15,7 @@ import { Button, Empty, Field, Icons, List, ListRow, Loading, PrivacyNote, Secti
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { YOU_PATH, checkinSetupPath, useBack } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useReminderSync } from '../../hooks/useReminders.js'
 import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
 import s from './Checkins.module.css'
 
@@ -93,6 +94,8 @@ export default function Checkins() {
   const [retrying, setRetrying] = useState(false)
   const deviceSnap = useCheckinDevice()
   const now = useMinute()
+  // Reminders (P6.3): re-send what changed for the check-ins this device reminds about.
+  useReminderSync({ checkins: config?.value?.checkins, known, deviceSnap })
   const back = useBack(YOU_PATH, 'You')
   const titleId = useId()
   const listId = useId()

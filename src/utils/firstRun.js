@@ -1,0 +1,198 @@
+// First run's plan (pure; plan P6.2, artboards D0a, D0b, data-map §6.13):
+// from what was picked and answered to what gets written.
+//
+//   alreadyTracking(idea, trackers)   the tracker a replay already has for an idea
+//   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on
+//   planCheckins(ideas, times)        which check-in asks which idea (D-11: the
+//                                     Morning and Evening `times` check-ins)
+//   joinSentence(plan)                D0b's line under the times
+//   seedItemsFor(ideas, vis, opts)    seedOnboarding's items (createTracker fields)
+//   checkinWrites(plan, uris, cfg)    create or extend each check-in, never twice
+//   firstCheckin(plan, now)           what "First check-in" opens, and its words
+//   pickedWords(n)                    "4 picked"
+//
+// No React, no store: scripts/check-welcome.mjs covers it.
+
+import { buildFields, draftFromPreset } from './trackerDraft.js'
+import { SECONDS_PER_CARD } from './checkin.js'
+import { listWords, timeWords } from './homeModel.js'
+
+export const CHECKIN_TIMES = {
+  evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
+  morning: { id: 'morning', name: 'Morning', label: 'Mornings', time: '07:00' },
+}
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+/** "four" up to ten, then the digits. */
+export const numberWord = (n) => NUMBER_WORDS[n] || String(n)
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
+const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+const live = (t) => t && !t.value?.archivedAt
+
+/** "4 picked", "Nothing picked yet". */
+export function pickedWords(n) {
+  return n > 0 ? `${n} picked` : 'Nothing picked yet'
+}
+
+/**
+ * A replay (Settings, data-map §6.13) must not seed a second Water: the live
+ * tracker with the idea's name and kind, or null.
+ */
+export function alreadyTracking(idea, trackers) {
+  const name = norm(idea?.label)
+  const substrate = idea?.preset?.substrate
+  if (!name) return null
+  return (trackers || []).find((t) => live(t) && norm(t.value?.name) === name && (t.substrate || null) === substrate) || null
+}
+
+/**
+ * Who sees an idea at first (D0b): personal ones (mood, weight) start off your
+ * profile whatever the default; the rest take the account default (D-6:
+ * absent means off your profile).
+ */
+export function startVisibility(idea, accountDefault) {
+  if (idea?.sensitive) return 'unlisted'
+  return accountDefault === 'public' ? 'public' : 'unlisted'
+}
+
+/**
+ * Which check-in asks which idea. `times` is { evening: { on, time },
+ * morning: { on, time } }. With both on, an idea goes to its own `slot`
+ * (Sleep, Meditation, Weight in the morning), and if that leaves one empty
+ * everything goes to the other; with one on, it asks everything; with none,
+ * nothing (D-15: Trackers logs every one directly). Ideas no check-in can ask
+ * (it counts itself, a project) are `left`.
+ *
+ * Returns { checkins: [{ id, name, time, ideas }], left, askable } with the
+ * evening first.
+ */
+export function planCheckins(ideas, times = {}) {
+  const list = (ideas || []).filter(Boolean)
+  const askable = list.filter((i) => i.asked !== false)
+  const left = list.filter((i) => i.asked === false)
+  const on = ['evening', 'morning'].filter((k) => times[k]?.on)
+  const groups = { evening: [], morning: [] }
+  if (on.length === 2) {
+    for (const i of askable) groups[i.slot === 'morning' ? 'morning' : 'evening'].push(i)
+    if (!groups.morning.length) groups.evening = askable
+    else if (!groups.evening.length) groups.morning = askable
+  } else if (on.length === 1) {
+    groups[on[0]] = askable
+  }
+  const checkins = on
+    .map((k) => ({ id: CHECKIN_TIMES[k].id, name: CHECKIN_TIMES[k].name, time: times[k]?.time || CHECKIN_TIMES[k].time, ideas: groups[k] }))
+    .filter((c) => c.ideas.length)
+  return { checkins, left, askable }
+}
+
+// "Sleep and Weight", or "Four" past three names.
+const who = (ideas) => (ideas.length <= 3 ? listWords(ideas.map((i) => i.label)) : cap(numberWord(ideas.length)))
+const joins = (n) => (n === 1 ? 'joins' : 'join')
+
+/**
+ * D0b's line under the times: who joins which check-in, then what stays on
+ * Trackers. "All four join the evening check-in. You can move any of them
+ * later." '' with nothing picked.
+ */
+export function joinSentence(plan) {
+  const cs = plan?.checkins || []
+  const left = plan?.left || []
+  const parts = []
+  if (cs.length === 1) {
+    const [c] = cs
+    const n = c.ideas.length
+    const subject = n === 1 ? c.ideas[0].label : n === 2 ? 'Both' : `All ${numberWord(n)}`
+    parts.push(`${subject} ${joins(n)} the ${c.name.toLowerCase()} check-in.`)
+  } else if (cs.length === 2) {
+    const morning = cs.find((c) => c.id === 'morning') || cs[1]
+    const evening = cs.find((c) => c !== morning)
+    const m = morning.ideas
+    const e = evening.ideas
+    parts.push(`${who(m)} ${joins(m.length)} the ${morning.name.toLowerCase()} check-in.`)
+    parts.push(`${e.length <= 3 ? who(e) : `The other ${numberWord(e.length)}`} ${joins(e.length)} the ${evening.name.toLowerCase()} one.`)
+  } else if ((plan?.askable || []).length) {
+    parts.push('No check-in for now. Each one logs in one tap from Trackers.')
+  }
+  if (left.length && cs.length) parts.push(`${who(left)} ${left.length === 1 ? 'stays' : 'stay'} on Trackers.`)
+  if (cs.length) parts.push(cs.reduce((n, c) => n + c.ideas.length, 0) === 1 ? 'You can move it later.' : 'You can move any of them later.')
+  return parts.join(' ')
+}
+
+/**
+ * seedOnboarding's items, in pick order: `[{ id, substrate, fields }]`. The
+ * fields come from the same producer as New tracker (trackerDraft
+ * draftFromPreset + buildFields), with the check-in question as `prompt` and
+ * the visibility chosen on D0b (`visibility`: a Map or object of idea id to
+ * 'public' | 'unlisted'). `skip` (a Set of idea ids) leaves out what a replay
+ * already has. `now` dates goal deadlines and connections.
+ */
+export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = new Set() } = {}) {
+  const visOf = (id) => (visibility instanceof Map ? visibility.get(id) : visibility?.[id])
+  const out = []
+  for (const idea of ideas || []) {
+    if (!idea || skip.has(idea.id) || out.some((x) => x.id === idea.id)) continue
+    const draft = draftFromPreset(idea.preset, { now })
+    if (!draft) continue
+    draft.name = idea.label
+    if (idea.prompt) draft.prompt = idea.prompt
+    const v = visOf(idea.id)
+    if (v === 'public' || v === 'unlisted') draft.visibility = v
+    out.push({ id: idea.id, substrate: draft.substrate, fields: buildFields(draft, { now }) })
+  }
+  return out
+}
+
+/**
+ * What to write for each planned check-in: `[{ op: 'create' | 'update',
+ * planId, id, name, time, trackers, added? }]` (`planId` is the plan's
+ * 'evening' or 'morning', `id` the check-in to create or extend). `uris` maps an idea id to its tracker's URI (the
+ * new one, or what a replay already had). A check-in the account already has
+ * (same id, or the same name) is extended with the trackers it doesn't ask
+ * yet, so a replay never makes a second Evening; one left with nothing new
+ * to ask is dropped.
+ */
+export function checkinWrites(plan, uris, config) {
+  const uriOf = (id) => (uris instanceof Map ? uris.get(id) : uris?.[id])
+  const v = config?.value && typeof config.value === 'object' ? config.value : config
+  const existing = Array.isArray(v?.checkins) ? v.checkins.filter((c) => c && typeof c.id === 'string') : []
+  const out = []
+  for (const c of plan?.checkins || []) {
+    const trackers = [...new Set(c.ideas.map((i) => uriOf(i.id)).filter((u) => typeof u === 'string' && u.startsWith('at://')))]
+    if (!trackers.length) continue
+    const have = existing.find((x) => x.id === c.id) || existing.find((x) => norm(x.name) === norm(c.name))
+    if (have) {
+      const cur = Array.isArray(have.trackers) ? have.trackers : []
+      const add = trackers.filter((u) => !cur.includes(u))
+      out.push({ op: 'update', planId: c.id, id: have.id, name: have.name, time: c.time, trackers: [...cur, ...add], added: add.length })
+    } else {
+      out.push({ op: 'create', planId: c.id, id: c.id, name: c.name, time: c.time, trackers })
+    }
+  }
+  return out
+}
+
+/**
+ * What "First check-in" opens (D0b): with both check-ins, the morning one
+ * before noon and the evening one after; else the one there is. Returns
+ * { id, count, sub: "4 questions, about a minute" } or null with none.
+ * `counts` ({ evening: 7 }) is how many a check-in will ask when a replay
+ * adds to one the account already has (checkinWrites' trackers).
+ */
+export function firstCheckin(plan, now = new Date(), { counts = {} } = {}) {
+  const cs = plan?.checkins || []
+  if (!cs.length) return null
+  const morning = cs.find((c) => c.id === 'morning')
+  const evening = cs.find((c) => c.id === 'evening')
+  const pick = (now.getHours() < 12 ? morning || evening : evening || morning) || cs[0]
+  const n = Math.max(pick.ideas.length, Number(counts[pick.id]) || 0)
+  const time = timeWords(n * SECONDS_PER_CARD)
+  return { id: pick.id, count: n, sub: `${n === 1 ? 'One question' : `${n} questions`}, ${time[0].toLowerCase()}${time.slice(1)}` }
+}
+
+/** checkinWrites' sizes before anything exists: { evening: 7 } (each idea stands in for its tracker). */
+export function plannedCounts(plan, uris, config) {
+  const uriOf = (id) => (uris instanceof Map ? uris.get(id) : uris?.[id])
+  const stand = new Map()
+  for (const c of plan?.checkins || []) for (const i of c.ideas) stand.set(i.id, uriOf(i.id) || `at://planned/${encodeURIComponent(i.id)}`)
+  return Object.fromEntries(checkinWrites(plan, stand, config).map((w) => [w.planId, w.trackers.length]))
+}

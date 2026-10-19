@@ -1,0 +1,423 @@
+// Auto-tracking's form (pure): what New tracker's "From another app" kind and
+// a tracker's "From another app" settings share (plan P6.9; data-map §2.13).
+//
+// A connected tracker is a number tracker that counts records from another
+// collection in your own repo (Bluesky posts, teal.fm plays). The reads are
+// `trackerStore.fetchRepoCollections` / `fetchSampleFields` /
+// `previewConnection`; the mapping is `utils/connection.js`. This module holds
+// the rules around the connection draft the form edits:
+//
+//   - where it can count from: the repo's collections as choices, with
+//     friendly names for the apps we know (spec §2.6: plain words; an NSID
+//     only for an app we don't know), searchable;
+//   - what it counts (count | distinct | sum) and over which field, and the
+//     fields a sample of records offers (for a total, the numeric ones);
+//   - conditions (path, op, equals) and the date field, with stable row ids
+//     while editing (`cleanConnection` drops them on save);
+//   - what stops it being saved, in words;
+//   - the preview's figures and words (`summarizePreview` plus today, the
+//     last seven days and what only arrives with an import);
+//   - the connected summary the settings show.
+
+import { NS } from '../services/trackerService.js'
+import { FILTER_OPS, cleanConnection, localDateOf, looksLikeNsid, summarizePreview } from './connection.js'
+import { fromStored } from './scale.js'
+import { dayKey, plusDays, shortDate } from './dates.js'
+import { formatNum } from './format.js'
+
+/* ==========================================================================
+   Where it counts from
+   ========================================================================== */
+
+/**
+ * The apps we can name. `one`/`many` are the record in words; `about` is
+ * the choice's line; `dateField` is the date each record carries (teal.fm
+ * plays are dated by when they played, not when they were written).
+ */
+export const KNOWN_SOURCES = [
+  { collection: 'app.bsky.feed.post', name: 'Bluesky posts', one: 'post', many: 'posts', about: 'Each post you write', dateField: 'createdAt' },
+  { collection: 'fm.teal.alpha.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime' },
+  { collection: 'app.bsky.feed.like', name: 'Bluesky likes', one: 'like', many: 'likes', about: 'Each post you like', dateField: 'createdAt' },
+  { collection: 'app.bsky.feed.repost', name: 'Bluesky reposts', one: 'repost', many: 'reposts', about: 'Each post you repost', dateField: 'createdAt' },
+  { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
+]
+
+const KNOWN_BY_ID = new Map(KNOWN_SOURCES.map((s) => [s.collection, s]))
+
+// One record per account: nothing to count day by day.
+const SINGLETONS = new Set(['app.bsky.actor.profile', 'chat.bsky.actor.declaration', 'app.bsky.notification.declaration'])
+
+/** Not offered as a source: this app's own records (counting them is circular) and one-per-account records. */
+export function isHiddenSource(collection) {
+  const c = String(collection || '')
+  return c === NS || c.startsWith(`${NS}.`) || SINGLETONS.has(c)
+}
+
+/** 'xyz.statusphere.status' → 'statusphere.xyz': the app's domain, from an NSID's authority. */
+export function authorityOf(nsid) {
+  const parts = String(nsid || '').trim().split('.')
+  if (parts.length < 3) return ''
+  return parts.slice(0, -1).reverse().join('.')
+}
+
+/**
+ * A collection in words: `{ collection, name, one, many, about, known, dateField }`.
+ * An app we don't know is named by its NSID, "From statusphere.xyz".
+ */
+export function sourceOf(collection) {
+  const c = String(collection || '').trim()
+  const k = KNOWN_BY_ID.get(c)
+  if (k) return { ...k, known: true }
+  const domain = authorityOf(c)
+  return { collection: c, name: c, one: 'record', many: 'records', about: domain ? `From ${domain}` : '', known: false, dateField: 'createdAt' }
+}
+
+/** The record in words, counted: "1 post", "412 posts". */
+export function recordsWords(n, source) {
+  const s = source || sourceOf('')
+  return `${formatNum(n)} ${n === 1 ? s.one : s.many}`
+}
+
+/**
+ * The repo's collections as choices for the picker, the apps we know first
+ * (in KNOWN_SOURCES order), then the rest by name; hidden ones left out;
+ * `query` matches the name, the NSID or the line.
+ *
+ * @returns {{ value: string, title: string, description: string, known: boolean }[]}
+ */
+export function sourceChoices(collections, { query = '' } = {}) {
+  const seen = new Set()
+  const list = []
+  for (const c of collections || []) {
+    const id = String(c || '').trim()
+    if (!id || seen.has(id) || isHiddenSource(id) || !looksLikeNsid(id)) continue
+    seen.add(id)
+    const s = sourceOf(id)
+    list.push({ value: id, title: s.name, description: s.about, known: s.known })
+  }
+  const rank = (x) => (x.known ? KNOWN_SOURCES.findIndex((k) => k.collection === x.value) : KNOWN_SOURCES.length)
+  list.sort((a, b) => rank(a) - rank(b) || a.value.localeCompare(b.value))
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) return list
+  return list.filter((x) => [x.title, x.value, x.description].some((w) => String(w).toLowerCase().includes(q)))
+}
+
+/** Why a typed collection name can't be used ('' when it can, or when nothing is typed). */
+export function typedError(text) {
+  const t = String(text || '').trim()
+  if (!t) return ''
+  return looksLikeNsid(t) ? '' : 'Write it like app.bsky.feed.post'
+}
+
+/* ==========================================================================
+   What it counts
+   ========================================================================== */
+
+export const METRICS = ['count', 'distinct', 'sum']
+
+/** A metric needs a field to read. */
+export const needsField = (metric) => metric === 'distinct' || metric === 'sum'
+
+/** The three ways to count, in words for one source (radio cards). */
+export function metricOptions(source) {
+  const s = source || sourceOf('')
+  return [
+    { value: 'count', title: `How many ${s.many}`, description: `Each ${s.one} counts once, on its day.` },
+    { value: 'distinct', title: 'How many new ones', description: 'A value counts the first time it shows up, like a new artist.' },
+    { value: 'sum', title: 'A total', description: `Adds up a number in each ${s.one}, like minutes played.` },
+  ]
+}
+
+/** "How many a day", "New artistName values", "The total of duration". */
+export function metricWords(connection) {
+  const m = connection?.metric || 'count'
+  const f = String(connection?.field || '').trim()
+  if (m === 'distinct') return f ? `New ${f} values` : 'New ones a day'
+  if (m === 'sum') return f ? `The total of ${f}` : 'A total a day'
+  return 'How many a day'
+}
+
+const NUMERIC = /^-?\d+(\.\d+)?$/
+const DATE_LIKE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+
+/** Does a sample preview read as a date and time? */
+export const isDateLike = (preview) => DATE_LIKE.test(String(preview || ''))
+
+/**
+ * The fields a sample offers for what it counts: for a total, the numeric
+ * ones; for new ones, any value that isn't a list, a type tag or a date.
+ * `fields` is `fetchSampleFields(...).fields` (`[{ path, preview, array? }]`).
+ */
+export function fieldChoices(fields, metric, max = 10) {
+  const out = []
+  for (const f of fields || []) {
+    if (!f?.path || f.array || /(^|\.)\$type$/.test(f.path)) continue
+    const p = String(f.preview ?? '')
+    if (metric === 'sum' && !NUMERIC.test(p)) continue
+    if (metric === 'distinct' && (isDateLike(p) || p === '')) continue
+    out.push({ value: f.path, label: f.path, sub: p.length > 24 ? `${p.slice(0, 23)}…` : p })
+    if (out.length >= max) break
+  }
+  return out
+}
+
+/** The date fields a sample offers, createdAt first. */
+export function dateChoices(fields, max = 6) {
+  const out = (fields || []).filter((f) => f?.path && !f.array && isDateLike(f.preview)).map((f) => ({ value: f.path, label: f.path }))
+  out.sort((a, b) => (a.value === 'createdAt' ? -1 : b.value === 'createdAt' ? 1 : a.value.localeCompare(b.value)))
+  return out.slice(0, max)
+}
+
+/* ==========================================================================
+   The draft
+   ========================================================================== */
+
+let rowSeq = 0
+const rowId = () => `c${Date.now().toString(36)}${(rowSeq++).toString(36)}`
+
+/** A stored connection as the form edits it: conditions get row ids. */
+export function editableConnection(connection) {
+  const c = connection ? { ...connection } : { metric: 'count', dateField: 'createdAt' }
+  if (!c.metric) c.metric = 'count'
+  if (!c.dateField) c.dateField = 'createdAt'
+  c.filters = (c.filters || []).map((f) => ({ id: f.id || rowId(), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }))
+  return c
+}
+
+/**
+ * Choose where it counts from. Another collection starts over on what it
+ * reads (a field and conditions are another app's paths) and takes its date
+ * field, unless that was changed by hand.
+ */
+export function chooseSource(connection, collection) {
+  const c = editableConnection(connection)
+  const next = String(collection ?? '').trim()
+  if (next === (c.collection || '')) return c
+  const before = sourceOf(c.collection)
+  const dateField = !c.dateField || c.dateField === 'createdAt' || c.dateField === before.dateField ? sourceOf(next).dateField : c.dateField
+  const out = { ...c, collection: next, dateField, filters: [] }
+  delete out.field
+  return out
+}
+
+/** Choose how it counts; counting records reads no field. */
+export function chooseMetric(connection, metric) {
+  const c = editableConnection(connection)
+  const m = METRICS.includes(metric) ? metric : 'count'
+  const out = { ...c, metric: m }
+  if (!needsField(m)) delete out.field
+  return out
+}
+
+export function addCondition(connection) {
+  const c = editableConnection(connection)
+  return { ...c, filters: [...c.filters, { id: rowId(), path: '', op: 'eq', equals: '' }] }
+}
+
+export function updateCondition(connection, id, patch) {
+  const c = editableConnection(connection)
+  return { ...c, filters: c.filters.map((f) => (f.id === id ? { ...f, ...patch } : f)) }
+}
+
+export function removeCondition(connection, id) {
+  const c = editableConnection(connection)
+  return { ...c, filters: c.filters.filter((f) => f.id !== id) }
+}
+
+const opNeedsValue = (op) => FILTER_OPS.find((o) => o.op === op)?.needsValue ?? true
+
+/** A condition row's problem in words ('' when it is complete or still blank). */
+export function conditionError(f) {
+  const path = String(f?.path || '').trim()
+  const hasValue = !(f?.equals === '' || f?.equals == null)
+  if (!path && !hasValue) return ''
+  if (!path) return 'Name the field this checks'
+  if (opNeedsValue(f.op || 'eq') && !hasValue) return 'Give it a value to match'
+  return ''
+}
+
+/**
+ * What stops the connection being saved, in words ('' when nothing): a
+ * source to count, named like an NSID; the field a new-ones count or a
+ * total reads; a condition half filled in (cleanConnection would drop it
+ * without a word). The create flow appends " to continue".
+ */
+export function connectionBlocker(connection) {
+  if (!connection) return ''
+  const c = String(connection.collection || '').trim()
+  if (!c) return 'Pick where it counts from'
+  if (!looksLikeNsid(c)) return 'Name the records like app.bsky.feed.post'
+  if (needsField(connection.metric) && !String(connection.field || '').trim()) return 'Choose the field it reads'
+  if ((connection.filters || []).some((f) => conditionError(f))) return 'Finish or remove the condition'
+  return ''
+}
+
+/** The connection a valid draft stores (cleanConnection), or null while it is blocked. */
+export function readyConnection(connection) {
+  if (!connection || connectionBlocker(connection)) return null
+  return cleanConnection(connection)
+}
+
+/** The conditions in words: "embed.$type is app.bsky.embed.external". */
+export function conditionWords(f) {
+  const op = FILTER_OPS.find((o) => o.op === (f?.op || 'eq'))
+  const path = String(f?.path || '').trim()
+  if (!op || !path) return ''
+  return op.needsValue ? `${path} ${op.label} ${f.equals ?? ''}`.trim() : `${path} ${op.label}`
+}
+
+/** The disclosure's meta: "None", "1 condition", "2 conditions · playedTime". */
+export function refineMeta(connection, source) {
+  const n = (connection?.filters || []).filter((f) => String(f?.path || '').trim()).length
+  const date = String(connection?.dateField || '').trim()
+  const bits = [n ? `${n} ${n === 1 ? 'condition' : 'conditions'}` : '']
+  const usual = (source || sourceOf(connection?.collection)).dateField || 'createdAt'
+  if (date && date !== usual) bits.push(date)
+  return bits.filter(Boolean).join(' · ') || 'None'
+}
+
+/**
+ * A tracker draft after choosing a source: the connection, plus a name and
+ * a unit for an app we know, unless they were typed (still empty, or still
+ * what the last source filled in).
+ */
+export function withSource(draft, collection) {
+  const d = draft || {}
+  const before = d.connection?.collection ? sourceOf(d.connection.collection) : null
+  const after = sourceOf(collection)
+  const connection = chooseSource(d.connection, collection)
+  const name = String(d.name || '')
+  const unit = String(d.config?.unit || '')
+  const autoName = (s) => (s?.known ? s.name : '')
+  const autoUnit = (s, metric) => (s?.known && (metric || 'count') === 'count' ? s.many : '')
+  const out = { ...d, connection }
+  if (!name.trim() || name === autoName(before)) out.name = autoName(after)
+  if (!unit.trim() || unit === autoUnit(before, d.connection?.metric)) out.config = { ...(d.config || {}), unit: autoUnit(after, connection.metric) }
+  return out
+}
+
+/** A tracker draft after choosing a metric: a count's unit follows the source while it was filled in for it. */
+export function withMetric(draft, metric) {
+  const d = draft || {}
+  const s = d.connection?.collection ? sourceOf(d.connection.collection) : null
+  const connection = chooseMetric(d.connection, metric)
+  const unit = String(d.config?.unit || '')
+  const out = { ...d, connection }
+  if (s?.known) {
+    if (connection.metric !== 'count' && unit === s.many) out.config = { ...(d.config || {}), unit: '' }
+    if (connection.metric === 'count' && !unit.trim()) out.config = { ...(d.config || {}), unit: s.many }
+  }
+  return out
+}
+
+/* ==========================================================================
+   The preview
+   ========================================================================== */
+
+/**
+ * The preview's figures. `res` is `previewConnection`'s result (entries
+ * scaled to `scale`). `connectedAt` is the stored connection's, when it is
+ * already connected (the past ends there), else the past ends today.
+ *
+ * @returns {null | { records, capped, days, total, past, today: number|null,
+ *   last7: (number|null)[], dates: string[], firstDate: string }}
+ */
+export function previewFacts(res, { scale = 0, connectedAt = null, now = new Date() } = {}) {
+  if (!res) return null
+  const sum = summarizePreview(res, { connectedAt }, scale, now)
+  const byDate = new Map((res.entries || []).map((e) => [e.value?.date, fromStored(Number(e.value?.value) || 0, scale)]))
+  const today = dayKey(now)
+  const dates = []
+  for (let i = 6; i >= 0; i--) dates.push(plusDays(-i, now))
+  const last7 = dates.map((d) => (byDate.has(d) ? byDate.get(d) : null))
+  const sorted = [...byDate.keys()].filter(Boolean).sort()
+  return {
+    records: Number(res.records) || 0,
+    capped: !!res.capped,
+    days: sum.days,
+    total: sum.total,
+    past: sum.past,
+    today: byDate.has(today) ? byDate.get(today) : null,
+    last7,
+    dates,
+    firstDate: sorted[0] || '',
+  }
+}
+
+const amount = (n, unit) => `${formatNum(n)}${unit ? ` ${unit}` : ''}`
+
+/**
+ * The preview in words: `{ headline, today, past, capped, empty }` (each ''
+ * when it has nothing to say). `unit` is the tracker's unit; `connected`
+ * says the past ends at its `connectedAt` rather than today.
+ */
+export function previewWords(facts, { connection, unit = '', connectedAt = null } = {}) {
+  const out = { headline: '', today: '', past: '', capped: '', empty: false }
+  if (!facts) return out
+  const s = sourceOf(connection?.collection)
+  const metric = connection?.metric || 'count'
+  const filters = (connection?.filters || []).some((f) => String(f?.path || '').trim())
+  if (!facts.records) {
+    out.empty = true
+    out.headline = `No ${s.many} in your account yet`
+    out.today = 'It starts counting with the next one.'
+    return out
+  }
+  if (!facts.days) {
+    out.empty = true
+    out.headline = `None of your ${recordsWords(facts.records, s)} count`
+    out.today = filters ? 'Check the conditions, or the field it reads.' : needsField(metric) ? 'Check the field it reads.' : 'Check the date field.'
+    return out
+  }
+  const dayWords = `${formatNum(facts.days)} ${facts.days === 1 ? 'day' : 'days'}`
+  if (metric === 'distinct') out.headline = `${formatNum(facts.total)} different ${facts.total === 1 ? 'value' : 'values'} over ${dayWords}`
+  else if (metric === 'sum') out.headline = `${amount(facts.total, unit)} in all, over ${dayWords}`
+  else out.headline = `${recordsWords(facts.total, s)} on ${dayWords}`
+  if (facts.today == null) out.today = 'Today: none yet.'
+  else out.today = `Today: ${metric === 'count' ? recordsWords(facts.today, s) : amount(facts.today, unit)}.`
+  if (facts.past) {
+    const before = connectedAt ? `before it was connected on ${shortDate(connectedAt)}` : 'before today'
+    const which = facts.past === facts.days ? (facts.days === 1 ? 'That day is' : 'All of those days are') : `${formatNum(facts.past)} of those days ${facts.past === 1 ? 'is' : 'are'}`
+    out.past = `${which} ${before}, so ${facts.past === 1 ? 'it comes' : 'they come'} in only if you bring in past history.`
+  }
+  if (facts.capped) out.capped = `It read your latest ${recordsWords(facts.records, s)}. Older ones aren't counted.`
+  return out
+}
+
+/** The seven bars' text alternative: "Last 7 days: Mon 2, Tue none, …". */
+export function last7Label(facts, { dayName = (k) => k } = {}) {
+  if (!facts) return ''
+  return `Last 7 days: ${facts.dates.map((d, i) => `${dayName(d)} ${facts.last7[i] == null ? 'none' : formatNum(facts.last7[i])}`).join(', ')}`
+}
+
+/* ==========================================================================
+   Connected: the settings summary
+   ========================================================================== */
+
+/**
+ * The read-only rows of a connected tracker's settings:
+ * `[{ id, title, value }]` (Counts, As, Only when, Day from, Since, The days before).
+ */
+export function summaryRows(connection) {
+  if (!connection?.collection) return []
+  const s = sourceOf(connection.collection)
+  const rows = [
+    { id: 'source', title: 'Counts', value: s.name },
+    { id: 'metric', title: 'As', value: metricWords(connection) },
+  ]
+  const conds = (connection.filters || []).map(conditionWords).filter(Boolean)
+  if (conds.length) rows.push({ id: 'filters', title: 'Only when', value: conds.join('; ') })
+  const date = connection.dateField || 'createdAt'
+  if (date !== 'createdAt') rows.push({ id: 'date', title: 'Day from', value: date })
+  rows.push({ id: 'since', title: 'Since', value: shortDate(connection.connectedAt) || 'It was connected' })
+  rows.push({ id: 'past', title: 'The days before', value: connection.backfilledAt ? `Brought in ${shortDate(connection.backfilledAt)}` : 'Not brought in' })
+  return rows
+}
+
+/** Is the edited draft a different source from the stored one (so it starts again from today)? */
+export function changesSource(stored, draft) {
+  return !!stored?.collection && !!draft?.collection && String(stored.collection).trim() !== String(draft.collection).trim()
+}
+
+/** The local day a stored connection started ('' when none). */
+export const connectedDay = (connection) => localDateOf(connection?.connectedAt) || ''

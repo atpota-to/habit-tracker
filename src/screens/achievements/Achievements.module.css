@@ -1,0 +1,73 @@
+/*
+ * Achievements (P6.13; not drawn): the level card on top, then the badge
+ * you wear (ChoiceCards, the one selection style for cards) and the badges
+ * still to earn (rows with a grey badge); how XP was earned sits in the rail
+ * on desktop and under the rest on a phone. Each section is a surface panel
+ * on the desktop canvas.
+ */
+.tight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.note {
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.panel {
+  min-width: 0;
+}
+
+/* The leaderboard row under the level card. */
+.levelLinks {
+  margin-top: var(--s-2);
+}
+
+/* A badge still worn but no longer held: the words, then Take it off. */
+.lost {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) 6px;
+}
+
+.lostText {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-3);
+}
+
+/* The sections sit a little further apart than MainColumn's 16px. */
+.panel + .panel {
+  margin-top: var(--s-4);
+}
+
+@media (min-width: 1000px) {
+  /* The sunken level card reads on a surface, as on D16. */
+  .levelPanel {
+    padding: var(--s-4);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+
+  .panel {
+    padding: var(--s-3) var(--s-5) var(--s-5);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+
+  .panel + .panel {
+    margin-top: 0;
+  }
+}

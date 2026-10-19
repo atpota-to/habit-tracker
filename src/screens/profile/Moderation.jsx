@@ -8,24 +8,44 @@
 //   {mod.dialogs}
 //
 // - Block asks first (it also unfollows, and they aren't told), writes
-//   through the offline-first store (`blockUser`) and offers Undo.
+//   through the offline-first store (`blockUser`) and offers Undo, which
+//   puts the follow back too when there was one.
+// - Report takes an account, a check-in (an entry) or a tracker (Discover).
 // - Report is private: it goes to the app's backend, never to a public
 //   record, and the person isn't told (services/reportService). It needs a
 //   connection and says so offline; without a backend the menu leaves it out
 //   (`canReport`).
 import { useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, PrivacyNote, ResponsiveSheet, TextArea } from '../../ui'
-import { blockUser, unblockUser } from '../../state/trackerStore.js'
+import { blockUser, followUser, isFollowing, unblockUser } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { REPORT_DETAILS_MAX, REPORT_REASONS, reportingEnabled, submitReport } from '../../services/reportService.js'
 import s from './Profile.module.css'
 
-/** "@miraokafor.bsky.social", else their name, else "this account". */
+/** "@miraokafor.bsky.social", else their name, else "this account" (never a placeholder name). */
 export function whoWords(person) {
   if (person?.handle) return `@${String(person.handle).replace(/^@/, '')}`
   return person?.name || 'this account'
+}
+
+/** Block someone, and Undo that also restores a follow the block dropped. */
+export function blockWithUndo(person) {
+  const did = person?.did
+  if (!did) return
+  const wasFollowing = isFollowing(did)
+  const done = blockUser(did)
+  pushToast(`Blocked ${whoWords(person)}`, 'info', 5000, {
+    label: 'Undo',
+    onAction: async () => {
+      // The block writes, then drops the follow: let it finish first, so
+      // the follow put back here is the last word.
+      await done?.catch?.(() => {})
+      await unblockUser(did)
+      if (wasFollowing) await followUser(did)
+    },
+  })
 }
 
 export const canReport = reportingEnabled
@@ -33,9 +53,8 @@ export const canReport = reportingEnabled
 function BlockDialog({ open, person, onClose }) {
   const who = whoWords(person)
   const confirm = () => {
-    blockUser(person.did)
     onClose()
-    pushToast(`Blocked ${who}`, 'info', 5000, { label: 'Undo', onAction: () => unblockUser(person.did) })
+    blockWithUndo(person)
   }
   return (
     <ResponsiveSheet
@@ -64,7 +83,7 @@ function ReportDialog({ open, target, onClose }) {
   const [details, setDetails] = useState('')
   const [busy, setBusy] = useState(false)
   const offline = online === false
-  const what = target.type === 'entry' ? 'this check-in' : whoWords(target)
+  const what = target.type === 'entry' ? 'this check-in' : target.type === 'tracker' ? `“${target.trackerName || 'this tracker'}”` : whoWords(target)
   const send = async () => {
     if (busy || offline) return
     if (!reason) {
@@ -73,7 +92,10 @@ function ReportDialog({ open, target, onClose }) {
     }
     setBusy(true)
     try {
-      const subject = target.type === 'entry' ? { type: 'entry', uri: target.uri, did: target.did, collection: target.collection } : { type: 'account', did: target.did }
+      const subject =
+        target.type === 'entry' || target.type === 'tracker'
+          ? { type: target.type, uri: target.uri, did: target.did, collection: target.collection }
+          : { type: 'account', did: target.did }
       await submitReport(oauthClient, subject, reason, details.trim())
       onClose()
       pushToast('Report sent. Thank you.', 'success', 3500)

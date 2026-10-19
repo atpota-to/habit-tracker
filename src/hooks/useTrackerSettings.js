@@ -49,6 +49,7 @@ const shareOf = (t) => {
  *   dirty, saving, save(), reset()
  *   clearConnection()  forget the connection in the draft and its baseline
  *                      (after Disconnect wrote it), keeping other edits
+ *   adoptConnection(c) the same for a connection just written (Connect)
  */
 export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = {}) {
   const uri = tracker?.uri || null
@@ -175,12 +176,15 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     if (t) load(t)
   }, [uri, tracker, load])
 
-  // Disconnect writes at once: the form follows it (the tracker is logged by
-  // hand from now on) without dropping anything else being edited.
-  const clearConnection = useCallback(() => {
-    setInitial((d) => (d ? { ...d, connection: null } : d))
-    setDraft((d) => (d ? { ...d, connection: null } : d))
+  // Connecting and disconnecting write at once: the form follows them (the
+  // tracker logs itself, or is logged by hand from now on) without dropping
+  // anything else being edited.
+  const adoptConnection = useCallback((connection) => {
+    const c = connection && typeof connection === 'object' && connection.collection ? connection : null
+    setInitial((d) => (d ? { ...d, connection: c } : d))
+    setDraft((d) => (d ? { ...d, connection: c } : d))
   }, [])
+  const clearConnection = useCallback(() => adoptConnection(null), [adoptConnection])
 
   return {
     form,
@@ -206,6 +210,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     save,
     reset,
     clearConnection,
+    adoptConnection,
   }
 }
 

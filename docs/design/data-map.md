@@ -498,7 +498,7 @@ Build the config with `utils/connection.js#cleanConnection(draft)`; filter ops
 `FILTER_OPS`; summaries with `summarizeEntries`. Order on save with import:
 `connectTracker` first, then `backfillWithFeedback`, so the import uses the new
 config. A connected tracker refuses hand logging: hide its log actions and say
-why. `distinct` and `sum` need a field; the legacy form didn't require it.
+why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlocker` says so (and a half-made condition), and `trackerForm.createBlocker` asks it. The UI (P6.9) is `screens/tracker/settings/ConnectionFields.jsx` over `hooks/useConnectionForm.js`, in New tracker's details step and one page and in the settings' `ConnectionSection`.
 
 ### 2.14 Challenges
 
@@ -661,13 +661,13 @@ spec §7 voice when you touch them; "lexicon" is jargon):
 | Message | Type |
 |---|---|
 | This tracker is archived. Unarchive it to log. | info |
-| This tracker auto-tracks from a connected lexicon. | info |
+| This tracker logs itself from another app. | info |
 | Below the minimum of X unit / Over the daily cap of X unit | info |
 | This milestone completes automatically from its linked tracker. | info |
 | Unarchive this tracker to save the running session | info, 4 s |
 | Shared to Bluesky | success, 2.5 s |
-| Backfilled N days (capped). / Already up to date. | success |
-| Backfill failed. Try again. / Can't import history offline. Try again when you're back. | error |
+| Brought in N days (, from your latest records only). / Nothing new to bring in. | success |
+| Couldn't bring in past history. Try again. / Bringing in past history needs a connection. Try again when you're back online. | error |
 | A change couldn't be saved and was reverted. | error |
 | Couldn't queue an offline change. | error |
 | Trackers in a private space can't be added to a dashboard yet. | error |
@@ -779,7 +779,7 @@ ref: handle || did, to })`, not the unused `buildInviteLink`.
 ### 3.7 `services/bskyService.js` (PDS; never throws)
 
 `searchActorsTypeahead(query, limit = 8)` → `[{ did, handle, displayName, avatar }]`
-(empty query → `[]`); `getProfiles(dids)` → `Map<did, profile>` (chunks of 25,
+(empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; chunks of 25,
 sequential, no cache). Wrap the typeahead in the salvaged
 `hooks/useActorSearch.js` (debounced 220 ms, stale-safe, excludes chosen).
 
@@ -853,7 +853,7 @@ the cold activity mapper):
 ```js
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
   actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = inherit (everyone) */,
-  substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, date, value,
+  substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, goal, rating /* the tracker's, from its record */, date, value,
   title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
   likeCount, likedByMe, commentCount }
 // myFeedItems adds: result, type ('entry'|'milestone'), rkey, total, mine: true, tracker, entry
@@ -886,7 +886,7 @@ equippedBadge }`. Bluesky profile: `{ did, handle, displayName, avatar }`.
 | `utils/analytics.js` | `localKey`, `parseDay`, `dailyItemCounts` (alias `dailyCountEntries`), `dailyDurationTotals`, `withinRange`, `series`, `fillDays`, `buckets`, `fillBuckets`, `bucketLabel`, `calendarCells`, `maxValue`, `distributionByChoice`, `durationByCategory`, `sessionsForDay` (→ `[{ rkey, startedAt, endedAt, seconds, category, note, entry }]`), `findSessionConflicts`, `fieldSeries`, `rollupSeries`, `parseRollupExpr`, `evalRollup`, game helpers (§2.11) | real numbers out, local-day buckets |
 | `utils/leveling.js` | `XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `titleUnlockedBetween`, `schemesUnlockedBetween`, `nextSchemeUnlock`, `BADGES`, `BADGES_BY_ID`, `deriveStats`, `computeXp`, `levelingFromXp`, `deriveLeveling` | XP weights are a parity contract with `trackerapp_levels` SQL; check-in records must not score (D-2); imports `constants/schemes.js` for the scheme unlocks |
 | `utils/challenge.js` | `rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants` | add `compatibleTrackers`, `templateFromTracker`, `templateFromDraft`, `metricFor` (§7) |
-| `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries` | add `summarizePreview`, `looksLikeNsid` |
+| `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart` | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES`, `sourceOf`, `sourceChoices`, `typedError`, `metricOptions`, `metricWords`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `summaryRows` (`scripts/check-connection.mjs`) |
 | `utils/spaceUri.js` | `buildSpaceUri`, `buildSpaceRecordUri`, `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri`, `shortSpaceLabel`, `sameRepo` | parse space URIs only with this |
 | `utils/tid.js` | `generateTid`, `generateRkey`, `deterministicEntryRkey` (async), `deterministicRkey` (async) | `crypto.subtle`: HTTPS or localhost only. Over a LAN IP on http, number logging breaks, and so do follow, like, block and joining a challenge (their rkeys come from `deterministicRkey`) |
 | `utils/guardrails.js` | `checkGuardrail`, `hasGuardrail` | the store enforces; the UI shows hints |
@@ -1494,7 +1494,7 @@ imported by kept code, so the app breaks without them.
 | `useGoalForm(ctx)` | re-init on `type`, `basis`, `key`, `scale`; every edit emits a whole goal | `GoalParamsForm.jsx` |
 | `useNumberEntry(tracker, entries)` | the amount picker state and the sum-goal write | `NumberEntryBar.jsx` |
 | `useArmedClock()` | running, else last used, else the only time tracker | `TracksTransport.jsx`, `ClockBar.jsx`, `ChooserPage.jsx` |
-| `useConnectionEditor(tracker)` | `cleanConnection`, `connectTracker`, then `backfillWithFeedback` | `TrackerSettings.jsx` |
+| `useConnectionEditor(tracker, { onSaved })` | `editableConnection` on begin, `connectionBlocker` (`blocker`), `cleanConnection`, `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
 | `useCricketTurn(session)` | pending marks to field values, thrower swap | `CricketGrid.jsx` |
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |

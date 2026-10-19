@@ -2,27 +2,33 @@ import { useCallback, useEffect, useState } from 'react'
 import { connectTracker, disconnectTracker, backfillWithFeedback } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { cleanConnection, hasConnection } from '../utils/connection.js'
+import { connectionBlocker, editableConnection } from '../utils/connectionForm.js'
 
 /**
- * useConnectionEditor(tracker) → editing a number tracker's auto-tracking
- * connection in its settings.
+ * useConnectionEditor(tracker, { onSaved }) → editing a number tracker's
+ * auto-tracking connection in its settings (plan P6.9).
  *
  *   connected, connection   whether it logs itself, and the stored config
- *   editing, draft          the form's state; begin() opens it on the stored
- *                           config (or a fresh count), cancel() closes it
+ *   editing, draft          the form's state; begin() opens it on a copy of
+ *                           the stored config (conditions get row ids,
+ *                           connectionForm.editableConnection) or a fresh
+ *                           count; cancel() closes it
  *   setDraft(c)             what the connection form emits
- *   importPast              also import the past on save; setImportPast(b)
+ *   blocker                 what stops Save, in words ('' when nothing)
+ *   importPast              also bring in past history on save; setImportPast(b)
  *   save()                  write the cleaned connection, THEN import if asked
- *                           (the import reads the config just written)
+ *                           (the import reads the config just written);
+ *                           onSaved(connection) hears what was written
  *   disconnect()            stop auto-tracking; logged data stays
- *   backfill()              import the history now
+ *   backfill()              bring in past history now
  *   saving, backfilling     in flight
  *
  * Salvaged from the legacy `TrackerSettings.jsx#ConnectionSettings`.
  *
  * @param {object} tracker
+ * @param {{ onSaved?: (connection: object) => void }} [opts]
  */
-export function useConnectionEditor(tracker) {
+export function useConnectionEditor(tracker, { onSaved } = {}) {
   const connected = hasConnection(tracker)
   const connection = tracker?.value?.connection || null
   const [editing, setEditing] = useState(false)
@@ -38,7 +44,7 @@ export function useConnectionEditor(tracker) {
   }, [tracker?.uri])
 
   const begin = useCallback(() => {
-    setDraft(connection ? { ...connection } : { metric: 'count', dateField: 'createdAt' })
+    setDraft(editableConnection(connection))
     setEditing(true)
   }, [connection])
 
@@ -56,30 +62,35 @@ export function useConnectionEditor(tracker) {
     }
   }, [tracker])
 
+  const blocker = draft ? connectionBlocker(draft) : ''
+
   const save = useCallback(async () => {
-    const c = cleanConnection(draft)
+    const why = connectionBlocker(draft || {})
+    const c = why ? null : cleanConnection(draft)
     if (!c) {
-      pushToast('Pick a collection to connect.')
+      pushToast(`${why || 'Pick where it counts from'}.`)
       return false
     }
     const alsoImport = importPast
+    const was = connected
     setSaving(true)
     try {
       await connectTracker(tracker, c)
       setEditing(false)
       setImportPast(false)
-      pushToast(alsoImport ? 'Connected. Importing history…' : 'Connected. It logs itself now.')
+      onSaved?.(c)
+      pushToast(alsoImport ? `${was ? 'Saved' : 'Connected'}. Bringing in past history…` : was ? 'Saved. It counts the new way from now on.' : 'Connected. It logs itself from now on.')
     } finally {
       setSaving(false)
     }
     if (alsoImport) await backfill()
     return true
-  }, [draft, importPast, tracker, backfill])
+  }, [draft, importPast, tracker, backfill, connected, onSaved])
 
   const disconnect = useCallback(async () => {
     await disconnectTracker(tracker)
     setEditing(false)
-    pushToast('Disconnected. Everything already logged stays.')
+    pushToast('Disconnected. What it counted stays.')
   }, [tracker])
 
   return {
@@ -88,6 +99,7 @@ export function useConnectionEditor(tracker) {
     editing,
     draft,
     setDraft,
+    blocker,
     importPast,
     setImportPast,
     begin,

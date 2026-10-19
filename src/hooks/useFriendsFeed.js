@@ -13,15 +13,23 @@
 //   that asked for it. Without the AppView they are all there is (`ownOnly`).
 //   They are windowed to the AppView's pages, else to the last 7 days, and
 //   "Show older" reaches back a week at a time.
+// - A card keeps the lead it was first shown with (its like target and
+//   thread), whatever "Show older" or a refresh adds to it.
 // - Blocked accounts never appear, either way round (the service drops them;
 //   your local blocks are dropped here too, for a block not yet indexed).
 // - The engagement gate per card: a tracker that only lets people its owner
 //   follows respond needs the owner-to-viewer edge, read once per owner from
 //   the AppView (unknown denies, data-map §2.15).
 // - `live` is true once any AppView read this session came back with
-//   something, so an empty Following tells "nothing yet" from "not on yet"
-//   only as far as it honestly can (data-map §3.1).
-import { useEffect, useMemo, useState } from 'react'
+//   something (hooks/useFriendsAppView), so an empty Following tells
+//   "nothing yet" from "not on yet" only as far as it honestly can
+//   (data-map §3.1).
+// - Someone else's items take the words their tracker's public record gives
+//   (a counter's daily target, "Water 8 of 8"; `decorateAppItem`).
+// - A card with nothing worth showing (only a recorded "No" on a yes/no) is
+//   left out, so nobody is invited to like a "No".
+// - `refresh()` reads the first page again (pull to refresh).
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useFeed } from './useFeed.js'
 import { getDefaultEngagement, isFollowing, spaceOf, useTrackers } from '../state/trackerStore.js'
@@ -31,13 +39,13 @@ import { loadRelationship } from '../services/feedService.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../services/trackerService.js'
 import { myFeedItems } from '../utils/feedItem.js'
 import { effectiveProfile } from '../utils/profile.js'
-import { cardGate, clusterItems, decorateOwnItem, itemTime, mergeOwnItems, occurrenceIndex } from '../utils/friendsFeed.js'
+import { cardGate, cardWords, clusterItems, decorateAppItem, decorateOwnItem, itemTime, mergeOwnItems, occurrenceIndex } from '../utils/friendsFeed.js'
+import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 
 const DAY = 86400000
 /** How far back your own entries reach before "Show older" (days). */
 export const OWN_DAYS = 7
 
-let seenLive = false
 const edges = new Map() // `${viewer} ${owner}` → true | false | null
 const edgeWaits = new Map()
 
@@ -91,7 +99,11 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const all = scope === 'all'
   const active = scope === 'all' || scope === 'following'
   const feed = useFeed(configured && active ? (all ? 'global' : 'following') : 'none')
-  if ((feed.items || []).length > 0) seenLive = true
+  const av = useFriendsAppView()
+  const anything = (feed.items || []).length > 0
+  useEffect(() => {
+    if (anything) markAppViewLive()
+  }, [anything])
 
   const own = useOwnItems(all)
   const [ownDays, setOwnDays] = useState(OWN_DAYS)
@@ -101,7 +113,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const blocked = useMemo(() => new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean)), [blocks])
 
   const { items, ownOlder } = useMemo(() => {
-    const app = (feed.items || []).filter((i) => !blocked.has(i.actorDid))
+    const app = (feed.items || []).filter((i) => !blocked.has(i.actorDid)).map(decorateAppItem)
     if (!all) return { items: app, ownOlder: false }
     // Your own entries reach as far back as the AppView's pages do (so no gap
     // opens between them), else the last `ownDays` days.
@@ -117,7 +129,13 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     return (item) => (viewer && item.actorDid === viewer ? idx(item) : null)
   }, [checkinRecords, checkins, viewer])
 
-  const clustered = useMemo(() => clusterItems(items, { occurrenceOf }), [items, occurrenceOf])
+  // The leads already shown keep their cards (utils/friendsFeed.js): Show
+  // older or a refresh never moves a card's like target or its thread.
+  const leads = useRef(new Set())
+  const clustered = useMemo(() => clusterItems(items, { occurrenceOf, leads: leads.current }), [items, occurrenceOf])
+  useEffect(() => {
+    for (const c of clustered) if (c.lead?.uri) leads.current.add(c.lead.uri)
+  }, [clustered])
 
   // The owner-to-viewer edges the gates need, read once per owner.
   const needEdge = useMemo(() => {
@@ -142,11 +160,14 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
 
   const cards = useMemo(
     () =>
-      clustered.map((c) => {
-        const edge = viewer && c.actorDid ? (edges.has(`${viewer} ${c.actorDid}`) ? edges.get(`${viewer} ${c.actorDid}`) : null) : null
-        return { ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge }) }
-      }),
-    // edgeTick re-reads the edge cache; follows re-runs the local half.
+      clustered
+        .filter((c) => cardWords(c, now).shown)
+        .map((c) => {
+          const edge = viewer && c.actorDid ? (edges.has(`${viewer} ${c.actorDid}`) ? edges.get(`${viewer} ${c.actorDid}`) : null) : null
+          return { ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge }) }
+        }),
+    // edgeTick re-reads the edge cache; follows re-runs the local half; the
+    // minute (nowMs) only matters to `shown` through the card's words.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [clustered, viewer, edgeTick, follows],
   )
@@ -157,6 +178,9 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     return undefined
   }
 
+  const { refresh: refetch } = feed
+  const refresh = useCallback(() => (configured && active ? refetch() : Promise.resolve()), [configured, active, refetch])
+
   return {
     cards,
     loading: configured && active ? feed.loading : false,
@@ -164,11 +188,11 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     hasMore: (configured && feed.hasMore) || ownOlder,
     loadMore,
     configured,
-    live: seenLive,
+    live: av.live,
     followingCount: configured ? feed.followingCount : (follows || []).length,
     ownOnly: all && (!configured || !(feed.items || []).length),
     online: online !== false,
-    refresh: feed.refresh,
+    refresh,
   }
 }
 

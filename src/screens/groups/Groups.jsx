@@ -8,6 +8,8 @@
 //     and what it is doing together, as a combined total without a target
 //     (decision D-9: "268 km together"), then the not-encrypted sentence,
 //     verbatim (decision D-8 is still open, so it is the one constant).
+//     Each group opens its page (GroupPage.jsx, `?group=<space uri>` on this
+//     address): its challenges, its members (add, remove), delete.
 //   - Starting soon: public challenges you could join, from the AppView;
 //     hidden while it has none (never sample data).
 //   - Start something together, the one primary: the phone's foot, the
@@ -17,11 +19,11 @@
 // the lists in cards, Starting soon and the primary in the rail (DD5's rail
 // language).
 import { useId } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { FRIENDS_PATH, NEW_CHALLENGE_PATH, challengePath, useBack } from '../../app/nav.js'
-import { challengeSelfProgress, entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
+import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, useBack } from '../../app/nav.js'
+import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -30,6 +32,7 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeList } from '../../hooks/useChallengeList.js'
 import { useChallengeDiscovery } from '../../hooks/useChallengeDiscovery.js'
 import { useGroupBoard, useGroupRows } from '../../hooks/useGroups.js'
+import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import {
   challengeColor,
   colorTrackerFor,
@@ -44,22 +47,26 @@ import {
   whenWords,
 } from '../../utils/groups.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
+import GroupPage from './GroupPage.jsx'
 import s from './Groups.module.css'
+
+/** A group's page, on this screen's own address. */
+const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
 
 function ChallengeRow({ item, now, myDid }) {
   const { challenge, tracker, participation } = item
   const v = challenge.value || {}
-  const board = useGroupBoard(challenge, myDid, !!participation)
-  const status = participation ? challengeSelfProgress(challenge) : null
+  // The same board the challenge's page draws, so the row and the hero agree ("3rd of 6").
+  const board = useChallengeBoard(challenge, { myDid, joined: !!participation, tracker, active: !!participation, now })
   const standing = participation
-    ? standingFor({ v, status, board: board.ranked.length > 1 ? board.ranked : null, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    ? standingFor({ v, status: board.status, board: board.ranked.length > 1 ? board.ranked : null, entries: tracker ? entriesFor(tracker.uri) : null, now })
     : null
   const { trackers } = useTrackers()
   const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
   return (
     <ListRow
       title={v.name || 'Challenge'}
-      subtitle={rowSubtitle(v, now)}
+      subtitle={<span className={s.oneLine}>{rowSubtitle(v, now)}</span>}
       leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />}
       value={
         standing ? (
@@ -77,13 +84,22 @@ function ChallengeRow({ item, now, myDid }) {
   )
 }
 
+// A challenge you joined whose record isn't here: gone (open it to take it
+// off your list) or not reachable just now (open it to try again).
 function UnreadRow({ item, online }) {
+  const gone = item.state === 'missing'
   return (
     <ListRow
-      title={item.state === 'loading' ? <span className="sr">Loading a challenge</span> : 'A challenge you joined'}
-      subtitle={item.state === 'loading' ? undefined : online ? 'Its record couldn’t be read. It may have been deleted.' : 'It needs a connection to load.'}
+      title={gone ? 'A challenge that’s gone' : 'A challenge you joined'}
+      subtitle={
+        gone
+          ? 'It was deleted. Open it to take it off your list.'
+          : online
+            ? 'Its host didn’t answer. Open it to try again or remove it.'
+            : 'It needs a connection to load. Open it to remove it.'
+      }
       leading={<RowIcon tone="neutral" icon={<Icons.trophy size={20} />} />}
-      href={item.state === 'missing' ? challengePath(item.uri) : undefined}
+      href={challengePath(item.uri)}
       linkAs={Link}
     />
   )
@@ -125,13 +141,13 @@ function GroupRow({ group, myDid, now }) {
   const v = group.challenge?.value
   const together = v ? togetherWords(board.rows, v) : ''
   const running = v ? (phaseOf(v, now) === 'ended' ? '' : v.name) : ''
-  const line = groupLine({ members: group.members, together, running }) || (v ? '' : 'Nothing running yet')
+  const line = groupLine({ members: group.members, together, running }) || (v ? '' : group.challengesState === 'loading' ? '' : 'Nothing running yet')
   return (
     <ListRow
       title={group.name || 'A private group'}
-      subtitle={line || undefined}
+      subtitle={line ? <span className={s.oneLine}>{line}</span> : undefined}
       leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />}
-      href={group.challenge ? challengePath(group.challenge.uri) : undefined}
+      href={groupPagePath(group.uri)}
       linkAs={Link}
     />
   )
@@ -203,6 +219,13 @@ function StartingSoon({ items, now, desk }) {
 }
 
 export default function Groups() {
+  const [params] = useSearchParams()
+  const group = params.get('group')
+  if (group) return <GroupPage key={group} uri={group} />
+  return <GroupsList />
+}
+
+function GroupsList() {
   const titleId = useId()
   const back = useBack(FRIENDS_PATH, 'Friends')
   const phone = useIsMobile()
@@ -238,8 +261,10 @@ export default function Groups() {
           {desk && (
             <Rail label="Start something together" className={s.rail}>
               {discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} desk />}
-              <Card tone="sunken" className={s.startCard}>
-                <p className={s.startLine}>A challenge with anyone on Bluesky, or a private group with people you invite.</p>
+              <Card className={s.startCard}>
+                <p className={s.startLine}>
+                  {groupState.supported ? 'A challenge with anyone on Bluesky, or a private group with people you invite.' : 'A challenge with anyone on Bluesky.'}
+                </p>
                 {start}
               </Card>
             </Rail>

@@ -127,6 +127,25 @@ const inWeek = (entries, { from, to }) =>
     return d != null && d >= from && d <= to
   })
 
+/** The latest of some entries, whatever order they came in: by day, then by `createdAt`, then rkey. */
+export function latestEntry(entries = []) {
+  let best = null
+  for (const e of entries || []) {
+    if (!e?.value) continue
+    if (!best || compareEntries(e, best) > 0) best = e
+  }
+  return best
+}
+function compareEntries(a, b) {
+  const da = String(a.value.date || '')
+  const db = String(b.value.date || '')
+  if (da !== db) return da < db ? -1 : 1
+  const ca = Date.parse(a.value.createdAt || '') || 0
+  const cb = Date.parse(b.value.createdAt || '') || 0
+  if (ca !== cb) return ca - cb
+  return String(a.rkey || '') < String(b.rkey || '') ? -1 : String(a.rkey || '') > String(b.rkey || '') ? 1 : 0
+}
+
 const round = (n, digits) => {
   const f = 10 ** digits
   return Math.round(n * f) / f
@@ -144,14 +163,25 @@ function fmt(real, scale) {
  *
  * - a time tracker: the week's total ("5h 05m", "this week");
  * - an amount or count: the week's total when its goal adds up, its average
- *   when the goal averages ("average this week"), else the latest;
+ *   when the goal averages ("average this week"), else the latest ("today",
+ *   or "last logged" when that was an earlier day this week);
  * - a rating: the week's average ("3.4", "of 5");
  * - a yes/no: the days done this week ("5", "days this week");
  * - a list: its latest note as a quote; a workout: the rows this week;
  * - a project: the steps done ("5", "of 9 steps").
  * With nothing to read, the tile shows the tracker's description, if any.
+ *
+ * `partial: true` says `entries` may not reach back to Monday (a reader that
+ * stopped before the week was covered): the figures then read "lately", not
+ * "this week", so an undercount is never presented as the week's total.
  */
-export function trackerTile(row, entries = [], now = new Date()) {
+export function trackerTile(row, entries = [], now = new Date(), { partial = false } = {}) {
+  const tile = weekTile(row, entries, now)
+  if (!partial || !tile.note) return tile
+  return { ...tile, note: tile.note.replace(/this week$/, 'lately') }
+}
+
+function weekTile(row, entries, now) {
   const v = row?.record || {}
   const substrate = row?.kind || v.substrate || 'number'
   const base = {
@@ -174,7 +204,10 @@ export function trackerTile(row, entries = [], now = new Date()) {
     return { ...base, value: String(done), unit: `of ${steps.length} steps` }
   }
   if (substrate === 'list') {
-    const last = [...(entries || [])].reverse().find((e) => String(e?.value?.note || e?.value?.title || '').trim())
+    // The latest by its day, then by when it was written: the store keeps
+    // entries oldest first, the AppView sends them newest first, and the tile
+    // must quote the same note either way.
+    const last = latestEntry((entries || []).filter((e) => String(e?.value?.note || e?.value?.title || '').trim()))
     if (!last) return describe()
     const text = String(last.value.note || last.value.title).trim()
     return { ...base, quote: { text, date: last.value.date || null } }
@@ -212,8 +245,119 @@ export function trackerTile(row, entries = [], now = new Date()) {
   if (agg === 'mean') {
     return { ...base, value: fmt(vals.reduce((a, b) => a + b, 0) / vals.length, scale), unit, note: 'average this week' }
   }
-  const latest = [...week].sort((a, b) => (a.value.date < b.value.date ? -1 : a.value.date > b.value.date ? 1 : 0)).pop()
-  return { ...base, value: fmt(fromStored(Number(latest.value?.value) || 0, scale), scale), unit, note: 'latest' }
+  const latest = latestEntry(week)
+  const note = latest.value.date === wk.to ? 'today' : 'last logged'
+  return { ...base, value: fmt(fromStored(Number(latest.value?.value) || 0, scale), scale), unit, note }
+}
+
+/* ==========================================================================
+   Discover
+   ========================================================================== */
+
+/** What kind of tracker it is, in D7's words (never the code words, spec §2.6). */
+export function kindWords(row) {
+  const v = row?.record || {}
+  const substrate = row?.kind || v.substrate || 'number'
+  switch (substrate) {
+    case 'time':
+      return 'Time spent'
+    case 'list':
+      return 'Notes'
+    case 'dataset':
+      return 'A form'
+    case 'project':
+      return 'A project'
+    case 'game':
+      return 'A game'
+    default:
+      break
+  }
+  const method = inputMethodOfRecord(v)
+  if (method === 'toggle') return 'Yes or no'
+  if (method === 'counter') return 'A count'
+  if (method === 'rating') return 'A rating'
+  return 'An amount'
+}
+
+const PER = { day: 'a day', daily: 'a day', week: 'a week', weekly: 'a week', month: 'a month', monthly: 'a month', year: 'a year', yearly: 'a year' }
+
+/**
+ * A tracker's goal as a short phrase with its unit: "20 km a week",
+ * "8 glasses a day", "every day", "3 times a week", "under 2 a day",
+ * "7h to 9h", "9 steps"; '' without one (or one this can't say plainly).
+ */
+export function goalPhrase(row) {
+  const v = row?.record || {}
+  const substrate = row?.kind || v.substrate || 'number'
+  if (substrate === 'project') {
+    const n = Array.isArray(v.milestones) ? v.milestones.length : 0
+    return n ? `${n} ${n === 1 ? 'step' : 'steps'}` : ''
+  }
+  const g = v.goal
+  if (!g || !g.type) return ''
+  if (g.basis && g.basis !== 'value' && g.basis !== 'count') return ''
+  const time = substrate === 'time'
+  const scale = substrate === 'number' ? v.scale || 0 : 0
+  const unit = substrate === 'number' ? v.unit || row?.unit || '' : ''
+  const amount = (raw) => {
+    if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
+    const n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')
+    if (substrate === 'list' || g.basis === 'count') return `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
+    return unit ? `${n} ${unit}` : n
+  }
+  const freq = g.cadence?.frequency || 'daily'
+  if (g.type === 'streak') {
+    const times = Number(g.cadence?.timesPerPeriod) || 1
+    const per = PER[freq] || 'a day'
+    return times > 1 ? `${times} times ${per}` : `every ${per.replace(/^a /, '')}`
+  }
+  if (g.type === 'range') return `${amount(g.min ?? 0)} to ${amount(g.max ?? 0)}`
+  if (g.type === 'limit') return `under ${amount(g.targetValue ?? 0)} ${PER[freq] || 'a day'}`
+  // reach
+  const agg = g.aggregation || 'latest'
+  const target = amount(g.targetValue ?? 0)
+  if (agg === 'latest') return !g.period || g.period === 'day' ? `${target} a day` : target
+  if (agg === 'mean') return `${target} on average`
+  if (g.period === 'rolling') return `${target} over ${Number(g.rollingWindowDays) || 7} days`
+  return g.period && PER[g.period] ? `${target} ${PER[g.period]}` : `${target} in all`
+}
+
+/**
+ * The line a Discover tile prints about what a tracker tracks before you
+ * copy it (it has no public figures of yours yet): "An amount · 20 km a week",
+ * "Yes or no · every day", "A project · 9 steps", "Notes".
+ */
+export function discoverLine(row) {
+  return [kindWords(row), goalPhrase(row)].filter(Boolean).join(' · ')
+}
+
+/** The kinds Discover can narrow to, in D7's order: `{ value, label, substrate, method? }`. */
+export const DISCOVER_KINDS = [
+  { value: 'all', label: 'Any kind', substrate: 'all' },
+  { value: 'toggle', label: 'Yes or no', substrate: 'number', method: 'toggle' },
+  { value: 'counter', label: 'A count', substrate: 'number', method: 'counter' },
+  { value: 'value', label: 'An amount', substrate: 'number', method: 'value' },
+  { value: 'rating', label: 'A rating', substrate: 'number', method: 'rating' },
+  { value: 'time', label: 'Time spent', substrate: 'time' },
+  { value: 'list', label: 'Notes', substrate: 'list' },
+  { value: 'dataset', label: 'A form', substrate: 'dataset' },
+  { value: 'project', label: 'A project', substrate: 'project' },
+  { value: 'game', label: 'A game', substrate: 'game' },
+]
+
+/**
+ * Does a discovery row match a Discover kind? The AppView filters by
+ * substrate; the four number kinds are told apart here by input method
+ * (an amount also takes the old timer input, which logs an amount).
+ */
+export function matchesKind(row, kindValue) {
+  const k = DISCOVER_KINDS.find((x) => x.value === kindValue)
+  if (!k || k.value === 'all') return true
+  const substrate = row?.kind || row?.record?.substrate || 'number'
+  if (substrate !== k.substrate) return false
+  if (!k.method) return true
+  const method = inputMethodOfRecord(row?.record) || 'value'
+  return k.method === 'value' ? method === 'value' || method === 'timer' : method === k.method
 }
 
 /** A tile's accessible name: "Run, 32.1 km this week". */

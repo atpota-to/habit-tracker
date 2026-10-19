@@ -27,6 +27,8 @@ import s from './FeedCard.module.css'
  *   replies           { count, onClick, expanded?, controls? }: named
  *                     "Replies, 1"; expanded/controls when the thread opens
  *                     inline (desktop)
+ *                     A count of null (or left out) prints no figure, for a
+ *                     count the app can't know yet: named "Like", "Replies".
  *   more              a node for the head's right end, normally a <Menu>
  *                     (which owns its button and popup):
  *                     more={<Menu label="More: mute or report" items={…} />}.
@@ -118,26 +120,26 @@ export default function FeedCard({
               className={s.act}
               data-kind="like"
               aria-pressed={!!likes.pressed}
-              aria-label={`Like, ${likes.count} ${likes.count === 1 ? 'like' : 'likes'}`}
+              aria-label={likes.count == null ? 'Like' : `Like, ${likes.count} ${likes.count === 1 ? 'like' : 'likes'}`}
               onClick={likes.onToggle}
             >
               <span className={s.heart} data-label="brick">
                 <Icons.heart filled={!!likes.pressed} />
               </span>
-              <span aria-hidden="true">{likes.count}</span>
+              {likes.count != null && <span aria-hidden="true">{likes.count}</span>}
             </button>
           )}
           {replies && (
             <button
               type="button"
               className={s.act}
-              aria-label={`Replies, ${replies.count}`}
+              aria-label={replies.count == null ? 'Replies' : `Replies, ${replies.count}`}
               aria-expanded={replies.expanded === undefined ? undefined : !!replies.expanded}
               aria-controls={replies.expanded ? replies.controls : undefined}
               onClick={replies.onClick}
             >
               <Icons.bubble size={18} />
-              <span aria-hidden="true">{replies.count}</span>
+              {replies.count != null && <span aria-hidden="true">{replies.count}</span>}
             </button>
           )}
         </div>
@@ -159,6 +161,8 @@ export default function FeedCard({
  *   replies       [{ id, name, initials?, text }]
  *   value, onChange(string), onSend(value)
  *   replyTo       "Mira": the field's placeholder and name ("Reply to Mira")
+ *   fieldLabel    the field's placeholder and name outright, when it isn't a
+ *                 reply ("Add a note"); wins over replyTo
  *   sendLabel     ("Reply"); note: the privacy line under the field
  */
 export function FeedReplies({
@@ -168,11 +172,12 @@ export function FeedReplies({
   onChange,
   onSend,
   replyTo,
+  fieldLabel,
   sendLabel = 'Reply',
   note = 'Replies are public, like the check-in.',
 }) {
   const fid = useId()
-  const fieldName = replyTo ? `Reply to ${replyTo}` : 'Reply'
+  const fieldName = fieldLabel || (replyTo ? `Reply to ${replyTo}` : 'Reply')
   return (
     <div id={id} className={s.replies}>
       {replies.length > 0 && (

@@ -153,7 +153,7 @@ const Button = forwardRef(function Button(
   }
 
   return (
-    <button {...common} type={type} disabled={disabled || undefined} aria-disabled={busy ? 'true' : undefined}>
+    <button {...common} type={type} disabled={disabled || undefined} aria-disabled={busy ? 'true' : rest['aria-disabled'] ? 'true' : undefined}>
       {inner}
     </button>
   )

@@ -105,14 +105,17 @@ function onNewWorkerActive() {
 
 // Ask the browser to re-fetch the service worker script. If a new deploy exists it
 // installs, activates (skipWaiting), and fires `controllerchange`. Resolves true
-// when an update was found. Safe to call anytime; no-ops before the SW is ready.
+// when an update was found, false when the check ran and found none, and null
+// when it couldn't run (no service worker yet, or the fetch failed, e.g.
+// offline), so a caller can say so instead of "you have the latest". Both
+// non-true answers are falsy. Safe to call anytime.
 export async function checkForUpdates() {
-  if (!_registration) return false
+  if (!_registration) return null
   try {
     await _registration.update()
     return !!(_registration.installing || _registration.waiting)
   } catch {
-    return false
+    return null
   }
 }
 

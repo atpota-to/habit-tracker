@@ -269,7 +269,15 @@ group('settings: a stored tracker as a draft reads back the same', () => {
 
   const game = { substrate: 'game', uri: 'at://x/to.atpota.tracker.game/g', value: { name: 'Darts', inputMethod: 'scorecard', format: 'versus', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }] } }
   const gd = F.draftFromTracker(game)
-  ok(!('format' in F.settingsPatch(gd, { ...gd, config: { ...gd.config, format: 'solo' } }, game, F.locksFor(game, 0))), 'game settings have no editor after create')
+  ok('format' in F.settingsPatch(gd, { ...gd, config: { ...gd.config, format: 'solo' } }, game, F.locksFor(game, 0)), 'a game with no matches can change its format')
+  {
+    // Once matches exist (P6.6): the format is fixed, a stored score column keeps its type, who wins stays open.
+    const edited = { ...gd, config: { ...gd.config, format: 'solo', scoring: { key: 'score', aggregation: 'sum', direction: 'low' }, roundFields: gd.config.roundFields.map((r) => ({ ...r, type: 'text', label: 'Points' })) } }
+    const gp = F.settingsPatch(gd, edited, game, F.locksFor(game, 3))
+    ok(!('format' in gp), 'a game with matches keeps its format')
+    ok(gp.scoring?.direction === 'low', 'who wins can change after matches')
+    ok(gp.roundFields?.[0]?.type === 'number' && gp.roundFields?.[0]?.label === 'Points', 'a stored score column keeps its type and takes its new name')
+  }
 })
 
 group('project steps keep what they had', () => {
