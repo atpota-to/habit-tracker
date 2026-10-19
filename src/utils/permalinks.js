@@ -111,7 +111,7 @@ export function isFlowPath(pathname, { firstRun = false, busy = false } = {}) {
   if (/^\/check-in\/[^/]+(\/done)?$/.test(p)) return true
   if (/^\/check-ins\/[^/]+$/.test(p)) return true
   if (p === '/profile/edit') return true
-  if (p === '/friends/groups/new') return true
+  if (p === '/friends/groups/new' || p === '/friends/groups/new-group') return true
   const rr = parseRecordRoute(p)
   return !!rr && rr.kind === 'record-edit'
 }

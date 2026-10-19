@@ -110,7 +110,7 @@ Usage: node scripts/preview/shoot.mjs [flags] <target> [target…]
 Targets (paths; the file is named from the path, e.g. /trackers/board -> trackers-board)
   /  /check-ins  /check-ins/evening  /check-in/evening  /check-in/morning/done
   /trackers  /trackers/board  /trackers/new  /friends  /friends/groups
-  /profile  /profile/edit  /settings  /settings/blocked  /notifications
+  /profile  /profile/edit  /settings  /settings/blocked  /settings/spaces  /settings/invites  /notifications
   /achievements  /leaderboard  /profile/<did>[/<tab>]  /profile/<did>/<nsid>/<rkey>[/history|/log|/edit[/<section>]]
   Fixture shortcuts (the rkeys are generated, so these look the path up):
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
@@ -896,6 +896,8 @@ function allJobs(fixture, spaceFixture) {
     job(`/profile/${mira.did}/people`, 'profile'),
     job('/settings', 'settings'),
     job('/settings/blocked', 'blocked'),
+    job('/settings/spaces', 'spaces'),
+    job('/settings/invites', 'invites'),
     job('/notifications', 'notifications'),
     job('/achievements', 'achievements'),
     job('/leaderboard', 'leaderboard'),

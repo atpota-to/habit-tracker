@@ -60,6 +60,8 @@ export const SHELL_ROUTES = [
   { path: 'space/:authority/:type/:skey/:did/:nsid/:rkey/*', element: <RecordRoute /> },
   { path: 'settings', element: page(S.Settings) },
   { path: 'settings/blocked', element: page(S.Blocked) },
+  { path: 'settings/spaces', element: page(S.Spaces) },
+  { path: 'settings/invites', element: page(S.Invites) },
   { path: 'notifications', element: page(S.Notifications) },
   { path: 'achievements', element: page(S.Achievements) },
   { path: 'leaderboard', element: page(S.Leaderboard) },
@@ -72,6 +74,7 @@ export const FOCUS_ROUTES = [
   { path: 'check-in/:id/done', element: page(S.CheckinDone) },
   { path: 'trackers/new/*', element: page(S.NewTracker) },
   { path: 'friends/groups/new', element: page(S.NewChallenge) },
+  { path: 'friends/groups/new-group', element: page(S.NewGroup) },
 ]
 
 export const routes = [

@@ -131,6 +131,9 @@ await group('nav · tabForPath', () => {
     [`/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`, 'trackers'],
     ['/settings', 'you'],
     ['/settings/blocked', 'you'],
+    ['/settings/spaces', 'you'],
+    ['/settings/invites', 'you'],
+    ['/friends/groups/new-group', 'friends'],
     ['/notifications', 'you'],
     ['/achievements', 'you'],
     ['/leaderboard', 'you'],
@@ -369,6 +372,8 @@ await group('permalinks · isFlowPath (the new flows)', () => {
     '/check-in/evening/done',
     '/check-ins/new',
     '/profile/edit',
+    '/friends/groups/new',
+    '/friends/groups/new-group',
     `/profile/${ME}/${NS}.number/run1/edit`,
     `/profile/${ME}/${NS}.number/run1/edit/goal`,
   ]) {

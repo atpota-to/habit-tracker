@@ -76,7 +76,7 @@ function BlockDialog({ open, person, onClose }) {
   )
 }
 
-function ReportDialog({ open, target, onClose }) {
+export function ReportDialog({ open, target, onClose }) {
   const { oauthClient } = useAuth()
   const { online } = useSync()
   const [reason, setReason] = useState('')

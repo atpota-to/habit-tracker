@@ -13,6 +13,7 @@ import { closeOverlay, composeHandler, getOverlays, holdsCompose, releaseHeld, u
 import ComposePreview from './ComposePreview.jsx'
 
 const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
+const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
 
 // Long enough for the sheet's exit (--dur-sheet, 240ms) before it unmounts.
 const EXIT_MS = 260
@@ -23,6 +24,11 @@ const KINDS = {
   log: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <LogSheet open={open} {...payload} onClose={onClose} />
+    </Suspense>
+  ),
+  report: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <ReportSheet open={open} target={payload?.target} onClose={onClose} />
     </Suspense>
   ),
 }

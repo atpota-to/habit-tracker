@@ -7,8 +7,8 @@
 //   closeOverlay(id)
 //   const { open, held } = useOverlays()
 //
-// Kinds today: 'compose' (the Bluesky composer; a placeholder until P6.14).
-// The log sheet (P3.8), report and moderation (P6.12), the reconcile-timer
+// Kinds today: 'compose' (the Bluesky composer; a placeholder until P6.14),
+// 'log' (the log sheet) and 'report' (openReport). The reconcile-timer
 // resolver (P6.4) and space members (P6.10) join here as they are built.
 //
 // The Bluesky composer is asked for from inside the tracker store (the first
@@ -59,6 +59,16 @@ export function openOverlay(kind, payload = null) {
  */
 export function openLogSheet(trackerUri = null, { date = null } = {}) {
   return openOverlay('log', { trackerUri, date })
+}
+
+/**
+ * Report a person, a tracker, an entry, a reply or a challenge (data-map
+ * §6.15). `target` is { type: 'account'|'tracker'|'entry'|'comment'|'challenge',
+ * did, uri?, collection?, handle?, name?, trackerName? }. Drawn by
+ * screens/moderation/ReportSheet.jsx.
+ */
+export function openReport(target) {
+  return openOverlay('report', { target })
 }
 
 /** Close one overlay (no-op when it is already gone). */
