@@ -3,7 +3,10 @@
  * the status bar (the mark, or Back, then the count and Skip), the title at
  * 22px, 32/36 Gabarito 800, the 16px gutter, and the flow foot fixed at the
  * bottom (12px 16px 30px, a rule on top). Desktop: the light FocusBar over
- * one centred 640px column on the canvas, the foot under the column.
+ * one centred 640px surface panel on the canvas (DD1's card ring, as the
+ * sign-in pages and Settings), the foot at its bottom. On the panel the
+ * controls keep their phone faces (--sunken on white), which on the bare
+ * canvas would all but vanish (1.03:1).
  */
 
 .screen {
@@ -155,6 +158,22 @@
 
 .other {
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.otherNote {
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+}
+
+.otherNote:empty {
+  display: none;
 }
 
 .addBtn {
@@ -253,6 +272,21 @@
   gap: var(--s-3);
 }
 
+.inviteHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inviteHandle {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
 .inviteTitle {
   margin: 0;
   font-family: var(--font-display);
@@ -278,6 +312,18 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
+}
+
+/* A Bluesky profile that couldn't be checked: the words, and Try again. */
+.retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+}
+
+.retry .note {
+  flex: 1 1 240px;
 }
 
 /* ---- D0b: when, and who ------------------------------------------------ */
@@ -349,6 +395,14 @@
 
 .whoRow:last-child {
   box-shadow: none;
+}
+
+.dataWorks {
+  margin-top: var(--s-3);
+}
+
+.dataBody {
+  padding: var(--s-3) 0 0;
 }
 
 .swatch {
@@ -439,14 +493,22 @@
     background: var(--canvas);
   }
 
+  /* The panel: 640px of content in 40px of padding, 48px under the bar. */
   .body {
-    max-width: calc(640px + 2 * var(--main-pad));
-    padding: 0 var(--main-pad);
+    flex: none;
+    width: calc(100% - 2 * var(--main-pad));
+    max-width: calc(640px + 2 * var(--s-10));
+    margin: var(--s-12) auto var(--s-16);
+    padding: 0 var(--s-10);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
   }
 
+  /* The last line of a step clears the foot's rule by 32px. */
   .content {
     flex: none;
-    padding: var(--s-10) 0 0;
+    padding: var(--s-10) 0 var(--s-8);
     gap: var(--s-5);
   }
 
@@ -459,12 +521,14 @@
     line-height: var(--lh-title-xl);
   }
 
-  /* Under the column, sticking to the window's foot when the step is taller
-     (DD4), with a rule on top so the column never seems cut off. */
+  /* The panel's foot, sticking to the window's foot when the step is
+     taller (DD4), with a rule on top so the panel never seems cut off. */
   .foot {
-    padding: var(--s-5) 0 var(--s-8);
-    background: var(--canvas);
-    box-shadow: var(--shadow-hairline-top);
+    margin: 0 calc(-1 * var(--s-10));
+    padding: var(--s-5) var(--s-10) var(--s-6);
+    border-radius: 0 0 var(--r-card-lg) var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-hairline-top), inset 1px 0 0 var(--fill-2), inset -1px 0 0 var(--fill-2), inset 0 -1px 0 var(--fill-2);
   }
 
   .footRow {

@@ -1314,15 +1314,16 @@ group('games', () => {
   ok(game.matchRecord(golf, eOf(darts)).best === 90, 'a low game takes its lowest')
   ok(game.recordLine(3, 1) === '3–1' && game.recordLine(3, 1, 2) === '3–1–2', 'recordLine')
   ok(game.matchReading(darts, eOf(darts)[0]) === 'Won' && game.matchReading(darts, eOf(darts)[1]) === 'Lost', 'a finished match reads its result')
-  ok(game.matchReading(darts, eOf(darts)[2], { liveRkey: 'live1' }) === '121–98' && noEmDash(game.matchReading(darts, eOf(darts)[2])), 'a match in play reads its score, no em dash')
-  ok(game.matchReading({ value: { format: 'versus' } }, { rkey: 'x', value: {} }, { liveRkey: 'x' }) === 'Playing' && game.matchReading({ value: {} }, { rkey: 'y', value: {} }) === 'Unfinished', 'no score yet')
+  ok(game.matchReading(darts, eOf(darts)[2]) === '121–98' && noEmDash(game.matchReading(darts, eOf(darts)[2])), 'an unfinished match reads its score, no em dash')
+  ok(game.matchReading(darts, { ...eOf(darts)[2], rkey: 'live1' }, { liveRkey: 'live1' }) === 'In play · 121–98', 'the match in play says so, never like a finished one')
+  ok(game.matchReading({ value: { format: 'versus' } }, { rkey: 'x', value: {} }, { liveRkey: 'x' }) === 'In play' && game.matchReading({ value: {} }, { rkey: 'y', value: {} }) === 'Unfinished', 'no score yet')
   ok(game.readingOf === game.matchReading, 'readingOf is matchReading')
   ok(game.matchWho(darts, eOf(darts)[0]) === 'vs Sam · 2 rounds' && game.matchWho({ value: { format: 'solo' } }, { value: {} }) === 'Solo', 'matchWho')
   const derivedT = { ...darts, value: { ...darts.value, resultMode: 'derived' } }
   ok(game.derivedResult(derivedT, eOf(darts)[2]) === 'win' && game.derivedResult(derivedT, null) === null && game.derivedResult({ value: { format: 'solo' } }, eOf(darts)[2]) === null, 'derivedResult')
   ok(same(game.endButton('manual', null, null), { label: 'Pick a result', disabled: true, result: null }), 'a manual end needs a pick')
-  ok(same(game.endButton('manual', 'draw', 'win'), { label: 'End: drew', disabled: false, result: 'draw' }), 'a manual end records the pick')
-  ok(game.endButton('derived', null, 'win').label === 'End: won' && game.endButton('derived', null, null).label === 'End the match' && game.endButton('none').label === 'End the match', 'a derived end says what it records')
+  ok(same(game.endButton('manual', 'draw', 'win'), { label: 'End as a draw', disabled: false, result: 'draw' }), 'a manual end records the pick')
+  ok(game.endButton('derived', null, 'win').label === 'End as a win' && game.endButton('derived', null, null).label === 'End the match' && game.endButton('none').label === 'End the match', 'a derived end says what it records')
 })
 
 /* ==========================================================================
@@ -1567,6 +1568,8 @@ export const startClock = (...a) => call('startClock', ...a)
 export const stopClock = async (...a) => call('stopClock', ...a)
 export const connectTracker = async (...a) => call('connectTracker', ...a)
 export const disconnectTracker = async (...a) => call('disconnectTracker', ...a)
+export const updateTracker = async (...a) => call('updateTracker', ...a)
+export const trackerByUri = (uri) => (G().state.trackers || []).find((t) => t.uri === uri) || null
 `
 const HOOK_TOAST = 'export const pushToast = (...a) => globalThis.__hooks.toasts.push(a[0])'
 const HOOK_AUTH = 'export const useAuth = () => globalThis.__hooks.auth'
@@ -1775,6 +1778,32 @@ if (esbuild) {
       fresh.render()
       fresh.result.begin()
       ok(!fresh.result.connected && same(fresh.result.draft, { metric: 'count', dateField: 'createdAt', filters: [] }), 'an unconnected tracker begins on a fresh count')
+      // A first connection sets how it is counted: the source's words, whole numbers.
+      ok(fresh.result.offer.can && fresh.result.shapes && fresh.result.unit === '', 'nothing logged: it can be connected, and the save sets its unit')
+      fresh.result.pickSource('app.bsky.feed.post')
+      fresh.render()
+      ok(fresh.result.unit === 'posts' && fresh.result.dirty, `the unit follows the source: ${fresh.result.unit}`)
+      fresh.result.pickMetric('distinct')
+      fresh.render()
+      ok(fresh.result.unit === '', 'new ones are not posts')
+      fresh.result.pickMetric('count')
+      fresh.render()
+      fresh.result.setUnit('links')
+      fresh.render()
+      fresh.result.pickSource('fm.teal.alpha.feed.play')
+      fresh.render()
+      ok(fresh.result.unit === 'links', 'a typed unit stays')
+      reset()
+      ok((await fresh.result.save()) === true, 'it connects')
+      const up = callsOf('updateTracker')[0]
+      ok(same(G.calls.map((c) => c[0]), ['updateTracker', 'connectTracker']) && up[2].unit === 'links' && up[2].scale === 0, `the unit and whole numbers are written before the connection: ${JSON.stringify(up?.[2])}`)
+      ok(callsOf('connectTracker')[0][2].collection === 'fm.teal.alpha.feed.play' && callsOf('connectTracker')[0][2].dateField === 'playedTime', 'teal.fm plays by playedTime')
+      const logged = H.renderHook(() => H.useConnectionEditor(weight, { entryCount: 7 }))
+      logged.render()
+      ok(!logged.result.offer.can && logged.result.offer.why === 'logged', 'days logged: a new tracker instead')
+      const counted = H.renderHook(() => H.useConnectionEditor(posts, { entryCount: 12 }))
+      counted.render()
+      ok(counted.result.locked && !counted.result.shapes, 'counted days fix the source')
     })
 
     await groupAsync('hooks · useTrackerDraft', async () => {

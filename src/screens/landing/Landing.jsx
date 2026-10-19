@@ -11,12 +11,20 @@
 // space with SPACE_COPY.notEncrypted). Sign in and Create an account are the
 // way in: a sticky foot on a phone, the header and the hero on desktop.
 //
+// The sample is drawn at the Sunday evening on or before the visit
+// (landingModel), so it is a whole week on any day. Its pieces sit under one
+// (visually hidden) "A sample week" heading, a level below the page's own
+// sections. An OAuth error returns here (the backend sends every failure to
+// the bare origin), so useAuth().authError is said at the top in the
+// sign-in's words. The tab reads "[App name] · Check in once or twice a day".
+//
 // No route of its own: the root's gate draws it at / while nobody is signed
 // in (app/AppRoot.jsx), so the main keeps the signed-out entry's screen key,
 // "sign-in" (the preview harness's contract), with data-view="landing".
 import { useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  AlertIcon,
   Board,
   Button,
   Card,
@@ -39,12 +47,16 @@ import {
 import SkipLink from '../../app/SkipLink.jsx'
 import { Screen } from '../../app/Screen.jsx'
 import { useRouteFocus } from '../../app/useRouteFocus.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { SPACE_COPY } from '../../constants/spaces.js'
 import { landingModel } from '../../utils/landingModel.js'
+import { landingMoment } from '../../utils/landingSample.js'
 import { dayKey } from '../../utils/dates.js'
-import Brand from '../auth/Brand.jsx'
+import Brand, { APP_NAME } from '../auth/Brand.jsx'
+import { signInErrorWords } from '../auth/authWords.js'
+import { useDocumentTitle } from '../auth/useDocumentTitle.js'
+import DataLevels from './DataLevels.jsx'
 import s from './Landing.module.css'
 
 const SIGN_IN = '/sign-in'
@@ -123,10 +135,20 @@ function WayIn({ size = 'lg', quiet = false, className }) {
   )
 }
 
-/** The Mood card (D2): five answers that work here and save nothing. */
+/**
+ * The Mood card (D2): five answers that work here (the sample note above
+ * says nothing is saved), and the undo strip's words after one ("Mood:
+ * Good", Undo). Undo puts focus back on the answers, so it is never lost.
+ */
 function MoodCard({ mood, phone, cardRef }) {
   const [value, setValue] = useState(null)
   const word = value != null ? mood.options.find((o) => o.value === value)?.label : null
+  const undo = () => {
+    const card = cardRef.current
+    const radio = card?.querySelector('[role="radio"][aria-checked="true"]') || card?.querySelector('[role="radio"]')
+    radio?.focus()
+    setValue(null)
+  }
   return (
     <div className={s.cardStage}>
       <CheckinCard
@@ -137,7 +159,7 @@ function MoodCard({ mood, phone, cardRef }) {
         name={mood.name}
         offProfile={mood.offProfile}
         question={mood.question}
-        hint="Tap an answer. Here it saves nothing."
+        hint={phone ? 'Tap an answer.' : 'Pick an answer.'}
         layout="phone"
         context={
           <MiniLine
@@ -163,10 +185,10 @@ function MoodCard({ mood, phone, cardRef }) {
       </CheckinCard>
       <div className={s.cardAfter}>
         <p role="status" className={s.cardStatus}>
-          {word ? `Mood: ${word}. In the app it’s saved to your account, and the next card slides in.` : ''}
+          {word ? `Mood: ${word}` : ''}
         </p>
         {word && (
-          <Button variant="text" size="sm" onClick={() => setValue(null)}>
+          <Button variant="text" size="sm" onClick={undo}>
             Undo
           </Button>
         )}
@@ -175,42 +197,25 @@ function MoodCard({ mood, phone, cardRef }) {
   )
 }
 
-const DATA_WORDS = [
-  {
-    id: 'public',
-    icon: <Icons.globe size={20} />,
-    word: 'Public',
-    text: 'On your profile and in friends’ feeds, like a Bluesky post.',
-  },
-  {
-    id: 'off',
-    icon: <Icons.eyeOff size={20} />,
-    word: 'Off your profile',
-    text: 'Kept off feeds and your profile here. The record can still be looked up, like an unlisted link. New trackers start here.',
-  },
-  {
-    id: 'space',
-    icon: <Icons.lock size={20} />,
-    word: 'A private space',
-    text: 'Only the people in it can ask for it.',
-    more: SPACE_COPY.notEncrypted,
-  },
-]
-
 export default function Landing() {
   useRouteFocus()
+  useDocumentTitle(`${APP_NAME} · Check in once or twice a day`)
   const titleId = useId()
   const phone = useIsMobile()
+  const { authError } = useAuth()
+  const errorWords = signInErrorWords(authError)
   const now = useMinute()
-  const minute = `${dayKey(now)} ${now.getHours()}:${now.getMinutes()}`
-  // One model a minute: the sample's today fills in as the clock passes.
-  const model = useMemo(() => landingModel(now), [minute])
+  // The sample is drawn at the Sunday evening on or before now, so it only
+  // changes when a new week begins.
+  const week = dayKey(landingMoment(now))
+  const model = useMemo(() => landingModel(now), [week]) // eslint-disable-line react-hooks/exhaustive-deps
   const cardRef = useRef(null)
 
   const tryCard = () => {
     const card = cardRef.current
     if (!card) return
-    card.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    card.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
     card.querySelector('[data-question]')?.focus({ preventScroll: true })
   }
 
@@ -227,7 +232,13 @@ export default function Landing() {
         </header>
 
         <div className={s.page}>
-          <section className={s.hero} aria-labelledby={titleId}>
+          {errorWords && (
+            <p className={s.alert} role="alert">
+              <AlertIcon />
+              <span>{errorWords}</span>
+            </p>
+          )}
+          <div className={s.hero}>
             <div className={s.heroText}>
               <h1 id={titleId} className={s.title}>
                 Check in once or twice a day. Track anything.
@@ -237,12 +248,13 @@ export default function Landing() {
               <p className={s.small}>Sign in with Bluesky, or any account on the AT Protocol.</p>
             </div>
             <div className={s.heroSample}>
+              <h2 className="sr">A sample week</h2>
               <p className={s.sampleNote}>
-                <span className={s.sampleTag}>Sample</span> A week of someone’s trackers. Nothing here is saved.
+                <span className={s.sampleTag}>Sample</span> Someone’s week, on a Sunday evening. Nothing here is saved.
               </p>
               <CheckinHero
                 name={h.name}
-                headingLevel={2}
+                headingLevel={3}
                 remaining={h.remaining}
                 line={phone ? h.line : h.lineDesktop}
                 streak={h.streak}
@@ -252,10 +264,10 @@ export default function Landing() {
                 layout={phone ? 'phone' : 'desktop'}
               />
             </div>
-          </section>
+          </div>
 
           {!phone && (
-            <Card title="This week" meta="the sample" className={s.week} pad="list">
+            <Card as="div" title="This week" meta="the sample" headingLevel={3} className={s.week} pad="list">
               <Ledger
                 caption={model.ledger.caption}
                 days={model.ledger.days}
@@ -268,11 +280,9 @@ export default function Landing() {
             </Card>
           )}
 
-          <section className={s.split} aria-labelledby={`${titleId}-how`}>
+          <section className={s.split}>
             <div className={s.words}>
-              <h2 id={`${titleId}-how`} className={s.h2}>
-                How a check-in works
-              </h2>
+              <h2 className={s.h2}>How a check-in works</h2>
               <p>
                 A check-in gathers the trackers you want to be asked about, morning or evening or whenever, and goes through them one card at a time.
                 A rating is five answers, an amount is one number, a workout can repeat last time. About two minutes, then you’re done.
@@ -282,11 +292,9 @@ export default function Landing() {
             <MoodCard mood={model.mood} phone={phone} cardRef={cardRef} />
           </section>
 
-          <section className={s.split} aria-labelledby={`${titleId}-trackers`}>
+          <section className={s.split}>
             <div className={s.words}>
-              <h2 id={`${titleId}-trackers`} className={s.h2}>
-                Trackers without a check-in
-              </h2>
+              <h2 className={s.h2}>Trackers without a check-in</h2>
               <p>
                 The check-in is optional. Every tracker also logs in one tap from Trackers, and its own page logs any day with an exact value, edits
                 its history and changes every setting.
@@ -299,50 +307,29 @@ export default function Landing() {
             </Board>
           </section>
 
-          <section className={s.split} aria-labelledby={`${titleId}-friends`}>
+          <section className={s.split}>
             <div className={s.words}>
-              <h2 id={`${titleId}-friends`} className={s.h2}>
-                Friends and challenges
-              </h2>
+              <h2 className={s.h2}>Friends and challenges</h2>
               <p>Follow friends to see their check-ins: what they logged, never a score. Groups run challenges, and a challenge names ranks, not people.</p>
             </div>
-            <Card title={model.challenge.name} meta={model.challenge.meta} headingLevel={3} className={s.challenge}>
+            <Card as="div" title={model.challenge.name} meta={model.challenge.meta} headingLevel={3} className={s.challenge}>
               <Standings rows={model.challenge.rows} color={model.challenge.color} unit={model.challenge.unit} ariaLabel={`${model.challenge.name} standings`} />
               <p className={s.rankLine}>{model.challenge.line}</p>
             </Card>
           </section>
 
-          <section className={s.data} aria-labelledby={`${titleId}-data`}>
-            <h2 id={`${titleId}-data`} className={s.h2}>
-              How your data works
-            </h2>
+          <section className={s.data}>
+            <h2 className={s.h2}>How your data works</h2>
             <p className={s.dataLede}>
               Your account lives on a host you choose, called a PDS: Bluesky runs one, so do others, and you can run your own. Every tracker and every
               entry is a record in that account, readable by any app on the AT Protocol, and it moves with you if you change hosts.
             </p>
-            <dl className={s.levels}>
-              {DATA_WORDS.map((d) => (
-                <div key={d.id} className={s.level}>
-                  <dt>
-                    <span className={s.levelIcon} aria-hidden="true">
-                      {d.icon}
-                    </span>
-                    {d.word}
-                  </dt>
-                  <dd>
-                    {d.text}
-                    {d.more && <span className={s.more}>{d.more}</span>}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <DataLevels layout="landing" />
           </section>
 
           {!phone && (
-            <section className={s.end} aria-labelledby={`${titleId}-start`}>
-              <h2 id={`${titleId}-start`} className={s.h2}>
-                Start with what you already keep track of
-              </h2>
+            <section className={s.end}>
+              <h2 className={s.h2}>Start with what you already keep track of</h2>
               <p>Pick a few things, say when to check in, and that’s it. You can change any of it later.</p>
               <div className={s.wayIn}>
                 <Button variant="outline" href={CREATE} linkAs={Link} state={{ from: '/' }}>

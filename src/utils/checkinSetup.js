@@ -550,7 +550,7 @@ export function windowCrossesMidnight(w) {
 export function notAskedWhy(t) {
   if (!t) return ''
   if (inSpace(t)) return 'In a space, so it can’t be added: anyone can look up a check-in'
-  if (hasConnection(t)) return `Tracks itself from ${sourceName(t.value?.connection?.collection)}, so a check-in doesn’t ask it`
+  if (hasConnection(t)) return `Logs itself from ${sourceName(t.value?.connection?.collection)}, so a check-in doesn’t ask it`
   if (t.value?.archivedAt) return 'Archived, so it isn’t asked'
   return ''
 }

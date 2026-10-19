@@ -28,6 +28,7 @@ import {
   pushSupportFrom,
   reminderRow,
   reminderPrivacy,
+  deviceReminds,
 } from '../src/utils/reminders.js'
 import { occurrencesFor } from '../src/utils/checkin.js'
 
@@ -172,6 +173,12 @@ group('the row, state by state', () => {
   expect({ busy: 'off', on: true }, 'turning-off', false, true, true)
   expect({ online: false, on: true }, 'offline', true, true, false)
   expect({ on: true, pending: true }, 'pending', true, false, true)
+  // An unsaved edit that can't remind, over a check-in that does: Save ends it, and the row says so.
+  const ends = expect({ eligibility: 'kind', on: true, endsOnSave: true }, 'kind', false, true, false)
+  ok(ends.description === `${REMINDER_COPY.kind} ${REMINDER_COPY.endsOnSave}`, 'a new kind says Save turns the reminder off')
+  ok(row({ eligibility: 'no-time', on: true, endsOnSave: true }).description === `${REMINDER_COPY.noTime} ${REMINDER_COPY.endsOnSave}`, 'so does a cleared time')
+  ok(row({ eligibility: 'kind' }).description === REMINDER_COPY.kind, 'without a reminder to end, just the reason')
+  ok(row({ endsOnSave: true }).state === 'off' || row({ endsOnSave: true }).description === '', 'endsOnSave only speaks for an edit that can’t remind')
   ok(row({ support: 'unsupported', config: 'unconfigured', permission: 'denied' }).state === 'unsupported', 'the browser comes first')
   ok(row({ support: 'ios-home-screen', eligibility: 'kind' }).state === 'ios', 'then the home screen')
   ok(row({ eligibility: 'kind', config: 'unconfigured' }).state === 'kind', 'then the check-in')
@@ -203,7 +210,14 @@ group('the words', () => {
   ok(/server/.test(reminderPrivacy('times')) && /not to your public records/.test(reminderPrivacy('times')), 'says where they go and where they don’t')
   ok(!/encrypt|private\b/i.test(reminderPrivacy('times')), 'never calls it encrypted or private')
   ok(/not the times/.test(PRIVACY_LINE_REMINDING), 'the When line stays true with reminders on')
-  ok(REMINDER_COPY.ios.startsWith('On iPhone, add the app to your home screen first'), 'the iPhone words')
+  ok(REMINDER_COPY.ios.startsWith('Add the app to your home screen first') && !/iPhone|iPad/.test(REMINDER_COPY.ios), 'the home screen words name no device (iPhone and iPad both)')
+  ok(!/^Turning this on/.test(reminderPrivacy('times')) && /^Reminders send/.test(reminderPrivacy('times')), 'the privacy sentence is true with the switch on or off')
+})
+
+group('the check-ins privacy line follows the device', () => {
+  ok(deviceReminds({ checkins: { evening: { times: ['20:30'], remind: true } } }) === true, 'one check-in reminding: the server may hold its times')
+  ok(deviceReminds({ checkins: { evening: { times: ['20:30'] }, mood: { remind: false } } }) === false, 'none reminding: the times stay on the device')
+  ok(deviceReminds({}) === false && deviceReminds(null) === false, 'nothing known: none')
 })
 
 console.log('')

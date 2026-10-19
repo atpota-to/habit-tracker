@@ -195,11 +195,13 @@ function DatasetParts({ tracker, entries, headingLevel }) {
 }
 
 /**
- * @param {{ tracker, compact?: boolean, headingLevel?: 2|3, editable?: boolean, history?: boolean }} props
+ * @param {{ tracker, compact?: boolean, headingLevel?: 2|3, editable?: boolean, history?: boolean, conflicts?: boolean }} props
  *   `compact` is the inspector; `history` false leaves the history to the
- *   caller (the page puts it in a rail on desktop).
+ *   caller (the page puts it in a rail on desktop); `conflicts` false leaves
+ *   a time tracker's double stop to the caller (the desktop page draws it
+ *   above its foot).
  */
-export default function TrackerBody({ tracker, compact = false, headingLevel = 2, editable = true, history = true }) {
+export default function TrackerBody({ tracker, compact = false, headingLevel = 2, editable = true, history = true, conflicts = true }) {
   const store = useTrackers()
   const now = useMinute()
   const { liveFor } = useTrackerClock()
@@ -211,7 +213,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
     <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')}>
       {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveFor(tracker.uri)} />}
       {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
-      {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
+      {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
       {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
       {substrate !== 'project' && <MonthSection {...props} />}

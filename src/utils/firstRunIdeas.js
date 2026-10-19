@@ -13,6 +13,8 @@
 //                 group's presets as ideas, minus the ones IDEAS already
 //                 covers (Water, Sleep, Mood, Meditation, Steps, Coffee).
 //
+//   findIdea()    the idea typed words already name ("water" is the Water chip)
+//
 // An idea is { id, label, note?, preset, prompt?, slot, sensitive?, asked }:
 //   id         'idea:<key>' (IDEAS), 'preset:<preset id>' (the catalogue) or
 //              'custom:<words>' (typed under "Something else?")
@@ -236,6 +238,18 @@ export function customIdea(text) {
     asked: true,
     preset: { substrate: 'number', inputMethod: 'toggle', name: label },
   }
+}
+
+/**
+ * The idea already on the page that typed words name ("water", " Water "
+ * find the Water chip), from an ideaIndex() map; null when none does. So
+ * "Something else?" presses the chip instead of adding a second Water.
+ */
+export function findIdea(text, index) {
+  const key = customName(text).toLowerCase()
+  if (!key || !index) return null
+  for (const i of index.values()) if (String(i?.label || '').trim().replace(/\s+/g, ' ').toLowerCase() === key) return i
+  return null
 }
 
 /** Every idea first run knows (IDEAS, then the catalogue), by id. */

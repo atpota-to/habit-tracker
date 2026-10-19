@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { BackendOAuthClient } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces } from '../state/spaceStore.js'
+import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import { pushToast } from '../state/toastStore.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'
@@ -150,6 +151,9 @@ async function signOutEverywhere(opts) {
   resetSpaces({ forgetCache: true })
   rememberSession(false)
   setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null })
+  // Reminders (P6.3): the browser's push subscription is dropped before the
+  // reload can cut it off (offline, the backend's logout couldn't delete it).
+  await settleDeviceSignOut()
   if (reload && typeof window !== 'undefined') window.location.replace('/')
   return { ok: true }
 }

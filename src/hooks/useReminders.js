@@ -6,7 +6,8 @@
 //                  the press itself (Safari needs the gesture), then turns the
 //                  reminder on or off on the backend
 //   r.kind         the schedule kind as edited (the privacy sentence's word)
-//   r.reminding    this device has the reminder on (the When line changes)
+//   r.reminding    this app's server holds, or after Save will hold, this
+//                  device's times for it (the When line changes)
 //   r.afterSave(res, draft)   after the page's Save: send what was saved
 //   r.discard()    drop a choice that was waiting for Save
 //   r.forget()     the check-in is being deleted: drop its reminder
@@ -14,17 +15,28 @@
 // When the check-in as edited asks at different moments from the one saved
 // (or it's new), turning the switch on subscribes now and sends the schedule
 // on Save ("Turns on when you save"), so the backend never holds times that
-// were never saved. While the page is open it also keeps the backend in step:
-// a schedule saved elsewhere, a new time zone, a schedule the backend lost.
+// were never saved.
 //
-// Also exported for pages that hold no form: useReminderSync / syncReminders
-// (the check-ins list re-sends what changed for every check-in this device
-// reminds about).
+//   useAppReminders()   mounted once at the root (app/AppRoot.jsx), so every
+//                       reminder this device has stays in step wherever the
+//                       app is open: on sign-in, on coming online, on coming
+//                       back to the app after a while (a sign-out elsewhere
+//                       deletes this device's reminders on the server), on a
+//                       new time zone, when the push service changes this
+//                       browser's subscription; it turns them off when
+//                       notifications are blocked or the server says
+//                       reminders are off, and routes a pressed reminder
+//                       inside the app (so a form's leave guard still asks).
+//   syncReminders(...)  the same, once (first run calls it after a replay).
+//
+// Every step for one check-in runs one at a time (`serial`), so a sync in
+// flight can't put back a reminder the switch has just turned off.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useSync } from '../state/syncStore.js'
-import { useCheckinConfig } from '../state/trackerStore.js'
-import { deviceSettingsFor, setCheckinDevice } from '../state/checkinDevice.js'
+import { useCheckinConfig, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
+import { deviceSettingsFor, setCheckinDevice, useCheckinDevice } from '../state/checkinDevice.js'
+import { getNavigator } from '../state/router.js'
 import { pushToast } from '../state/toastStore.js'
 import * as push from '../services/pushService.js'
 import { reminderEligibility, reminderFingerprint, reminderRow, reminderSchedule, sameMoments } from '../utils/reminders.js'
@@ -35,6 +47,9 @@ const OFF_FAILED = 'Reminders couldn’t be turned off. Try again.'
 const NO_WORKER = 'This browser couldn’t set up reminders. Reload the app and try again.'
 const SAVE_FAILED = 'The reminder wasn’t updated. Open the check-in again to try once more.'
 
+// Coming back to the app after this long asks the server again.
+const RECHECK_MS = 15 * 60 * 1000
+
 /** This device's IANA time zone ('Europe/London'); 'UTC' when the browser won't say. */
 export function deviceTimeZone() {
   try {
@@ -44,77 +59,139 @@ export function deviceTimeZone() {
   }
 }
 
+/** The device's time zone, read again whenever the app comes back to the front (a flight, a new zone). */
+export function useDeviceTimeZone() {
+  const [zone, setZone] = useState(deviceTimeZone)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined
+    const read = () => setZone(deviceTimeZone())
+    const onVisible = () => document.visibilityState === 'visible' && read()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', read)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', read)
+    }
+  }, [])
+  return zone
+}
+
 /* ==========================================================================
    Plain steps (they outlive the page: Save leaves it straight away)
    ========================================================================== */
 
+// One check-in's steps run one after another.
+const locks = new Map()
+function serial(checkinId, fn) {
+  const prev = locks.get(checkinId) || Promise.resolve()
+  const next = prev.catch(() => {}).then(fn)
+  locks.set(checkinId, next)
+  next
+    .catch(() => {})
+    .finally(() => {
+      if (locks.get(checkinId) === next) locks.delete(checkinId)
+    })
+  return next
+}
+
+// Something changed for every reminder at once (a new subscription): the
+// app-level sync runs again.
+const resyncListeners = new Set()
+function requestResync() {
+  resyncListeners.forEach((l) => l())
+}
+
 // Send one check-in's schedule with this browser's subscription, and mark the
 // device as reminded. Throws when the backend refuses or can't be reached.
-async function register({ oauthClient, did, schedule, subscription }) {
+async function registerNow({ oauthClient, did, schedule, subscription }) {
+  const before = push.sentEndpoint(did)
   await push.putReminder(oauthClient, subscription, schedule)
   push.rememberSent(did, schedule.checkinId, reminderFingerprint(schedule), subscription.endpoint)
   setCheckinDevice(schedule.checkinId, { remind: true })
+  if (before && before !== subscription.endpoint) {
+    // A new subscription (the push service changed it, or the server's keys
+    // did): the old one's reminders go, and the others move to this one.
+    push.deleteReminder(oauthClient, before, null).catch(() => {})
+    requestResync()
+  }
 }
 
-/**
- * Turn one check-in's reminder off on this device: off on the backend, the
- * browser's subscription dropped when it was the last one, the device flag
- * cleared. Throws (and changes nothing here) when the backend can't be told.
- */
-export async function turnReminderOff({ oauthClient, did, checkinId }) {
+// Off on the backend (by this browser's subscription, or the endpoint it last
+// sent with when the browser has dropped it: notifications blocked), the
+// subscription dropped when it was the last one, the device flag cleared.
+// Throws (and changes nothing here) when the backend can't be told.
+async function offNow({ oauthClient, did, checkinId }) {
   const sub = await push.deviceSubscription()
-  if (sub) {
-    const { remaining } = await push.deleteReminder(oauthClient, sub.endpoint, checkinId)
-    if (!remaining) await sub.unsubscribe().catch(() => {})
+  const endpoint = sub?.endpoint || push.sentEndpoint(did)
+  if (endpoint) {
+    const { remaining } = await push.deleteReminder(oauthClient, endpoint, checkinId)
+    if (!remaining && sub) await sub.unsubscribe().catch(() => {})
   }
   push.forgetSent(did, checkinId)
   setCheckinDevice(checkinId, { remind: false })
+}
+
+/** Turn one check-in's reminder off on this device. Throws when the backend can't be told. */
+export function turnReminderOff({ oauthClient, did, checkinId }) {
+  return serial(checkinId, () => offNow({ oauthClient, did, checkinId }))
 }
 
 /**
  * Bring the backend in step for one check-in this device reminds about.
  * `schedule` null means it can't remind any more (its kind changed): off.
  * `listed` false (the backend said it hasn't got it) forces a re-send.
+ * `ifFlagged`: only while the device still has it on (a sync, not a press).
  * Resolves 'sent' | 'same' | 'off' | 'unknown'.
  */
-export async function syncReminder({ oauthClient, did, checkinId, schedule, listed }) {
-  if (!schedule) {
-    await turnReminderOff({ oauthClient, did, checkinId })
-    return 'off'
-  }
-  let sub = await push.deviceSubscription()
-  if (!sub) {
-    // The subscription went (cleared, expired, another key): get a new one
-    // when permission still stands, else this device isn't reminded any more.
-    const config = await push.getPushConfig()
-    if (config.status !== 'configured') return 'unknown'
-    const got = push.notificationPermission() === 'granted' ? await push.subscribeDevice(config.publicKey) : { ok: false }
-    if (!got.ok) {
-      push.forgetSent(did, checkinId)
-      setCheckinDevice(checkinId, { remind: false })
+export function syncReminder({ oauthClient, did, checkinId, schedule, listed, ifFlagged = false }) {
+  return serial(checkinId, async () => {
+    if (ifFlagged && !deviceSettingsFor(checkinId).remind) return 'off'
+    if (!schedule) {
+      await offNow({ oauthClient, did, checkinId })
       return 'off'
     }
-    sub = got.subscription
-  }
-  if (listed !== false && push.sentFingerprint(did, checkinId, sub.endpoint) === reminderFingerprint(schedule)) return 'same'
-  await register({ oauthClient, did, schedule, subscription: sub })
-  return 'sent'
+    let sub = await push.deviceSubscription()
+    if (!sub) {
+      // The subscription went (cleared, expired, another key): get a new one
+      // when permission still stands, else this device isn't reminded any more.
+      const config = await push.getPushConfig()
+      if (config.status !== 'configured') return 'unknown'
+      const got = push.notificationPermission() === 'granted' ? await push.subscribeDevice(config.publicKey) : { ok: false, reason: 'denied' }
+      if (!got.ok) {
+        // A worker still installing is asked again next time.
+        if (got.reason === 'no-worker' || got.reason === 'failed') return 'unknown'
+        await offNow({ oauthClient, did, checkinId })
+        return 'off'
+      }
+      sub = got.subscription
+    }
+    if (listed !== false && push.sentFingerprint(did, checkinId, sub.endpoint) === reminderFingerprint(schedule)) return 'same'
+    await registerNow({ oauthClient, did, schedule, subscription: sub })
+    return 'sent'
+  })
 }
 
-/**
- * The check-ins list: re-send what changed for every check-in this device
- * reminds about (a new time zone, a rename or pause on another device), put
- * back what the backend lost, and turn off reminders for check-ins that are
- * gone (only once the check-ins record is `known`). Quiet: never toasts,
- * never throws.
- */
-export async function syncReminders({ oauthClient, did, checkins, deviceSnap, pausedUntil = null, known = false }) {
+const flaggedIds = (deviceSnap) =>
+  Object.entries(deviceSnap?.checkins || {})
+    .filter(([, v]) => v?.remind === true)
+    .map(([id]) => id)
+    .sort()
+
+async function syncOnce({ oauthClient, did, checkins, deviceSnap, pausedUntil = null, known = false, timezone }) {
   try {
-    const flagged = Object.entries(deviceSnap?.checkins || {})
-      .filter(([, v]) => v?.remind === true)
-      .map(([id]) => id)
+    const flagged = flaggedIds(deviceSnap)
     if (!did || !flagged.length || push.pushSupport() !== 'ok') return
     const config = await push.getPushConfig()
+    // Off on this device: notifications blocked in the browser, or the
+    // server itself says reminders are off. Its copy of the times goes too.
+    if (push.notificationPermission() === 'denied' || (config.status === 'unconfigured' && config.said)) {
+      for (const id of flagged) {
+        try {
+          await turnReminderOff({ oauthClient, did, checkinId: id })
+        } catch {}
+      }
+      return
+    }
     if (config.status !== 'configured') return
     const sub = await push.deviceSubscription()
     let listed = null
@@ -124,7 +201,7 @@ export async function syncReminders({ oauthClient, did, checkins, deviceSnap, pa
         if (Array.isArray(st.checkins)) listed = new Set(st.checkins.map((c) => c.checkinId))
       } catch {}
     }
-    const timezone = deviceTimeZone()
+    const zone = timezone || deviceTimeZone()
     for (const id of flagged) {
       const checkin = (checkins || []).find((c) => c?.id === id)
       try {
@@ -132,11 +209,40 @@ export async function syncReminders({ oauthClient, did, checkins, deviceSnap, pa
           if (known) await turnReminderOff({ oauthClient, did, checkinId: id })
           continue
         }
-        const schedule = reminderSchedule(checkin, deviceSettingsFor(id), { timezone, pausedUntil })
-        await syncReminder({ oauthClient, did, checkinId: id, schedule, listed: listed ? listed.has(id) : undefined })
+        const schedule = reminderSchedule(checkin, deviceSettingsFor(id), { timezone: zone, pausedUntil })
+        await syncReminder({ oauthClient, did, checkinId: id, schedule, listed: listed ? listed.has(id) : undefined, ifFlagged: true })
       } catch {}
     }
   } catch {}
+}
+
+/**
+ * Re-send what changed for every check-in this device reminds about (a new
+ * time zone, a rename or pause on another device), put back what the backend
+ * lost, turn off reminders for check-ins that are gone (only once the
+ * check-ins record is `known` from a load), and turn them all off when
+ * notifications are blocked or the server says reminders are off. Quiet:
+ * never toasts, never throws. One run at a time; a call during a run is run
+ * once more after it.
+ */
+let _syncing = null
+let _again = null
+export function syncReminders(args) {
+  if (_syncing) {
+    _again = args
+    return _syncing
+  }
+  _syncing = (async () => {
+    await syncOnce(args)
+    while (_again) {
+      const next = _again
+      _again = null
+      await syncOnce(next)
+    }
+  })().finally(() => {
+    _syncing = null
+  })
+  return _syncing
 }
 
 // After Save: send what was saved, or turn the reminder off.
@@ -154,23 +260,54 @@ async function applyAfterSave({ oauthClient, did, id, draft, want, wasOn, timezo
   }
 }
 
+// A pressed reminder while the app is open: route there inside the app.
+function openFromReminder(path) {
+  const nav = getNavigator()
+  if (!nav || typeof path !== 'string' || !/^\/(?![/\\])/.test(path)) return false
+  nav(path)
+  return true
+}
+
 /**
- * The check-ins list: syncReminders once the record is known, and again when
- * what this device reminds about changes (a check-in renamed or re-timed, the
- * zone, coming back online). Renders nothing, returns nothing.
+ * The app-wide half (see the top of this file). Mounted once, in AppRoot.
+ * Renders nothing, returns nothing.
  */
-export function useReminderSync({ checkins, known, deviceSnap }) {
+export function useAppReminders() {
   const { oauthClient, session } = useAuth()
   const did = session?.did || null
   const { online } = useSync()
   const config = useCheckinConfig()
+  const known = useCheckinsKnown()
+  const { settledAt } = useTrackers()
+  const deviceSnap = useCheckinDevice()
+  const timezone = useDeviceTimeZone()
+  const [permission, setPermission] = useState(() => push.notificationPermission())
+  const [nudge, setNudge] = useState(0)
   const pausedUntil = typeof config?.value?.pausedUntil === 'string' ? config.value.pausedUntil : null
-  const timezone = useMemo(deviceTimeZone, [])
+  const checkins = config?.value?.checkins
+
+  useEffect(() => push.watchPermission(setPermission), [])
+  useEffect(() => {
+    const bump = () => setNudge((n) => n + 1)
+    resyncListeners.add(bump)
+    const stop = push.listenToWorker({ onOpen: openFromReminder, onResync: bump })
+    let last = Date.now()
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < RECHECK_MS) return
+      last = Date.now()
+      bump()
+    }
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      resyncListeners.delete(bump)
+      stop()
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+
+  // What this device reminds about, as it would be sent: a change re-sends.
   const print = useMemo(() => {
-    const ids = Object.entries(deviceSnap?.checkins || {})
-      .filter(([, v]) => v?.remind === true)
-      .map(([id]) => id)
-      .sort()
+    const ids = flaggedIds(deviceSnap)
     return JSON.stringify(
       ids.map((id) => {
         const c = (checkins || []).find((x) => x?.id === id)
@@ -179,11 +316,12 @@ export function useReminderSync({ checkins, known, deviceSnap }) {
     )
     // deviceSnap is the snapshot deviceSettingsFor reads.
   }, [checkins, deviceSnap, timezone, pausedUntil]) // eslint-disable-line react-hooks/exhaustive-deps
+  const loaded = known && !!settledAt
   useEffect(() => {
     if (!did || !known || online === false || print === '[]') return
-    syncReminders({ oauthClient, did, checkins, deviceSnap, pausedUntil, known })
-    // print stands for checkins and deviceSnap.
-  }, [did, known, online, print]) // eslint-disable-line react-hooks/exhaustive-deps
+    syncReminders({ oauthClient, did, checkins, deviceSnap, pausedUntil, known: loaded, timezone })
+    // print stands for checkins, deviceSnap and timezone.
+  }, [did, known, loaded, online, print, permission, nudge]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /* ==========================================================================
@@ -202,7 +340,7 @@ export function useCheckinReminder({ checkin, device, draft, isNew = false, savi
   const [busy, setBusy] = useState(null)
   // A choice made here that waits for Save: true (turn on), false (leave off).
   const [wanted, setWanted] = useState(null)
-  const timezone = useMemo(deviceTimeZone, [])
+  const timezone = useDeviceTimeZone()
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -238,10 +376,13 @@ export function useCheckinReminder({ checkin, device, draft, isNew = false, savi
     [edited, timezone, pausedUntil],
   )
   const eligibility = edited.checkin ? reminderEligibility(edited.checkin, edited.device) : 'ok'
+  const savedEligibility = checkin ? reminderEligibility(checkin, device) : 'kind'
   // Would Save change when it reminds? Then a reminder turned on now waits for it.
   const waitsForSave = isNew || !saved || !sameMoments(editedSchedule, saved)
   const on = wanted ?? flag
-  const row = reminderRow({ support, eligibility, config: server.status, permission, online, on, pending: wanted === true, busy })
+  // Reminding now, and the edits waiting for Save can't remind: Save ends it.
+  const endsOnSave = flag && !isNew && savedEligibility === 'ok' && eligibility !== 'ok'
+  const row = reminderRow({ support, eligibility, config: server.status, permission, online, on, pending: wanted === true, busy, endsOnSave })
 
   const toggle = useCallback(
     async (next) => {
@@ -251,8 +392,10 @@ export function useCheckinReminder({ checkin, device, draft, isNew = false, savi
         try {
           // First await: the permission prompt has to come from the press.
           const got = await push.subscribeDevice(server.publicKey)
+          // Read permission again whatever happened: Safari and iOS don't
+          // tell the Permissions API when the prompt is answered.
+          if (mounted.current) setPermission(push.notificationPermission())
           if (!got.ok) {
-            if (mounted.current) setPermission(push.notificationPermission())
             if (got.reason === 'no-worker' || got.reason === 'failed') pushToast(NO_WORKER, 'error', 6000)
             return
           }
@@ -260,7 +403,7 @@ export function useCheckinReminder({ checkin, device, draft, isNew = false, savi
             if (mounted.current) setWanted(true)
             return
           }
-          await register({ oauthClient, did, schedule: saved, subscription: got.subscription })
+          await serial(saved.checkinId, () => registerNow({ oauthClient, did, schedule: saved, subscription: got.subscription }))
           if (mounted.current) setWanted(null)
         } catch {
           pushToast(ON_FAILED, 'error', 6000)
@@ -304,43 +447,25 @@ export function useCheckinReminder({ checkin, device, draft, isNew = false, savi
       })
   }, [wanted, waitsForSave, saving, saved, did, oauthClient])
 
-  // Keep the backend in step while the page is open: what's saved here (a
-  // save on another device, a new time zone), permission taken away in the
-  // browser's settings, a schedule the backend no longer has (asked once).
+  // While the page is open: a schedule the backend no longer has (asked once
+  // here; the app-level sync, useAppReminders, keeps the rest in step).
   const statusAsked = useRef(false)
-  const syncing = useRef(false)
-  const savedPrint = reminderFingerprint(saved)
   useEffect(() => {
-    if (!flag || !id || isNew || busy || saving || wanted !== null || !did) return
-    if (support !== 'ok' || server.status !== 'configured' || online === false || syncing.current) return
-    syncing.current = true
+    if (statusAsked.current || !flag || !id || isNew || busy || saving || wanted !== null || !did) return
+    if (support !== 'ok' || server.status !== 'configured' || online === false || permission !== 'granted') return
+    statusAsked.current = true
     ;(async () => {
       try {
-        if (permission === 'denied' || permission === 'unsupported') {
-          push.forgetSent(did, id)
-          setCheckinDevice(id, { remind: false })
-          return
-        }
-        let listed
-        if (!statusAsked.current) {
-          statusAsked.current = true
-          const sub = await push.deviceSubscription()
-          if (sub) {
-            try {
-              const st = await push.reminderStatus(oauthClient, sub.endpoint)
-              if (Array.isArray(st.checkins)) listed = st.checkins.some((c) => c.checkinId === id)
-            } catch {}
-          }
-        }
-        await syncReminder({ oauthClient, did, checkinId: id, schedule: saved, listed })
+        const sub = await push.deviceSubscription()
+        if (!sub) return
+        const st = await push.reminderStatus(oauthClient, sub.endpoint)
+        if (!Array.isArray(st.checkins) || st.checkins.some((c) => c.checkinId === id)) return
+        await syncReminder({ oauthClient, did, checkinId: id, schedule: saved, listed: false, ifFlagged: true })
       } catch {
         // Quiet: the switch still shows the device's choice; the next visit tries again.
-      } finally {
-        syncing.current = false
       }
     })()
-    // savedPrint stands for `saved`.
-  }, [flag, id, isNew, busy, saving, wanted, did, support, server.status, online, permission, savedPrint]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [flag, id, isNew, busy, saving, wanted, did, support, server.status, online, permission]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const afterSave = useCallback(
     (res, savedDraft) => {
@@ -358,9 +483,13 @@ export function useCheckinReminder({ checkin, device, draft, isNew = false, savi
 
   const forget = useCallback(() => {
     if (!flag || !id || !did) return
-    push
-      .deviceSubscription()
-      .then((sub) => sub && push.deleteReminder(oauthClient, sub.endpoint, id).then((r) => !r.remaining && sub.unsubscribe()))
+    serial(id, async () => {
+      const sub = await push.deviceSubscription()
+      const endpoint = sub?.endpoint || push.sentEndpoint(did)
+      if (!endpoint) return
+      const r = await push.deleteReminder(oauthClient, endpoint, id)
+      if (!r.remaining && sub) await sub.unsubscribe().catch(() => {})
+    })
       .catch(() => {})
       .finally(() => push.forgetSent(did, id))
   }, [flag, id, did, oauthClient])
@@ -369,7 +498,11 @@ export function useCheckinReminder({ checkin, device, draft, isNew = false, savi
     row,
     toggle,
     kind: edited.checkin?.schedule?.kind || null,
-    reminding: flag && row.state === 'on',
+    // The When line's "the times stay on this device" stops being true as
+    // soon as this device has the reminder on (whatever the row shows while
+    // it checks, is offline or waits), or will on Save; it stays until Save
+    // turns it off.
+    reminding: flag || wanted === true,
     afterSave,
     discard,
     forget,

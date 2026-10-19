@@ -788,12 +788,15 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
       }
     }
     // Deletions reconcile source removals — but ONLY for the forward window. A
-    // backfill is additive (a paging cap means we may not have re-seen the oldest
-    // days, so we must not prune them); forward syncs cover the recent window,
-    // which is never capped, so removing a vanished day there is safe.
-    if (!history) {
+    // capped backfill is additive (a paging cap means we may not have re-seen
+    // the oldest days, so we must not prune them); forward syncs cover the
+    // recent window, which is never capped, so removing a vanished day there is
+    // safe. A backfill that read the WHOLE collection has seen every day, so it
+    // recounts the past: an auto day that no longer counts (the conditions or
+    // what it counts changed since it was brought in) goes, as it would now.
+    if (!history || !capped) {
       for (const [date] of autoByDate) {
-        if (date < connectedDate) continue // pre-connect history: leave alone
+        if (!history && date < connectedDate) continue // pre-connect history: leave alone
         if (!derivedByDate.has(date)) deletes.push(date)
       }
     }
@@ -886,7 +889,7 @@ export function previewConnection(connection, scale = 0) {
   if (!agent || !did || !connection?.collection) return Promise.resolve(null)
   return connSvc.previewConnection(agent, did, connection, scale)
 }
-// Collections present in the user's repo, for the connection picker.
+// Collections present in the user's repo, for the connection picker (null when the read failed).
 export function fetchRepoCollections() {
   if (!agent || !did) return Promise.resolve([])
   return connSvc.listRepoCollections(agent, did)
@@ -1396,7 +1399,7 @@ export async function logNumber(tracker, value, opts = {}) {
   // Connected trackers are auto-tracked (read-only); manual logs would be
   // clobbered on the next refresh, so refuse them up front.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
-    pushToast('This tracker logs itself from another app.')
+    pushToast('It logs itself from another app, so there’s nothing to log by hand.')
     return { ok: false }
   }
   const date = opts.date || svc.todayLocalDate()
@@ -1469,7 +1472,7 @@ export async function editDay(tracker, date, value, opts = {}) {
   if (!usesDayRkey(tracker)) return { ok: false } // list/dataset pages edit via editListEntry/editRow
   // Connected trackers are auto-tracked; a manual edit would fight the next sync.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
-    pushToast('This tracker logs itself from another app.')
+    pushToast('It logs itself from another app, so there’s nothing to log by hand.')
     return { ok: false }
   }
   const collection = svc.TRACKER_COLLECTIONS.entry
@@ -1562,7 +1565,7 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
   if (!usesDayRkey(tracker)) return Promise.resolve({ ok: false })
   if (refuseArchived(tracker)) return Promise.resolve({ ok: false })
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
-    pushToast('This tracker logs itself from another app.')
+    pushToast('It logs itself from another app, so there’s nothing to log by hand.')
     return Promise.resolve({ ok: false })
   }
   haptic('light')
@@ -1664,7 +1667,9 @@ export async function editTimeEntry(tracker, entry, { startedAt, endedAt, catego
     else delete record.note
   }
   const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
+  const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: list }
+  // A double stop follows the sessions: an edited start or end can end one.
+  set({ entriesByTracker, timerConflicts: findSessionConflicts(entriesByTracker) })
   persist()
   await enqueuePut(collection, entry.rkey, record)
   return { ok: true }
@@ -1673,7 +1678,9 @@ export async function editTimeEntry(tracker, entry, { startedAt, endedAt, catego
 export async function deleteTimeEntry(tracker, entry) {
   if (!entry?.rkey) return
   const collection = svc.TRACKER_COLLECTIONS.entry
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
+  const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) }
+  // Deleting one of a double stop's sessions settles it (or leaves fewer to choose from).
+  set({ entriesByTracker, timerConflicts: findSessionConflicts(entriesByTracker) })
   persist()
   await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
 }
@@ -1869,14 +1876,22 @@ export function setClockNote(note) {
 
 // Resolve a multi-device double-stop: keep one session entry, delete the others
 // (the ones the user didn't pick as official). Recomputes remaining conflicts.
-export async function resolveTimerConflict(trackerUri, dropRkeys = []) {
+// With `keep` (the session picked as official) it refuses, deleting nothing,
+// when that session is gone already (deleted from Today meanwhile), so the
+// last surviving stop is never the one dropped. → { ok }
+export async function resolveTimerConflict(trackerUri, dropRkeys = [], { keep } = {}) {
   const tracker = currentTracker(trackerUri)
-  if (!tracker) return
+  if (!tracker) return { ok: false }
+  if (keep && !(state.entriesByTracker[trackerUri] || []).some((e) => e.rkey === keep)) {
+    set({ timerConflicts: findSessionConflicts(state.entriesByTracker) })
+    return { ok: false }
+  }
   for (const rkey of dropRkeys) {
     const entry = (state.entriesByTracker[trackerUri] || []).find((e) => e.rkey === rkey)
     if (entry) await deleteTimeEntry(tracker, entry)
   }
   set({ timerConflicts: findSessionConflicts(state.entriesByTracker) })
+  return { ok: true }
 }
 
 // Reactive hook for the running clock (header chip, Quick Log banner, bars).
@@ -2091,16 +2106,31 @@ function putGameSession(tracker, rkey, record) {
 // Resolve the effective result mode (versus defaults to derived, solo to none).
 const resultModeOf = (tracker) =>
   tracker.value?.resultMode || (tracker.value?.format === 'solo' ? 'none' : 'derived')
+// The result a record's scores give (cricket by its own engine), or null.
+function scoredResult(tracker, record) {
+  return isCricket(tracker)
+    ? deriveCricketResult({ value: record })
+    : deriveGameResult({ value: record }, scoringOf(tracker), { scale: scoringScale(tracker) })
+}
 // Stamp result onto a finished record (derive when the mode says so).
 function stampResult(tracker, record, explicit) {
   let res = explicit
-  if (res == null && resultModeOf(tracker) === 'derived') {
-    res = isCricket(tracker)
-      ? deriveCricketResult({ value: record })
-      : deriveGameResult({ value: record }, scoringOf(tracker), { scale: scoringScale(tracker) })
-  }
+  if (res == null && resultModeOf(tracker) === 'derived') res = scoredResult(tracker, record)
   if (res === 'win' || res === 'loss' || res === 'draw') record.result = res
   return record
+}
+// A match's rounds changed: the running total follows, and on a FINISHED
+// match whose result came from its scores, so does the result (a correction
+// to last week's rounds must not leave the old Won in the record). A result
+// set apart from the scores (picked by hand) stays as it was. endedAt, the
+// day and auto-share are untouched: a correction is not a new match.
+function withRounds(tracker, cur, rounds) {
+  const record = withGameTotal(tracker, { ...cur.value, rounds })
+  const finished = !!(cur.value?.endedAt || cur.value?.result)
+  if (!finished || resultModeOf(tracker) !== 'derived') return record
+  if (cur.value.result && cur.value.result !== scoredResult(tracker, cur.value)) return record
+  delete record.result
+  return stampResult(tracker, record)
 }
 
 // Start a match: create the in-progress session entry.
@@ -2130,7 +2160,7 @@ export async function addGameRound(tracker, session, round) {
   if (!cur) return { ok: false }
   const rounds = [...(cur.value.rounds || [])]
   rounds.push({ index: rounds.length, ...normalizeRound(round) })
-  await putGameSession(tracker, session.rkey, withGameTotal(tracker, { ...cur.value, rounds }))
+  await putGameSession(tracker, session.rkey, withRounds(tracker, cur, rounds))
   return { ok: true }
 }
 
@@ -2139,7 +2169,7 @@ export async function editGameRound(tracker, session, index, round) {
   const cur = currentSession(tracker.uri, session.rkey)
   if (!cur) return { ok: false }
   const rounds = (cur.value.rounds || []).map((r, i) => (i === index ? { index: i, ...normalizeRound(round) } : r))
-  await putGameSession(tracker, session.rkey, withGameTotal(tracker, { ...cur.value, rounds }))
+  await putGameSession(tracker, session.rkey, withRounds(tracker, cur, rounds))
   return { ok: true }
 }
 
@@ -2148,7 +2178,7 @@ export async function deleteGameRound(tracker, session, index) {
   const cur = currentSession(tracker.uri, session.rkey)
   if (!cur) return { ok: false }
   const rounds = (cur.value.rounds || []).filter((_, i) => i !== index).map((r, i) => ({ ...r, index: i }))
-  await putGameSession(tracker, session.rkey, withGameTotal(tracker, { ...cur.value, rounds }))
+  await putGameSession(tracker, session.rkey, withRounds(tracker, cur, rounds))
   return { ok: true }
 }
 
@@ -2160,6 +2190,33 @@ export async function endGameSession(tracker, session, { result } = {}) {
   const record = stampResult(tracker, withGameTotal(tracker, { ...cur.value, endedAt: nowIso() }), result)
   await putGameSession(tracker, session.rkey, record)
   maybeAutoShare(tracker, { isNew: true }).catch(() => {})
+  return { ok: true }
+}
+
+// Correct a finished match's result by hand (a mis-tapped Won): only the
+// result changes. Unlike endGameSession it keeps endedAt and the day and
+// never auto-shares, since a correction is not a new match. A result that
+// isn't win/loss/draw clears it. → { ok }
+export async function setGameResult(tracker, session, result) {
+  const cur = currentSession(tracker.uri, session?.rkey)
+  if (!cur) return { ok: false }
+  const record = { ...cur.value }
+  if (result === 'win' || result === 'loss' || result === 'draw') record.result = result
+  else delete record.result
+  await putGameSession(tracker, session.rkey, record)
+  return { ok: true }
+}
+
+// Change who a match was played against (a typo would split head to head):
+// rkey-addressed, the match keeps everything else. A blank name clears it.
+export async function setGameOpponent(tracker, session, opponent) {
+  const cur = currentSession(tracker.uri, session?.rkey)
+  if (!cur) return { ok: false }
+  const record = { ...cur.value }
+  const opp = String(opponent || '').trim()
+  if (opp) record.opponent = opp
+  else delete record.opponent
+  await putGameSession(tracker, session.rkey, record)
   return { ok: true }
 }
 
@@ -2210,7 +2267,10 @@ export async function restoreEntry(tracker, entry) {
   const next = [...list, entry].sort((a, b) =>
     String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)),
   )
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next } })
+  const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: next }
+  // A restored time session may bring a double stop back (its card, not its toast).
+  const timed = entry.value?.trackerKind === 'time'
+  set(timed ? { entriesByTracker, timerConflicts: findSessionConflicts(entriesByTracker) } : { entriesByTracker })
   persist()
   await enqueuePut(collection, entry.rkey, entry.value)
 }
@@ -2574,8 +2634,11 @@ export async function connectTracker(tracker, connection) {
   // Editing an existing connection keeps its original connectedAt — re-stamping
   // would shift the forward-sync window and strand already-derived entries.
   const prev = (currentTracker(tracker.uri) || tracker).value?.connection
-  const connectedAt = prev?.collection === connection?.collection && prev?.connectedAt ? prev.connectedAt : nowIso()
+  const same = prev?.collection === connection?.collection
+  const connectedAt = same && prev?.connectedAt ? prev.connectedAt : nowIso()
   const conn = { ...connection, connectedAt }
+  // The days before connectedAt are still the ones an import brought in.
+  if (same && prev?.backfilledAt && !conn.backfilledAt) conn.backfilledAt = prev.backfilledAt
   await updateTracker(tracker, { connection: conn })
   await refreshConnection(tracker) // reads the freshly-updated tracker from state
 }

@@ -22,7 +22,11 @@ export default function LinkStepSheet({ open, onClose, stepTitle, current = null
     if (open) setPick(current || '')
   }, [open, current])
   const changed = pick !== (current || '') && (pick || !adding)
-  const title = adding ? 'Add a linked step' : `Link ${stepTitle ? `“${stepTitle}”` : 'this step'} to a tracker`
+  // A linked step can always be turned back into one you tick, even when no
+  // tracker has a goal to link it to (Relink on a broken link).
+  const unlinkable = !adding && !!current
+  const choices = candidates.length > 0 || unlinkable
+  const title = adding ? 'Add a step linked to a tracker' : `Link ${stepTitle ? `“${stepTitle}”` : 'this step'} to a tracker`
   return (
     <ResponsiveSheet
       open={open}
@@ -34,7 +38,7 @@ export default function LinkStepSheet({ open, onClose, stepTitle, current = null
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          {candidates.length > 0 && (
+          {choices && (
             <Button full disabled={!changed} onClick={() => onLink(pick)}>
               {adding ? 'Add the step' : pick ? 'Link it' : 'Unlink it'}
             </Button>
@@ -42,18 +46,21 @@ export default function LinkStepSheet({ open, onClose, stepTitle, current = null
         </>
       }
     >
-      {candidates.length ? (
-        <ChoiceGroup legend="Trackers with a goal" hideLegend value={pick} onChange={setPick} className={p.choices}>
-          {candidates.map((c) => (
-            <ChoiceCard key={c.uri} value={c.uri} title={c.name} description={c.goal} color={colorOf(c.tracker)} icon={<TrackerGlyph tracker={c.tracker} size={20} />} />
-          ))}
-          {!adding && current && <ChoiceCard value="" title="Not linked" description="A step you tick yourself" />}
-        </ChoiceGroup>
-      ) : (
-        <Empty title="No tracker has a goal yet" headingLevel={3}>
-          Give a tracker a goal, like 20 km a week, then link a step to it.
-        </Empty>
-      )}
+      <div className={p.body}>
+        {candidates.length === 0 && (
+          <Empty title="No tracker has a goal yet" headingLevel={3}>
+            Give a tracker a goal, like 20 km a week, then link a step to it.
+          </Empty>
+        )}
+        {choices && (
+          <ChoiceGroup legend={candidates.length ? 'Trackers with a goal' : 'Link'} hideLegend value={pick} onChange={setPick} className={p.choices}>
+            {candidates.map((c) => (
+              <ChoiceCard key={c.uri} value={c.uri} title={c.name} description={c.goal} color={colorOf(c.tracker)} icon={<TrackerGlyph tracker={c.tracker} size={20} />} />
+            ))}
+            {unlinkable && <ChoiceCard value="" title="Not linked" description="A step you tick yourself" />}
+          </ChoiceGroup>
+        )}
+      </div>
     </ResponsiveSheet>
   )
 }

@@ -5,10 +5,12 @@
 // tracker's settings share it.
 //
 // Once matches exist (utils/gameScorecard.js#gameLocks), the format and a
-// cricket scorecard are fixed (past matches were played that way) and a score
-// column that holds data keeps its type and precision; renaming a column,
-// adding one, the scored column, who wins and who decides stay open, and the
-// rows say that past results stay as they were recorded.
+// cricket scorecard are fixed (past matches were played that way), a score
+// column that holds data keeps its type and precision, and the column the
+// score adds up is fixed and can't be removed (every match stores its total
+// from it, which charts and the record read); renaming a column, adding one,
+// removing another (Save asks first), who wins and who decides stay open, and
+// the rows say that past results stay as they were recorded.
 import { useId } from 'react'
 import { FieldLabel, Icons, Segmented, Select } from '../../../ui'
 import { GAME_TEMPLATES } from '../../../constants/gamePresets.js'
@@ -49,6 +51,10 @@ export default function GameEditor({ form }) {
   const format = c.format === 'solo' ? 'solo' : 'versus'
   const cricket = c.entryMode === 'cricket'
   const scoreOptions = scoreFieldOptions(c.roundFields || [])
+  // With matches, the scored column stays (trackerForm.settingsPatch holds it to the stored one).
+  const scoredKey = c.scoring?.key && scoreOptions.some((o) => o.value === c.scoring.key) ? c.scoring.key : null
+  const scoreLocked = lock.format && !!scoredKey && !!form.storedKeys?.has?.(scoredKey)
+  const scoredName = scoreOptions.find((o) => o.value === scoredKey)?.label || ''
 
   return (
     <div className={s.stack}>
@@ -101,12 +107,22 @@ export default function GameEditor({ form }) {
             fields={c.roundFields || []}
             lockedKeys={settings && locks?.game ? locks.fieldKeys : undefined}
             storedKeys={form.storedKeys}
+            keepKeys={scoreLocked ? new Set([scoredKey]) : undefined}
             onFields={(roundFields) => {
               const keep = c.scoring?.key && serializeFields(roundFields).some((f) => f.key === c.scoring.key) ? c.scoring.key : firstScoreKey(roundFields)
               patchConfig({ roundFields, scoring: keep ? { aggregation: 'sum', direction: 'high', ...(c.scoring || {}), key: keep } : undefined })
             }}
           />
-          {scoreOptions.length > 1 && (
+          {/* With one column there is nothing to choose or remove, so nothing to say. */}
+          {scoreLocked && (c.roundFields || []).length > 1 ? (
+            <div className={s.tight}>
+              <div className={s.readRow}>
+                <span className={s.readTitle}>The score adds up</span>
+                <span className={s.readValue}>{scoredName}</span>
+              </div>
+              <LockNote>{`Fixed once you play: ${lock.count} ${lock.count === 1 ? 'match is' : 'matches are'} scored with it.`}</LockNote>
+            </div>
+          ) : !scoreLocked && scoreOptions.length > 1 && (
             <Select
               label="The score adds up"
               lead="The score adds up"

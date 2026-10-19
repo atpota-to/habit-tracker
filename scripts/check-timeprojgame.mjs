@@ -15,7 +15,8 @@ import * as T from '../src/utils/timeTracking.js'
 import * as P from '../src/utils/projectSteps.js'
 import * as G from '../src/utils/gameScorecard.js'
 import * as F from '../src/utils/trackerForm.js'
-import { buildFields } from '../src/utils/trackerDraft.js'
+import * as GM from '../src/utils/game.js'
+import { buildFields, serializeMilestones } from '../src/utils/trackerDraft.js'
 
 let failures = 0
 let checks = 0
@@ -313,6 +314,61 @@ group('games: what settings can change once matches exist', () => {
   const locked = F.settingsPatch(gd, edit, NIGHT, F.locksFor(NIGHT, 2))
   ok(!('format' in locked) && locked.resultMode === 'manual' && locked.scoring.direction === 'low', 'with matches: the format held, who decides and who wins saved')
   ok(F.settingsPatch(gd, edit, NIGHT, F.locksFor(NIGHT, 0)).format === 'solo', 'with none: the format too')
+})
+
+/* ============================================================ review fixes */
+
+group('time: a double stop follows the sessions as they are now (review blocker)', () => {
+  const start = at(0, 19, 5)
+  const s40 = { rkey: 'x', value: { date: key(start), value: 35 * 60, startedAt: start.toISOString(), endedAt: at(0, 19, 40).toISOString() } }
+  const s52 = { rkey: 'y', value: { date: key(start), value: 47 * 60, startedAt: start.toISOString(), endedAt: at(0, 19, 52).toISOString() } }
+  const stored = [{ trackerUri: 'at://r', startedAt: start.toISOString(), sessions: [] }]
+  ok(T.liveConflicts(stored, 'at://r', [s40, s52]).length === 1 && T.liveConflicts(stored, 'at://r', [s40, s52])[0].sessions.length === 2, 'both stops still there: one double stop of two')
+  ok(T.liveConflicts(stored, 'at://r', [s52]).length === 0, 'one deleted from Today: nothing left to choose, no card')
+  ok(T.liveConflicts([], 'at://r', [s40, s52]).length === 0, 'only the stops the store flagged')
+  ok(T.liveConflicts(stored, 'at://other', [s40, s52]).length === 0, 'only this tracker')
+})
+
+group("time: the foot's categories fit one row, or a select (review)", () => {
+  ok(T.segmentsFit(358, [56, 85, 90]), 'Fiction, Non-fiction, No category fit a 390px phone')
+  ok(!T.segmentsFit(358, [56, 85, 125, 90]), 'a fourth with a long name does not')
+  ok(!T.segmentsFit(800, [40, 40, 40, 40, 40]), 'never more than four')
+  ok(!T.segmentsFit(0, [40]) && !T.segmentsFit(358, []), 'nothing measured, nothing to fit')
+})
+
+group('projects: a linked step reads its state; titles keep both lexicon limits (review)', () => {
+  const run = { uri: 'u1', value: { name: 'Run' } }
+  const med = { uri: 'u2', value: { name: 'Meditate' } }
+  ok(P.linkedLine({ linked: true, trackerUri: 'u1', goalStatus: { label: '14.1 / 20 km' } }, [run]) === 'Linked to Run · 14.1 of 20 km', '"14.1 of 20 km", not a slash')
+  ok(P.linkedLine({ linked: true, done: true, trackerUri: 'u2', goalStatus: { label: '13 day streak' } }, [med]) === 'Done · linked to Meditate · 13-day streak', 'done says so in words; "13-day streak"')
+  ok(/gone/.test(P.linkedLine({ linked: true, broken: true, trackerUri: 'u9' }, [run])), 'a broken link still says why')
+  const cjk = '漢'.repeat(200)
+  const t = P.clampStepTitle(cjk)
+  ok(new TextEncoder().encode(t).length <= 400 && t.length === 133, '200 CJK characters cut to 400 bytes (133), on a character')
+  ok(P.clampStepTitle('  Paint  ') === 'Paint' && P.clampStepTitle('a'.repeat(250)).length === 200, 'trimmed; 200 graphemes at most')
+  ok(new TextEncoder().encode(P.renameStep([{ id: 'a', title: '' }], 'a', cjk)[0].title).length <= 400, 'a draft rename too')
+  ok(new TextEncoder().encode(serializeMilestones([{ id: 'a', title: cjk }])[0].title).length <= 400, 'and New tracker\'s steps')
+  ok(new TextEncoder().encode(F.mergeMilestones([], [{ id: 'n', title: cjk }])[0].title).length <= 400, "and a settings Save's")
+})
+
+group('games: copy, the match in play, cricket turns (review)', () => {
+  ok(GM.endButton('derived', null, 'draw').label === 'End as a draw' && GM.endButton('manual', 'win', null).label === 'End as a win', '"End as a draw", "End as a win"')
+  ok(GM.matchReading(NIGHT, match('live', [{ index: 0, fields: [{ key: 'points', value: 44 }], oppFields: [{ key: 'points', value: 38 }] }]), { liveRkey: 'live' }) === 'In play · 44–38', 'the match in play is tagged')
+  ok(GM.matchWho(DARTS, { value: { opponent: 'Jonas', rounds: [{}, {}, {}] } }) === 'vs Jonas · 3 turns', 'cricket counts turns')
+  ok(GM.matchWho(NIGHT, { value: { opponent: 'Sam', rounds: [{}] } }) === 'vs Sam · 1 round', 'a points game, rounds')
+  ok(G.resultModes('versus').every((m) => m.label.length <= 10), 'who decides fits a third of a phone row')
+})
+
+group('games: settings keep the scored column once matches exist (review)', () => {
+  const two = { ...NIGHT, value: { ...NIGHT.value, roundFields: [...NIGHT.value.roundFields, { key: 'bonus', label: 'Bonus', type: 'number', scale: 0 }] } }
+  const gd = F.draftFromTracker(two)
+  const edit = { ...gd, config: { ...gd.config, scoring: { key: 'bonus', aggregation: 'sum', direction: 'low' } } }
+  const locked = F.settingsPatch(gd, edit, two, F.locksFor(two, 3))
+  ok(locked.scoring?.key === 'points' && locked.scoring?.direction === 'low', 'with matches: the scored column held, who wins saved')
+  ok(F.settingsPatch(gd, edit, two, F.locksFor(two, 0)).scoring?.key === 'bonus', 'with none: the column can change')
+  const dropped = { ...gd, config: { ...gd.config, roundFields: gd.config.roundFields.filter((r) => r.key !== 'bonus') } }
+  ok(same(F.removedParts(two, dropped).columns, ['Bonus']), 'removing a score column is said before Save')
+  ok(same(F.removedParts(two, gd).columns, []), 'nothing removed, nothing said')
 })
 
 group('copy: plain words, no em dashes', () => {

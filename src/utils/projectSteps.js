@@ -20,11 +20,23 @@ import { goalRowWords } from './trackerPage.js'
 import { runOut } from './goalText.js'
 import { projectPace } from './pace.js'
 import { isoToDate, shortDate } from './dates.js'
+import { clampText } from './trackerDraft.js'
 
 /** Steps a project holds at most. */
 export const MAX_STEPS = 100
-/** A step's title at most (the lexicon's). */
+/** A step's title at most (the lexicon's): 200 graphemes, and 400 bytes. */
 export const STEP_TITLE_MAX = 200
+export const STEP_TITLE_MAX_BYTES = 400
+
+/**
+ * A step's title held to both of the lexicon's limits, trimmed: 200
+ * graphemes and 400 UTF-8 bytes (about 133 CJK characters), cut on a
+ * grapheme boundary. A title over either would make the PDS refuse the whole
+ * project record.
+ */
+export function clampStepTitle(s) {
+  return clampText(String(s ?? '').trim(), STEP_TITLE_MAX, STEP_TITLE_MAX_BYTES).trim()
+}
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0)
 
@@ -49,12 +61,33 @@ export function linkCandidates(trackers = [], { projectUri = null, space = null 
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
+// The goal engine words a status "14.1 / 20 km" and "13 day streak"; a
+// step's line reads it the way the rest of the app does.
+function goalWords(label) {
+  return String(label || '')
+    .trim()
+    .replace(/^(\S+) \/ (\S+)/, '$1 of $2')
+    .replace(/\b(\d+) (day|week|month) streak\b/, '$1-$2 streak')
+}
+
 /**
- * The line a step prints under its title: a linked step's note (or why its
+ * A linked step's line: "Linked to Run · 14.1 of 20 km", "Done · linked to
+ * Meditate · 13-day streak" once its goal is met (the check alone is not
+ * enough to read it), or why the link is broken or still loading.
+ */
+export function linkedLine(m, trackers = []) {
+  const linked = (trackers || []).find((t) => t.uri === m?.trackerUri)
+  if (!m?.linked || !linked || m.indeterminate || m.broken) return linkedNote(m, trackers)
+  const line = [`Linked to ${linked.value?.name || 'a tracker'}`, goalWords(m.goalStatus?.label)].filter(Boolean).join(' · ')
+  return m.done ? `Done · ${line.charAt(0).toLowerCase()}${line.slice(1)}` : line
+}
+
+/**
+ * The line a step prints under its title: a linked step's line (or why its
  * link is broken), else "Done 15 Oct", else "Due 27 Oct", else ''.
  */
 export function stepNote(m, trackers = []) {
-  if (m?.linked) return linkedNote(m, trackers)
+  if (m?.linked) return linkedLine(m, trackers)
   if (m?.done && m.doneAt) return `Done ${shortDate(isoToDate(m.doneAt))}`
   if (m?.dueDate) return `Due ${shortDate(isoToDate(m.dueDate))}`
   return ''
@@ -118,7 +151,7 @@ export function paceLine(project, ctx = {}, now = new Date()) {
 
 /* -------------------------------------------- the draft (settings, create) */
 
-const clean = (s) => String(s ?? '').trim().slice(0, STEP_TITLE_MAX)
+const clean = (s) => clampStepTitle(s)
 
 /** Add a step at the end (a blank title is fine in a draft: it is named before saving). */
 export function addStep(steps = [], { id, title = '', trackerUri } = {}) {
@@ -131,7 +164,7 @@ export function addStep(steps = [], { id, title = '', trackerUri } = {}) {
 
 /** Rename one step (the raw words; trimmed when saved). */
 export function renameStep(steps = [], id, title) {
-  return (steps || []).map((m) => (m.id === id ? { ...m, title: String(title ?? '').slice(0, STEP_TITLE_MAX) } : m))
+  return (steps || []).map((m) => (m.id === id ? { ...m, title: clampText(String(title ?? ''), STEP_TITLE_MAX, STEP_TITLE_MAX_BYTES) } : m))
 }
 
 /** Remove one step: `{ steps, removed, index }`, so it can be put back. */

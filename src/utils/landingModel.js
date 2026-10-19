@@ -6,12 +6,16 @@
 // utils/boardTiles.js for the tiles), so what a visitor sees is what the app
 // draws for a real week, not a picture of one.
 //
-//   landingModel(now)  { sample, hero, mood, tiles, ledger, standings }
+//   landingModel(now)  { moment, sample, hero, mood, tiles, ledger, challenge }
 //
+// The sample is drawn at landingMoment(now), the Sunday evening on or before
+// the visit, so it is a whole week on any day (a Monday visitor sees the
+// same full week as a Sunday one) and the ledger's days are named without
+// dates ("Mon", not "Mon 12"): it is someone's week, not this calendar's.
 // `now` is always an argument; nothing here reads the clock, the store or
 // the DOM (scripts/check-welcome.mjs runs it under plain Node).
 
-import { buildLandingWeek } from './landingSample.js'
+import { buildLandingWeek, landingMoment } from './landingSample.js'
 import { progressFor, queueFor, streak } from './checkin.js'
 import { checkinTitle, colorOf, streakText, timeWords, weekLedger } from './homeModel.js'
 import { tileModel } from './boardTiles.js'
@@ -19,6 +23,9 @@ import { dayKey } from './dates.js'
 
 const LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+// The ledger's columns, Monday first (weekLedger's order).
+const WEEK_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const WEEK_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 /** The trackers the landing's board draws, in order (D5's mix: an amount, a count, a yes/no, a time, a project, a measurement). */
 export const LANDING_TILES = ['Run', 'Water', 'Stretch', 'Reading', 'Kitchen reno', 'Weight']
@@ -107,12 +114,20 @@ function tilesFor(sample, now) {
   const ctx = { trackers: sample.trackers, entriesByTracker: sample.entriesByTracker }
   return LANDING_TILES.map((name) => byName(sample.trackers, name))
     .filter(Boolean)
-    .map((t) => ({ tracker: t, model: tileModel(t, sample.entriesByTracker[t.uri] || [], { now, ctx }) }))
+    .map((t) => ({ tracker: t, model: shortMeta(tileModel(t, sample.entriesByTracker[t.uri] || [], { now, ctx })) }))
+}
+
+// A trend's "−0.9 kg this month" wraps over two lines beside the name in a
+// desktop tile a third of the landing's column wide; the figure alone fits
+// (its chart's words still say "this month").
+function shortMeta(model) {
+  if (model?.kind !== 'trend' || model.metaShort || !/ this month$/.test(model.meta || '')) return model
+  return { ...model, metaShort: model.meta.replace(/ this month$/, '') }
 }
 
 /** The desktop week (DD1 "This week"), with tonight's queue dashed. */
 function ledgerFor(sample, now, pending) {
-  return weekLedger({
+  const ledger = weekLedger({
     trackers: sample.trackers,
     entriesByTracker: sample.entriesByTracker,
     config: sample.checkins,
@@ -121,10 +136,14 @@ function ledgerFor(sample, now, pending) {
     pendingWord: 'tonight',
     now,
   })
+  // Someone's week, not this calendar's: the days by name, the last "Today".
+  return { ...ledger, days: ledger.days.map((d, i) => (d.today ? d : { ...d, short: WEEK_SHORT[i] || d.short, long: WEEK_LONG[i] || d.long })) }
 }
 
 /**
- * Everything the landing draws from the sample week at `now`:
+ * Everything the landing draws from the sample week, drawn at
+ * landingMoment(now) (the Sunday evening on or before `now`):
+ *   moment     that Sunday at 20:20
  *   sample     the week itself (buildLandingWeek)
  *   hero       CheckinHero props: { name, remaining, line, lineDesktop, streak, queue }
  *   mood       the Mood card: { color, name, question, offProfile, options, values, labels, longLabels, chartLabel }
@@ -133,14 +152,16 @@ function ledgerFor(sample, now, pending) {
  *   challenge  the sample standings (LANDING_CHALLENGE)
  */
 export function landingModel(now = new Date()) {
-  const sample = buildLandingWeek(now)
-  const hero = heroFor(sample, now)
+  const at = landingMoment(now)
+  const sample = buildLandingWeek(at)
+  const hero = heroFor(sample, at)
   return {
+    moment: at,
     sample,
     hero,
-    mood: moodFor(sample, now),
-    tiles: tilesFor(sample, now),
-    ledger: ledgerFor(sample, now, hero.pending),
+    mood: moodFor(sample, at),
+    tiles: tilesFor(sample, at),
+    ledger: ledgerFor(sample, at, hero.pending),
     challenge: LANDING_CHALLENGE,
   }
 }

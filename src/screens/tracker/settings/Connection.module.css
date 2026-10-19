@@ -78,6 +78,35 @@
   }
 }
 
+/* The panel has one left edge: its title and notes sit where its figures do. */
+.preview .partTitle,
+.preview .flush {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* The radio cards and the "Conditions and dates" row are --sunken, which
+   barely shows on the desktop canvas (1.03:1): there they sit on the surface
+   with a hairline ring, as the preview does. A chosen card keeps its 2px ink
+   ring (ChoiceCard's :has(input:checked) rule outranks this one). */
+@media (min-width: 1000px) {
+  .root .card {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .root .disclosure > :first-child > button {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+
+@media (min-width: 1000px) and (hover: hover) {
+  .root .disclosure > :first-child > button:hover {
+    background: var(--fill);
+  }
+}
+
 .previewHead {
   display: flex;
   flex-direction: column;

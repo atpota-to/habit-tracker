@@ -131,9 +131,10 @@ export const REMINDER_LABEL = 'Remind me on this device'
 
 export const REMINDER_COPY = {
   unsupported: 'This browser can’t show reminders.',
-  ios: 'On iPhone, add the app to your home screen first, then turn this on there.',
+  ios: 'Add the app to your home screen first, then turn this on there.',
   kind: 'Only check-ins at set times or random moments can remind you.',
   noTime: 'Add a time on this device first.',
+  endsOnSave: 'Saving turns this check-in’s reminder off.',
   checking: 'Checking this app’s server.',
   unconfigured: 'Reminders aren’t set up on this app’s server yet, so a check-in shows up when you open the app.',
   offline: 'You’re offline, so this can’t change now.',
@@ -146,20 +147,33 @@ export const REMINDER_COPY = {
 }
 
 /**
- * The one privacy sentence beside the switch: what turning it on sends, and
- * to whom (decision D-1's note). A random check-in sends its window.
+ * The one privacy sentence beside the switch: what a reminder sends, and to
+ * whom (decision D-1's note), worded so it is true with the switch on or off.
+ * A random check-in sends its window.
  */
 export function reminderPrivacy(kind) {
   const what = kind === 'random' ? 'window' : 'times'
-  return `Turning this on sends this check-in’s ${what} and time zone to this app’s server, not to your public records.`
+  return `Reminders send this check-in’s ${what} and time zone to this app’s server, not to your public records.`
 }
 
 /**
  * The When section's privacy line while this device has reminders on, in
  * place of utils/checkinSetup.js#PRIVACY_LINE, whose "the times stay on this
- * device" would no longer be true. True with reminders on or off.
+ * device" would no longer be true. True with reminders on or off, so it is
+ * the one to show whenever this app's server may hold this device's times
+ * (deviceReminds), including while a change to that waits for the network.
  */
 export const PRIVACY_LINE_REMINDING = 'Anyone can look up when you checked in and what you said no to, but not the times.'
+
+/**
+ * Does this device remind about any check-in, so this app's server may hold
+ * its times? `deviceSnap` is state/checkinDevice.js#getCheckinDevice()'s
+ * snapshot. Pages that show the check-ins privacy line pick
+ * PRIVACY_LINE_REMINDING when it does (the list, first run).
+ */
+export function deviceReminds(deviceSnap) {
+  return Object.values(deviceSnap?.checkins || {}).some((v) => v?.remind === true)
+}
 
 /**
  * The reminders switch on a check-in's setup:
@@ -173,6 +187,9 @@ export const PRIVACY_LINE_REMINDING = 'Anyone can look up when you checked in an
  *            pending      on, but it applies on Save (a new check-in, or
  *                         unsaved changes to when it asks)
  *            busy         'on' | 'off' while turning it on or off
+ *            endsOnSave   the device reminds about it now, and the edits
+ *                         waiting for Save (a kind with no moments, no time
+ *                         here) would turn that off: the row says so
  *   output { state, checked, disabled, description, showPrivacy }
  * `disabled` means the press does nothing (the switch says aria-disabled and
  * stays in the Tab order, so its reason can be found); `description` is the
@@ -180,14 +197,16 @@ export const PRIVACY_LINE_REMINDING = 'Anyone can look up when you checked in an
  * browser, then the check-in, then the server, then permission, then the
  * network.
  */
-export function reminderRow({ support, eligibility = 'ok', config, permission, online, on = false, pending = false, busy = null } = {}) {
+export function reminderRow({ support, eligibility = 'ok', config, permission, online, on = false, pending = false, busy = null, endsOnSave = false } = {}) {
   const off = (state, description, extra = {}) => ({ state, checked: false, disabled: true, description, showPrivacy: false, ...extra })
+  // An edit that can't remind, over a check-in that does: Save is what ends it.
+  const ends = (copy) => (endsOnSave ? `${copy} ${REMINDER_COPY.endsOnSave}` : copy)
   // iPhone first: Safari in a tab hides the notification API, which would
   // otherwise read as an unsupported browser.
   if (support === 'ios-home-screen') return off('ios', REMINDER_COPY.ios)
   if (support === 'unsupported' || permission === 'unsupported') return off('unsupported', REMINDER_COPY.unsupported)
-  if (eligibility === 'kind') return off('kind', REMINDER_COPY.kind)
-  if (eligibility === 'no-time') return off('no-time', REMINDER_COPY.noTime)
+  if (eligibility === 'kind') return off('kind', ends(REMINDER_COPY.kind))
+  if (eligibility === 'no-time') return off('no-time', ends(REMINDER_COPY.noTime))
   if (config === 'unconfigured') return off('unconfigured', REMINDER_COPY.unconfigured)
   if (config === 'loading') return off('checking', REMINDER_COPY.checking, { checked: !!on })
   if (config !== 'configured') {

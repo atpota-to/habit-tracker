@@ -93,13 +93,15 @@ export function recordLine(wins, losses, draws = 0) {
 
 /**
  * One match as it reads in a list: its result ("Won"), else the score so far
- * ("121–98", "121" solo), else "Playing" for the live match or "Unfinished".
+ * ("121–98", "121" solo), the match in play tagged as such ("In play ·
+ * 73–73", or "In play" before a score), else "Unfinished".
  *
  * @param {{ liveRkey?: string|null }} [opts]
  */
 export function matchReading(tracker, entry, { liveRkey = null } = {}) {
   const ev = entry?.value || {}
   if (ev.result) return RESULT_WORD[ev.result] || ev.result
+  const live = !!entry?.rkey && entry.rkey === liveRkey
   const v = tracker?.value || {}
   const scoring = v.scoring || null
   const versus = v.format !== 'solo'
@@ -107,19 +109,21 @@ export function matchReading(tracker, entry, { liveRkey = null } = {}) {
   const cs = v.entryMode === 'cricket' ? cricketState(entry) : null
   const mine = cs ? cs.mine.points : scoring?.key ? gameSessionTotal(entry, scoring, { side: 'mine', scale }) : null
   const opp = cs ? cs.opp.points : scoring?.key && versus ? gameSessionTotal(entry, scoring, { side: 'opp', scale }) : null
-  if (mine == null) return entry?.rkey === liveRkey ? 'Playing' : 'Unfinished'
-  return `${formatNum(mine)}${versus && opp != null ? `–${formatNum(opp)}` : ''}`
+  if (mine == null) return live ? 'In play' : 'Unfinished'
+  const score = `${formatNum(mine)}${versus && opp != null ? `–${formatNum(opp)}` : ''}`
+  return live ? `In play · ${score}` : score
 }
 
 /** The data-map's name for `matchReading`. */
 export const readingOf = matchReading
 
-/** Who and how long, for a match's line: "vs Sam · 3 rounds", "Solo", or ''. */
+/** Who and how long, for a match's line: "vs Sam · 3 rounds" (cricket counts turns), "Solo", or ''. */
 export function matchWho(tracker, entry) {
   const ev = entry?.value || {}
   const versus = tracker?.value?.format !== 'solo'
   const rounds = (ev.rounds || []).length
-  return [ev.opponent ? `vs ${ev.opponent}` : versus ? null : 'Solo', rounds ? `${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : null]
+  const [one, many] = tracker?.value?.entryMode === 'cricket' ? ['turn', 'turns'] : ['round', 'rounds']
+  return [ev.opponent ? `vs ${ev.opponent}` : versus ? null : 'Solo', rounds ? `${rounds} ${rounds === 1 ? one : many}` : null]
     .filter(Boolean)
     .join(' · ')
 }
@@ -133,11 +137,13 @@ export function derivedResult(tracker, session) {
   return null
 }
 
-const END_WORD = { win: 'won', loss: 'lost', draw: 'drew' }
+// "End as a win": the button names the result it will record, as a phrase.
+const END_WORD = { win: 'a win', loss: 'a loss', draw: 'a draw' }
 
 /**
  * The scorecard's end button: `{ label, disabled, result }`. A manual result
- * needs a pick first; a derived one says what it will record.
+ * needs a pick first; a derived one says what it will record ("End as a
+ * win", "End as a draw").
  *
  * @param {'manual'|'derived'|'none'} resultMode
  * @param {string|null} picked  the result chosen by hand
@@ -146,9 +152,9 @@ const END_WORD = { win: 'won', loss: 'lost', draw: 'drew' }
 export function endButton(resultMode, picked, derived) {
   if (resultMode === 'manual') {
     return picked
-      ? { label: `End: ${END_WORD[picked] || picked}`, disabled: false, result: picked }
+      ? { label: `End as ${END_WORD[picked] || picked}`, disabled: false, result: picked }
       : { label: 'Pick a result', disabled: true, result: null }
   }
-  if (resultMode === 'derived' && derived) return { label: `End: ${END_WORD[derived] || derived}`, disabled: false, result: undefined }
+  if (resultMode === 'derived' && derived) return { label: `End as ${END_WORD[derived] || derived}`, disabled: false, result: undefined }
   return { label: 'End the match', disabled: false, result: undefined }
 }

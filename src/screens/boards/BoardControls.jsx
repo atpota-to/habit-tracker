@@ -11,15 +11,22 @@ import { Button, Icons, Menu, Select } from '../../ui'
 import { useTrackers } from '../../state/trackerStore.js'
 import { boardCharts, boardName, boardOptions } from '../../utils/dashboard.js'
 import { BoardNameSheet, DeleteBoardSheet } from './BoardSheets.jsx'
+import { dropUndo } from './undoToast.js'
 
 // Move focus once the sheet that had it has closed and handed it back.
 const later = (fn) => setTimeout(fn, 60)
 
 export function useBoardControls({ phone, board }) {
   const { widgets } = useTrackers()
-  const [sheet, setSheet] = useState(null) // 'new' | 'rename' | { del: dashboard, count }
+  const [sheet, setSheetState] = useState(null) // 'new' | 'rename' | { del: dashboard, count }
   const selectRef = useRef(null)
-  const close = useCallback(() => setSheet(null), [])
+  const close = useCallback(() => setSheetState(null), [])
+  // A sheet over the board takes a chart's pending Undo away first, so the
+  // toast never covers what the sheet says (undoToast.js).
+  const setSheet = useCallback((next) => {
+    if (next) dropUndo()
+    setSheetState(next)
+  }, [])
   const dashboard = board.dashboard
 
   const select =

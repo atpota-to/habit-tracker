@@ -52,6 +52,19 @@
   box-shadow: var(--shadow-hairline-top);
 }
 
+/* The bar is as tall as its foot (a time tracker's is two rows): Tracker.jsx
+   measures it into --foot-h, so a control focused near the end scrolls clear
+   of it (WCAG 2.4.11) and toasts sit above it, not over its category row.
+   The value here is the one-row foot's, for the first paint; the measured
+   one (an inline style on <html>) wins once it lands. */
+@media (max-width: 999.98px) {
+  :global(html):has(main[data-screen='tracker'][data-tabbar='off']) {
+    --foot-h: calc(68px + max(30px, calc(var(--safe-bottom) + 12px)));
+    --tabbar-h: var(--foot-h);
+    scroll-padding-bottom: calc(var(--foot-h) + var(--s-4));
+  }
+}
+
 /* ---- sections ---- */
 
 .section {

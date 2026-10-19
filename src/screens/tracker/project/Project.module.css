@@ -67,3 +67,9 @@
 .choices {
   min-width: 0;
 }
+
+/* A linked step: read only (it ticks itself), so no pointer. */
+.readOnly label,
+.readOnly input {
+  cursor: default;
+}

@@ -53,10 +53,22 @@
   display: flex;
 }
 
+/* A toast is up over the end of the page (a phone): room under the button
+   for the toast's height and its gap, so Add a chart can scroll clear of it. */
+.addBelow[data-toast] {
+  padding-bottom: calc(var(--field-h) + var(--s-3));
+}
+
 /* ---- a chart on a tile ------------------------------------------------- */
 
 .tile {
   min-width: 0;
+}
+
+/* A figure (or a chart with nothing logged yet) has no picture at its foot:
+   its Edit still sits at the right, where every other tile has it. */
+.tile[data-chart='figure'] > [data-action] {
+  justify-content: flex-end;
 }
 
 .chartBox {
@@ -74,7 +86,12 @@
   pointer-events: none;
 }
 
-/* The calendar: week columns, Monday at the top, a 3px gap. */
+/* The calendar: week columns, Monday at the top, a 3px gap. A day's shade
+   is its step against the busiest day, 1 to 4, on a ramp that only grows
+   stronger: soft, mid, halfway from mid to mark, then mark (the label's
+   3:1 mark on its tint). Light and dark both order those four the same way
+   (darker on the light tint, brighter on the dark one) for every label; the
+   solid does not, so it is never a step. */
 .heat {
   --gap: 3px;
   display: grid;
@@ -98,21 +115,20 @@
   background: color-mix(in srgb, var(--l-soft) 45%, transparent);
 }
 
-.cell[data-role='soft'] {
+.cell[data-step='1'] {
   background: var(--l-soft);
 }
 
-.cell[data-role='mid'] {
+.cell[data-step='2'] {
   background: var(--l-mid);
 }
 
-.cell[data-role='mark'] {
-  background: var(--l-mark);
+.cell[data-step='3'] {
+  background: color-mix(in srgb, var(--l-mid), var(--l-mark));
 }
 
-.cell[data-role='solid'] {
-  background: var(--l-solid);
-  box-shadow: var(--l-ring-shadow);
+.cell[data-step='4'] {
+  background: var(--l-mark);
 }
 
 .cell[data-future] {

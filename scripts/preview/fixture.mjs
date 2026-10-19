@@ -118,7 +118,8 @@ export const CHECKIN_DEVICE_KEYS = {
 //   double-stop   plus a double stop on today's Reading (one clock, stopped on
 //                 two devices at 19:40 and 19:52): P6.4
 //   journal       Garden log entries with titles and photos (alt text, no
-//                 bytes), plus "Sky", a pick-a-word list: P6.7
+//                 bytes), a photo on the newest Strength row, plus "Sky", a
+//                 pick-a-word list: P6.7
 //   dashboards    two custom boards: "Weekly review" (five charts) and
 //                 "Garden" (one): P6.8
 //   connected     records from other apps in the repo (Bluesky posts, likes
@@ -1014,6 +1015,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: iso(connectedAt) },
       visibility: 'unlisted',
     })
+    // "Links shared": a count made five days ago with nothing logged yet, so
+    // its settings can connect it ("Connect it" sets the unit with it).
+    tracker('number', 5, { name: 'Links shared', inputMethod: 'counter', unit: 'links', scale: 0, color: 'slate', visibility: 'unlisted' })
     const since = dateKey(connectedAt)
     for (const [date, n] of [...postDays].sort()) {
       if (date < since) continue
@@ -1045,6 +1049,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     }
     const tomatoes = gardenOn(9)
     if (tomatoes) tomatoes.value.images = [{ image: blob('tomatoes'), alt: 'Six green tomatoes on the kitchen sill' }]
+    // The newest Strength row has a photo too, so History's "Delete this
+    // entry?" (a row with photos has no Undo) can be shot.
+    const lift = [...(entriesByTracker[strength.uri] || [])].sort((a, b) => String(b.value.createdAt).localeCompare(String(a.value.createdAt)))[0]
+    if (lift) lift.value.images = [{ image: blob('lift'), alt: 'The bar loaded for the last set' }]
     const sky = tracker('list', 30, {
       name: 'Sky',
       description: 'One word for the sky each morning.',

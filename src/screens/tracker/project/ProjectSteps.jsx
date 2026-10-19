@@ -1,8 +1,11 @@
 // A project's steps on its page (P6.5; data-map §2.12, §6.6): each step a
 // checkbox you tick, in order; a linked step shows how its tracker's goal is
-// going and ticks itself (it can't be ticked by hand), and a broken link (the
-// tracker gone, or its goal removed) says so with Relink. Under the steps,
-// the pace against the finish-by date, then "Add a step".
+// going and ticks itself: it is read only, not disabled (an ink check when
+// done, "Done · linked to …" in words, still in the tab order, and says why
+// it can't be ticked), and a broken link (the tracker gone, or its goal
+// removed) says so with Relink. Under the steps, the pace against the
+// finish-by date, then "Add a step". The count is the head's ("6 of 12"),
+// so the section doesn't repeat it.
 //
 // "Edit steps" turns the list into its editor, in place: rename (Enter or
 // leaving the field saves), Move up and Move down, and per step a menu to
@@ -12,7 +15,7 @@
 import { useRef, useState } from 'react'
 import { Button, Checkbox, CheckboxList, Field, IconButton, Icons, Menu, Section } from '../../../ui'
 import { useProjectSteps } from '../../../hooks/useProjectSteps.js'
-import { MAX_STEPS, STEP_TITLE_MAX, linkCandidates, linkedTitle, paceLine, stepsMeta, stepsModel } from '../../../utils/projectSteps.js'
+import { MAX_STEPS, STEP_TITLE_MAX, linkCandidates, linkedTitle, paceLine, stepsModel } from '../../../utils/projectSteps.js'
 import LinkStepSheet from './LinkStepSheet.jsx'
 import p from './Project.module.css'
 
@@ -150,7 +153,6 @@ export default function ProjectSteps({ tracker, ctx, headingLevel = 2, editable 
   return (
     <Section
       title="Steps"
-      meta={stepsMeta(model) || undefined}
       headingLevel={headingLevel}
       action={canChange && model.total ? { label: editing ? 'Done' : 'Edit steps', onClick: () => setEditing((e) => !e) } : undefined}
     >
@@ -165,24 +167,48 @@ export default function ProjectSteps({ tracker, ctx, headingLevel = 2, editable 
             </ol>
           ) : (
             <CheckboxList legend="Steps" hideLegend>
-              {model.rows.map((m) => (
-                <Checkbox
-                  key={m.id}
-                  row
-                  label={m.title || 'A step'}
-                  description={m.note || undefined}
-                  checked={!!m.done}
-                  disabled={m.linked || !editable || archived}
-                  onChange={() => steps.toggle(m.id)}
-                  trailing={
-                    canChange && m.broken ? (
-                      <Button variant="text" size="sm" onClick={() => setLinking({ id: m.id, title: m.title, current: m.trackerUri || null })} aria-label={`Relink ${m.title || 'this step'}`}>
-                        Relink
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              ))}
+              {model.rows.map((m) => {
+                const id = `step-${tracker.rkey || 'p'}-${m.id}`
+                const linkedName = m.linked ? ctx.trackers?.find((t) => t.uri === m.trackerUri)?.value?.name : null
+                // A linked step is read only (it ticks itself), never a greyed, disabled box.
+                const readOnly = m.linked && editable && !archived
+                const relink = canChange && m.broken && (
+                  <Button variant="text" size="sm" onClick={() => setLinking({ id: m.id, title: m.title, current: m.trackerUri || null })} aria-label={`Relink ${m.title || 'this step'}`}>
+                    Relink
+                  </Button>
+                )
+                const why = readOnly && !m.broken && (
+                  <span id={`${id}-why`} className="sr">
+                    {`Ticks itself when ${linkedName || 'that tracker'}'s goal is met.`}
+                  </span>
+                )
+                // Checkbox spreads aria-describedby over its own, so this names the
+                // note line (`${id}-d`) on every row, plus the reason on a linked one.
+                return (
+                  <Checkbox
+                    key={m.id}
+                    id={id}
+                    row
+                    className={readOnly ? p.readOnly : undefined}
+                    label={m.title || 'A step'}
+                    description={m.note || undefined}
+                    checked={!!m.done}
+                    disabled={!editable || archived}
+                    aria-readonly={readOnly || undefined}
+                    aria-describedby={[m.note ? `${id}-d` : '', why ? `${id}-why` : ''].filter(Boolean).join(' ') || undefined}
+                    onClick={readOnly ? (e) => e.preventDefault() : undefined}
+                    onChange={() => !m.linked && steps.toggle(m.id)}
+                    trailing={
+                      relink || why ? (
+                        <>
+                          {relink}
+                          {why}
+                        </>
+                      ) : undefined
+                    }
+                  />
+                )
+              })}
             </CheckboxList>
           ))}
         {pace && <p className={p.note}>{pace}</p>}

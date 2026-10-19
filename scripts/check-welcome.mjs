@@ -4,8 +4,12 @@
  * first run (plan P6.1, P6.2): utils/landingSample.js#buildLandingWeek (the
  * landing's sample week), utils/landingModel.js (what the landing draws from
  * it, through Home's and the board's own models), utils/firstRunIdeas.js
- * (D0a's ideas), utils/firstRun.js (D0b: which check-in asks what, the words,
- * the seed items and the check-in writes) and screens/auth/authWords.js.
+ * (D0a's ideas, and the chip typed words name), utils/firstRun.js (D0b:
+ * which check-in asks what, the words, the seed items, the check-in writes,
+ * a replay's starting boxes and this device's times),
+ * utils/firstRunProfile.js (the Bluesky probe, what "Start fresh" writes, the
+ * inviter's name), utils/metrics.js's streak at a given moment, and
+ * screens/auth/authWords.js.
  *
  *   node scripts/check-welcome.mjs     → exits 0, prints a line per group
  */
@@ -26,6 +30,8 @@ const M = await import('../src/utils/landingModel.js')
 const I = await import('../src/utils/firstRunIdeas.js')
 const F = await import('../src/utils/firstRun.js')
 const A = await import('../src/screens/auth/authWords.js')
+const P = await import('../src/utils/firstRunProfile.js')
+const { habitStreak, periodProgress } = await import('../src/utils/metrics.js')
 const { PRESETS } = await import('../src/constants/onboardingPresets.js')
 const { dayKey } = await import('../src/utils/dates.js')
 const { readOccurrence } = await import('../src/utils/checkin.js')
@@ -110,7 +116,44 @@ group('landing model · the Mood card (D2)', () => {
   eq(m.mood.labels, ['M', 'T', 'W', 'T', 'F', 'S', 'Today'], "a Sunday's day letters")
   ok(m.mood.chartLabel === 'The last six days: 3, 4, 2, 3, 4, 4. Yesterday was Good.', `the chart's words (${m.mood.chartLabel})`)
   const wed = M.landingModel(MOMENTS[2][1])
-  eq(wed.mood.labels, ['T', 'F', 'S', 'S', 'M', 'T', 'Today'], "a Wednesday's day letters")
+  eq(wed.mood.labels, ['M', 'T', 'W', 'T', 'F', 'S', 'Today'], "a Wednesday's visit draws the Sunday before")
+})
+
+group('landing model · a whole week whatever day someone visits', () => {
+  const sig = (m) =>
+    JSON.stringify({
+      hero: m.hero,
+      tiles: m.tiles.map((t) => [t.model.kind, t.model.value, t.model.unit, t.model.meta, t.model.metaShort, t.model.caption]),
+      ledger: m.ledger,
+      mood: m.mood.values,
+    })
+  const filled = (m) => m.ledger.days.filter((_, i) => m.ledger.groups.some((g) => g.rows.some((r) => !['nothing', 'pending', 'empty'].includes(r.cells[i]?.kind)))).length
+  let week = null
+  // Monday 19 to Sunday 25 October 2026, at the small hours, breakfast, lunch, the evening and midnight.
+  for (let day = 19; day <= 25; day++) {
+    for (const [h, min] of [[0, 5], [7, 30], [13, 0], [20, 25], [23, 59]]) {
+      const now = new Date(2026, 9, day, h, min)
+      const label = now.toDateString() + ` ${h}:${String(min).padStart(2, '0')}`
+      const m = M.landingModel(now)
+      ok(m.moment.getDay() === 0 && m.moment.getHours() === 20 && m.moment.getMinutes() === 20, `${label}: drawn on a Sunday at 20:20`)
+      ok(m.moment.getTime() - now.getTime() < 22 * 3600 * 1000 && now.getTime() - m.moment.getTime() < 7 * 86400 * 1000, `${label}: the Sunday on or before the visit`)
+      ok(filled(m) >= 5, `${label}: at least five days of the week have something (${filled(m)})`)
+      eq(m.ledger.days.map((d) => d.short), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'], `${label}: the days by name, never a date`)
+      ok(`${m.tiles[0].model.value} ${m.tiles[0].model.unit}` === '14.1 of 20 km', `${label}: Run 14.1 of 20 km (${m.tiles[0].model.value} ${m.tiles[0].model.unit})`)
+      const st = m.tiles[2].model
+      const run = (st.chart?.days || []).slice(0, -1).reverse().findIndex((d) => d !== 'done')
+      const boxes = run === -1 ? (st.chart?.days || []).length - 1 : run
+      ok(Number(st.value) === boxes && boxes > 0, `${label}: Stretch's ${st.value} days running matches its ${boxes} done boxes`)
+      ok(m.mood.values.slice(0, 6).every((v) => v != null), `${label}: six days of mood before today`)
+      if (day < 25) {
+        if (!week) week = sig(m)
+        ok(sig(m) === week, `${label}: the same sample all week`)
+      }
+    }
+  }
+  const weight = M.landingModel(MOMENTS[0][1]).tiles.find((t) => t.tracker.value.name === 'Weight').model
+  ok(weight.metaShort === '−0.9 kg' && weight.meta === '−0.9 kg this month', `a trend's short meta fits a desktop tile (${weight.metaShort})`)
+  ok(L.landingMoment(new Date('nope')) instanceof Date && Number.isFinite(L.landingMoment(new Date('nope')).getTime()), 'an invalid moment reads as now')
 })
 
 group('landing model · tiles and the week ledger (DD1)', () => {
@@ -231,6 +274,81 @@ group('plan · a replay knows what it already tracks', () => {
   ok(F.alreadyTracking(by.water, trackers)?.uri === 'at://me/n/1', 'same name and kind')
   ok(F.alreadyTracking(by.mood, trackers) === null, 'an archived one doesn’t count')
   ok(F.alreadyTracking(by.running, trackers) === null, 'another kind under the same name doesn’t count')
+})
+
+group('ideas · typed words find the chip they name', () => {
+  const index = I.ideaIndex()
+  ok(I.findIdea('water', index)?.id === 'idea:water' && I.findIdea('  WATER ', index)?.id === 'idea:water', '"water" is the Water chip, whatever the case and spaces')
+  ok(I.findIdea('guitar   practice', index)?.id === 'idea:guitar', 'two words, one chip')
+  ok(I.findIdea('pottery', index) === null && I.findIdea('', index) === null, 'something new, or nothing, finds no chip')
+  const c = I.customIdea('Pottery')
+  ok(I.findIdea('pottery', I.ideaIndex([c]))?.id === c.id, 'a typed idea is found again, so it is never added twice')
+})
+
+group('plan · a replay starts from the check-ins it has', () => {
+  const dev = (map) => (id) => ({ times: map[id] || [] })
+  eq(F.startTimes(null, dev({})), { evening: { on: true, time: '20:30' }, morning: { on: false, time: '07:00' } }, 'first run: Evenings at 20:30, Mornings off at 07:00')
+  const both = { value: { checkins: [{ id: 'evening', name: 'Evening', trackers: [], schedule: { kind: 'times', count: 1 } }, { id: 'm1', name: 'Morning', trackers: [], schedule: { kind: 'times', count: 1 } }] } }
+  eq(F.startTimes(both, dev({ evening: ['21:15'], m1: ['06:45'] })), { evening: { on: true, time: '21:15' }, morning: { on: true, time: '06:45' } }, 'both exist: both ticked at this device’s times (the Morning matched by name)')
+  const onlyMorning = { value: { checkins: [{ id: 'morning', name: 'Morning', trackers: [], schedule: { kind: 'times', count: 1 } }] } }
+  eq(F.startTimes(onlyMorning, dev({})), { evening: { on: false, time: '20:30' }, morning: { on: true, time: '07:00' } }, 'only a Morning: that one ticked, no device times means the default')
+  const randomEvening = { value: { checkins: [{ id: 'evening', name: 'Evening', trackers: [], schedule: { kind: 'random', count: 3 } }] } }
+  ok(F.startTimes(randomEvening, dev({ evening: ['11:00'] })).evening.time === '20:30', 'a random Evening lends no time')
+  ok(F.existingCheckin(both, 'morning')?.id === 'm1' && F.existingCheckin(null, 'evening') === null, 'existingCheckin matches as checkinWrites does')
+  // A replay with Sleep and Running, both boxes on: Sleep goes to the Morning it has.
+  const plan = F.planCheckins([by.sleep, by.running], F.startTimes(both, dev({})))
+  eq(plan.checkins.map((c) => [c.id, c.ideas.map((i) => i.key)]), [['evening', ['running']], ['morning', ['sleep']]], 'morning ideas join the Morning the account has')
+})
+
+group('plan · this device’s times only when they change', () => {
+  const times = { id: 'evening', name: 'Evening', schedule: { kind: 'times', count: 2 } }
+  eq(F.deviceTimesWrite({ op: 'create', time: '20:30' }, null, []), ['20:30'], 'a new check-in gets its time')
+  ok(F.deviceTimesWrite({ op: 'update', time: '12:00' }, times, ['12:00', '20:30']) === null, 'an untouched time writes nothing (both times kept)')
+  eq(F.deviceTimesWrite({ op: 'update', time: '12:30' }, times, ['12:00', '20:30']), ['12:30', '20:30'], 'a changed time replaces only the first')
+  eq(F.deviceTimesWrite({ op: 'update', time: '20:30' }, times, []), ['20:30'], 'a times check-in with none on this device gets the one shown')
+  ok(F.deviceTimesWrite({ op: 'update', time: '20:30' }, { id: 'x', schedule: { kind: 'random' } }, []) === null, 'a random check-in gets no times')
+  ok(F.deviceTimesWrite({ op: 'update', time: '20:30' }, { id: 'x', schedule: { kind: 'anytime' } }, ['09:00']) === null, 'nor an anytime one')
+})
+
+{
+  const agent = (fn) => ({ com: { atproto: { repo: { getRecord: fn } } } })
+  const err = (props) => Object.assign(new Error(props.message || 'x'), props)
+  const results = await Promise.all([
+    P.probeBskyProfile(agent(async () => ({ data: { value: { displayName: 'Alex' } } })), 'did:plc:a'),
+    P.probeBskyProfile(agent(async () => { throw err({ code: 'RecordNotFound', status: 400, message: 'Could not locate record' }) }), 'did:plc:a'),
+    P.probeBskyProfile(agent(async () => { throw err({ status: 502, message: 'Proxy call failed (502)' }) }), 'did:plc:a'),
+    P.probeBskyProfile(agent(async () => { throw new TypeError('Failed to fetch') }), 'did:plc:a'),
+    P.probeBskyProfile(null, 'did:plc:a'),
+  ])
+  group('profile · the probe tells absent from failed', () => {
+    ok(results[0].status === 'found' && results[0].record.displayName === 'Alex', 'a profile is found')
+    ok(results[1].status === 'absent', 'RecordNotFound is "no profile"')
+    ok(results[2].status === 'failed' && results[3].status === 'failed' && results[4].status === 'failed', 'a 5xx, a network error or no agent is "couldn’t check", never "no profile"')
+  })
+}
+
+group('profile · Start fresh writes only what was typed', () => {
+  const draft = { displayName: 'Alex Rivera', description: 'Runs on Sundays' }
+  eq(P.profileWrite('sync', draft, { name: true, bio: true }), { displayName: '', description: '' }, 'Use Bluesky writes nothing')
+  eq(P.profileWrite('import', draft, {}), draft, 'Import and edit writes the copy')
+  eq(P.profileWrite('fresh', draft, {}), { displayName: '', description: '' }, 'fresh, untouched: the prefilled Bluesky name is not copied')
+  eq(P.profileWrite('fresh', draft, { name: true }), { displayName: 'Alex Rivera', description: '' }, 'fresh, a typed name only')
+})
+
+group('profile · the invite names someone, or offers no follow', () => {
+  ok(P.inviterName({ did: 'did:plc:x', ref: 'did:plc:x' }, null) === null, 'a bare DID names nobody')
+  ok(P.inviterName({ did: 'did:plc:x', ref: 'mira.bsky.social' }, null) === '@mira.bsky.social', 'a handle ref names the handle')
+  ok(P.inviterName({ did: 'did:plc:x', ref: 'did:plc:x' }, { displayName: 'Mira Okafor', handle: 'mira.bsky.social' }) === 'Mira Okafor', 'a resolved profile names the person')
+  ok(P.inviterHandle({ did: 'did:plc:x', ref: 'did:plc:x' }, { handle: 'mira.bsky.social' }) === '@mira.bsky.social', 'and the handle goes under the name')
+})
+
+group('metrics · a streak and the period are read at `now`', () => {
+  const day = (d) => ({ value: { date: d, value: 1 } })
+  const entries = ['2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17'].map(day)
+  ok(habitStreak(entries, 'daily', 1, new Date(2026, 9, 18, 20, 20)) === 5, 'five days running on the Sunday')
+  ok(habitStreak(entries, 'daily', 1, new Date(2026, 9, 25, 9, 0)) === 0, 'and none a week later')
+  ok(periodProgress(entries, 'daily', 1, new Date(2026, 9, 17, 9, 0)).met && !periodProgress(entries, 'daily', 1, new Date(2026, 9, 18, 9, 0)).met, 'the current period is now’s')
+  ok(Number.isInteger(habitStreak(entries, 'daily', 1, null)) && Number.isInteger(habitStreak(entries)), 'no `now` (or null) reads the clock, as before')
 })
 
 /* ---- sign-in words ---------------------------------------------------- */

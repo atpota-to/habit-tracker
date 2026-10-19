@@ -25,12 +25,15 @@ import s from './Select.module.css'
  *   lead          a quieter word before the value ("Group by", "Show"): DD3
  *   look          'sunken' (D0b: 40px on --sunken, 12px radius) | 'outline'
  *                 (DD3: --surface with a hairline) | 'bare' (D4, D5: words
- *                 and a chevron, no box)
+ *                 and a chevron, no box) | 'field' (among text fields: a
+ *                 full-width 52px Field box with its 3:1 outline; put a
+ *                 FieldLabel above it, `htmlFor` its `id`)
  *   size          'md' 14px (default) | 'sm' 13px
  *   disabled, name, id, and other <select> props go to the <select>; the
  *   ref is the <select>.
  *
- * Every look is a 44px target; the drawn face of sunken and outline is 40px.
+ * Every look is a 44px target; the drawn face of sunken and outline is 40px,
+ * of field 52px.
  */
 const Select = forwardRef(function Select(
   { value, onChange, options = [], label, lead, look = 'sunken', size = 'md', className, disabled, ...rest },

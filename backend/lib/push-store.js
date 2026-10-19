@@ -12,6 +12,7 @@
  */
 
 const { getSupabaseClient } = require('./supabase');
+const { keepDueMoment, nextMoment } = require('./push-schedule');
 
 const SUBS = 'trackerapp_push_subscriptions';
 const SCHEDULES = 'trackerapp_push_schedules';
@@ -84,45 +85,70 @@ async function upsertSubscription(did, { endpoint, p256dh, auth }) {
 }
 
 /**
- * Store one check-in's schedule on a subscription, with its next moment
- * (`next`: { at, date, n } | null). Returns { id }.
+ * Store one check-in's schedule on a subscription, with its next moment, and
+ * return { id, next } (`next`: { at, date, n } | null).
+ *
+ * The next moment is worked out from `nowMs`, except that a moment already
+ * due and not yet sent (the cron runs every few minutes, an outside scheduler
+ * can be later) is kept when the new schedule still has it, so a save at
+ * 20:32 doesn't lose 20:30's reminder (push-schedule.js#keepDueMoment). The
+ * write bumps `claim` and only lands while `claim` is what was read, so a send
+ * run that read the row before this write can't claim it afterwards (and
+ * overwrite the new schedule's next moment with the old one's); if a run
+ * claimed it in between, this reads the row again and retries.
  */
-async function upsertSchedule(subscriptionId, did, schedule, next) {
-  const { data: have, error: e1 } = await db()
-    .from(SCHEDULES)
-    .select('checkin_id')
-    .eq('subscription_id', subscriptionId);
-  if (e1) fail('list schedules', e1);
-  const ids = new Set((have || []).map((r) => r.checkin_id));
-  if (!ids.has(schedule.checkinId) && ids.size >= MAX_SCHEDULES_PER_SUBSCRIPTION) {
-    const err = new Error('This device has reminders for as many check-ins as it can.');
-    err.status = 409;
-    throw err;
+async function upsertSchedule(subscriptionId, did, schedule, nowMs = Date.now()) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data: have, error: e1 } = await db()
+      .from(SCHEDULES)
+      .select('id, checkin_id, claim, next_due_at, next_due_date, next_due_n')
+      .eq('subscription_id', subscriptionId);
+    if (e1) fail('list schedules', e1);
+    const rows = have || [];
+    const existing = rows.find((r) => r.checkin_id === schedule.checkinId) || null;
+    if (!existing && rows.length >= MAX_SCHEDULES_PER_SUBSCRIPTION) {
+      const err = new Error('This device has reminders for as many check-ins as it can.');
+      err.status = 409;
+      throw err;
+    }
+    const next = keepDueMoment(existing, schedule, nowMs) || nextMoment(schedule, nowMs);
+    const row = {
+      name: schedule.name,
+      kind: schedule.kind,
+      count: schedule.count,
+      days: schedule.days,
+      times: schedule.times,
+      window_from: schedule.window?.from ?? null,
+      window_to: schedule.window?.to ?? null,
+      timezone: schedule.timezone,
+      paused: schedule.paused === true,
+      paused_until: schedule.pausedUntil || null,
+      ...nextColumns(next),
+      updated_at: nowIso(),
+    };
+    if (existing) {
+      const claim = existing.claim || 0;
+      const { data, error } = await db()
+        .from(SCHEDULES)
+        .update({ ...row, claim: claim + 1 })
+        .eq('id', existing.id)
+        .eq('claim', claim)
+        .select('id');
+      if (error) fail('save schedule', error);
+      if (Array.isArray(data) && data.length) return { id: data[0].id, next };
+      continue; // a send run claimed it meanwhile: read it again
+    }
+    const { data, error } = await db()
+      .from(SCHEDULES)
+      .insert({ subscription_id: subscriptionId, did, checkin_id: schedule.checkinId, ...row })
+      .select('id')
+      .single();
+    if (!error) return { id: data.id, next };
+    if (error.code !== '23505') fail('save schedule', error); // not a racing insert of the same row
   }
-  const row = {
-    subscription_id: subscriptionId,
-    did,
-    checkin_id: schedule.checkinId,
-    name: schedule.name,
-    kind: schedule.kind,
-    count: schedule.count,
-    days: schedule.days,
-    times: schedule.times,
-    window_from: schedule.window?.from ?? null,
-    window_to: schedule.window?.to ?? null,
-    timezone: schedule.timezone,
-    paused: schedule.paused === true,
-    paused_until: schedule.pausedUntil || null,
-    ...nextColumns(next),
-    updated_at: nowIso(),
-  };
-  const { data, error } = await db()
-    .from(SCHEDULES)
-    .upsert(row, { onConflict: 'subscription_id,checkin_id' })
-    .select('id')
-    .single();
-  if (error) fail('save schedule', error);
-  return { id: data.id };
+  const err = new Error('Reminders are busy just now. Try again.');
+  err.status = 503;
+  throw err;
 }
 
 function nextColumns(next) {

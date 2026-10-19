@@ -14,6 +14,13 @@
   opacity: 0.45;
 }
 
+/* The fade would fade the focus ring too, and the ring is the one cue a
+   keyboard user gets on this stop: focused, the box is drawn whole (the
+   dim words still say it is unavailable). */
+.switch input[aria-disabled='true']:focus-visible {
+  opacity: 1;
+}
+
 .switch:has(input[aria-disabled='true']) label > span > span:first-child {
   color: var(--dim);
 }

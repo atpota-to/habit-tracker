@@ -179,10 +179,28 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   // Connecting and disconnecting write at once: the form follows them (the
   // tracker logs itself, or is logged by hand from now on) without dropping
   // anything else being edited.
-  const adoptConnection = useCallback((connection) => {
+  // Connecting from here can also set how it is counted (`fields`: the
+  // input method, unit and precision written with it), which the form
+  // follows the same way.
+  const adoptConnection = useCallback((connection, fields = null) => {
     const c = connection && typeof connection === 'object' && connection.collection ? connection : null
-    setInitial((d) => (d ? { ...d, connection: c } : d))
-    setDraft((d) => (d ? { ...d, connection: c } : d))
+    const follow = (d) => {
+      if (!d) return d
+      const next = { ...d, connection: c }
+      if (fields) {
+        if (fields.inputMethod) next.inputMethod = fields.inputMethod
+        const config = { ...(d.config || {}) }
+        if ('unit' in fields) {
+          if (fields.unit) config.unit = fields.unit
+          else delete config.unit
+        }
+        if (fields.scale != null) config.scale = fields.scale
+        next.config = config
+      }
+      return next
+    }
+    setInitial(follow)
+    setDraft(follow)
   }, [])
   const clearConnection = useCallback(() => adoptConnection(null), [adoptConnection])
 

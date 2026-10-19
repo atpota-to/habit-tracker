@@ -16,7 +16,6 @@ import {
   CHART_TITLE_MAX,
   PERIODS,
   RANGES,
-  STATS,
   boardName,
   chartKinds,
   chartPickList,
@@ -26,6 +25,7 @@ import {
   draftFromWidget,
   hasGoalLine,
   sourceOptions,
+  statOptions,
 } from '../../utils/dashboard.js'
 import WidgetTile from './WidgetTile.jsx'
 import s from './Boards.module.css'
@@ -139,7 +139,7 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
                 </FieldLabel>
                 <Segmented kind="radio" labelledBy={kindId} value={type} onChange={(v) => patch({ type: v })} items={chartKinds(widget?.value?.type)} />
               </div>
-              {isDataset && <Select look="sunken" label="What to chart" lead="Chart" value={draft.source} onChange={(v) => patch({ source: v })} options={sourceOptions(tracker)} />}
+              {isDataset && <Select look="sunken" label="What the chart reads" lead="Reads" value={draft.source} onChange={(v) => patch({ source: v })} options={sourceOptions(tracker)} />}
               {type === 'bar' && (
                 <>
                   <div className={s.tight}>
@@ -151,7 +151,8 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
                   <Select look="sunken" label="Each bar shows" lead="Each bar shows" value={draft.aggregation} onChange={(v) => patch({ aggregation: v })} options={AGGREGATIONS} />
                 </>
               )}
-              {type === 'stat' && <Select look="sunken" label="The figure" lead="Figure" value={draft.stat} onChange={(v) => patch({ stat: v })} options={STATS} />}
+              {/* "Days the goal was met" only for a goal met day by day (or week by week). */}
+              {type === 'stat' && <Select look="sunken" label="The figure" lead="Figure" value={draft.stat} onChange={(v) => patch({ stat: v })} options={statOptions(tracker)} />}
               {type !== 'stat' && type !== 'distribution' && (
                 <Select look="sunken" label="Over" lead="Over" value={Number(draft.rangeDays) || 0} onChange={(v) => patch({ rangeDays: v })} options={RANGES} />
               )}

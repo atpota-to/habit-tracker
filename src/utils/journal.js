@@ -59,15 +59,31 @@ export function photosOf(entry) {
 }
 
 /**
+ * Which entry a control is about, for menu and button names: its title, else
+ * its word, else "the entry", then the day (`day`, a dayHeading) and the
+ * time: "“Bean rows” from Tuesday 13 October, 20:47", "the entry from today,
+ * 07:50". Without a day it is the title, else "the entry at 20:43".
+ */
+export function entryName({ title = '', choice = '', time = '' } = {}, day = '') {
+  const t = String(title || '').trim()
+  const c = String(choice || '').trim()
+  if (!day) return t ? `“${t}”` : time ? `the entry at ${time}` : 'the entry'
+  const d = day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day
+  const what = t ? `“${t}”` : c ? `“${c}”` : 'the entry'
+  return `${what} from ${[d, time].filter(Boolean).join(', ')}`
+}
+
+/**
  * One entry as the journal shows it:
  *   { id, rkey, date, time, title, text, choice, photos, entry, name }
- * `name` says which entry a control is about ("the entry at 20:43", or its
- * title), for menu and button names.
+ * `name` says which entry a control is about (entryName; pass the day's
+ * heading as `day` so two entries at one time on different days differ).
  */
-export function journalItem(entry) {
+export function journalItem(entry, { day = '' } = {}) {
   const v = entry?.value || {}
   const time = hhmm(v.createdAt)
   const title = String(v.title || '').trim()
+  const choice = String(v.choice || '')
   return {
     id: entry?.rkey || `${v.date}-${v.createdAt || ''}`,
     rkey: entry?.rkey || null,
@@ -75,10 +91,10 @@ export function journalItem(entry) {
     time,
     title,
     text: String(v.note || ''),
-    choice: String(v.choice || ''),
+    choice,
     photos: photosOf(entry),
     entry,
-    name: title ? `“${title}”` : time ? `the entry at ${time}` : 'the entry',
+    name: entryName({ title, choice, time }, day),
   }
 }
 
@@ -92,14 +108,14 @@ export function journalDays(entries = [], { now = new Date(), limit = Infinity, 
   const days = []
   const byDate = new Map()
   for (const e of take) {
-    const item = journalItem(e)
-    let day = byDate.get(item.date)
+    const date = e.value.date
+    let day = byDate.get(date)
     if (!day) {
-      day = { date: item.date, heading: dayHeading(item.date, now, locale), items: [] }
-      byDate.set(item.date, day)
+      day = { date, heading: dayHeading(date, now, locale), items: [] }
+      byDate.set(date, day)
       days.push(day)
     }
-    day.items.push(item)
+    day.items.push(journalItem(e, { day: day.heading }))
   }
   return { days, shown: take.length, total: all.length, more: all.length > take.length }
 }
@@ -175,6 +191,25 @@ export function choiceOptions(vocabulary = [], current = '') {
     out.push(w)
   }
   return out
+}
+
+/**
+ * Photos go up to the public repo's blob store and are shown through a
+ * public URL, so a tracker in a private space takes none yet (docs/SPACES.md,
+ * the leak rule). The composer says so in place of Add photos.
+ */
+export const SPACE_PHOTOS = 'Photos can’t go in a private space yet.'
+
+/**
+ * The confirm before deleting an entry with photos: `{ title, text }`. Such a
+ * delete has no Undo, because the PDS lets go of the photos with the record
+ * and a re-put of the old one would be refused.
+ */
+export function deleteEntryWords(item) {
+  const n = item?.photos?.length || 0
+  const what = item?.title ? `“${item.title}”` : 'this entry'
+  const photos = n === 1 ? 'Its photo goes' : `Its ${n} photos go`
+  return { title: `Delete ${what}?`, text: `${photos} with it. This can’t be undone.` }
 }
 
 /** The toast after a save: "Added to Garden log" or "Saved the entry". */

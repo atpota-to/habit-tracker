@@ -1,10 +1,10 @@
 // Edit and delete one logged thing (pure, with the store calls injected).
 //
 // Salvaged from the legacy `components/LogEntryActions.jsx` (the correct
-// copy: every substrate, Undo after every delete) and `LogDetailSheet.jsx`
-// (the live-entry lookup and the reading). A number tracker holds one entry a
-// day, found and cleared by DATE; every other substrate appends entries with
-// TID rkeys, found and deleted by RKEY.
+// copy: every substrate, Undo after every delete but one with photos) and
+// `LogDetailSheet.jsx` (the live-entry lookup and the reading). A number
+// tracker holds one entry a day, found and cleared by DATE; every other
+// substrate appends entries with TID rkeys, found and deleted by RKEY.
 
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
@@ -55,18 +55,41 @@ export function deleteActionFor(tracker) {
 }
 
 /**
+ * How many photos an entry carries (`images` with a blob). A delete of such
+ * an entry can't be undone: the PDS lets go of the photos with the record,
+ * so a re-put of the old one would be refused (data-map §2.3).
+ */
+export function photoCount(entry) {
+  const list = entry?.value?.images
+  return Array.isArray(list) ? list.filter((img) => img && img.image).length : 0
+}
+
+/**
+ * The toast after a delete: "Entry deleted", or with photos (which have no
+ * Undo) "Entry and its 2 photos deleted", so a delete nobody asked about
+ * still says what went.
+ */
+export function deletedWords(photos = 0) {
+  if (!(photos > 0)) return 'Entry deleted'
+  return photos === 1 ? 'Entry and its photo deleted' : `Entry and its ${photos} photos deleted`
+}
+
+/**
  * Delete one logged thing and offer Undo, which puts the exact record back.
  * A project step is un-ticked instead (no Undo: ticking it again is the undo).
+ * An entry with photos has no Undo (photoCount); pass `confirm` to ask first:
+ * it gets `{ photos }` and resolves true to go ahead.
  *
  * @param {object} tracker
  * @param {object|null} entry  the live record, kept BEFORE the delete
- * @param {{ actions: object, toast?: Function, milestoneId?: string }} deps
+ * @param {{ actions: object, toast?: Function, milestoneId?: string,
+ *   confirm?: ({ photos: number }) => boolean|Promise<boolean> }} deps
  *   `actions` holds the store calls (`clearDay`, `deleteTimeEntry`,
  *   `deleteListEntry`, `deleteRow`, `deleteGameSession`, `toggleMilestone`,
  *   `restoreEntry`); `toast` is `pushToast(message, type, ttl, action)`
  * @returns {Promise<boolean>}  whether anything was deleted
  */
-export async function deleteEntry(tracker, entry, { actions, toast = null, milestoneId = null } = {}) {
+export async function deleteEntry(tracker, entry, { actions, toast = null, milestoneId = null, confirm = null } = {}) {
   if (!tracker || !actions) return false
   if (milestoneId) {
     await actions.toggleMilestone(tracker, milestoneId)
@@ -75,10 +98,13 @@ export async function deleteEntry(tracker, entry, { actions, toast = null, miles
   if (!entry) return false
   const name = deleteActionFor(tracker)
   if (!name || typeof actions[name] !== 'function') return false
+  const photos = photoCount(entry)
+  if (photos && typeof confirm === 'function' && !(await confirm({ photos }))) return false
   if (name === 'clearDay') await actions.clearDay(tracker, entry.value?.date || null)
   else await actions[name](tracker, entry)
   if (toast) {
-    toast('Entry deleted', 'info', 6000, { label: 'Undo', onAction: () => actions.restoreEntry(tracker, entry) })
+    if (photos) toast(deletedWords(photos), 'info')
+    else toast(deletedWords(0), 'info', 6000, { label: 'Undo', onAction: () => actions.restoreEntry(tracker, entry) })
   }
   return true
 }

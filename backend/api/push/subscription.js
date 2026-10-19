@@ -17,6 +17,9 @@
  *       Turn one check-in's reminder off for this browser (the subscription
  *       goes with its last one), or, without checkinId, every reminder here.
  *       → { success, remaining }
+ *       This one needs only Supabase, not the VAPID keys or the cron secret:
+ *       a device can always take its times back off this server, even after
+ *       reminders were switched off here.
  *
  *   { action: 'status', endpoint }
  *       What this browser has reminders for.
@@ -31,7 +34,7 @@
 
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { pushConfig, readSubscription, isAllowedEndpoint } = require('../../lib/push');
-const { normalizeScheduleInput, nextMoment, CHECKIN_ID_RE } = require('../../lib/push-schedule');
+const { normalizeScheduleInput, CHECKIN_ID_RE } = require('../../lib/push-schedule');
 const store = require('../../lib/push-store');
 
 module.exports = async (req, res) => {
@@ -58,21 +61,23 @@ module.exports = async (req, res) => {
     }
     const did = validation.userDid;
 
-    if (!pushConfig().configured) {
-      return res.status(503).json({ success: false, configured: false, error: 'Reminders are not set up on this server' });
-    }
-
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const action = String(body.action || '');
+
+    // Turning a reminder on needs everything a send needs; turning one off
+    // only the tables (lib/push-store.js answers 503 without Supabase).
+    if (action !== 'delete' && !pushConfig().configured) {
+      return res.status(503).json({ success: false, configured: false, error: 'Reminders are not set up on this server' });
+    }
 
     if (action === 'put') {
       const sub = readSubscription(body.subscription);
       if (!sub) return res.status(400).json({ success: false, error: 'Invalid push subscription' });
       const read = normalizeScheduleInput(body.schedule);
       if (!read.ok) return res.status(400).json({ success: false, error: read.error });
-      const next = nextMoment(read.schedule, Date.now());
       const saved = await store.upsertSubscription(did, sub);
-      await store.upsertSchedule(saved.id, did, read.schedule, next);
+      // A moment due and not yet sent is kept (push-store.js#upsertSchedule).
+      const { next } = await store.upsertSchedule(saved.id, did, read.schedule, Date.now());
       return res.json({ success: true, nextDueAt: next ? new Date(next.at).toISOString() : null });
     }
 

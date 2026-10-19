@@ -347,6 +347,23 @@ function isStale(atMs, nowMs) {
   return nowMs - atMs > STALE_MS;
 }
 
+/**
+ * A re-send (a save, a sync) must not drop a moment that is due but not yet
+ * sent: the send run moves a row's next moment on when it claims it, so a
+ * stored next moment at or before `nowMs` hasn't gone out. Keep it when the
+ * new schedule still has that moment and it isn't stale; else null (then
+ * the next moment is worked out from now). `row` is the stored schedule row.
+ */
+function keepDueMoment(row, schedule, nowMs) {
+  if (!row || !row.next_due_at || !schedule) return null;
+  const at = Date.parse(row.next_due_at);
+  if (!Number.isFinite(at) || at > nowMs || isStale(at, nowMs)) return null;
+  const date = row.next_due_date;
+  const n = Number(row.next_due_n);
+  if (!isDay(date) || !Number.isInteger(n)) return null;
+  return isMoment(schedule, date, n, at) ? { at, date, n } : null;
+}
+
 /** Paused at `atMs`: this check-in is, or the whole account is until `pausedUntil`. */
 function isPausedAt(schedule, atMs) {
   if (schedule?.paused === true) return true;
@@ -364,15 +381,17 @@ function occurrenceRkey(id, date, n) {
  * The notification's words. The server can't know how many cards are left
  * ("6 to go" is the app's to say), so it names the check-in and nothing else:
  * "Time for your evening check-in". A name that already ends in "check-in"
- * isn't doubled; no name reads "Time for your check-in".
+ * isn't doubled; no name reads "Time for your check-in". Mid-sentence, a
+ * capitalised first word is lowered and the rest kept as typed, the app's own
+ * rule (src/utils/checkinFlow.js#lower), so "AM meds" or "PT with Sam" stay.
  */
 function reminderText(name) {
   const base = String(name || '')
     .trim()
     .replace(/\s*check-?in$/i, '')
-    .trim()
-    .toLowerCase();
-  return { title: base ? `Time for your ${base} check-in` : 'Time for your check-in', body: '' };
+    .trim();
+  const said = /^[A-Z][a-z]/.test(base) ? base[0].toLowerCase() + base.slice(1) : base;
+  return { title: said ? `Time for your ${said} check-in` : 'Time for your check-in', body: '' };
 }
 
 /* ==========================================================================
@@ -504,6 +523,7 @@ module.exports = {
   nextMoment,
   isMoment,
   isStale,
+  keepDueMoment,
   isPausedAt,
   occurrenceRkey,
   reminderText,

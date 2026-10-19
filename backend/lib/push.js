@@ -47,7 +47,10 @@ const READ_TIMEOUT_MS = 4000;
 const SEND_TIMEOUT_MS = 8000;
 const PUSH_TTL_SECONDS = 30 * 60; // a reminder older than its staleness is no use
 const MAX_FAILURES = 20; // consecutive non-404/410 failures before a subscription is dropped
-const MISSING_GRACE_MS = 24 * 60 * 60 * 1000; // the check-ins record may lag a new check-in (the device's outbox)
+// A schedule whose check-in the public record doesn't list is never sent;
+// it is kept this long before it goes (the record may lag a brand-new
+// check-in: the device's outbox), then deleted.
+const MISSING_GRACE_MS = 24 * 60 * 60 * 1000;
 
 /* ==========================================================================
    Configuration
@@ -179,8 +182,9 @@ async function send(config, sub, payload) {
  *   { due, sent, gone, failed, skipped: { reason: n } }
  * reasons: claimed (another run has it), late (more than 30 minutes late),
  * changed (the schedule no longer has this moment), paused, done (the
- * occurrence is finished), deleted (the check-ins record has not listed it
- * for a day: the row goes), orphan.
+ * occurrence is finished), missing (the check-ins record doesn't list it:
+ * deleted on some device, or not written yet), deleted (missing for over a
+ * day: the row goes), orphan.
  */
 async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
   const config = pushConfig();
@@ -202,20 +206,24 @@ async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
     }
     const schedule = scheduleFromRow(row);
     const moment = { at: Date.parse(row.next_due_at), date: row.next_due_date, n: row.next_due_n };
-    let fresh = await freshCheckin(row, shapes);
+    const fresh = await freshCheckin(row, shapes);
     if (fresh?.gone) {
-      // Gone from the record: deleted on some device. A young schedule may
-      // just be ahead of the device's outbox, so it is trusted as it stands.
+      // The record was read and doesn't list it: deleted on some device (or a
+      // brand-new one the device's outbox hasn't written yet). Never remind
+      // about it; an old row goes, a young one only moves on to its next moment.
       const created = Date.parse(row.created_at);
       if (!Number.isFinite(created) || now - created > MISSING_GRACE_MS) {
         await store.deleteScheduleById(row.id);
         return skip('deleted');
       }
-      fresh = null;
     }
 
     // Move the row on to its next moment first: whoever claims it sends it.
     const next = nextMoment(schedule, Math.max(Number.isFinite(moment.at) ? moment.at : now, now - STALE_MS));
+    if (fresh?.gone) {
+      if (!(await store.claimSchedule(row, next))) return skip('claimed');
+      return skip('missing');
+    }
     const freshName = fresh?.checkin && typeof fresh.checkin.name === 'string' ? fresh.checkin.name.trim().slice(0, 64) : '';
     const patch = freshName && freshName !== schedule.name ? { name: freshName } : {};
     if (!(await store.claimSchedule(row, next, patch))) return skip('claimed');

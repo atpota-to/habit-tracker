@@ -16,7 +16,7 @@ import { habitPeriod, valuesByDate, allTimeMaxScaled, PERIOD_LABEL, PERIOD_THIS 
 import { deriveGoalStatus } from './goals.js'
 import { winLossRecord } from './analytics.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
-import { hasConnection } from './connection.js'
+import { hasConnection, unitFor } from './connection.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey, weekWindow } from './dates.js'
 import { paceFor, keptOnDate } from './kept.js'
@@ -309,7 +309,6 @@ export function soloFigure(tracker, entries = [], now = new Date(), liveSeconds 
 /** One number entry's figure: "Done", "good · 4", "5.2 km". */
 export function figureFor(tracker, entry) {
   const scale = scaleOf(tracker)
-  const unit = unitOf(tracker)
   const method = inputMethodOf(tracker) || 'value'
   const real = fromStored(Number(entry?.value?.value) || 0, scale)
   if (method === 'toggle') return real > 0 ? 'Done' : 'Not done'
@@ -317,7 +316,8 @@ export function figureFor(tracker, entry) {
     const word = ratingWord(tracker, real)
     return word ? `${word} · ${fmtShort(real, scale)}` : fmtShort(real, scale)
   }
-  return withUnit(fmtReal(real, scale), unit)
+  // A connected count reads "1 post", not "1 posts" (connection.js#unitFor).
+  return withUnit(fmtReal(real, scale), unitFor(tracker, real))
 }
 
 /**

@@ -1,14 +1,20 @@
 // A finished match, corrected (P6.6; History's Edit on a game, data-map
 // §2.3): its scorecard (rounds edited or deleted with Undo, a round added),
-// and its result, changed by hand (endGameSession with the result; the match
-// keeps its day). The match in play is scored on the page itself, so this
-// sheet opens on a finished one; on the live match it shows the same card.
-import { useEffect, useRef, useState } from 'react'
-import { Button, ChipRadioGroup, ResponsiveSheet } from '../../../ui'
+// who it was against, and its result, changed by hand. Rounds are written at
+// once; who and the result wait for Save. A correction is not a new match:
+// the result goes through setGameResult (the match keeps its end and its day,
+// and nothing is shared to Bluesky), the name through setGameOpponent. When
+// the scores decide the result, the store works it out again as rounds
+// change; when you pick it, it stays as picked, and the sheet says so. The
+// match in play is scored on the page itself; opened on it, this sheet shows
+// the same card and who it is against.
+import { useEffect, useId, useRef, useState } from 'react'
+import { Button, ChipRadioGroup, Field, PrivacyNote, ResponsiveSheet } from '../../../ui'
 import { useGameMatch } from '../../../hooks/useGameMatch.js'
+import { SPACE_COPY } from '../../../constants/spaces.js'
 import { resultModeOf } from '../../../utils/game.js'
-import { longDay } from '../../../utils/trackerPageLog.js'
-import { RESULTS, matchHead } from '../../../utils/gameScorecard.js'
+import { longDay, privacyFor } from '../../../utils/trackerPageLog.js'
+import { RESULTS, isVersus, matchHead } from '../../../utils/gameScorecard.js'
 import { colorOf } from '../TrackerIcon.jsx'
 import Scorecard from './Scorecard.jsx'
 import g from './Game.module.css'
@@ -21,20 +27,36 @@ export default function MatchSheet({ tracker, rkey, onClose }) {
   if (found) lastRef.current = found
   const session = found || lastRef.current
   const [result, setResult] = useState(session?.value?.result || '')
+  const [who, setWho] = useState(String(session?.value?.opponent || ''))
+  const privacyId = useId()
   const open = !!rkey && !!found
   const stored = session?.value?.result || ''
-  const canPick = resultModeOf(tracker) !== 'none' || !!stored
+  const storedWho = String(session?.value?.opponent || '').trim()
+  const mode = resultModeOf(tracker)
+  const canPick = mode !== 'none' || !!stored
   const finished = !!(session?.value?.endedAt || session?.value?.result)
+  const versus = isVersus(tracker)
+  const pickResult = finished && canPick
+  const resultChanged = pickResult && !!result && result !== stored
+  const whoChanged = versus && who.trim() !== storedWho
+  const pv = privacyFor(tracker, 'match')
 
-  // Re-read the stored result whenever the sheet opens on a match.
+  // Re-read the stored result and name whenever the sheet opens on a match.
   useEffect(() => {
-    if (rkey) setResult(session?.value?.result || '')
+    if (rkey) {
+      setResult(session?.value?.result || '')
+      setWho(String(session?.value?.opponent || ''))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rkey])
 
-  const saveResult = async () => {
-    if (!session || !result || result === stored) return
-    await match.end(session, result)
+  const save = async () => {
+    if (!session || (!resultChanged && !whoChanged)) return
+    if (whoChanged) {
+      const res = await match.setOpponent(session, who)
+      if (res?.ok === false) return
+    }
+    if (resultChanged) await match.setResult(session, result)
   }
 
   return (
@@ -47,9 +69,9 @@ export default function MatchSheet({ tracker, rkey, onClose }) {
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
-          {finished && canPick && (
-            <Button variant="label" color={colorOf(tracker)} full disabled={!result || result === stored} busy={match.busy} busyLabel="Saving" onClick={saveResult}>
-              Save the result
+          {(pickResult || versus) && (
+            <Button variant="label" color={colorOf(tracker)} full disabled={!resultChanged && !whoChanged} busy={match.busy} busyLabel="Saving" onClick={save}>
+              Save changes
             </Button>
           )}
         </>
@@ -58,8 +80,26 @@ export default function MatchSheet({ tracker, rkey, onClose }) {
       {session && (
         <div className={g.sheetBody}>
           <Scorecard tracker={tracker} session={session} match={match} />
-          {finished && canPick && (
+          {versus && (
+            <Field
+              label="Against"
+              note="optional"
+              value={who}
+              maxLength={64}
+              autoComplete="off"
+              aria-describedby={privacyId}
+              onChange={(e) => setWho(e.target.value)}
+            />
+          )}
+          {pickResult && (
             <ChipRadioGroup legend="The result" value={result} onChange={setResult} options={RESULTS.map((r) => ({ value: r.value, label: r.label }))} />
+          )}
+          {/* A picked result is the one thing a round correction can't change (the scores decide the others). */}
+          {pickResult && mode === 'manual' && <p className={g.note}>Changing a round leaves the result as you picked it.</p>}
+          {versus && (
+            <PrivacyNote id={privacyId} kind={pv.kind} notEncrypted={pv.kind === 'space' ? SPACE_COPY.notEncrypted : undefined}>
+              {pv.text}
+            </PrivacyNote>
           )}
         </div>
       )}

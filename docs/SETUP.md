@@ -254,18 +254,25 @@ switch says so. Nothing goes to the user's PDS.
 
    The frontend needs nothing new: it already reaches the backend through
    `VITE_BACKEND_URL`.
-4. **The cron.** `backend/vercel.json` declares
-   `{"path": "/api/push/send", "schedule": "*/5 * * * *"}`. Vercel runs crons on
-   production deployments only, and **every 5 minutes needs a paid plan**: on
-   Hobby a cron may run at most once a day and a more frequent one fails the
-   deploy. On Hobby, delete the `crons` block and call the endpoint from any
-   scheduler instead (a GitHub Actions `schedule`, cron-job.org, a VPS crontab):
+4. **The scheduler.** Something has to call `/push/send` every 5 minutes.
+   `backend/vercel.json` ships **without** a `crons` block on purpose: on the
+   Hobby plan a cron may run at most once a day and a more frequent one fails
+   the deploy, and this backend is the BFF every sign-in goes through. The
+   default is an outside scheduler (a GitHub Actions `schedule`, cron-job.org,
+   a VPS crontab):
    ```bash
    curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<backend-domain>/push/send
    ```
+   On a paid plan (Pro or above) you can use a Vercel cron instead: add this to
+   `backend/vercel.json`, after `rewrites` (Vercel runs crons on production
+   deployments only, and sends `CRON_SECRET` as the Bearer token itself):
+   ```json
+   "crons": [{ "path": "/api/push/send", "schedule": "*/5 * * * *" }]
+   ```
    Each run sends the reminders that are due (a reminder more than 30 minutes
    late is skipped, not sent) and answers counts only:
-   `{ success, due, sent, gone, failed, skipped }`.
+   `{ success, due, sent, gone, failed, skipped }`. Until a scheduler calls it,
+   nothing is sent, though the switch can already be turned on.
 5. **Redeploy the backend** (it installs `web-push`), then check:
    `https://<backend-domain>/push/config` → `{"configured": true, "publicKey": "B…"}`.
    If it says `false`, the backend log names what is missing (never the values).
@@ -276,11 +283,14 @@ switch says so. Nothing goes to the user's PDS.
    `select checkin_id, next_due_at from trackerapp.trackerapp_push_schedules;`
    in the SQL editor shows what is scheduled.
 
-**Rows go away** when the device turns the reminder off, when the account signs
-out (`/oauth/logout` deletes every subscription of the account, as it ends
-every session), when a push service says the subscription is gone (404/410),
-and when the public check-ins record stops listing the check-in (after a day,
-so a schedule ahead of the device's outbox isn't lost).
+**Rows go away** when the device turns the reminder off (also when its
+notifications are blocked, or when this server says reminders are off: turning
+one off needs only Supabase), when the account signs out (`/oauth/logout`
+deletes every subscription of the account, as it ends every session), when a
+push service says the subscription is gone (404/410), and when the public
+check-ins record stops listing the check-in (it is never reminded about from
+then on; the row goes after a day, so a schedule ahead of the device's outbox
+isn't lost).
 
 **Checks.** `node backend/scripts/check-push.mjs` (or `npm run check` in
 `backend/`) asserts the schedule maths and that the random moments match the

@@ -1,8 +1,10 @@
 // A journal entry's photos up close (plan P6.7): one photo at a time with its
 // description under it, Previous and Next (also ← and →), in the app's sheet
 // (a centred dialog from 1000px). Focus moves in on open and back to the
-// photo that opened it on close; Esc closes (ui/Sheet).
-import { useEffect, useRef } from 'react'
+// photo that opened it on close; Esc closes (ui/Sheet). A step says which
+// photo is now shown in a polite live line, since focus stays on Previous or
+// Next while the photo changes.
+import { useEffect, useRef, useState } from 'react'
 import { Button, Icons, ResponsiveSheet } from '../../../ui'
 import { usePhotoUrl } from '../../../hooks/useJournalPhotos.js'
 import { photoLabel, stepPhoto } from '../../../utils/journal.js'
@@ -36,9 +38,18 @@ export default function PhotoViewer({ open, onClose, did, photos = [], index = 0
   const alt = String(img?.alt || '').trim()
   const first = index <= 0
   const last = index >= count - 1
+  // Words for the live line, set only by a step (opening is announced by the sheet itself).
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    if (!open) setSaid('')
+  }, [open])
   const step = (dir) => {
     const to = stepPhoto(index, count, dir)
-    if (to !== index) onIndex?.(to)
+    if (to === index) return
+    onIndex?.(to)
+    const next = photos[to]
+    const words = String(next?.alt || '').trim() || 'no description'
+    setSaid(`${photoLabel(to, count)}: ${words}`)
   }
 
   // ← and → move between the photos while the viewer is open (not while
@@ -106,6 +117,9 @@ export default function PhotoViewer({ open, onClose, did, photos = [], index = 0
           </figcaption>
         </figure>
       ) : null}
+      <p className="sr" aria-live="polite">
+        {said}
+      </p>
     </ResponsiveSheet>
   )
 }

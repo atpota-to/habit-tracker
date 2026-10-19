@@ -9,64 +9,80 @@
 //   2 you     how friends see you, and a pending invite (ProfileStep); left
 //             out on a replay that already has a profile and no invite
 //   3 setup   D0b: when to check in, and who sees each one (SetupStep)
+// Everything the steps ask lives here (the picks, the typed idea, the times,
+// the visibility, the profile draft, the invite's answer), so Back and Next
+// never lose or re-ask anything.
+//
 // Finish ("First check-in" or "Not now"; "Done" with no check-in) writes, in
-// order: the profile (commitOnboardingProfile; nothing for "Use Bluesky"),
-// the trackers (seedOnboarding, with the question and the visibility chosen,
-// through the New tracker producer: utils/firstRun.js#seedItemsFor), the
-// Morning and Evening `times` check-ins with their trackers (createCheckin,
-// or the existing one extended on a replay) and this device's times
-// (setCheckinDevice), then completeOnboarding, and opens the check-in or
-// Home. Skip, on every step (Esc on desktop), only completes onboarding.
+// order: the profile (commitOnboardingProfile with utils/firstRunProfile.js
+// #profileWrite: nothing for "Use Bluesky", only what was typed for "Start
+// fresh"), the trackers (seedOnboarding, with the question and the
+// visibility chosen, through the New tracker producer: utils/firstRun.js
+// #seedItemsFor), the Morning and Evening `times` check-ins with their
+// trackers (createCheckin, or the existing one extended on a replay) and
+// this device's times (only for a new check-in, or a `times` one whose time
+// was changed: utils/firstRun.js#deviceTimesWrite, re-sending a reminder the
+// device has on), then completeOnboarding, and opens the check-in or Home.
+// A replay starts the boxes from the check-ins the account has
+// (utils/firstRun.js#startTimes).
+//
+// Skip, on every step (Esc on desktop, where Skip shows the key), only
+// completes onboarding. With nothing picked or typed it is immediate; once
+// there is something to lose it asks first ("Skip setting up?").
 // Everything rides the offline-first store, so it finishes offline too
 // (a picked picture is the one thing that needs a connection).
 //
 // Phone: D0a's top row (the mark, or Back, then "1 of 3" and Skip) and the
 // flow foot fixed at the bottom. Desktop: the light FocusBar (Skip · Welcome ·
-// 1 of 3) over one centred column with the foot under it.
+// 1 of 3) over one centred surface panel on the canvas, the foot at its
+// bottom (DD1's card ring, as the sign-in pages and Settings do).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, FocusBar, Icons } from '../../ui'
+import { Button, FocusBar, Icons, ResponsiveSheet } from '../../ui'
 import { useShortcuts } from '../../app/keyboard.js'
 import { checkinPath, go } from '../../app/nav.js'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { commitOnboardingProfile, useProfileDraft } from '../../hooks/useProfileDraft.js'
+import { syncReminders } from '../../hooks/useReminders.js'
 import {
+  acceptReferral,
   completeOnboarding,
   createCheckin,
-  getBskyProfileRecord,
+  declineReferral,
+  followUser,
   seedOnboarding,
   updateCheckin,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { closeOnboarding, openOnboarding } from '../../state/onboardingStore.js'
-import { deviceSettingsFor, setCheckinDevice } from '../../state/checkinDevice.js'
+import { deviceSettingsFor, getCheckinDevice, setCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
+import { getProfiles } from '../../services/bskyService.js'
 import {
-  CHECKIN_TIMES,
   alreadyTracking,
   checkinWrites,
+  deviceTimesWrite,
+  existingCheckin,
   firstCheckin,
   joinSentence,
   pickedWords,
   planCheckins,
   plannedCounts,
   seedItemsFor,
+  startTimes,
   startVisibility,
 } from '../../utils/firstRun.js'
-import { ideaIndex } from '../../utils/firstRunIdeas.js'
-import Brand from '../auth/Brand.jsx'
+import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
+import { inviterHandle, inviterName, probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
+import Brand, { APP_NAME } from '../auth/Brand.jsx'
+import { useDocumentTitle } from '../auth/useDocumentTitle.js'
 import IdeasStep from './IdeasStep.jsx'
 import ProfileStep from './ProfileStep.jsx'
 import SetupStep from './SetupStep.jsx'
 import s from './FirstRun.module.css'
-
-function startTimes() {
-  const t = (k) => deviceSettingsFor(CHECKIN_TIMES[k].id).times[0] || CHECKIN_TIMES[k].time
-  return { evening: { on: true, time: t('evening') }, morning: { on: false, time: t('morning') } }
-}
 
 export default function FirstRun() {
   const titleId = useId()
@@ -76,42 +92,64 @@ export default function FirstRun() {
   const store = useTrackers()
   const { online } = useSync()
   const draft = useProfileDraft()
+  useDocumentTitle(`Welcome · ${APP_NAME}`)
 
   useEffect(() => {
     openOnboarding()
   }, [])
 
-  // What was picked, in pick order, and the typed ideas.
+  // What was picked, in pick order, the typed ideas, and what is still in
+  // the "Something else?" field.
   const [picked, setPicked] = useState([])
   const [custom, setCustom] = useState([])
-  const [times, setTimes] = useState(startTimes)
+  const [typed, setTyped] = useState('')
+  const [notice, setNotice] = useState('')
+  // D0b's boxes: from the account's check-ins on a replay, until touched.
+  const [times, setTimesState] = useState(() => startTimes(store.checkins, deviceSettingsFor))
+  const timesTouched = useRef(false)
+  useEffect(() => {
+    if (!timesTouched.current) setTimesState(startTimes(store.checkins, deviceSettingsFor))
+  }, [store.checkins])
+  const setTimes = (t) => {
+    timesTouched.current = true
+    setTimesState(t)
+  }
   const [vis, setVis] = useState({})
   const [mode, setMode] = useState('sync')
   const [step, setStep] = useState('ideas')
   const [busy, setBusy] = useState(null)
   const [tried, setTried] = useState(false)
+  const [confirmSkip, setConfirmSkip] = useState(false)
   // Survives a failed finish, so a retry never seeds a tracker twice.
   const seeded = useRef(new Map())
+  // The name and bio the person typed themselves (not the prefill, not a
+  // mode's reset): "Start fresh" writes only these.
+  const typedProfile = useRef({ name: false, bio: false })
 
-  // The Bluesky profile record (NET; null when absent, offline or failed).
+  // The Bluesky profile record (NET): 'pending' → 'found' | 'absent', or
+  // 'failed' (couldn't be asked), which tries again when the device comes
+  // back online and on "Try again" ('checking' meanwhile).
   const [bsky, setBsky] = useState(null)
-  const [bskyProbed, setBskyProbed] = useState(false)
+  const [bskyStatus, setBskyStatus] = useState('pending')
+  const [probeTry, setProbeTry] = useState(0)
+  const statusRef = useRef(bskyStatus)
+  statusRef.current = bskyStatus
+  const probeRun = useRef(0)
   const ready = store.status === 'ready'
+  const did = session?.did || null
   useEffect(() => {
-    if (!ready || bskyProbed) return undefined
-    let live = true
-    getBskyProfileRecord().then((r) => {
-      if (!live) return
-      setBsky(r || null)
-      setBskyProbed(true)
+    if (!ready || !did) return
+    const st = statusRef.current
+    if (st === 'found' || st === 'absent') return
+    if (st === 'failed' && online === false) return
+    const run = ++probeRun.current
+    if (st === 'failed') setBskyStatus('checking')
+    probeBskyProfile(oauthClient?.agent, did).then((r) => {
+      if (run !== probeRun.current) return
+      setBsky(r.record)
+      setBskyStatus(r.status)
     })
-    return () => {
-      live = false
-    }
-  }, [ready, bskyProbed])
-  useEffect(() => {
-    if (bskyProbed && !bsky) setMode('fresh')
-  }, [bskyProbed, bsky])
+  }, [ready, did, online, probeTry, oauthClient])
 
   const hasProfile = !!draft.effective.hasCustom
   // The invite stays on the page once it has asked: answering it clears
@@ -120,6 +158,37 @@ export default function FirstRun() {
   useEffect(() => {
     if (store.pendingReferrer?.did) setReferrer((r) => r || store.pendingReferrer)
   }, [store.pendingReferrer])
+  const [inviterProfile, setInviterProfile] = useState(null)
+  useEffect(() => {
+    if (!referrer?.did) return undefined
+    let live = true
+    getProfiles([referrer.did])
+      .then((m) => live && setInviterProfile(m.get(referrer.did) || null))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [referrer?.did])
+  const inviter = { name: inviterName(referrer, inviterProfile), handle: inviterHandle(referrer, inviterProfile) }
+  const [invite, setInvite] = useState({ answer: null, follow: false, busy: false })
+  const answerInvite = async (yes) => {
+    if (invite.answer || invite.busy || !referrer) return
+    if (!yes) {
+      declineReferral()
+      setInvite((i) => ({ ...i, answer: 'no' }))
+      return
+    }
+    setInvite((i) => ({ ...i, busy: true }))
+    try {
+      const res = await acceptReferral()
+      if (invite.follow && inviter.name) await followUser(referrer.did)
+      setInvite((i) => ({ ...i, busy: false, answer: res?.ok === false ? 'none' : 'yes' }))
+    } catch {
+      pushToast('Couldn’t save that. Try again from Settings.', 'error')
+      setInvite((i) => ({ ...i, busy: false, answer: 'none' }))
+    }
+  }
+
   const [askedYou, setAskedYou] = useState(false)
   const showProfile = !hasProfile
   const steps = useMemo(() => ['ideas', ...(showProfile || referrer || askedYou ? ['you'] : []), 'setup'], [showProfile, referrer, askedYou])
@@ -160,10 +229,21 @@ export default function FirstRun() {
     setTried(false)
     setPicked((p) => (on ? (p.includes(i.id) ? p : [...p, i.id]) : p.filter((x) => x !== i.id)))
   }
-  const addCustom = (idea) => {
+  // Typed words: the idea they already name, else a new yes or no. Returns
+  // the idea now picked, or null (nothing typed, or already tracked).
+  const addTyped = (text) => {
+    const idea = findIdea(text, index_) || customIdea(text)
+    if (!idea) return null
+    if (have(idea)) {
+      setNotice(`You already track ${idea.label}.`)
+      return null
+    }
+    setNotice('')
     setTried(false)
-    if (!custom.some((c) => c.id === idea.id) && !index_.has(idea.id)) setCustom((c) => [...c, idea])
+    if (!index_.has(idea.id)) setCustom((c) => (c.some((x) => x.id === idea.id) ? c : [...c, idea]))
     setPicked((p) => (p.includes(idea.id) ? p : [...p, idea.id]))
+    setTyped('')
+    return idea
   }
 
   const finishWith = async (fn, which) => {
@@ -185,15 +265,24 @@ export default function FirstRun() {
       await completeOnboarding()
     }, 'skip')
 
+  // Something a skip would throw away: a pick, typed words, the profile.
+  const hasWork = () =>
+    picked.length > 0 || typed.trim() !== '' || typedProfile.current.name || typedProfile.current.bio || draft.avatar.draft instanceof File
+  const requestSkip = () => {
+    if (busy) return
+    if (hasWork()) setConfirmSkip(true)
+    else skip()
+  }
+
   const finish = (open) =>
     finishWith(async () => {
       const now = new Date()
       // 1. The profile ("Use Bluesky" writes nothing).
       if (showProfile) {
+        const m = bsky ? mode : 'fresh'
         await commitOnboardingProfile({
-          mode: bsky ? mode : 'fresh',
-          displayName: draft.displayName,
-          description: draft.description,
+          mode: m,
+          ...profileWrite(m, draft, typedProfile.current),
           avatarDraft: draft.avatar.draft,
           bsky,
           oauthClient,
@@ -218,10 +307,14 @@ export default function FirstRun() {
           seeded.current.set(it.id, t.uri)
         }
       }
-      // 3. The check-ins, and this device's times for them.
+      // 3. The check-ins, and this device's times for them: a new one gets
+      // its time; an existing one only a changed time, and only when its
+      // schedule is `times`.
       const ids = {}
+      const resend = []
       for (const w of checkinWrites(plan, uris, store.checkins)) {
         let id = w.id
+        const had = w.op === 'update' ? existingCheckin(store.checkins, w.planId) : null
         if (w.op === 'create') {
           const made = await createCheckin({ id: w.id, name: w.name, trackers: w.trackers, schedule: { kind: 'times', count: 1 } })
           if (!made) continue
@@ -229,8 +322,17 @@ export default function FirstRun() {
         } else if (w.added) {
           await updateCheckin(w.id, { trackers: w.trackers })
         }
-        setCheckinDevice(id, { times: [w.time] })
+        const cur = deviceSettingsFor(id)
+        const nextTimes = deviceTimesWrite(w, had, cur.times)
+        if (nextTimes) {
+          setCheckinDevice(id, { times: nextTimes })
+          if (had && cur.remind) resend.push(had)
+        }
         ids[w.planId] = id
+      }
+      // A reminder this device has on follows its new time (quiet; never throws).
+      if (resend.length && did) {
+        syncReminders({ oauthClient, did, checkins: resend, deviceSnap: getCheckinDevice(), pausedUntil: store.checkins?.value?.pausedUntil || null, known: false })
       }
       // 4. Done: it never shows again, here or on another device.
       await completeOnboarding()
@@ -239,30 +341,66 @@ export default function FirstRun() {
     }, open ? 'checkin' : 'home')
 
   const next = () => {
-    if (step === 'ideas' && !ideas.length) {
-      setTried(true)
-      return
+    if (step === 'ideas') {
+      // Words still in the field count as a pick (Enter wasn't needed).
+      let n = ideas.length
+      if (typed.trim()) {
+        const idea = addTyped(typed)
+        if (idea && !picked.includes(idea.id)) n += 1
+      }
+      if (!n) {
+        setTried(true)
+        return
+      }
     }
     setStep(steps[index + 1])
   }
   const back = index > 0 ? () => setStep(steps[index - 1]) : null
 
-  // Esc is the way out on desktop, where Skip shows it (not while typing).
-  useShortcuts({ Escape: busy ? undefined : skip })
+  // Esc is the way out on desktop, where Skip shows it (not while typing,
+  // and not under the confirm, which owns its own Esc).
+  useShortcuts({ Escape: busy || isMobile ? undefined : requestSkip })
 
   const count = `${index + 1} of ${steps.length}`
   const exitLabel = 'Skip setting up. You can do it later from Settings'
 
+  const stepDraft = {
+    ...draft,
+    setDisplayName: (v) => {
+      typedProfile.current.name = true
+      draft.setDisplayName(v)
+    },
+    setDescription: (v) => {
+      typedProfile.current.bio = true
+      draft.setDescription(v)
+    },
+  }
+
   const stepBody =
     step === 'ideas' ? (
-      <IdeasStep titleId={titleId} titleRef={titleRef} picked={picked} onToggle={toggle} custom={custom} onAddCustom={addCustom} have={have} />
+      <IdeasStep
+        titleId={titleId}
+        titleRef={titleRef}
+        picked={picked}
+        onToggle={toggle}
+        custom={custom}
+        typed={typed}
+        onTyped={(v) => {
+          setTyped(v)
+          if (notice) setNotice('')
+        }}
+        onAdd={addTyped}
+        notice={notice}
+        have={have}
+      />
     ) : step === 'you' ? (
       <ProfileStep
         titleId={titleId}
         titleRef={titleRef}
         showProfile={showProfile}
         bsky={bsky}
-        bskyProbed={bskyProbed}
+        bskyStatus={bskyStatus}
+        onRetryBsky={() => setProbeTry((n) => n + 1)}
         mode={mode}
         onMode={(m) => {
           setMode(m)
@@ -271,14 +409,23 @@ export default function FirstRun() {
             draft.setDescription(bsky.description || '')
             draft.avatar.reset()
           } else if (m === 'fresh') {
+            // Blank fields (a blank one keeps Bluesky's), and the Bluesky
+            // picture until another is chosen: what Finish will really show.
             draft.setDisplayName('')
             draft.setDescription('')
-            draft.avatar.remove()
+            draft.avatar.reset()
+            typedProfile.current = { name: false, bio: false }
+          } else {
+            draft.avatar.reset()
           }
         }}
-        draft={draft}
+        draft={stepDraft}
         session={session}
         referrer={referrer}
+        inviter={inviter}
+        invite={invite}
+        onInvite={answerInvite}
+        onInviteFollow={(on) => setInvite((i) => ({ ...i, follow: on }))}
         online={online !== false}
       />
     ) : (
@@ -374,13 +521,13 @@ export default function FirstRun() {
           )}
           <span className={s.topEnd}>
             <span className={s.step}>{count}</span>
-            <Button variant="text" size="sm" className={s.skip} onClick={skip} aria-label={exitLabel} busy={busy === 'skip'} disabled={!!busy && busy !== 'skip'}>
+            <Button variant="text" size="sm" className={s.skip} onClick={requestSkip} aria-label={exitLabel} busy={busy === 'skip'} disabled={!!busy && busy !== 'skip'}>
               Skip
             </Button>
           </span>
         </header>
       ) : (
-        <FocusBar surface="light" layout="desktop" exit={{ label: 'Skip', ariaLabel: exitLabel, onClick: skip, kbd: 'Esc' }} title="Welcome" step={count} linkAs={Link} />
+        <FocusBar surface="light" layout="desktop" exit={{ label: 'Skip', ariaLabel: exitLabel, onClick: requestSkip, kbd: 'Esc' }} title="Welcome" step={count} linkAs={Link} />
       )}
       <div className={s.sync}>
         <SyncStatus layout="phone" />
@@ -389,6 +536,28 @@ export default function FirstRun() {
         <div className={s.content}>{stepBody}</div>
         <div className={s.foot}>{foot}</div>
       </div>
+      <ResponsiveSheet
+        open={confirmSkip}
+        onClose={() => setConfirmSkip(false)}
+        title="Skip setting up?"
+        description="Your picks won’t be saved. You can set up later from Settings."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmSkip(false)}>
+              Keep going
+            </Button>
+            <Button
+              full
+              onClick={() => {
+                setConfirmSkip(false)
+                skip()
+              }}
+            >
+              Skip
+            </Button>
+          </>
+        }
+      />
     </main>
   )
 }

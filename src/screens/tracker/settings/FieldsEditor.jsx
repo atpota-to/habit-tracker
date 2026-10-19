@@ -45,6 +45,7 @@ function unitExample(name, noun) {
 
 function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, noun }) {
   const headId = useId()
+  const hasPrecision = row.type === 'number' || row.type === 'duration'
   const nameExample = noun === 'Score' ? 'Points' : NAME_EXAMPLES[index]
   const set = (p) => onChange({ ...row, ...p })
   const name = row.label?.trim() || `${noun} ${index + 1}`
@@ -82,9 +83,10 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
               <span className={s.readTitle}>Type</span>
               <span className={s.readValue}>{TYPE_WORDS[row.type || 'number'] || 'Number'}</span>
             </div>
+            {/* One lock line for the column: its type, and its precision where it has one. */}
             <p className={s.lock}>
               <Icons.lock size={14} />
-              <span>Fixed once you log</span>
+              <span>{`${hasPrecision ? 'Type and precision are fixed' : 'Fixed'} once you ${noun === 'Score' ? 'play' : 'log'}`}</span>
             </p>
           </div>
         ) : (
@@ -105,7 +107,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
               </div>
             )}
             <div className={s.pairWide}>
-              <PrecisionField value={row.scale || 0} onChange={(scale) => set({ scale })} locked={locked} surface="sunken" />
+              <PrecisionField value={row.scale || 0} onChange={(scale) => set({ scale })} locked={locked} surface="sunken" note={locked ? null : undefined} />
             </div>
           </div>
         )}
@@ -130,13 +132,17 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
   )
 }
 
-/** "How precise" for a number (a Segmented radio, 5 | 5.2 | 5.25), with its lock. */
-export function PrecisionField({ value = 0, onChange, locked = false, surface = 'page' }) {
+/**
+ * "How precise" for a number (a Segmented radio, 5 | 5.2 | 5.25), with its
+ * lock. `note` null drops "fixed once you log" where a lock line beside it
+ * says so already (a stored column's).
+ */
+export function PrecisionField({ value = 0, onChange, locked = false, surface = 'page', note = 'fixed once you log' }) {
   const id = useId()
   const items = precisionOptions(value).map((o) => ({ ...o, disabled: locked && o.value !== value }))
   return (
     <div className={s.group}>
-      <FieldLabel id={id} note="fixed once you log">
+      <FieldLabel id={id} note={note || undefined}>
         How precise
       </FieldLabel>
       <Segmented kind="radio" labelledBy={id} value={value} onChange={onChange} items={items} surface={surface} />
@@ -191,9 +197,10 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
 /**
  * @param {{ fields: object[], rollups?: object[], onFields: Function, onRollups?: Function,
  *   lockedKeys?: Set<string>, storedKeys?: Set<string>, storedRollupKeys?: Set<string>,
- *   noun?: string, withTotals?: boolean, minFields?: number }} props
+ *   noun?: string, withTotals?: boolean, minFields?: number, keepKeys?: Set<string> }} props
  *   storedKeys / storedRollupKeys: the columns and totals already stored, which
- *   keep their keys when renamed
+ *   keep their keys when renamed; keepKeys: columns that can't be removed (a
+ *   game's scored column once matches exist; the caller says why)
  */
 export default function FieldsEditor({
   fields = [],
@@ -206,6 +213,7 @@ export default function FieldsEditor({
   noun = 'Column',
   withTotals = true,
   minFields = 1,
+  keepKeys = new Set(),
 }) {
   const keys = useMemo(() => numericFieldKeys(fields), [fields])
   const named = useMemo(() => serializeFields(fields), [fields])
@@ -222,7 +230,7 @@ export default function FieldsEditor({
             noun={noun}
             locked={!!row.key && lockedKeys.has(row.key)}
             keepKey={!!row.key && storedKeys.has(row.key)}
-            canRemove={fields.length > minFields}
+            canRemove={fields.length > minFields && !(row.key && keepKeys.has(row.key))}
             onChange={(r) => update(i, r)}
             onRemove={() => remove(i)}
           />

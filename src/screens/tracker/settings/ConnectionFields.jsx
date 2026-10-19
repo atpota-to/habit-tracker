@@ -3,25 +3,31 @@
 //
 //   Where it counts from   the collections in your repo as radio cards, the
 //                          apps we know by name, searchable, and "Type a
-//                          collection name" (checked against the NSID shape)
+//                          collection name" (checked against the NSID shape,
+//                          and never this app's own records); fixed in a
+//                          tracker's settings once it has counted days
 //   What it counts         how many, how many new ones, or a total, and for
 //                          the last two the field it reads ("Suggest fields"
 //                          reads a page of records and offers their paths)
+//   (a unit and precision) a tracker's settings pass them in (`shapeFields`)
+//                          when the save also sets how it is counted
 //   Conditions and dates   AND-ed conditions (field, test, value) and the
-//                          date that puts each record on a day
+//                          date that puts each record on a day (blank: the
+//                          source's usual one)
 //   Preview                the whole collection read and counted: days,
 //                          today, the last seven days, what only arrives
 //                          with an import, and a cap
-//   Bring in past history  off by default; an import only ever adds
+//   Bring in past history  off by default
 //
 // New tracker's details step and one page use `ConnectionDraftFields` over
 // the tracker draft (choosing a source also names it); a tracker's settings
 // use `ConnectionFields` over useConnectionEditor's draft. Every read is NET
-// (hooks/useConnectionForm.js); nothing here writes.
+// (hooks/useConnectionForm.js); nothing here writes. The root carries
+// `data-connection-form`, so a blocked Create can move focus into it.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Checkbox, ChoiceCard, ChoiceGroup, Disclosure, Field, Icons, Loading, MiniBars, PickGroup, SearchField, Select, Skeleton, SkeletonRow, SkeletonText } from '../../../ui'
+import { AlertIcon, Button, Checkbox, ChoiceCard, ChoiceGroup, Disclosure, Field, FieldLabel, Icons, Loading, MiniBars, PickGroup, SearchField, Select, Skeleton, SkeletonRow, SkeletonText } from '../../../ui'
 import { useConnectionForm } from '../../../hooks/useConnectionForm.js'
-import { FILTER_OPS, looksLikeNsid } from '../../../utils/connection.js'
+import { FILTER_OPS, looksLikeNsid, usualDateField } from '../../../utils/connection.js'
 import {
   addCondition,
   chooseMetric,
@@ -42,7 +48,7 @@ import {
   withMetric,
   withSource,
 } from '../../../utils/connectionForm.js'
-import { dayName } from '../../../utils/dates.js'
+import { dayName, shortDate } from '../../../utils/dates.js'
 import { labelOf } from '../../../utils/labels.js'
 import f from './Form.module.css'
 import s from './Connection.module.css'
@@ -74,13 +80,34 @@ function SourceIcon({ collection }) {
 
 /* --------------------------------------------------------------- source */
 
+/** Fixed once it has counted (a tracker's settings): what it counts from, and why it stays. */
+function FixedSource({ source }) {
+  return (
+    <div className={f.tight}>
+      <div className={f.readRow}>
+        <span className={f.readTitle}>Where it counts from</span>
+        <span className={f.readValue}>{source.name}</span>
+      </div>
+      <p className={f.lock}>
+        <Icons.lock size={14} />
+        <span>Fixed once it has counted. To count something else, make a new tracker from another app.</span>
+      </p>
+    </div>
+  )
+}
+
 function SourcePicker({ form, connection, onSource, tried }) {
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [typing, setTyping] = useState(false)
   const [blurred, setBlurred] = useState(false)
+  const baseId = useId()
+  const errId = `${baseId}-err`
   const collection = String(connection?.collection || '').trim()
-  const all = sourceChoices(form.repo.collections)
+  // The chosen one is a card whether or not the repo lists it (yet), so it
+  // doesn't turn into "Type a collection name" while the list loads.
+  const known = typing || !collection ? form.repo.collections : [...(form.repo.collections || []), collection]
+  const all = sourceChoices(known)
   const listed = all.some((c) => c.value === collection)
   const typedMode = typing || (!!collection && !listed)
   // Once one is chosen the list folds to it, with a way to choose again.
@@ -89,12 +116,35 @@ function SourcePicker({ form, connection, onSource, tried }) {
   // A tap folds the list; arrow keys walk the radios without folding it.
   const via = useRef('key')
   const folded = !open && !!collection
-  const shown = folded ? [] : sourceChoices(form.repo.collections, { query })
+  const shown = folded ? [] : sourceChoices(known, { query })
   const visible = query || showAll ? shown : shown.slice(0, SHORT_LIST)
   // The chosen one stays in view when the list is folded or too short to show it.
   if (!query && listed && !visible.some((c) => c.value === collection)) visible.unshift(all.find((c) => c.value === collection))
   const value = typedMode ? TYPED : listed ? collection : null
   const err = typedMode ? typedError(collection) || ((tried || blurred) && !collection ? 'Type the collection name' : '') : ''
+  // Nothing chosen and Next pressed: the group says so, and each card points at it.
+  const missing = tried && !collection && !typedMode
+  const cardProps = (id, described) => ({
+    id,
+    'aria-invalid': missing || undefined,
+    'aria-describedby': missing ? [errId, described ? `${id}-d` : ''].filter(Boolean).join(' ') : undefined,
+  })
+
+  // While your collections load, "Type a collection name" is the only radio,
+  // so focus sent into the group lands on it; when the list comes in above
+  // it, focus still waiting there (and not choosing it) moves to the top.
+  const typedRef = useRef(null)
+  const loading = form.repo.status === 'loading'
+  const wasLoading = useRef(loading)
+  useEffect(() => {
+    const was = wasLoading.current
+    wasLoading.current = loading
+    if (!was || loading) return
+    const typed = typedRef.current
+    if (!typed || typed.checked || document.activeElement !== typed) return
+    const first = rootRef.current?.querySelector('input[type="radio"]:checked') || rootRef.current?.querySelector('input[type="radio"]')
+    if (first && first !== typed) first.focus()
+  }, [loading])
 
   return (
     <div ref={rootRef} onPointerDown={() => (via.current = 'pointer')} onKeyDown={() => (via.current = 'key')}>
@@ -115,6 +165,12 @@ function SourcePicker({ form, connection, onSource, tried }) {
         }}
       >
         <p className={f.note}>{CONNECTION_HONESTY}</p>
+        {missing && (
+          <p id={errId} className={f.error}>
+            <AlertIcon />
+            <span>Pick where it counts from</span>
+          </p>
+        )}
         {!folded && all.length > SHORT_LIST && (
           <SearchField size="sm" label="Search your records" placeholder="Search: posts, plays" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
         )}
@@ -127,6 +183,16 @@ function SourcePicker({ form, connection, onSource, tried }) {
         {form.repo.status === 'offline' && !all.length && (
           <p className={f.note}>You're offline, so what's in your account can't be listed. Type a collection name, or come back online.</p>
         )}
+        {form.repo.status === 'error' && !all.length && (
+          <div className={s.suggestRow}>
+            <p className={f.note} role="status">
+              Couldn't list what's in your account. Type a collection name, or try again.
+            </p>
+            <Button variant="secondary" size="sm" onClick={form.retryRepo}>
+              Try again
+            </Button>
+          </div>
+        )}
         {form.repo.status === 'ready' && !all.length && <p className={f.note}>Nothing from another app is in your account yet. If you use one, type its collection name.</p>}
         {query && !shown.length && (
           <p className={f.note} role="status">
@@ -134,7 +200,15 @@ function SourcePicker({ form, connection, onSource, tried }) {
           </p>
         )}
         {visible.map((c) => (
-          <ChoiceCard key={c.value} value={c.value} title={c.title} description={c.description} icon={<SourceIcon collection={c.value} />} />
+          <ChoiceCard
+            key={c.value}
+            value={c.value}
+            title={c.title}
+            description={c.description}
+            icon={<SourceIcon collection={c.value} />}
+            className={s.card}
+            {...cardProps(`${baseId}-${c.value}`, !!c.description)}
+          />
         ))}
         {!query && !showAll && shown.length > visible.length && (
           <Button
@@ -165,7 +239,15 @@ function SourcePicker({ form, connection, onSource, tried }) {
           </Button>
         )}
         {(!folded || typedMode) && (
-          <ChoiceCard value={TYPED} title="Type a collection name" description="For an app that isn't listed" icon={<Icons.edit size={18} />}>
+          <ChoiceCard
+            ref={typedRef}
+            value={TYPED}
+            title="Type a collection name"
+            description="For an app that isn't listed"
+            icon={<Icons.edit size={18} />}
+            className={s.card}
+            {...cardProps(`${baseId}-typed`, true)}
+          >
             {value === TYPED ? (
               <Field
                 label="Collection name"
@@ -237,7 +319,7 @@ function MetricPicker({ form, connection, source, onMetric, onChange, tried, lis
   return (
     <ChoiceGroup legend="What it counts" value={metric} onChange={onMetric}>
       {options.map((m) => (
-        <ChoiceCard key={m.value} value={m.value} title={m.title} description={m.description}>
+        <ChoiceCard key={m.value} value={m.value} title={m.title} description={m.description} className={s.card}>
           {m.value === metric && needsField(m.value) ? (
             <div className={f.params}>
               <Field
@@ -280,59 +362,63 @@ function Condition({ cond, index, connection, onChange, onRemoved, tried, listId
   const n = index + 1
   const H = `h${Math.min(6, headingLevel)}`
   const pathRef = useRef(null)
+  const headId = useId()
+  const testId = useId()
   // A condition just added takes focus at its field (utils/mobileAutofocus.js
   // would blur it on a phone without data-tap-focus).
   useEffect(() => {
     if (focusOnMount) pathRef.current?.focus()
   }, [focusOnMount])
+  // The row is a group named by its heading, so its Field, Test and Value
+  // are heard as Condition 1's, and Condition 2's are told apart.
   return (
-    <li className={f.item}>
-      <div className={f.itemHead}>
-        <H className={f.itemTitle}>{`Condition ${n}`}</H>
-        <Button
-          variant="text"
-          size="sm"
-          aria-label={`Remove condition ${n}`}
-          onClick={() => {
-            onChange(removeCondition(connection, cond.id))
-            onRemoved?.()
-          }}
-        >
-          Remove
-        </Button>
-      </div>
-      <Field
-        ref={pathRef}
-        data-tap-focus={focusOnMount || undefined}
-        label="Field"
-        placeholder="embed.$type"
-        value={cond.path}
-        list={listId}
-        autoComplete="off"
-        autoCapitalize="none"
-        autoCorrect="off"
-        spellCheck={false}
-        error={err === 'Name the field this checks' ? err : undefined}
-        onChange={(e) => set({ path: e.target.value })}
-      />
-      <div className={s.condTest}>
-        <span className={f.miniLabel} aria-hidden="true">
-          Test
-        </span>
-        <Select label={`Condition ${n} test`} look="outline" value={op} options={FILTER_OPS.map((o) => ({ value: o.op, label: o.label }))} onChange={(v) => set({ op: v })} />
-      </div>
-      {needsValue && (
+    <li>
+      <div className={f.item} role="group" aria-labelledby={headId}>
+        <div className={f.itemHead}>
+          <H id={headId} className={f.itemTitle}>{`Condition ${n}`}</H>
+          <Button
+            variant="text"
+            size="sm"
+            aria-label={`Remove condition ${n}`}
+            onClick={() => {
+              onChange(removeCondition(connection, cond.id))
+              onRemoved?.()
+            }}
+          >
+            Remove
+          </Button>
+        </div>
         <Field
-          label="Value"
-          placeholder="app.bsky.embed.external"
-          value={cond.equals ?? ''}
+          ref={pathRef}
+          data-tap-focus={focusOnMount || undefined}
+          label="Field"
+          placeholder="embed.$type"
+          value={cond.path}
+          list={listId}
           autoComplete="off"
           autoCapitalize="none"
+          autoCorrect="off"
           spellCheck={false}
-          error={err === 'Give it a value to match' ? err : undefined}
-          onChange={(e) => set({ equals: e.target.value })}
+          error={err === 'Name the field this checks' ? err : undefined}
+          onChange={(e) => set({ path: e.target.value })}
         />
-      )}
+        <div className={s.condTest}>
+          <FieldLabel htmlFor={testId}>Test</FieldLabel>
+          <Select id={testId} label="Test" look="field" value={op} options={FILTER_OPS.map((o) => ({ value: o.op, label: o.label }))} onChange={(v) => set({ op: v })} />
+        </div>
+        {needsValue && (
+          <Field
+            label="Value"
+            placeholder="app.bsky.embed.external"
+            value={cond.equals ?? ''}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            error={err === 'Give it a value to match' ? err : undefined}
+            onChange={(e) => set({ equals: e.target.value })}
+          />
+        )}
+      </div>
     </li>
   )
 }
@@ -340,7 +426,7 @@ function Condition({ cond, index, connection, onChange, onRemoved, tried, listId
 function Refine({ form, connection, source, onChange, tried, listId, headingLevel }) {
   const filters = connection?.filters || []
   const date = connection?.dateField ?? ''
-  const usual = source.dateField || 'createdAt'
+  const usual = source.dateField || usualDateField(source.collection)
   const [open, setOpen] = useState(() => filters.some((x) => String(x.path || '').trim()) || (!!date && date !== usual))
   const condTitleId = useId()
   const addRef = useRef(null)
@@ -349,7 +435,14 @@ function Refine({ form, connection, source, onChange, tried, listId, headingLeve
   const refocusAdd = () => requestAnimationFrame(() => addRef.current?.focus())
   const H = `h${Math.min(6, headingLevel + 1)}`
   return (
-    <Disclosure title="Conditions and dates" meta={refineMeta(connection, source)} headingLevel={headingLevel} open={open || (tried && filters.some((x) => conditionError(x)))} onToggle={setOpen}>
+    <Disclosure
+      title="Conditions and dates"
+      meta={refineMeta(connection, source)}
+      headingLevel={headingLevel}
+      open={open || (tried && filters.some((x) => conditionError(x)))}
+      onToggle={setOpen}
+      className={s.disclosure}
+    >
       <div className={s.refine}>
         <section aria-labelledby={condTitleId} className={f.tight}>
           <H id={condTitleId} className={s.partTitle}>
@@ -399,7 +492,7 @@ function Refine({ form, connection, source, onChange, tried, listId, headingLeve
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          hint={`The field that puts each ${source.one} on a day. Most records carry createdAt.`}
+          hint={`The field that puts each ${source.one} on a day. Left blank, it's ${usual}.`}
           onChange={(e) => onChange({ ...connection, dateField: e.target.value })}
         />
         <Suggestions
@@ -418,12 +511,12 @@ function Refine({ form, connection, source, onChange, tried, listId, headingLeve
 
 /* -------------------------------------------------------------- preview */
 
-function Preview({ form, connection, source, unit, color, connectedAt, headingLevel }) {
+function Preview({ form, connection, source, unit, color, connectedAt, backfilledAt, changed, counted, headingLevel }) {
   const titleId = useId()
   const H = `h${Math.min(6, headingLevel)}`
   const p = form.preview
   if (p.status === 'idle') return null
-  const words = previewWords(p.facts, { connection, unit, connectedAt })
+  const words = previewWords(p.facts, { connection, unit, connectedAt, backfilledAt, changed, counted })
   return (
     <section className={s.preview} aria-labelledby={titleId} aria-busy={p.status === 'loading' || undefined}>
       <H id={titleId} className={s.partTitle}>
@@ -465,12 +558,12 @@ function Preview({ form, connection, source, unit, color, connectedAt, headingLe
                 todayIndex={6}
                 height={48}
                 tone="tint"
-                label={last7Label(p.facts, { dayName })}
+                label={last7Label(p.facts, { dayName, connection, unit })}
               />
             </div>
           )}
-          {words.past && <p className={f.note}>{words.past}</p>}
-          {words.capped && <p className={f.note}>{words.capped}</p>}
+          {words.past && <p className={`${f.note} ${s.flush}`}>{words.past}</p>}
+          {words.capped && <p className={`${f.note} ${s.flush}`}>{words.capped}</p>}
         </>
       )}
     </section>
@@ -486,11 +579,18 @@ function Preview({ form, connection, source, unit, color, connectedAt, headingLe
  *   onSource?: (collection: string) => void, onMetric?: (metric: string) => void,
  *   scale?: number, unit?: string, color?: string,
  *   importPast?: boolean, onImportPast?: (on: boolean) => void,
- *   connectedAt?: string|null, mode?: 'create'|'settings', tried?: boolean,
- *   headingLevel?: number }} props
+ *   connectedAt?: string|null, backfilledAt?: string|null, changed?: boolean,
+ *   locked?: boolean, shapeFields?: import('react').ReactNode, counted?: boolean,
+ *   mode?: 'create'|'settings', tried?: boolean, headingLevel?: number }} props
  *   onSource / onMetric default to the connection-only rules (chooseSource,
  *   chooseMetric); New tracker passes its own so a source names the tracker.
- *   `connectedAt` is the stored connection's when editing one (its past ends there).
+ *   `connectedAt` is the stored connection's when editing one (its past ends
+ *   there), `backfilledAt` when its past was brought in, and `changed` that
+ *   the draft counts differently from it. `locked`: where it counts from is
+ *   fixed (it has counted days). `shapeFields` sit under what it counts (a
+ *   tracker's settings: the unit and precision a first connection sets).
+ *   `counted`: connecting a tracker again whose days were counted before (an
+ *   import counts them again; without one they keep their count).
  */
 export default function ConnectionFields({
   connection,
@@ -503,6 +603,11 @@ export default function ConnectionFields({
   importPast = false,
   onImportPast,
   connectedAt = null,
+  backfilledAt = null,
+  changed = false,
+  locked = false,
+  shapeFields = null,
+  counted = false,
   mode = 'create',
   tried = false,
   headingLevel = 2,
@@ -512,23 +617,29 @@ export default function ConnectionFields({
   // Field suggestions ride a native <datalist> once a sample is read.
   const listId = form.sample.status === 'ready' ? datalistId : undefined
   const collection = String(connection?.collection || '').trim()
-  const valid = looksLikeNsid(collection)
+  const valid = looksLikeNsid(collection) && !typedError(collection)
   const source = sourceOf(collection)
   const pickSource = onSource || ((c) => onChange(chooseSource(connection, c)))
   const pickMetric = onMetric || ((m) => onChange(chooseMetric(connection, m)))
   const past = form.preview.facts?.past || 0
+  const days = past === 1 ? 'the one day' : past ? `the ${past} days` : 'the days'
+  const since = shortDate(connectedAt)
+  // Brought in already and counting the same way: there is nothing to bring in again.
+  const again = mode === 'settings' && !!backfilledAt
+  const showImport = !!onImportPast && !(again && !changed)
+  const importLabel = again ? 'Bring in past history again' : 'Bring in past history'
   const importWords =
     mode === 'settings'
-      ? past
-        ? `Adds ${past === 1 ? 'the one day' : `the ${past} days`} before it was connected. It never removes anything.`
-        : 'Adds the days before it was connected. It never removes anything.'
-      : past
-        ? `Adds ${past === 1 ? 'the one day' : `the ${past} days`} before today too. Without it, it counts from today on.`
-        : 'Adds the days before today too. Without it, it counts from today on.'
+      ? again
+        ? `Counts ${days} before ${since || 'it was connected'} again, the new way.`
+        : `Adds ${days} before it was connected${since ? ` on ${since}` : ''}.`
+      : counted
+        ? `Counts ${days} before today too. Without it, the days it counted keep their count.`
+        : `Adds ${days} before today too. Without it, it counts from today on.`
 
   return (
-    <div className={s.root}>
-      <SourcePicker form={form} connection={connection} onSource={pickSource} tried={tried} />
+    <div className={s.root} data-connection-form="">
+      {locked ? <FixedSource source={source} /> : <SourcePicker form={form} connection={connection} onSource={pickSource} tried={tried} />}
       {valid && (
         <>
           {form.sample.status === 'ready' && (
@@ -539,11 +650,23 @@ export default function ConnectionFields({
             </datalist>
           )}
           <MetricPicker form={form} connection={connection} source={source} onMetric={pickMetric} onChange={onChange} tried={tried} listId={listId} />
+          {shapeFields}
           <Refine form={form} connection={connection} source={source} onChange={onChange} tried={tried} listId={listId} headingLevel={headingLevel} />
-          <Preview form={form} connection={connection} source={source} unit={unit} color={color} connectedAt={connectedAt} headingLevel={headingLevel} />
-          {onImportPast && (
+          <Preview
+            form={form}
+            connection={connection}
+            source={source}
+            unit={unit}
+            color={color}
+            connectedAt={connectedAt}
+            backfilledAt={backfilledAt}
+            changed={changed}
+            counted={counted}
+            headingLevel={headingLevel}
+          />
+          {showImport && (
             <Checkbox
-              label="Bring in past history"
+              label={importLabel}
               description={form.online ? importWords : 'Bringing in past history needs a connection. You can do it later from its settings.'}
               checked={!!importPast && form.online}
               disabled={!form.online}

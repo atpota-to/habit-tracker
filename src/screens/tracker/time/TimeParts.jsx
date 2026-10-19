@@ -12,13 +12,13 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, HBar, Icons, List, ListRow, Menu, Section } from '../../../ui'
-import { cancelClock, deleteTimeEntry, entriesFor, restoreClock, restoreEntry, useTimerConflicts, useTrackers } from '../../../state/trackerStore.js'
+import { cancelClock, deleteTimeEntry, entriesFor, isLocalClock, restoreClock, restoreEntry, useTimerConflicts, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { trackerPath } from '../../../app/nav.js'
 import { useTrackerClock } from '../../../hooks/useTrackerClock.js'
 import { deleteEntry } from '../../../utils/entryActions.js'
 import { formatDurationPadded } from '../../../utils/duration.js'
-import { clockModel, todaySessions, weekByCategory } from '../../../utils/timeTracking.js'
+import { clockModel, liveConflicts, todaySessions, weekByCategory } from '../../../utils/timeTracking.js'
 import { formatElapsed } from '../../../ui'
 import { editEntry } from '../History.jsx'
 import { colorOf } from '../TrackerIcon.jsx'
@@ -36,8 +36,19 @@ function spoken(seconds) {
   return [part(h, 'hour'), part(m, 'minute')].filter(Boolean).join(' ') || 'under a minute'
 }
 
+/** After the section that held focus goes: the foot's Start, else the page. */
+export function focusTimeFoot() {
+  requestAnimationFrame(() => {
+    const next = document.querySelector('main [data-time-foot] [data-primary]')
+    if (next) next.focus()
+    else document.getElementById('main')?.focus({ preventScroll: true })
+  })
+}
+
 function RunningHere({ tracker, clock, running, headingLevel, compact }) {
   const [busy, setBusy] = useState(false)
+  // A clock on a tracker kept in a space stays on this device (it never syncs; the store's leak rule).
+  const local = isLocalClock(running)
   const discard = async () => {
     if (busy) return
     setBusy(true)
@@ -48,6 +59,8 @@ function RunningHere({ tracker, clock, running, headingLevel, compact }) {
         label: 'Undo',
         onAction: () => restoreClock(kept),
       })
+      // Discard goes with its section: Start in the foot is the next thing to do.
+      focusTimeFoot()
     } finally {
       setBusy(false)
     }
@@ -60,7 +73,9 @@ function RunningHere({ tracker, clock, running, headingLevel, compact }) {
           <span className={t.elapsed} role="timer" aria-live="off" aria-label={`${clock.name}, running for ${spoken(clock.seconds)}`}>
             <span aria-hidden="true">{formatElapsed(clock.seconds)}</span>
           </span>
-          <span className={t.runningLine}>{[clock.category || 'No category', compact && clock.since ? `since ${clock.since}` : null].filter(Boolean).join(' · ')}</span>
+          <span className={t.runningLine}>
+            {[clock.category || 'No category', compact && clock.since ? `since ${clock.since}` : null, local ? 'only on this device' : null].filter(Boolean).join(' · ')}
+          </span>
         </span>
         {!compact && (
           <Button variant="text" size="sm" icon={<Icons.close size={16} />} onClick={discard} busy={busy} busyLabel="Discarding" aria-label={`Discard the running ${clock.name} session`}>
@@ -72,9 +87,39 @@ function RunningHere({ tracker, clock, running, headingLevel, compact }) {
   )
 }
 
-/** Under the head: a double stop to resolve, the clock running here, or a word about one running elsewhere. */
-export function TimeTop({ tracker, headingLevel = 2, compact = false }) {
-  const conflicts = useTimerConflicts().filter((c) => c.trackerUri === tracker.uri)
+/**
+ * A tracker's double stops, read from its sessions as they are now (a
+ * session deleted from Today leaves the card, or ends it), among the ones
+ * the store flagged.
+ */
+function useTrackerConflicts(tracker) {
+  const stored = useTimerConflicts()
+  const { entriesByTracker } = useTrackers()
+  return liveConflicts(stored, tracker.uri, entriesByTracker[tracker.uri] || [])
+}
+
+/** A double stop's cards on their own: the desktop page draws them above its foot. */
+export function TimeConflicts({ tracker, headingLevel = 2 }) {
+  const conflicts = useTrackerConflicts(tracker)
+  const ref = useRef(null)
+  if (!conflicts.length) return null
+  return (
+    <div className={t.top} ref={ref}>
+      {conflicts.map((c) => (
+        <ReconcileCard key={c.startedAt} tracker={tracker} conflict={c} headingLevel={headingLevel} containerRef={ref} />
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Under the head: a double stop to resolve, the clock running here, or a
+ * word about one running elsewhere. `conflicts` false leaves the double stop
+ * to the caller (TimeConflicts, above the desktop foot).
+ */
+export function TimeTop({ tracker, headingLevel = 2, compact = false, conflicts: withConflicts = true }) {
+  const found = useTrackerConflicts(tracker)
+  const conflicts = withConflicts ? found : []
   const { running } = useTrackerClock()
   const { trackers } = useTrackers()
   const clock = clockModel(running, trackers, { trackerUri: tracker.uri })

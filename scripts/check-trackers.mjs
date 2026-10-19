@@ -174,7 +174,7 @@ await group("a tracker's page (D6)", () => {
   eq(tp.mainAction(T('Reading'), E('Reading'), { trackerUri: T('Reading').uri }, { now }).main.kind, 'stop', 'and stops')
   eq(tp.mainAction(T('Kitchen reno'), [], null, { ctx, now }).main.label, 'Mark Splashback done', 'the next manual step')
   const conn = { ...T('Weight'), value: { ...T('Weight').value, connection: { collection: 'app.bsky.feed.post' } } }
-  ok(!tp.mainAction(conn, [], null, { now }).main && /automatically/.test(tp.mainAction(conn, [], null, { now }).reason), 'connected: no action, a reason')
+  ok(!tp.mainAction(conn, [], null, { now }).main && /logs itself/.test(tp.mainAction(conn, [], null, { now }).reason), 'connected: no action, a reason')
   const hist = tp.historyItems(T('Run'), E('Run'), { now, limit: 2 })
   eq(hist.map((x) => `${x.day} ${x.reading}${x.text ? ` ${x.text}` : ''}`).join(' | '), 'Yesterday 6.1 km | Thu 15 8.0 km Hill repeats. Legs gone.', 'history, newest first with notes')
   eq(tp.historyItems(T('Strength'), E('Strength'), { now, limit: 1 })[0].reading, 'Bench 5×5 · 55 kg', 'a dataset row reads as words')

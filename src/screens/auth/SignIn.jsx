@@ -11,12 +11,17 @@
 // this address along (location state `from`), so a new account lands on the
 // deep link too. Back from the host restores the page from the back/forward
 // cache with its busy state, so a restore unlocks the button (useRestored).
+// At /sign-in the way back leads to the landing; on a deep link, where there
+// is nothing to go back to, "What is [App name]?" does. Offline, Sign in
+// stays on the page and says why (the redirect would only reach the
+// browser's own offline page).
 import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useBack } from '../../app/nav.js'
 import { AlertIcon, BackLink, Button, PrivacyNote } from '../../ui'
 import AuthFrame from './AuthFrame.jsx'
+import { APP_NAME } from './Brand.jsx'
 import HandleField from './HandleField.jsx'
 import { cleanHandle, handleProblem, returnPathFor, signInErrorWords } from './authWords.js'
 import { useRestored } from './useRestored.js'
@@ -30,6 +35,8 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [problem, setProblem] = useState('')
+  // Presses made offline: each one says so again (a fresh alert).
+  const [offlineTries, setOfflineTries] = useState(0)
   const field = useRef(null)
   const { pathname } = useLocation()
   useRestored(() => setBusy(false))
@@ -49,6 +56,10 @@ export default function SignIn() {
     setProblem(why)
     if (why) {
       field.current?.focus()
+      return
+    }
+    if (online === false) {
+      setOfflineTries((n) => n + 1)
       return
     }
     setError(null)
@@ -73,7 +84,11 @@ export default function SignIn() {
           <BackLink href={back.href} linkAs={back.linkAs} onClick={back.onClick} plain>
             Back
           </BackLink>
-        ) : null
+        ) : (
+          <Button variant="text" size="sm" href="/" linkAs={Link}>
+            What is {APP_NAME}?
+          </Button>
+        )
       }
     >
       {shown && (
@@ -83,7 +98,7 @@ export default function SignIn() {
         </p>
       )}
       {online === false && (
-        <p className={s.alert} role="status">
+        <p key={offlineTries} className={s.alert} role={offlineTries ? 'alert' : 'status'}>
           <AlertIcon />
           <span>You’re offline. Signing in needs a connection.</span>
         </p>

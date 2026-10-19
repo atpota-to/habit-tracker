@@ -96,9 +96,13 @@ function Settings({ tracker, entries, section }) {
   const name = tracker.value?.name || 'this tracker'
 
   // Leaving with something unsaved asks first. Our own moves (after a
-  // Duplicate or a Delete) skip it, and so do the page's own sections.
+  // Duplicate or a Delete) skip it, and so do the page's own sections. A
+  // connection being edited (ConnectionSection, which writes on its own
+  // Save) counts too.
   const bypass = useRef(false)
-  const dirty = st.dirty
+  const [connDirty, setConnDirty] = useState(false)
+  const connOnly = connDirty && !st.dirty
+  const dirty = st.dirty || connDirty
   const blocker = useBlocker(
     useCallback(
       ({ currentLocation, nextLocation }) =>
@@ -181,7 +185,9 @@ function Settings({ tracker, entries, section }) {
               spaceLabel={tracker.space ? spaces.labelsBySpace?.[tracker.space] || (tracker.space === spaces.personal ? 'just you' : '') : ''}
             />
           )}
-          {show('connection') && isConnectable(tracker) && <ConnectionSection tracker={tracker} online={online} bare={!!section} onConnected={st.adoptConnection} onDisconnected={st.clearConnection} pageDirty={st.dirty} />}
+          {show('connection') && isConnectable(tracker) && (
+            <ConnectionSection tracker={tracker} online={online} bare={!!section} onConnected={st.adoptConnection} onDisconnected={st.clearConnection} onDirty={setConnDirty} pageDirty={st.dirty} />
+          )}
           {show('more') && <MoreSection tracker={tracker} entries={entries} bare={!!section} onLeave={allowLeave} />}
           {st.dirty && (
             <div className={s.save}>
@@ -222,7 +228,29 @@ function Settings({ tracker, entries, section }) {
         }
       />
       <ResponsiveSheet
-        open={blocker.state === 'blocked'}
+        open={blocker.state === 'blocked' && connOnly}
+        onClose={() => blocker.state === 'blocked' && blocker.reset()}
+        title="Leave without saving the connection?"
+        description={`Your change to what ${name} counts isn't saved yet.`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => blocker.state === 'blocked' && blocker.reset()}>
+              Keep editing
+            </Button>
+            <Button
+              full
+              onClick={() => {
+                bypass.current = true
+                if (blocker.state === 'blocked') blocker.proceed()
+              }}
+            >
+              Leave
+            </Button>
+          </>
+        }
+      />
+      <ResponsiveSheet
+        open={blocker.state === 'blocked' && !connOnly}
         onClose={() => !st.saving && blocker.state === 'blocked' && blocker.reset()}
         closeLabel="Keep editing"
         title="Save your changes?"

@@ -27,11 +27,11 @@ import { valuesByDate, PERIOD_LABEL } from './metrics.js'
 import { deriveGoalStatus } from './goals.js'
 import { goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
-import { hasConnection } from './connection.js'
+import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
 import { isSpaceUri } from './spaceUri.js'
 import { resolveMilestones } from './project.js'
 import { lastSession, namingField, fieldDisplay } from './dataset.js'
-import { matchReading, matchWho } from './game.js'
+import { liveMatchRkey, matchReading, matchWho } from './game.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -90,7 +90,8 @@ export function glyphFor(tracker) {
   if (first && EMOJI_GLYPH[first]) return EMOJI_GLYPH[first]
   for (const [re, glyph] of NAME_GLYPH) if (re.test(v.name || '')) return glyph
   const substrate = substrateOf(tracker)
-  if (substrate === 'number') return KIND_GLYPH[inputMethodOf(tracker) || 'value'] || 'amount'
+  // One that logs itself wears the plug, as New tracker's "From another app" does (D7).
+  if (substrate === 'number') return hasConnection(tracker) ? 'plug' : KIND_GLYPH[inputMethodOf(tracker) || 'value'] || 'amount'
   return SUBSTRATE_GLYPH[substrate] || 'amount'
 }
 
@@ -98,17 +99,15 @@ export function glyphFor(tracker) {
    Who can see it, the goal, the check-ins that ask
    ========================================================================== */
 
-// The apps a connected tracker can read, in plain words (spec §2.6: never an NSID).
-const SOURCE_NAMES = {
-  'app.bsky.feed.post': 'your Bluesky posts',
-  'app.bsky.feed.like': 'your Bluesky likes',
-  'app.bsky.graph.follow': 'your Bluesky follows',
-  'fm.teal.alpha.feed.play': 'your teal.fm plays',
-}
-
-/** Where a connected tracker's numbers come from: "your Bluesky posts", else "another app". */
+/**
+ * Where a connected tracker's numbers come from, in plain words (spec §2.6:
+ * never an NSID): "your Bluesky posts" for an app we know
+ * (connection.js#KNOWN_SOURCES, the names the connection form uses), else
+ * "another app".
+ */
 export function sourceName(collection) {
-  return SOURCE_NAMES[collection] || 'another app'
+  const k = knownSource(collection)
+  return k ? `your ${k.name}` : 'another app'
 }
 
 /** Is the tracker in a space (a permissioned repo)? */
@@ -162,6 +161,9 @@ export function askedIn(tracker, checkins = []) {
   const asking = active.length ? active : list
   const paused = !active.length && list.length > 0
   let words = 'Not in a check-in'
+  // A check-in skips one that logs itself, whatever lists it (checkin.js);
+  // the page's foot says why (mainAction's reason), so the row doesn't.
+  if (hasConnection(tracker)) return { list, words: 'Not asked', href: null }
   if (asking.length === 1) words = `${asking[0].name ? `${asking[0].name} check-in` : 'A check-in'}${paused ? ', paused' : ''}`
   else if (asking.length === 2 && !paused && asking.every((c) => c.name)) words = `${asking[0].name} and ${asking[1].name}`
   else if (asking.length > 1) words = `${asking.length} ${paused ? 'paused check-ins' : 'check-ins'}`
@@ -299,7 +301,8 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     const secs = week.reduce((n, e) => n + (Number(e.value?.value) || 0), 0) + Math.max(0, liveSeconds)
     const todaySecs = onDay(entries, today).reduce((n, e) => n + (Number(e.value?.value) || 0), 0) + Math.max(0, liveSeconds)
     const status = g?.type === 'reach' ? deriveGoalStatus(tracker, entries, { now }) : null
-    const note = liveSeconds > 0 ? 'Running now.' : todaySecs ? `${formatDurationPadded(todaySecs)} today.` : 'Nothing yet today.'
+    // While it runs, the page's "Running now" (time/TimeParts) says so: no second note here.
+    const note = liveSeconds > 0 ? '' : todaySecs ? `${formatDurationPadded(todaySecs)} today.` : 'Nothing yet today.'
     if (status && Number(status.target) > 0 && goalScope(g) === 'week') {
       const left = Math.max(0, status.target - secs)
       return {
@@ -459,14 +462,17 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
       note: (todayReal || 0) >= 1 ? 'Done today.' : 'Not done yet today.',
     }
   }
-  if (input === 'counter') {
+  // A count, and one that counts records from another app ("2 posts"):
+  // today and the week, never a reading's latest and its month.
+  if (input === 'counter' || countsRecords(tracker)) {
     const sum = week.reduce((n, e) => n + (realOf(e, scale) || 0), 0)
+    const day = todayReal ?? 0
     return {
       label: 'Today',
-      value: fmtReal(todayReal ?? 0, scale),
-      unit,
+      value: fmtReal(day, scale),
+      unit: unitFor(tracker, day),
       progress: null,
-      note: `${withUnit(fmtReal(sum, scale), unit)} this week.`,
+      note: `${withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} this week.`,
     }
   }
   // An amount with no goal is a reading: the latest, and how it moved this month.
@@ -676,6 +682,8 @@ function sortNewest(entries) {
 export function historyItems(tracker, entries = [], { now = new Date(), limit = Infinity } = {}) {
   const substrate = substrateOf(tracker)
   const fields = tracker?.value?.fields || []
+  // The match in play reads "In play · 73–73", never like a finished one.
+  const liveRkey = substrate === 'game' ? liveMatchRkey(entries) : null
   const out = []
   for (const e of sortNewest(entries)) {
     if (out.length >= limit) break
@@ -695,7 +703,7 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
     } else if (substrate === 'dataset') {
       reading = rowWords(fields, e)
     } else if (substrate === 'game') {
-      reading = [matchReading(tracker, e), matchWho(tracker, e)].filter(Boolean).join(' · ')
+      reading = [matchReading(tracker, e, { liveRkey }), matchWho(tracker, e)].filter(Boolean).join(' · ')
     }
     out.push({
       id: e.rkey || `${v.date}`,
@@ -735,7 +743,8 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   if (!tracker) return none
   if (v.archivedAt) return { main: { kind: 'unarchive', label: 'Unarchive' }, quick: null, reason: 'Archived. Unarchive it to log again.' }
   if (substrate === 'number' && hasConnection(tracker)) {
-    return { ...none, reason: `Tracked automatically from ${sourceName(v.connection?.collection)}, so there is nothing to log by hand.` }
+    // The page's "Counts" row names the source (TrackerBody), so this doesn't.
+    return { ...none, reason: 'It logs itself, so there’s nothing to log by hand.' }
   }
   if (substrate === 'time') {
     const mine = running && running.trackerUri === tracker.uri

@@ -64,7 +64,7 @@ export function refusalFor(tracker) {
   const name = tracker.value?.name || 'This tracker'
   if (tracker.value?.archivedAt) return `${name} is archived. Unarchive it to log again.`
   if (substrateOf(tracker) === 'number' && hasConnection(tracker)) {
-    return `${name} is tracked automatically from ${sourceName(tracker.value?.connection?.collection)}, so it takes no entries by hand.`
+    return `${name} logs itself from ${sourceName(tracker.value?.connection?.collection)}, so there’s nothing to log by hand.`
   }
   if (substrateOf(tracker) === 'project') return `${name} is a project. Tick its steps on its page.`
   return ''

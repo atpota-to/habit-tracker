@@ -37,7 +37,8 @@ export function resultModes(format = 'versus') {
         { value: 'none', label: 'No result' },
       ]
     : [
-        { value: 'derived', label: 'From the scores' },
+        // Short enough for one line in a third of a phone's row (390px).
+        { value: 'derived', label: 'The scores' },
         { value: 'manual', label: 'I pick it' },
         { value: 'none', label: 'No result' },
       ]

@@ -26,8 +26,11 @@
 // week: `buildLandingWeek(now)` below, Alex Rivera's from the Concept D
 // artboards (the preview fixture's week, data-map §10.4), with the two
 // check-ins and their occurrence records, so the landing can run Home's own
-// models over it (utils/landingModel.js). `buildLandingSample` stays as the
-// all-substrates week scripts/check-checkin.mjs pins.
+// models over it (utils/landingModel.js). The landing builds it at
+// `landingMoment(now)`, the Sunday evening on or before the visit, so the
+// calendar week Home's models read is always full: a visitor on a Monday
+// sees the same whole week as one on a Sunday. `buildLandingSample` stays as
+// the all-substrates week scripts/check-checkin.mjs pins.
 
 import { dayKey } from './dates.js'
 
@@ -388,10 +391,10 @@ export function buildLandingSample(now = new Date()) {
    Concept D: Alex Rivera's week, for the landing (P6.1)
    ========================================================================== */
 
-// Figures by day OFFSET back from today (index 1 = yesterday … 13), so the
-// board's Monday-to-Sunday week always has the days before today filled and
-// the days after it empty, whatever weekday a visitor comes on. The first
-// seven read as the artboards' week does when today is a Sunday (D1, DD1).
+// Figures by day OFFSET back from today (index 1 = yesterday … 13). The
+// landing always builds at a Sunday (landingMoment), where the first seven
+// read as the artboards' week does (D1, DD1); built on another day the
+// board's Monday-to-Sunday week only has the days up to today.
 const W_WATER = [null, 8, 8, 6, 8, 7, 8, 7, 8, 7, 8, 6, 8, 7]
 const W_STRETCH = [null, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1]
 const W_MOOD = [null, 4, 4, 3, 2, 4, 3, 3, 4, 4, 2, 3, 4, 3]
@@ -441,6 +444,25 @@ const W_MORNING_DAYS = 13
 
 /** The sample account's DID, so nothing in the sample is mistaken for a real one. */
 export const LANDING_WEEK_DID = 'did:plc:samplelanding'
+
+/** The sample's hour and minute: the artboards' 20:20, ten minutes before the evening check-in asks. */
+export const LANDING_TIME = [20, 20]
+
+/**
+ * The moment the landing's sample is drawn at: the Sunday on or before `now`
+ * (local), at 20:20. Home's models read the calendar week (Monday to today),
+ * so a sample drawn at the visit itself would be one day full on a Monday;
+ * drawn at its Sunday it is always a whole week, and the same all week long.
+ * A Sunday visit before 20:20 gets that evening. An invalid `now` is read as
+ * the current time.
+ */
+export function landingMoment(now = new Date()) {
+  const base = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date()
+  const d = startOfDay(base)
+  d.setDate(d.getDate() - d.getDay())
+  d.setHours(LANDING_TIME[0], LANDING_TIME[1], 0, 0)
+  return d
+}
 
 /**
  * The landing's sample account: ten trackers in the store's own record shapes

@@ -5,20 +5,22 @@
 // runs it is the running session's own, changed in place (setClockCategory,
 // synced with the clock). One clock runs at a time: Start on another
 // tracker's running clock stops that one and logs it, and the toast says so.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, Icons, Segmented, Select } from '../../../ui'
 import { setClockCategory } from '../../../state/trackerStore.js'
 import { openLogSheet } from '../../../app/overlays.js'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { lastCategoryFor, startClockWithToast, stopClockWithToast, useTrackerClock } from '../../../hooks/useTrackerClock.js'
+import { useTimeCategoryFit } from '../../../hooks/useTimeCategoryFit.js'
 import { writeLastClock } from '../../../utils/clock.js'
 import { categoryChoices, startCategory } from '../../../utils/timeTracking.js'
 import { colorOf } from '../TrackerIcon.jsx'
 import t from './Time.module.css'
 
-// Up to this many choices (with "No category") show as one segmented row; more as a select.
-const SEGMENTS = 4
-
+// The choices (with "No category") show as one segmented row while every
+// word fits on one line there (hooks/useTimeCategoryFit: up to four, measured
+// against the row's width); past that, a select, so the foot never grows
+// two-line segments.
 export default function TimeFoot({ tracker, size = 'lg', className }) {
   const { session } = useAuth()
   const { running } = useTrackerClock()
@@ -33,6 +35,8 @@ export default function TimeFoot({ tracker, size = 'lg', className }) {
   const value = mine ? running.category || '' : next
   const onCategory = (v) => (mine ? setClockCategory(v || null) : setPicked(v))
   const label = mine ? `Category of the running ${name} session` : `Category for the next ${name} session`
+  const catsRef = useRef(null)
+  const segmented = useTimeCategoryFit(catsRef, options.map((o) => o.label))
 
   const press = async () => {
     if (busy) return
@@ -49,10 +53,10 @@ export default function TimeFoot({ tracker, size = 'lg', className }) {
   }
 
   return (
-    <div className={[t.foot, className].filter(Boolean).join(' ')} data-label={color}>
+    <div className={[t.foot, className].filter(Boolean).join(' ')} data-label={color} data-time-foot="">
       {cats.length > 0 && (
-        <div className={t.footCats}>
-          {options.length <= SEGMENTS ? (
+        <div className={t.footCats} ref={catsRef}>
+          {segmented ? (
             <Segmented kind="radio" label={label} items={options} value={value} onChange={onCategory} />
           ) : (
             <Select label={label} lead="Category" look="outline" value={value} options={options} onChange={onCategory} />
@@ -72,6 +76,7 @@ export default function TimeFoot({ tracker, size = 'lg', className }) {
           busy={busy}
           busyLabel={mine ? 'Stopping' : 'Starting'}
           onClick={press}
+          data-primary=""
           aria-label={mine ? `Stop ${name}` : `Start ${name}${next ? `, ${next}` : ''}`}
         >
           {mine ? 'Stop' : 'Start'}

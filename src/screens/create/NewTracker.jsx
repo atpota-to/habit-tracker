@@ -21,7 +21,8 @@ import { useCreateTracker } from '../../hooks/useCreateTracker.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
 import { pushToast } from '../../state/toastStore.js'
 import { Button, ResponsiveSheet, StepList } from '../../ui'
-import { ONE_PAGE, STEPS, pathForStep, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
+import { ONE_PAGE, STEPS, kindOf, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
+import { connectionBlocker } from '../../utils/connectionForm.js'
 import { DetailsStep, GoalStep, KindStep, WhoStep } from './Steps.jsx'
 import OnePage from './OnePage.jsx'
 import Preview from './Preview.jsx'
@@ -42,11 +43,15 @@ export default function NewTracker() {
   const navigate = useNavigate()
   const location = useLocation()
   const isMobile = useIsMobile()
-  const c = useCreateTracker()
+  // ?kind=auto (a tracker's settings point here to count records): From
+  // another app, already chosen.
+  const [initial] = useState(() => (new URLSearchParams(location.search).get('kind') === 'auto' ? pickKind(null, 'auto') : undefined))
+  const c = useCreateTracker(initial)
   const reveal = useTrackerSettingsReveal()
   const titleId = useId()
   const previewId = useId()
   const nameRef = useRef(null)
+  const formRef = useRef(null)
   // Did the app bring us here (so leaving goes back), or was this a cold link?
   const cameFromApp = useRef(location.key !== 'default')
 
@@ -117,7 +122,18 @@ export default function NewTracker() {
     e.preventDefault()
     if (blocker) {
       setTried(true)
-      if ((step === 'details' || onePage) && !name) nameRef.current?.focus()
+      if (step === 'details' || onePage) {
+        // From another app asks where it counts from first (createBlocker):
+        // focus goes to that group, or to the field it shows an error on.
+        if (kindOf(c.draft) === 'auto' && connectionBlocker(c.draft.connection || {})) {
+          const missing = !String(c.draft.connection?.collection || '').trim()
+          requestAnimationFrame(() => {
+            const root = formRef.current?.querySelector('[data-connection-form]')
+            const el = missing ? root?.querySelector('input[type="radio"]') : root?.querySelector('[aria-invalid="true"]')
+            el?.focus()
+          })
+        } else if (!name) nameRef.current?.focus()
+      }
       return
     }
     if (last) create()
@@ -171,7 +187,7 @@ export default function NewTracker() {
           {!onePage && <StepList steps={steps} label="Steps" />}
           {onePageLink}
         </div>
-        <form className={s.form} onSubmit={onSubmit} onFocus={reveal} noValidate>
+        <form ref={formRef} className={s.form} onSubmit={onSubmit} onFocus={reveal} noValidate>
           <div className={s.content}>
             <h1 id={titleId} className={s.title}>
               {TITLES[step]}
@@ -184,7 +200,7 @@ export default function NewTracker() {
             {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} />}
             {step === 'goal' && <GoalStep c={c} />}
             {step === 'who' && <WhoStep c={c} />}
-            {onePage && <OnePage c={c} isMobile={isMobile} />}
+            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} />}
             <div className={s.phoneOnly}>{onePageLink}</div>
           </div>
           <div className={s.foot}>

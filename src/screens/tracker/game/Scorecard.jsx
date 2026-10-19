@@ -335,10 +335,28 @@ export function CricketBoard({ tracker, session, match }) {
  */
 export default function Scorecard({ tracker, session, match, editable = true }) {
   const [editing, setEditing] = useState(null) // { index, round }
+  const cardRef = useRef(null)
   const cricket = isCricket(tracker)
   const n = (session?.value?.rounds || []).length + 1
+  // Delete takes its row (and the menu focus would go back to) away: focus
+  // the round that took its place, else the one before, else the next
+  // round's first field (or the cricket grid).
+  const deleteRound = async (index) => {
+    const res = await match.deleteRound(session, index)
+    if (res?.ok === false) return
+    requestAnimationFrame(() => {
+      const card = cardRef.current
+      if (!card?.isConnected) return
+      const menus = card.querySelectorAll('tbody button[aria-haspopup="menu"]')
+      const next =
+        menus[index] ||
+        menus[index - 1] ||
+        card.querySelector('[data-round-form] input, [data-round-form] select, [data-cricket-board] [role="radio"][tabindex="0"]')
+      next?.focus()
+    })
+  }
   return (
-    <div className={g.card}>
+    <div className={g.card} ref={cardRef}>
       <Totals tracker={tracker} session={session} />
       {/* Cricket is played on its grid, so the grid comes first and the turns follow; a points game reads its rounds, then adds the next. */}
       {editable && cricket && <CricketBoard tracker={tracker} session={session} match={match} />}
@@ -347,7 +365,7 @@ export default function Scorecard({ tracker, session, match, editable = true }) 
         session={session}
         editable={editable}
         onEdit={(index, round) => setEditing({ index, round })}
-        onDelete={(index) => match.deleteRound(session, index)}
+        onDelete={deleteRound}
       />
       {editable && !cricket && (
         <RoundForm tracker={tracker} session={session} busy={match.busy} submitLabel={`Add round ${n}`} onSubmit={(round) => match.addRound(session, round)} />

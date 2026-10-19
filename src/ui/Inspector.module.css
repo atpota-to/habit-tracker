@@ -12,12 +12,14 @@
   flex-direction: column;
 }
 
+/* --sticky-top: app chrome stuck to the top of the page above it (the
+   running clock strip on desktop), 0 without; the panel sticks under it. */
 .panel[data-sticky] {
   position: sticky;
-  top: 0;
+  top: var(--sticky-top, 0px);
   align-self: flex-start;
-  height: var(--inspector-h);
-  height: min(var(--inspector-h), 100dvh);
+  height: calc(var(--inspector-h) - var(--sticky-top, 0px));
+  height: min(calc(var(--inspector-h) - var(--sticky-top, 0px)), calc(100dvh - var(--sticky-top, 0px)));
 }
 
 .head {

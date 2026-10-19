@@ -46,6 +46,28 @@
   padding: var(--s-5) var(--gutter) var(--s-10);
 }
 
+/* An OAuth error that came back here: ink words with the alert icon, never
+   red (spec 10.5; the sign-in pages' alert). */
+.alert {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.alert svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 /* ---- the hero --------------------------------------------------------- */
 
 .hero {
@@ -237,58 +259,13 @@
   color: var(--dim);
 }
 
-/* ---- how your data works ---------------------------------------------- */
+/* ---- how your data works (the levels: DataLevels) ---------------------- */
 
 .data .h2,
 .data .dataLede,
 .end .h2,
 .end p {
   padding: 0 calc(var(--gutter-title) - var(--gutter));
-}
-
-.levels {
-  margin: 0;
-  display: grid;
-  gap: var(--s-3);
-}
-
-.level {
-  padding: var(--s-4) var(--s-5);
-  border-radius: var(--r-card);
-  background: var(--sunken);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.level dt {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-family: var(--font-display);
-  font-size: var(--fs-row);
-  line-height: var(--lh-row);
-  font-weight: var(--fw-heavy);
-}
-
-.levelIcon {
-  display: inline-flex;
-  color: var(--ink-3);
-}
-
-.level dd {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  font-weight: var(--fw-medium);
-  color: var(--ink-2);
-}
-
-.more {
-  color: var(--dim);
 }
 
 /* ---- desktop ---------------------------------------------------------- */
@@ -367,8 +344,9 @@
     flex: 1.6 1 560px;
   }
 
+  /* The card centred in its column, so the words and the card balance. */
   .cardStage {
-    align-items: flex-start;
+    align-items: center;
   }
 
   .cardStage > section {
@@ -376,6 +354,8 @@
   }
 
   .cardAfter {
+    width: 100%;
+    max-width: 420px;
     padding: 0;
   }
 
@@ -389,16 +369,6 @@
   .end .h2,
   .end p {
     padding: 0;
-  }
-
-  .levels {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--s-4);
-  }
-
-  .level {
-    background: var(--surface);
-    box-shadow: 0 0 0 1px var(--fill-2);
   }
 
   .end {

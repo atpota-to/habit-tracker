@@ -14,6 +14,7 @@ process.env.TZ = 'Europe/London'
 
 import * as J from '../src/utils/journal.js'
 import * as D from '../src/utils/dashboard.js'
+import * as E from '../src/utils/entryActions.js'
 
 let failures = 0
 let checks = 0
@@ -85,6 +86,15 @@ group('journal: days, items, paging', () => {
   const untitled = J.journalItem(note('k', 0, 20, 'words'))
   ok(untitled.name === `the entry at ${untitled.time}` && /^\d\d:\d\d$/.test(untitled.time), `named by its time: ${untitled.name}`)
   plain(it.name, 'item name')
+  // In the journal a name carries its day, so the same time on two days (or a
+  // pick-a-word list's same word) never names two menus alike.
+  const sameTime = [note('a', 0, 7, '', { choice: 'Cloudy' }), note('b', 1, 7, '', { choice: 'Cloudy' }), note('c', 3, 7, 'x'), note('d', 4, 7, 'y')]
+  const names = J.journalDays(sameTime, { now: NOW, locale: 'en-GB' }).days.flatMap((d) => d.items.map((i) => i.name))
+  ok(new Set(names).size === names.length, `distinct names: ${names.join(' | ')}`)
+  ok(names[0] === '“Cloudy” from today, 07:00' && names[1] === '“Cloudy” from yesterday, 07:00', `a word, then the day: ${names[0]}`)
+  ok(/^the entry from \w+ \d+ \w+, 07:00$/.test(names[2]), `an untitled entry: ${names[2]}`)
+  ok(J.entryName({ title: 'Bean rows', choice: 'Rain', time: '20:47' }, 'Tuesday 13 October') === '“Bean rows” from Tuesday 13 October, 20:47', 'a title wins over a word')
+  for (const n of names) plain(n, 'entry name')
 })
 
 group('journal: photos kept, removed, added, never more than four', () => {
@@ -99,6 +109,13 @@ group('journal: photos kept, removed, added, never more than four', () => {
   ok(added.length === 4 && added[3].image.ref.$link === 'd', 'uploads go after the kept ones, capped at four')
   ok(same(J.imagesForEdit(entry, [0, 1, 2], []), []), 'removing all writes an empty list')
   ok(J.imagesForEdit({ value: {} }, [], [img('z')]).length === 1, 'an entry with none takes new ones')
+  // Deleting an entry with photos asks first (no Undo: the PDS drops the blobs).
+  const one = J.deleteEntryWords({ title: 'Bean rows', photos: [img('a')] })
+  ok(one.title === 'Delete “Bean rows”?' && one.text.startsWith('Its photo goes'), `one photo: ${one.title} ${one.text}`)
+  const two = J.deleteEntryWords({ title: '', photos: [img('a'), img('b')] })
+  ok(two.title === 'Delete this entry?' && two.text.startsWith('Its 2 photos go'), `two photos: ${two.text}`)
+  for (const t of [one.title, one.text, two.text, J.SPACE_PHOTOS]) plain(t, 'photo copy')
+  ok(J.SPACE_PHOTOS.includes('private space'), 'a space says why there are no photos')
 })
 
 group('journal: what the composer needs, the words to pick', () => {
@@ -197,7 +214,7 @@ group('charts: which trackers, on which board (the sameRepo rule)', () => {
   const pub = board('b', 'Weekly', '')
   ok(D.chartRefusal(run, pub) === '', 'a public tracker on a public board')
   const why = D.chartRefusal(pulse, pub)
-  ok(why.includes('private space') && why.includes('same space'), `a space tracker is refused with the reason: ${why}`)
+  ok(why.includes('private space') && why.includes('yet') && !why.includes('same space'), `a space tracker is refused with what is true now: ${why}`)
   ok(D.chartRefusal(pulse, { ...pub, space: pulse.space }) === '', 'the same space would do')
   ok(D.chartRefusal(kitchen, pub).includes('project'), 'a project says why')
   ok(D.chartRefusal(archived, pub).includes('archived'), 'archived says why')
@@ -255,9 +272,16 @@ group('charts: tiles', () => {
   const waterE = numEntries(Array.from({ length: 20 }, (_, i) => (i % 3 ? 8 : 4)))
   const heat = D.widgetTile({ value: { type: 'heatmap', tracker: water.uri, config: { rangeDays: 90 } } }, water, waterE)
   ok(heat.chart?.kind === 'heatmap' && heat.chart.weeks === 13 && heat.chart.cols.every((c) => c.length === 7), `13 weeks of 7: ${heat.chart?.weeks}`)
-  const roles = new Set(heat.chart.cols.flat().map((c) => c.role))
-  ok(roles.has('solid') && roles.has('mid'), `shades by the busiest day: ${[...roles]}`)
-  ok(heat.chart.cols.flat().filter((c) => c.future).every((c) => c.role === null), 'days to come have no shade')
+  const steps = new Set(heat.chart.cols.flat().map((c) => c.step))
+  ok(steps.has(4) && steps.has(2), `steps by the busiest day: ${[...steps]}`)
+  ok(heat.chart.cols.flat().filter((c) => c.future).every((c) => c.step === null), 'days to come have no shade')
+  ok(heat.meta === '' && heat.note === 'total, the last 90 days', `a calendar has no meta, the note says how long: ${heat.meta}`)
+  // The steps rise with the day's value (8 of 8 is the top, 4 of 8 the second).
+  const cells = heat.chart.cols.flat().filter((c) => c.value > 0)
+  ok(cells.every((c) => c.step === (c.value === 8 ? 4 : 2)), 'the step follows the value')
+  const empties = D.heatmapColumns([{ key: 'a', weekday: 0, value: 0 }, { key: 'b', weekday: 1, value: 1 }, { key: 'c', weekday: 2, value: 2 }, { key: 'd', weekday: 3, value: 3 }, { key: 'e', weekday: 4, value: 4 }])
+  ok(same(empties.cols[0].map((c) => c.step), [null, 1, 2, 3, 4]), `quarters to steps 1 to 4: ${empties.cols[0].map((c) => c.step)}`)
+  ok(heat.kindWord === 'Calendar' && bars.kindWord === 'Bars, each week', `Arrange names the kind: ${heat.kindWord}, ${bars.kindWord}`)
   ok(heat.alt.startsWith('Calendar of 13 weeks: 20 of'), `calendar alt: ${heat.alt}`)
   ok(!heat.deskWide, 'a 13-week calendar fits one desktop column')
   const yearHeat = D.widgetTile({ value: { type: 'heatmap', tracker: water.uri, config: {} } }, water, waterE)
@@ -285,6 +309,58 @@ group('charts: tiles', () => {
   for (const t of [bars, line, heat, wl, fig, vol, empty, gone]) for (const s of [t.meta, t.note, t.alt]) plain(s, `tile ${t.heading}`)
 })
 
+group('charts: how often the goal was met (the rate figure)', () => {
+  // Water: 8 a day (latest). Days of 8, 6, 8, 5, then today 5 so far.
+  const wE = numEntries([8, 6, 8, 5, 5])
+  ok(D.ratePeriod(water) === 'day', 'a latest reading is met by the day')
+  const wr = D.goalRate(water, wE, NOW)
+  ok(wr.met === 2 && wr.of === 4, `2 of 4 finished days met, today not yet: ${JSON.stringify(wr)}`)
+  const wr2 = D.goalRate(water, numEntries([8, 6, 8, 5, 8]), NOW)
+  ok(wr2.met === 3 && wr2.of === 5, `today counts once it is met: ${JSON.stringify(wr2)}`)
+  const fig = D.widgetTile({ value: { type: 'stat', tracker: water.uri, config: { stat: 'rate' } } }, water, wE, NOW)
+  ok(fig.value === '50' && fig.unit === '%' && fig.note === '2 of 4 days met', `the tile: ${fig.value}${fig.unit}, ${fig.note}`)
+  // Run: 20 km a week, judged on each week's sum (scale 1).
+  ok(D.ratePeriod(run) === 'week', 'a reach narrowed to a week is met by the week')
+  const mon = (weeksAgo) => {
+    const d = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - ((NOW.getDay() + 6) % 7) - 7 * weeksAgo, 9)
+    return d
+  }
+  const runE = [
+    [3, 0, 150], [3, 2, 100], // 25 km: met
+    [2, 0, 120], [2, 1, 60], // 18 km: not met
+    [1, 0, 200], // 20 km: met
+  ].map(([w, plus, v], i) => {
+    const d = new Date(mon(w).getFullYear(), mon(w).getMonth(), mon(w).getDate() + plus, 9)
+    return { rkey: `r${i}`, value: { date: key(d), value: v, createdAt: d.toISOString() } }
+  })
+  const rr = D.goalRate(run, runE, NOW)
+  ok(rr.met === 2 && rr.of === 3, `2 of 3 weeks met: ${JSON.stringify(rr)}`)
+  // A weekly streak of 3 days with rows, counted per week.
+  ok(D.ratePeriod(strength) === 'week', 'a weekly streak by the week')
+  // No goal, or a goal met once (a running total): no rate on offer.
+  ok(D.ratePeriod(weight) === null && D.ratePeriod(mood) === null && D.ratePeriod(garden) === null, 'no goal, no rate')
+  const total = T('number', 'Pages', { inputMethod: 'value', scale: 0, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } })
+  ok(D.ratePeriod(total) === null, 'a running total is met once, not per period')
+  ok(!D.statOptions(weight).some((o) => o.value === 'rate'), 'not offered without a goal')
+  ok(D.statOptions(run).find((o) => o.value === 'rate')?.label === 'Weeks the goal was met', 'named for its period')
+  const none = D.widgetTile({ value: { type: 'stat', tracker: weight.uri, config: { stat: 'rate' } } }, weight, numEntries([71, 72]), NOW)
+  ok(none.value === '' && none.note.includes('no goal'), `a stored rate without a goal says so: ${none.note}`)
+  ok(D.draftFromWidget({ value: { tracker: weight.uri, type: 'stat', config: { stat: 'rate' } } }, weight).stat === 'total', 'and edits as the total')
+  // Time keeps the % (its other figures are durations, with no unit).
+  const timed = T('time', 'Practice', { inputMethod: 'clock', goal: { type: 'streak', cadence: { frequency: 'daily' } } })
+  const tE = [1, 2].map((n) => ({ rkey: `p${n}`, value: { date: key(ago(n)), value: 600, createdAt: ago(n).toISOString() } }))
+  const tf = D.widgetTile({ value: { type: 'stat', tracker: timed.uri, config: { stat: 'rate' } } }, timed, tE, NOW)
+  ok(tf.value === '100' && tf.unit === '%', `a time tracker's rate keeps its %: ${tf.value} ${tf.unit}`)
+  for (const t of [fig, none, tf]) plain(t.note, 'rate note')
+})
+
+group('boards: phone widths', () => {
+  ok(same(D.phoneSpans([true, false, false, true]), [2, 1, 1, 2]), 'two figures share a row')
+  ok(same(D.phoneSpans([true, false, true]), [2, 2, 2]), 'a figure alone takes the row')
+  ok(same(D.phoneSpans([false, false, false]), [1, 1, 2]), 'the odd one out at the end')
+  ok(same(D.phoneSpans([]), []), 'nothing')
+})
+
 group('charts: goal geometry', () => {
   ok(D.lineGoalTop(5, 0, 10) === 50, 'a line goal midway')
   ok(D.lineGoalTop(10, 0, 10) === 10 && D.lineGoalTop(0, 0, 10) === 90, 'top and bottom keep TrendLine’s 10% pad')
@@ -294,6 +370,55 @@ group('charts: goal geometry', () => {
   ok(D.barGoalTop(80, 40) === 0, 'clamped')
   ok(D.barGoalTop(5, 0) === null, 'no bars')
 })
+
+/* --------------------------------------------- deleting an entry with photos */
+
+// utils/entryActions.js#deleteEntry: every caller (the journal, History,
+// your own card in Friends, the activity page, your profile's check-ins)
+// gets no Undo for an entry with photos, since the PDS lets go of the blobs
+// with the record and a re-put would be refused; a caller can ask first.
+{
+  const name = 'deleting: photos have no Undo, and a caller can ask first'
+  const before = failures
+  try {
+    const garden = { uri: uri('list', 'g'), substrate: 'list', value: { name: 'Garden log', inputMethod: 'composer' } }
+    const rows = { uri: uri('dataset', 'r'), substrate: 'dataset', value: { name: 'Strength', fields: [] } }
+    const calls = []
+    const actions = Object.fromEntries(['clearDay', 'deleteTimeEntry', 'deleteListEntry', 'deleteRow', 'deleteGameSession', 'toggleMilestone', 'restoreEntry'].map((n) => [n, async (...a) => calls.push(n)]))
+    const toasts = []
+    const toast = (...a) => toasts.push(a)
+    const withPhotos = note('p', 0, 20, 'Bean rows', { images: [img('c1', 'Rows'), img('c2')] })
+    const plainNote = note('q', 0, 21, 'Watered')
+
+    ok(E.photoCount(withPhotos) === 2 && E.photoCount(plainNote) === 0 && E.photoCount({ value: { images: [{ alt: 'no blob' }] } }) === 0, 'photoCount counts blobs only')
+    ok(E.deletedWords(0) === 'Entry deleted' && E.deletedWords(1) === 'Entry and its photo deleted' && E.deletedWords(2) === 'Entry and its 2 photos deleted', 'deletedWords')
+
+    // FriendCard passes no confirm: the delete goes ahead, says what went, no Undo.
+    ok((await E.deleteEntry(garden, withPhotos, { actions, toast })) === true && calls.at(-1) === 'deleteListEntry', 'without a confirm the delete goes ahead')
+    ok(toasts.at(-1)[0] === 'Entry and its 2 photos deleted' && toasts.at(-1).length === 2, `and offers no Undo: ${JSON.stringify(toasts.at(-1))}`)
+
+    // A caller that asks: declined deletes nothing, accepted deletes, still no Undo.
+    let asked = null
+    const n = calls.length
+    ok((await E.deleteEntry(garden, withPhotos, { actions, toast, confirm: (w) => ((asked = w), false) })) === false && calls.length === n, 'declined: nothing deleted')
+    ok(asked?.photos === 2, 'the confirm is told how many photos')
+    ok((await E.deleteEntry(rows, { ...withPhotos, rkey: 'r1' }, { actions, toast, confirm: async () => true })) === true && calls.at(-1) === 'deleteRow', 'a dataset row with photos, accepted')
+    ok(!toasts.at(-1)[3], 'no Undo for the row either')
+
+    // No photos: no question, and Undo as before.
+    let bothered = false
+    const t = toasts.length
+    await E.deleteEntry(garden, plainNote, { actions, toast, confirm: () => ((bothered = true), true) })
+    ok(!bothered && toasts.length === t + 1 && toasts.at(-1)[3]?.label === 'Undo', 'an entry without photos is not asked about and keeps Undo')
+    await toasts.at(-1)[3].onAction()
+    ok(calls.at(-1) === 'restoreEntry', 'Undo restores it')
+    for (const w of [E.deletedWords(0), E.deletedWords(1), E.deletedWords(3)]) plain(w, 'delete toast')
+  } catch (e) {
+    failures++
+    console.error(`  ✗ ${name} threw: ${e.stack || e}`)
+  }
+  console.log(`${failures === before ? '✓' : '✗'} ${name}`)
+}
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

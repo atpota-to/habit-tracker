@@ -24,6 +24,7 @@ import { lazy, useEffect } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { hadSession, useAuth } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
+import { useAppReminders } from '../hooks/useReminders.js'
 import { useForegroundResync, useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
 import { useOnboarding } from '../state/onboardingStore.js'
@@ -87,6 +88,8 @@ export default function AppRoot() {
 
   useBoot()
   useForegroundResync()
+  // Check-in reminders (P6.3): kept in step on every page, and a pressed one routed in the app.
+  useAppReminders()
   useEffect(() => installKeyboard(), [])
   useAppUpdater({ firstRun: phase === 'onboarding', busy: overlaysBusy(overlays) })
 

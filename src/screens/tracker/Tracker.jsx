@@ -24,6 +24,8 @@ import { heroModel, mainAction } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import TrackerBody, { TrackerHistorySection } from './TrackerBody.jsx'
 import TrackerFoot from './TrackerFoot.jsx'
+import { TimeConflicts } from './time/TimeParts.jsx'
+import { substrateOf } from '../../constants/kinds.js'
 import { FullHistory } from './History.jsx'
 import RemoteTracker from './RemoteTracker.jsx'
 import { TrackerGlyph, colorOf } from './TrackerIcon.jsx'
@@ -93,6 +95,28 @@ function HistoryPage({ tracker }) {
   )
 }
 
+/**
+ * The phone foot is the page's bottom bar, as tall as what it holds (a time
+ * tracker's category row makes it two rows): its height goes on <html> as
+ * --foot-h, so a focused control scrolls clear of it and toasts sit above it
+ * (Tracker.module.css).
+ */
+function useFootHeight(ref, on) {
+  useEffect(() => {
+    const el = ref.current
+    if (!on || !el) return undefined
+    const root = document.documentElement
+    const apply = () => root.style.setProperty('--foot-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    apply()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null
+    ro?.observe(el)
+    return () => {
+      ro?.disconnect()
+      root.style.removeProperty('--foot-h')
+    }
+  }, [ref, on])
+}
+
 function Page({ tracker }) {
   const titleId = useId()
   const phone = useIsMobile()
@@ -108,6 +132,10 @@ function Page({ tracker }) {
   // aside for it (app/Shell.module.css, data-tabbar="off").
   const act = mainAction(tracker, entries, running, { ctx, now })
   const hasFoot = !!(act.main || act.quick || act.reason)
+  const footRef = useRef(null)
+  useFootHeight(footRef, phone && hasFoot)
+  // On desktop a double stop comes before the foot, so Start is not the first thing under the head.
+  const time = substrateOf(tracker) === 'time'
   return (
     <Screen name="tracker" labelledBy={titleId} data-tabbar={phone && hasFoot ? 'off' : undefined}>
       <div className={s.page}>
@@ -130,16 +158,21 @@ function Page({ tracker }) {
           note={h.note || undefined}
         />
         <SolidPanel className={s.panel}>
+          {!phone && time && <TimeConflicts tracker={tracker} />}
           {!phone && <TrackerFoot tracker={tracker} size="md" className={s.deskFoot} />}
           <div className={s.cols}>
-            <TrackerBody tracker={tracker} history={phone} />
+            <TrackerBody tracker={tracker} history={phone} conflicts={phone} />
             {!phone && (
               <div className={s.rail}>
                 <TrackerHistorySection tracker={tracker} />
               </div>
             )}
           </div>
-          {phone && <TrackerFoot tracker={tracker} className={s.stickyFoot} />}
+          {phone && hasFoot && (
+            <div ref={footRef} className={s.stickyFoot} data-sticky-foot="">
+              <TrackerFoot tracker={tracker} />
+            </div>
+          )}
         </SolidPanel>
       </div>
     </Screen>

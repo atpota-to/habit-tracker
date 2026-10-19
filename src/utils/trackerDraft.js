@@ -158,7 +158,8 @@ export function serializeMilestones(rows) {
   return (rows || [])
     .filter((m) => (m.title || '').trim() || m.trackerUri)
     .map((m, i) => {
-      const base = { id: m.id || generateRkey(), title: (m.title || '').trim() || 'Milestone', order: i }
+      // The lexicon's two limits (200 graphemes, 400 bytes), or the PDS refuses the project.
+      const base = { id: m.id || generateRkey(), title: clampText((m.title || '').trim(), 200, 400).trim() || 'Milestone', order: i }
       if (m.trackerUri) return { ...base, trackerUri: m.trackerUri }
       return { ...base, done: false }
     })

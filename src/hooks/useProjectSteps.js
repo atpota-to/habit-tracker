@@ -11,7 +11,7 @@ import {
   updateTracker,
 } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { STEP_TITLE_MAX, restoreStep } from '../utils/projectSteps.js'
+import { clampStepTitle, restoreStep } from '../utils/projectSteps.js'
 
 /**
  * useProjectSteps(project) → a project page's step edits, written at once
@@ -31,7 +31,8 @@ import { STEP_TITLE_MAX, restoreStep } from '../utils/projectSteps.js'
 export function useProjectSteps(project) {
   const uri = project?.uri
   const cur = useCallback(() => trackerByUri(uri) || project, [uri, project])
-  const clean = (t) => String(t ?? '').trim().slice(0, STEP_TITLE_MAX)
+  // Both of the lexicon's limits (graphemes and bytes), or the PDS refuses the whole project.
+  const clean = (t) => clampStepTitle(t)
 
   const toggle = useCallback((id) => toggleMilestone(cur(), id), [cur])
   const add = useCallback(

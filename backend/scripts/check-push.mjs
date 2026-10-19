@@ -237,6 +237,23 @@ group('due rules: stale, still a moment, paused', () => {
   ok(P.occurrenceRkey('Evening', '2026-10-18', 2) === null && P.occurrenceRkey('evening', '2026-10-18', 0) === null, 'bad parts: null');
 });
 
+group('a re-send keeps a moment that is due and not yet sent', () => {
+  const at = Date.parse('2026-10-18T19:30:00Z'); // 20:30 BST, slot 2
+  const row = { next_due_at: new Date(at).toISOString(), next_due_date: '2026-10-18', next_due_n: 2 };
+  const kept = P.keepDueMoment(row, LONDON_EVENING, at + 2 * 60e3);
+  ok(kept && kept.at === at && kept.date === '2026-10-18' && kept.n === 2, 'saved at 20:32 before the run: 20:30 is still sent');
+  ok(P.keepDueMoment(row, { ...LONDON_EVENING, name: 'Night' }, at + 2 * 60e3)?.at === at, 'a rename keeps it');
+  ok(P.keepDueMoment(row, { ...LONDON_EVENING, times: ['07:00', '21:00'] }, at + 2 * 60e3) === null, 'a new time drops it (the new schedule has no 20:30)');
+  ok(P.keepDueMoment(row, LONDON_EVENING, at - 60e3) === null, 'not due yet: worked out from now as usual');
+  ok(P.keepDueMoment(row, LONDON_EVENING, at + 31 * 60e3) === null, 'stale: dropped');
+  ok(P.keepDueMoment(null, LONDON_EVENING, at) === null && P.keepDueMoment({ next_due_at: null }, LONDON_EVENING, at) === null, 'nothing stored: nothing kept');
+  ok(P.keepDueMoment({ ...row, next_due_n: null }, LONDON_EVENING, at + 60e3) === null, 'a row without its slot: nothing kept');
+  // After the run claimed it, the row's next moment is tomorrow's: a save then
+  // works out the next one from now, so 20:30 is never sent twice.
+  const claimed = { next_due_at: '2026-10-19T06:00:00.000Z', next_due_date: '2026-10-19', next_due_n: 1 };
+  ok(P.keepDueMoment(claimed, LONDON_EVENING, at + 2 * 60e3) === null, 'a moment already claimed is not brought back');
+});
+
 group('a fresher check-ins record only ever skips', () => {
   const moment = { at: Date.parse('2026-10-18T19:30:00Z'), date: '2026-10-18', n: 2 };
   const record = (patch = {}, pausedUntil = null) => ({ checkin: { id: 'evening', name: 'Evening', schedule: { kind: 'times', count: 2 }, ...patch }, pausedUntil });
@@ -302,7 +319,10 @@ group('subscriptions: only real push services', () => {
 group('the notification says the check-in, and opens it', () => {
   ok(P.reminderText('Evening').title === 'Time for your evening check-in', '“Time for your evening check-in”');
   ok(P.reminderText('Evening check-in').title === 'Time for your evening check-in', 'a name ending in check-in is not doubled');
-  ok(P.reminderText('Weekend Review').title === 'Time for your weekend review check-in', 'lower case mid-sentence, like the app');
+  ok(P.reminderText('Weekend review').title === 'Time for your weekend review check-in', 'a capitalised first word is lowered mid-sentence, like the app');
+  ok(P.reminderText('AM meds').title === 'Time for your AM meds check-in', 'an acronym stays as typed');
+  ok(P.reminderText('PT with Sam').title === 'Time for your PT with Sam check-in', 'so does the rest of the name');
+  ok(P.reminderText('Weekend Review').title === 'Time for your weekend Review check-in', 'only the first letter is lowered (src/utils/checkinFlow.js#lower)');
   ok(P.reminderText('').title === 'Time for your check-in' && P.reminderText(null).title === 'Time for your check-in', 'no name');
   ok(!/to go|\d+ of \d+/.test(P.reminderText('Evening').title), 'never a count the server can’t know');
   ok(!/[—!]/.test(P.reminderText('Evening').title), 'no em dash, no exclamation mark');

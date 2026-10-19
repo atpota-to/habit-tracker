@@ -12,11 +12,13 @@ const PREVIEW_DELAY = 450
  * and goes through the store; nothing here writes.
  *
  *   online
- *   repo        { status: 'loading' | 'ready' | 'offline', collections }:
- *               the collections in your repo (describeRepo), read once, and
- *               again when the device comes back online. A failed read and
- *               an empty repo both read as `[]` (fetchRepoCollections never
- *               throws), so the screen offers "Type a collection name" either way.
+ *   repo        { status: 'loading' | 'ready' | 'offline' | 'error', collections }:
+ *               the collections in your repo (describeRepo), read once it
+ *               has worked: offline it waits, and a failed read ('error',
+ *               fetchRepoCollections' null) is read again on retryRepo() or
+ *               when the device comes back online. "Type a collection name"
+ *               is offered in every state.
+ *   retryRepo() read the repo's collections again
  *   sample      { collection, status: 'idle' | 'loading' | 'ready' | 'error',
  *               fields, count }: a page of the chosen collection's records and
  *               the dot-paths they carry, read on suggest() ("Suggest fields")
@@ -44,8 +46,10 @@ export function useConnectionForm({ connection, scale = 0, connectedAt = null, e
     }
   }, [])
 
-  // The repo's collections: once, and again after coming back online.
+  // The repo's collections: once it has worked; a failure or being offline
+  // leaves it to be read again (on coming back online, or retryRepo()).
   const repoDone = useRef(false)
+  const [repoTry, setRepoTry] = useState(0)
   useEffect(() => {
     if (!enabled) return
     if (!online) {
@@ -57,13 +61,18 @@ export function useConnectionForm({ connection, scale = 0, connectedAt = null, e
     setRepo((r) => ({ ...r, status: 'loading' }))
     fetchRepoCollections().then((collections) => {
       if (stale || !alive.current) return
+      if (collections == null) {
+        setRepo((r) => ({ ...r, status: 'error' }))
+        return
+      }
       repoDone.current = true
-      setRepo({ status: 'ready', collections: collections || [] })
+      setRepo({ status: 'ready', collections })
     })
     return () => {
       stale = true
     }
-  }, [online, enabled])
+  }, [online, enabled, repoTry])
+  const retryRepo = useCallback(() => setRepoTry((n) => n + 1), [])
 
   // A sample belongs to one collection: another one starts over.
   const collection = String(connection?.collection || '').trim()
@@ -118,8 +127,8 @@ export function useConnectionForm({ connection, scale = 0, connectedAt = null, e
   const retry = useCallback(() => setNonce((n) => n + 1), [])
 
   return useMemo(
-    () => ({ online, repo, sample: sample.collection === collection ? sample : { collection, status: 'idle', fields: [], count: 0 }, suggest, preview, retry }),
-    [online, repo, sample, collection, suggest, preview, retry],
+    () => ({ online, repo, retryRepo, sample: sample.collection === collection ? sample : { collection, status: 'idle', fields: [], count: 0 }, suggest, preview, retry }),
+    [online, repo, retryRepo, sample, collection, suggest, preview, retry],
   )
 }
 

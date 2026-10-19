@@ -19,15 +19,28 @@ export function BoardNameSheet({ open, onClose, dashboard = null, onDone }) {
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const field = useRef(null)
+  // Seed once per opening, for that board: a store reload hands out a new
+  // board object (a reconnect, coming back to the app), and must not put the
+  // stored name back over what is being typed.
+  const seedKey = open ? `open|${dashboard?.uri || ''}` : ''
+  const seeded = useRef('')
   useEffect(() => {
+    if (seeded.current === seedKey) return
+    seeded.current = seedKey
     if (!open) return
     setName(dashboard ? boardName(dashboard) : '')
     setTried(false)
-  }, [open, dashboard])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seedKey])
   const error = boardNameError(name, dashboards, dashboard?.uri || null)
   const save = async () => {
     setTried(true)
-    if (error || busy) return
+    // The field says what is wrong; focus goes to it so it is read out there.
+    if (error) {
+      field.current?.focus()
+      return
+    }
+    if (busy) return
     setBusy(true)
     try {
       const title = name.trim()

@@ -145,11 +145,5 @@
       "source": "/jwks.json",
       "destination": "/api/jwks"
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/push/send",
-      "schedule": "*/5 * * * *"
-    }
   ]
 }

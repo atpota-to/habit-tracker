@@ -1,41 +1,93 @@
-import { useCallback, useEffect, useState } from 'react'
-import { connectTracker, disconnectTracker, backfillWithFeedback } from '../state/trackerStore.js'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { backfillWithFeedback, connectTracker, disconnectTracker, trackerByUri, updateTracker } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { cleanConnection, hasConnection } from '../utils/connection.js'
-import { connectionBlocker, editableConnection } from '../utils/connectionForm.js'
+import {
+  changesSource,
+  chooseMetric,
+  chooseSource,
+  connectOffer,
+  connectionBlocker,
+  definitionChanged,
+  editableConnection,
+  followUnit,
+  keptDays,
+  metricChanged,
+  shapeScale,
+  sourceLocked,
+} from '../utils/connectionForm.js'
+import { shortDate } from '../utils/dates.js'
+
+// The device's connection, as the store reads it (an import needs the network).
+const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false
 
 /**
- * useConnectionEditor(tracker, { onSaved }) → editing a number tracker's
- * auto-tracking connection in its settings (plan P6.9).
+ * useConnectionEditor(tracker, { onSaved, entries }) → editing a number
+ * tracker's auto-tracking connection in its settings (plan P6.9).
  *
  *   connected, connection   whether it logs itself, and the stored config
+ *   offer                   { can, why } for one not connected
+ *                           (connectionForm.connectOffer: not a rating, and
+ *                           nothing logged by hand; 'again' when every day
+ *                           it has was counted from another app)
+ *   again                   offer.why === 'again': connecting it again
+ *   locked                  connected and it has counted days, so where it
+ *                           counts from is fixed (connectionForm.sourceLocked)
  *   editing, draft          the form's state; begin() opens it on a copy of
  *                           the stored config (conditions get row ids,
  *                           connectionForm.editableConnection) or a fresh
  *                           count; cancel() closes it
  *   setDraft(c)             what the connection form emits
+ *   pickSource(c), pickMetric(m)  the form's source and metric choices; the
+ *                           unit follows them until one is typed
+ *   shapes                  the save also sets how it is counted (not
+ *                           connected yet, a new source with nothing counted,
+ *                           or another way of counting): the unit and the
+ *                           precision
+ *   unit, setUnit(u), scale, setScale(n)
+ *   kept                    the days the save leaves as they are
+ *                           (connectionForm.keptDays)
+ *   scaleFixed              there are kept days, so the precision stays
+ *   saveScale               the precision the save writes (shapeScale)
+ *   changed                 the draft counts differently from the stored one
+ *   dirty                   something here would be lost by leaving
  *   blocker                 what stops Save, in words ('' when nothing)
  *   importPast              also bring in past history on save; setImportPast(b)
- *   save()                  write the cleaned connection, THEN import if asked
- *                           (the import reads the config just written);
- *                           onSaved(connection) hears what was written
+ *   save()                  write how it is counted (when `shapes`) and the
+ *                           cleaned connection, then start the import if
+ *                           asked (it reads the config just written) and
+ *                           resolve without waiting for it (`backfilling`
+ *                           runs on), so focus can move to the summary;
+ *                           onSaved(connection, fields) hears what was written
  *   disconnect()            stop auto-tracking; logged data stays
  *   backfill()              bring in past history now
  *   saving, backfilling     in flight
  *
+ * Connecting works offline (the record rides the outbox; it starts counting
+ * on the next sync); an import needs the network.
+ *
  * Salvaged from the legacy `TrackerSettings.jsx#ConnectionSettings`.
  *
  * @param {object} tracker
- * @param {{ onSaved?: (connection: object) => void }} [opts]
+ * @param {{ onSaved?: (connection: object, fields: object|null) => void, entries?: object[], entryCount?: number }} [opts]
+ *   entries: the tracker's entries (which were counted, which kept); without
+ *   them, `entryCount` days, all taken as logged by hand and kept.
  */
-export function useConnectionEditor(tracker, { onSaved } = {}) {
+export function useConnectionEditor(tracker, { onSaved, entries = null, entryCount = 0 } = {}) {
   const connected = hasConnection(tracker)
   const connection = tracker?.value?.connection || null
+  const count = entries ? entries.length : Number(entryCount) || 0
+  const handCount = entries ? entries.filter((e) => !e?.value?.auto).length : count
+  const kept = entries ? keptDays(entries, connected ? connection : null) : count
+  const storedScale = Number(tracker?.value?.scale) || 0
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(null)
   const [importPast, setImportPast] = useState(false)
   const [saving, setSaving] = useState(false)
   const [backfilling, setBackfilling] = useState(false)
+  const [unit, setUnitState] = useState('')
+  const [unitTyped, setUnitTyped] = useState(false)
+  const [scale, setScale] = useState(0)
 
   useEffect(() => {
     setEditing(false)
@@ -43,15 +95,44 @@ export function useConnectionEditor(tracker, { onSaved } = {}) {
     setImportPast(false)
   }, [tracker?.uri])
 
+  const offer = useMemo(() => (connected ? { can: true, why: '' } : connectOffer(tracker, count, handCount)), [connected, tracker, count, handCount])
+  const locked = connected && sourceLocked(count)
+
   const begin = useCallback(() => {
     setDraft(editableConnection(connection))
+    // Counting records starts in the source's words, not the old unit's.
+    setUnitState(connected ? tracker?.value?.unit || '' : '')
+    setUnitTyped(false)
+    setScale(Number(tracker?.value?.scale) || 0)
+    setImportPast(false)
     setEditing(true)
-  }, [connection])
+  }, [connection, connected, tracker])
 
   const cancel = useCallback(() => {
     setEditing(false)
     setImportPast(false)
   }, [])
+
+  const setUnit = useCallback((u) => {
+    setUnitState(u)
+    setUnitTyped(true)
+  }, [])
+
+  // A source or a metric chosen: the unit follows it until one is typed.
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const follow = useCallback(
+    (next) => {
+      const before = draftRef.current
+      const after = next(before)
+      draftRef.current = after
+      setDraft(after)
+      if (!unitTyped) setUnitState((u) => followUnit(u, before, after))
+    },
+    [unitTyped],
+  )
+  const pickSource = useCallback((c) => follow((d) => chooseSource(d, c)), [follow])
+  const pickMetric = useCallback((m) => follow((d) => chooseMetric(d, m)), [follow])
 
   const backfill = useCallback(async () => {
     setBackfilling(true)
@@ -62,6 +143,14 @@ export function useConnectionEditor(tracker, { onSaved } = {}) {
     }
   }, [tracker])
 
+  const moved = connected && !!draft && changesSource(connection, draft)
+  // Another way of counting takes its own unit and precision, as a first
+  // connection does (the days since it was connected are counted again).
+  const shapes = !connected || moved || metricChanged(connection, draft)
+  const scaleFixed = kept > 0
+  const saveScale = shapeScale(draft?.metric || 'count', scale, { storedScale, kept })
+  const changed = !!draft && definitionChanged(connection, draft)
+  const dirty = editing && (changed || importPast || (shapes && unitTyped))
   const blocker = draft ? connectionBlocker(draft) : ''
 
   const save = useCallback(async () => {
@@ -71,21 +160,43 @@ export function useConnectionEditor(tracker, { onSaved } = {}) {
       pushToast(`${why || 'Pick where it counts from'}.`)
       return false
     }
-    const alsoImport = importPast
+    const alsoImport = importPast && isOnline()
     const was = connected
+    const stored = connection
+    // How it is counted, written with a first connection (or a new source
+    // with nothing counted, or another way of counting): a number of records
+    // in their own words, at the precision the kept days allow.
+    const fields = shapes ? { inputMethod: 'value', unit: unit.trim(), scale: saveScale } : null
     setSaving(true)
     try {
-      await connectTracker(tracker, c)
+      const cur = trackerByUri(tracker.uri) || tracker
+      if (fields) {
+        const v = cur.value || {}
+        const patch = {}
+        if ((v.inputMethod || 'value') !== fields.inputMethod) patch.inputMethod = fields.inputMethod
+        if ((v.unit || '') !== fields.unit) patch.unit = fields.unit || undefined
+        if ((Number(v.scale) || 0) !== fields.scale) patch.scale = fields.scale
+        if (Object.keys(patch).length) await updateTracker(cur, patch)
+      }
+      await connectTracker(trackerByUri(tracker.uri) || cur, c)
       setEditing(false)
       setImportPast(false)
-      onSaved?.(c)
-      pushToast(alsoImport ? `${was ? 'Saved' : 'Connected'}. Bringing in past history…` : was ? 'Saved. It counts the new way from now on.' : 'Connected. It logs itself from now on.')
+      onSaved?.(c, fields)
+      const since = shortDate(stored?.connectedAt)
+      let words
+      if (!was) words = alsoImport ? 'Connected. Bringing in past history…' : isOnline() ? 'Connected. It logs itself from now on.' : "Connected. It starts counting once you're back online."
+      else if (!definitionChanged(stored, c)) words = alsoImport ? 'Saved. Bringing in past history…' : 'Saved.'
+      else if (alsoImport) words = 'Saved. Counting the past again…'
+      else words = since ? `Saved. It counts the new way from ${since}.` : 'Saved. It counts the new way from now on.'
+      pushToast(words)
     } finally {
       setSaving(false)
     }
-    if (alsoImport) await backfill()
+    // The import can read many pages: it runs on (`backfilling`) while the
+    // section swaps back to its summary, so the caller moves focus now.
+    if (alsoImport) void backfill()
     return true
-  }, [draft, importPast, tracker, backfill, connected, onSaved])
+  }, [draft, importPast, tracker, backfill, connected, connection, onSaved, shapes, unit, saveScale])
 
   const disconnect = useCallback(async () => {
     await disconnectTracker(tracker)
@@ -96,9 +207,25 @@ export function useConnectionEditor(tracker, { onSaved } = {}) {
   return {
     connected,
     connection,
+    offer,
+    again: !connected && offer.why === 'again',
+    locked,
+    kept,
+    scaleFixed,
+    saveScale,
+    storedScale,
     editing,
     draft,
     setDraft,
+    pickSource,
+    pickMetric,
+    shapes,
+    unit,
+    setUnit,
+    scale,
+    setScale,
+    changed,
+    dirty,
     blocker,
     importPast,
     setImportPast,

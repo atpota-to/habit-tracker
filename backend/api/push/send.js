@@ -1,11 +1,14 @@
 /**
  * Send the check-in reminders that are due (plan P6.3, docs/design/reminders.md).
  *
- * Called by the Vercel cron in vercel.json every 5 minutes (GET), or by any
- * scheduler you point at it (GET or POST). It needs
+ * Called every 5 minutes by a scheduler you point at it (GET or POST): any
+ * outside one (a GitHub Actions schedule, cron-job.org), or, on a Vercel plan
+ * that allows a cron more often than daily, a `crons` entry you add to
+ * vercel.json (docs/SETUP.md §8; it isn't there by default, because on Hobby a
+ * frequent cron fails every deploy of this backend). It needs
  *   Authorization: Bearer <CRON_SECRET>
- * which Vercel sends by itself once CRON_SECRET is set on the project. Without
- * the secret configured it refuses, so nobody else can make it run.
+ * which a Vercel cron sends by itself once CRON_SECRET is set on the project.
+ * Without the secret configured it refuses, so nobody else can make it run.
  *
  * Response: { success, due, sent, gone, failed, skipped: { reason: n } }
  * (lib/push.js#runDue). Counts only: no DIDs, endpoints or times.

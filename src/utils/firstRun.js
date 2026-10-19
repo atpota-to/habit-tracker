@@ -10,6 +10,9 @@
 //   checkinWrites(plan, uris, cfg)    create or extend each check-in, never twice
 //   firstCheckin(plan, now)           what "First check-in" opens, and its words
 //   pickedWords(n)                    "4 picked"
+//   existingCheckin(cfg, planId)      the account's Evening or Morning, if any
+//   startTimes(cfg, deviceFor)        D0b's boxes on a replay: what exists, at its time
+//   deviceTimesWrite(w, have, cur)    this device's times to write for a check-in, or null
 //
 // No React, no store: scripts/check-welcome.mjs covers it.
 
@@ -151,15 +154,68 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
  * yet, so a replay never makes a second Evening; one left with nothing new
  * to ask is dropped.
  */
+const checkinList = (config) => {
+  const v = config?.value && typeof config.value === 'object' ? config.value : config
+  return Array.isArray(v?.checkins) ? v.checkins.filter((c) => c && typeof c.id === 'string') : []
+}
+const findExisting = (list, id, name) => list.find((x) => x.id === id) || list.find((x) => norm(x.name) === norm(name))
+
+/**
+ * The check-in the account already has for D0b's 'evening' or 'morning'
+ * (the same id, else the same name, as checkinWrites matches), or null.
+ */
+export function existingCheckin(config, planId) {
+  const def = CHECKIN_TIMES[planId]
+  if (!def) return null
+  return findExisting(checkinList(config), def.id, def.name) || null
+}
+
+/**
+ * D0b's boxes when first run opens: `{ evening: { on, time }, morning: { on,
+ * time } }`. A first run has Evenings on at 20:30 and Mornings off at 07:00.
+ * A replay starts each box ticked when the account already has that
+ * check-in, at this device's first time for it (`deviceFor(id)` is
+ * checkinDevice#deviceSettingsFor), so morning ideas go to the Morning it
+ * has; with neither, it starts as a first run does.
+ */
+export function startTimes(config, deviceFor = () => ({})) {
+  const slot = (k) => {
+    const have = existingCheckin(config, k)
+    const times = have && have.schedule?.kind !== 'times' ? [] : deviceFor(have?.id || CHECKIN_TIMES[k].id)?.times || []
+    return { have: !!have, time: times[0] || CHECKIN_TIMES[k].time }
+  }
+  const e = slot('evening')
+  const m = slot('morning')
+  const any = e.have || m.have
+  return { evening: { on: any ? e.have : true, time: e.time }, morning: { on: m.have, time: m.time } }
+}
+
+/**
+ * This device's times to write for one of checkinWrites' writes, or null for
+ * none. A new check-in gets its time. An existing one keeps what it has
+ * unless the time was changed: then only its first time is replaced (a
+ * twice-a-day check-in keeps its second). A check-in whose schedule isn't
+ * `times` (random, anytime, a count) never gets times it can't use.
+ * `existing` is the account's check-in (existingCheckin), `current` this
+ * device's times for it.
+ */
+export function deviceTimesWrite(write, existing, current = []) {
+  if (!write?.time) return null
+  if (write.op === 'create') return [write.time]
+  if (!existing || existing.schedule?.kind !== 'times') return null
+  const cur = Array.isArray(current) ? current : []
+  if (cur[0] === write.time) return null
+  return [write.time, ...cur.slice(1)]
+}
+
 export function checkinWrites(plan, uris, config) {
   const uriOf = (id) => (uris instanceof Map ? uris.get(id) : uris?.[id])
-  const v = config?.value && typeof config.value === 'object' ? config.value : config
-  const existing = Array.isArray(v?.checkins) ? v.checkins.filter((c) => c && typeof c.id === 'string') : []
+  const existing = checkinList(config)
   const out = []
   for (const c of plan?.checkins || []) {
     const trackers = [...new Set(c.ideas.map((i) => uriOf(i.id)).filter((u) => typeof u === 'string' && u.startsWith('at://')))]
     if (!trackers.length) continue
-    const have = existing.find((x) => x.id === c.id) || existing.find((x) => norm(x.name) === norm(c.name))
+    const have = findExisting(existing, c.id, c.name)
     if (have) {
       const cur = Array.isArray(have.trackers) ? have.trackers : []
       const add = trackers.filter((u) => !cur.includes(u))

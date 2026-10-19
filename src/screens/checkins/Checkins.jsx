@@ -1,7 +1,9 @@
 // Your check-ins (/check-ins; plan P3.9, not drawn): each one as a D16-style
 // row (its name, when it asks in words, how many trackers, paused), New
 // check-in (until the lexicon's 32), the one privacy line (anyone can look
-// the records up, the times stay on this device: D-1, D-2) and Pause
+// the records up, the times stay on this device: D-1, D-2; while this device
+// has reminders on, the times also reach this app's server, so the line
+// drops that clause: utils/reminders.js#deviceReminds) and Pause
 // check-ins with a date. Reached from You and from a tracker's page ("Asked
 // in"). Everything here writes through the store's offline-first actions. A
 // record that couldn't be read says so, never "No check-ins yet".
@@ -15,7 +17,7 @@ import { Button, Empty, Field, Icons, List, ListRow, Loading, PrivacyNote, Secti
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { YOU_PATH, checkinSetupPath, useBack } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useReminderSync } from '../../hooks/useReminders.js'
+import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
 import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
 import s from './Checkins.module.css'
 
@@ -94,8 +96,9 @@ export default function Checkins() {
   const [retrying, setRetrying] = useState(false)
   const deviceSnap = useCheckinDevice()
   const now = useMinute()
-  // Reminders (P6.3): re-send what changed for the check-ins this device reminds about.
-  useReminderSync({ checkins: config?.value?.checkins, known, deviceSnap })
+  // Reminders (P6.3; hooks/useReminders.js#useAppReminders keeps them in step):
+  // with any on, this app's server holds this device's times for them.
+  const privacyLine = deviceReminds(deviceSnap) ? PRIVACY_LINE_REMINDING : PRIVACY_LINE
   const back = useBack(YOU_PATH, 'You')
   const titleId = useId()
   const listId = useId()
@@ -156,7 +159,7 @@ export default function Checkins() {
         <Empty title="No check-ins yet" icon={<Icons.calendar size={22} />} action={newButton}>
           A check-in asks about a few trackers, one card at a time. Without one, you log everything from Trackers.
         </Empty>
-        <PrivacyNote kind="public">{PRIVACY_LINE}</PrivacyNote>
+        <PrivacyNote kind="public">{privacyLine}</PrivacyNote>
       </div>
     )
   } else {
@@ -173,7 +176,7 @@ export default function Checkins() {
               ))}
             </List>
           </div>
-          <PrivacyNote kind="public">{PRIVACY_LINE}</PrivacyNote>
+          <PrivacyNote kind="public">{privacyLine}</PrivacyNote>
         </div>
         {rows.length >= MAX_CHECKINS ? (
           <p className={s.line}>You have {MAX_CHECKINS} check-ins, the most there can be. Delete one to make another.</p>

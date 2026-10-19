@@ -4,9 +4,14 @@
 // (constants/onboardingPresets.js through utils/firstRunIdeas.js). On a
 // replay, what the account already tracks shows pressed-off with "tracking"
 // beside it and can't be picked again.
-import { useId, useState } from 'react'
+//
+// The typed words live in FirstRun (`typed`), so Next adds what is still in
+// the field and Back finds it again. Words that name an idea already on the
+// page ("water") press that chip rather than adding a second Water; words
+// for something the account already tracks say so (`notice`).
+import { useId } from 'react'
 import { Button, ChipToggle, Disclosure, Field, Icons } from '../../ui'
-import { IDEAS, customIdea, ideaGroups } from '../../utils/firstRunIdeas.js'
+import { IDEAS, ideaGroups } from '../../utils/firstRunIdeas.js'
 import s from './FirstRun.module.css'
 
 const GROUPS = ideaGroups()
@@ -32,15 +37,9 @@ function Chips({ ideas, picked, onToggle, have, labelledBy, label }) {
   )
 }
 
-export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom, onAddCustom, have }) {
-  const [text, setText] = useState('')
+export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom, typed, onTyped, onAdd, notice, have }) {
   const moreId = useId()
-  const add = () => {
-    const idea = customIdea(text)
-    if (!idea) return
-    onAddCustom(idea)
-    setText('')
-  }
+  const noticeId = useId()
   return (
     <>
       <div className={s.head}>
@@ -54,7 +53,7 @@ export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom,
         className={s.other}
         onSubmit={(e) => {
           e.preventDefault()
-          add()
+          onAdd(typed)
         }}
       >
         <Field
@@ -62,19 +61,23 @@ export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom,
           hideLabel
           placeholder="Something else? Type it"
           leading={<Icons.plus size={18} />}
-          value={text}
+          value={typed}
           maxLength={64}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => onTyped(e.target.value)}
           enterKeyHint="done"
           autoComplete="off"
+          aria-describedby={notice ? noticeId : undefined}
           trailing={
-            text.trim() ? (
+            typed.trim() ? (
               <Button type="submit" variant="secondary" size="sm" className={s.addBtn}>
                 Add
               </Button>
             ) : null
           }
         />
+        <p id={noticeId} className={s.otherNote} role="status">
+          {notice}
+        </p>
       </form>
       <Disclosure title="More ideas" meta="by interest" headingLevel={2} className={s.more}>
         <div className={s.groups}>

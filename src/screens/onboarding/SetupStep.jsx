@@ -2,9 +2,22 @@
 // Mornings, each a `times` check-in at this device's time (decision D-1: the
 // clock time never goes on a record), with the line saying who joins which;
 // then "Who can see each one", every pick with Public or Off your profile and
-// the one honest sentence about what each means.
-import { Checkbox, CheckboxList, Field, Select } from '../../ui'
+// the one honest sentence about what each means, with "How your data works"
+// folded under it (the landing's words: Public, Off your profile, a private
+// space and the not-encrypted sentence), since first run is the one screen
+// every new account passes through. Under the times, the check-in records'
+// own sentence (D-2: they are public; the times stay on this device), or,
+// while this device reminds about a check-in (a replay; Finish re-sends a
+// changed time), the one that drops "stay on this device", as the check-ins
+// list does (utils/reminders.js#deviceReminds). No reminder words: a
+// check-in reminds only once it is turned on in its settings, so nothing
+// here promises one.
+import { Checkbox, CheckboxList, Disclosure, Field, Select } from '../../ui'
 import { CHECKIN_TIMES } from '../../utils/firstRun.js'
+import { PRIVACY_LINE } from '../../utils/checkinSetup.js'
+import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
+import { useCheckinDevice } from '../../state/checkinDevice.js'
+import DataLevels from '../landing/DataLevels.jsx'
 import s from './FirstRun.module.css'
 
 const VISIBILITY = [
@@ -39,6 +52,7 @@ function TimeRow({ k, times, onTimes }) {
 }
 
 export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, visibilityOf, onVisibility }) {
+  const privacyLine = deviceReminds(useCheckinDevice()) ? PRIVACY_LINE_REMINDING : PRIVACY_LINE
   return (
     <>
       <div className={s.head}>
@@ -52,7 +66,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
           <TimeRow k="morning" times={times} onTimes={onTimes} />
         </CheckboxList>
         {(times.evening.on || times.morning.on) && (
-          <p className={s.note}>There are no reminders yet. A check-in waits on Home from its time.</p>
+          <p className={s.note}>{privacyLine}</p>
         )}
       </div>
 
@@ -82,6 +96,11 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
               </li>
             ))}
           </ul>
+          <Disclosure title="How your data works" headingLevel={3} className={s.dataWorks}>
+            <div className={s.dataBody}>
+              <DataLevels />
+            </div>
+          </Disclosure>
         </section>
       )}
     </>

@@ -24,7 +24,7 @@ import { deriveGoalStatus } from './goals.js'
 import { durationByCategory } from './analytics.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { paceFor } from './kept.js'
-import { hasConnection } from './connection.js'
+import { countsRecords, hasConnection, unitFor } from './connection.js'
 import { resolveMilestones } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
@@ -358,6 +358,19 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
       summary: `${name}, ${fmtReal(current, scale)}${thisWeek && target != null ? ` of ${fmtShort(target, scale)}` : ''}${unit ? ` ${unit}` : ''}${note ? ` ${note}` : ` ${scope}`}`,
     }
   }
+  // Counting records from another app is a count (spec §5 Tile), not a
+  // measurement: the week's bars, today's figure, as a counter draws them.
+  if (countsRecords(tracker)) {
+    return {
+      ...base,
+      kind: 'bars',
+      value: thisWeek ? fmtReal(todayReal ?? 0, scale) : fmtReal(weekTotal, scale),
+      unit: unitFor(tracker, thisWeek ? todayReal ?? 0 : weekTotal),
+      note: thisWeek ? `Today. ${withUnit(fmtReal(weekTotal, scale), unitFor(tracker, weekTotal))} this week` : '',
+      chart: { values, ...ax, label: `${name}, ${withUnit(fmtReal(weekTotal, scale), unitFor(tracker, weekTotal))} ${scope}` },
+      summary: `${name}, ${withUnit(fmtReal(weekTotal, scale), unitFor(tracker, weekTotal))} ${scope}`,
+    }
+  }
   // A measurement: this month's readings as a trend.
   const monthFrom = `${win.cols[6].key.slice(0, 7)}-01`
   const readings = (entries || [])
@@ -481,6 +494,8 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
     const tail = agg === 'mean' ? ` on average${period ? ` ${scopeWords(period)}` : ''}` : agg === 'sum' && period ? ` ${scopeWords(period)}` : ''
     return `${fmtReal(current, scale)} ${of}${tail}`
   }
+  // Counting records from another app reads as a count: today's figure.
+  if (countsRecords(tracker)) return `${withUnit(fmtReal(todayReal ?? 0, scale), unitFor(tracker, todayReal ?? 0))} today`
   const dated = (entries || []).filter((e) => e?.value?.date && realOf(e, scale) != null)
   const last = dated[dated.length - 1]
   if (!last) return 'Nothing logged yet'

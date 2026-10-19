@@ -3,7 +3,7 @@
 // (trackerForm.mergeMilestones / trackerDraft.serializeMilestones). One
 // field per step, in order, with Move up, Move down and a menu to link it to
 // a tracker with a goal (it then ticks itself when that goal is met), unlink
-// it, or remove it (with Undo); then "Add a step" and "Add a linked step".
+// it, or remove it (with Undo); then "Add a step" and "Add a step linked to a tracker".
 // A link names only a tracker kept where the project is kept (the leak
 // rule): `space` is the project's space, or null for the public repo.
 import { useRef, useState } from 'react'
@@ -138,7 +138,7 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
           </Button>
           {candidates.length > 0 && (
             <Button variant="text" size="sm" icon={<Icons.plug size={16} />} onClick={() => setLinking({ adding: true })}>
-              Add a linked step
+              Add a step linked to a tracker
             </Button>
           )}
         </div>

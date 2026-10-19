@@ -9,7 +9,7 @@
 process.env.TZ = 'Europe/London'
 
 import * as C from '../src/utils/connectionForm.js'
-import { cleanConnection, deriveEntries } from '../src/utils/connection.js'
+import { cleanConnection, countsRecords, deriveEntries, unitFor, usualDateField } from '../src/utils/connection.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT } from '../src/utils/trackerDraft.js'
 
@@ -78,6 +78,11 @@ group('typing a collection name', () => {
   ok(C.typedError('posts') === 'Write it like app.bsky.feed.post', 'a word is not an NSID')
   ok(C.typedError('app.bsky') !== '', 'two parts are not enough')
   ok(C.typedError(' xyz.statusphere.status ') === '', 'a real NSID passes, trimmed')
+  // What the list hides on purpose can't be typed in either.
+  ok(/this app's own records/.test(C.typedError('to.atpota.tracker.entry')), `our own records: ${C.typedError('to.atpota.tracker.entry')}`)
+  ok(/one of those per account/.test(C.typedError('app.bsky.actor.profile')), 'a one-per-account record')
+  ok(C.connectionBlocker({ collection: 'to.atpota.tracker.entry', metric: 'count' }) === 'Pick records from another app', 'the blocker says so too')
+  ok(C.readyConnection({ collection: 'app.bsky.actor.profile', metric: 'count' }) === null, 'and nothing previews it')
 })
 
 group('what it counts: three ways, in words', () => {
@@ -85,10 +90,16 @@ group('what it counts: three ways, in words', () => {
   ok(same(posts.map((m) => m.value), ['count', 'distinct', 'sum']), 'count, new ones, a total')
   ok(posts[0].title === 'How many posts' && /Each post counts once/.test(posts[0].description), 'count names the record')
   ok(C.needsField('distinct') && C.needsField('sum') && !C.needsField('count'), 'only new ones and a total read a field')
-  ok(C.metricWords({ metric: 'count' }) === 'How many a day', 'count words')
-  ok(C.metricWords({ metric: 'distinct', field: 'artistName' }) === 'New artistName values', 'distinct words')
-  ok(C.metricWords({ metric: 'sum', field: 'duration' }) === 'The total of duration', 'sum words')
-  for (const m of posts) ok(!EM_DASH.test(m.title + m.description), `no em dash in ${m.value}`)
+  // The examples fit the source: no artists in posts.
+  ok(/a new language/.test(posts[1].description) && !/artist|minutes/.test(posts[1].description + posts[2].description), `posts' examples: ${posts[1].description} / ${posts[2].description}`)
+  ok(posts[2].description === 'Adds up a number in each post.', `a total of posts: ${posts[2].description}`)
+  const plays = C.metricOptions(C.sourceOf('fm.teal.alpha.feed.play'))
+  ok(/a new artist/.test(plays[1].description) && /seconds played/.test(plays[2].description), `plays' examples: ${plays[1].description} / ${plays[2].description}`)
+  const other = C.metricOptions(C.sourceOf('xyz.statusphere.status'))
+  ok(other[1].description === 'A value counts the first time it shows up.' && other[2].description === 'Adds up a number in each record.', 'an unknown app gets no example')
+  ok(C.metricTitle({ collection: 'app.bsky.feed.post', metric: 'count' }) === 'How many posts', 'the chosen card names it')
+  ok(C.metricTitle({ collection: 'fm.teal.alpha.feed.play', metric: 'distinct' }) === 'How many new ones' && C.metricTitle({ metric: 'nonsense' }) === 'How many records', 'new ones; unknown is a count')
+  for (const m of [...posts, ...plays]) ok(!EM_DASH.test(m.title + m.description), `no em dash in ${m.value}`)
 })
 
 group('fields a sample offers', () => {
@@ -116,6 +127,11 @@ group('fields a sample offers', () => {
 group('the draft: source, metric, conditions', () => {
   const e = C.editableConnection(null)
   ok(e.metric === 'count' && e.dateField === 'createdAt' && same(e.filters, []), 'a fresh count on createdAt')
+  ok(C.editableConnection({ collection: 'fm.teal.alpha.feed.play', metric: 'count' }).dateField === 'playedTime', 'a stored teal.fm one spells out playedTime')
+  // A date field left blank is the source's usual one, never createdAt by accident.
+  ok(usualDateField('fm.teal.alpha.feed.play') === 'playedTime' && usualDateField('xyz.statusphere.status') === 'createdAt', 'usual date fields')
+  ok(same(cleanConnection({ collection: 'fm.teal.alpha.feed.play', metric: 'count', dateField: ' ' }), { collection: 'fm.teal.alpha.feed.play', metric: 'count', dateField: 'playedTime' }), 'blank on teal.fm is playedTime')
+  ok(same(cleanConnection({ collection: 'app.bsky.feed.post', metric: 'count', dateField: '' }), { collection: 'app.bsky.feed.post', metric: 'count' }), 'blank on posts is createdAt (not stored)')
   const stored = { collection: 'app.bsky.feed.post', metric: 'count', filters: [{ path: 'embed.$type', op: 'eq', equals: 'app.bsky.embed.external' }], connectedAt: '2026-10-06T09:00:00.000Z' }
   const ed = C.editableConnection(stored)
   ok(ed.filters[0].id && ed.filters[0].path === 'embed.$type' && ed.connectedAt === stored.connectedAt && stored.filters[0].id === undefined, 'conditions get row ids, the stored one is untouched')
@@ -158,6 +174,11 @@ group('what stops a save', () => {
   const auto = pickKind({ ...EMPTY_DRAFT, name: 'Posts' }, 'auto')
   ok(kindOf(auto) === 'auto', 'From another app is the auto kind')
   ok(/to continue$/.test(createBlocker(auto)), `a fresh auto draft says why: ${createBlocker(auto)}`)
+  // Where it counts from comes before the name on its step, and names it.
+  const blank = pickKind(EMPTY_DRAFT, 'auto')
+  ok(createBlocker(blank) === 'Pick where it counts from to continue', `nothing chosen, nothing named: ${createBlocker(blank)}`)
+  ok(/Name/i.test(createBlocker({ ...blank, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })), `then the name: ${createBlocker({ ...blank, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })}`)
+  ok(createBlocker({ ...auto, connection: { collection: 'to.atpota.tracker.entry', metric: 'count' } }) === 'Pick records from another app to continue', 'never our own records')
   const teal = { ...auto, connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } }
   ok(createBlocker(teal) === 'Choose the field it reads to continue', `create needs the field too: ${createBlocker(teal)}`)
   ok(createBlocker({ ...teal, connection: { ...teal.connection, field: 'artistName' } }) === '', 'and then it can be made')
@@ -236,7 +257,24 @@ group('the preview: words', () => {
   w = C.previewWords({ ...facts, days: 0 }, { connection: { ...s, filters: [{ path: 'langs', op: 'eq', equals: 'fr' }] } })
   ok(w.empty && w.headline === 'None of your 8 posts count' && /conditions/.test(w.today), `none match: ${w.headline} / ${w.today}`)
   for (const v of Object.values(w)) if (typeof v === 'string') ok(!EM_DASH.test(v), 'no em dash')
-  ok(C.last7Label({ dates: ['2026-10-17', '2026-10-18'], last7: [null, 2] }) === 'Last 7 days: 2026-10-17 none, 2026-10-18 2', 'the bars have words')
+  ok(C.last7Label({ dates: ['2026-10-17', '2026-10-18'], last7: [null, 2] }) === 'Last 7 days: 2026-10-17: none, 2026-10-18: 2', 'the bars have words')
+  ok(
+    C.last7Label({ dates: ['2026-10-17', '2026-10-18'], last7: [1, 2] }, { connection: s }) === 'Last 7 days: 2026-10-17: 1 post, 2026-10-18: 2 posts',
+    `the day apart from its figure, in records: ${C.last7Label({ dates: ['2026-10-17', '2026-10-18'], last7: [1, 2] }, { connection: s })}`,
+  )
+  ok(C.last7Label({ dates: ['2026-10-18'], last7: [245] }, { connection: { collection: 'fm.teal.alpha.feed.play', metric: 'sum', field: 'duration' }, unit: 'seconds' }) === 'Last 7 days: 2026-10-18: 245 seconds', 'a total in its unit')
+  // Already brought in: the past words say so, not "only if you bring it in".
+  w = C.previewWords({ ...facts, past: 2 }, { connection: s, connectedAt: new Date(2026, 9, 6, 9).toISOString(), backfilledAt: new Date(2026, 9, 7, 9).toISOString() })
+  ok(/before it was connected on .+\. They were brought in on /.test(w.past) && !/only if/.test(w.past), `brought in: ${w.past}`)
+  // Brought in, then counted another way: those days hold the old count, so
+  // the preview claims nothing about them (the checkbox and the note do).
+  w = C.previewWords({ ...facts, past: 2 }, { connection: s, connectedAt: new Date(2026, 9, 6, 9).toISOString(), backfilledAt: new Date(2026, 9, 7, 9).toISOString(), changed: true })
+  ok(w.past === '' && w.headline === '8 posts on 5 days', `brought in, then changed: '${w.past}'`)
+  w = C.previewWords({ ...facts, past: 2 }, { connection: s, connectedAt: new Date(2026, 9, 6, 9).toISOString(), changed: true })
+  ok(/only if you bring in past history/.test(w.past), `changed, never brought in: ${w.past}`)
+  // Connecting again: some of those days are already counted, so no past line.
+  w = C.previewWords({ ...facts, past: 4 }, { connection: s, counted: true })
+  ok(w.past === '' && w.today === 'Today: 3 posts.', `connecting again: '${w.past}'`)
 })
 
 group('connected: the settings summary', () => {
@@ -248,14 +286,84 @@ group('connected: the settings summary', () => {
     filters: [{ path: 'trackName', op: 'contains', equals: 'Live' }],
     connectedAt: '2026-10-06T09:00:00.000Z',
   })
-  ok(same(rows.map((r) => r.id), ['source', 'metric', 'filters', 'date', 'since', 'past']), `rows: ${rows.map((r) => r.id)}`)
-  ok(rows[0].value === 'teal.fm plays' && rows[1].value === 'New artistName values' && rows[2].value === 'trackName contains Live', 'in words')
+  ok(same(rows.map((r) => r.id), ['source', 'metric', 'field', 'filters', 'since', 'past']), `rows (playedTime is teal.fm's own date): ${rows.map((r) => r.id)}`)
+  ok(rows[0].value === 'teal.fm plays' && rows[1].value === 'How many new ones' && rows[2].value === 'artistName' && rows[3].value === 'trackName contains Live', `in words: ${rows.map((r) => r.value)}`)
   ok(rows[5].value === 'Not brought in', 'not imported yet')
+  const odd = C.summaryRows({ collection: 'app.bsky.feed.post', metric: 'count', dateField: 'indexedAt', connectedAt: '2026-10-06T09:00:00.000Z' })
+  ok(odd.find((r) => r.id === 'date')?.value === 'indexedAt' && odd[1].value === 'How many posts', 'a date of its own shows')
   const plain = C.summaryRows({ collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-10-06T09:00:00.000Z', backfilledAt: '2026-10-07T09:00:00.000Z' })
   ok(same(plain.map((r) => r.id), ['source', 'metric', 'since', 'past']) && /^Brought in /.test(plain[3].value), 'a plain count on createdAt, imported')
   ok(C.summaryRows(null).length === 0, 'no connection, no rows')
   ok(C.changesSource({ collection: 'a.b.c' }, { collection: 'a.b.d' }) && !C.changesSource({ collection: 'a.b.c' }, { collection: ' a.b.c ' }) && !C.changesSource(null, { collection: 'a.b.c' }), 'a new source is a change')
   ok(C.connectedDay({ connectedAt: new Date(2026, 9, 6, 9).toISOString() }) === '2026-10-06' && C.connectedDay(null) === '', 'the connected day')
+})
+
+group('new ones are new across the whole collection, before or after connecting', () => {
+  const conn = { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName', dateField: 'playedTime' }
+  const play = (artistName, y, m, d) => ({ artistName, playedTime: new Date(y, m, d, 12).toISOString() })
+  const plays = [play('Nick Drake', 2026, 8, 1), play('Bon Iver', 2026, 9, 10), play('Nick Drake', 2026, 9, 12), play('Neil Young', 2026, 9, 12), play('Bon Iver', 2026, 9, 14)]
+  const all = deriveEntries(plays, conn, 0)
+  ok(same(all.map((e) => [e.value.date, e.value.value]), [['2026-09-01', 1], ['2026-10-10', 1], ['2026-10-12', 1]]), `first seen, all of it: ${JSON.stringify(all.map((e) => e.value))}`)
+  // The forward sync's window (since connectedAt) must not call an old artist new.
+  const forward = deriveEntries(plays, conn, 0, { since: '2026-10-11' })
+  ok(same(forward.map((e) => [e.value.date, e.value.value]), [['2026-10-12', 1]]), `played before connecting, not new after: ${JSON.stringify(forward.map((e) => e.value))}`)
+  // A list field (a post's langs) counts its values, not each record's list.
+  const post = (langs, d) => ({ text: 'x', langs, createdAt: new Date(2026, 9, d, 12).toISOString() })
+  const langs = deriveEntries([post(['en'], 1), post(['en'], 2), post(['en', 'fr'], 3), post(['fr'], 4), post([], 5)], { collection: 'app.bsky.feed.post', metric: 'distinct', field: 'langs' }, 0)
+  ok(same(langs.map((e) => [e.value.date, e.value.value]), [['2026-10-01', 1], ['2026-10-03', 1]]), `new languages: ${JSON.stringify(langs.map((e) => e.value))}`)
+  const nums = deriveEntries([{ n: 1, createdAt: new Date(2026, 9, 1, 12).toISOString() }, { n: '1', createdAt: new Date(2026, 9, 2, 12).toISOString() }], { collection: 'a.b.c', metric: 'distinct', field: 'n' }, 0)
+  ok(nums.length === 1, 'a value is its text')
+  // A count or a total still just drops the days before the window.
+  const count = deriveEntries(plays, { ...conn, metric: 'count' }, 0, { since: '2026-10-11' })
+  ok(same(count.map((e) => [e.value.date, e.value.value]), [['2026-10-12', 2], ['2026-10-14', 1]]), 'a count in the window')
+})
+
+group('settings: where it can be connected, and what a save does', () => {
+  const tracker = (inputMethod, extra = {}) => ({ uri: 'at://did:plc:x/to.atpota.tracker.number/t', value: { name: 'X', inputMethod, ...extra } })
+  ok(same(C.connectOffer(tracker('counter'), 0), { can: true, why: '' }), 'an empty count can be connected')
+  ok(same(C.connectOffer(tracker('value'), 7), { can: false, why: 'logged' }), 'one with days logged points to a new tracker')
+  ok(same(C.connectOffer(tracker('rating'), 0), { can: false, why: 'rating' }), 'a rating never counts records')
+  ok(same(C.connectOffer(tracker('value'), 7, 0), { can: true, why: 'again' }), 'every day counted from another app: it can connect again')
+  ok(same(C.connectOffer(tracker('value'), 7, 1), { can: false, why: 'logged' }), 'one day logged by hand: a new tracker')
+  ok(same(C.connectOffer(tracker('rating'), 7, 0), { can: false, why: 'rating' }), 'a rating, whatever it has')
+  ok(C.sourceLocked(3) && !C.sourceLocked(0), 'the source is fixed once it has counted')
+  // The days a save leaves as they are, so the precision it can write.
+  const e = (date, auto = true) => ({ value: { date, value: 1, ...(auto ? { auto: true } : {}) } })
+  const days = [e('2026-09-30'), e('2026-10-05'), e('2026-10-06'), e('2026-10-18')]
+  const at = { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: new Date(2026, 9, 6, 9).toISOString() }
+  ok(C.keptDays(days, at, NOW) === 2, `before the connected day: ${C.keptDays(days, at, NOW)}`)
+  ok(C.keptDays(days, null, NOW) === 3 && C.keptDays([], at, NOW) === 0 && C.keptDays(null, null, NOW) === 0, 'connecting again keeps the days before today; none, none')
+  ok(C.metricChanged(at, { ...at, metric: 'sum', field: 'x' }) && !C.metricChanged(at, { ...at, filters: [] }) && !C.metricChanged(null, { metric: 'sum' }) && !C.metricChanged({ collection: 'a.b.c' }, { collection: 'a.b.c', metric: 'count' }), 'another way of counting')
+  ok(C.shapeScale('sum', 2) === 2 && C.shapeScale('count', 2) === 0 && C.shapeScale('distinct', 3) === 0, 'a total takes its precision; counting is whole numbers')
+  ok(C.shapeScale('sum', 2, { storedScale: 0, kept: 4 }) === 0 && C.shapeScale('count', 0, { storedScale: 2, kept: 1 }) === 2 && C.shapeScale('sum', 1, { storedScale: 0, kept: 0 }) === 1, 'kept days keep the stored precision')
+  const stored = { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-10-06T09:00:00.000Z' }
+  ok(!C.definitionChanged(stored, C.editableConnection(stored)), 'opening it changes nothing')
+  ok(!C.definitionChanged(stored, { ...C.editableConnection(stored), filters: [{ id: 'a', path: '', op: 'eq', equals: '' }] }), 'a blank condition row changes nothing')
+  ok(C.definitionChanged(stored, { ...C.editableConnection(stored), filters: [{ id: 'a', path: 'embed.$type', op: 'eq', equals: 'app.bsky.embed.external' }] }), 'a condition is a change')
+  ok(C.definitionChanged(null, { collection: 'app.bsky.feed.post' }) && !C.definitionChanged(null, { metric: 'count' }), 'a first source is a change, nothing chosen is not')
+  const recount = C.recountWords(stored, { ...stored, metric: 'distinct', field: 'langs' })
+  ok(/^Saving counts the days since .+ again, the new way\.$/.test(recount), `what a save recounts: ${recount}`)
+  const imported = C.recountWords({ ...stored, backfilledAt: '2026-10-07T09:00:00.000Z' }, { ...stored, metric: 'distinct', field: 'langs' })
+  ok(/keep the old count unless you bring them in again\.$/.test(imported), `brought in before: ${imported}`)
+  ok(C.recountWords(stored, C.editableConnection(stored)) === '' && C.recountWords(stored, { ...stored, collection: 'app.bsky.feed.like' }) === '', 'nothing to say unchanged, or for a new source')
+  ok(C.checkinStopWords(['Morning']) === 'The Morning check-in stops asking for it.', 'one check-in')
+  ok(C.checkinStopWords(['Morning check-in', 'Evening']) === 'The Morning and Evening check-ins stop asking for it.' && C.checkinStopWords([]) === '', 'two, and none')
+})
+
+group('the unit follows the source until typed', () => {
+  const post = { collection: 'app.bsky.feed.post', metric: 'count' }
+  const play = { collection: 'fm.teal.alpha.feed.play', metric: 'count' }
+  ok(C.followUnit('', null, post) === 'posts' && C.followUnit('posts', post, play) === 'plays', 'filled in, then replaced')
+  ok(C.followUnit('posts', post, { ...post, metric: 'distinct' }) === '' && C.followUnit('', { ...post, metric: 'distinct' }, post) === 'posts', 'new ones are not posts; back to a count')
+  ok(C.followUnit('links', post, play) === 'links', 'a typed unit stays')
+  ok(C.namePlaceholderFor(post) === 'Bluesky posts' && C.namePlaceholderFor({ collection: 'xyz.statusphere.status' }) === 'Status' && C.namePlaceholderFor(null) === 'Posts', 'a name to suggest')
+})
+
+group('a connected count reads in its own words', () => {
+  const posts = { value: { unit: 'posts', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  ok(unitFor(posts, 1) === 'post' && unitFor(posts, 2) === 'posts' && unitFor(posts, 0) === 'posts', '1 post, 2 posts, 0 posts')
+  ok(unitFor({ value: { unit: 'kg' } }, 1) === 'kg' && unitFor({ value: { unit: 'artists', connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } } }, 1) === 'artists', 'anything else as stored')
+  ok(countsRecords(posts) && countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'distinct' } } }) && !countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'sum' } } }) && !countsRecords({ value: {} }), 'counts records: how many and new ones, not a total')
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

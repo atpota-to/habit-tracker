@@ -27,8 +27,7 @@ import { formatNum } from './format.js'
 import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
-import { looksLikeNsid } from './connection.js'
-import { connectionBlocker } from './connectionForm.js'
+import { connectionBlocker, sourceOf } from './connectionForm.js'
 import { sameRepo } from './spaceUri.js'
 import { fieldsToRows, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
@@ -237,22 +236,6 @@ export function rescaleGoal(goal, from, to) {
 }
 
 /* ==========================================================================
-   Auto-tracking sources (the connecting UI itself is P6.9)
-   ========================================================================== */
-
-/** Records the "From another app" kind can count, by name. */
-export const SOURCES = [
-  { value: 'app.bsky.feed.post', label: 'Bluesky posts' },
-  { value: 'app.bsky.feed.like', label: 'Bluesky likes' },
-  { value: 'fm.teal.alpha.feed.play', label: 'teal.fm plays' },
-]
-
-/** A collection in words: "Bluesky posts", or the NSID itself. */
-export function sourceWords(collection) {
-  return SOURCES.find((s) => s.value === collection)?.label || collection || ''
-}
-
-/* ==========================================================================
    What stops Next, and the steps
    ========================================================================== */
 
@@ -263,19 +246,17 @@ export function sourceWords(collection) {
  * with nothing to count).
  */
 export function createBlocker(d) {
+  // From another app: where it counts from comes first on its step (choosing
+  // one names it), so it is asked before the name, in the form's own words.
+  if (kindOf(d) === 'auto') {
+    const why = connectionBlocker(d.connection || {})
+    if (why) return `${why} to continue`
+  }
   const base = blockerFor(d)
   if (base) return base
   if (d?.substrate === 'number' && d.inputMethod === 'rating') {
     const r = d.config?.rating
     if (r && !cleanRating(r)) return 'Make the top of the range higher than the bottom'
-  }
-  if (d?.connection) {
-    const c = String(d.connection.collection || '').trim()
-    if (!c) return 'Pick what it counts to continue'
-    if (!looksLikeNsid(c)) return 'Name the records like app.bsky.feed.post'
-    // A new-ones count or a total reads a field; a half-made condition would be dropped.
-    const why = connectionBlocker(d.connection)
-    if (why) return `${why} to continue`
   }
   if (d?.substrate === 'dataset') {
     const rows = d.config?.fields || []
@@ -321,6 +302,11 @@ export function settingsBlocker(d, { storedKeys = new Set() } = {}) {
  */
 export function removedParts(tracker, draft) {
   const v = tracker?.value || {}
+  if (draft?.substrate === 'game') {
+    // A game's score columns: matches scored in a removed one keep it, but it shows nowhere.
+    const keys = new Set(serializeFields(draft.config?.roundFields || []).map((f) => f.key))
+    return { columns: (v.roundFields || []).filter((f) => f?.key && !keys.has(f.key)).map((f) => f.label || f.key), totals: [] }
+  }
   if (draft?.substrate !== 'dataset') return { columns: [], totals: [] }
   const rows = draft.config?.fields || []
   const keys = new Set(serializeFields(rows).map((f) => f.key))
@@ -570,7 +556,7 @@ const zero = (scale) => (0).toFixed(clamp6(scale))
  * the row in your list and the tile on your board, as plain values.
  *
  * @returns {{ name, color, question, card: { kind, value?, unit?, picks?, words?, rows? },
- *   row: { subtitle, action }, tile: { value, unit, chart, max?, steps?, done? } }}
+ *   row: { subtitle, action }, tile: { value, unit, note?, chart, max?, steps?, done? } }}
  *   tile.max: a count's ring target, the day's (none: the tile draws bars)
  */
 export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
@@ -598,9 +584,11 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
       ? { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'ring', max: Math.round(target * 10) / 10 }
       : { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'bars' }
   } else if (k === 'amount' || k === 'auto') {
-    card = k === 'auto' ? { kind: 'auto', source: sourceWords(s.connection?.collection) } : { kind: 'amount', value: zero(s.scale), unit, picks: pickWords }
+    card = k === 'auto' ? { kind: 'auto', source: s.connection?.collection ? sourceOf(s.connection.collection).name : '' } : { kind: 'amount', value: zero(s.scale), unit, picks: pickWords }
     action = k === 'auto' ? '' : 'Log'
-    tile = { value: zero(s.scale), unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
+    // One that counts records has nothing to show until it is made and has
+    // read them (the connection's own preview has the figures meanwhile).
+    tile = k === 'auto' ? { value: '', unit: '', note: 'Fills in once it’s made', chart: 'bars' } : { value: zero(s.scale), unit: unit ? `${unit} this week` : 'this week', chart: 'bars' }
   } else if (k === 'rating') {
     const min = Number(s.rating?.min ?? 1)
     const max = Number(s.rating?.max ?? 5)
@@ -934,6 +922,16 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
       return out
     })
   }
+  // A game with matches keeps the column its score adds up and how: every
+  // match stores its total from it (charts and leaderboards read that), so
+  // a new column would mix two scores. Who wins stays open.
+  if ('scoring' in patch && locks.game && cur.scoring?.key) {
+    const next = { ...(patch.scoring || cur.scoring), key: cur.scoring.key }
+    if (cur.scoring.aggregation !== undefined) next.aggregation = cur.scoring.aggregation
+    else delete next.aggregation
+    if (sameValue(next, cur.scoring)) delete patch.scoring
+    else patch.scoring = next
+  }
   return patch
 }
 
@@ -1017,7 +1015,8 @@ export function mergeMilestones(stored = [], rows = []) {
     .filter((r) => byId.has(r.id) || String(r.title || '').trim() || r.trackerUri)
     .map((r, i) => {
       const old = byId.get(r.id)
-      const title = String(r.title || '').trim()
+      // The lexicon's two limits (200 graphemes, 400 bytes), or the PDS refuses the project.
+      const title = clampText(String(r.title || '').trim(), 200, 400).trim()
       if (old && 'trackerUri' in r && (r.trackerUri || null) !== (old.trackerUri || null)) {
         const { done, doneAt, trackerUri, ...keep } = old
         const base = { ...keep, title: title || old.title || 'Milestone', order: i }

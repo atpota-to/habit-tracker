@@ -85,10 +85,14 @@ export default function Shell({ booting = false, children }) {
         />
       </div>
       <div className={s.column}>
-        {!booting && <RunningClock />}
+        {/* The running clock: drawn at the top (desktop; a page with its own
+            foot) or at the bottom over the tab bar; the one in the DOM where it
+            is drawn shows, so the tab order follows the page (RunningClock). */}
+        {!booting && <RunningClock place="top" />}
         <div className={s.content} data-clock={running && !booting ? '' : undefined}>
           {booting ? <BootScreen /> : (children ?? <Outlet />)}
         </div>
+        {!booting && <RunningClock place="bottom" />}
       </div>
       <div className={s.tabs}>
         <TabBar items={items4} current={current} linkAs={Link} fixed />

@@ -24,6 +24,7 @@ import {
   editTimeEntry,
   logGameSession,
   logNumber,
+  spaceOf,
   toggleArchive,
   useTrackers,
 } from '../../state/trackerStore.js'
@@ -32,7 +33,7 @@ import { trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
 import { splitAtUri } from '../../utils/permalinks.js'
-import { savedWords } from '../../utils/journal.js'
+import { JOURNAL_LIMITS, SPACE_PHOTOS, composerBlocker, savedWords } from '../../utils/journal.js'
 import JournalBody from './JournalBody.jsx'
 import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -127,10 +128,12 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const [touched, setTouched] = useState(false)
   // A journal (a list) keeps or removes the photos it has and adds new ones,
   // also while editing (hooks/useJournalPhotos); a dataset row takes photos
-  // only when it is new.
+  // only when it is new. A tracker in a private space takes none: a photo
+  // goes to the public repo's blobs and is shown by a public URL.
   const listKind = ['note', 'composer', 'choice'].includes(kind)
-  const images = useImageDrafts({ noun: kind === 'form' ? 'a row' : 'an entry', disabled: edit || listKind })
-  const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind })
+  const inSpace = !!spaceOf(tracker)
+  const images = useImageDrafts({ noun: kind === 'form' ? 'a row' : 'an entry', disabled: edit || listKind || inSpace })
+  const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind || inSpace })
   useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && (touched || images.drafts.length > 0 || photos.changed))
   const touch = (set) => (...args) => {
     setTouched(true)
@@ -178,8 +181,10 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   if (kind === 'rating') canSave = canSave && rating != null
   if (kind === 'yesno') canSave = canSave && yes != null
   if (kind === 'amount' || kind === 'count') canSave = canSave && Number.isFinite(Number(amount)) && (plan?.mode === 'add' ? Number(amount) > 0 : Number(amount) >= 0)
-  if (['note', 'composer'].includes(kind)) canSave = canSave && !!text.trim()
-  if (kind === 'choice') canSave = canSave && (!!choice || !!text.trim())
+  // A journal's Log it stays live without words, and says why when pressed
+  // (composerBlocker under the words); more than four photos can't save.
+  const blocker = listKind ? composerBlocker(kind, { text, choice }) : ''
+  if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
   if (kind === 'form') canSave = canSave && draftToFields(defs, draft).length > 0
   if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
@@ -204,6 +209,10 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     setTried(true)
     if (!canSave) return
     if (kind === 'form' && missing.length) return
+    if (blocker) {
+      noteRef.current?.focus()
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -370,6 +379,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               did={splitAtUri(tracker.uri)?.did}
               describedBy={privacyId}
               inputRef={noteRef}
+              error={tried ? blocker : ''}
+              photosLocked={inSpace ? SPACE_PHOTOS : ''}
             />
           )}
           {kind === 'form' && (
@@ -384,6 +395,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               repeatLabel={`Same as ${weekdayName(lastSession(entries).date || today)}`}
             />
           )}
+          {kind === 'form' && inSpace && !entry && <p className={s.line}>{SPACE_PHOTOS}</p>}
           {kind === 'session' && <SessionBody tracker={tracker} session={session} setSession={touch(setSession)} />}
           {kind === 'match' && <MatchBody tracker={tracker} match={match} setMatch={touch(setMatch)} />}
           <div>

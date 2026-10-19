@@ -12,9 +12,10 @@
 // with the reason.
 
 import { CHARTABLE, NO_ENTRIES, capBars, cellTint, computeStat, datasetSources, projectSeries, sourceOf, widgetConfig, widgetModel } from './charts.js'
-import { dailyItemCounts, maxValue, withinRange } from './analytics.js'
+import { dailyItemCounts, localKey, maxValue, withinRange } from './analytics.js'
 import { goalOf, inputMethodOf, substrateOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from './goals.js'
+import { loggedPeriodCount, successCount } from './metrics.js'
 import { sameRepo } from './spaceUri.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
@@ -105,6 +106,27 @@ export function moveChart(order = [], uri, dir) {
   return list
 }
 
+/**
+ * The phone's widths for a board's charts, in order, from whether each one
+ * takes the whole width (a line, bars, a calendar): those span 2; figures
+ * pair up, and one left alone between wide charts takes the whole row
+ * rather than half of it beside a gap.
+ */
+export function phoneSpans(wides = []) {
+  const out = (wides || []).map((w) => (w ? 2 : 1))
+  let run = []
+  const close = () => {
+    if (run.length % 2) out[run[run.length - 1]] = 2
+    run = []
+  }
+  out.forEach((span, i) => {
+    if (span === 1) run.push(i)
+    else close()
+  })
+  close()
+  return out
+}
+
 /** Put a chart back at `index` (Undo after Remove re-creates it at the end). */
 export function placeChart(order = [], uri, index) {
   const list = (order || []).filter((u) => u !== uri)
@@ -127,8 +149,9 @@ export function chartPickList(trackers = []) {
 /**
  * Why `tracker` can't be charted on `dashboard`, or '' when it can. The
  * sameRepo rule: a chart is a record that names its tracker, so a tracker in
- * a private space goes only on a board in that same space (and boards live
- * in the public repo today, so not yet).
+ * a private space could only go on a board in that same space, and boards
+ * live in the public repo today. The words say what is true now; the sheet
+ * puts the not-encrypted sentence after them.
  */
 export function chartRefusal(tracker, dashboard) {
   if (!tracker) return 'Pick a tracker to chart.'
@@ -138,7 +161,7 @@ export function chartRefusal(tracker, dashboard) {
   if (substrate === 'project') return `${name} is a project. Its steps show on its page, not in a chart.`
   if (!CHARTABLE.includes(substrate)) return `${name} can't be charted yet.`
   if (!sameRepo(dashboard || {}, tracker)) {
-    return `${name} is in a private space and this board is not. A chart names its tracker, so it can only go on a board kept in the same space.`
+    return `${name} is in a private space. Charts of private trackers can’t go on a board yet.`
   }
   return ''
 }
@@ -193,6 +216,121 @@ export const STATS = [
   { value: 'rate', label: 'Days the goal was met' },
 ]
 
+/* ==========================================================================
+   How often the goal was met (the "rate" figure)
+   ========================================================================== */
+
+const FREQ_PERIOD = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
+const PERIOD_FREQ = { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' }
+const PERIOD_PLURAL = { day: 'days', week: 'weeks', month: 'months', year: 'years' }
+const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1)
+
+/**
+ * The period a tracker's goal is met in, or null when "how often was it met"
+ * has no answer: a streak or a limit by its cadence; a reach narrowed to a
+ * period ("20 km a week") by that period; a latest reading ("8 glasses") or
+ * a range by the day. A running total or an all-time average is met once,
+ * not every period, and a tracker with no goal has nothing to meet.
+ */
+export function ratePeriod(tracker) {
+  const g = goalOf(tracker)
+  if (!tracker || !g || g.type == null) return null
+  if (g.type === 'streak' || g.type === 'limit') return FREQ_PERIOD[g.cadence?.frequency || 'daily'] || 'day'
+  if (g.type === 'range') return 'day'
+  if (g.type === 'reach') {
+    if (g.scope === 'current' && ['day', 'week', 'month'].includes(g.period)) return g.period
+    const substrate = substrateOf(tracker)
+    // A count (a list, a dataset's rows) always adds up, whatever the goal stores.
+    const counts = substrate === 'list' || substrate === 'game' || (substrate === 'dataset' && (g.basis || 'count') === 'count')
+    const agg = counts ? 'sum' : g.aggregation || 'latest'
+    return agg === 'latest' ? 'day' : null
+  }
+  return null
+}
+
+/** The figures a chart of `tracker` offers: "Days the goal was met" only with a goal met per period, named for that period. */
+export function statOptions(tracker) {
+  const period = ratePeriod(tracker)
+  return STATS.filter((o) => o.value !== 'rate' || period).map((o) => (o.value === 'rate' ? { ...o, label: `${cap(PERIOD_PLURAL[period])} the goal was met` } : o))
+}
+
+// The first day of the period `date` (YYYY-MM-DD) is in, and its last, as day keys.
+function periodSpan(date, period) {
+  const [y, m, d] = String(date).split('-').map(Number)
+  const day = new Date(y, m - 1, d)
+  if (period === 'week') {
+    const start = new Date(y, m - 1, d - ((day.getDay() + 6) % 7))
+    return { start: localKey(start), end: localKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6)) }
+  }
+  if (period === 'month') return { start: localKey(new Date(y, m - 1, 1)), end: localKey(new Date(y, m, 0)) }
+  if (period === 'year') return { start: localKey(new Date(y, 0, 1)), end: localKey(new Date(y, 11, 31)) }
+  return { start: date, end: date }
+}
+
+/**
+ * How often the goal was met: `{ met, of, period }`, over the periods with
+ * an entry. The period still under way counts only once it is met (it can't
+ * be missed yet). Judged as the goal engine judges it: a streak by its
+ * per-period count (metrics.successCount, the series goals.js counts); every
+ * other goal by goals.js#deriveGoalStatus at the end of each period, given
+ * only the entries up to then. null when ratePeriod is.
+ */
+export function goalRate(tracker, entries = NO_ENTRIES, now = new Date()) {
+  const period = ratePeriod(tracker)
+  if (!period) return null
+  const g = goalOf(tracker)
+  const list = [...(entries || [])].filter((e) => e?.value?.date).sort((a, b) => String(a.value.date).localeCompare(String(b.value.date)))
+  const today = localKey(now)
+  if (g.type === 'streak') {
+    const freq = PERIOD_FREQ[period]
+    const times = Math.max(1, Math.floor(Number(g.cadence?.timesPerPeriod)) || 1)
+    // A number tracker counts what it logged; any other counts its entries a day (goals.js deriveStreak).
+    const series = substrateOf(tracker) === 'number' ? list : dailyItemCounts(list)
+    const current = periodSpan(today, period)
+    const past = series.filter((e) => e.value.date < current.start)
+    const running = series.filter((e) => e.value.date >= current.start && e.value.date <= current.end)
+    const nowMet = running.length > 0 && successCount(running, freq, times) > 0
+    const met = successCount(past, freq, times) + (nowMet ? 1 : 0)
+    const of = loggedPeriodCount(past, freq) + (nowMet ? 1 : 0)
+    return { met, of, period }
+  }
+  // Every period with an entry, judged with the entries up to its end.
+  const spans = []
+  const seen = new Set()
+  for (const e of list) {
+    const sp = periodSpan(e.value.date, period)
+    if (seen.has(sp.start)) continue
+    seen.add(sp.start)
+    spans.push(sp)
+  }
+  let met = 0
+  let of = 0
+  let upto = 0
+  for (const sp of spans) {
+    while (upto < list.length && list[upto].value.date <= sp.end) upto++
+    const running = sp.end >= today
+    const [y, m, d] = (running ? today : sp.end).split('-').map(Number)
+    const at = running ? now : new Date(y, m - 1, d, 12)
+    const ok = deriveGoalStatus(tracker, list.slice(0, upto), { now: at }).met === true
+    if (running && !ok) continue
+    of++
+    if (ok) met++
+  }
+  return { met, of, period }
+}
+
+/** The rate figure for a tile: `{ value, unit, sublabel }`, value '' with nothing to judge. */
+export function rateFigure(tracker, entries = NO_ENTRIES, now = new Date()) {
+  const r = goalRate(tracker, entries, now)
+  if (!r) {
+    const why = goalOf(tracker)?.type ? `${nameOf(tracker)}’s goal is met once, not each day or week.` : `${nameOf(tracker)} has no goal.`
+    return { value: '', unit: '', sublabel: `${why} Edit the chart to pick another figure.` }
+  }
+  if (!r.of) return { value: '', unit: '', sublabel: 'Nothing logged yet.' }
+  const word = r.of === 1 ? r.period : PERIOD_PLURAL[r.period]
+  return { value: String(Math.round((100 * r.met) / r.of)), unit: '%', sublabel: `${r.met} of ${r.of} ${word} met` }
+}
+
 /** Does the tracker have a goal a chart can draw as a line (a target to reach or keep under)? */
 export function hasGoalLine(tracker, entries = NO_ENTRIES) {
   const g = goalOf(tracker)
@@ -236,7 +374,8 @@ export function draftFromWidget(widget, tracker) {
     rangeDays: c.rangeDays == null ? 0 : Number(c.rangeDays) || 0,
     period: c.period || d.period,
     aggregation: c.aggregation || d.aggregation,
-    stat: c.stat || d.stat,
+    // A rate whose tracker no longer has a goal met per period is offered as the total.
+    stat: c.stat === 'rate' && !ratePeriod(tracker) ? 'total' : c.stat || d.stat,
     showGoal: !!c.showGoal,
     source: sourceOf(c),
   }
@@ -279,6 +418,7 @@ const RANGE_WORD = (n) => {
 }
 
 const EACH = { day: 'Each day', week: 'Each week', month: 'Each month', year: 'Each year' }
+const KIND_WORD = { line: 'Line, each day', area: 'Line, each day', heatmap: 'Calendar', stat: 'Figure', distribution: 'Split', bar: 'Bars' }
 
 const NOTE = {
   total: 'total',
@@ -322,13 +462,21 @@ export function barGoalTop(goal, top) {
   return (1 - Math.max(0, Math.min(1, goal / top))) * 100
 }
 
-/** Calendar cells into week columns (Monday first), each cell `{ key, role, value, today, future }`. */
+// cellTint's quarters (busiest first) as the calendar's steps, 4 the busiest.
+// The steps are drawn soft, mid, mid-to-mark and mark (Boards.module.css):
+// that ramp darkens on the light tint and brightens on the dark one for
+// every label, where the solid would not (it equals the mark in light, and
+// sits below it in dark).
+const HEAT_STEP = { solid: 4, mark: 3, mid: 2, soft: 1 }
+
+/** Calendar cells into week columns (Monday first), each cell `{ key, step, value, today, future }` (step 1 to 4, null for nothing). */
 export function heatmapColumns(cells = []) {
   const top = maxValue(cells.filter((c) => !c.future))
   const cols = []
   for (const c of cells) {
     if (!cols.length || c.weekday === 0) cols.push([])
-    cols[cols.length - 1].push({ key: c.key, value: c.value, today: !!c.today, future: !!c.future, role: c.future ? null : cellTint(c.value, top) })
+    const role = c.future ? null : cellTint(c.value, top)
+    cols[cols.length - 1].push({ key: c.key, value: c.value, today: !!c.today, future: !!c.future, step: role ? HEAT_STEP[role] : null })
   }
   return { cols, top }
 }
@@ -336,7 +484,7 @@ export function heatmapColumns(cells = []) {
 /**
  * One chart as a board tile:
  *
- *   { missing, heading, meta, value, unit, note, chart, alt, wide, deskWide }
+ *   { missing, heading, meta, kindWord, value, unit, note, chart, alt, wide, deskWide }
  *
  * `chart` is what to draw:
  *   { kind: 'line', values, min, max, goalTop }
@@ -345,9 +493,12 @@ export function heatmapColumns(cells = []) {
  *   { kind: 'split', segments }
  *   null (a figure, or nothing logged yet: `note` says so)
  * `alt` is the chart's text alternative; `wide` takes the phone's whole
- * width, `deskWide` two desktop columns (a long calendar).
+ * width, `deskWide` two desktop columns (a long calendar). `meta` is what
+ * helps read the picture ("Each week"; none on a calendar, whose scope the
+ * note carries); `kindWord` names the chart where there is no picture
+ * (Arrange: "Bars, each week", "Calendar", "Figure").
  */
-export function widgetTile(widget, tracker, entries = NO_ENTRIES) {
+export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date()) {
   const m = widgetModel(widget, tracker, entries)
   const type = widget?.value?.type || 'line'
   const cfg = widget?.value?.config || {}
@@ -356,6 +507,7 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES) {
       missing: true,
       heading: m.heading,
       meta: '',
+      kindWord: KIND_WORD[type] || '',
       value: '',
       unit: '',
       note: 'Its tracker was deleted. Edit the chart to pick another, or remove it.',
@@ -379,7 +531,8 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES) {
   const stat = leadStat(tracker, type, cfg)
   // An average reads to one decimal ("3.3"), a total as logged.
   const statFmt = stat === 'average' && !isTime ? (v) => formatNum(Math.round(v * 10) / 10) : fmt
-  const head = computeStat(stat, pts, projected.scale, unitOf(projected.unit), tracker, statFmt, streakEntries)
+  // How often the goal was met is the goal engine's, per period, never a count of days with anything logged.
+  const head = stat === 'rate' ? rateFigure(tracker, raw, now) : computeStat(stat, pts, projected.scale, unitOf(projected.unit), tracker, statFmt, streakEntries)
   const scope = RANGE_WORD(range)
   let note
   if (stat === 'streak') note = head.sublabel
@@ -388,7 +541,8 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES) {
   else note = `${NOTE[stat] || 'total'}, ${scope}`
 
   const b = m.body
-  const unit = unitOf(head.unit)
+  // A rate is a percentage on any tracker, a time one too.
+  const unit = stat === 'rate' ? head.unit : unitOf(head.unit)
   const withUnit = (v) => `${fmt(v)}${unit ? ` ${unit}` : ''}`
   let chart = null
   let alt = ''
@@ -435,7 +589,8 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES) {
     const past = b.cells.filter((c) => !c.future)
     const logged = past.filter((c) => Number(c.value) > 0).length
     alt = `Calendar of ${cols.length} weeks: ${logged} of ${past.length} days logged${logged ? `, the most ${withUnit(top)} in a day` : ''}`
-    meta = 'Calendar'
+    // The picture says it is a calendar and the note says how long; nothing to add.
+    meta = ''
     wide = true
     deskWide = cols.length > 14
   } else if (b?.kind === 'distribution') {
@@ -447,13 +602,15 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES) {
     meta = isTime ? 'Categories' : 'Choices'
   } else if (b?.kind === 'empty') {
     note = 'Nothing logged yet.'
-    meta = type === 'bar' ? EACH[cfg.period || 'week'] : type === 'heatmap' ? 'Calendar' : 'Each day'
+    meta = type === 'bar' ? EACH[cfg.period || 'week'] : type === 'heatmap' ? '' : 'Each day'
   }
   const empty = !pts.length && type !== 'stat'
+  const kindWord = type === 'bar' ? `Bars, ${(EACH[cfg.period || 'week'] || 'Each week').toLowerCase()}` : KIND_WORD[type] || 'Line, each day'
   return {
     missing: false,
     heading: m.heading,
     meta,
+    kindWord,
     value: empty ? '' : String(head.value),
     unit: empty ? '' : unit,
     note,

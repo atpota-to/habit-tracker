@@ -103,7 +103,8 @@ export function HowLogged({ form }) {
         <span className={s.readTitle}>How it's logged</span>
         <span className={s.readValue}>{inputWords(draft)}</span>
       </div>
-      {locked && <LockNote count={locks.count} />}
+      {/* One that logs itself changes under From another app, not here. */}
+      {draft.connection ? <LockNote>Disconnect it under From another app to log it by hand.</LockNote> : locked && <LockNote count={locks.count} />}
     </div>
   )
 }
@@ -256,7 +257,7 @@ export function KindConfig({ form, linkedName }) {
   if (k === 'game') return <GameEditor form={form} />
   // From another app: its source, counts and import (P6.9); in a tracker's
   // settings that is its own section (ConnectionSection).
-  if (k === 'auto') return mode === 'settings' ? null : <ConnectionDraftFields form={form} />
+  if (k === 'auto') return mode === 'settings' ? null : <ConnectionDraftFields form={form} tried={!!form.tried} />
   return null
 }
 

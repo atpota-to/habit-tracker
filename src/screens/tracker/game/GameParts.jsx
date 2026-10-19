@@ -7,18 +7,22 @@
 //              won-lost-drew, the share won, the best) and head to head.
 //
 // The foot (GameFoot) starts a match, or ends the one in play.
+import { useState } from 'react'
 import { Button, Icons, List, ListRow, Section } from '../../../ui'
 import { useGameMatch } from '../../../hooks/useGameMatch.js'
 import { useWakeLock } from '../../../hooks/useWakeLock.js'
 import { hhmm } from '../../../utils/dates.js'
 import { headToHeadRows, matchHead, matchTotals, recordRows } from '../../../utils/gameScorecard.js'
+import { isVersus } from '../../../utils/gameScorecard.js'
 import Scorecard from './Scorecard.jsx'
+import { WhoSheet, focusGameFoot } from './GameFoot.jsx'
 import g from './Game.module.css'
 
 export function GameTop({ tracker, headingLevel = 2, compact = false }) {
   const match = useGameMatch(tracker)
   const live = match.live
   const archived = !!tracker.value?.archivedAt
+  const [who, setWho] = useState(false)
   // Keep the screen on while a match is being scored (the scorecard, data-map §6.6).
   useWakeLock(!!live && !compact && !archived)
   if (!live) return null
@@ -39,13 +43,47 @@ export function GameTop({ tracker, headingLevel = 2, compact = false }) {
       headingLevel={headingLevel}
       action={
         archived ? undefined : (
-          <Button variant="text" size="sm" icon={<Icons.close size={16} />} onClick={() => match.discard(live)} aria-label="Discard this match">
-            Discard
-          </Button>
+          <span className={g.headActions}>
+            {isVersus(tracker) && (
+              <Button variant="text" size="sm" onClick={() => setWho(true)} aria-label="Change who you are playing">
+                Change
+              </Button>
+            )}
+            <Button
+              variant="text"
+              size="sm"
+              icon={<Icons.close size={16} />}
+              onClick={async () => {
+                const res = await match.discard(live)
+                // Discard goes with the match: "Start a match" in the foot is what is left.
+                if (res?.ok) focusGameFoot()
+              }}
+              aria-label="Discard this match"
+            >
+              Discard
+            </Button>
+          </span>
         )
       }
     >
       <Scorecard tracker={tracker} session={live} match={match} editable={!archived} />
+      {isVersus(tracker) && !archived && (
+        <WhoSheet
+          open={who}
+          onClose={() => setWho(false)}
+          tracker={tracker}
+          entries={match.entries}
+          title="Change who you're playing"
+          submitLabel="Save"
+          busyLabel="Saving"
+          initial={String(live.value?.opponent || '')}
+          busy={match.busy}
+          onSave={async (name) => {
+            const res = await match.setOpponent(live, name)
+            if (res?.ok) setWho(false)
+          }}
+        />
+      )}
     </Section>
   )
 }

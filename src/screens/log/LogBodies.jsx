@@ -14,7 +14,6 @@ import {
   PickGroup,
   RatingInput,
   Select,
-  TextArea,
   YesNoInput,
 } from '../../ui'
 import { ratingOptions, SELECT_AT } from '../../utils/dataset.js'
@@ -22,6 +21,7 @@ import { paceFor } from '../../utils/kept.js'
 import { fmtShort } from '../../utils/readings.js'
 import { fmtMin, parseMin, spanMinutes, crossesMidnight, categoryOptions } from '../../utils/timeEntry.js'
 import { formatDurationPadded } from '../../utils/duration.js'
+import { resultModeOf } from '../../utils/game.js'
 import s from './LogSheet.module.css'
 
 const decimalsOf = (step) => {
@@ -157,36 +157,6 @@ export function Photos({ images, noun = 'entry' }) {
   )
 }
 
-export function ListBody({ kind, tracker, text, setText, title, setTitle, choice, setChoice, images, edit, describedBy, inputRef }) {
-  const vocab = tracker.value?.vocabulary || []
-  const choices = choice && !vocab.includes(choice) ? [choice, ...vocab] : vocab
-  return (
-    <div className={s.stack}>
-      {kind === 'choice' &&
-        (choices.length > SELECT_AT ? (
-          <Select look="sunken" label="Pick one" value={choice} onChange={setChoice} options={[{ value: '', label: 'Pick one' }, ...choices.map((c) => ({ value: c, label: c }))]} />
-        ) : choices.length ? (
-          <PickGroup label="Pick one" value={choice} onChange={setChoice} options={choices.map((c) => ({ value: c, label: c }))} columns={Math.min(3, choices.length)} />
-        ) : (
-          <p className={s.hint}>No words to pick from yet. Add them in settings, or write a note.</p>
-        ))}
-      {kind !== 'choice' && <Field label="Title" note="optional" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} />}
-      <TextArea
-        ref={inputRef}
-        label={kind === 'choice' ? 'Note' : 'Entry'}
-        note={kind === 'choice' ? 'optional' : undefined}
-        placeholder={kind === 'choice' ? 'Anything to add?' : 'What happened?'}
-        rows={kind === 'composer' ? 6 : 3}
-        maxLength={3000}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        aria-describedby={describedBy}
-      />
-      {!edit && <Photos images={images} />}
-    </div>
-  )
-}
-
 function FieldControl({ f, value, onChange }) {
   const name = f.label || f.key
   const req = f.required && f.type !== 'toggle' ? 'required' : undefined
@@ -270,9 +240,13 @@ export function MatchBody({ tracker, match, setMatch }) {
   const v = tracker.value || {}
   const versus = v.format !== 'solo'
   const scored = !!v.scoring?.key && v.entryMode !== 'cricket'
+  // The result is asked whenever the game has one: picked by hand (a game on
+  // your own too) or from the scores; with "No result", only when there is
+  // no score to log either, so the match can still be logged.
+  const askResult = resultModeOf(tracker) !== 'none' || !scored
   return (
     <div className={s.stack}>
-      {versus && (
+      {askResult && (
         <PickGroup
           label="Result"
           value={match.result || undefined}

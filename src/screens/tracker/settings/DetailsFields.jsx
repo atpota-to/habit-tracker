@@ -7,6 +7,7 @@ import { useId, useMemo } from 'react'
 import { Field, FieldLabel, PickGroup, Swatches, TextArea } from '../../../ui'
 import { namePlaceholder } from '../../../utils/trackerDraft.js'
 import { kindOf, questionFor, shapeOf } from '../../../utils/trackerForm.js'
+import { namePlaceholderFor } from '../../../utils/connectionForm.js'
 import { suggestEmojis } from '../../../utils/emojiSearch.js'
 import s from './Form.module.css'
 
@@ -22,7 +23,7 @@ export function NameField({ form, autoFocus = false, inputRef }) {
       label="Name"
       value={draft.name}
       maxLength={NAME_MAX}
-      placeholder={namePlaceholder(draft.substrate, draft.inputMethod)}
+      placeholder={kindOf(draft) === 'auto' ? namePlaceholderFor(draft.connection) : namePlaceholder(draft.substrate, draft.inputMethod)}
       autoComplete="off"
       autoFocus={autoFocus}
       onChange={(e) => patch({ name: e.target.value })}
@@ -34,10 +35,10 @@ export function PromptField({ form }) {
   const { draft, patch } = form
   // The stand-in a check-in words from the name, shown as the example.
   const example = useMemo(() => questionFor({ ...shapeOf(draft), name: draft.name || namePlaceholder(draft.substrate, draft.inputMethod) }), [draft])
-  // A new tracker that logs itself is never asked about (step 4 says so),
-  // so it has no question to word. A stored one keeps its field: it is
-  // asked again once disconnected.
-  if (form.mode === 'create' && kindOf(draft) === 'auto') return null
+  // A tracker that logs itself is never asked about (step 4 and its
+  // Check-ins say so), so it has no question to word. A stored one keeps
+  // what it had: it is asked again once disconnected.
+  if (kindOf(draft) === 'auto') return null
   return (
     <Field
       label="What the check-in asks"

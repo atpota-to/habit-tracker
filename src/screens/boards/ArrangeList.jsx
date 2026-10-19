@@ -48,7 +48,7 @@ export default function ArrangeList({ charts = [], trackers = [], entriesByTrack
               <RowIcon color={t ? colorOf(t) : 'grey'} icon={t ? <TrackerGlyph tracker={t} size={20} /> : <Icons.alert size={20} />} />
               <span className={s.arrangeWords}>
                 <span className={s.arrangeName}>{m.heading}</span>
-                <span className={s.arrangeMeta}>{[m.meta || (w.value?.type === 'stat' ? 'Figure' : ''), t ? '' : 'Tracker deleted'].filter(Boolean).join(' · ')}</span>
+                <span className={s.arrangeMeta}>{[m.kindWord, t ? '' : 'Tracker deleted'].filter(Boolean).join(' · ')}</span>
               </span>
               <span className={s.arrangeTools}>
                 <IconButton

@@ -196,7 +196,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
         ? { text: m.row.action, kind: 'tint' }
         : null
   const t = live?.tile
-  const board = t ? t.summary : [m.tile.value, m.tile.unit].filter(Boolean).join(' ')
+  const board = t ? t.summary : [m.tile.value, m.tile.unit, m.tile.note].filter(Boolean).join(' ')
   const words = [`${m.name}.`, checkin ? `In the check-in it asks: ${m.question}` : '', `In your list: ${subtitle}.`, `On your board: ${board}.`].filter(Boolean).join(' ')
   return (
     <Tag className={s.preview} data-always={always || undefined} aria-labelledby={Tag === 'aside' ? headingId : undefined}>
@@ -230,7 +230,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
             <LiveChart model={t} />
           </Tile>
         ) : (
-          <Tile className={s.previewTile} color={m.color} title={m.name} offProfile={offProfile} value={m.tile.value || undefined} unit={m.tile.unit} valueSize="sm">
+          <Tile className={s.previewTile} color={m.color} title={m.name} offProfile={offProfile} value={m.tile.value || undefined} unit={m.tile.unit} note={m.tile.note || undefined} valueSize="sm">
             <TileChart tile={m.tile} />
           </Tile>
         )}

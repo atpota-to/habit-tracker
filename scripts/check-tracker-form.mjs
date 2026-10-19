@@ -114,7 +114,7 @@ group('what stops Next', () => {
   const rating = { ...F.pickKind(EMPTY_DRAFT, 'rating'), name: 'Mood' }
   ok(F.stepBlocker('details', { ...rating, config: { rating: { min: 5, max: 1 } } }).startsWith('Make the top'), 'a rating range upside down')
   const auto = { ...F.pickKind(EMPTY_DRAFT, 'auto'), name: 'Posts' }
-  ok(F.stepBlocker('details', auto) === 'Pick what it counts to continue', 'auto needs a source')
+  ok(F.stepBlocker('details', auto) === 'Pick where it counts from to continue', 'auto needs a source')
   ok(F.stepBlocker('details', { ...auto, connection: { ...auto.connection, collection: 'posts' } }).startsWith('Name the records'), 'and a real NSID')
   ok(F.stepBlocker('details', { ...auto, connection: { ...auto.connection, collection: 'app.bsky.feed.post' } }) === '', 'a source is enough')
   ok(F.reachableStep('goal', EMPTY_DRAFT) === 'kind', 'a cold link to the goal step starts at the beginning')

@@ -29,6 +29,20 @@
   gap: var(--s-4);
 }
 
+/* "Played before" over its picks, the way a field's label sits over it. */
+.picked {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The match in play's head: Change (who it is against) and Discard. */
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
 /* ---- the scorecard ---- */
 .card {
   display: flex;
@@ -280,10 +294,18 @@
 }
 
 .target[data-dead] {
-  /* Closed by both sides: marks there no longer count. */
-  background: var(--sunken);
-  box-shadow: inset 0 0 0 1px var(--line);
+  /* Closed by both sides: marks there no longer count. Not raised, a dashed
+     outline and the number struck through, so it reads in both themes
+     (a shade alone is lost in dark). */
+  background: transparent;
+  border: 1.5px dashed var(--line-dash);
+  box-shadow: none;
   color: var(--dim);
+}
+
+.target[data-dead] > :first-child {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
 }
 
 .target:active {

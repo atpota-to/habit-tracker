@@ -11,7 +11,7 @@
 // No store, no DOM. Copy follows spec §7 (durations "1h 06m", 24-hour times
 // in the user's locale through utils/dates.js#hhmm).
 
-import { durationByCategory, sessionsForDay } from './analytics.js'
+import { durationByCategory, findSessionConflicts, sessionsForDay } from './analytics.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, hhmm, weekWindow } from './dates.js'
 import { elapsedSeconds } from './clock.js'
@@ -135,6 +135,41 @@ export function startCategory(categories = [], { picked = null, last = null } = 
 }
 
 /* ------------------------------------------------------------ double stops */
+
+/**
+ * Do the choices fit one segmented row, each word on one line? `widths` are
+ * the words' widths in px; the track (ui/Segmented.module.css) is
+ * `trackWidth` wide with 4px padding and 4px gaps, its segments equal, and a
+ * segment pads its words 12px a side (4px in a track 360px or narrower). At
+ * most `max` segments (4): past that, or when a word would wrap, a Select.
+ *
+ * @param {number} trackWidth
+ * @param {number[]} widths
+ */
+export function segmentsFit(trackWidth, widths = [], { max = 4 } = {}) {
+  const n = (widths || []).length
+  if (!n || n > max || !(trackWidth > 0)) return false
+  const pad = trackWidth <= 360 ? 4 : 12
+  const seg = (trackWidth - 8 - 4 * (n - 1)) / n
+  return widths.every((w) => Number(w) + 2 * pad + 2 <= seg)
+}
+
+/**
+ * A tracker's double stops as its sessions stand now: the conflicts the
+ * store flagged on that tracker, each re-read from the live entries, so a
+ * session deleted since (from Today, say) is never offered, and a stop with
+ * fewer than two sessions left has nothing to choose. `[{ trackerUri,
+ * startedAt, sessions }]`.
+ *
+ * @param {Array} stored  state.timerConflicts
+ * @param {string} trackerUri
+ * @param {Array} entries  that tracker's entries now
+ */
+export function liveConflicts(stored = [], trackerUri, entries = []) {
+  const flagged = new Set((stored || []).filter((c) => c?.trackerUri === trackerUri).map((c) => c.startedAt))
+  if (!flagged.size) return []
+  return findSessionConflicts({ [trackerUri]: entries || [] }).filter((c) => flagged.has(c.startedAt))
+}
 
 /**
  * A double stop (store.timerConflicts row) as a choice: `{ id, startText,

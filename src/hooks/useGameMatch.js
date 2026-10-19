@@ -7,10 +7,12 @@ import {
   endGameSession,
   entriesFor,
   restoreEntry,
+  setGameOpponent,
+  setGameResult,
   startGameSession,
   useTrackers,
 } from '../state/trackerStore.js'
-import { pushToast } from '../state/toastStore.js'
+import { dismissToast, pushToast } from '../state/toastStore.js'
 import { liveMatchRkey, RESULT_WORD } from '../utils/game.js'
 import { matchTotals, restoreRoundOps } from '../utils/gameScorecard.js'
 
@@ -30,11 +32,29 @@ import { matchTotals, restoreRoundOps } from '../utils/gameScorecard.js'
  *                                         hand; else derived from the scores
  *                                         when the tracker says so), saying
  *                                         how it ended
- *   discard(session)                      delete a match, with Undo
+ *   discard(session)                      delete a match, with Undo (until
+ *                                         a match starts: start drops it)
+ *   dropDiscardUndo()                     drop that Undo toast now (the
+ *                                         "Start a match" sheet opening)
+ *   setResult(session, result)            correct a finished match's result
+ *                                         (keeps its end and day; never shares)
+ *   setOpponent(session, name)            change who it was played against
  *
  * `session` is any match entry (the live one, or a finished one being
  * corrected): the store reads the current record by its rkey.
  */
+// The open "Match discarded · Undo" toast, by tracker. Starting a match (or
+// opening its sheet) moves on from the discarded one: an Undo after that
+// would bring a second match into play, and on a phone the toast would sit
+// over the sheet's picks and its privacy line.
+const discardToasts = new Map()
+function forgetDiscard(uri) {
+  const id = uri && discardToasts.get(uri)
+  if (!id) return
+  discardToasts.delete(uri)
+  dismissToast(id)
+}
+
 export function useGameMatch(tracker) {
   const { entriesByTracker } = useTrackers()
   const entries = (tracker && entriesByTracker[tracker.uri]) || []
@@ -57,7 +77,15 @@ export function useGameMatch(tracker) {
 
   const current = useCallback((session) => entriesFor(tracker?.uri).find((e) => e.rkey === session?.rkey) || null, [tracker])
 
-  const start = useCallback((opponent) => run(() => startGameSession(tracker, { opponent })), [run, tracker])
+  const dropDiscardUndo = useCallback(() => forgetDiscard(tracker?.uri), [tracker])
+  const start = useCallback(
+    (opponent) =>
+      run(() => {
+        forgetDiscard(tracker?.uri)
+        return startGameSession(tracker, { opponent })
+      }),
+    [run, tracker],
+  )
   const addRound = useCallback((session, round) => run(() => addGameRound(tracker, session, round)), [run, tracker])
   const editRound = useCallback((session, index, round) => run(() => editGameRound(tracker, session, index, round)), [run, tracker])
 
@@ -108,13 +136,25 @@ export function useGameMatch(tracker) {
         const kept = current(session)
         if (!kept) return { ok: false }
         await deleteGameSession(tracker, kept)
-        pushToast('Match discarded', 'info', 6000, { label: 'Undo', onAction: () => restoreEntry(tracker, kept) })
+        forgetDiscard(tracker.uri)
+        const id = pushToast('Match discarded', 'info', 6000, {
+          label: 'Undo',
+          onAction: () => {
+            discardToasts.delete(tracker.uri)
+            return restoreEntry(tracker, kept)
+          },
+        })
+        discardToasts.set(tracker.uri, id)
+        setTimeout(() => discardToasts.get(tracker.uri) === id && discardToasts.delete(tracker.uri), 6000)
         return { ok: true }
       }),
     [run, tracker, current],
   )
 
-  return { entries, live, busy, start, addRound, editRound, deleteRound, end, discard }
+  const setResult = useCallback((session, result) => run(() => setGameResult(tracker, session, result)), [run, tracker])
+  const setOpponent = useCallback((session, name) => run(() => setGameOpponent(tracker, session, name)), [run, tracker])
+
+  return { entries, live, busy, start, addRound, editRound, deleteRound, end, discard, dropDiscardUndo, setResult, setOpponent }
 }
 
 export default useGameMatch

@@ -2,8 +2,10 @@
 // docs/design/reminders.md). NET + BFF.
 //
 // The browser half: is web push possible here (pushSupport), notification
-// permission, the service worker's PushSubscription (subscribeDevice,
-// deviceSubscription, dropDeviceSubscription). The backend half, signed in with
+// permission (notificationPermission, watchPermission), the service worker's
+// PushSubscription (subscribeDevice, deviceSubscription,
+// dropDeviceSubscription) and its messages (listenToWorker: a pressed
+// reminder, a subscription the push service replaced). The backend half, signed in with
 // the BFF session token like reportService: the VAPID public key
 // (getPushConfig), and one check-in's reminder on this browser
 // (putReminder, deleteReminder, reminderStatus). What was last sent per
@@ -128,13 +130,52 @@ export function watchPermission(onChange) {
       })
       .catch(() => {})
   } catch {}
+  // Safari and iOS don't fire the Permissions API's change for notifications:
+  // coming back to the page (or its window) reads it again.
   const onVisible = () => document.visibilityState === 'visible' && fire()
   document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('focus', fire)
   return () => {
     live = false
     status?.removeEventListener?.('change', fire)
     document.removeEventListener('visibilitychange', onVisible)
+    window.removeEventListener('focus', fire)
   }
+}
+
+/**
+ * Messages from the service worker (public/sw-push.js):
+ *   'reminder:open'     a reminder was pressed while the app was open:
+ *                       onOpen(path) routes there in the app (so a form's
+ *                       leave guard still asks) and returns true when it did;
+ *                       the worker navigates the window itself otherwise
+ *   'reminders:resync'  the push service changed this browser's
+ *                       subscription: onResync() sends the schedules again
+ * Returns an unsubscribe.
+ */
+export function listenToWorker({ onOpen, onResync } = {}) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return () => {}
+  const sw = navigator.serviceWorker
+  const onMessage = (e) => {
+    const data = e?.data
+    if (!data || typeof data !== 'object') return
+    if (data.type === 'reminder:open') {
+      let done = false
+      try {
+        done = typeof onOpen === 'function' && onOpen(String(data.path || '')) === true
+      } catch {}
+      try {
+        e.ports?.[0]?.postMessage({ ok: done })
+      } catch {}
+    } else if (data.type === 'reminders:resync') {
+      onResync?.()
+    }
+  }
+  sw.addEventListener('message', onMessage)
+  try {
+    sw.startMessages?.()
+  } catch {}
+  return () => sw.removeEventListener('message', onMessage)
 }
 
 // Ask for permission. Call it straight from the press, before any other await:
@@ -243,7 +284,10 @@ export async function dropDeviceSubscription() {
    The backend
    ========================================================================== */
 
-const UNCONFIGURED = { status: 'unconfigured', publicKey: null }
+// `said`: the backend itself answered that reminders are off (its route is
+// there and says configured: false), rather than having no such route.
+const UNCONFIGURED = { status: 'unconfigured', publicKey: null, said: false }
+const UNCONFIGURED_SAID = { status: 'unconfigured', publicKey: null, said: true }
 let _config = null
 let _configP = null
 
@@ -251,14 +295,14 @@ function readCachedConfig() {
   try {
     const c = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null')
     if (c?.status === 'configured' && typeof c.publicKey === 'string' && c.publicKey) return { status: 'configured', publicKey: c.publicKey }
-    if (c?.status === 'unconfigured') return UNCONFIGURED
+    if (c?.status === 'unconfigured') return c.said === true ? UNCONFIGURED_SAID : UNCONFIGURED
   } catch {}
   return null
 }
 
 /**
  * The backend's reminder setup as last known, without asking:
- * { status: 'loading' | 'configured' | 'unconfigured', publicKey }.
+ * { status: 'loading' | 'configured' | 'unconfigured', publicKey, said? }.
  * 'loading' means nothing is known yet (call getPushConfig).
  */
 export function cachedPushConfig() {
@@ -268,10 +312,11 @@ export function cachedPushConfig() {
 }
 
 /**
- * Ask the backend (GET /push/config): { status, publicKey } where status is
- * 'configured' | 'unconfigured' | 'unknown' (it couldn't be asked: offline, or
- * the server failed; a remembered answer is used instead when there is one).
- * Never throws.
+ * Ask the backend (GET /push/config): { status, publicKey, said } where status
+ * is 'configured' | 'unconfigured' | 'unknown' (it couldn't be asked: offline,
+ * or the server failed; a remembered answer is used instead when there is
+ * one). `said` is true when the backend's own route answered "not set up"
+ * (so anything this device left there can still be deleted). Never throws.
  */
 export async function getPushConfig() {
   if (preview()) return cachedPushConfig()
@@ -285,7 +330,8 @@ export async function getPushConfig() {
         if (!res.ok) throw new Error(`push config ${res.status}`)
         const data = await res.json().catch(() => ({}))
         const ok = data?.configured === true && typeof data.publicKey === 'string' && data.publicKey
-        return remember(ok ? { status: 'configured', publicKey: data.publicKey } : UNCONFIGURED)
+        if (ok) return remember({ status: 'configured', publicKey: data.publicKey })
+        return remember(data?.success === true && data.configured === false ? UNCONFIGURED_SAID : UNCONFIGURED)
       } catch {
         return _config || readCachedConfig() || { status: 'unknown', publicKey: null }
       } finally {
@@ -364,6 +410,13 @@ function writeSent(did, value) {
   try {
     localStorage.setItem(SENT_KEY(did), JSON.stringify(value))
   } catch {}
+}
+
+/** The subscription endpoint this browser last sent a schedule with for the account, or null. */
+export function sentEndpoint(did) {
+  if (!did) return null
+  const e = readSent(did).endpoint
+  return typeof e === 'string' && e ? e : null
 }
 
 /** The fingerprint last sent for a check-in from this browser ('' for none, or a different subscription). */

@@ -422,7 +422,7 @@ check('auto-tracked trackers: never added, never counted as asked', () => {
   const all = trackers.map((t) => (t.uri === run.uri ? auto : t))
   assert.ok(!S.canAsk(auto))
   const off = S.trackerChoices(all, []).find((r) => r.uri === run.uri)
-  eq([off.blocked, off.connected, off.why], ['connected', true, 'Tracks itself from your Bluesky posts, so a check-in doesn’t ask it'])
+  eq([off.blocked, off.connected, off.why], ['connected', true, 'Logs itself from your Bluesky posts, so a check-in doesn’t ask it'])
   const on = S.trackerChoices(all, [run.uri]).find((r) => r.uri === run.uri)
   eq(on.blocked, null, 'one already in it can be taken out')
   eq(S.toggleIn([], run.uri, true, m), [], 'refused')

@@ -11,7 +11,14 @@
    - desktop: at the top of the content column, sticky.
    The shell sets data-clock on the content while a clock runs and zeroes
    --safe-top there (for a strip on top); wherever the strip is NOT on top,
-   the rules below hand the inset back to the page. */
+   the rules below hand the inset back to the page.
+
+   The shell draws two strips, data-place="top" (before the content) and
+   "bottom" (after it), and these rules show the one that fits, so the DOM
+   order, and with it the tab order, matches where the strip is drawn. The
+   strip measures itself into --clock-h (bottom) and --sticky-top (desktop's
+   sticky one; ui/Inspector.module.css sticks under it); the values below
+   are the first paint's. */
 
 .strip {
   display: flex;
@@ -50,8 +57,26 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   overflow: hidden;
+}
+
+.whatLine {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* "Only on this device": a clock on a tracker kept in a space never syncs.
+   The name keeps its 44px line; the strip grows a line for the words. */
+.local {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .name {
@@ -106,6 +131,20 @@
   flex: none;
 }
 
+/* ---- which of the two strips shows ---- */
+@media (min-width: 1000px) {
+  .strip[data-place='bottom'] {
+    display: none;
+  }
+}
+
+@media (max-width: 999.98px) {
+  :global(html:not(:has(main[data-tabbar='off']))) .strip[data-place='top'],
+  :global(html:has(main[data-tabbar='off'])) .strip[data-place='bottom'] {
+    display: none;
+  }
+}
+
 /* ---- phone ---- */
 @media (max-width: 999.98px) {
   .strip {
@@ -119,6 +158,10 @@
 
   :global(html:has([data-clock-strip]):not(:has(main[data-tabbar='off']))) {
     --clock-h: calc(var(--target) + var(--s-3));
+  }
+
+  :global(html:has([data-clock-strip][data-local]):not(:has(main[data-tabbar='off']))) {
+    --clock-h: calc(var(--target) + var(--lh-caption) + var(--s-2));
   }
 
   /* Strip at the bottom, or none: the page keeps its status-bar inset and
@@ -150,5 +193,15 @@
     gap: var(--s-3);
     padding: var(--s-1) var(--main-pad);
     box-shadow: var(--shadow-hairline);
+  }
+
+  /* What sticks to the top of the page sticks under the strip (the board's
+     inspector, ui/Inspector.module.css), so the strip never covers it. */
+  :global(html:has([data-clock-strip])) {
+    --sticky-top: calc(var(--target) + var(--s-3));
+  }
+
+  :global(html:has([data-clock-strip][data-local])) {
+    --sticky-top: calc(var(--target) + var(--lh-caption) + var(--s-2));
   }
 }

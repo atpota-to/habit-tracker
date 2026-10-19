@@ -2,7 +2,10 @@
 // entries newest first under day headings, each with its time, its word (a
 // "pick a word" list), its title, its words and its photos. A photo opens the
 // viewer; each entry can be edited (the log sheet, on that entry) or deleted
-// with Undo. 25 at a time, then "Show older entries".
+// with Undo. An entry with photos asks first and has no Undo: the PDS lets go
+// of the photos with the record, so putting the old record back would fail.
+// An archived tracker's entries can still be deleted, not edited. 25 at a
+// time, then "Show older entries".
 //
 // The tracker page's History section hands a list tracker here
 // (History.jsx); …/history draws it whole.
@@ -12,30 +15,41 @@ import { deleteListEntry, entriesFor, restoreEntry } from '../../../state/tracke
 import { pushToast } from '../../../state/toastStore.js'
 import { openOverlay } from '../../../app/overlays.js'
 import { usePhotoUrl } from '../../../hooks/useJournalPhotos.js'
-import { deleteEntry } from '../../../utils/entryActions.js'
+import { deleteEntry, deletedWords } from '../../../utils/entryActions.js'
 import { JOURNAL_PAGE, journalDays, photoLabel, photoName } from '../../../utils/journal.js'
 import { refusalFor } from '../../../utils/trackerPageLog.js'
 import { splitAtUri } from '../../../utils/permalinks.js'
 import { colorOf } from '../TrackerIcon.jsx'
+import DeletePhotosSheet from './DeletePhotosSheet.jsx'
 import PhotoViewer from './PhotoViewer.jsx'
 import s from './Journal.module.css'
 
 const ACTIONS = { deleteListEntry, restoreEntry }
 
 /** One photo in an entry: a button that opens the viewer, the picture lazy, its words standing in until it loads. */
-function Thumb({ did, img, index, count, onOpen }) {
+function Thumb({ did, img, index, count, entryName, onOpen }) {
   const { src, fail } = usePhotoUrl(did, img)
   const alt = String(img?.alt || '').trim()
   return (
     <li className={s.thumb}>
-      <button type="button" className={s.thumbButton} onClick={() => onOpen(index)} aria-label={`Open ${photoLabel(index, count).toLowerCase()}: ${photoName(img, index, count)}`}>
+      <button
+        type="button"
+        className={s.thumbButton}
+        data-loaded={src ? '' : undefined}
+        onClick={() => onOpen(index)}
+        aria-label={`Open ${photoLabel(index, count).toLowerCase()} in ${entryName}: ${photoName(img, index, count)}`}
+      >
         {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={fail} /> : <span className={s.thumbWords}>{alt || photoLabel(index, count)}</span>}
       </button>
     </li>
   )
 }
 
-function Entry({ tracker, item, did, headingLevel, canEdit, onEdit, onDelete, onPhoto }) {
+function Entry({ tracker, item, did, headingLevel, canEdit, canDelete, onEdit, onDelete, onPhoto }) {
+  const actions = [
+    canEdit && { label: 'Edit', onSelect: () => onEdit(item) },
+    canDelete && { label: 'Delete', onSelect: () => onDelete(item), separated: canEdit },
+  ].filter(Boolean)
   const count = item.photos.length
   const Title = `h${Math.min(6, headingLevel + 2)}`
   return (
@@ -47,23 +61,14 @@ function Entry({ tracker, item, did, headingLevel, canEdit, onEdit, onDelete, on
             {item.choice}
           </Chip>
         )}
-        {canEdit && (
-          <Menu
-            className={s.menu}
-            label={`Change ${item.name}`}
-            items={[
-              { label: 'Edit', onSelect: () => onEdit(item) },
-              { label: 'Delete', onSelect: () => onDelete(item), separated: true },
-            ]}
-          />
-        )}
+        {actions.length > 0 && <Menu className={s.menu} label={`${canEdit ? 'Change' : 'More for'} ${item.name}`} items={actions} />}
       </div>
       {item.title && <Title className={s.title}>{item.title}</Title>}
       {item.text && <p className={s.text}>{item.text}</p>}
       {count > 0 && (
         <ul role="list" className={s.thumbs} data-count={count} aria-label={count === 1 ? 'Photo' : `${count} photos`}>
           {item.photos.map((img, i) => (
-            <Thumb key={i} did={did} img={img} index={i} count={count} onOpen={(at) => onPhoto(item, at)} />
+            <Thumb key={i} did={did} img={img} index={i} count={count} entryName={item.name} onOpen={(at) => onPhoto(item, at)} />
           ))}
         </ul>
       )}
@@ -78,11 +83,17 @@ function Entry({ tracker, item, did, headingLevel, canEdit, onEdit, onDelete, on
 export default function Journal({ tracker, entries = [], now = new Date(), headingLevel = 2, full = false, editable = true }) {
   const [shown, setShown] = useState(full ? JOURNAL_PAGE * 2 : JOURNAL_PAGE)
   const [viewer, setViewer] = useState(null) // { rkey, index }
+  // The entry with photos waiting on "Delete it?" (kept after close for the exit).
+  const [confirm, setConfirm] = useState({ open: false, item: null })
+  const [deleting, setDeleting] = useState(false)
   const listRef = useRef(null)
   const baseId = useId()
   const did = splitAtUri(tracker.uri)?.did
   const j = journalDays(entries, { now, limit: shown })
+  // An archived tracker takes no edits, but its entries can still be deleted
+  // (as History lets every other tracker's).
   const canEdit = editable && !refusalFor(tracker)
+  const canDelete = editable
   const name = tracker.value?.name || 'this tracker'
 
   const edit = (item) => openOverlay('log', { trackerUri: tracker.uri, date: item.date || null, rkey: item.rkey, edit: true })
@@ -107,6 +118,11 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
   }
 
   const remove = async (item) => {
+    // Photos can't come back after the delete reaches the PDS: ask first.
+    if (item.photos.length) {
+      setConfirm({ open: true, item })
+      return
+    }
     const root = listRef.current
     const at = rowsIn(root).findIndex((li) => li.getAttribute('data-rkey') === item.rkey)
     const toast = (...args) => {
@@ -116,6 +132,25 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
     }
     await deleteEntry(tracker, item.entry, { actions: ACTIONS, toast })
     refocus(root, Math.max(0, at))
+  }
+
+  const closeConfirm = () => setConfirm((c) => ({ ...c, open: false }))
+  const removeWithPhotos = async () => {
+    const item = confirm.item
+    if (!item || deleting) return
+    const root = listRef.current
+    const at = rowsIn(root).findIndex((li) => li.getAttribute('data-rkey') === item.rkey)
+    setDeleting(true)
+    try {
+      await deleteListEntry(tracker, item.entry)
+      closeConfirm()
+      if (!entriesFor(tracker.uri).some((e) => e.rkey === item.rkey)) pushToast(deletedWords(item.photos.length), 'info')
+      // The sheet hands focus back to the ⋯ that opened it, which went with
+      // the entry; once it has tried, move on to the entry in its place.
+      setTimeout(() => refocus(root, Math.max(0, at)), 60)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const open = viewer ? j.days.flatMap((d) => d.items).find((it) => it.rkey === viewer.rkey) : null
@@ -143,6 +178,7 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
                       did={did}
                       headingLevel={headingLevel}
                       canEdit={canEdit}
+                      canDelete={canDelete}
                       onEdit={edit}
                       onDelete={remove}
                       onPhoto={(it, index) => setViewer({ rkey: it.rkey, index })}
@@ -170,6 +206,7 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
         onIndex={(index) => setViewer((v) => (v ? { ...v, index } : v))}
         when={open ? [dayOf(open), open.time].filter(Boolean).join(', ') : ''}
       />
+      <DeletePhotosSheet open={confirm.open} item={confirm.item} onClose={closeConfirm} onConfirm={removeWithPhotos} busy={deleting} />
     </Section>
   )
 }

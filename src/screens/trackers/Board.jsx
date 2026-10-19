@@ -224,7 +224,8 @@ export default function Board() {
             )}
             {blocked ||
               (dashboard ? (
-                <DashboardView dashboard={dashboard} phone={phone} controls={controls} />
+                // Search narrows a board's charts too (by their name or their tracker's).
+                <DashboardView dashboard={dashboard} phone={phone} controls={controls} query={view.query} onClearQuery={() => view.setQuery('')} />
               ) : (
                 <>
                   {tools}

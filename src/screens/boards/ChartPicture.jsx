@@ -1,7 +1,8 @@
 // One board chart's drawing (plan P6.8): the ui charts on the tracker's tint,
 // chosen by utils/dashboard.js#widgetTile. A line is a TrendLine, bars are
 // MiniBars, a split is an HBar; the calendar is drawn here (week columns of
-// day cells in the label's roles, utils/charts.js#cellTint). A goal is a
+// day cells, four steps from the busiest day down, utils/dashboard.js#
+// heatmapColumns, shaded on a ramp that grows stronger in both themes). A goal is a
 // dashed line across the chart, placed in % of the chart's height (computed
 // geometry, the one inline style allowed).
 import { HBar, MiniBars, TrendLine } from '../../ui'
@@ -19,7 +20,7 @@ export function Heatmap({ cols = [], label }) {
       {cols.map((col, i) => (
         <span key={i} className={s.heatCol} aria-hidden="true">
           {col.map((c) => (
-            <span key={c.key} className={s.cell} data-role={c.role || undefined} data-future={c.future || undefined} data-today={c.today || undefined} />
+            <span key={c.key} className={s.cell} data-step={c.step || undefined} data-future={c.future || undefined} data-today={c.today || undefined} />
           ))}
         </span>
       ))}

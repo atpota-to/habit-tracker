@@ -122,8 +122,10 @@ export function initCheckinDevice(didArg) {
 // windows, reminders and Later), which D-1 keeps off the PDS because it shows
 // the user's routine. The device-wide shortcuts setting stays. Reminders
 // (P6.3): the browser's push subscription goes too, so nothing reminds this
-// device after sign-out (the backend's logout deletes the account's
-// subscriptions on its side).
+// device after sign-out even when the backend's logout (which deletes the
+// account's subscriptions on its side) couldn't be reached. That takes a few
+// round trips to the service worker: settleDeviceSignOut waits for it.
+let _dropping = null
 export function forgetCheckinDeviceAccount(didArg) {
   if (!didArg) return
   try {
@@ -132,8 +134,20 @@ export function forgetCheckinDeviceAccount(didArg) {
     localStorage.removeItem(CHECKIN_DEVICE_KEYS.letGo(didArg))
   } catch {}
   forgetPushAccount(didArg)
-  dropDeviceSubscription()
+  const p = dropDeviceSubscription().catch(() => {})
+  _dropping = p
+  p.finally(() => {
+    if (_dropping === p) _dropping = null
+  })
   if (didArg === did) emit(freshSnapshot(did))
+}
+
+// Sign-out, before the page reloads: wait (at most `ms`) for the browser's
+// push subscription to be dropped. Never rejects.
+export function settleDeviceSignOut(ms = 2000) {
+  const p = _dropping
+  if (!p) return Promise.resolve()
+  return Promise.race([p, new Promise((r) => setTimeout(r, ms))])
 }
 
 export function subscribeCheckinDevice(listener) {

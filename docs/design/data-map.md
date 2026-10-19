@@ -301,11 +301,11 @@ way (D-2). "No run today" on an amount is a skip on the occurrence, never a 0.
 | `clearDay(t, date = today)` async | number: delete the day (silent no-op when connected; no archived check) |
 | `editTimeEntry(t, entry, { startedAt?, endedAt?, category?, note? })` async | recomputes value and date when the times change; `''` clears category or note |
 | `deleteTimeEntry(t, entry)` async | |
-| `editListEntry(t, entry, { text?, title?, choice? })` async | needs text or choice after the edit; never touches images |
+| `editListEntry(t, entry, { text?, title?, choice?, images? })` async | needs text or choice after the edit; `images` undefined keeps the photos, `[]` removes them all, an array replaces them (the kept ones plus new uploads, already blob refs, capped at four; `utils/journal.js#imagesForEdit` builds it). A removed photo's blob goes from the PDS with the edit |
 | `deleteListEntry(t, entry)` async | |
 | `editRow(t, entry, { fields?, note? })`, `deleteRow(t, entry)` async | |
 | `deleteGameSession(t, session)` async (alias `cancelGameSession`) | |
-| `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load |
+| `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and takes a `confirm` to ask first, which the journal and History do (`journal/DeletePhotosSheet.jsx`) |
 | `setEntryVisibility(t, entry, 'public' \| 'unlisted')` async → `{ ok }` | per-entry discoverability |
 
 One dispatch by substrate (salvage to `utils/entryActions.js`; copy the legacy
@@ -401,7 +401,7 @@ the account across devices. Never build a device-local clock.
 | `cancelClock()` async | discard with no entry |
 | `setClockCategory(category \| null)`, `setClockNote(note)` | re-put the singleton |
 | `addTimeEntry(t, { startedAt, endedAt, category?, note?, durationSeconds? })` async → `{ ok, rkey }` | refuses non-time (silent), archived (toast), invalid dates; `date` = local day of the start |
-| `resolveTimerConflict(trackerUri, dropRkeys[])` async | keep one stop, delete the others |
+| `resolveTimerConflict(trackerUri, dropRkeys[], { keep? })` async → `{ ok }` | keep one stop, delete the others; with `keep`, refuses (deletes nothing) when that session is already gone. `deleteTimeEntry`, `editTimeEntry` and a time `restoreEntry` recompute `timerConflicts`, and the page reads them against the live sessions (`timeTracking.liveConflicts`) |
 
 Reads: `analytics.sessionsForDay(entries, dateKey)`,
 `durationByCategory(entries, { rangeDays })`, `dailyDurationTotals(entries)`.
@@ -449,7 +449,12 @@ settle it once in `utils/dataset.js`.
 `startGameSession(t, { opponent?, date? })` → `{ ok, rkey }`;
 `addGameRound(t, session, { fields, oppFields? })`;
 `editGameRound(t, session, index, round)` (no UI yet);
-`deleteGameRound(t, session, index)`; `endGameSession(t, session, { result? })`;
+`deleteGameRound(t, session, index)` (on a finished match whose result came
+from its scores, the three round writes work the result out again; one picked
+by hand stays); `endGameSession(t, session, { result? })` (ends a live match:
+stamps `endedAt`, may auto-share); `setGameResult(t, session, result)` (a
+correction: keeps `endedAt` and the day, never shares);
+`setGameOpponent(t, session, name)`;
 `deleteGameSession(t, session)`; `logGameSession(t, { rounds, opponent?,
 result?, date? })` (a past match, no UI yet). The live match: salvaged
 `liveMatchRkey(entries)` (latest entry with no `endedAt` and no `result`).
@@ -485,20 +490,23 @@ rewritten into the public repo. Fix before P6.10 offers projects in spaces.
 
 | Call | Mode |
 |---|---|
-| `connectTracker(t, connection)` async: writes the config (keeps `connectedAt` when the collection is unchanged), then syncs | OFF write, then NET |
+| `connectTracker(t, connection)` async: writes the config (keeps `connectedAt` and `backfilledAt` when the collection is unchanged), then syncs | OFF write, then NET |
 | `disconnectTracker(t)` async: keeps the logged entries | OFF |
 | `refreshConnection(t)` → `{ ok, capped?, changed? }`: forward sync (`syncConnectedTracker(t, { history: false })`) | NET |
-| `backfillConnectedTracker(t)` → same: history import (`history: true`, additive, tags pre-`connectedAt` days `backfill`) and stamps `connection.backfilledAt` on success; no toast | NET |
+| `backfillConnectedTracker(t)` → same: history import (`history: true`; tags pre-`connectedAt` days `backfill`; additive when the read was capped, and a whole read recounts the past, removing auto days that no longer count) and stamps `connection.backfilledAt` on success; no toast | NET |
 | `backfillWithFeedback(t)`: `backfillConnectedTracker` plus the toasts (§2.23) | NET |
 | `previewConnection(connection, scale)` → `{ records /* a count */, entries, capped } \| null` (null only with no agent or no collection); **throws** when the source read fails, so catch it | NET |
-| `fetchRepoCollections()` → NSID[] (`describeRepo`; `[]` on failure, never throws) | NET |
+| `fetchRepoCollections()` → NSID[] (`describeRepo`; `null` when the read failed, never throws) | NET |
 | `fetchSampleFields(collection)` → `{ sample, fields: [{ path, preview }], count }` (`{ sample: null, fields: [] }` with no `count` on failure) | NET |
 
-Build the config with `utils/connection.js#cleanConnection(draft)`; filter ops
-`FILTER_OPS`; summaries with `summarizeEntries`. Order on save with import:
+Build the config with `utils/connection.js#cleanConnection(draft)` (a blank
+date field is the source's usual one, `usualDateField`); filter ops
+`FILTER_OPS`; summaries with `summarizeEntries`. `deriveEntries` works out a
+`distinct` value's first day over every record read and only then cuts to the
+window, so the preview, an import and the forward sync agree. Order on save with import:
 `connectTracker` first, then `backfillWithFeedback`, so the import uses the new
 config. A connected tracker refuses hand logging: hide its log actions and say
-why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlocker` says so (and a half-made condition), and `trackerForm.createBlocker` asks it. The UI (P6.9) is `screens/tracker/settings/ConnectionFields.jsx` over `hooks/useConnectionForm.js`, in New tracker's details step and one page and in the settings' `ConnectionSection`.
+why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlocker` says so (and a half-made condition, and this app's own records), and `trackerForm.createBlocker` asks it, before the name. A tracker's settings connect only one with nothing logged (writing its unit and precision with it) and fix the source once it has counted days; a connected count reads as a count (today and the week, `countsRecords`), never as a measurement. The UI (P6.9) is `screens/tracker/settings/ConnectionFields.jsx` over `hooks/useConnectionForm.js`, in New tracker's details step and one page and in the settings' `ConnectionSection`.
 
 ### 2.14 Challenges
 
@@ -661,7 +669,7 @@ spec §7 voice when you touch them; "lexicon" is jargon):
 | Message | Type |
 |---|---|
 | This tracker is archived. Unarchive it to log. | info |
-| This tracker logs itself from another app. | info |
+| It logs itself from another app, so there’s nothing to log by hand. | info |
 | Below the minimum of X unit / Over the daily cap of X unit | info |
 | This milestone completes automatically from its linked tracker. | info |
 | Unarchive this tracker to save the running session | info, 4 s |
@@ -696,7 +704,7 @@ and BFF extras.
 | Channel | Config | Offline | AppView dark |
 |---|---|---|---|
 | BFF XRPC proxy (`oauthClient.agent`) | `VITE_BACKEND_URL` + `/oauth/proxy` | throws (`err.status` undefined) | n/a |
-| BFF extras (`/spaces/read`, `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
+| BFF extras (`/spaces/read`, `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
 | Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp` | caught, empty | empty |
 | Public Bluesky AppView | `utils/appViewService.js#getAppViewUrl()` (default `https://public.api.bsky.app`) | `[]`, empty Map, null | n/a |
 | PLC directory | `utils/plcDirectoryService.js#getPlcDirectoryUrl()` | throws | n/a |
@@ -870,6 +878,24 @@ Discovery row: `{ uri, did, handle, kind /* substrate */, name, description, ico
 unit, save_count, created_at, record }`. Level row: `{ did, handle, xp,
 equippedBadge }`. Bluesky profile: `{ did, handle, displayName, avatar }`.
 
+### 3.16 `services/pushService.js` (BFF, NET; check-in reminders, P6.3)
+
+Called through `hooks/useReminders.js` (the setup row's `useCheckinReminder`,
+and `useAppReminders`, mounted once in `app/AppRoot.jsx`); don't call it from
+a screen. The browser: `pushSupport()` → `'ok' | 'unsupported' |
+'ios-home-screen'`, `notificationPermission()`, `watchPermission(cb)`,
+`subscribeDevice(publicKey)` (from the press: it asks for permission) →
+`{ ok, subscription } | { ok: false, reason }`, `deviceSubscription()`,
+`dropDeviceSubscription()` (sign-out), `listenToWorker({ onOpen, onResync })`.
+The backend (`VITE_BACKEND_URL`, the BFF session token): `getPushConfig()` →
+`{ status: 'configured' | 'unconfigured' | 'unknown', publicKey, said }`
+(never throws; `cachedPushConfig()` without asking), and `putReminder`,
+`deleteReminder`, `reminderStatus`, which **throw** when offline or refused.
+What was last sent per check-in is remembered per account
+(`sentFingerprint`, `sentEndpoint`). The schedule it sends holds this device's
+times or window and time zone (D-1's note): a private backend table, never the
+PDS. Pure parts: `utils/reminders.js`; design: `docs/design/reminders.md`.
+
 ---
 
 ## 4. Pure utils
@@ -886,7 +912,7 @@ equippedBadge }`. Bluesky profile: `{ did, handle, displayName, avatar }`.
 | `utils/analytics.js` | `localKey`, `parseDay`, `dailyItemCounts` (alias `dailyCountEntries`), `dailyDurationTotals`, `withinRange`, `series`, `fillDays`, `buckets`, `fillBuckets`, `bucketLabel`, `calendarCells`, `maxValue`, `distributionByChoice`, `durationByCategory`, `sessionsForDay` (→ `[{ rkey, startedAt, endedAt, seconds, category, note, entry }]`), `findSessionConflicts`, `fieldSeries`, `rollupSeries`, `parseRollupExpr`, `evalRollup`, game helpers (§2.11) | real numbers out, local-day buckets |
 | `utils/leveling.js` | `XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `titleUnlockedBetween`, `schemesUnlockedBetween`, `nextSchemeUnlock`, `BADGES`, `BADGES_BY_ID`, `deriveStats`, `computeXp`, `levelingFromXp`, `deriveLeveling` | XP weights are a parity contract with `trackerapp_levels` SQL; check-in records must not score (D-2); imports `constants/schemes.js` for the scheme unlocks |
 | `utils/challenge.js` | `rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants` | add `compatibleTrackers`, `templateFromTracker`, `templateFromDraft`, `metricFor` (§7) |
-| `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart` | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES`, `sourceOf`, `sourceChoices`, `typedError`, `metricOptions`, `metricWords`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `summaryRows` (`scripts/check-connection.mjs`) |
+| `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart` | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES` (from `connection.js`, with `knownSource`, `usualDateField`, `countsRecords`, `unitFor`), `sourceOf`, `sourceChoices`, `typedError` and `hiddenWhy` (never this app's own or one-per-account records), `namePlaceholderFor`, `metricOptions`, `metricTitle`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `followUnit`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `last7Label`, and for a tracker's settings `connectOffer` (nothing logged yet, not a rating), `sourceLocked` (once it has counted), `definitionChanged`, `recountWords`, `checkinStopWords`, `summaryRows` (`scripts/check-connection.mjs`) |
 | `utils/spaceUri.js` | `buildSpaceUri`, `buildSpaceRecordUri`, `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri`, `shortSpaceLabel`, `sameRepo` | parse space URIs only with this |
 | `utils/tid.js` | `generateTid`, `generateRkey`, `deterministicEntryRkey` (async), `deterministicRkey` (async) | `crypto.subtle`: HTTPS or localhost only. Over a LAN IP on http, number logging breaks, and so do follow, like, block and joining a challenge (their rkeys come from `deterministicRkey`) |
 | `utils/guardrails.js` | `checkGuardrail`, `hasGuardrail` | the store enforces; the UI shows hints |
@@ -1212,7 +1238,8 @@ lives before deleting its legacy screen.
 | List check-ins, create, rename, delete | `saveCheckins` | OFF |
 | Trackers in a check-in and their order (public-repo trackers only) | `saveCheckins`; filter with `sameRepo`/`isSpaceUri` and say why a space tracker can't be added | OFF |
 | Schedule kind and count, days | `saveCheckins` | OFF |
-| This device's times or window, reminders on or off | device keys (P1.3) | device |
+| This device's times or window | device keys (P1.3) | device |
+| Reminders on or off for this device (P6.3) | `hooks/useReminders.js#useCheckinReminder` → `services/pushService.js` (§3.16); the device key `remind` | NET: offline the switch keeps its state, disabled, with "You’re offline, so this can’t change now." |
 | Pause one, pause all (`pausedUntil`) | `saveCheckins` | OFF |
 | Say the occurrence records are public (D-2) | copy | |
 | "Asked in" from a tracker page | read `state.checkins` | OFF |
@@ -1239,7 +1266,7 @@ lives before deleting its legacy screen.
 | Archived trackers reachable (collapsed) | salvaged `archivedTracks` | |
 | Board tiles (seven drawings) and inspector (desktop) | `analytics.*`, `metrics.lastNPeriods`, `deriveGoalStatus`, salvaged `charts.js` | OFF |
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts | §2.21; salvaged `widgetModel`, `CHARTABLE`, `TYPE_WORDS` | OFF |
-| Share a board or a chart to Bluesky | `openBskyCompose` with salvaged widget payloads; `utils/og.js` | NET |
+| Share a board or a chart to Bluesky (not built: deferred to P6.14, with the composer) | `openBskyCompose` with salvaged widget payloads; `utils/og.js` | NET |
 | Folder create, rename, reorder members, delete (**gap**: D-13 gives no screen) | §2.6 | OFF |
 | Pull to refresh | `refresh()` | NET |
 | Empty: no trackers yet, with "Not sure" replaying first run | `openOnboarding()` | |
@@ -1449,7 +1476,7 @@ imported by kept code, so the app breaks without them.
 | `trackerDraft.js` | `EMPTY_DRAFT`, `buildFields(draft)` (**the only producer of `createTracker` fields**), `blockerFor`, `withDefaultGoal`, `presetFor`, the apply-preset rule, `draftFromSpec`, `specReadBack`, `emptyPreset`, `serializePresets`, `deserializePresets`, `cleanRating` (max 16 named steps), `serializeMilestones` (linked rows never carry `done`), category rules (max 64, 40 code points, unique, no blank), `NOTE_PRESET`, `OPTION_GROUPS` (minus `mark`), `optionForPreset`, `summaryLine`, `previewReading`, `namePlaceholder`, `previewPace` (keep `pace` and `label`, drop `y`), the all-time-goal rule | `CreateTrackerSheet.jsx`, `PresetEditor.jsx`, `RatingRangeEditor.jsx`, `ProjectMilestoneBuilder.jsx`, `TimeInputConfig.jsx`, `TimeConfigSettings.jsx`, `createView.js`. Later merge with `buildPresetFields` |
 | `dataset.js` | schema: `FIELD_TYPES`, `newField` (the draft row `gamePresets` emits), `slug`, `serializeFields`, `numericFieldKeys`, `detailOf`, `fieldsToRows`, `rollupsToRows`, `isValidExpr`, `serializeRollups`, `ratingOptions`, `SELECT_AT` (12); rows: `draftToFields`, `rowToDraft`, `blankDraft`, `fieldDisplay`, `fieldFigure`, `fieldHead`, `fieldKeyLine`, `rowLine`, `namingField`, `rollupAstsFor`, `astVars`, `rowRollup`, `bestPerField`, `bestByName`, `newestFirst`, `NUMERIC_FIELD_TYPES` (settle `toggle`), weekly volume and headline measure, table vs line (4 columns) | `StructuredFieldBuilder.jsx`, `RollupEditor.jsx`, `StructuredSchemaSettings.jsx`, `FormComposerSheet.jsx`, `soloBodyView.js`, `StructuredDetail.jsx`. Add required-field validation |
 | `spec.js` | `serializeSpec`, `specItems`, `parseSpec` (only if paste-a-spec survives; known lossy for games, projects, share and guardrails) | `components/mt/spec.js` |
-| `entryActions.js` | `editTargetFor(tracker, entry)`, `deleteEntry(tracker, entry)` with Undo, `readingOf(entry)`, live-entry lookup (rkey for TID substrates, date for number) | `LogEntryActions.jsx` (the correct copy), `LogDetailSheet.jsx` |
+| `entryActions.js` | `editTargetFor(tracker, entry)`, `deleteEntry(tracker, entry)` with Undo (none for an entry with photos, which can ask first through `confirm`), `readingOf(entry)`, live-entry lookup (rkey for TID substrates, date for number) | `LogEntryActions.jsx` (the correct copy), `LogDetailSheet.jsx` |
 | `timeEntry.js` | `fmtMin`, `parseMin`, `seedFor`, `dayBefore`, midnight wrap, `timeLocked` | `TimeEntrySheet.jsx` |
 | `game.js` | `liveMatchRkey`, record figures (W-L-D, % won, best by direction), `scoreWord`, `readingOf`, result-mode default, `scoreScale`, end-button label and derived result | `GameDetail.jsx`, `GameScorecardSheet.jsx` |
 | `project.js` | `linkedNote(milestone, trackers)`, the month-window rule | `ProjectDetail.jsx` |
@@ -1494,7 +1521,7 @@ imported by kept code, so the app breaks without them.
 | `useGoalForm(ctx)` | re-init on `type`, `basis`, `key`, `scale`; every edit emits a whole goal | `GoalParamsForm.jsx` |
 | `useNumberEntry(tracker, entries)` | the amount picker state and the sum-goal write | `NumberEntryBar.jsx` |
 | `useArmedClock()` | running, else last used, else the only time tracker | `TracksTransport.jsx`, `ClockBar.jsx`, `ChooserPage.jsx` |
-| `useConnectionEditor(tracker, { onSaved })` | `editableConnection` on begin, `connectionBlocker` (`blocker`), `cleanConnection`, `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
+| `useConnectionEditor(tracker, { onSaved, entryCount })` | `editableConnection` on begin, `connectOffer`/`sourceLocked`, `connectionBlocker` (`blocker`), `cleanConnection`, `updateTracker` (a first connection's input method, unit and precision), `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
 | `useCricketTurn(session)` | pending marks to field values, thrower swap | `CricketGrid.jsx` |
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |
