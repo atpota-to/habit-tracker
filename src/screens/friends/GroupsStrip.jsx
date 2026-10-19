@@ -42,7 +42,9 @@ function ChallengeTile({ entry }) {
   const kicker = [entry.space ? 'Group' : entry.kind, entry.when].filter(Boolean).join(' · ')
   return (
     <li className={s.gcItem}>
-      <Link to={challengePath(entry.uri)} className={s.gcCard} data-tone="solid" data-label={color} data-surface="solid">
+      {/* No data-surface here: the card is the link, and its focus ring sits
+          on the page around it, so it keeps the page's ink ring. */}
+      <Link to={challengePath(entry.uri)} className={s.gcCard} data-tone="solid" data-label={color}>
         <span className={s.gcKicker}>{kicker}</span>
         <span className={s.gcName}>{entry.name}</span>
         {fig && (

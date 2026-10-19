@@ -134,6 +134,8 @@ check('notes: number, list, dataset rows with the schema', () => {
     { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
   ]
   eq(F.itemNote({ substrate: 'dataset', fieldSchema: schema, fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }, { key: 'weight', value: 800 }] }), 'Squat · 5 · 80 kg')
+  const lift = [...schema.slice(0, 2), { key: 'reps', label: 'Reps', type: 'number' }, schema[2]]
+  eq(F.rowWords(lift, [{ key: 'exercise', text: 'Bench' }, { key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 525 }]), 'Bench · 5 × 5 · 52.5 kg')
   eq(F.itemNote({ substrate: 'dataset', fields: [{ key: 'exercise', text: 'Squat' }] }), '', 'no schema, no guessed words')
 })
 

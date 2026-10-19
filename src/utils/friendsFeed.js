@@ -26,7 +26,7 @@
 
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
-import { rowLine } from './dataset.js'
+import { fieldDisplay } from './dataset.js'
 import { labelOf } from './labels.js'
 import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
@@ -155,10 +155,31 @@ export function itemNote(item) {
   if (item.substrate === 'list') return [String(item.title || '').trim(), note].filter(Boolean).join(' · ')
   if (item.substrate === 'dataset') {
     const schema = Array.isArray(item.fieldSchema) ? item.fieldSchema : []
-    const row = schema.length ? rowLine(schema, { value: { fields: item.fields || [] } }) : ''
+    const row = schema.length ? rowWords(schema, item.fields || []) : ''
     return [row, note].filter(Boolean).join(' · ')
   }
   return note
+}
+
+/**
+ * A dataset row in words, as the check-in's workout card prints one: its
+ * words first, then the plain figures joined with × ("5 × 5"), then the
+ * figures with a unit: "Squat · 5 × 5 · 80 kg". '' without a schema.
+ */
+export function rowWords(schema = [], fields = []) {
+  const byKey = {}
+  for (const fv of fields || []) if (fv?.key) byKey[fv.key] = fv
+  const words = []
+  const plain = []
+  const rest = []
+  for (const f of schema || []) {
+    const text = fieldDisplay(f, byKey[f.key])
+    if (!text) continue
+    if (f.type === 'text' || f.type === 'choice') words.push(text)
+    else if (f.type === 'number' && !f.unit) plain.push(text)
+    else rest.push(text)
+  }
+  return [...words, plain.join(' × '), ...rest].filter(Boolean).join(' · ')
 }
 
 /* ==========================================================================
