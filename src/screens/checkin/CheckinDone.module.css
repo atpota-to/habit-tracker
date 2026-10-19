@@ -197,6 +197,29 @@
   }
 }
 
+/* Toasts clear the foot (Done, and the undo strip over it), as they clear a
+   sub-page's own foot in the shell (data-tabbar="off"): a celebration held
+   through the check-in lands here, and must not sit on Undo or Done. The
+   foot is 12px over Done, Done, then 24px and the home indicator; the strip
+   adds its 48px (44px pill on desktop) and 10px. */
+:global(html):has(main[data-screen='checkin-done']) {
+  --tabbar-h: calc(12px + var(--button-h) + var(--s-6) + var(--safe-bottom));
+}
+
+:global(html):has(main[data-screen='checkin-done'] .undoRow) {
+  --tabbar-h: calc(12px + 48px + 10px + var(--button-h) + var(--s-6) + var(--safe-bottom));
+}
+
+@media (min-width: 1000px) {
+  :global(html):has(main[data-screen='checkin-done']) :global([data-toast-region]) {
+    bottom: calc(12px + var(--button-h) + var(--s-6) + var(--s-3));
+  }
+
+  :global(html):has(main[data-screen='checkin-done'] .undoRow) :global([data-toast-region]) {
+    bottom: calc(12px + 44px + 10px + var(--button-h) + var(--s-6) + var(--s-3));
+  }
+}
+
 .loading {
   margin: auto;
 }

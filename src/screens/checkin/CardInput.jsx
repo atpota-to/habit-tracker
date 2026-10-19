@@ -31,6 +31,7 @@ import {
   amountPicks,
   amountStart,
   categoriesOf,
+  clockOnCard,
   countPicks,
   dailyTarget,
   dayEntry,
@@ -331,7 +332,10 @@ const WorkoutCard = forwardRef(function WorkoutCard({ t, entries, answered, date
 
 const TimeCard = forwardRef(function TimeCard({ t, name, entries, answered, date, today, reviewing, running, elapsed, otherClock, layout, busy, onAnswer, onNext }, ref) {
   const cats = categoriesOf(t)
-  const mineRunning = running?.trackerUri === t.uri
+  // Only a clock started on this card's day shows here with its Stop: a
+  // session is dated by its start, so this tracker's clock started this
+  // morning leaves last night's catch-up card logging a time for that night.
+  const mineRunning = clockOnCard(running, t.uri, date)
   // Another day's card (last night's catch-up) logs a time: a clock started
   // now can't belong to that day.
   const catchUp = !!date && !!today && date !== today

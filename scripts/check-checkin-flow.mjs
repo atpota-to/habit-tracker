@@ -14,7 +14,9 @@
  * check-in never starts an empty occurrence, a clock answer finds its
  * session, catch-up cards and sessions keep to their day, a workout changes
  * in place, and utils/checkinFlowMerge.js (the store's drain merges an
- * occurrence with the PDS copy, so a stale device can't erase another's).
+ * occurrence with the PDS copy, so a stale device can't erase another's);
+ * and the second round's: a no followed by a log on the tracker's page reads
+ * as logged, and only a clock started on a card's day is that card's.
  *
  *   node scripts/check-checkin-flow.mjs     → exits 0, prints a line per group
  */
@@ -23,7 +25,7 @@
 process.env.TZ = 'Europe/London'
 
 import { buildFixture } from './preview/fixture.mjs'
-import { streak } from '../src/utils/checkin.js'
+import { progressFor, queueFor, streak } from '../src/utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../src/utils/checkinFlowMerge.js'
 import {
   CARD_KINDS,
@@ -33,6 +35,7 @@ import {
   cardKindFor,
   cardMeta,
   challengePeriodWords,
+  clockOnCard,
   clockSessionFor,
   countPicks,
   gameSessionOn,
@@ -444,6 +447,58 @@ group('answers in words (the undo strip, the queue, D3)', () => {
   eq(occurrenceEntries(occ, t, D.entries(t)).length, 2, 'the occurrence lists both rows it wrote (D-19)')
   eq(occurrenceEntries(occ, D.byName('Run'), D.entries(D.byName('Run'))).map((e) => e.value.date), [TODAY], 'a number answer is the day’s entry')
   eq(occurrenceEntries(null, t, D.entries(t)), [], 'no occurrence, no entries')
+})
+
+group('a no, then a log on its page; a clock on another day', () => {
+  const B = load('evening:3')
+  const ev = B.checkin('evening')
+  const occ3 = B.s.checkinRecords.find((r) => r.rkey === `evening-${TODAY}-1`)
+  const runT = B.byName('Run')
+  const gardenT = B.byName('Garden log')
+  const waterT = B.byName('Water')
+  const statusOf = (seq, t) => seq.find((x) => x.uri === t.uri)?.status
+  const said = { ...occ3, value: { ...occ3.value, skipped: [runT.uri, gardenT.uri] } }
+  const s0 = sequenceFor(ev, said, B.s.trackers, B.s.entriesByTracker, [], TODAY)
+  eq([statusOf(s0, runT), statusOf(s0, gardenT)], ['skipped', 'skipped'], 'said no to: skipped')
+  // Then a run logged on its page tonight, and a garden note added there.
+  const at = new Date(2026, 9, 18, 21, 40).toISOString()
+  const runToday = { rkey: 'outside-run', value: { tracker: runT.uri, trackerKind: 'number', date: TODAY, value: 52, createdAt: at } }
+  const gardenToday = { rkey: 'outside-garden', value: { tracker: gardenT.uri, trackerKind: 'list', date: TODAY, value: 1, note: 'Watered.', createdAt: at } }
+  const logged = { ...B.s.entriesByTracker, [runT.uri]: [...B.entries(runT), runToday], [gardenT.uri]: [...B.entries(gardenT), gardenToday] }
+  const s1 = sequenceFor(ev, said, B.s.trackers, logged, [], TODAY)
+  eq(statusOf(s1, runT), 'logged', 'a number said no to, then logged on its page: logged')
+  eq(statusOf(sequenceFor(ev, said, B.s.trackers, logged, [], TODAY, { order: 'checkin' }), runT), 'logged', 'in the summary’s order too')
+  eq(
+    answerReading(runT, 'amount', { status: 'answered', entries: occurrenceEntries(said, runT, logged[runT.uri]), allEntries: logged[runT.uri], date: TODAY, today: TODAY }).value,
+    '5.2 km',
+    'so the summary reads the run, not "No run today"',
+  )
+  eq(statusOf(s1, gardenT), 'skipped', 'a list keeps its no (a note on its page is not this card’s answer)')
+  const p = progressFor(ev, said, B.s.trackers, logged, [], TODAY)
+  eq([p.skipped, p.logged, p.done], [1, 1, 5], 'the queue model agrees (utils/checkin.js)')
+  ok(!queueFor(ev, said, B.s.trackers, logged, [], TODAY).some((q) => q.uri === runT.uri), 'and does not ask it again')
+  const saidWater = { ...occ3, value: { ...occ3.value, answered: occ3.value.answered.filter((u) => u !== waterT.uri), skipped: [waterT.uri] } }
+  eq(statusOf(sequenceFor(ev, saidWater, B.s.trackers, B.s.entriesByTracker, [], TODAY), waterT), 'logged', 'a counter said no to, then counted on its page: logged, not asked again')
+  const noEntry = { ...B.s.entriesByTracker, [waterT.uri]: B.entries(waterT).filter((e) => e.value.date !== TODAY) }
+  eq(statusOf(sequenceFor(ev, saidWater, B.s.trackers, noEntry, [], TODAY), waterT), 'skipped', 'with nothing logged the no stands')
+
+  const R = B.byName('Reading')
+  const clock = (d) => ({ trackerUri: R.uri, startedAt: d.toISOString(), category: 'Fiction', note: null })
+  const sunEve = clock(new Date(2026, 9, 18, 20, 40))
+  const monAm = clock(new Date(2026, 9, 19, 6, 48))
+  ok(clockOnCard(sunEve, R.uri, SUNDAY), 'a clock started on Sunday is Sunday’s card’s')
+  ok(!clockOnCard(monAm, R.uri, SUNDAY), 'one started this morning is not last night’s catch-up (its session is Monday’s)')
+  ok(clockOnCard(clock(new Date(2026, 9, 18, 23, 50)), R.uri, SUNDAY), 'started late Sunday, running past midnight: still Sunday’s')
+  ok(!clockOnCard(sunEve, R.uri, '2026-10-19'), 'yesterday’s clock is not today’s card’s')
+  ok(clockOnCard(monAm, R.uri, '2026-10-19'), 'this morning’s is today’s')
+  ok(!clockOnCard(sunEve, runT.uri, SUNDAY), 'another tracker’s clock')
+  ok(!clockOnCard(null, R.uri, SUNDAY) && !clockOnCard({ trackerUri: R.uri, startedAt: 'nope' }, R.uri, SUNDAY) && !clockOnCard(sunEve, R.uri, null), 'no clock, no start, no day')
+  // Last night's catch-up, on Monday: the week's last bar is Sunday, not Today.
+  const cw = weekSeries(mood, A.entries(mood), SUNDAY, { today: '2026-10-19' })
+  eq([cw.labels[cw.todayIndex], cw.longLabels[cw.todayIndex], cw.beforeWord], ['S', 'Sunday', 'Saturday'], 'a catch-up names its own day')
+  eq(ratingWeekNote(mood, cw), 'Average 3.3. Saturday: Good.', 'and the day before it')
+  const tw = weekSeries(mood, A.entries(mood), SUNDAY, { today: SUNDAY })
+  eq([tw.labels[tw.todayIndex], tw.beforeWord], ['Today', 'Yesterday'], 'on the day itself: Today and Yesterday')
 })
 
 group('the summary’s words (D3)', () => {

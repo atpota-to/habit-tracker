@@ -528,6 +528,66 @@ check('model is total on empty input', () => {
   eq(H.homeCheckins({ config: null, now: new Date('nope') }).hasCheckins, false)
 })
 
+/* ---- Let it go reaches the check-in route (D1b) ---- */
+
+const { resolveOccurrence } = await import('../src/utils/checkinFlow.js')
+const { letGoContext, laterWithLetGo } = await import('../src/utils/homeLetGo.js')
+
+// What hooks/useCheckinFlow.js#ctxFor hands resolveOccurrence.
+function routeCtx(st, letGo) {
+  return {
+    device: st.deviceFor('evening'),
+    ...letGoContext({ records: st.records, laterFor: st.laterFor, letGo, now: st.now }),
+    trackers: st.trackers,
+    entriesByTracker: st.entriesByTracker,
+    pausedUntil: st.config?.value?.pausedUntil,
+    pauses: st.config?.value?.pauses,
+  }
+}
+
+check('let go: the check-in route starts tonight, not the occurrence let go', () => {
+  // Sunday's evening stopped at 2 of 6; Monday 09:00.
+  const st = stateOf('evening:2', '2026-10-18T20:40', '2026-10-19T09:00')
+  const evening = st.config.value.checkins.find((c) => c.id === 'evening')
+  const cu = H.homeCheckins(st).catchUps.find((c) => c.id === 'evening')
+  assert.ok(cu && cu.reason === 'unfinished', 'last night is a catch-up')
+  const before = resolveOccurrence(evening, st.now, routeCtx(st, new Set()))
+  eq([before.action, before.date], ['resume', '2026-10-18'], 'before Let it go the route resumes last night')
+  const letGo = new Set([cu.key])
+  const after = resolveOccurrence(evening, st.now, routeCtx(st, letGo))
+  eq([after.action, after.date], ['start', '2026-10-19'], "after Let it go it starts tonight's, early")
+  const m = H.homeCheckins({ ...st, letGo })
+  eq(m.catchUps.some((c) => c.id === 'evening'), false, 'Home agrees: no catch-up')
+  eq(m.hero?.name, 'Morning check-in')
+})
+
+check('let go: Later cards on that night do not bring it back', () => {
+  const st = stateOf('evening:2', '2026-10-18T20:40', '2026-10-19T09:00')
+  const evening = st.config.value.checkins.find((c) => c.id === 'evening')
+  const garden = st.trackers.find((t) => t.value.name === 'Garden log').uri
+  const withLater = { ...st, laterFor: (id, d) => (id === 'evening' && d === '2026-10-18' ? [garden] : []) }
+  const cu = H.homeCheckins(withLater).catchUps.find((c) => c.id === 'evening')
+  assert.ok(cu && cu.reason === 'unfinished')
+  const letGo = new Set([cu.key])
+  eq(H.homeCheckins({ ...withLater, letGo }).catchUps.filter((c) => c.id === 'evening'), [], 'no "later" card for it')
+  eq(resolveOccurrence(evening, st.now, routeCtx(withLater, letGo)).date, '2026-10-19')
+  eq(laterWithLetGo(withLater.laterFor, letGo)('evening', '2026-10-18'), [])
+  eq(laterWithLetGo(withLater.laterFor, letGo)('morning', '2026-10-18'), [], 'other check-ins read their own Later')
+  eq(laterWithLetGo(withLater.laterFor, new Set())('evening', '2026-10-18'), [garden])
+})
+
+/* ---- a target with nothing yet reads "0", as "A new week" does ---- */
+
+check('Monday morning: Run reads 0 of 20 km on its row and in A new week', () => {
+  const st = stateOf('evening:done', '2026-10-18T21:14', '2026-10-19T07:30')
+  const run = st.trackers.find((t) => t.value.name === 'Run')
+  eq(H.trackerSubtitle(run, st.entriesByTracker[run.uri], st.now), '0 of 20 km')
+  eq(H.newWeekReadings(st).find((x) => x.name === 'Run').value, '0 of 20 km · last week 20.0')
+  // Sunday: a figure under way keeps its decimal.
+  const sun = stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20')
+  eq(H.trackerSubtitle(run, sun.entriesByTracker[run.uri], sun.now), '14.1 of 20 km')
+})
+
 /* ---- Let it go reaches the sidebar and the device store (D1b) ---- */
 
 const memory = new Map()

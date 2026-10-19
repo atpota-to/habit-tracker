@@ -30,6 +30,7 @@ import {
   answerReading,
   cardKindFor,
   challengePeriodWords,
+  clockOnCard,
   laterWords,
   lastSessionBefore,
   longDate,
@@ -270,7 +271,7 @@ function AnswerRow({ item, checkin, occ, st, date, today, onChange }) {
       entries: mine,
       allEntries: entries,
       previous: substrateOf(t) === 'dataset' ? lastSessionBefore(entries, date, { exclude: mine.map((e) => e.rkey) }) : null,
-      running: st.runningTimer?.trackerUri === t.uri,
+      running: clockOnCard(st.runningTimer, t.uri, date),
       date,
       today,
     })

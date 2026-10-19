@@ -1,0 +1,411 @@
+#!/usr/bin/env node
+// Asserts the Friends and profile models (plan P5.1, P5.2):
+// src/utils/friendsFeed.js (one card per person per check-in session, the
+// chip and note words, the engagement gate, your own items merged in),
+// src/utils/friendsProfile.js (the tabs, the head's words, the tiles, the
+// streak only when shown) and src/utils/friendsGroups.js (the challenge
+// list's order and figures). Uses the preview fixture
+// (scripts/preview/fixture.mjs) at the artboards' moment, Sunday 18 October
+// 2026, 20:20, for your own check-ins, and hand-made AppView rows for other
+// people's. Pure Node: `node scripts/check-friends.mjs`.
+import assert from 'node:assert/strict'
+import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
+import * as F from '../src/utils/friendsFeed.js'
+import * as P from '../src/utils/friendsProfile.js'
+import * as G from '../src/utils/friendsGroups.js'
+import { myFeedItems } from '../src/utils/feedItem.js'
+import { TRACKER_COLLECTIONS, buildAtUri } from '../src/services/trackerService.js'
+
+let passed = 0
+let failed = 0
+function check(name, fn) {
+  try {
+    fn()
+    passed++
+  } catch (e) {
+    failed++
+    console.error(`FAIL ${name}\n  ${e.message.split('\n').join('\n  ')}`)
+  }
+}
+const eq = (a, b, msg) => assert.deepEqual(a, b, msg)
+const ok = (v, msg) => assert.ok(v, msg)
+
+const NOW = new Date('2026-10-18T20:20:00')
+const fx = buildFixture(PREVIEW_DID, NOW)
+const S = fx.snapshot
+const byName = (n) => S.trackers.find((t) => t.value?.name === n)
+const mira = FRIENDS.find((f) => f.key === 'mira')
+const jonas = FRIENDS.find((f) => f.key === 'jonas')
+
+// Your own items as the hook builds them (URIs filled in, decorated).
+function ownItems() {
+  const byUri = new Map(S.trackers.map((t) => [t.uri, t]))
+  return myFeedItems(S.trackers, S.entriesByTracker, { did: PREVIEW_DID, handle: 'alexrivera.bsky.social', now: NOW })
+    .filter((it) => it.type === 'entry')
+    .map((it) => {
+      const uri = it.entry?.uri || buildAtUri(PREVIEW_DID, TRACKER_COLLECTIONS.entry, it.rkey)
+      return F.decorateOwnItem({ ...it, uri, id: uri, actorName: 'Alex Rivera' }, byUri.get(it.trackerUri), 'everyone')
+    })
+}
+
+// An AppView row, as feedService.enrichEntries shapes it.
+let seq = 0
+function row(person, { name, color, substrate = 'number', inputMethod = 'value', value, unit = '', scale = 0, note = '', at, engagement = null, choice = '', title = '', fields = null, fieldSchema = null, trackerUri }) {
+  seq++
+  const uri = `at://${person.did}/${TRACKER_COLLECTIONS.entry}/3k${String(seq).padStart(11, '0')}`
+  return {
+    id: uri,
+    uri,
+    actorDid: person.did,
+    actorHandle: person.handle,
+    actorName: person.displayName,
+    actorAvatar: '',
+    trackerUri: trackerUri || `at://${person.did}/${TRACKER_COLLECTIONS[substrate]}/${name.toLowerCase().replace(/\W+/g, '')}`,
+    engagement,
+    substrate,
+    inputMethod,
+    fieldSchema,
+    fields,
+    name,
+    color,
+    unit,
+    scale,
+    date: at.slice(0, 10),
+    value,
+    title,
+    note,
+    choice,
+    createdAt: at,
+    indexedAt: at,
+    likeCount: 0,
+    likedByMe: false,
+    commentCount: 0,
+  }
+}
+
+/* ---- words ---- */
+
+check('when words: today, yesterday, this week, older', () => {
+  eq(F.whenWords(new Date('2026-10-18T20:12').getTime(), NOW), '20:12')
+  eq(F.whenWords(new Date('2026-10-17T21:02').getTime(), NOW), 'Yesterday 21:02')
+  eq(F.whenWords(new Date('2026-10-15T07:40').getTime(), NOW), 'Thu 07:40')
+  eq(F.whenWords(new Date('2026-10-02T09:05').getTime(), NOW), '2 Oct 09:05')
+  eq(F.whenWords(new Date('2025-12-30T09:05').getTime(), NOW), '30 Dec 2025 09:05')
+  eq(F.whenWords(NaN, NOW), '')
+})
+
+check('check-in words', () => {
+  eq(F.checkinWords('Evening'), 'Evening check-in')
+  eq(F.checkinWords('Sunday check-in'), 'Sunday check-in')
+  eq(F.checkinWords(''), 'Check-in')
+})
+
+check('amounts keep the tracker precision (D11 "Run 12.0 km")', () => {
+  eq(F.amountText(120, 1, 'km'), '12.0 km')
+  eq(F.amountText(84, 1, 'km'), '8.4 km')
+  eq(F.amountText(8, 0, 'glasses'), '8 glasses')
+  eq(F.amountText(715, 1, ''), '71.5')
+})
+
+check('readings per kind', () => {
+  const base = { name: 'X', scale: 0 }
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'value', value: 84, scale: 1, unit: 'km' }), '8.4 km')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'counter', value: 8, target: 8 }), '8 of 8')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'counter', value: 6, unit: 'glasses' }), '6 glasses')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'toggle', value: 1 }), '')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'toggle', value: 0 }), null, 'a recorded miss is not shown')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'rating', value: 4 }), 'Good')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'rating', value: 2, ratingLabels: ['Bad', 'Fine', 'Grand'], ratingMin: 1 }), 'Fine')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'rating', value: 0, ratingLabels: ['Zero', 'One'], ratingMin: 0 }), 'Zero')
+  eq(F.itemReading({ ...base, substrate: 'time', value: 2400 }), '40m')
+  eq(F.itemReading({ ...base, substrate: 'time', value: 4200 }), '1h 10m')
+  eq(F.itemReading({ ...base, substrate: 'list', value: 1, note: 'Picked chard' }), '')
+  eq(F.itemReading({ ...base, substrate: 'list', value: 1, choice: 'Weeded' }), 'Weeded')
+  eq(F.itemReading({ ...base, substrate: 'dataset' }), '')
+  eq(F.itemReading({ ...base, substrate: 'game', result: 'win' }), 'Won')
+})
+
+check('notes: number, list, dataset rows with the schema', () => {
+  eq(F.itemNote({ substrate: 'number', note: '  Canal loop, finally dry. ' }), 'Canal loop, finally dry.')
+  eq(F.itemNote({ substrate: 'list', title: 'Bed three', note: 'Garlic in.' }), 'Bed three · Garlic in.')
+  const schema = [
+    { key: 'exercise', label: 'Exercise', type: 'text' },
+    { key: 'sets', label: 'Sets', type: 'number' },
+    { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+  ]
+  eq(F.itemNote({ substrate: 'dataset', fieldSchema: schema, fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }, { key: 'weight', value: 800 }] }), 'Squat · 5 · 80 kg')
+  eq(F.itemNote({ substrate: 'dataset', fields: [{ key: 'exercise', text: 'Squat' }] }), '', 'no schema, no guessed words')
+})
+
+check('daily target: a reach on the day, never a weekly sum', () => {
+  eq(F.dailyTarget(byName('Water')), 8)
+  eq(F.dailyTarget(byName('Run')), null)
+  eq(F.dailyTarget(byName('Mood')), null)
+})
+
+/* ---- your own check-ins ---- */
+
+const idx = F.occurrenceIndex(S.checkinRecords, S.checkins)
+const own = ownItems()
+
+check('your own items: public trackers only, no off-profile Mood', () => {
+  ok(own.length > 0)
+  ok(own.every((i) => i.uri && i.uri.startsWith(`at://${PREVIEW_DID}/`)))
+  ok(!own.some((i) => i.name === 'Mood'), 'Mood is off your profile')
+  const water = own.find((i) => i.name === 'Water' && i.date === '2026-10-18')
+  eq(water.target, 8)
+  eq(water.color, 'slate')
+})
+
+check('an entry the morning check-in asked for names it', () => {
+  const meditate = own.find((i) => i.name === 'Meditate' && i.date === '2026-10-18')
+  const occ = idx(meditate)
+  ok(occ, 'Meditate today belongs to the morning check-in')
+  eq(occ.name, 'Morning check-in')
+  const weight = own.find((i) => i.name === 'Weight' && i.date === '2026-10-18')
+  eq(idx(weight)?.key, occ.key)
+})
+
+check('Water logged outside the check-in today has no occurrence', () => {
+  const water = own.find((i) => i.name === 'Water' && i.date === '2026-10-18')
+  eq(idx(water), null)
+})
+
+check('yesterday evening: Run belongs to the evening check-in', () => {
+  const run = own.find((i) => i.name === 'Run' && i.date === '2026-10-17')
+  eq(idx(run)?.name, 'Evening check-in')
+})
+
+check('a list answer the occurrence lists by URI belongs to it', () => {
+  const garden = own.filter((i) => i.name === 'Garden log' && i.date === '2026-10-15')
+  ok(garden.length >= 1)
+  ok(garden.some((g) => idx(g)?.name === 'Evening check-in'))
+})
+
+const occurrenceOf = (i) => (i.actorDid === PREVIEW_DID ? idx(i) : null)
+const ownCards = F.clusterItems(own, { occurrenceOf })
+
+check('one card per check-in occurrence: this morning holds Weight and Meditate', () => {
+  const morning = ownCards.find((c) => c.occ?.name === 'Morning check-in' && c.items.some((i) => i.date === '2026-10-18'))
+  ok(morning)
+  const names = morning.items.map((i) => i.name).sort()
+  eq(names, ['Meditate', 'Weight'])
+  const w = F.cardWords(morning, NOW)
+  eq(w.meta, 'Morning check-in · 07:12')
+  eq(w.chips.map((c) => c.text).sort(), ['Meditate', 'Weight 71.4 kg'])
+  eq(w.chips.find((c) => c.text === 'Meditate').color, 'moss')
+})
+
+check('cards are newest first and never mix people', () => {
+  for (let i = 1; i < ownCards.length; i++) ok(ownCards[i - 1].newest >= ownCards[i].newest)
+  ok(ownCards.every((c) => c.items.every((i) => i.actorDid === PREVIEW_DID)))
+})
+
+check('the lead is the earliest item, so likes stay put as items join', () => {
+  for (const c of ownCards) {
+    const t = c.items.map((i) => F.itemTime(i))
+    eq(F.itemTime(c.lead), Math.min(...t))
+  }
+})
+
+/* ---- other people (AppView rows) ---- */
+
+const miraEvening = [
+  row(mira, { name: 'Run', color: 'brick', value: 84, scale: 1, unit: 'km', note: 'Canal loop, finally dry.', at: '2026-10-18T20:05:00' }),
+  row(mira, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 8, unit: 'glasses', at: '2026-10-18T20:08:00' }),
+  row(mira, { name: 'Meditate', color: 'moss', inputMethod: 'toggle', value: 1, at: '2026-10-18T20:10:00' }),
+  row(mira, { name: 'Reading', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 2400, at: '2026-10-18T20:12:00' }),
+]
+const miraMorning = [row(mira, { name: 'Stretch', color: 'moss', inputMethod: 'toggle', value: 1, at: '2026-10-18T07:40:00' })]
+const jonasMorning = [
+  row(jonas, { name: 'Run', color: 'brick', value: 120, scale: 1, unit: 'km', at: '2026-10-18T07:30:00' }),
+  row(jonas, { name: 'Sleep', color: '', substrate: 'time', inputMethod: 'clock', value: 6 * 3600 + 50 * 60, at: '2026-10-18T07:35:00' }),
+  row(jonas, { name: 'Stretch', color: 'moss', inputMethod: 'toggle', value: 1, at: '2026-10-18T07:40:00' }),
+  row(jonas, { name: 'Pushups', color: 'kraft', inputMethod: 'toggle', value: 0, at: '2026-10-18T07:41:00' }),
+]
+const cards = F.clusterItems([...miraEvening, ...jonasMorning, ...miraMorning])
+
+check('a person within the hour is one card (D11 Mira, 20:12)', () => {
+  eq(cards.length, 3)
+  const m = cards[0]
+  eq(m.actorDid, mira.did)
+  const w = F.cardWords(m, NOW)
+  eq(w.meta, '20:12')
+  eq(w.chips.map((c) => c.text), ['Run 8.4 km', 'Water 8 glasses', 'Meditate', 'Reading 40m'])
+  eq(w.chips.map((c) => c.color), ['brick', 'slate', 'moss', 'plum'])
+  eq(w.notes, [{ id: `${miraEvening[0].id}-note`, tracker: 'Run', color: 'brick', text: 'Canal loop, finally dry.' }])
+  eq(m.lead.uri, miraEvening[0].uri)
+})
+
+check('the same person hours apart is two cards', () => {
+  const mines = cards.filter((c) => c.actorDid === mira.did)
+  eq(mines.length, 2)
+  eq(F.cardWords(mines[1], NOW).meta, 'Stretch · 07:40', 'one tracker names itself')
+})
+
+check('a recorded miss is left off the card (no scores on people)', () => {
+  const j = cards.find((c) => c.actorDid === jonas.did)
+  const w = F.cardWords(j, NOW)
+  eq(w.chips.map((c) => c.text), ['Run 12.0 km', 'Sleep 6h 50m', 'Stretch'])
+  eq(w.chips[1].color, 'grey', 'no colour is grey')
+})
+
+check('a card of only misses shows nothing', () => {
+  const only = F.clusterItems([row(jonas, { name: 'Pushups', color: 'kraft', inputMethod: 'toggle', value: 0, at: '2026-10-18T09:00:00' })])
+  eq(F.cardWords(only[0], NOW).shown, false)
+})
+
+check('across midnight is two cards', () => {
+  const late = [
+    row(jonas, { name: 'Reading', substrate: 'time', inputMethod: 'clock', value: 600, at: '2026-10-17T23:50:00' }),
+    row(jonas, { name: 'Water', inputMethod: 'counter', value: 2, at: '2026-10-18T00:10:00' }),
+  ]
+  eq(F.clusterItems(late).length, 2)
+})
+
+check('two sessions of one timer on a card add up', () => {
+  const two = F.clusterItems([
+    row(jonas, { name: 'Guitar', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 1200, at: '2026-10-18T18:00:00', trackerUri: 'at://j/time/g' }),
+    row(jonas, { name: 'Guitar', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 1500, at: '2026-10-18T18:40:00', trackerUri: 'at://j/time/g' }),
+  ])
+  eq(two.length, 1)
+  eq(F.cardWords(two[0], NOW).chips.map((c) => c.text), ['Guitar 45m'])
+})
+
+/* ---- the gate ---- */
+
+check('the gate: everyone, your own, followers, following, nobody, a space', () => {
+  const mk = (engagement, actor = mira) => F.clusterItems([row(actor, { name: 'Run', value: 10, engagement, at: '2026-10-18T10:00:00' })])[0]
+  eq(F.cardGate(mk(null), { viewerDid: PREVIEW_DID }).allowed, true)
+  eq(F.cardGate(mk('nobody'), { viewerDid: PREVIEW_DID }).allowed, false)
+  eq(F.cardGate(mk('nobody'), { viewerDid: PREVIEW_DID }).reason, 'Responses are turned off here.')
+  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, follows: () => true }).allowed, true)
+  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, follows: () => false }).allowed, false)
+  const following = F.cardGate(mk('following'), { viewerDid: PREVIEW_DID, edge: null })
+  eq([following.allowed, following.needsEdge], [false, true], 'an unknown edge denies')
+  eq(F.cardGate(mk('following'), { viewerDid: PREVIEW_DID, edge: true }).allowed, true)
+  eq(F.cardGate(mk('mutuals'), { viewerDid: PREVIEW_DID, edge: true, follows: () => true }).allowed, true)
+  const me = { did: PREVIEW_DID, handle: 'a', displayName: 'Alex' }
+  eq(F.cardGate(mk('nobody', me), { viewerDid: PREVIEW_DID }).allowed, true, 'your own is always open to you')
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/to.atpota.tracker.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  eq(F.cardGate(space, { viewerDid: PREVIEW_DID }).allowed, false)
+})
+
+/* ---- merging your own ---- */
+
+check('merge: your store words, the AppView counts, no duplicates', () => {
+  const mine = own.slice(0, 3)
+  const app = [{ ...mine[0], actorName: 'Alex (AppView)', likeCount: 3, commentCount: 1, engagement: null }, miraEvening[0]]
+  const merged = F.mergeOwnItems(app, mine)
+  eq(merged.length, 4)
+  const m0 = merged.find((i) => i.uri === mine[0].uri)
+  eq([m0.likeCount, m0.commentCount, m0.actorName], [3, 1, 'Alex Rivera'])
+  eq(merged.filter((i) => i.uri === mine[0].uri).length, 1)
+})
+
+/* ---- the profile ---- */
+
+check('tabs: default, the D15 three, the lists, legacy names, unknown', () => {
+  eq(P.profileTab(undefined), 'trackers')
+  eq(P.profileTab('check-ins'), 'check-ins')
+  eq(P.profileTab('badges'), 'badges')
+  eq(P.profileTab('followers'), 'followers')
+  eq(P.profileTab('following'), 'following')
+  eq(P.profileTab('activity'), 'check-ins')
+  eq(P.profileTab('people'), 'followers')
+  eq(P.profileTab('nonsense'), null)
+  eq(P.PROFILE_TABS.map((t) => t.label), ['Trackers', 'Check-ins', 'Badges'])
+  eq([P.isPeopleTab('followers'), P.isPeopleTab('badges')], [true, false])
+})
+
+check('count words: a figure when known, a plain word when dark', () => {
+  eq(P.countWords(212, true, 'followers'), { figure: '212', noun: 'followers' })
+  eq(P.countWords(1, true, 'followers'), { figure: '1', noun: 'follower' })
+  eq(P.countWords(180, true, 'following'), { figure: '180', noun: 'following' })
+  eq(P.countWords(0, false, 'followers'), { figure: '', noun: 'Followers' })
+})
+
+check('level chip (D15 "Level 14 · Dedicated") and streak words', () => {
+  ok(/^Level \d+ · \w+/.test(P.levelChip({ xp: 9000 })))
+  eq(P.levelChip({ xp: 0 }), '')
+  eq(P.levelChip(null), '')
+  eq(P.streakWords({ length: 23, unit: 'day' }), '23-day streak')
+  eq(P.streakWords({ length: 6, unit: 'week' }), '6-week streak')
+  eq(P.streakWords(null), '')
+})
+
+check('the streak shows only when its owner chose to (D-10, D-16)', () => {
+  const config = S.checkins.value
+  eq(P.bestStreak(false, config, S.checkinRecords, NOW), null)
+  eq(P.bestStreak(undefined, config, S.checkinRecords, NOW), null)
+  const st = P.bestStreak(true, config, S.checkinRecords, NOW)
+  ok(st && st.length >= 23, `the evening's 23 days (got ${st?.length})`)
+  eq(st.unit, 'day')
+})
+
+const rowOf = (t) => ({ uri: t.uri, did: PREVIEW_DID, handle: 'alexrivera.bsky.social', kind: t.substrate, name: t.value.name, record: t.value })
+
+check('tiles: a weekly sum, a time total, a list quote, a yes/no, a project', () => {
+  const run = P.trackerTile(rowOf(byName('Run')), S.entriesByTracker[byName('Run').uri], NOW)
+  eq([run.title, run.value, run.unit, run.note, run.color], ['Run', '14.1', 'km', 'this week', 'brick'])
+  const reading = P.trackerTile(rowOf(byName('Reading')), S.entriesByTracker[byName('Reading').uri], NOW)
+  eq([reading.value, reading.note], ['4h 31m', 'this week'])
+  const garden = P.trackerTile(rowOf(byName('Garden log')), S.entriesByTracker[byName('Garden log').uri], NOW)
+  ok(garden.quote && /Garlic in/.test(garden.quote.text))
+  const stretch = P.trackerTile(rowOf(byName('Stretch')), S.entriesByTracker[byName('Stretch').uri], NOW)
+  eq([stretch.value, stretch.unit], ['5', 'days'])
+  const reno = P.trackerTile(rowOf(byName('Kitchen reno')), [], NOW)
+  eq([reno.value, reno.unit], ['5', 'of 9 steps'])
+  const weight = P.trackerTile(rowOf(byName('Weight')), S.entriesByTracker[byName('Weight').uri], NOW)
+  eq([weight.value, weight.unit, weight.note, weight.color], ['71.4', 'kg', 'latest', 'grey'])
+})
+
+check('a tile with nothing public this week shows its description', () => {
+  const t = { uri: 'at://x/number/y', kind: 'number', name: 'Steps', record: { name: 'Steps', description: 'Ten thousand a day.', inputMethod: 'counter', color: 'moss' } }
+  const tile = P.trackerTile(t, [], NOW)
+  eq([tile.value, tile.note, tile.color], [null, 'Ten thousand a day.', 'moss'])
+  eq(P.tileLabel({ title: 'Run', value: '32.1', unit: 'km', note: 'this week' }), 'Run, 32.1 km this week')
+})
+
+/* ---- groups and challenges ---- */
+
+check('challenges: running ones first, ending soonest, words per card', () => {
+  const list = G.challengeEntries({ challenges: S.challenges, participations: S.participations, now: NOW })
+  eq(list.map((e) => e.name).sort(), ['Autumn kilometres', 'Read every day'])
+  ok(list.every((e) => e.joined && e.lifecycle === 'active'))
+  eq(list[0].when, '13 days left')
+  eq(list[0].kind, 'Challenge')
+})
+
+check('upcoming and ended challenges, and the featured one', () => {
+  const mk = (name, start, end, extra = {}) => ({ uri: `at://x/${TRACKER_COLLECTIONS.challenge}/${name}`, value: { name, startDate: start, endDate: end, visibility: 'public', ...extra } })
+  const list = G.challengeEntries({
+    challenges: [mk('Old', '2026-08-01', '2026-08-31'), mk('Just ended', '2026-10-01', '2026-10-15'), mk('November', '2026-11-01', '2026-11-30'), mk('Soon', '2026-10-25', '2026-11-25')],
+    participations: [],
+    now: NOW,
+  })
+  eq(list.map((e) => e.name), ['Soon', 'November', 'Just ended'], 'a long-ended one drops off')
+  eq(G.featuredChallenge(list).name, 'Soon')
+  eq(G.featuredKicker(G.featuredChallenge(list), 'en-GB'), 'Public challenge · starts Sunday 25 October')
+})
+
+check('figures: a rank, your own reading, a streak, nothing yet', () => {
+  eq(G.challengeFigure({}, null, { at: 3, of: 6 }), { big: '3rd', small: 'of 6' })
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'number' } } }, { type: 'reach', current: 47.6, unit: 'km' }), { big: '47.6', small: 'km' })
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'number' } } }, { type: 'reach', current: 268, target: 400, unit: 'km' }), { big: '268', small: 'of 400 km' })
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'time', goal: { cadence: { frequency: 'daily' } } } } }, { type: 'streak', current: 2 }), { big: '2', small: 'days in a row', compact: 'in a row' })
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'time' } } }, { type: 'reach', current: 3960, unit: '' }), { big: '1h 06m', small: '' })
+  eq(G.challengeFigure({}, null), null)
+  eq(G.challengeFigure({}, { indeterminate: true, current: 2 }), null)
+  eq(G.figureText({ big: '3rd', small: 'of 6' }), '3rd of 6')
+})
+
+check('ordinals, members, your rank', () => {
+  eq([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101].map(G.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st'])
+  eq([G.membersText(5), G.membersText(1), G.membersText(null)], ['5 members', '1 member', ''])
+  eq(G.rankOf([{ you: false }, { you: false }, { you: true }, {}]), { at: 3, of: 4 })
+  eq(G.rankOf([{}, {}]), null)
+})
+
+console.log(`check-friends: ${passed} passed, ${failed} failed`)
+process.exit(failed ? 1 : 0)

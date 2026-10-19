@@ -1,0 +1,284 @@
+/*
+ * Start something together (not drawn; D7 to D10's language on a phone, DD4's
+ * three columns from 1000px), and the people picker it shares with a
+ * challenge's Invite sheet.
+ *
+ * Phone: the FocusBar's progress, the title at 32/36 (22px in), the step's
+ * fields with the 16px gutter, the flow foot (Back and the primary) fixed at
+ * the bottom with a rule on top (spec 4.1).
+ * Desktop: the steps (220px), the form (at most 520px) and the preview
+ * (360px), 40px apart, centred on the canvas.
+ */
+
+div.body {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+}
+
+.columns {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+@media (min-width: 1000px) {
+  .columns {
+    --create-gap: clamp(24px, calc(5vw - 24px), 40px);
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: var(--create-gap);
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: var(--s-10) var(--main-pad) var(--s-12);
+  }
+}
+
+.steps {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
+    flex: 1 1 180px;
+    max-width: 220px;
+    min-width: 0;
+    position: sticky;
+    top: var(--s-6);
+  }
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .form {
+    flex: 1 1 360px;
+    max-width: 520px;
+  }
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px var(--gutter) var(--s-6);
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .content {
+    gap: 18px;
+    padding: 0;
+    flex: none;
+  }
+}
+
+.title {
+  margin: 0 calc(var(--gutter-title) - var(--gutter)) 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1000px) {
+  .title {
+    margin: 0 0 2px;
+    font-size: 36px;
+    line-height: 42px;
+  }
+}
+
+.lede {
+  margin: 0 calc(var(--gutter-title) - var(--gutter));
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+@media (min-width: 1000px) {
+  .lede {
+    margin: 0;
+  }
+}
+
+/* D7's kinds: two across on a phone, three on desktop. */
+.kinds > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 1000px) {
+  .kinds > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Two fields side by side (Unit · How precise; Starts · Ends), wrapping when narrow. */
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.grow {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.precision {
+  flex: 1 1 150px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  padding-left: var(--s-1);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+/* ---- the foot ---- */
+
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-bar);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin-top: auto;
+  padding: var(--s-3) var(--gutter) calc(30px + var(--safe-bottom) / 2);
+  background: var(--page);
+  box-shadow: var(--shadow-hairline-top);
+}
+
+@media (min-width: 1000px) {
+  .foot {
+    margin-top: 12px;
+    padding: var(--s-4) 0 var(--s-6);
+    background: var(--canvas);
+    box-shadow: none;
+  }
+}
+
+:global(html):has(.foot) {
+  scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--s-4));
+}
+
+.footRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.footNote {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  text-align: center;
+}
+
+@media (min-width: 1000px) {
+  .footNote {
+    text-align: left;
+  }
+}
+
+/* ---- the preview (desktop) ---- */
+
+.preview {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .preview {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1 1 300px;
+    max-width: 360px;
+    min-width: 0;
+    position: sticky;
+    top: var(--s-6);
+  }
+}
+
+.previewTitle {
+  margin: 6px var(--s-1) var(--s-1);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+}
+
+.previewEmpty {
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+/* ---- the people picker ---- */
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.hint {
+  margin: 0;
+  padding-left: var(--s-1);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+.hint:empty {
+  display: none;
+}
+
+.chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.matches {
+  margin-top: -2px;
+}

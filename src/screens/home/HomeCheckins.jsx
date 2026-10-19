@@ -102,6 +102,13 @@ function firstAction(el, last = false) {
   return (last ? all[all.length - 1] : all[0]) || null
 }
 
+// Focus is nowhere useful: on the page's body, or still on the toast that is
+// going (its Undo was pressed).
+function focusWasLost() {
+  const a = document.activeElement
+  return !a || a === document.body || !!a.closest?.('[data-toast-region]')
+}
+
 export default function HomeCheckins({ checkins, layout, startKey, onLetGo }) {
   const { hero, upcoming, others, catchUps, allPaused } = checkins
   const lead = hero || (upcoming && upcoming.today && upcoming.startable ? upcoming : null)
@@ -110,21 +117,44 @@ export default function HomeCheckins({ checkins, layout, startKey, onLetGo }) {
   // After Let it go the card (and the button that had focus) is gone: move
   // focus to the next leftover's Answer it now, else the hero's Start, else
   // the screen, so a keyboard or reader never lands on the page's body.
-  const refocus = useRef(false)
+  // After the toast's Undo the toast goes (with the Undo that had focus) and
+  // the card comes back: focus its Answer it now.
+  const refocus = useRef(null) // 'next' | { key } (Undo) | null
   useLayoutEffect(() => {
-    if (!refocus.current) return
-    refocus.current = false
+    const want = refocus.current
+    if (!want) return
     const main = document.getElementById('main')
-    if (!main) return
-    const next = firstAction(main.querySelector(`.${s.catchUp}`))
-    const start = firstAction(main.querySelector(`.${s.hero}`), true)
-    ;(next || start || main).focus()
+    if (want === 'next') {
+      refocus.current = null
+      if (!main) return
+      const next = firstAction(main.querySelector(`.${s.catchUp}`))
+      const start = firstAction(main.querySelector(`.${s.hero}`), true)
+      ;(next || start || main).focus()
+      return
+    }
+    // Undo: wait for the card to be back (the store's write re-renders here).
+    const i = catchUps.findIndex((c) => c.key === want.key)
+    if (i < 0) return
+    refocus.current = null
+    if (!main || !focusWasLost()) return
+    const card = main.querySelectorAll(`.${s.catchUp}`)[i]
+    ;(firstAction(card) || main).focus()
   })
 
   const letGo = (cu) => {
     const undo = onLetGo?.(cu)
-    refocus.current = true
-    pushToast(letGoWords(cu), 'info', 6000, typeof undo === 'function' ? { label: 'Undo', onAction: undo } : null)
+    refocus.current = 'next'
+    const action =
+      typeof undo === 'function'
+        ? {
+            label: 'Undo',
+            onAction: () => {
+              refocus.current = { key: cu.key }
+              undo()
+            },
+          }
+        : null
+    pushToast(letGoWords(cu), 'info', 6000, action)
   }
 
   return (

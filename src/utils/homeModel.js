@@ -43,7 +43,7 @@ import {
 } from './checkin.js'
 import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
-import { letGoKey, withLetGo } from './homeLetGo.js'
+import { laterWithLetGo, letGoKey, withLetGo } from './homeLetGo.js'
 import { hasConnection } from './connection.js'
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
@@ -226,7 +226,7 @@ export const colorOf = (tracker) => labelOf(tracker) || 'grey'
    ========================================================================== */
 
 const LET_GO_KEY = letGoKey
-export { letGoKey, withLetGo }
+export { laterWithLetGo, letGoKey, withLetGo }
 
 function configOf(config) {
   const v = config?.value && typeof config.value === 'object' ? config.value : config
@@ -428,7 +428,10 @@ export function homeCheckins({ config, deviceFor = () => null, records = [], tra
   const today = dayKey(now)
   const opts = { pausedUntil, pauses }
   const recordsR = withLetGo(records, letGo, now)
-  const ctx = { now, today, trackers, entriesByTracker, laterFor, recordsR, opts, deviceFor }
+  // Nothing put off on a let-go day: its Later cards can't bring it back as a
+  // "later" catch-up (the check-in route reads the same, homeLetGo.js).
+  const laterR = laterWithLetGo(laterFor, letGo)
+  const ctx = { now, today, trackers, entriesByTracker, laterFor: laterR, recordsR, opts, deviceFor }
 
   const ranked = rankCheckins({ checkins: list, pausedUntil, pauses }, deviceFor, recordsR, now)
   const described = ranked.map((r) => describe(r, ctx)).filter(Boolean)
@@ -481,7 +484,7 @@ export function homeCheckins({ config, deviceFor = () => null, records = [], tra
     const id = r.checkin.id
     for (const o of occurrenceStates(r.checkin, deviceFor(id), recordsR, today, now, opts)) {
       if (!STILL_TO_COME.has(o.state) || (o.date && o.date !== today)) continue
-      const queue = queueFor(r.checkin, o.record || null, trackers, entriesByTracker, laterFor(id, today), today)
+      const queue = queueFor(r.checkin, o.record || null, trackers, entriesByTracker, laterR(id, today), today)
       if (!queue.length) continue
       const at = validDate(o.at) ? o.at : null
       for (const q of queue) {
@@ -497,12 +500,12 @@ export function homeCheckins({ config, deviceFor = () => null, records = [], tra
   const yesterday = addDays(today, -1)
   const catchUps = []
   for (const checkin of list) {
-    const cu = catchUpFor(checkin, deviceFor(checkin.id), recordsR, now, { ...opts, later: laterFor(checkin.id, yesterday) })
+    const cu = catchUpFor(checkin, deviceFor(checkin.id), recordsR, now, { ...opts, later: laterR(checkin.id, yesterday) })
     if (!cu) continue
     const occ = cu.occurrence
     if (hero && hero.catchUp && hero.id === checkin.id && hero.date === cu.date) continue
     if (cu.reason === 'unfinished' && letGo.has(LET_GO_KEY(checkin.id, cu.date, occ.n))) continue
-    const queue = queueFor(checkin, occ.record || null, trackers, entriesByTracker, laterFor(checkin.id, cu.date), cu.date)
+    const queue = queueFor(checkin, occ.record || null, trackers, entriesByTracker, laterR(checkin.id, cu.date), cu.date)
     const uris = cu.reason === 'later' ? cu.later.filter((u) => queue.some((q) => q.uri === u)) : queue.map((q) => q.uri)
     if (!uris.length) continue
     const byUri = new Map(queue.map((q) => [q.uri, q.tracker]))
@@ -601,6 +604,10 @@ function figure(n, scale) {
   if (!Number.isFinite(n)) return ''
   return scale > 0 ? n.toFixed(Math.min(scale, 3)) : formatReading(n, '', '')
 }
+
+// Nothing yet toward a target reads "0 of 20 km", not the scale's "0.0 of 20
+// km" (D1b's "A new week"): the same words on a row, the ledger and that block.
+const zeroOf = (text) => String(text ?? '').replace(/^0\.0+ of /, '0 of ')
 
 /** One tracker's day in words for "So far today": "Done", "71.4 kg", "1h 06m", "A note"; null when nothing was logged. */
 export function dayWords(tracker, entries, key) {
@@ -733,7 +740,7 @@ export function rowReading(tracker, entries, now, ctx) {
     const when = last.value.date === addDays(key, -1) ? 'yesterday' : `on ${dayName(new Date(`${last.value.date}T12:00:00`))}`
     return `Last ${w.text} ${when}`
   }
-  return trackerReading(tracker, list, now, ctx)
+  return zeroOf(trackerReading(tracker, list, now, ctx))
 }
 
 /**
@@ -804,7 +811,9 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
           return s.includes('.') ? s.replace(/\.?0+$/, '') : s
         }
         const target = fromStored(Number(g.targetValue) || 0, scale)
-        value = `${short(sum(thisWeek))} of ${short(target)}${unit ? ` ${unit}` : ''} · last week ${figure(sum(lastWeek), scale)}`
+        // This week's figure as the tracker's row reads it ("0", "5.0"); the
+        // target as short as it is true ("20").
+        value = zeroOf(`${figure(sum(thisWeek), scale)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(sum(lastWeek), scale)}`
       }
     }
     if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorOf(t), glyph: glyphNameFor(t), value })
@@ -864,9 +873,7 @@ export function weekFigure(tracker, entries, summary, win, now) {
   }
   const unit = tracker?.value?.unit
   // Zero reads as the phone's "A new week" does: "0 days at 8", "0 of 20 km".
-  let out = String(summary || '')
-    .replace(/^No days at /, '0 days at ')
-    .replace(/^0\.0+ of /, '0 of ')
+  let out = zeroOf(String(summary || '').replace(/^No days at /, '0 days at '))
   if (unit && /^\d+ days? at /.test(out) && out.endsWith(` ${unit}`)) out = out.slice(0, -unit.length - 1)
   return out
 }

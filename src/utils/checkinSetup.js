@@ -290,15 +290,19 @@ export function suggestName(usedNames = [], time = '') {
  * The editable draft for a check-in (or a new one when `checkin` is null):
  *   { name, trackers: at-uri[] (ask order, hidden ones kept in place), kind,
  *     times: string[] (the slots of a `times` schedule, '' = no time on this
- *     device), timesCount, days: number[], draws, window: { from, to },
- *     perPeriod, period, paused, prompts: { [uri]: string } (only the
- *     questions edited on this page), original: the stored schedule (kept
- *     whole for a kind this client doesn't know) }
+ *     device), spare: boolean[] (beside `times`), timesCount, days:
+ *     number[], draws, window: { from, to }, perPeriod, period, paused,
+ *     prompts: { [uri]: string } (only the questions edited on this page),
+ *     original: the stored schedule (kept whole for a kind this client
+ *     doesn't know) }
  * `timesCount` is the record's count of a stored `times` check-in (D-11: how
  * many times a day, shared by every device), or null when there is none yet
  * (a new check-in, or one that isn't `times`): then the filled-in times are
  * the count. A slot this device has no time for stays a slot (D-1's second
- * device), and every time this device has is shown, even past `count`.
+ * device), and every time this device has is shown, even past `count`: those
+ * past it are `spare` (they add nothing to the count; the model asks the
+ * earliest `count` times), the rest are the count's own slots, so
+ * timesCount is always how many slots aren't spare.
  * `device` is this device's settings for it; `suggest` the first time a new
  * `times` check-in offers.
  */
@@ -321,6 +325,8 @@ export function draftFrom(checkin, device = {}, { suggest = '20:30' } = {}) {
     trackers: Array.isArray(checkin?.trackers) ? checkin.trackers.filter((u) => typeof u === 'string') : [],
     kind,
     times,
+    // The device times are sorted, so the spare ones are the latest.
+    spare: times.map((_, i) => timesCount != null && i >= timesCount),
     timesCount,
     days: days.length ? days : [...ALL_DAYS],
     draws: kind === 'random' ? count : DEFAULTS.draws,
@@ -334,33 +340,69 @@ export function draftFrom(checkin, device = {}, { suggest = '20:30' } = {}) {
 }
 
 /**
- * Add a time slot, or take slot `i` out: the patch for the draft. Only here
- * does a stored `times` check-in's count change (to the slots now shown).
+ * The draft's spare flags, one per slot. A draft made by hand (no flags, or
+ * flags that no longer line up) treats the slots past the count as spare,
+ * which is how draftFrom lays them out.
+ */
+function spareOf(d) {
+  const times = Array.isArray(d?.times) ? d.times : []
+  if (Array.isArray(d?.spare) && d.spare.length === times.length) return d.spare.map(Boolean)
+  const c = d?.timesCount == null ? Infinity : clampCount(d.timesCount)
+  return times.map((_, i) => i >= c)
+}
+
+/**
+ * Add a time slot, or take slot `i` out: the patch for the draft (null when
+ * there is nothing to do). Only here does a stored `times` check-in's count
+ * change, and only by the slot itself, never to how many slots this device
+ * shows (it can show more than the count):
+ *   add        a new slot of the count's own: it asks one more time a day
+ *   take out   one of the count's own slots: it asks one fewer, never fewer
+ *              than once (a spare one then becomes the count's own); a
+ *              spare one: the count stays, since it was never asked
+ * So taking a time out never makes it ask more often, and adding a slot and
+ * taking the same one out again leaves the draft as it was.
  */
 export function addTimeSlot(d) {
   const times = [...(d?.times || [])]
   if (times.length >= MAX_TIMES) return null
+  const spare = [...spareOf(d), false]
   times.push('')
-  return { times, timesCount: d?.timesCount == null ? null : times.length }
+  return { times, spare, timesCount: d?.timesCount == null ? null : Math.min(MAX_TIMES, clampCount(d.timesCount) + 1) }
 }
 export function removeTimeSlot(d, i) {
-  const times = (d?.times || []).filter((_, j) => j !== i)
-  if (!times.length) times.push('')
-  return { times, timesCount: d?.timesCount == null ? null : times.length }
+  const before = Array.isArray(d?.times) ? d.times : []
+  if (!Number.isInteger(i) || i < 0 || i >= before.length) return null
+  const flags = spareOf(d)
+  let times = before.filter((_, j) => j !== i)
+  let spare = flags.filter((_, j) => j !== i)
+  if (!times.length) {
+    times = ['']
+    spare = [false]
+  }
+  if (d?.timesCount == null) return { times, spare: spare.map(() => false), timesCount: null }
+  let count = clampCount(d.timesCount) - (flags[i] ? 0 : 1)
+  if (count < 1 || !spare.includes(false)) {
+    count = Math.max(1, count)
+    if (!spare.includes(false)) spare[0] = false
+  }
+  return { times, spare, timesCount: Math.min(count, times.length) }
 }
 
 /**
  * A line under the times of a stored `times` check-in, when its slots and
  * this device's times don't line up one to one ('' otherwise):
  *   more times than the count   'It asks once a day, so this device uses the earliest one.'
- *   a slot left empty           'A time left empty isn’t set on this device, so that one shows up when you open the app.'
+ *   fewer times than the count  'A time left empty isn’t set on this device, so that one shows up when you open the app.'
+ * With exactly `count` times an empty slot asks nothing (the model asks the
+ * earliest `count` times), so it gets no line.
  */
 export function timesNote(d) {
   if (d?.kind !== 'times' || d.timesCount == null) return ''
   const c = clampCount(d.timesCount)
   const filled = cleanTimes(d.times).length
   if (filled > c) return `It asks ${howMany(c).toLowerCase()} a day, so this device uses the earliest ${c === 1 ? 'one' : c}.`
-  if ((d.times || []).length > filled) return 'A time left empty isn’t set on this device, so that one shows up when you open the app.'
+  if (filled < c) return 'A time left empty isn’t set on this device, so that one shows up when you open the app.'
   return ''
 }
 

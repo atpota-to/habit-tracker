@@ -3,7 +3,8 @@
 // P3.9): the schedule in words, the list rows against the preview fixture,
 // the draft round trip (record shape out, device times out, never a clock
 // time in the record), a `times` count kept as the record's shape across
-// devices (a slot with no time here, more times here than the count),
+// devices (a slot with no time here, more times here than the count, and
+// moved only by the slot added or taken out, never to the slots shown),
 // validation (the 64 trackers, duplicate times), only the questions edited
 // here written back, the tracker choices (space and auto-tracked trackers
 // blocked and never counted as asked, archived ones only while included),
@@ -189,6 +190,94 @@ check('two times on this device with count 1: both kept, the count kept', () => 
   eq(S.timesNote(d), 'It asks once a day, so this device uses the earliest one.')
   const two = { ...c, schedule: { kind: 'times', count: 2 } }
   eq(S.timesNote(S.draftFrom(two, { times: ['07:30', '12:00', '20:30'] }, {})), 'It asks twice a day, so this device uses the earliest 2.')
+})
+check('more times here than the count: a slot added or taken out moves the count by that slot only', () => {
+  // The review's case: /check-ins/evening is count 1, and this device has 07:30, 12:30 and 20:30.
+  const c = { id: 'evening', name: 'Evening', trackers: [], schedule: { kind: 'times', count: 1 } }
+  const dev = { times: ['07:30', '12:30', '20:30'] }
+  const d = S.draftFrom(c, dev, {})
+  eq([d.times, d.spare, d.timesCount], [['07:30', '12:30', '20:30'], [false, true, true], 1], 'the latest two are spare')
+  eq(S.timesNote(d), 'It asks once a day, so this device uses the earliest one.')
+
+  const lessHere = { ...d, ...S.removeTimeSlot(d, 2) }
+  eq(S.scheduleFromDraft(lessHere), { kind: 'times', count: 1 }, 'taking 20:30 out keeps the count for every device')
+  eq(S.deviceFromDraft(lessHere), { times: ['07:30', '12:30'], window: null })
+  eq(S.scheduleWords({ schedule: S.scheduleFromDraft(lessHere) }, S.deviceFromDraft(lessHere)), 'Every day at 07:30')
+  eq(S.scheduleWords({ schedule: S.scheduleFromDraft(lessHere) }, { times: ['20:30'] }), 'Every day at 20:30', 'and another device still asks once')
+
+  const more = { ...d, ...S.addTimeSlot(d) }
+  eq([more.times, more.timesCount], [['07:30', '12:30', '20:30', ''], 2], 'adding a slot asks once more, not 4 times')
+  eq(S.timesNote(more), 'It asks twice a day, so this device uses the earliest 2.')
+  const back = { ...more, ...S.removeTimeSlot(more, 3) }
+  eq(S.draftKey(back), S.draftKey(d), 'adding a slot and taking it out again leaves nothing unsaved')
+  eq(back.spare, d.spare)
+  const typed = { ...more, times: ['07:30', '12:30', '20:30', '22:00'] }
+  eq(S.scheduleFromDraft({ ...typed, ...S.removeTimeSlot(typed, 3) }).count, 1, 'also once a time was typed in it')
+
+  const firstOut = { ...d, ...S.removeTimeSlot(d, 0) }
+  eq([firstOut.times, firstOut.spare, firstOut.timesCount], [['12:30', '20:30'], [false, true], 1], 'never fewer than once; a spare one takes its place')
+  const cleared = { ...d, times: ['07:30', '12:30', ''] }
+  eq(S.scheduleFromDraft({ ...cleared, ...S.removeTimeSlot(cleared, 2) }).count, 1, 'a spare one emptied, then taken out')
+  const two = S.draftFrom({ ...c, schedule: { kind: 'times', count: 2 } }, dev, {})
+  const twoCleared = { ...two, times: ['07:30', '12:30', ''] }
+  eq(S.timesNote(twoCleared), '', 'with exactly `count` times an empty slot asks nothing, so no line says it shows up')
+  eq(S.scheduleFromDraft({ ...twoCleared, ...S.removeTimeSlot(twoCleared, 2) }).count, 2, 'taking out the emptied spare one keeps twice')
+  eq(S.removeTimeSlot(d, 3), null, 'no such slot')
+  eq(S.removeTimeSlot(d, -1), null)
+
+  let one = S.draftFrom(c, { times: ['07:30'] }, {})
+  one = { ...one, ...S.removeTimeSlot(one, 0) }
+  eq([one.times, one.spare, one.timesCount], [[''], [false], 1], 'the last slot out leaves an empty one, once a day')
+})
+check('no sequence of slot changes asks more often for taking a time out, or jumps for adding one', () => {
+  // A seeded walk over add, take out and type from every starting shape.
+  let seed = 7
+  const rand = (n) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed % n
+  }
+  const pool = ['06:00', '07:30', '09:15', '12:30', '15:00', '18:45', '20:30', '22:00', '']
+  let steps = 0
+  for (let count = 1; count <= 5; count++) {
+    for (let have = 0; have <= 6; have++) {
+      const c = { id: 'x', name: 'X', trackers: [], schedule: { kind: 'times', count } }
+      let d = S.draftFrom(c, { times: pool.slice(0, have) }, {})
+      const start = d
+      for (let n = 0; n < 40; n++) {
+        const before = d.timesCount
+        const r = rand(3)
+        if (r === 0) {
+          const p = S.addTimeSlot(d)
+          if (p) {
+            d = { ...d, ...p }
+            assert.equal(d.timesCount, before + 1, `add moves ${before} by one`)
+          } else assert.equal(d.times.length, S.MAX_TIMES)
+        } else if (r === 1) {
+          const i = rand(d.times.length)
+          const wasSpare = d.spare[i]
+          d = { ...d, ...S.removeTimeSlot(d, i) }
+          assert.ok(d.timesCount <= before, `taking out never raises ${before} to ${d.timesCount}`)
+          if (wasSpare) assert.equal(d.timesCount, before, 'a spare one never changes it')
+          else assert.equal(d.timesCount, Math.max(1, before - 1))
+        } else {
+          const i = rand(d.times.length)
+          d = { ...d, times: d.times.map((t, j) => (j === i ? pool[rand(pool.length)] : t)) }
+          assert.equal(d.timesCount, before, 'typing a time never changes it')
+        }
+        assert.equal(d.spare.length, d.times.length, 'a flag per slot')
+        assert.equal(d.spare.filter((x) => !x).length, d.timesCount, 'the count is the slots that are not spare')
+        assert.ok(d.timesCount >= 1 && d.times.length >= d.timesCount)
+        assert.equal(S.scheduleFromDraft(d).count, d.timesCount)
+        steps++
+      }
+      // Undo every add with its own slot, from the starting shape.
+      let u = start
+      for (let k = 0; k < 3; k++) u = { ...u, ...(S.addTimeSlot(u) || {}) }
+      for (let k = 0; k < 3; k++) u = { ...u, ...S.removeTimeSlot(u, u.times.length - 1) }
+      eq(S.draftKey(u), S.draftKey(start), `three slots added and taken out (count ${count}, ${have} here)`)
+    }
+  }
+  assert.ok(steps > 1000)
 })
 check('turned into times here, it needs a time; new slots count when filled', () => {
   const c = { id: 'mood', name: 'Mood', trackers: [], schedule: { kind: 'random', count: 3 } }

@@ -1,0 +1,183 @@
+/*
+ * Groups and challenges (D12 on a phone; desktop not drawn, built in DD5's
+ * rail language). Phone: the title, then sections 16px apart (14px under
+ * the title), 64px rows, D12's two-up tinted "Starting soon" cards, and the
+ * flow foot (12px 16px 30px, a rule on top) with the one primary in place
+ * of the tab bar. Desktop: the lists in surface cards, the rail with
+ * Starting soon and the primary in a sunken card.
+ */
+
+/* On a phone the page fills the screen, so the foot sits at the bottom
+   even when the lists are short (D12). */
+@media (max-width: 999.98px) {
+  .screen {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  div.body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+div.body {
+  padding-top: 14px;
+  padding-bottom: 0;
+}
+
+@media (min-width: 1000px) {
+  div.body {
+    padding-top: var(--s-6);
+    padding-bottom: var(--s-12);
+  }
+}
+
+.main {
+  gap: var(--s-4);
+  padding-bottom: var(--s-8);
+}
+
+@media (min-width: 1000px) {
+  .main {
+    gap: var(--s-6);
+  }
+}
+
+.section {
+  min-width: 0;
+}
+
+/* The section heads sit on the 22px title line with the rows under them. */
+.section > :first-child {
+  min-height: 0;
+  margin-bottom: 2px;
+}
+
+.empty {
+  margin-top: var(--s-2);
+}
+
+.skeletonRow {
+  list-style: none;
+  padding: 6px;
+  box-shadow: 0 1px 0 var(--rule);
+}
+
+.line {
+  margin: var(--s-2) 6px 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* D12: 13/18 at 500 in --ink-3, 8px under the rows. */
+.spaceNote {
+  margin: var(--s-2) 6px 0;
+}
+
+@media (min-width: 1000px) {
+  .groupsCard .spaceNote {
+    margin-bottom: var(--s-3);
+  }
+}
+
+/* ---- Starting soon ---- */
+
+.soonTitle {
+  margin: 0 6px 8px;
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-heavy);
+}
+
+.soonGrid,
+.soonStack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.soonStack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.soonCard {
+  min-height: 96px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: var(--l-tint);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.soonName {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.soonMeta {
+  margin-top: auto;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--l-ink-deep);
+}
+
+@media (hover: hover) {
+  .soonCard:hover .soonName {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.soonCardDesk {
+  min-width: 0;
+}
+
+/* ---- the rail and the foot ---- */
+
+.startCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.startLine {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+}
+
+/* Spec 4.1's flow foot: the page's bottom bar, in place of the tab bar. */
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-bar);
+  margin: auto calc(-1 * var(--gutter)) 0;
+  padding: var(--s-3) var(--gutter) max(30px, calc(var(--safe-bottom) + var(--s-3)));
+  background: var(--page);
+  box-shadow: var(--shadow-hairline-top);
+  display: flex;
+}
+
+:global(html):has(.foot) {
+  scroll-padding-bottom: calc(98px + var(--safe-bottom) + var(--s-4));
+}

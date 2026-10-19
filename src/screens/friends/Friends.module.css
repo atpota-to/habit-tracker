@@ -1,0 +1,540 @@
+/* Friends (D11 phone, DD5 desktop) and the activity page. The primitives
+   carry the look (FeedCard, Segmented, Card, ListRow, Tile); this file spaces
+   the blocks and draws D11's group cards and the people search's list. */
+
+/* ---- Phone (D11) ---- */
+
+/* The filter sits 16px under the title (D11), the feed 14px under the
+   group cards. */
+.body.body {
+  padding-top: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@media (max-width: 999.98px) {
+  /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11). */
+  :global(html):has(.body) {
+    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
+  }
+}
+
+.filter {
+  min-width: 0;
+}
+
+/* The search row Find people opens under the title. */
+.phoneSearch {
+  padding: var(--s-3) var(--gutter) 0;
+}
+
+.phoneSearch[hidden] {
+  display: none;
+}
+
+.phoneSearchRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.phoneSearchField {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Centred on the 52px field, not on the field and its list. */
+.phoneSearchCancel {
+  flex: none;
+  margin-top: 4px;
+}
+
+/* ---- Groups and challenges (D11's row of cards) ---- */
+
+.gc {
+  margin-top: var(--s-4);
+  min-width: 0;
+}
+
+/* The heading's words sit at 22px, See all 12px from the edge. */
+.gcHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: 0 0 0 calc(var(--gutter-title) - var(--gutter));
+  margin-right: calc(var(--s-3) - var(--gutter));
+}
+
+.sectionTitle {
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-heavy);
+}
+
+.seeAll {
+  min-height: var(--target);
+  padding: 0 var(--s-2);
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-segment);
+  font-size: var(--fs-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .seeAll:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+/* A swipe away, full bleed. The scroller is positioned so hidden words in
+   it can't widen the page (spec 8), and padded so a focus ring isn't cut. */
+.gcRow {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  margin: 2px calc(-1 * var(--gutter)) 0;
+  padding: 5px var(--gutter);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: none;
+}
+
+.gcRow::-webkit-scrollbar {
+  display: none;
+}
+
+.gcItem {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.gcCard {
+  width: 169px;
+  height: 108px;
+  padding: var(--s-3) 14px;
+  border-radius: var(--r-choice);
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--fill);
+  min-width: 0;
+}
+
+.gcCard[data-tone='solid'] {
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+@media (hover: hover) {
+  .gcCard:hover .gcName {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.gcKicker {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gcKickerLock {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-3);
+}
+
+.gcName {
+  margin-top: 2px;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.gcFigure {
+  margin-top: auto;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 28px;
+  font-weight: var(--fw-heavy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gcSmall {
+  font-size: var(--fs-secondary);
+  font-weight: var(--fw-bold);
+}
+
+.gcCard[data-tone='neutral'] .gcSmall {
+  color: var(--ink-3);
+}
+
+.gcMembers {
+  margin-top: auto;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-3);
+}
+
+.gcEmpty {
+  margin-top: 2px;
+}
+
+.spaceNote {
+  margin-top: var(--s-2);
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+.spaceNoteRail {
+  padding: var(--s-2) var(--s-1) var(--s-3);
+}
+
+/* ---- The feed ---- */
+
+.feedSection {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.feedNote {
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* Who can respond, where the owner limits it: a quiet line in place of the
+   like and reply buttons. */
+.gateNote {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--s-2);
+}
+
+.skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeletonCard {
+  padding: 14px;
+  border-radius: var(--r-card);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.skeletonHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.skeletonWords {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skeletonChips {
+  display: flex;
+  gap: 6px;
+}
+
+.tileSkeletons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* A thread read only (the owner limits who can reply). */
+.threadReadOnly {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.replyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.replyRow {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  overflow-wrap: anywhere;
+}
+
+.replyName {
+  font-weight: var(--fw-heavy);
+}
+
+/* ---- People search ---- */
+
+.search {
+  position: relative;
+  min-width: 0;
+}
+
+.popup {
+  margin-top: 6px;
+  padding: 4px;
+  border-radius: var(--r-field);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.popup[hidden] {
+  display: none;
+}
+
+/* Desktop: the list drops over the page under the field. */
+.popupFloat {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: var(--z-overlay);
+  width: max(100%, 340px);
+  max-width: min(420px, calc(100vw - 2 * var(--gutter)));
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  box-shadow: var(--shadow-dialog), inset 0 0 0 1px var(--line);
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+}
+
+.option {
+  min-height: 52px;
+  padding: 6px var(--s-3) 6px 8px;
+  border-radius: var(--r-segment);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.option[data-active] {
+  background: var(--fill-on);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+@media (hover: hover) {
+  .option:hover {
+    background: var(--fill);
+  }
+  .option[data-active]:hover {
+    background: var(--fill-on);
+  }
+}
+
+.optionWords {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.optionName {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.optionHandle {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.searchNote {
+  padding: var(--s-3);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* ---- Desktop (DD5) ---- */
+
+.deskBody.deskBody {
+  padding-top: var(--s-8);
+  padding-bottom: var(--s-12);
+}
+
+.main {
+  gap: 14px;
+}
+
+.deskHead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.deskTitle {
+  flex: 1 1 auto;
+  font-family: var(--font-display);
+  font-size: var(--fs-title-xl);
+  line-height: var(--lh-title-xl);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+.deskTools {
+  flex: 0 1 380px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.deskSearch {
+  flex: 1;
+  min-width: 0;
+}
+
+.filterDesk {
+  align-self: flex-start;
+}
+
+.main .feedSection {
+  margin-top: 0;
+  gap: 14px;
+}
+
+.main .feed {
+  gap: 14px;
+}
+
+/* ---- The rail ---- */
+
+.railRow {
+  min-height: 56px;
+}
+
+.quiet {
+  padding: var(--s-1) var(--s-1) var(--s-3);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--dim);
+}
+
+.inlineLink {
+  display: inline-block;
+  padding: 12px 0;
+  margin: -12px 0;
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* DD5's featured challenge, on its tracker's tint. */
+.featured {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.featuredKicker {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--l-ink-deep);
+}
+
+.featuredName {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: var(--fw-heavy);
+}
+
+.featuredLine {
+  margin-top: var(--s-1);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--l-ink-deep);
+}
+
+.featuredJoin {
+  margin-top: 14px;
+}
+
+/* ---- The activity page ---- */
+
+.activityBody.activityBody {
+  padding-top: var(--s-4);
+}
+
+/* The card reads at a phone's width; on desktop it keeps the page's left
+   edge and stops at 720px. */
+.narrow {
+  max-width: 720px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.state {
+  padding-top: var(--s-2);
+}

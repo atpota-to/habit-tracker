@@ -142,22 +142,22 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 3 · The daily loop
 
-- [ ] **P3.1** Home on phone (D1) and desktop (DD1, with the week ledger and
+- [x] **P3.1** Home on phone (D1) and desktop (DD1, with the week ledger and
   the friends and challenge rails).
-- [ ] **P3.2** Home's other states (not drawn; spec §6): no check-in due, a
+- [x] **P3.2** Home's other states (not drawn; spec §6): no check-in due, a
   random or count check-in ("2 of 3 today", "One is waiting"), and no
   check-ins at all (today's trackers, each logged in one tap).
-- [ ] **P3.3** The next-morning state (D1b).
-- [ ] **P3.4** The check-in flow: progress, Back, Later, the real no, Leave
+- [x] **P3.3** The next-morning state (D1b).
+- [x] **P3.4** The check-in flow: progress, Back, Later, the real no, Leave
   (keeps answers), the undo strip, the next card peeking, and the keyboard
   model (DD2).
-- [ ] **P3.5** Cards: rating (D2), amount with quick picks and the
+- [x] **P3.5** Cards: rating (D2), amount with quick picks and the
   goal-reaching pick (D2b), workout repeat (D2c).
-- [ ] **P3.6** Cards not drawn: yes/no, count, note, clock (spec §10.3). Add
+- [x] **P3.6** Cards not drawn: yes/no, count, note, clock (spec §10.3). Add
   an artboard first if the result needs review.
-- [ ] **P3.7** The summary (D3): change any answer, what's public, streak.
+- [x] **P3.7** The summary (D3): change any answer, what's public, streak.
 - [x] **P3.8** Logging outside a check-in (D4b), including a past day.
-- [ ] **P3.9** Check-in setup (not drawn): list your check-ins; create and
+- [x] **P3.9** Check-in setup (not drawn): list your check-ins; create and
   edit one (name, trackers and their order, schedule kind and count, this
   device's times or window, reminders on or off); delete. Reached from You and
   from a tracker's page ("Asked in").
@@ -252,6 +252,7 @@ session should know.
 |---|---|---|---|
 | 2026-10-19 | claude/concept-d-build | P2.11 (deletion half), review fixes | Deleted the legacy UI: `src/components/` (incl. `mt/`), `src/styles/main/`, `src/App.jsx`, `public/theme.css`, `dev/`, `scripts/build-main-css.js` (and the `build:main-css` prefix on `dev`/`build`: both are plain `vite` now), `scripts/check-timeline.mjs`, `scripts/preview/fetch-fonts.mjs`, `chromeStore`, `timelineStore`, `screenStore`, `clockStore`, `useChrome`, `useClosePage`, `sheetRoutes`, `utils/timeline.js`, the view-model utils and `constants/uiStyles.js`. `check-tokens.mjs` bans any import of a legacy path from `src/app`, `src/screens` and `src/main.jsx`. The harness targets the new routes (`shoot.mjs --all`) and spawns vite directly, killing its process group on exit. Review fixes: an empty snapshot waits on the loading screen for this session's first load (`store.settledAt`, `gate.js#awaitingFirstLoad`), signed in with nothing to show the boot screen is bare (no tabs before first run) and says when the device is offline; a failed first load with no snapshot raises a Try again toast (`effects/LoadErrorPrompt`); the signed-out toast can't be dismissed and comes back (`effects/useStateToast`); the sync status reads `useAuth().offline` ("Can’t reach the server"), sits on its own line on a phone and under the FocusBar in flows; opening Notifications marks them read; a flow's route error has Leave, no raw exception, and a failed chunk reloads once; Checkin preloads CheckinDone; the sidebar is an `aside`, the clock strip a region; `tabForPath` knows your handle; the check-in page sets the theme-color meta; the List/Board switch keeps focus; sign-in errors are plain words, a back/forward-cache restore unlocks the sign-in buttons, and Create an account returns to the deep link it came from. Unreferenced salvage is listed in data-map §7.4 and bundled by `check-social-models`. Checks: check-tracker-models 881 (`CHECK_WITHOUT_LEGACY=1` too), check-social-models 332, check-checkin 549, check-shell 187, check-tokens 520, check-controls 268. CLAUDE.md still describes the legacy tree and commands: its rewrite needs the owner (P7.1). |
 | 2026-10-19 | claude/concept-d-build | P2.8–P2.10, P2.11 (boot half) | `index.html` boots the new app: `src/main.jsx` (ref capture, theme, data router over `app/routes.jsx`), `app/AppRoot.jsx` (effects above the gate; `html[data-app]`), `Shell`/`FocusLayout`, `nav.js`, `overlays.js` (the composer placeholder, held during a check-in), `keyboard.js`, `SyncStatus`, `RunningClock`, every route as a lazy placeholder screen under `src/screens/`, the minimal sign-in. `state/uiStore.js` is the composer registry only. Legacy files are still on disk but unreachable; deleting them is the rest of P2.11. `check-tokens.mjs` now also checks `src/app`, `src/screens` and the `index.html` pre-paint script. |
+| 2026-10-19 | claude/concept-d-build | P3.1–P3.7, P3.9 | Home (`utils/homeModel.js`, `check-home.mjs`) with the ledger, rails and every undrawn state; the check-in flow and summary (`utils/checkinFlow.js`, `check-checkin-flow.mjs`); check-in setup (`utils/checkinSetup.js`). Open: "Let it go" on an unfinished catch-up is not yet respected by the check-in route; a challenge rank source for "Now 2nd in …"; reordering check-ins; fixture variants for no trackers and running-clock catch-ups. |
 | 2026-10-19 | claude/concept-d-build | P3.8, P4.1–P4.5 | Trackers list and board with the desktop inspector, a tracker's page with history, the log sheet, New tracker (four steps and one page) and tracker settings. `check-trackers.mjs` (108). Open: folder editing (D-13 gap), game editor after create, linked project steps in create, the connecting UI (P6.9), a fixture with dashboards. |
 | 2026-10-19 | claude/concept-d-build | P2.8–P2.11 | The swap: new boot, gate, global effects, Shell/FocusLayout, lazy routes with placeholders, sign-in, harness rewritten for the new UI (`--all`, both themes), legacy UI deleted; `check-shell.mjs` (187). Pre-registered for the screen groups: the `log` overlay (`openLogSheet`) and `/friends/groups/new`. CLAUDE.md updated for the new layout. |
 | 2026-10-19 | claude/concept-d-build | P2.1–P2.7, salvage | `src/ui/` (tokens light and dark, self-hosted fonts, about 60 primitives with a gallery at `ui-gallery.html`; `check-tokens.mjs` 520 pairs, `check-controls.mjs` 268 checks, `shoot-gallery.mjs` 44 shots). Salvage modules and hooks for P2.11 with `check-tracker-models.mjs` (2758) and `check-social-models.mjs` (990). CSS Modules chosen (P2.3). |

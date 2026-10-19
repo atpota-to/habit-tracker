@@ -318,6 +318,18 @@ export function clockSessionFor(occurrence, entries) {
 }
 
 /**
+ * Is the running clock (`running`, the store's runningTimer) this card's:
+ * that tracker's, started on the card's day `date`? A session belongs to the
+ * day it started, so a clock started this morning can't answer last night's
+ * catch-up, and one still running from yesterday can't answer today's card.
+ */
+export function clockOnCard(running, uri, date) {
+  if (!running || !uri || running.trackerUri !== uri || !isDay(date)) return false
+  const at = new Date(running.startedAt || '')
+  return Number.isFinite(at.getTime()) && dayKey(at) === date
+}
+
+/**
  * The newest game played on `date` (a match logged on its page), or null.
  * `exclude`: rkeys another occurrence already listed (one match answers one
  * check-in).
@@ -637,11 +649,16 @@ export function runOfDays(entries, date) {
 /**
  * The Monday-start week holding `date`, up to it, as a chart's columns:
  * { labels: ['M', …, 'Today'], longLabels: ['Monday', …, 'Today'],
- *   values (real numbers or null; time in minutes), todayIndex, todayEmpty }.
+ *   values (real numbers or null; time in minutes), todayIndex, todayEmpty,
+ *   beforeWord ('Yesterday': the day before `date`, in words) }.
+ * `today` (a day key): on another day's card (last night's catch-up) the
+ * card's own day is named ('S', 'Sunday'), not called Today, and the day
+ * before it is named too ('Saturday').
  */
-export function weekSeries(tracker, entries, date, { locale } = {}) {
+export function weekSeries(tracker, entries, date, { locale, today = null } = {}) {
   const from = weekStart(date)
-  if (!from) return { labels: [], longLabels: [], values: [], todayIndex: 0, todayEmpty: true }
+  if (!from) return { labels: [], longLabels: [], values: [], todayIndex: 0, todayEmpty: true, beforeWord: 'Yesterday' }
+  const other = isDay(today) && today !== date
   const days = []
   for (let d = from; d && d <= date; d = addDays(d, 1)) days.push(d)
   const time = substrateOf(tracker) === 'time'
@@ -651,10 +668,12 @@ export function weekSeries(tracker, entries, date, { locale } = {}) {
     if (time) return Math.round(on.reduce((n, e) => n + (Number(e.value.value) || 0), 0) / 60)
     return realValue(tracker, on[on.length - 1])
   })
-  const labels = days.map((d, i) => (i === days.length - 1 ? 'Today' : WEEKDAY_LETTERS[isoWeekday(d) - 1]))
-  const longLabels = days.map((d, i) => (i === days.length - 1 ? 'Today' : weekdayName(d, locale)))
+  const last = (i) => i === days.length - 1 && !other
+  const labels = days.map((d, i) => (last(i) ? 'Today' : WEEKDAY_LETTERS[isoWeekday(d) - 1]))
+  const longLabels = days.map((d, i) => (last(i) ? 'Today' : weekdayName(d, locale)))
   const todayIndex = days.length - 1
-  return { labels, longLabels, values, todayIndex, todayEmpty: values[todayIndex] == null }
+  const beforeWord = other ? weekdayName(addDays(date, -1), locale) : 'Yesterday'
+  return { labels, longLabels, values, todayIndex, todayEmpty: values[todayIndex] == null, beforeWord }
 }
 
 /** The newest note logged before `date`: { text, date } or null. */
@@ -672,13 +691,13 @@ export function noteTitle(noteDate, date, locale) {
   return 'Your last note'
 }
 
-/** "Average 3.3. Yesterday: Good." (DD2), from a rating week. */
+/** "Average 3.3. Yesterday: Good." (DD2; "Saturday: Good." on Sunday's catch-up), from a rating week. */
 export function ratingWeekNote(tracker, series) {
   const past = series.values.slice(0, series.todayIndex).filter((v) => v != null)
   if (!past.length) return null
   const avg = Math.round((past.reduce((a, b) => a + b, 0) / past.length) * 10) / 10
   const y = series.values[series.todayIndex - 1]
-  return y != null ? `Average ${formatNum(avg)}. Yesterday: ${ratingWord(tracker, y)}.` : `Average ${formatNum(avg)}.`
+  return y != null ? `Average ${formatNum(avg)}. ${series.beforeWord || 'Yesterday'}: ${ratingWord(tracker, y)}.` : `Average ${formatNum(avg)}.`
 }
 
 /* ==========================================================================
@@ -783,6 +802,12 @@ function firstWords(text, max = 28) {
    The sequence: every card of one occurrence, in order
    ========================================================================== */
 
+// One tracker's entries from entriesByTracker (an object keyed by URI, or a Map).
+function entriesOfUri(entriesByTracker, uri) {
+  const list = entriesByTracker instanceof Map ? entriesByTracker.get(uri) : entriesByTracker?.[uri]
+  return Array.isArray(list) ? list : []
+}
+
 /**
  * Every tracker this occurrence can ask, for the progress bar, the desktop
  * queue and the summary: the ones already done (answered, skipped, or a
@@ -790,13 +815,20 @@ function firstWords(text, max = 28) {
  * (queueFor: still to ask, Later at the end). Each: { uri, tracker, status:
  * 'answered' | 'skipped' | 'logged' | 'ask', later }. `order: 'checkin'`
  * keeps every item in the check-in's own order (the summary).
+ *
+ * A real no stands until the day gets a value: a number tracker said no to
+ * here and then logged on its own page that day reads as logged (as
+ * utils/checkin.js#queueFor judges it), so the summary shows the run, not
+ * "No run today".
  */
 export function sequenceFor(checkin, occurrence, trackers, entriesByTracker, later, day, { order = 'flow' } = {}) {
   const queue = queueFor(checkin, occurrence, trackers, entriesByTracker, later, day)
   const queued = new Map(queue.map((q) => [q.uri, q]))
   const occ = readOccurrence(occurrence)
+  const date = occ?.date ?? (isDay(day) ? day : null)
   const answered = new Set(occ?.answered || [])
   const skipped = new Set(occ?.skipped || [])
+  const loggedOn = (t) => !!date && usesDayRkey(t) && !!dayEntry(entriesOfUri(entriesByTracker, t.uri), date)
   const byUri = new Map((Array.isArray(trackers) ? trackers : []).filter((t) => t?.uri).map((t) => [t.uri, t]))
   const seen = new Set()
   const all = []
@@ -806,7 +838,7 @@ export function sequenceFor(checkin, occurrence, trackers, entriesByTracker, lat
     const t = byUri.get(uri)
     if (!t || t.value?.archivedAt || hasConnection(t)) continue
     const q = queued.get(uri)
-    const status = q ? 'ask' : answered.has(uri) ? 'answered' : skipped.has(uri) ? 'skipped' : 'logged'
+    const status = q ? 'ask' : answered.has(uri) ? 'answered' : skipped.has(uri) && !loggedOn(t) ? 'skipped' : 'logged'
     all.push({ uri, tracker: t, status, later: !!q?.later })
   }
   if (order === 'checkin') return all

@@ -775,8 +775,11 @@ function entriesOf(entriesByTracker, uri) {
 
 // Every tracker the check-in can ask, in its order, with where it stands in
 // this occurrence: 'ask', 'answered', 'skipped' or 'logged' (outside it today).
-// Dropped: duplicates, space URIs (a public record must never hold one), and
-// missing (deleted), archived or connected (auto-tracked) trackers.
+// A real no stands until the day gets a value: a number tracker said no to
+// and then logged on its page that day is 'logged' (a skip writes no entry,
+// so the entry came from outside). Dropped: duplicates, space URIs (a public
+// record must never hold one), and missing (deleted), archived or connected
+// (auto-tracked) trackers.
 function classify(checkin, occurrenceRecord, trackers, entriesByTracker, day) {
   const occ = readOccurrence(occurrenceRecord)
   const date = occ?.date ?? toDay(day)
@@ -788,12 +791,11 @@ function classify(checkin, occurrenceRecord, trackers, entriesByTracker, day) {
     if (isSpaceUri(uri)) continue
     const t = byUri.get(uri)
     if (!t || t.value?.archivedAt || hasConnection(t)) continue
+    const logged = !!date && usesDayRkey(t) && entriesOf(entriesByTracker, uri).some((e) => (e?.value?.date ?? e?.date) === date)
     let status = 'ask'
     if (answered.has(uri)) status = 'answered'
-    else if (skipped.has(uri)) status = 'skipped'
-    else if (date && usesDayRkey(t) && !asksAgainAfterLogging(t) && entriesOf(entriesByTracker, uri).some((e) => (e?.value?.date ?? e?.date) === date)) {
-      status = 'logged'
-    }
+    else if (skipped.has(uri)) status = logged ? 'logged' : 'skipped'
+    else if (logged && !asksAgainAfterLogging(t)) status = 'logged'
     out.push({ uri, tracker: t, status })
   }
   return out

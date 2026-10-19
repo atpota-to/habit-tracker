@@ -1,0 +1,258 @@
+/* Someone's profile (D15), their followers and following, and the block and
+   report sheets. The primitives carry the look (Avatar, Chip, Button,
+   Segmented, Tile, ListRow); this file lays out D15's head and spaces the
+   rest. Desktop isn't drawn: the phone's column, centred at 800px. */
+
+.page {
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .page {
+    width: 100%;
+    max-width: calc(800px + 2 * var(--main-pad));
+    margin: 0 auto;
+    padding: var(--s-10) var(--main-pad) var(--s-12);
+  }
+}
+
+/* ---- The head (D15) ---- */
+
+.head {
+  min-width: 0;
+}
+
+/* 8px above and beside the back row, so its focus ring stays on screen. */
+.backRow {
+  min-height: var(--target);
+  padding: calc(var(--safe-top) + var(--s-2)) var(--s-3) 0 var(--s-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.backTools {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.who {
+  padding: 6px var(--gutter) 0 var(--gutter-title);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .backRow {
+    padding: 0;
+    margin-left: calc(-1 * var(--s-2));
+  }
+
+  .who {
+    padding: var(--s-2) 0 0;
+  }
+}
+
+.name {
+  margin-top: var(--s-3);
+  font-family: var(--font-display);
+  font-size: var(--fs-subtitle);
+  line-height: var(--lh-subtitle);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1000px) {
+  .name {
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
+  }
+}
+
+.handle {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.bio {
+  margin-top: var(--s-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  row-gap: 2px;
+  font-size: var(--fs-secondary);
+  color: var(--dim);
+}
+
+.levelChip {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+/* The counts are links with a 44px target round their 20px line. */
+.count {
+  min-height: var(--target);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--r-segment);
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.count strong {
+  color: var(--ink);
+  font-weight: var(--fw-heavy);
+}
+
+@media (hover: hover) {
+  .count:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.actions {
+  margin-top: var(--s-2);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+@media (min-width: 1000px) {
+  .actions {
+    max-width: 420px;
+  }
+}
+
+.share {
+  flex: none;
+}
+
+/* ---- Tabs and content ---- */
+
+.tabs {
+  margin: var(--s-4) var(--gutter) 0;
+}
+
+@media (min-width: 1000px) {
+  .tabs {
+    margin: var(--s-6) 0 0;
+    max-width: 420px;
+  }
+}
+
+.body.body {
+  padding-top: var(--s-3);
+}
+
+@media (min-width: 1000px) {
+  .body.body {
+    padding: var(--s-4) 0 0;
+    max-width: none;
+  }
+}
+
+@media (max-width: 999.98px) {
+  /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11). */
+  :global(html):has(.page) {
+    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
+  }
+}
+
+.board {
+  min-width: 0;
+}
+
+.tile {
+  min-height: 150px;
+}
+
+.tileSkeletons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.feedTab {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (min-width: 1000px) {
+  .feed,
+  .feedTab {
+    gap: 14px;
+  }
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--s-2);
+}
+
+.badges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.badgeGlyph {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.quiet {
+  padding: var(--s-1) calc(var(--gutter-title) - var(--gutter)) var(--s-3);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--dim);
+}
+
+/* ---- Followers and following ---- */
+
+.listBody.listBody {
+  padding-top: var(--s-4);
+}
+
+/* A list reads best at a phone's width; on desktop it keeps the page's
+   left edge and stops at 720px. */
+.narrow {
+  max-width: 720px;
+  min-width: 0;
+}
+
+/* ---- The block and report sheets ---- */
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}

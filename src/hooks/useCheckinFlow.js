@@ -66,7 +66,8 @@ import {
   toggleMilestone,
   getTrackerState,
 } from '../state/trackerStore.js'
-import { useCheckinDevice, deviceSettingsFor, laterFor, setLater } from '../state/checkinDevice.js'
+import { useCheckinDevice, deviceSettingsFor, laterFor, letGoSet, setLater } from '../state/checkinDevice.js'
+import { letGoContext } from '../utils/homeLetGo.js'
 import { useSync } from '../state/syncStore.js'
 import { substrateOf } from '../constants/kinds.js'
 import { toStored } from '../utils/scale.js'
@@ -75,6 +76,7 @@ import { useMinute } from './useMinute.js'
 import {
   answerReading,
   cardKindFor,
+  clockOnCard,
   dayEntry,
   dayWord,
   claimedOn,
@@ -146,13 +148,14 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
 
   const ready = st.status === 'ready'
   const settled = !!st.settledAt || sync.online === false || waited
+  // Ranked as Home and the sidebar rank: last night's occurrence let go on
+  // this device (D1b) reads as finished, so Start opens tonight's.
   const ctxFor = useCallback(
     (s) => ({
       device: deviceSettingsFor(id),
-      records: s.checkinRecords,
+      ...letGoContext({ records: s.checkinRecords, laterFor, letGo: letGoSet(), now: new Date() }),
       trackers: s.trackers,
       entriesByTracker: s.entriesByTracker,
-      laterFor,
       pausedUntil: s.checkins?.value?.pausedUntil,
       pauses: s.checkins?.value?.pauses,
     }),
@@ -478,14 +481,20 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         }
         if (kind === 'time') {
           if (payload.stop) {
+            // Only this card's clock: its session is dated by its start, so
+            // a clock started this morning never answers last night's card.
+            if (!clockOnCard(getTrackerState().runningTimer, t.uri, date)) return { ok: false }
             const res = await stopClock()
             return { ok: !!res?.ok, added: res?.rkey ? [res.rkey] : [], undoable: false }
           }
           if (payload.start) {
             // A clock started now can't belong to another day.
             if (date !== dayKey(new Date())) return { ok: false }
+            // Whatever clock runs is stopped by this start (another tracker's,
+            // or this one's left running since another day), and its undo
+            // puts that clock back.
             const was = getTrackerState().runningTimer
-            const other = was && was.trackerUri !== t.uri ? { ...was } : null
+            const other = was ? { ...was } : null
             const prior = await startClock(t, { category: payload.category || undefined, note })
             const running = getTrackerState().runningTimer
             if (running?.trackerUri !== t.uri) return { ok: false }
@@ -536,9 +545,11 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         const t = trackerByUri(item.uri) || item.tracker
         if (!t || !rkey || item.status === 'logged') return
         const before = beforeOf(item)
-        await skipOccurrence(rkey, t.uri)
+        // The answer's entry goes first: a no beside an entry on its day
+        // reads as logged (utils/checkinFlow.js#sequenceFor).
         const removed = before.answered ? before.entries : []
         for (const e of removed) await removeEntry(t, e, date)
+        await skipOccurrence(rkey, t.uri)
         const l = { kind: 'skip', uri: t.uri, plan: { uri: t.uri, before, removed }, undoable: true }
         setLast(l)
         // A no keeps no note.
@@ -679,9 +690,9 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
       const e = substrateOf(t) === 'dataset' ? es[0] : es[es.length - 1]
       if (e) return e.value?.note || ''
       const running = getTrackerState().runningTimer
-      return running?.trackerUri === item.uri ? running.note || '' : ''
+      return clockOnCard(running, item.uri, date) ? running.note || '' : ''
     },
-    [notes, occ],
+    [notes, occ, date],
   )
 
   /**
@@ -713,10 +724,10 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         } else if (sub === 'time') {
           const e = es[es.length - 1]
           if (e) await editTimeEntry(t, e, { note: body })
-          else if (getTrackerState().runningTimer?.trackerUri === t.uri) await setClockNote(body)
+          else if (clockOnCard(getTrackerState().runningTimer, t.uri, date)) await setClockNote(body)
         }
       }),
-    [run, rkey],
+    [run, rkey, date],
   )
 
   // The undo strip, read from the store now (so a note or a change made
@@ -774,7 +785,7 @@ function stripOf(l, s, occ, date, today, sequence) {
       entries: occurrenceEntries(occ, t, entries),
       allEntries: entries,
       previous: previousSession(t, occ, entries, date),
-      running: s.runningTimer?.trackerUri === t.uri,
+      running: clockOnCard(s.runningTimer, t.uri, date),
       date,
       today,
     }).strip

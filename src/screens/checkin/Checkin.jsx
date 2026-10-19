@@ -12,6 +12,8 @@
 // rating, ← goes back, N adds a note, L saves it for later, Esc leaves).
 // Leaving keeps the answers. The summary's chunk is fetched on mount, so a
 // deploy mid check-in can't strand the last step (app/screens.jsx).
+// Celebrations (a goal reached, a level up) are held while the cards are up
+// and said on the summary.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
@@ -22,12 +24,14 @@ import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
 import { useClock, entriesFor, trackerByUri } from '../../state/trackerStore.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
+import { holdCelebrations } from '../../state/celebrationStore.js'
 import { labelOf } from '../../utils/labels.js'
 import { addDays, dayKey, hhmm } from '../../utils/checkin.js'
 import {
   answerReading,
   cardKindFor,
   cardMeta,
+  clockOnCard,
   dayWord,
   footHintFor,
   hintFor,
@@ -68,6 +72,10 @@ export default function Checkin() {
   const keysOn = device.keyboardShortcuts !== false
 
   useEffect(() => preloadScreen('CheckinDone'), [])
+  // A goal reached or a level up waits for the summary: on a phone its toast
+  // would sit on the card's foot and the note sheet (state/celebrationStore.js,
+  // as app/overlays.js holds the composer).
+  useEffect(() => holdCelebrations(), [])
 
   // The summary gets the occurrence and the last answer's undo plan, so its
   // strip can still undo it (spec §2.2).
@@ -171,9 +179,12 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
   const kind = cardKindFor(t)
   const desk = layout === 'desktop'
   const { running } = useClock()
-  const mineRunning = running?.trackerUri === t.uri
+  // This card's clock: its tracker's, started on the card's day (a clock
+  // started this morning is not last night's answer).
+  const mineRunning = clockOnCard(running, t.uri, date)
   const elapsed = useElapsed(kind === 'time' && running ? running.startedAt : null)
-  // A time card that would stop another tracker's clock says so.
+  // A time card that would stop a clock (another tracker's, or this one's
+  // from another day) says so.
   const other = running && !mineRunning && kind === 'time' ? trackerByUri(running.trackerUri) : null
   const otherClock = other ? { name: nameOf(other), seconds: elapsed } : null
   const entries = entriesFor(t.uri)
@@ -262,7 +273,7 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
       meta={meta}
       question={questionFor(t, kind, { day: dayWords })}
       hint={hint}
-      context={!desk && kind === 'rating' ? <RatingWeek tracker={t} entries={entries} date={date} tone="solid" /> : undefined}
+      context={!desk && kind === 'rating' ? <RatingWeek tracker={t} entries={entries} date={date} today={today} tone="solid" /> : undefined}
       onBack={flow.back}
       backDisabled={!flow.canBack}
       onNote={canNote && (desk || !no) ? openNote : undefined}
@@ -338,7 +349,7 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
             </p>
           )}
         </div>
-        {desk && <Context tracker={t} kind={kind} entries={entries} date={date} color={color} />}
+        {desk && <Context tracker={t} kind={kind} entries={entries} date={date} today={today} color={color} />}
       </div>
       {desk && keysOn && (
         <p className={s.keys} data-kbd="">
@@ -376,7 +387,7 @@ function queueItem(x, current, occurrence, date, today, show, running) {
     entries: occurrenceEntries(occurrence, t, entries),
     allEntries: entries,
     previous: kind === 'workout' ? lastSessionBefore(entries, date, { exclude: occurrenceEntries(occurrence, t, entries).map((e) => e.rkey) }) : null,
-    running: running?.trackerUri === t.uri,
+    running: clockOnCard(running, t.uri, date),
     date,
     today,
   })
@@ -387,8 +398,8 @@ function queueItem(x, current, occurrence, date, today, show, running) {
    Context (desktop's right column; the rating's week on a phone card)
    ------------------------------------------------------------------------ */
 
-function RatingWeek({ tracker, entries, date, tone }) {
-  const series = weekSeries(tracker, entries, date)
+function RatingWeek({ tracker, entries, date, today, tone }) {
+  const series = weekSeries(tracker, entries, date, { today })
   const opts = ratingOptions(tracker)
   const word = (v) => opts.find((o) => o.value === Math.round(v))?.label || String(v)
   return (
@@ -406,18 +417,18 @@ function RatingWeek({ tracker, entries, date, tone }) {
   )
 }
 
-function Context({ tracker, kind, entries, date, color }) {
+function Context({ tracker, kind, entries, date, today, color }) {
   const name = nameOf(tracker)
   const panels = []
   if (kind === 'rating') {
-    const series = weekSeries(tracker, entries, date)
+    const series = weekSeries(tracker, entries, date, { today })
     panels.push(
       <CheckinPanel key="week" title={`${name}, this week`} note={ratingWeekNote(tracker, series) || undefined}>
-        <RatingWeek tracker={tracker} entries={entries} date={date} tone="dark" />
+        <RatingWeek tracker={tracker} entries={entries} date={date} today={today} tone="dark" />
       </CheckinPanel>,
     )
   } else if (kind === 'amount' || kind === 'count' || kind === 'time') {
-    const series = weekSeries(tracker, entries, date)
+    const series = weekSeries(tracker, entries, date, { today })
     if (series.values.some((v) => v != null)) {
       const unit = kind === 'time' ? 'm' : String(tracker.value?.unit || '').trim()
       panels.push(
@@ -435,7 +446,7 @@ function Context({ tracker, kind, entries, date, color }) {
       )
     }
   } else if (kind === 'yesno') {
-    const series = weekSeries(tracker, entries, date)
+    const series = weekSeries(tracker, entries, date, { today })
     const kept = series.values.slice(0, series.todayIndex).filter((v) => v > 0).length
     const days = series.todayIndex
     if (days > 0) panels.push(<CheckinPanel key="week" title={`${name}, this week`} text={`Done ${kept} of ${days} ${days === 1 ? 'day' : 'days'} so far.`} />)
