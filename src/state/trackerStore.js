@@ -211,7 +211,8 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _lastResyncAt = 0
   known = new Set()
   _confirming.clear()
-  _mergedSpaces = new Set()
+  _spaceTrackerReads = new Map()
+  _spaceFailStreak = new Map()
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
   setSync({ pending: 0, syncing: false })
@@ -490,8 +491,9 @@ export async function load() {
     // separately and merged. The merge is additive and total-failure-tolerant —
     // if the PDS stopped serving spaces, or a group was deleted out from under
     // us, the public-repo load still lands intact.
-    const mergedSpaces = new Set()
-    const merged = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, mergedSpaces)
+    const spaceReads = new Map()
+    const { partial: spacePartial, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads)
+    if (spacePartial) partial = true
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
     if (gen !== sessionGen || seq < appliedLoadSeq) return
@@ -503,7 +505,7 @@ export async function load() {
     const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart)
     const timerConflicts = findSessionConflicts(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
-    _mergedSpaces = mergedSpaces
+    _spaceTrackerReads = spaceReads
     set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), error: null })
     persist()
     settleClock(clock)
@@ -588,17 +590,30 @@ async function commitClockAt(running, endedAt) {
  * why every write path can infer its destination from a parent URI.
  *
  * Spaces are read sequentially-ish (one bundle per space, in parallel) and each
- * bundle swallows its own failures: an unreachable space costs you that space's
- * data, never the load.
+ * bundle swallows its own failures and names them: a collection that didn't
+ * read keeps what the store already holds for it in that space, and never
+ * costs the load.
  */
 // The space probe runs in parallel with the first tracker load, so that load
 // usually lands before we know which spaces exist. Re-run it whenever the set
 // changes — which also covers creating a private space or joining a group
 // mid-session, without every one of those call sites remembering to refresh.
 let _lastSpaceKey = null
-// The spaces the last applied load read, so a missing space tracker can be
-// told apart from one whose space just hasn't loaded (stopClock).
-let _mergedSpaces = new Set()
+// Per space, the tracker collections the last applied load read successfully
+// (space URI -> Set of NSIDs), so a missing space tracker can be told apart
+// from one whose space, or whose collection, just didn't read (stopClock).
+let _spaceTrackerReads = new Map()
+// Per space, how many loads in a row failed to read one of its collections.
+// After SPACE_FAIL_LIMIT of them the load is accepted for that space: it no
+// longer marks the load partial, so `loadedAt` moves (the first-run gate and
+// a cold launch with no snapshot need it), and it no longer holds the store's
+// old records for the failed collections, so a space that went away for good
+// (a host that dropped spaces, a group still listed after it was deleted)
+// cannot hold stale records forever. Any load that reads the space whole
+// resets its count. A failed read still never counts as an absence for the
+// running clock (`_spaceTrackerReads` only names collections that read).
+const SPACE_FAIL_LIMIT = 3
+let _spaceFailStreak = new Map()
 subscribeSpaces(() => {
   if (!agent || !did) return
   const st = getSpaceState()
@@ -613,7 +628,13 @@ subscribeSpaces(() => {
   load()
 })
 
-// `read` collects the spaces whose records this load read (for stopClock).
+// `read` collects, per space, the tracker collections this load read (for
+// stopClock). A collection whose read failed keeps the records the store
+// already holds for it in that space, and a failed tracker or folder read
+// marks the result `partial` (the first-run gate must not see an account
+// whose space trackers didn't read as empty), until the space has failed
+// SPACE_FAIL_LIMIT loads in a row (see `_spaceFailStreak`).
+const SPACE_TRACKER_COLLECTIONS = svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s])
 async function mergeSpaceData(base, read = null) {
   const spaceState = getSpaceState()
   // Not known yet whether spaces work (the probe is still out, or got no
@@ -629,8 +650,12 @@ async function mergeSpaceData(base, read = null) {
   let bundles = []
   try {
     bundles = await Promise.all(uris.map((uri) => spaceSvc.loadSpaceBundle(agent, did, uri)))
+    _spaceFailStreak.delete('*')
   } catch {
-    return base
+    const streak = (_spaceFailStreak.get('*') || 0) + 1
+    _spaceFailStreak.set('*', streak)
+    if (streak >= SPACE_FAIL_LIMIT) return { ...base, partial: false }
+    return { ...withHeldSpaceRecords(base), partial: true }
   }
 
   const trackers = [...base.trackers]
@@ -638,19 +663,36 @@ async function mergeSpaceData(base, read = null) {
   const challenges = [...base.challenges]
   const participations = [...base.participations]
   const entriesByTracker = { ...base.entriesByTracker }
+  const C = svc.TRACKER_COLLECTIONS
+  let partial = false
   for (const b of bundles) {
-    read?.add(b.space)
-    trackers.push(...b.trackers)
-    folders.push(...b.folders)
-    challenges.push(...b.challenges)
-    participations.push(...b.participations)
+    const failed = new Set(b.failed || [])
+    const streak = failed.size ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
+    if (streak) _spaceFailStreak.set(b.space, streak)
+    else _spaceFailStreak.delete(b.space)
+    // Failing for SPACE_FAIL_LIMIT loads in a row: take the space as it read.
+    const accepted = streak >= SPACE_FAIL_LIMIT
+    const holding = accepted ? new Set() : failed
+    // What the store holds in this space for a collection whose read failed.
+    const held = (list, collectionOf) => (list || []).filter((r) => spaceOf(r) === b.space && holding.has(collectionOf(r)))
+    read?.set(b.space, new Set(SPACE_TRACKER_COLLECTIONS.filter((c) => !failed.has(c))))
+    if (!accepted && (failed.has(C.folder) || SPACE_TRACKER_COLLECTIONS.some((c) => failed.has(c)))) partial = true
+    trackers.push(...b.trackers, ...held(state.trackers, (t) => C[t.substrate]))
+    folders.push(...b.folders, ...held(state.folders, () => C.folder))
+    challenges.push(...b.challenges, ...held(state.challenges, () => C.challenge))
+    participations.push(...b.participations, ...held(state.participations, () => C.challengeParticipant))
+    if (holding.has(C.entry)) {
+      for (const [uri, entries] of Object.entries(state.entriesByTracker)) {
+        if (spaceOfUri(uri) === b.space) entriesByTracker[uri] = entries
+      }
+    }
     for (const [uri, entries] of Object.entries(b.entriesByTracker)) {
       entriesByTracker[uri] = entries
     }
   }
   // Same ordering rule as loadAllTrackers, applied to the union.
   trackers.sort(byNewest)
-  return { trackers, entriesByTracker, folders, challenges, participations }
+  return { trackers, entriesByTracker, folders, challenges, participations, partial }
 }
 
 // A public-repo load plus the space records already in the store.
@@ -1635,15 +1677,18 @@ export function isLocalClock(running = state.runningTimer) {
 
 // Is a device-local clock's missing tracker gone for good, rather than not
 // loaded yet? Yes once spaces are definitely unavailable, once its space is no
-// longer one of the account's, or once the last load read that space and the
-// tracker wasn't in it. No while the spaces probe has no answer.
+// longer one of the account's, or once the last load read the tracker's own
+// collection in that space and the tracker wasn't in it. No while the spaces
+// probe has no answer, and no when that read failed (a failed read is not an
+// absence: the load kept what it had).
 function localClockOrphaned(running) {
-  const space = spaceOfUri(running?.trackerUri)
+  const p = parseSpaceUri(running?.trackerUri)
+  const space = p?.spaceUri
   const st = getSpaceState()
   if (!space || st.status === 'idle' || st.status === 'checking') return false
   if (!st.supported) return st.reason != null
   if (!allSpaceUris().includes(space)) return st.status === 'ready'
-  return _mergedSpaces.has(space)
+  return !!p.collection && !!_spaceTrackerReads.get(space)?.has(p.collection)
 }
 
 // Sign-out forgets this device's store and snapshot, the only place a clock on

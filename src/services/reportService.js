@@ -25,6 +25,20 @@ export const REPORT_REASONS = [
 
 export const REPORT_DETAILS_MAX = 1000
 
+// The word a report or moderation screen uses for its subject's type, as in
+// "Report this tracker". Unknown types read as "content".
+export const SUBJECT_LABEL = {
+  account: 'account',
+  tracker: 'tracker',
+  entry: 'entry',
+  challenge: 'challenge',
+}
+
+/** The subject word for a report target's `type` (see `SUBJECT_LABEL`). */
+export function subjectLabel(type) {
+  return SUBJECT_LABEL[type] || 'content'
+}
+
 // Submit a report. `subject` is
 //   { type:'account', did }                         — report an account
 //   { type:'tracker'|'entry'|'challenge', uri, did, collection } — report content

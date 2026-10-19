@@ -1,0 +1,724 @@
+// New tracker's draft (pure): the editable draft, the kinds to start from,
+// and `buildFields`, THE producer of `trackerStore.createTracker` fields.
+//
+// Salvaged from the legacy `components/CreateTrackerSheet.jsx`,
+// `PresetEditor.jsx`, `RatingRangeEditor.jsx`, `ProjectMilestoneBuilder.jsx`,
+// `TimeInputConfig.jsx`, `TimeConfigSettings.jsx` and `utils/createView.js`.
+// `buildFields` writes exactly what the legacy one wrote. Changes:
+//   - `EMPTY_DRAFT.visibility` is undefined, and `buildFields` leaves
+//     `visibility` off when the draft has none, so `createTracker` stamps the
+//     account's default (D-6, data-map §2.4). A draft that sets one keeps it.
+//   - `buildFields` holds every list it writes to the lexicon's limits, so a
+//     pasted spec or an editor that skipped the helpers can't write a record
+//     the PDS would refuse (a permanent 4xx drops the op and the tracker
+//     vanishes on reload): categories and choices are trimmed, unique, at
+//     most 64, each at most 40 graphemes and 80 UTF-8 bytes
+//     (`cleanCategories`, `cleanChoices`); a rating keeps at most 16 step
+//     names of at most 20 graphemes and 40 bytes (`cleanRating`).
+//   - a pasted spec without a visibility line leaves it unset, like a typed
+//     draft, so `createTracker` stamps the account default (D-6).
+//   - the option catalogue drops the Multitrack `mark` and its words follow
+//     the new-tracker artboard (D7); the read-backs follow spec §7.
+//   - `previewPace` returns `{ pace, label }` (the lane geometry is gone).
+//   - merged with `constants/onboardingPresets.js#buildPresetFields`: an
+//     onboarding preset becomes a draft (`draftFromPreset`) and goes through
+//     `buildFields` like any other (`presetFields`), so first-run trackers
+//     and hand-made ones have one producer. The legacy first run still calls
+//     `buildPresetFields`, which stays as it is until the swap.
+
+import { INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, isConnectable } from '../constants/kinds.js'
+import { cleanConnection } from './connection.js'
+import { toDraftRoundFields } from '../constants/gamePresets.js'
+import { generateRkey } from './tid.js'
+import { fromStored, toStored } from './scale.js'
+import { formatNum } from './format.js'
+import { formatDurationPadded } from './duration.js'
+import { labelName, labelOf } from './labels.js'
+import { NUMERIC_FIELD_TYPES, serializeFields, serializeRollups } from './dataset.js'
+import { goalLine } from './goalText.js'
+import { utf8Len } from './richtext.js'
+
+/**
+ * A fresh draft. `config` holds the per-kind settings as the editors keep
+ * them (real-valued strings, draft rows); `connectionBackfill` is UI intent
+ * (import history once created), never part of the record; `space` is the
+ * destination, fixed at create (null = the public repo).
+ */
+export const EMPTY_DRAFT = {
+  substrate: null,
+  inputMethod: null,
+  presetId: null,
+  name: '',
+  description: '',
+  icon: '',
+  color: '',
+  visibility: undefined,
+  engagement: '',
+  folderUri: '',
+  space: null,
+  config: {},
+  connection: null,
+  connectionBackfill: false,
+  goal: null,
+}
+
+const clamp6 = (n) => Math.max(0, Math.min(6, Number(n) || 0))
+
+/* ---- quick picks (number presets) ------------------------------------------ */
+
+/** A blank quick-pick row: `{ id, label, value: '', op: 'set' }`. */
+export function emptyPreset(id = generateRkey()) {
+  return { id, label: '', value: '', op: 'set' }
+}
+
+/** Stored presets (scaled ints) → editable rows (real-valued strings). */
+export function deserializePresets(presets, scale = 0) {
+  return (presets || []).map((p) => ({
+    id: p.id || generateRkey(),
+    label: p.label || '',
+    value: p.value == null ? '' : String(fromStored(p.value, scale)),
+    op: p.op === 'add' ? 'add' : 'set',
+    note: p.note,
+  }))
+}
+
+/** Editable rows → stored presets (scaled ints), rows without a figure dropped; undefined when none. */
+export function serializePresets(rows, scale = 0) {
+  const out = (rows || [])
+    .filter((r) => String(r.value).trim() !== '' && Number.isFinite(Number(r.value)))
+    .map((r) => {
+      const p = { id: r.id || generateRkey(), value: toStored(Number(r.value), scale), op: r.op === 'add' ? 'add' : 'set' }
+      if (r.label && r.label.trim()) p.label = r.label.trim()
+      if (r.note && r.note.trim()) p.note = r.note.trim()
+      return p
+    })
+  return out.length ? out : undefined
+}
+
+/* ---- rating, steps, categories -------------------------------------------- */
+
+const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+
+/** A string's graphemes (user-perceived characters; code points where Intl.Segmenter is missing). */
+export function graphemesOf(s) {
+  const t = String(s ?? '')
+  return segmenter ? Array.from(segmenter.segment(t), (x) => x.segment) : Array.from(t)
+}
+
+/**
+ * A string held to a lexicon string's two limits: at most `maxGraphemes`
+ * graphemes AND at most `maxBytes` UTF-8 bytes, cut on a grapheme boundary
+ * (so never mid-emoji). 40 CJK characters are 120 bytes, so the byte limit
+ * can bite first.
+ */
+export function clampText(s, maxGraphemes, maxBytes = Infinity) {
+  const out = []
+  let bytes = 0
+  for (const g of graphemesOf(s)) {
+    if (out.length >= maxGraphemes) break
+    const b = utf8Len(g)
+    if (bytes + b > maxBytes) break
+    out.push(g)
+    bytes += b
+  }
+  return out.join('')
+}
+
+/** The most step names a rating carries (the lexicon's `labels` limit). */
+export const MAX_RATING_LABELS = 16
+/** A step name's limits (lexicon `#rating.labels` items). */
+export const RATING_LABEL_MAX_GRAPHEMES = 20
+export const RATING_LABEL_MAX_BYTES = 40
+
+/**
+ * A rating `{ min, max, labels? }` trimmed for storing: whole numbers, max at
+ * least min, labels kept only when one is set (at most 16, each at most 20
+ * graphemes and 40 bytes). undefined when the range is not usable.
+ */
+export function cleanRating(rating) {
+  if (!rating) return undefined
+  const min = Math.floor(Number(rating.min))
+  const max = Math.floor(Number(rating.max))
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) return undefined
+  const labels = (rating.labels || [])
+    .slice(0, MAX_RATING_LABELS)
+    .map((l) => clampText((l || '').trim(), RATING_LABEL_MAX_GRAPHEMES, RATING_LABEL_MAX_BYTES).trim())
+  const out = { min, max }
+  if (labels.some((l) => l)) out.labels = labels
+  return out
+}
+
+/**
+ * Draft steps `{ id, title, trackerUri? }` → the lexicon `#milestone[]`, in
+ * order. A manual step stores `done: false`; a linked step NEVER carries
+ * `done` (its completion is derived from the linked goal).
+ */
+export function serializeMilestones(rows) {
+  return (rows || [])
+    .filter((m) => (m.title || '').trim() || m.trackerUri)
+    .map((m, i) => {
+      const base = { id: m.id || generateRkey(), title: (m.title || '').trim() || 'Milestone', order: i }
+      if (m.trackerUri) return { ...base, trackerUri: m.trackerUri }
+      return { ...base, done: false }
+    })
+}
+
+/** A time tracker holds at most this many categories (a choice list, as many choices)... */
+export const MAX_CATEGORIES = 64
+/** ...each at most this many graphemes (never cut mid-emoji)... */
+export const CATEGORY_MAX_CHARS = 40
+/** ...and at most this many UTF-8 bytes (the lexicon item's `maxLength`). */
+export const CATEGORY_MAX_BYTES = 80
+
+/** A category (or choice) name clamped to 40 graphemes and 80 bytes. */
+export function clampCategory(s) {
+  return clampText(s, CATEGORY_MAX_CHARS, CATEGORY_MAX_BYTES)
+}
+
+/**
+ * Add a typed category: the next list, or null when it cannot go in (blank,
+ * already there, or the list is full).
+ */
+export function addCategory(list, text) {
+  const items = list || []
+  const t = clampCategory(String(text || '').trim()).trim()
+  if (!t || items.includes(t) || items.length >= MAX_CATEGORIES) return null
+  return [...items, t]
+}
+
+/** A category list ready to store: trimmed, clamped, no blanks, no repeats, at most 64. */
+export function cleanCategories(list) {
+  const out = []
+  for (const c of list || []) {
+    const t = clampCategory(String(c ?? '').trim()).trim()
+    if (t && !out.includes(t)) out.push(t)
+    if (out.length >= MAX_CATEGORIES) break
+  }
+  return out
+}
+
+/** A choice list's words (`vocabulary`), held to the same limits as categories. */
+export const cleanChoices = cleanCategories
+
+/* ---- the fields ------------------------------------------------------------ */
+
+/**
+ * The draft → the tracker record's fields for `createTracker(substrate,
+ * fields, { space })`: the shared fields, the input method, the per-kind
+ * config and the goal. Datetimes are full ISO and every figure is a scaled
+ * integer. `now` dates a project's start and a connection's `connectedAt`.
+ */
+export function buildFields(draft, { now = new Date() } = {}) {
+  const { substrate, inputMethod } = draft
+  const config = draft.config || {}
+  const scale = clamp6(config.scale)
+  const base = { name: (draft.name || '').trim() }
+  if (draft.visibility === 'public' || draft.visibility === 'unlisted') base.visibility = draft.visibility
+  if ((draft.description || '').trim()) base.description = draft.description.trim()
+  if (draft.icon) base.icon = draft.icon
+  if (draft.color && draft.color !== 'grey') base.color = draft.color
+  if (draft.engagement) base.engagement = draft.engagement
+
+  if (substrate === 'project') {
+    base.milestones = serializeMilestones(config.milestones || [])
+    base.startDate = now.toISOString()
+    if (config.targetDate) base.targetDate = new Date(`${config.targetDate}T00:00:00`).toISOString()
+    return base
+  }
+
+  base.inputMethod = substrate === 'dataset' ? 'form' : inputMethod
+
+  if (isConnectable({ substrate }) && draft.connection) {
+    const conn = cleanConnection(draft.connection)
+    if (conn) base.connection = { ...conn, connectedAt: now.toISOString() }
+  }
+
+  if (substrate === 'number') {
+    if (inputMethod === 'toggle') {
+      base.scale = 0
+    } else if (inputMethod === 'counter') {
+      base.scale = 0
+      if ((config.unit || '').trim()) base.unit = config.unit.trim()
+      const step = Math.max(1, Math.floor(Number(config.step) || 1))
+      if (step > 1) base.entry = { step }
+      const presets = serializePresets(config.presets, 0)
+      if (presets) base.presets = presets
+    } else if (inputMethod === 'value') {
+      if ((config.unit || '').trim()) base.unit = config.unit.trim()
+      base.scale = scale
+      const presets = serializePresets(config.presets, scale)
+      if (presets) base.presets = presets
+    } else if (inputMethod === 'rating') {
+      base.scale = 0
+      const r = cleanRating(config.rating)
+      if (r) base.rating = r
+    }
+  } else if (substrate === 'time') {
+    base.categories = cleanCategories(config.categories)
+  } else if (substrate === 'list') {
+    if (inputMethod === 'choice') {
+      const vocab = cleanChoices(config.vocabulary)
+      if (vocab.length) base.vocabulary = vocab
+    }
+  } else if (substrate === 'dataset') {
+    const fields = serializeFields(config.fields || [])
+    base.fields = fields
+    const numericKeys = fields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)
+    const rollups = serializeRollups(config.rollups || [], numericKeys)
+    if (rollups) base.rollups = rollups
+  } else if (substrate === 'game') {
+    base.format = config.format === 'solo' ? 'solo' : 'versus'
+    if (config.entryMode && config.entryMode !== 'generic') base.entryMode = config.entryMode
+    const roundFields = serializeFields(config.roundFields || [])
+    base.roundFields = roundFields
+    const numericKeys = roundFields.filter((f) => NUMERIC_FIELD_TYPES.includes(f.type)).map((f) => f.key)
+    const rollups = serializeRollups(config.rollups || [], numericKeys)
+    if (rollups) base.rollups = rollups
+    if (config.scoring?.key) {
+      base.scoring = {
+        key: config.scoring.key,
+        aggregation: config.scoring.aggregation || 'sum',
+        direction: config.scoring.direction || 'high',
+      }
+    }
+    if (config.resultMode) base.resultMode = config.resultMode
+  }
+
+  if (draft.goal && draft.goal.type) base.goal = draft.goal
+  return base
+}
+
+/**
+ * What stops Create, in words for the button ('' when nothing does): a name,
+ * and for a dataset or a game at least one named column.
+ */
+export function blockerFor(d) {
+  if (!d?.name?.trim()) return 'Name it to continue'
+  const c = d.config || {}
+  if (d.substrate === 'dataset' && serializeFields(c.fields || []).length === 0) {
+    return (c.fields || []).length ? 'Name your column to continue' : 'Add a column to continue'
+  }
+  if (d.substrate === 'game' && serializeFields(c.roundFields || []).length === 0) {
+    return (c.roundFields || []).length ? 'Name your score column to continue' : 'Add a score column to continue'
+  }
+  return ''
+}
+
+/**
+ * A yes-or-no with no goal yet gets a habit goal when the goal step opens: a
+ * daily streak, or (for something to break) a daily limit of 0. Still
+ * removable. Any other draft comes back unchanged.
+ */
+export function withDefaultGoal(d) {
+  if (d.goal || d.substrate !== 'number' || d.inputMethod !== 'toggle') return d
+  const goal =
+    ((d.config || {}).polarity || 'good') === 'bad'
+      ? { type: 'limit', targetValue: 0, direction: 'decrease', cadence: { frequency: 'daily' } }
+      : { type: 'streak', cadence: { frequency: 'daily' } }
+  return { ...d, goal }
+}
+
+/* ---- the kinds to start from ----------------------------------------------- */
+
+const byId = (id) => PRESET_CATALOG.find((p) => p.id === id)
+
+/** `list · note` has no catalogue tile, so New tracker carries its own preset. */
+export const NOTE_PRESET = {
+  id: 'note',
+  label: 'Note',
+  blurb: 'Quick lines',
+  icon: 'PenLine',
+  substrate: 'list',
+  inputMethod: 'note',
+  defaults: {},
+}
+
+const PRESET_FOR = {
+  counter: byId('counter'),
+  measurement: byId('measurement'),
+  yesno: byId('yesno'),
+  rating: byId('rating'),
+  stopwatch: byId('stopwatch'),
+  note: NOTE_PRESET,
+  choice: byId('choice'),
+  multifield: byId('multifield'),
+  game: byId('game'),
+  project: byId('project'),
+}
+
+/**
+ * The kinds New tracker offers, grouped by substrate: `[{ name, options:
+ * [{ id, name, sub, preset }] }]`. `preset` is the PRESET_CATALOG object a
+ * pick applies.
+ */
+export const OPTION_GROUPS = [
+  {
+    name: 'Number',
+    options: [
+      { id: 'yesno', name: 'Yes or no', sub: 'Meditated, vitamins' },
+      { id: 'counter', name: 'A count', sub: 'Glasses of water, pages' },
+      { id: 'measurement', name: 'An amount', sub: 'Km run, kg, money' },
+      { id: 'rating', name: 'A rating', sub: 'Mood, energy, pain' },
+    ],
+  },
+  { name: 'Time', options: [{ id: 'stopwatch', name: 'Time spent', sub: 'Sleep, practice, a clock' }] },
+  {
+    name: 'List',
+    options: [
+      { id: 'note', name: 'Notes', sub: 'A garden log, a journal' },
+      { id: 'choice', name: 'Pick from a list', sub: 'One of your own words, like what you cooked' },
+    ],
+  },
+  { name: 'Dataset', options: [{ id: 'multifield', name: 'A form', sub: 'Workouts, meals' }] },
+  { name: 'Games', options: [{ id: 'game', name: 'Scores', sub: 'A match at a time: darts, tennis, golf' }] },
+  { name: 'Project', options: [{ id: 'project', name: 'A project', sub: 'Steps to a finish line' }] },
+]
+  .map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, preset: PRESET_FOR[o.id] })).filter((o) => o.preset) }))
+  .filter((g) => g.options.length)
+
+/** The option whose preset is chosen, or null. */
+export function optionForPreset(presetId) {
+  for (const g of OPTION_GROUPS) for (const o of g.options) if (o.preset.id === presetId) return o
+  return null
+}
+
+/** The preset for a substrate + input (the first of the substrate when the input has none), or null. */
+export function presetFor(substrate, inputMethod) {
+  for (const g of OPTION_GROUPS) {
+    for (const o of g.options) {
+      if (o.preset.substrate === substrate && (o.preset.inputMethod || null) === (inputMethod || null)) return o.preset
+    }
+  }
+  for (const g of OPTION_GROUPS) for (const o of g.options) if (o.preset.substrate === substrate) return o.preset
+  return null
+}
+
+/**
+ * Apply a kind: re-seed the config from its defaults and drop a goal or a
+ * connection tuned for the old kind, never touching what was typed.
+ */
+export function applyPreset(d, p) {
+  return {
+    ...d,
+    substrate: p.substrate,
+    inputMethod: p.inputMethod,
+    presetId: p.id,
+    config: { ...(p.defaults || {}) },
+    connection: null,
+    connectionBackfill: false,
+    goal: null,
+  }
+}
+
+/** Pick a kind: re-picking the kind already chosen keeps the tuned draft. */
+export function pickPreset(d, p) {
+  return d.presetId === p.id ? d : applyPreset(d, p)
+}
+
+/**
+ * Start counting a collection: the draft becomes a number amount (unless it
+ * already is a number) with a default connection to fill in.
+ */
+export function withConnection(d) {
+  const base = d.substrate === 'number' ? d : applyPreset(d, presetFor('number', 'value'))
+  return { ...base, connection: d.connection || { metric: 'count', dateField: 'createdAt' } }
+}
+
+/**
+ * A parsed spec (`spec.js#parseSpec`) → an editable draft: figures back to
+ * real-valued strings, columns back to editor rows. null without a substrate.
+ */
+export function draftFromSpec(res) {
+  const v = res?.value
+  if (!v?.substrate) return null
+  const substrate = v.substrate
+  const methods = INPUT_METHODS[substrate] || []
+  const inputMethod = v.inputMethod && methods.includes(v.inputMethod) ? v.inputMethod : methods[0] || null
+  const c = v.config || {}
+  const scale = clamp6(c.scale)
+
+  const config = {}
+  if (c.unit) config.unit = c.unit
+  if (scale) config.scale = scale
+  if (c.rating) config.rating = { ...c.rating, labels: c.rating.labels || [] }
+  if (c.categories) config.categories = c.categories
+  if (c.vocabulary) config.vocabulary = c.vocabulary
+  if (c.presets) config.presets = deserializePresets(c.presets, scale)
+  if (c.entry?.step != null) config.step = Math.max(1, Math.round(fromStored(c.entry.step, scale)))
+  if (substrate === 'dataset') {
+    config.fields = toDraftRoundFields(c.fields || [])
+    config.rollups = (c.rollups || []).map((r) => ({ id: generateRkey(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
+  }
+  if (substrate === 'game') {
+    Object.assign(config, presetFor('game', 'scorecard')?.defaults || {})
+    config.roundFields = c.fields?.length ? toDraftRoundFields(c.fields) : toDraftRoundFields(config.roundFields || [])
+  }
+  if (substrate === 'project') config.milestones = []
+
+  const preset = presetFor(substrate, inputMethod)
+  return {
+    ...EMPTY_DRAFT,
+    substrate,
+    inputMethod,
+    presetId: preset?.id || null,
+    name: v.name || '',
+    description: v.description || '',
+    color: v.color || '',
+    // No visibility line leaves it unset, as a typed draft does (D-6).
+    visibility: v.visibility === 'public' || v.visibility === 'unlisted' ? v.visibility : undefined,
+    engagement: v.engagement || '',
+    config,
+    connection: c.connection || null,
+    goal: v.goal || null,
+  }
+}
+
+/** A pasted spec read back as `[key, value]` pairs, for the person to check. */
+export function specReadBack(d) {
+  const scale = clamp6(d.config?.scale)
+  const unit = (d.config?.unit || '').trim()
+  const method = INPUT_METHOD_META[d.inputMethod]?.label
+  const out = [
+    ['name', d.name || 'Unnamed'],
+    ['kind', `${d.substrate}${method ? ` · ${method.toLowerCase()}` : ''}`],
+  ]
+  if (unit || scale) out.push(['unit', `${unit || 'none'}${scale ? ` · step ${1 / 10 ** scale}` : ''}`])
+  const presets = serializePresets(d.config?.presets, scale)
+  if (presets) out.push(['quick picks', presets.map((p) => formatNum(fromStored(p.value, scale))).join(' · ')])
+  if ((d.config?.categories || []).length) out.push(['categories', d.config.categories.join(' · ')])
+  if ((d.config?.vocabulary || []).length) out.push(['choices', d.config.vocabulary.join(' · ')])
+  const columns = serializeFields(d.config?.fields || [])
+  if (columns.length) out.push(['columns', columns.map((f) => f.label).join(' · ')])
+  if (d.goal) out.push(['goal', goalLine(d.goal, scale, d.substrate)])
+  if (d.connection?.collection) out.push(['connection', `${d.connection.collection} · ${d.connection.metric || 'count'}`])
+  const lab = labelOf(d.color)
+  out.push(['colour', lab ? labelName(lab) : 'None'])
+  out.push(['who sees it', d.visibility === 'public' ? 'Public' : d.visibility === 'unlisted' ? 'Off your profile' : 'Your default'])
+  return out
+}
+
+/* ---- onboarding presets (merged with onboardingPresets#buildPresetFields) --- */
+
+// A preset's goal descriptor (REAL figures: `{ type, frequency,
+// timesPerPeriod, rate, basis, key, aggregation, direction, targetValue,
+// dueInDays }`) → the stored #goal, as `buildPresetFields` builds it: the
+// target scaled into the record's units (a count target stays a whole
+// number), a deadline `dueInDays` from `now` as a full ISO datetime.
+function presetGoal(g, scale, now) {
+  if (!g || !g.type) return undefined
+  if (g.type === 'streak') {
+    const cadence = { frequency: g.frequency || 'daily' }
+    if (g.timesPerPeriod > 1) cadence.timesPerPeriod = g.timesPerPeriod
+    if (g.rate != null) cadence.rate = g.rate
+    return { type: 'streak', cadence }
+  }
+  if (g.type === 'reach') {
+    const basis = g.basis || 'value'
+    const goal = { type: 'reach', basis, aggregation: g.aggregation || 'sum', direction: g.direction || 'increase' }
+    if (g.key) goal.key = g.key
+    if (g.targetValue != null) goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : toStored(g.targetValue, scale)
+    if (g.dueInDays) goal.deadline = new Date(now.getTime() + g.dueInDays * 86400000).toISOString()
+    return goal
+  }
+  return undefined
+}
+
+/**
+ * An onboarding preset (`constants/onboardingPresets.js`, REAL figures, its
+ * dataset and game columns in their stored shape) → a New tracker draft, so
+ * it is serialized by `buildFields` like a tracker made by hand. A list or a
+ * game reach counts entries (`basis: 'count'`); a dataset goal's target is
+ * scaled by the bound column's `scale`; a game's result defaults to derived.
+ *
+ * @param {object} p  a preset (`getPreset(id)`)
+ * @param {{ now?: Date }} [opts]  dates a goal deadline
+ */
+export function draftFromPreset(p, { now = new Date() } = {}) {
+  if (!p?.substrate) return null
+  const substrate = p.substrate
+  const scale = substrate === 'number' && p.inputMethod !== 'rating' ? clamp6(Math.trunc(Number(p.scale) || 0)) : 0
+  const config = {}
+  let inputMethod = p.inputMethod || null
+  if (substrate === 'number') {
+    if (p.unit) config.unit = p.unit
+    if (scale) config.scale = scale
+    if (p.inputMethod === 'rating' && p.rating) config.rating = { min: p.rating.min ?? 1, max: p.rating.max ?? 5, labels: p.rating.labels || [] }
+    if (Array.isArray(p.presets) && p.presets.length) config.presets = deserializePresets(p.presets, scale)
+  } else if (substrate === 'time') {
+    inputMethod = 'clock'
+    config.categories = p.categories || []
+  } else if (substrate === 'list') {
+    inputMethod = p.inputMethod || 'composer'
+    if (Array.isArray(p.vocabulary) && p.vocabulary.length) config.vocabulary = p.vocabulary
+  } else if (substrate === 'dataset') {
+    inputMethod = 'form'
+    config.fields = toDraftRoundFields(p.fields || [])
+    config.rollups = (p.rollups || []).map((r) => ({ id: generateRkey(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
+  } else if (substrate === 'game') {
+    inputMethod = 'scorecard'
+    config.format = p.format === 'solo' ? 'solo' : 'versus'
+    if (p.entryMode) config.entryMode = p.entryMode
+    config.roundFields = toDraftRoundFields(p.roundFields || [])
+    config.rollups = (p.rollups || []).map((r) => ({ id: generateRkey(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
+    if (p.scoring?.key) config.scoring = { ...p.scoring }
+    config.resultMode = p.resultMode || 'derived'
+  } else if (substrate === 'project') {
+    inputMethod = null
+    config.milestones = (p.milestones || []).map((title) => ({ id: generateRkey(), title }))
+  }
+
+  const goalScale = substrate === 'number' ? scale : substrate === 'dataset' ? clamp6(Math.trunc(Number(p.goal?.scale) || 0)) : 0
+  let goal = substrate === 'project' ? undefined : presetGoal(p.goal, goalScale, now)
+  if (goal && goal.type === 'reach' && (substrate === 'list' || substrate === 'game')) goal = { ...goal, basis: 'count' }
+
+  return {
+    ...EMPTY_DRAFT,
+    substrate,
+    inputMethod,
+    presetId: presetFor(substrate, inputMethod)?.id || null,
+    name: p.name || '',
+    description: substrate === 'list' ? p.description || '' : '',
+    icon: p.icon || '',
+    color: p.color || '',
+    config,
+    connection: substrate === 'number' && p.connection ? p.connection : null,
+    goal: goal || null,
+  }
+}
+
+/**
+ * An onboarding preset's `createTracker` fields through the one producer:
+ * `buildFields(draftFromPreset(p))`. What `buildPresetFields` wrote, with two
+ * defaults now explicit (a yes-or-no stores `scale: 0`, a manual step
+ * `done: false`) and the list limits applied. Visibility is left to
+ * `createTracker` (the account default), as before.
+ */
+export function presetFields(p, { now = new Date() } = {}) {
+  const d = draftFromPreset(p, { now })
+  return d ? buildFields(d, { now }) : null
+}
+
+/* ---- read-backs ------------------------------------------------------------ */
+
+const PERIOD_DAYS = { day: 1, daily: 1, week: 7, weekly: 7, month: 30, monthly: 30, year: 365, yearly: 365 }
+const PERIOD_WORD = { day: 'a day', daily: 'a day', week: 'a week', weekly: 'a week', month: 'a month', monthly: 'a month', year: 'a year', yearly: 'a year' }
+
+/**
+ * The period a draft goal counts over, or null for none. A `sum` or `latest`
+ * reach with no `period` is an ALL-TIME total: it has no per-day pace and
+ * nothing may call it "a week".
+ */
+export function draftGoalPeriod(goal) {
+  if (!goal) return null
+  if (goal.period) return goal.period
+  if (goal.type === 'streak' || goal.type === 'limit') return goal.cadence?.frequency || 'daily'
+  if (goal.type === 'reach' && goal.aggregation === 'mean') return 'week'
+  return null
+}
+
+/**
+ * The per-day figure a reach or limit goal asks for, `{ pace, label }`
+ * ("2.9 km a day", "30m a day"), or null when there is none (no goal, a
+ * streak, a range, an all-time total, no real target). A mean is already
+ * per day; a sum is spread over its period.
+ */
+export function previewPace(goal, scale = 0, unit = '', substrate = '') {
+  if (!goal || (goal.type !== 'reach' && goal.type !== 'limit')) return null
+  if (goal.targetValue == null) return null
+  const target = fromStored(goal.targetValue, scale)
+  if (!Number.isFinite(target) || target <= 0) return null
+  const period = draftGoalPeriod(goal)
+  if (!period) return null
+  const days = goal.aggregation === 'mean' ? 1 : PERIOD_DAYS[period] || 7
+  const per = target / days
+  const label =
+    substrate === 'time'
+      ? `${formatDurationPadded(Math.round(per))} a day`
+      : `${formatNum(Math.round(per * 10) / 10)}${unit ? ` ${unit}` : ''} a day`
+  return { pace: per, label }
+}
+
+// A goal figure in its substrate's words: a time target is seconds, read as a duration.
+function goalFigure(draft, value) {
+  if (draft.substrate === 'time') return formatDurationPadded(value)
+  const scale = draft.substrate === 'number' ? clamp6(draft.config?.scale) : 0
+  return formatNum(fromStored(value, scale))
+}
+
+// A target counts only once it is a real, positive figure.
+function realTarget(goal) {
+  if (!goal || goal.targetValue == null) return null
+  const v = Number(goal.targetValue)
+  return Number.isFinite(v) && v > 0 ? v : null
+}
+
+/** "Run · km · Brick · reach 20 a week": the draft read back in one line. */
+export function summaryLine(draft, { substrateLabel = '' } = {}) {
+  const parts = []
+  if (draft.name?.trim()) parts.push(draft.name.trim())
+  else if (substrateLabel) parts.push(substrateLabel)
+  const unit = (draft.config?.unit || '').trim()
+  if (unit) parts.push(unit)
+  const lab = labelOf(draft.color)
+  if (lab) parts.push(labelName(lab))
+  const g = draft.goal
+  const target = realTarget(g)
+  if (g?.type === 'streak') {
+    parts.push(`streak ${PERIOD_WORD[g.cadence?.frequency || 'daily'] || 'a day'}`)
+  } else if (g?.type === 'reach' && target != null) {
+    if (g.aggregation === 'mean') parts.push(`average ${goalFigure(draft, target)} a day`)
+    else {
+      const per = PERIOD_WORD[draftGoalPeriod(g)]
+      parts.push(`reach ${goalFigure(draft, target)}${per ? ` ${per}` : ''}`)
+    }
+  } else if (g?.type === 'limit' && target != null) {
+    parts.push(`under ${goalFigure(draft, target)}`)
+  } else if (g?.type === 'range') {
+    parts.push('a range')
+  }
+  return parts.join(' · ')
+}
+
+/**
+ * The line a preview prints under the name: the goal as the tracker will
+ * read it ("20 km a week", "Every day", "8 a day on average"), or
+ * "No goal yet".
+ */
+export function previewReading(draft) {
+  const unit = (draft.config?.unit || '').trim()
+  const g = draft.goal
+  if (!g?.type) return 'No goal yet'
+  if (g.type === 'streak') {
+    const every = PERIOD_WORD[g.cadence?.frequency || 'daily'] || 'a day'
+    const times = Number(g.cadence?.timesPerPeriod) || 1
+    return times > 1 ? `${times} times ${every}` : `Every ${every.replace(/^an? /, '')}`
+  }
+  const target = realTarget(g)
+  if ((g.type === 'reach' || g.type === 'limit') && target != null) {
+    const fig = goalFigure(draft, target)
+    const u = draft.substrate === 'time' || !unit ? '' : ` ${unit}`
+    if (g.type === 'reach' && g.aggregation === 'mean') return `${fig}${u} a day on average`
+    const per = PERIOD_WORD[draftGoalPeriod(g)]
+    return `${g.type === 'limit' ? 'Under ' : ''}${fig}${u}${per ? ` ${per}` : ''}`
+  }
+  if (g.type === 'range') return unit ? `Inside a range · ${unit}` : 'Inside a range'
+  return 'No goal yet'
+}
+
+const NAME_PLACEHOLDER = {
+  toggle: 'Floss',
+  counter: 'Water',
+  value: 'Run',
+  rating: 'Mood',
+  clock: 'Reading',
+  note: 'Garden log',
+  composer: 'Journal',
+  choice: 'Workout',
+  form: 'Strength',
+  scorecard: 'Darts',
+}
+
+/** The example name the Name field offers for a kind ("Run", "Garden log"). */
+export function namePlaceholder(substrate, inputMethod) {
+  return NAME_PLACEHOLDER[inputMethod] || (substrate === 'project' ? 'Kitchen reno' : 'Tracker')
+}

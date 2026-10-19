@@ -10,6 +10,9 @@
 // action on its own.
 
 import { externalEmbed } from './richtext.js'
+import { ogImageUrl, shareUrl } from './og.js'
+import { rankDescriptor } from './challenge.js'
+import { pluralize } from './format.js'
 
 // No final brand yet (see CLAUDE.md). Neutral, honest naming.
 export const APP_NAME = 'tracker'
@@ -106,4 +109,113 @@ export function widgetCardEmbed({ link, title, valueText, image }) {
     description: valueText ? `${valueText} · ${TAGLINE}` : TAGLINE,
     image,
   })
+}
+
+// ---- whole compose payloads (salvaged from the legacy share buttons) ----
+//
+// Each returns the `openBskyCompose` payload (data-map §2.19): `{ kind,
+// message, mentions?, embed, link, ogImageUrl }`. The link goes through the
+// `/s` share route with the sharer's referral code (`session.handle`, else
+// their DID), so it unfurls anywhere and attributes a sign-up.
+
+const refOf = (session) => session?.handle || session?.did
+
+// Where a shared link lands in the new UI (spec §6, data-map §5.6). These
+// links are public and permanent, so they name routes that keep resolving:
+// a challenge's own permalink (the record route renders the challenge page),
+// else Groups and challenges; a board lands on Trackers, board. A caller may
+// pass its own `to` (the legacy screens keep theirs until the swap).
+export const GROUPS_PATH = '/friends/groups'
+export const BOARD_PATH = '/trackers/board'
+const PUBLIC_RECORD = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
+
+/** The permalink a challenge's share link opens: `/profile/:did/:nsid/:rkey`, else Groups. */
+export function challengeSharePath(challenge) {
+  const m = PUBLIC_RECORD.exec(challenge?.uri || '')
+  return m ? `/profile/${m[1]}/${m[2]}/${m[3]}` : GROUPS_PATH
+}
+
+// The invite body in the new UI's words. `challengeInviteText` above keeps
+// the legacy screens' "league" until they are deleted.
+function challengeInviteMessage({ challengeName, unit, goalType } = {}) {
+  const name = challengeName || 'a challenge'
+  const how = goalType === 'streak' ? 'the longest streak' : goalType === 'limit' ? 'staying under the cap' : unit ? `the most ${unit}` : 'the top spot'
+  return `I started a challenge on ${APP_NAME}: “${name}”. Come compete for ${how}.`
+}
+
+function challengeInviteEmbed({ link, challengeName, description }) {
+  return externalEmbed({
+    uri: link,
+    title: `${challengeName || 'Challenge'} · ${APP_NAME}`,
+    description: description || 'Join this challenge and track together on the AT Protocol.',
+  })
+}
+
+/**
+ * The Bluesky invite to a challenge: the invitees @-mentioned (`mentions`:
+ * `[{ did, handle }]`; rows without a handle are dropped, since a mention
+ * facet needs one), the challenge link card, and its OG image. `challenge` is
+ * the record (`{ value }`) or its value. Never offer it for a challenge in a
+ * space: a public post would name a door nobody outside the space can open.
+ */
+export function challengeInvitePayload({ challenge, mentions = [], session = null, to = null } = {}) {
+  const v = challenge?.value ?? challenge ?? {}
+  const og = {
+    kind: 'challenge',
+    title: v.name || 'Challenge',
+    subtitle: v.description || rankDescriptor(v),
+    handle: session?.handle,
+  }
+  const link = shareUrl({ ...og, ref: refOf(session), to: to || challengeSharePath(challenge) })
+  return {
+    kind: 'challenge',
+    message: challengeInviteMessage({ challengeName: v.name, unit: v.template?.unit, goalType: v.goal?.type }),
+    mentions: (mentions || []).filter((m) => m?.did && m?.handle).map((m) => ({ did: m.did, handle: m.handle })),
+    embed: challengeInviteEmbed({ link, challengeName: v.name, description: v.description }),
+    link,
+    ogImageUrl: ogImageUrl(og),
+  }
+}
+
+/**
+ * Share a whole board (a dashboard): its title and how many charts it holds.
+ * The link lands on Trackers, board (`to` overrides).
+ */
+export function reportSharePayload({ title, widgetCount = 0, session = null, to = BOARD_PATH } = {}) {
+  const name = title || 'Untitled board'
+  const sub = pluralize(widgetCount, 'chart')
+  const og = { kind: 'log', title: name, subtitle: sub, handle: session?.handle }
+  const link = shareUrl({ ...og, ref: refOf(session), to })
+  return {
+    kind: 'log',
+    message: widgetPostText({ title: name, sublabel: sub }),
+    embed: widgetCardEmbed({ link, title: name, valueText: sub }),
+    link,
+    ogImageUrl: ogImageUrl(og),
+  }
+}
+
+/**
+ * Share one chart's headline figure: `heading` (the chart's title) and
+ * `headline` (`{ value, unit?, sublabel? }`). Null without a headline. The
+ * link lands on Trackers, board (`to` overrides).
+ */
+export function widgetSharePayload({ heading, headline, session = null, to = BOARD_PATH } = {}) {
+  if (!headline) return null
+  const valueText = `${headline.value}${headline.unit ? ` ${headline.unit}` : ''}`.trim()
+  const og = {
+    kind: 'log',
+    title: heading,
+    value: valueText,
+    subtitle: headline.sublabel || undefined,
+    handle: session?.handle,
+  }
+  const link = shareUrl({ ...og, ref: refOf(session), to })
+  return {
+    kind: 'log',
+    message: widgetPostText({ title: heading, valueText, sublabel: headline.sublabel }),
+    embed: widgetCardEmbed({ link, title: heading, valueText }),
+    link,
+    ogImageUrl: ogImageUrl(og),
+  }
 }

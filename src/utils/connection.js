@@ -8,7 +8,7 @@
 // existing metric / heatmap / progress path (utils/metrics.js) renders them
 // unchanged. Values are scaled to the tracker's `scale`, matching manual entries.
 
-import { toStored } from './scale.js'
+import { toStored, fromStored } from './scale.js'
 
 // Does this tracker pull its data from a connected collection?
 export function hasConnection(tracker) {
@@ -203,4 +203,37 @@ export function summarizeEntries(entries, metric = 'count') {
   const days = entries.length
   const total = entries.reduce((s, e) => s + (Number(e.value?.value) || 0), 0)
   return { days, total, metric }
+}
+
+/**
+ * Does this look like an NSID (at least three dot-separated segments, each a
+ * letter then letters, digits or hyphens)? For accepting a typed collection.
+ */
+export function looksLikeNsid(s) {
+  return /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){2,}$/i.test(String(s ?? '').trim())
+}
+
+/**
+ * The day a connection's "past" ends: its `connectedAt` local day for one
+ * already connected, else today (`now`). The same boundary the sync tags
+ * `backfill: true` at.
+ */
+export function previewWindowStart(connection, now = new Date()) {
+  return localDateOf(connection?.connectedAt) || localDateOf(now.toISOString())
+}
+
+/**
+ * A connection preview's figures. `res` is `previewConnection`'s result
+ * (`{ entries, records, capped, ... }`, entries scaled to `scale`); returns it
+ * with `days` (days that have a value), `total` (the real, unscaled sum) and
+ * `past` (days before `previewWindowStart`, which arrive only through an
+ * import). Null without a result.
+ */
+export function summarizePreview(res, connection, scale = 0, now = new Date()) {
+  if (!res) return null
+  const entries = res.entries || []
+  const sum = summarizeEntries(entries, connection?.metric || 'count')
+  const start = previewWindowStart(connection, now)
+  const past = entries.filter((e) => (e.value?.date || '') < start).length
+  return { ...res, days: sum.days, total: fromStored(sum.total, scale), past }
 }

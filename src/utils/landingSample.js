@@ -22,7 +22,7 @@
 // Pure: no store, no DOM, no network. `buildLandingSample(now)` is
 // deterministic for a given `now`.
 
-import { dayKey } from './timeline.js'
+import { dayKey } from './dates.js'
 
 export const LANDING_DID = 'did:plc:sampleweek'
 const NS = 'to.atpota.tracker'

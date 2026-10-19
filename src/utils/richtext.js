@@ -70,3 +70,28 @@ export function clampPostText(text, max = 300) {
   const lastSpace = cut.lastIndexOf(' ')
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`
 }
+
+/** Bluesky's post limit, in graphemes. */
+export const POST_MAX_GRAPHEMES = 300
+
+/**
+ * The grapheme budget of a composed post (counted in code points, as
+ * `clampPostText` does): the message plus the mention line appended at send
+ * time ("@a @b", each handle plus "@" and a space, plus the line break).
+ * Returns `{ used, left, max }`; `left` never goes below 0.
+ */
+export function postBudget(message, mentions = [], max = POST_MAX_GRAPHEMES) {
+  const list = mentions || []
+  const m = list.reduce((n, x) => n + (x?.handle?.length || 0) + 2, 0)
+  const used = Array.from(String(message || '')).length + (list.length ? m + 2 : 0)
+  return { used, left: Math.max(0, max - used), max }
+}
+
+/** The host of a link ("bsky.app"), or the input itself when it isn't a URL. */
+export function hostOf(uri) {
+  try {
+    return new URL(uri).host
+  } catch {
+    return uri
+  }
+}

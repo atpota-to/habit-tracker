@@ -1,0 +1,1335 @@
+#!/usr/bin/env node
+/**
+ * check-social-models — the test bench for the social and sharing models
+ * salvaged out of the legacy UI for the Concept D swap (data-map §7.1, §7.2).
+ *
+ * There is no test runner in this repo, so this is one. It covers:
+ *
+ *   - the pure modules: utils/challengeView, utils/challenge (template,
+ *     metric, compatibleTrackers), utils/feedItem, utils/levelText,
+ *     utils/notifications, utils/shareTriggers, utils/shareText (payloads),
+ *     utils/richtext (budget, hostOf), utils/engagement (likeCountWithLocal),
+ *     utils/connection (preview), utils/onboarding (suggestions),
+ *     utils/presetShape and services/reportService#SUBJECT_LABEL;
+ *   - EQUIVALENCE with the legacy code they were copied from, while it still
+ *     exists: the legacy .js view models are imported directly, and functions
+ *     that were local to a legacy .jsx file are pulled out of it with esbuild
+ *     (its components, state and services stubbed; utils and constants
+ *     real). Where the copy was rewritten (spec §7) the check says how;
+ *     everything else must match exactly. Once the legacy files are deleted
+ *     these groups print "skipped" and the pinned assertions still run;
+ *   - the import rules (data-map §7, architecture.md): the pure modules reach
+ *     only src/utils and src/constants, and nothing new reaches the legacy UI;
+ *   - a server render of every salvaged hook against a stubbed store, which
+ *     runs their render paths (the build can't: nothing imports them yet).
+ *
+ *   node scripts/check-social-models.mjs     → exits 0, prints a line per group
+ */
+
+// A PINNED zone and moment (Sunday 18 October 2026, 20:12 in London), so a run
+// reads the same on every machine.
+process.env.TZ = 'Europe/London'
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import {
+  clamp01,
+  fmtDate,
+  windowText,
+  challengeWindow,
+  heroReading,
+  readingText,
+  paceLine,
+  valueFormatter,
+  challengeCount,
+  whenText,
+} from '../src/utils/challengeView.js'
+import {
+  TEMPLATE_KEYS,
+  CHALLENGE_SUBSTRATES,
+  templateFromTracker,
+  buildTemplate,
+  templateFromDraft,
+  metricFor,
+  goalAggregation,
+  compatibleTrackers,
+  rankDescriptor,
+} from '../src/utils/challenge.js'
+import {
+  isTextPayload,
+  isNotes,
+  feedEntryText,
+  feedDetailText,
+  whoOf,
+  trackOf,
+  clockOf,
+  stampOf,
+  engagementWord,
+  feedItemFor,
+  feedItemFromRecords,
+  myFeedItems,
+  runningItem,
+  entriesFromItems,
+  trackerFromRow,
+} from '../src/utils/feedItem.js'
+import { levelWords } from '../src/utils/levelText.js'
+import { TYPE_WORD, notificationTime, textFor, targetFor, clockFor, groupByDay } from '../src/utils/notifications.js'
+import {
+  TRIGGERS,
+  triggersFor,
+  triggerFor,
+  clampEvery,
+  shareUnitWords,
+  everyText,
+} from '../src/utils/shareTriggers.js'
+import {
+  challengeInviteText,
+  challengeCardEmbed,
+  widgetPostText,
+  widgetCardEmbed,
+  challengeInvitePayload,
+  reportSharePayload,
+  widgetSharePayload,
+  challengeSharePath,
+} from '../src/utils/shareText.js'
+import { postBudget, hostOf, POST_MAX_GRAPHEMES } from '../src/utils/richtext.js'
+import { likeCountWithLocal } from '../src/utils/engagement.js'
+import { looksLikeNsid, previewWindowStart, summarizePreview } from '../src/utils/connection.js'
+import {
+  needsOnboarding,
+  buildGroups,
+  groupPresetIds,
+  defaultFolderIds,
+  folderDefsFor,
+  seedItemsFor,
+} from '../src/utils/onboarding.js'
+import { shapeOf, personaShape } from '../src/utils/presetShape.js'
+import { PERSONAS, PRESETS, ESSENTIALS, getPreset, buildPresetFields } from '../src/constants/onboardingPresets.js'
+import { ogImageUrl, shareUrl } from '../src/utils/og.js'
+import { pluralize } from '../src/utils/format.js'
+import { formatDuration, formatDurationPadded } from '../src/utils/duration.js'
+import { formatNum } from '../src/utils/format.js'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+let failures = 0
+let checks = 0
+let skipped = 0
+
+function ok(cond, what) {
+  checks++
+  if (!cond) {
+    failures++
+    console.error(`  ✗ ${what}`)
+  }
+}
+
+function group(name, fn) {
+  console.log(name)
+  return fn()
+}
+
+function skip(name, why) {
+  skipped++
+  console.log(`${name}  (skipped: ${why})`)
+}
+
+// Deep equality by canonical JSON (keys sorted; undefined members dropped, as
+// a record write would drop them).
+function canon(v) {
+  if (Array.isArray(v)) return v.map(canon)
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    const out = {}
+    for (const k of Object.keys(v).sort()) if (v[k] !== undefined) out[k] = canon(v[k])
+    return out
+  }
+  return v
+}
+const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
+const show = (v) => JSON.stringify(v)
+
+/* ==========================================================================
+   Loading the legacy code (while it exists)
+   ========================================================================== */
+
+async function tryImport(rel) {
+  const file = path.join(ROOT, rel)
+  if (!fs.existsSync(file)) return null
+  return import(pathToFileURL(file).href)
+}
+
+let esbuild = null
+try {
+  esbuild = await import('esbuild')
+} catch {
+  esbuild = null
+}
+
+// A stub module for everything the legacy file needs but the check doesn't:
+// any property is the stub again, calling it returns it, and it turns into ''
+// when a template literal or a string join needs a primitive. CommonJS, so a
+// named import of any name resolves (esbuild reads it off the prototype).
+const STUB = `
+const S = new Proxy(function () {}, {
+  get(t, k) {
+    if (k === Symbol.toPrimitive) return () => ''
+    if (k === Symbol.iterator) return function* () {}
+    if (typeof k === 'symbol' || k === 'then') return undefined
+    if (k === 'toString' || k === 'valueOf') return () => ''
+    return S
+  },
+  apply() { return S },
+  construct() { return S },
+})
+module.exports = Object.create(new Proxy({}, { get: (t, k) => (typeof k === 'symbol' || k === 'then' ? undefined : S) }))
+`
+
+/**
+ * Bundle `rel` with esbuild and import it. `names` that the file defines but
+ * doesn't export are exported. Modules under src/utils, src/constants,
+ * node_modules and `real` load for real; `custom` maps a path to module text;
+ * everything else (components, state, services, the router) is a stub.
+ * Returns the module, or null when the file or esbuild is gone.
+ */
+async function loadModule(rel, names = [], { real = [], custom = {}, keep = ['src/utils', 'src/constants'] } = {}) {
+  const file = path.join(ROOT, rel)
+  if (!esbuild || !fs.existsSync(file)) return null
+  let src = fs.readFileSync(file, 'utf8')
+  const missing = names.filter((n) => !new RegExp(`export\\s+(async\\s+)?(function|const|let|class)\\s+${n}\\b`).test(src))
+  if (missing.length) src += `\nexport { ${missing.join(', ')} }\n`
+  const realAbs = new Set(real.map((r) => path.join(ROOT, r)))
+  const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
+  const keepDirs = keep.map((d) => path.join(ROOT, d) + path.sep)
+  const nm = `${path.sep}node_modules${path.sep}`
+  const plugin = {
+    name: 'legacy-stubs',
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, async (args) => {
+        if (args.pluginData?.skip || args.kind === 'entry-point') return undefined
+        if (/^react-router/.test(args.path)) return { path: args.path, namespace: 'stub' }
+        if (!args.path.startsWith('.') && !args.path.startsWith('/')) return undefined
+        const r = await build.resolve(args.path, {
+          resolveDir: args.resolveDir,
+          kind: args.kind,
+          importer: args.importer,
+          pluginData: { skip: true },
+        })
+        if (r.errors.length) return { path: args.path, namespace: 'stub' }
+        if (customAbs[r.path] != null) return { path: r.path, namespace: 'custom' }
+        if (r.path.includes(nm) || realAbs.has(r.path) || keepDirs.some((d) => r.path.startsWith(d))) return { path: r.path }
+        return { path: r.path, namespace: 'stub' }
+      })
+      build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: STUB, loader: 'js' }))
+      build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
+    },
+  }
+  const out = await esbuild.build({
+    stdin: { contents: src, loader: file.endsWith('.jsx') ? 'jsx' : 'js', resolveDir: path.dirname(file), sourcefile: file },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [plugin],
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+}
+
+async function legacy(rel, names, opts) {
+  try {
+    return await loadModule(rel, names, opts)
+  } catch (e) {
+    ok(false, `legacy ${rel} loads (${String(e?.message || e).replace(/data:text\S+/g, '<bundle>').slice(0, 200)})`)
+    return null
+  }
+}
+
+const NAV_STUB = `
+export const calls = (globalThis.__navCalls ||= [])
+export const openChallengeDetail = (...a) => calls.push(['challenge', ...a])
+export const openDetail = (...a) => calls.push(['record', ...a])
+export const openActivity = (...a) => calls.push(['activity', ...a])
+export const openUserProfile = (...a) => calls.push(['profile', ...a])
+`
+const DATASET_REAL = ['src/components/StructuredFieldBuilder.jsx', 'src/components/RollupEditor.jsx', 'src/components/ProjectMilestoneBuilder.jsx']
+
+const L = {
+  leagues: await tryImport('src/utils/leaguesView.js'),
+  feed: await tryImport('src/utils/feedTimeline.js'),
+  profile: await tryImport('src/utils/profileView.js'),
+  home: await tryImport('src/utils/homeView.js'),
+  soloBody: await tryImport('src/utils/soloBodyView.js'),
+  timeline: await tryImport('src/utils/timeline.js'),
+  share: await legacy('src/components/ShareSettings.jsx', ['TRIGGERS', 'triggersFor']),
+  notif: await legacy('src/components/NotificationsSheet.jsx', ['TYPE_WORD', 'textFor', 'navigate', 'groupByDay'], {
+    real: ['src/state/notificationStore.js'],
+    custom: { 'src/state/uiStore.js': NAV_STUB },
+  }),
+  notifStore: await legacy('src/state/notificationStore.js', ['tsOf']),
+  createChallenge: await legacy('src/components/CreateChallengeSheet.jsx', ['templateFromDraft', 'templateFromTracker'], {
+    real: ['src/components/CreateTrackerSheet.jsx', ...DATASET_REAL],
+  }),
+  createTracker: await legacy('src/components/CreateTrackerSheet.jsx', ['buildFields'], { real: DATASET_REAL }),
+  fields: await legacy('src/components/StructuredFieldBuilder.jsx', ['serializeFields']),
+  rollups: await legacy('src/components/RollupEditor.jsx', ['serializeRollups']),
+  feedView: await legacy('src/components/FeedView.jsx', ['isNotes']),
+  compose: await legacy('src/components/BskyComposeSheet.jsx', ['hostOf']),
+  lexicon: await legacy('src/components/LexiconPicker.jsx', ['looksLikeNsid']),
+  onboarding: await legacy('src/components/onboarding/Onboarding.jsx', ['buildGroups']),
+  miniLane: await legacy('src/components/onboarding/MiniLane.jsx', ['shapeOf']),
+  personaGrid: await legacy('src/components/onboarding/PersonaGrid.jsx', ['personaShape'], { real: ['src/components/onboarding/MiniLane.jsx'] }),
+  moderation: await legacy('src/components/ModerationSheet.jsx', ['SUBJECT_LABEL']),
+  report: await legacy('src/components/ReportSheet.jsx', ['SUBJECT_LABEL']),
+}
+const reportService = await legacy('src/services/reportService.js', ['SUBJECT_LABEL', 'subjectLabel'])
+
+/* ==========================================================================
+   Fixtures, in the stored shapes
+   ========================================================================== */
+
+const NOW = new Date(2026, 9, 18, 20, 12, 0, 0) // Sunday 18 October 2026, 20:12
+const NS = 'to.atpota.tracker'
+const DID = 'did:plc:alex'
+const MIRA = 'did:plc:mira'
+const SPACE = `at://${DID}/space/${NS}.personal/self`
+const GROUP = `at://${DID}/space/${NS}.group/3kgroup`
+
+const T = (substrate, rkey, value, { did = DID, space = null } = {}) => ({
+  substrate,
+  uri: space ? `${space}/${did}/${NS}.${substrate}/${rkey}` : `at://${did}/${NS}.${substrate}/${rkey}`,
+  rkey,
+  ...(space ? { space } : {}),
+  value: { $type: `${NS}.${substrate}`, visibility: 'public', createdAt: '2026-09-01T08:00:00.000Z', ...value },
+})
+const E = (t, rkey, value) => ({
+  uri: t.space ? `${t.space}/${DID}/${NS}.entry/${rkey}` : `at://${DID}/${NS}.entry/${rkey}`,
+  rkey,
+  value: { $type: `${NS}.entry`, tracker: t.uri, trackerKind: t.substrate, visibility: t.value.visibility, ...value },
+})
+const at = (day, hh, mm) => new Date(2026, 9, day, hh, mm).toISOString()
+
+const run = T('number', 'run', {
+  name: 'Run',
+  inputMethod: 'value',
+  unit: 'km',
+  scale: 1,
+  color: 'brick',
+  goal: { type: 'reach', aggregation: 'sum', targetValue: 2000, period: 'week' },
+})
+const water = T('number', 'water', { name: 'Water', inputMethod: 'counter', unit: 'glasses', scale: 0, color: 'slate' })
+const stretch = T('number', 'stretch', { name: 'Stretch', inputMethod: 'toggle', scale: 0 })
+const mood = T('number', 'mood', { name: 'Mood', inputMethod: 'rating', scale: 0, rating: { min: 1, max: 5 }, visibility: 'unlisted' })
+const read = T('time', 'read', { name: 'Reading', inputMethod: 'clock', categories: ['Papers', 'Novel'], color: 'plum' })
+const garden = T('list', 'garden', { name: 'Garden log', inputMethod: 'note' })
+const lifts = T('dataset', 'lifts', {
+  name: 'Lifts',
+  inputMethod: 'form',
+  fields: [
+    { key: 'exercise', label: 'Exercise', type: 'text' },
+    { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+  ],
+  rollups: [{ key: 'volume', label: 'Volume', expr: 'reps * 2' }],
+})
+const shed = T('project', 'shed', {
+  name: 'Shed',
+  milestones: [
+    { id: 'm1', title: 'Pour the base', done: true, doneAt: at(17, 15, 0), order: 0 },
+    { id: 'm2', title: 'Walls', order: 1 },
+  ],
+})
+const secret = T('number', 'secret', { name: 'Secret', inputMethod: 'value', unit: 'mg', scale: 0 }, { space: SPACE })
+
+const entriesByTracker = {
+  [run.uri]: [
+    E(run, 'r1', { date: '2026-10-17', value: 84, createdAt: at(17, 7, 40) }),
+    E(run, 'r2', { date: '2026-10-18', value: 59, createdAt: at(18, 7, 40), note: 'Canal loop' }),
+    E(run, 'r3', { date: '2026-10-16', value: 50, createdAt: at(16, 7, 40), visibility: 'unlisted' }),
+    E(run, 'r4', { date: '2026-10-10', value: 30, createdAt: at(10, 7, 40), backfill: true }),
+  ],
+  [water.uri]: [E(water, 'w1', { date: '2026-10-18', value: 6, createdAt: at(18, 12, 0) })],
+  [stretch.uri]: [
+    E(stretch, 's1', { date: '2026-10-18', value: 1, createdAt: at(18, 8, 0) }),
+    E(stretch, 's2', { date: '2026-10-17', value: 0, createdAt: at(17, 8, 0) }),
+  ],
+  [mood.uri]: [E(mood, 'm1', { date: '2026-10-18', value: 4, createdAt: at(18, 20, 0) })],
+  [read.uri]: [
+    E(read, 't1', { date: '2026-10-18', value: 3960, startedAt: at(18, 18, 0), endedAt: at(18, 19, 6), choice: 'Papers', createdAt: at(18, 19, 6) }),
+    E(read, 't2', { date: '2026-10-17', value: 2520, startedAt: at(17, 21, 0), endedAt: at(17, 21, 42), choice: 'Novel', createdAt: at(17, 21, 42) }),
+  ],
+  [garden.uri]: [
+    E(garden, 'g1', { date: '2026-10-18', value: 1, title: 'Beds', note: 'Canal loop, finally dry', createdAt: at(18, 16, 0) }),
+    E(garden, 'g2', { date: '2026-10-15', value: 1, note: 'Mulched', createdAt: at(15, 16, 0) }),
+    E(garden, 'g3', { date: '2026-10-14', value: 1, createdAt: at(14, 16, 0) }),
+  ],
+  [lifts.uri]: [
+    E(lifts, 'l1', {
+      date: '2026-10-17',
+      fields: [{ key: 'exercise', text: 'Squat' }, { key: 'reps', value: 5 }],
+      note: 'Felt good',
+      createdAt: at(17, 18, 0),
+    }),
+  ],
+  [secret.uri]: [E(secret, 'x1', { date: '2026-10-18', value: 3, createdAt: at(18, 9, 0) })],
+}
+const trackers = [run, water, stretch, mood, read, garden, lifts, shed, secret]
+
+/* ==========================================================================
+   challengeView
+   ========================================================================== */
+
+const statuses = [
+  null,
+  { type: 'reach', direction: 'increase', current: 268, target: 400, unit: 'km', met: false, progress: 0.67 },
+  { type: 'reach', direction: 'decrease', current: 80, target: 75, unit: 'kg', met: false },
+  { type: 'reach', direction: 'increase', current: 420, target: 400, unit: 'km', met: true, progress: 1 },
+  { type: 'project', current: 2, target: 5, unit: 'milestones', met: false },
+  { type: 'streak', current: 6, target: null, met: false },
+  { type: 'limit', current: 3600, target: 7200, unit: '', met: false },
+  { type: 'reach', current: 42750, target: 0, unit: 'ml' },
+  { type: 'reach', indeterminate: true },
+  { type: 'reach', current: 'x', target: 4 },
+]
+const windows = [
+  { startDate: '2026-10-01', endDate: '2026-10-31' },
+  { startDate: '2026-11-01T00:00:00.000Z', endDate: '2026-11-30' },
+  { startDate: '2026-09-01', endDate: '2026-09-30' },
+  { startDate: '2026-10-31', endDate: '2026-10-01' },
+  { startDate: '2026-10-18' },
+  {},
+  null,
+]
+const lifecycles = ['active', 'upcoming', 'ended']
+
+group('challengeView · pinned', () => {
+  ok(clamp01(1.4) === 1 && clamp01(-2) === 0 && clamp01(NaN) === 0 && clamp01(0.25) === 0.25, 'clamp01')
+  const w = challengeWindow(windows[0], NOW)
+  ok(w.totalDays === 31 && w.daysElapsed === 18 && w.daysLeft === 13 && w.startsInDays === null, `the October window ${show(w)}`)
+  const up = challengeWindow(windows[1], NOW)
+  ok(up.startsInDays === 14 && up.totalDays === 30, `a window two weeks out ${show(up)}`)
+  ok(challengeWindow(windows[3], NOW).totalDays === null, 'an inverted window has no days')
+  ok(readingText(statuses[1]) === '268 of 400 km', 'a paired reading')
+  ok(readingText(statuses[7]) === '42,750 ml', 'a 0 target is not a target')
+  ok(heroReading(null).big === null && readingText(null) === '', 'no status reads nothing')
+  ok(paceLine(statuses[1], 'active', w) === `On pace for ${formatNum(461.56)} · 10.15/day to stay ahead`, `the pace line ${paceLine(statuses[1], 'active', w)}`)
+  ok(paceLine(statuses[3], 'active', w) === 'Goal met', 'a met goal')
+  ok(paceLine(statuses[1], 'ended', w) === 'Ended, final 268', 'an ended one')
+  ok(paceLine(statuses[1], 'upcoming', w) === null, 'nothing to project before the start')
+  ok(paceLine(statuses[5], 'active', w) === null, 'a streak has no projection')
+  ok(valueFormatter('time', statuses[6]) === formatDurationPadded && valueFormatter('time', statuses[5]) === formatNum, 'time formats as a duration, in the spec voice')
+  ok(readingText(statuses[6], valueFormatter('time', statuses[6])) === '1h of 2h' && formatDurationPadded(3960) === '1h 06m', 'a time reading')
+  ok(challengeCount(1, 0, 0) === '1 challenge', 'one challenge')
+  ok(challengeCount(3, 2, 1) === '3 challenges · 2 running · 1 joined', 'the count line')
+  ok(whenText('active', w) === '13 days left', 'days left')
+  ok(whenText('upcoming', up) === 'Starts in 14 days', 'starts in')
+  ok(whenText('upcoming', { startsInDays: 1 }) === 'Starts in 1 day', 'one day')
+  ok(whenText('active', { daysLeft: 0 }) === 'Ends today', 'the last day')
+  ok(whenText('ended', w) === null && whenText('active', { daysLeft: null }) === null, 'nothing to say')
+  ok(windowText(null) === '' && windowText({}) === '', 'no window, no text')
+  ok(!/—/.test(windowText(windows[0])) && windowText(windows[0]).includes(' – '), 'a range is an en dash, never an em dash')
+})
+
+if (L.leagues) {
+  group('challengeView · same as leaguesView', () => {
+    for (const v of windows) {
+      ok(fmtDate(v?.startDate) === L.leagues.fmtDate(v?.startDate), `fmtDate ${v?.startDate}`)
+      ok(fmtDate(v?.endDate, true) === L.leagues.fmtDate(v?.endDate, true), `fmtDate with year ${v?.endDate}`)
+      ok(windowText(v) === L.leagues.windowText(v) && windowText(v, true) === L.leagues.windowText(v, true), `windowText ${show(v)}`)
+      for (const now of [NOW, new Date(2026, 8, 1), new Date(2026, 11, 25)]) {
+        ok(same(challengeWindow(v, now), L.leagues.challengeWindow(v, now)), `challengeWindow ${show(v)} at ${now.toISOString()}`)
+      }
+    }
+    for (const n of [-1, 0, 0.5, 1, 2, NaN, Infinity]) ok(clamp01(n) === L.leagues.clamp01(n), `clamp01 ${n}`)
+    for (const s of statuses) {
+      for (const fmt of [formatNum, formatDuration]) {
+        ok(same(heroReading(s, fmt), L.leagues.heroReading(s, fmt)), `heroReading ${show(s)}`)
+        ok(readingText(s, fmt) === L.leagues.readingText(s, fmt), `readingText ${show(s)}`)
+      }
+      for (const sub of ['number', 'time', 'list']) {
+        const theirs = L.leagues.valueFormatter(sub, s)
+        ok(valueFormatter(sub, s) === (theirs === formatDuration ? formatDurationPadded : theirs), `valueFormatter ${sub} ${show(s)} (durations padded)`)
+      }
+      for (const lc of lifecycles) {
+        for (const v of windows) {
+          const win = challengeWindow(v, NOW)
+          ok(paceLine(s, lc, win) === L.leagues.paceLine(s, lc, win), `paceLine ${lc} ${show(s)} ${show(v)}`)
+        }
+      }
+    }
+    for (const [t, a, j] of [[0, 0, 0], [1, 1, 0], [3, 2, 1], [12, 0, 4]]) {
+      ok(challengeCount(t, a, j) === L.leagues.leagueCount(t, a, j).replace(/league/g, 'challenge'), `challengeCount ${t} ${a} ${j} says challenge where leagueCount said league`)
+    }
+  })
+} else skip('challengeView · same as leaguesView', 'utils/leaguesView.js is gone')
+
+/* ==========================================================================
+   challenge: templates, the metric, compatible trackers (D-3)
+   ========================================================================== */
+
+group('challenge · templates and the metric', () => {
+  ok(same(TEMPLATE_KEYS, ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']), 'the template keys')
+  ok(same(CHALLENGE_SUBSTRATES, ['number', 'time', 'list', 'dataset', 'project']), `no game challenges ${show(CHALLENGE_SUBSTRATES)}`)
+  ok(same(templateFromTracker(run), { inputMethod: 'value', unit: 'km', scale: 1 }), 'a tracker template keeps the metric only')
+  ok(same(templateFromTracker(lifts), { inputMethod: 'form', fields: lifts.value.fields, rollups: lifts.value.rollups }), 'a dataset template')
+  ok(same(templateFromTracker(null), {}), 'no tracker, no template')
+  let threw = false
+  try {
+    templateFromDraft({ substrate: 'number' })
+  } catch {
+    threw = true
+  }
+  ok(threw, 'templateFromDraft needs its serializer')
+  ok(same(templateFromDraft({ substrate: 'number' }, (d) => ({ ...d, unit: 'km', scale: 2, junk: 1 })), { unit: 'km', scale: 2 }), 'templateFromDraft keeps the template keys of what buildFields returns')
+  const m = metricFor({ tracker: { ...run, value: { ...run.value, scale: 9 } } })
+  ok(same(m, { substrate: 'number', inputMethod: 'value', scale: 6, unit: 'km', rating: null, fields: [], rollups: [] }), `scale clamps to 6 ${show(m)}`)
+  const c = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/c1', value: { substrate: 'time', template: { inputMethod: 'clock', scale: -3 } } }
+  ok(same(metricFor({ challenge: c }), { substrate: 'time', inputMethod: 'clock', scale: 0, unit: '', rating: null, fields: [], rollups: [] }), 'a stored template, scale clamped to 0')
+  ok(metricFor({ tracker: run, challenge: c }).substrate === 'number', 'a tracker wins over a challenge')
+  const draft = { substrate: 'dataset', inputMethod: 'form', config: { scale: '3', unit: 'kg', fields: [{ label: 'Reps', type: 'number' }], rollups: [{ label: 'X', expr: 'reps' }] } }
+  const raw = metricFor({ draft })
+  ok(raw.scale === 3 && raw.unit === 'kg' && raw.fields === draft.config.fields && raw.rollups === draft.config.rollups, 'a draft without serializers keeps its rows')
+  const seen = []
+  const ser = metricFor({ draft }, { serializeFields: (f) => f.map((x) => ({ key: 'reps', ...x })), serializeRollups: (r, keys) => (seen.push(keys), undefined) })
+  ok(same(seen, [['reps']]) && same(ser.rollups, []), 'rollups see the numeric keys, and none is an empty list')
+  ok(same(metricFor(), { substrate: undefined, inputMethod: undefined, scale: 0, unit: '', rating: null, fields: [], rollups: [] }), 'nothing chosen yet')
+  // buildTemplate: the create flow's rule, with the tracker's icon kept (the
+  // store's joinChallengeByClone reads template.icon after the challenge's).
+  const glyph = { ...run, value: { ...run.value, icon: '🏃' } }
+  ok(same(buildTemplate({ tracker: glyph }), { icon: '🏃', inputMethod: 'value', unit: 'km', scale: 1 }), 'a tracker template carries its icon')
+  ok(same(buildTemplate({ tracker: run }), { inputMethod: 'value', unit: 'km', scale: 1 }), 'no icon, no icon key')
+  const stored = { value: { template: { inputMethod: 'clock' } } }
+  ok(buildTemplate({ challenge: stored }) === stored.value.template, 'editing keeps the stored template')
+  const seenDraft = []
+  const fromDraft = buildTemplate({ draft: { substrate: 'number', inputMethod: 'value' }, icon: '🏃' }, (d) => (seenDraft.push(d), { ...d, unit: 'km' }))
+  ok(same(fromDraft, { inputMethod: 'value', unit: 'km' }) && seenDraft[0].icon === '🏃', `a draft template: the icon reaches buildFields but not the template ${show(fromDraft)}`)
+})
+
+if (L.createChallenge && L.createTracker && L.fields && L.rollups) {
+  group('challenge · same as CreateChallengeSheet', () => {
+    for (const t of trackers) ok(same(templateFromTracker(t), L.createChallenge.templateFromTracker(t)), `templateFromTracker ${t.value.name}`)
+    const base = { name: '', description: '', visibility: 'public', icon: '' }
+    const drafts = [
+      { ...base, substrate: 'number', inputMethod: 'value', config: { unit: ' km ', scale: 1, presets: [] } },
+      { ...base, substrate: 'number', inputMethod: 'counter', config: { unit: 'glasses', step: 2 } },
+      { ...base, substrate: 'number', inputMethod: 'toggle', config: {} },
+      { ...base, substrate: 'number', inputMethod: 'rating', config: { rating: { min: 1, max: 5 } } },
+      { ...base, substrate: 'time', inputMethod: 'clock', config: { categories: [' Papers ', '', 'Novel'] } },
+      { ...base, substrate: 'list', inputMethod: 'choice', config: { vocabulary: ['Good', ' ', 'Bad'] } },
+      { ...base, substrate: 'dataset', inputMethod: 'form', config: { fields: [{ label: 'Reps', type: 'number' }, { label: 'Weight', type: 'number', unit: 'kg', scale: 1 }], rollups: [{ label: 'Volume', expr: 'reps * weight' }] } },
+      { ...base, substrate: 'project', config: { milestones: [{ id: 'a', title: 'One' }, { id: 'b', title: 'Two', trackerUri: run.uri, done: true }] } },
+    ]
+    for (const d of drafts) {
+      const mine = templateFromDraft(d, L.createTracker.buildFields)
+      const theirs = L.createChallenge.templateFromDraft(d)
+      ok(same(mine, theirs), `templateFromDraft ${d.substrate}:${d.inputMethod || ''} ${show(mine)} vs ${show(theirs)}`)
+    }
+    // The wizard's scratch metric ran the dataset serializers the same way.
+    const d = drafts[6]
+    const fields = L.fields.serializeFields(d.config.fields)
+    const want = {
+      substrate: 'dataset',
+      inputMethod: 'form',
+      scale: 0,
+      unit: '',
+      rating: null,
+      fields,
+      rollups: L.rollups.serializeRollups(d.config.rollups, fields.filter((f) => ['number', 'rating', 'duration', 'toggle'].includes(f.type)).map((f) => f.key)) || [],
+    }
+    ok(same(metricFor({ draft: d }, { serializeFields: L.fields.serializeFields, serializeRollups: L.rollups.serializeRollups }), want), 'metricFor a scratch dataset draft')
+  })
+} else skip('challenge · same as CreateChallengeSheet', 'the legacy create flow is gone')
+
+group('challenge · compatibleTrackers (D-3)', () => {
+  const ch = (value, uri = `at://${MIRA}/${NS}.challenge/c1`, space = null) => ({ uri, ...(space ? { space } : {}), value: { name: 'Autumn kilometres', startDate: '2026-10-01', endDate: '2026-10-31', visibility: 'public', ...value } })
+  const km = ch({ substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 }, template: { inputMethod: 'value', unit: 'km', scale: 1 } })
+  const ids = (list) => list.map((t) => t.rkey)
+  ok(same(ids(compatibleTrackers(km, trackers)), ['run']), `only Run fits a km sum ${show(ids(compatibleTrackers(km, trackers)))}`)
+  const variants = [
+    ['archived', { ...run, value: { ...run.value, archivedAt: '2026-10-01T00:00:00Z' } }, false],
+    ['unlisted', { ...run, value: { ...run.value, visibility: 'unlisted' } }, false],
+    ['no visibility', { ...run, value: { ...run.value, visibility: undefined } }, false],
+    ['other unit', { ...run, value: { ...run.value, unit: 'mi' } }, false],
+    ['unit case and spaces', { ...run, value: { ...run.value, unit: ' KM ' } }, true],
+    ['other scale', { ...run, value: { ...run.value, scale: 2 } }, false],
+    ['latest goal', { ...run, value: { ...run.value, goal: { type: 'reach', aggregation: 'latest', targetValue: 50 } } }, false],
+    ['default (latest) goal', { ...run, value: { ...run.value, goal: { type: 'reach', targetValue: 50 } } }, false],
+    ['streak goal', { ...run, value: { ...run.value, goal: { type: 'streak', cadence: { frequency: 'daily' } } } }, true],
+    ['no goal', { ...run, value: { ...run.value, goal: undefined } }, true],
+    ['in a space', T('number', 'run2', { ...run.value }, { space: SPACE }), false],
+    ['someone else’s substrate', T('time', 'clock', { unit: 'km', scale: 1 }), false],
+  ]
+  for (const [what, t, want] of variants) ok(compatibleTrackers(km, [t]).length === (want ? 1 : 0), `${what} → ${want ? 'fits' : 'doesn’t fit'}`)
+  const streak = ch({ substrate: 'number', goal: { type: 'streak' }, template: { inputMethod: 'toggle', scale: 0 } })
+  ok(same(ids(compatibleTrackers(streak, trackers)), ['stretch']), `a yes/no streak takes the unitless scale-0 public trackers ${show(ids(compatibleTrackers(streak, trackers)))}`)
+  // water has a unit, mood is unlisted, secret is in a space.
+  const list = ch({ substrate: 'list', goal: { type: 'reach', targetValue: 30 }, template: { inputMethod: 'note' } })
+  ok(same(ids(compatibleTrackers(list, trackers)), ['garden']), 'a list challenge')
+  const listOwnGoal = { ...garden, value: { ...garden.value, goal: { type: 'reach', aggregation: 'mean', targetValue: 2 } } }
+  ok(compatibleTrackers(list, [listOwnGoal]).length === 1, 'a list goal always sums, whatever aggregation it names')
+  const vol = ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum' }, template: { inputMethod: 'form' } })
+  ok(compatibleTrackers(vol, [lifts]).length === 1, 'a dataset tracker with the bound rollup')
+  ok(compatibleTrackers({ ...vol, value: { ...vol.value, goal: { ...vol.value.goal, key: 'tonnage' } } }, [lifts]).length === 0, 'a dataset tracker without the bound rollup')
+  ok(compatibleTrackers({ ...vol, value: { ...vol.value, goal: { type: 'reach', basis: 'field', key: 'reps', aggregation: 'sum' } } }, [lifts]).length === 1, 'a bound field')
+  ok(compatibleTrackers({ ...vol, value: { ...vol.value, goal: { type: 'reach', basis: 'count' } } }, [lifts]).length === 1, 'a row count')
+  // A challenge inside a group space takes trackers in that same space only.
+  const inGroup = ch({ substrate: 'number', visibility: 'unlisted', goal: { type: 'reach', aggregation: 'sum' }, template: { unit: 'km', scale: 1 } }, `${GROUP}/${MIRA}/${NS}.challenge/c2`, GROUP)
+  const groupRun = T('number', 'grun', { ...run.value, visibility: 'unlisted' }, { space: GROUP })
+  const personalRun = T('number', 'prun', { ...run.value }, { space: SPACE })
+  ok(same(ids(compatibleTrackers(inGroup, [run, groupRun, personalRun])), ['grun']), 'a group challenge takes its own space’s tracker, unlisted or not')
+  ok(compatibleTrackers(inGroup, [run, groupRun], (r) => r?.space || null).length === 1, 'a caller’s spaceOf')
+  ok(same(compatibleTrackers(null, trackers), []) && same(compatibleTrackers({ value: {} }, trackers), []), 'no challenge, nothing fits')
+  ok(goalAggregation({ type: 'reach' }, 'number') === 'latest' && goalAggregation({ type: 'reach', aggregation: 'mean' }, 'time') === 'mean', 'reach aggregations')
+  ok(goalAggregation({ type: 'reach', aggregation: 'mean' }, 'game') === 'sum' && goalAggregation({ type: 'limit' }, 'number') === null && goalAggregation(null, 'number') === null, 'count reaches sum; other goals have none')
+  ok(rankDescriptor(km.value) === 'Most km', 'the kept rankDescriptor is untouched')
+})
+
+group('challenge · compatibleTrackers compares the input', () => {
+  const ch = (value) => ({ uri: `at://${MIRA}/${NS}.challenge/c9`, value: { name: 'X', visibility: 'public', ...value } })
+  const ids = (list) => list.map((t) => t.rkey)
+  const pub = (t) => ({ ...t, value: { ...t.value, visibility: 'public' } })
+  const water0 = { ...water, value: { ...water.value, unit: undefined } }
+  // The probe: a unitless, scale-0 yes/no streak. A counter and a rating are
+  // unitless and scale 0 too, but they do not write a yes or a no.
+  const streak = ch({ substrate: 'number', goal: { type: 'streak', cadence: { frequency: 'daily' } }, template: { inputMethod: 'toggle', scale: 0 } })
+  const pool = [water0, pub(mood), stretch]
+  ok(same(ids(compatibleTrackers(streak, pool)), ['stretch']), `a yes/no streak takes only yes/no trackers ${show(ids(compatibleTrackers(streak, pool)))}`)
+  const count = ch({ substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 40 }, template: { inputMethod: 'counter', unit: 'glasses', scale: 0 } })
+  const waterAsValue = { ...water, rkey: 'water2', value: { ...water.value, inputMethod: 'value' } }
+  const waterNoInput = { ...water, rkey: 'water3', value: { ...water.value, inputMethod: undefined } }
+  const waterTimer = { ...water, rkey: 'water4', value: { ...water.value, inputMethod: 'timer' } }
+  ok(same(ids(compatibleTrackers(count, [water, waterAsValue, waterNoInput, waterTimer])), ['water', 'water2', 'water3', 'water4']), 'a counter and a value both write an amount (no input reads as value)')
+  ok(compatibleTrackers({ ...count, value: { ...count.value, template: { unit: 'glasses', scale: 0 } } }, [water]).length === 1, 'a template without an input reads as value')
+  ok(compatibleTrackers({ ...count, value: { ...count.value, template: { inputMethod: 'toggle', unit: 'glasses', scale: 0 } } }, [water]).length === 0, 'a counter does not fit a yes/no')
+  // Ratings: the same span, labels aside.
+  const rate = ch({ substrate: 'number', goal: { type: 'reach', aggregation: 'mean', targetValue: 4 }, template: { inputMethod: 'rating', scale: 0, rating: { min: 1, max: 5 } } })
+  const mood5 = pub(mood)
+  const mood10 = { ...mood5, rkey: 'mood10', value: { ...mood5.value, rating: { min: 1, max: 10 } } }
+  const moodNo = { ...mood5, rkey: 'moodNo', value: { ...mood5.value, rating: undefined } }
+  const moodWords = { ...mood5, rkey: 'moodW', value: { ...mood5.value, rating: { min: 1, max: 5, labels: ['Bad', 'Meh', 'OK', 'Good', 'Great'] } } }
+  ok(same(ids(compatibleTrackers(rate, [mood5, mood10, moodNo, moodWords])), ['mood', 'moodNo', 'moodW']), `a rating needs the same min to max (1 to 5 by default) ${show(ids(compatibleTrackers(rate, [mood5, mood10, moodNo, moodWords])))}`)
+  // Lists: every list input writes one entry.
+  const notes = ch({ substrate: 'list', goal: { type: 'reach', targetValue: 30 }, template: { inputMethod: 'note' } })
+  const composer = { ...garden, rkey: 'g2', value: { ...garden.value, inputMethod: 'composer' } }
+  const choice = { ...garden, rkey: 'g3', value: { ...garden.value, inputMethod: 'choice', vocabulary: ['A'] } }
+  ok(same(ids(compatibleTrackers(notes, [garden, composer, choice])), ['garden', 'g2', 'g3']), 'note, composer and choice all count entries')
+  // Datasets: the bound field must mean the same thing.
+  const tplFields = [
+    { key: 'exercise', label: 'Exercise', type: 'text' },
+    { key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+    { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+  ]
+  const field = (key) => ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key, aggregation: 'sum' }, template: { inputMethod: 'form', fields: tplFields, rollups: [{ key: 'volume', label: 'Volume', expr: 'reps * weight' }] } })
+  const ds = (rkey, fields, rollups = []) => T('dataset', rkey, { name: rkey, inputMethod: 'form', fields, rollups })
+  const same3 = ds('same', tplFields, [{ key: 'volume', label: 'Vol', expr: 'reps*weight' }])
+  const lbs = ds('lbs', [tplFields[0], tplFields[1], { ...tplFields[2], unit: 'lb' }], [{ key: 'volume', expr: 'reps * weight' }])
+  const fine = ds('fine', [tplFields[0], tplFields[1], { ...tplFields[2], scale: 2 }], [{ key: 'volume', expr: 'reps * weight' }])
+  const text = ds('text', [tplFields[0], { ...tplFields[1], type: 'text' }, tplFields[2]], [{ key: 'volume', expr: 'reps * weight' }])
+  const other = ds('other', tplFields, [{ key: 'volume', expr: 'reps + weight' }])
+  const all = [same3, lbs, fine, text, other]
+  ok(same(ids(compatibleTrackers(field('weight'), all)), ['same', 'text', 'other']), `a bound field: same type, unit and scale ${show(ids(compatibleTrackers(field('weight'), all)))}`)
+  ok(same(ids(compatibleTrackers(field('reps'), all)), ['same', 'lbs', 'fine', 'other']), `the reps field does not care about weight ${show(ids(compatibleTrackers(field('reps'), all)))}`)
+  const roll = { ...field('weight'), value: { ...field('weight').value, goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum' } } }
+  ok(same(ids(compatibleTrackers(roll, all)), ['same']), `a bound rollup: the same expression over the same fields ${show(ids(compatibleTrackers(roll, all)))}`)
+  const rate1 = ds('r5', [{ key: 'feel', type: 'rating', rating: { min: 1, max: 5 } }])
+  const rate2 = ds('r10', [{ key: 'feel', type: 'rating', rating: { min: 1, max: 10 } }])
+  const feel = ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'feel', aggregation: 'mean' }, template: { inputMethod: 'form', fields: [{ key: 'feel', type: 'rating' }] } })
+  ok(same(ids(compatibleTrackers(feel, [rate1, rate2])), ['r5']), 'a rating field: the same span')
+  const oldTpl = ch({ substrate: 'dataset', goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'sum' }, template: { inputMethod: 'form' } })
+  ok(compatibleTrackers(oldTpl, all).length === all.length, 'a template that does not define the field can only check the key')
+  ok(compatibleTrackers(ch({ substrate: 'project', template: {} }), [shed]).length === 1, 'a project takes no input to compare')
+})
+
+/* ==========================================================================
+   feedItem
+   ========================================================================== */
+
+const runningTotalText = L.timeline ? (t, e, d, n) => L.timeline.runningTotal(t, e, d, n).text : null
+
+group('feedItem · readings, pinned', () => {
+  const byId = Object.fromEntries(myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW, includeUnlisted: true }).map((it) => [it.rkey || it.id, it]))
+  ok(feedEntryText(byId.r2) === '5.9 km', `a figure with its unit (${feedEntryText(byId.r2)})`)
+  ok(feedEntryText(byId.w1) === '6 glasses', 'a count')
+  ok(feedEntryText(byId.s1) === 'Done' && feedEntryText(byId.s2) === 'Not done', 'a yes/no reads Done or Not done, as everywhere else')
+  ok(feedEntryText({ substrate: 'game', result: 'win' }) === 'Won' && feedEntryText({ substrate: 'game', result: 'loss' }) === 'Lost' && feedEntryText({ substrate: 'game', result: 'draw' }) === 'Drew', 'a match result in words, not the lexicon enum')
+  ok(feedEntryText({ substrate: 'dataset', fields: [{ key: 'reps', value: 5 }] }) === 'A row', 'a row with no words reads "A row"')
+  ok(feedEntryText(byId.t1) === '1h 06m' && feedEntryText(byId.t2) === '42m', `a session in the spec's duration voice (${feedEntryText(byId.t1)})`)
+  ok(feedEntryText(byId.g1) === 'Beds' && feedEntryText(byId.g2) === 'Mulched' && feedEntryText(byId.g3) === 'A note', 'a note: its title, else its words, else "A note"')
+  ok(feedEntryText(byId.l1) === 'Squat', 'a row: its first words')
+  const ms = Object.values(byId).find((it) => it.type === 'milestone')
+  ok(ms && feedEntryText(ms) === 'Pour the base', 'a finished step')
+  ok(feedEntryText({ type: 'milestone' }) === 'Step done' && feedEntryText({ substrate: 'game' }) === 'A match' && feedEntryText({ substrate: 'project' }) === 'A step', 'the fallbacks are sentence case')
+  ok(feedEntryText({ substrate: 'list', note: 'x'.repeat(40) }).length === 26 && feedEntryText({ substrate: 'list', note: 'x'.repeat(40) }).endsWith('…'), 'long words are cut with an ellipsis')
+  ok(feedDetailText(byId.g1) === 'Beds · Canal loop, finally dry', `a note's title and words, no em dash (${feedDetailText(byId.g1)})`)
+  ok(feedDetailText(byId.l1) === 'Felt good · Squat · 5', 'a row')
+  ok(feedDetailText(byId.t1) === 'Papers' && feedDetailText(byId.r2) === 'Canal loop', 'a category; a note')
+  ok(whoOf({ actorDid: DID }, DID) === 'you' && whoOf({ actorHandle: 'mira.test' }) === '@mira.test' && whoOf({ actorName: 'Mira' }) === 'Mira' && whoOf({}) === 'someone', 'whoOf')
+  ok(trackOf(byId.t1) === 'Reading · Papers' && trackOf(byId.g1) === 'Garden log' && trackOf({}) === 'a tracker', 'trackOf')
+  ok(clockOf(byId.t1) === '18:00' && clockOf(byId.r2) === '07:40' && clockOf({}) === '', 'clockOf: the start of a session, else when it was written')
+  ok(stampOf(at(17, 7, 40)) === 'Sat 07:40' && stampOf('nope') === '', 'stampOf')
+  ok(engagementWord({ likeCount: 2, commentCount: 1 }) === '2 likes · 1 reply' && engagementWord({ likeCount: 1, commentCount: 3 }) === '1 like · 3 replies' && engagementWord({}) === '', 'engagementWord says likes')
+  ok(isTextPayload(byId.g1) && isTextPayload(byId.l1) && !isTextPayload(byId.r2), 'isTextPayload')
+  ok(isNotes(byId.g1) && isNotes(ms) && isNotes({ substrate: 'game' }) && !isNotes(byId.t1) && !isNotes(byId.r2), 'isNotes')
+})
+
+group('feedItem · myFeedItems leaves out what the feed would never show', () => {
+  const total = (t, e, d) => `${e.length} for ${t.value.name} on ${d}`
+  const all = myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW, includeUnlisted: true, totalOf: total })
+  const pub = myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW, totalOf: total })
+  const keys = (list) => list.map((it) => it.rkey || it.id)
+  ok(!keys(all).includes('r4'), 'imports never appear')
+  ok(keys(all).includes('r3') && keys(all).includes('m1') && keys(all).includes('x1'), 'includeUnlisted keeps everything else')
+  ok(!keys(pub).includes('r3'), 'an unlisted entry of a public tracker is left out')
+  ok(!keys(pub).includes('m1'), 'an unlisted tracker is left out')
+  ok(!keys(pub).includes('x1'), 'a tracker in a space is left out, even marked public')
+  ok(same(keys(pub), keys(all).filter((k) => !['r3', 'm1', 'x1'].includes(k))), 'and nothing else is')
+  ok(pub.every((it) => it.mine && it.actorDid === DID && it.actorHandle === 'alex.test'), 'every item is yours')
+  ok(pub.find((it) => it.rkey === 'r2').total === '4 for Run on 2026-10-18', 'totalOf writes the total')
+  ok(myFeedItems([run], entriesByTracker, { now: NOW }).every((it) => it.total === ''), 'no totalOf, no total')
+  ok(keys(myFeedItems(trackers, entriesByTracker, { now: NOW, from: '2026-10-17', to: '2026-10-17' })).every((k) => ['r1', 's2', 't2', 'l1'].includes(k) || k.includes('-ms-')), 'from/to bound the days')
+  const live = runningItem({ trackerUri: read.uri, startedAt: at(18, 19, 30), category: 'Novel' }, trackers, NOW, DID)
+  ok(live && live.live && live.value === 2520 && live.total === '42m today' && live.date === '2026-10-18' && live.id === `${read.uri}:live`, `the running clock ${show(live?.total)}`)
+  ok(runningItem(null, trackers, NOW) === null && runningItem({ trackerUri: 'at://x/y/z', startedAt: at(18, 19, 0) }, trackers, NOW) === null, 'no clock, no item')
+})
+
+group('feedItem · records into items, and back', () => {
+  const entry = { uri: `at://${MIRA}/${NS}.entry/3kabc`, value: { tracker: `at://${MIRA}/${NS}.number/run`, trackerKind: 'number', date: '2026-10-18', value: 84, note: 'Canal loop', createdAt: at(18, 20, 12) } }
+  const track = { value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, color: 'moss', engagement: 'followers' } }
+  const it = feedItemFromRecords(entry, track, { handle: 'mira.test', displayName: 'Mira Okafor', avatar: 'https://x/a.jpg' })
+  ok(it.actorDid === MIRA && it.rkey === '3kabc' && it.id === entry.uri && it.uri === entry.uri, 'the owner and rkey come off the URI')
+  ok(it.actorName === 'Mira Okafor' && it.actorHandle === 'mira.test' && it.actorAvatar === 'https://x/a.jpg', 'the profile')
+  ok(it.name === 'Run' && it.unit === 'km' && it.scale === 1 && it.color === 'moss' && it.engagement === 'followers' && it.inputMethod === 'value', 'the tracker')
+  ok(feedEntryText(it) === '8.4 km' && it.type === 'entry' && it.substrate === 'number', 'reads like any item')
+  const bare = feedItemFromRecords(entry, null, null, { did: 'did:plc:other', rkey: 'r' })
+  ok(bare.name === 'a tracker' && bare.actorHandle === null && bare.actorName === null && bare.inputMethod === null && bare.actorDid === 'did:plc:other' && bare.rkey === 'r', 'without the tracker or the profile')
+  ok(feedItemFromRecords(null) === null, 'no entry, no item')
+  const items = [
+    { ...it, fields: null },
+    { id: `at://${MIRA}/${NS}.entry/3kdef`, uri: `at://${MIRA}/${NS}.entry/3kdef`, trackerUri: track.uri, date: '2026-10-17', value: 50, createdAt: at(17, 8, 0) },
+    { id: 'x', uri: 'at://x/y/z' },
+  ]
+  const back = entriesFromItems(items)
+  ok(Object.keys(back).length === 1 && back[`at://${MIRA}/${NS}.number/run`]?.length === 1, 'grouped by tracker; items without one dropped')
+  ok(same(back[`at://${MIRA}/${NS}.number/run`][0], { rkey: '3kabc', value: { date: '2026-10-18', value: 84, createdAt: at(18, 20, 12), note: 'Canal loop', title: '', choice: '' } }), 'the store entry shape')
+  ok(same(trackerFromRow({ uri: 'at://a/b/c', kind: 'time', record: { name: 'R' } }), { uri: 'at://a/b/c', substrate: 'time', value: { name: 'R' } }) && trackerFromRow({}) === null, 'trackerFromRow')
+})
+
+if (L.feed && L.timeline) {
+  group('feedItem · same as feedTimeline', () => {
+    const legacyAll = L.feed.myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW })
+    const mineAll = myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW, includeUnlisted: true, totalOf: runningTotalText })
+    ok(legacyAll.length === mineAll.length && legacyAll.length > 10, `as many items (${mineAll.length} vs ${legacyAll.length})`)
+    legacyAll.forEach((a, i) => ok(same(a, mineAll[i]), `item ${a.id} is identical`))
+    const pub = myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW, totalOf: runningTotalText })
+    const want = legacyAll.filter((it) => it.trackerUri !== mood.uri && it.trackerUri !== secret.uri && it.rkey !== 'r3')
+    ok(same(pub, want), 'the public default is the legacy list minus the unlisted and in-space items')
+    const timer = { trackerUri: read.uri, startedAt: at(18, 19, 30), category: 'Novel' }
+    const a = L.feed.runningItem(timer, trackers, NOW, DID)
+    const b = runningItem(timer, trackers, NOW, DID)
+    ok(same({ ...a, total: null }, { ...b, total: null }), 'runningItem is identical but for its total')
+    ok(a.total === '0:42 today' && b.total === '42m today', 'the total reads "42m today" (was "0:42 today")')
+    const probes = [...mineAll, b, {}, null, { actorDid: MIRA, actorHandle: 'mira.test', substrate: 'time', choice: 'Papers', name: 'Read', startedAt: 'bad', createdAt: at(18, 6, 5) }]
+    for (const it of probes) {
+      ok(whoOf(it, DID) === L.feed.whoOf(it, DID) && whoOf(it) === L.feed.whoOf(it), `whoOf ${it?.id}`)
+      ok(trackOf(it) === L.feed.trackOf(it), `trackOf ${it?.id}`)
+      ok(clockOf(it) === L.feed.clockOf(it), `clockOf ${it?.id}`)
+      ok(isTextPayload(it) === L.feed.isTextPayload(it), `isTextPayload ${it?.id}`)
+      // The copy changed for durations, yes/no and the fallbacks; nothing else.
+      const FALLBACK = { 'a note': 'A note', 'a match': 'A match', 'a step': 'A step', 'step done': 'Step done', '1 row': 'A row', win: 'Won', loss: 'Lost', draw: 'Drew' }
+      const legacyText = FALLBACK[L.feed.feedEntryText(it)] || L.feed.feedEntryText(it)
+      const rewritten = it?.substrate === 'time' || it?.inputMethod === 'toggle'
+      if (!rewritten) ok(feedEntryText(it) === legacyText, `feedEntryText ${it?.id}: ${feedEntryText(it)} vs ${legacyText}`)
+      const legacyDetail = L.feed.feedDetailText(it).replace(' — ', ' · ')
+      ok(feedDetailText(it) === legacyDetail, `feedDetailText ${it?.id} (the em dash became a middle dot)`)
+    }
+  })
+} else skip('feedItem · same as feedTimeline', 'utils/feedTimeline.js is gone')
+
+if (L.home && L.soloBody) {
+  group('feedItem · feedItemFor is homeView.feedItemFor and soloBodyView.logItemFor', () => {
+    for (const t of trackers) {
+      for (const e of entriesByTracker[t.uri] || []) {
+        const mine = feedItemFor(t, e)
+        ok(same(mine, L.home.feedItemFor(t, e)) && same(mine, L.soloBody.logItemFor(t, e)), `${t.value.name} ${e.rkey}`)
+      }
+    }
+    ok(feedItemFor(null, {}) === null && feedItemFor(run, null) === null && L.home.feedItemFor(run, null) === null, 'the null guard')
+  })
+} else skip('feedItem · feedItemFor is homeView.feedItemFor', 'the legacy view models are gone')
+
+if (L.profile && L.timeline) {
+  group('feedItem · same as profileView', () => {
+    for (const iso of [at(17, 7, 40), at(18, 0, 0), '2026-10-12T23:59:00Z', 'nope', null]) ok(stampOf(iso) === L.profile.stampOf(iso), `stampOf ${iso}`)
+    for (const it of [{ likeCount: 2, commentCount: 1 }, { likeCount: 1 }, { commentCount: 1 }, {}, null]) {
+      ok(engagementWord(it) === L.profile.engagementWord(it).replace(/(\d+) noted/, (m, n) => `${n} ${n === '1' ? 'like' : 'likes'}`), `engagementWord ${show(it)} (noted became likes)`)
+    }
+    // publicTracks read someone's entries back out of their feed items; the
+    // reshape must give the same reading.
+    const miraRun = T('number', 'run', { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1 }, { did: MIRA })
+    const miraRead = T('time', 'read', { name: 'Reading', inputMethod: 'clock' }, { did: MIRA })
+    const rows = [miraRun, miraRead, T('list', 'quiet', { name: 'Quiet' }, { did: MIRA })].map((t) => ({ uri: t.uri, kind: t.substrate, name: t.value.name, record: t.value }))
+    const items = [
+      { id: `at://${MIRA}/${NS}.entry/e1`, uri: `at://${MIRA}/${NS}.entry/e1`, trackerUri: miraRun.uri, date: '2026-10-18', value: 84, createdAt: at(18, 7, 0) },
+      { id: `at://${MIRA}/${NS}.entry/e2`, uri: `at://${MIRA}/${NS}.entry/e2`, trackerUri: miraRun.uri, date: '2026-10-16', value: 120, createdAt: at(16, 7, 0) },
+      { id: `at://${MIRA}/${NS}.entry/e3`, uri: `at://${MIRA}/${NS}.entry/e3`, trackerUri: miraRead.uri, date: '2026-10-18', value: 1800, createdAt: at(18, 21, 0), choice: 'Novel' },
+    ]
+    const board = L.profile.publicTracks(rows, items, { window: L.profile.weekWindow(NOW), now: NOW })
+    const back = entriesFromItems(items)
+    rows.forEach((r, i) => {
+      const entries = back[r.uri] || []
+      const reading = entries.length ? L.timeline.formatReading(trackerFromRow(r), entries, NOW) : ''
+      ok(reading === board.tracks[i].reading, `${r.name}: the same reading from the reshaped entries (${reading})`)
+    })
+  })
+} else skip('feedItem · same as profileView', 'utils/profileView.js is gone')
+
+if (L.feedView) {
+  group('feedItem · isNotes is FeedView’s', () => {
+    for (const it of [{ substrate: 'list' }, { substrate: 'dataset' }, { substrate: 'game' }, { type: 'milestone' }, { substrate: 'time' }, { substrate: 'number' }, {}]) {
+      ok(isNotes(it) === L.feedView.isNotes(it), show(it))
+    }
+  })
+} else skip('feedItem · isNotes is FeedView’s', 'FeedView.jsx is gone')
+
+/* ==========================================================================
+   levelText
+   ========================================================================== */
+
+const levels = [
+  { level: 7, title: 'Sapling', progress: { into: 240, span: 700 } },
+  { level: 9, title: 'Committed', progress: { into: 560, span: 900 } },
+  { level: 1, title: '', progress: { into: 0, span: 100 } },
+  { level: 30, title: 'Legendary', progress: { into: 0, span: 0 } },
+  { level: 12, title: 'Grove', progress: { into: 12500, span: 1200 } },
+  { level: 2, title: 'Sprout' },
+]
+group('levelText · pinned', () => {
+  const w = levelWords(levels[1])
+  ok(w.head === '9 · Committed' && w.toNext === '340 XP to 10' && w.left === 340 && w.pct === 62, `D16's "340 XP to 10" ${show(w)}`)
+  ok(levelWords(levels[0]).xp === '240 of 700 XP to level 8', 'the long form')
+  ok(levelWords(levels[2]).head === '1', 'no title')
+  ok(levelWords(levels[3]).xp === '' && levelWords(levels[3]).toNext === '' && levelWords(levels[3]).pct === 0, 'no next level')
+  ok(levelWords(levels[4]).pct === 100 && levelWords(levels[4]).left === 0, 'over-full clamps')
+  ok(levelWords(levels[5]).span === 0 && levelWords().head === 'undefined', 'no progress reads 0')
+})
+if (L.profile) {
+  group('levelText · same as profileView.levelWords', () => {
+    for (const l of levels) {
+      const a = L.profile.levelWords(l)
+      const b = levelWords(l)
+      ok(a.head === b.head && a.xp === b.xp && a.pct === b.pct && a.into === b.into && a.span === b.span, `level ${l.level}`)
+    }
+  })
+} else skip('levelText · same as profileView.levelWords', 'utils/profileView.js is gone')
+
+/* ==========================================================================
+   notifications
+   ========================================================================== */
+
+const CH = `at://${MIRA}/${NS}.challenge/c1`
+const ENTRY = `at://${DID}/${NS}.entry/r2`
+const rowsN = [
+  { id: 1, type: 'challenge_invite', actor_did: MIRA, actor_handle: 'mira.test', subject_uri: CH, record: { name: 'Autumn kilometres' }, indexed_at: at(18, 9, 0) },
+  { id: 2, type: 'challenge_join', actor_did: MIRA, subject_uri: CH, subject_collection: `${NS}.challenge`, indexed_at: at(18, 8, 30) },
+  { id: 3, type: 'follow', actor_did: MIRA, actor_handle: 'mira.test', indexed_at: at(17, 22, 0) },
+  { id: 4, type: 'like', actor_did: MIRA, actor_handle: 'mira.test', subject_uri: ENTRY, indexed_at: at(17, 21, 0) },
+  { id: 5, type: 'comment', actor_did: MIRA, actor_handle: 'mira.test', subject_uri: ENTRY, subject_collection: `${NS}.entry`, record: { text: 'Dry at last' }, created_at: at(15, 10, 0) },
+  { id: 6, type: 'referral', actor_did: 'did:plc:sam', indexed_at: at(15, 9, 0) },
+  { id: 7, type: 'mystery', actor_handle: 'sam.test', subject_uri: run.uri, subject_collection: `${NS}.number`, indexed_at: at(12, 9, 0) },
+  { id: 8, type: 'like', actor_handle: 'sam.test', indexed_at: at(12, 8, 0) },
+  { id: 9, type: 'challenge_invite', record: {} },
+  { id: 10, type: 'follow', indexed_at: at(18, 7, 0) },
+]
+group('notifications · pinned', () => {
+  ok(textFor(rowsN[0]) === '@mira.test invited you to “Autumn kilometres”', 'an invite')
+  ok(textFor(rowsN[8]) === 'Someone invited you to “a challenge”', 'an invite with no name says challenge')
+  ok(textFor(rowsN[1]) === 'Someone joined your challenge' && textFor(rowsN[3]) === '@mira.test liked your entry', 'join and like say challenge and entry')
+  ok(textFor(rowsN[4]) === '@mira.test replied: Dry at last' && textFor(rowsN[6]) === '@sam.test sent you a notification', 'a reply; an unknown type')
+  ok(TYPE_WORD.like === 'Like' && TYPE_WORD.comment === 'Reply', 'the type words')
+  ok(same(targetFor(rowsN[2]), { kind: 'profile', did: MIRA, handle: 'mira.test' }) && targetFor(rowsN[9]) === null, 'a follow leads to the person')
+  ok(same(targetFor(rowsN[0]), { kind: 'challenge', uri: CH }) && same(targetFor(rowsN[3]), { kind: 'activity', uri: ENTRY }) && same(targetFor(rowsN[6]), { kind: 'record', uri: run.uri }), 'records lead to their pages')
+  ok(targetFor(rowsN[7]) === null && targetFor(null) === null, 'a row without a subject leads nowhere')
+  ok(clockFor(rowsN[0]) === '09:00' && clockFor(rowsN[8]) === '', 'clockFor')
+  ok(notificationTime(rowsN[4]) === Date.parse(at(15, 10, 0)), 'created_at when not indexed')
+  const days = groupByDay(rowsN, NOW)
+  ok(same(days.map((d) => d.key), ['2026-10-18', '2026-10-17', '2026-10-15', '2026-10-12', 'unknown']), `newest day first, the unreadable last ${show(days.map((d) => d.key))}`)
+  ok(days[0].label === 'Today' && days[0].today && days[1].label === 'Yesterday' && days[4].label === 'Earlier', 'Today, Yesterday, Earlier')
+  ok(days[2].label === new Date(2026, 9, 15).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), `an older day in the locale's words (${days[2].label})`)
+  ok(days[0].count === 3 && days[0].countText === '3 notifications' && days[4].countText === '1 notification', 'the counts')
+  ok(same(days[0].rows.map((r) => r.n.id), [1, 2, 10]), 'rows keep their order inside a day')
+})
+if (L.notif && L.notifStore) {
+  group('notifications · same as NotificationsSheet', () => {
+    for (const n of rowsN) {
+      const legacyText = L.notif.textFor(n)
+      const rewritten = legacyText.replace('a league', 'a challenge').replace('your league', 'your challenge').replace('noted your mark', 'liked your entry')
+      ok(textFor(n) === rewritten, `textFor ${n.type}: ${textFor(n)} vs ${legacyText}`)
+      ok(notificationTime(n) === L.notifStore.tsOf(n) || (Number.isNaN(notificationTime(n)) && Number.isNaN(L.notifStore.tsOf(n))), `notificationTime is tsOf (${n.id})`)
+      const calls = (globalThis.__navCalls ||= [])
+      calls.length = 0
+      L.notif.navigate(n)
+      const call = calls[0] || null
+      const want = !call ? null : call[0] === 'profile' ? { kind: 'profile', did: call[1], handle: call[2]?.handle || null } : { kind: call[0], uri: call[1] }
+      ok(same(targetFor(n), want), `targetFor ${n.id} is where navigate went (${show(want)})`)
+    }
+    for (const [k, v] of Object.entries(L.notif.TYPE_WORD)) ok(TYPE_WORD[k] === (k === 'like' ? 'Like' : v), `TYPE_WORD ${k}`)
+    // The legacy sort put the unreadable "Earlier" group first; it is last now.
+    const a = L.notif.groupByDay(rowsN, NOW).sort((x, y) => (x.key === 'unknown') - (y.key === 'unknown'))
+    const b = groupByDay(rowsN, NOW)
+    ok(same(a.map((d) => d.key), b.map((d) => d.key)), 'the same days, "Earlier" moved last')
+    a.forEach((d, i) => {
+      ok(same(d.rows.map((r) => r.n.id), b[i].rows.map((r) => r.n.id)), `the same rows on ${d.key}`)
+      ok(d.count === `${b[i].count} ${b[i].count === 1 ? 'item' : 'items'}`, `the same count on ${d.key}`)
+      ok((d.sub === '· today') === b[i].today, `today on ${d.key}`)
+    })
+  })
+} else skip('notifications · same as NotificationsSheet', 'NotificationsSheet.jsx is gone')
+
+/* ==========================================================================
+   shareTriggers
+   ========================================================================== */
+
+const goalTypes = [null, 'streak', 'reach', 'range', 'limit']
+const triggerTrackers = []
+for (const s of ['number', 'time', 'list', 'dataset', 'game', 'project']) {
+  for (const g of goalTypes) triggerTrackers.push({ substrate: s, uri: `at://${DID}/${NS}.${s}/${g}`, value: { goal: g ? { type: g } : undefined } })
+}
+group('shareTriggers · pinned', () => {
+  ok(same(triggersFor({ substrate: 'number', value: { goal: { type: 'reach' } } }).map((t) => t.value), ['cadence', 'goal', 'record']), 'a reach goal posts on a new record')
+  ok(same(triggersFor({ substrate: 'time', value: { goal: { type: 'reach' } } }).map((t) => t.value), ['cadence', 'goal']), 'a time reach never offers record')
+  ok(same(triggersFor({ substrate: 'dataset' }).map((t) => t.label), ['As you write']), 'a dataset writes')
+  ok(triggerFor({ substrate: 'number', value: { goal: { type: 'streak' }, share: { trigger: 'streak' } } }) === 'streak', 'a stored trigger it still offers')
+  ok(triggerFor({ substrate: 'number', value: { goal: { type: 'limit' }, share: { trigger: 'streak' } } }) === 'cadence', 'a trigger the goal no longer offers falls back')
+  ok(triggerFor(null) === 'cadence', 'no tracker')
+  for (const [n, want] of [[0, 1], [-5, 1], [1.9, 1], ['12', 12], [400, 365], [NaN, 1], [undefined, 1], ['x', 1], [365, 365]]) ok(clampEvery(n) === want, `clampEvery ${n} → ${want}`)
+  ok(same(shareUnitWords('list'), { one: 'entry', many: 'entries' }) && same(shareUnitWords('dataset'), { one: 'log', many: 'logs' }) && same(shareUnitWords('time'), { one: 'session', many: 'sessions' }), 'the unit words')
+  ok(everyText(1, 'project') === '1 milestone' && everyText(3, 'number') === '3 logs', 'everyText')
+  const labels = Object.values(TRIGGERS).flat().map((t) => t.label)
+  ok(labels.every((l) => /^[A-Z][a-z ]+$/.test(l)), 'every label is sentence case')
+})
+if (L.share) {
+  group('shareTriggers · same as ShareSettings', () => {
+    ok(same(TRIGGERS, L.share.TRIGGERS), 'the trigger lists')
+    for (const t of triggerTrackers) ok(same(triggersFor(t), L.share.triggersFor(t)), `triggersFor ${t.substrate} ${t.value.goal?.type || 'no goal'}`)
+  })
+} else skip('shareTriggers · same as ShareSettings', 'ShareSettings.jsx is gone')
+
+/* ==========================================================================
+   shareText payloads, richtext, engagement, connection
+   ========================================================================== */
+
+group('shareText · compose payloads', () => {
+  const session = { did: DID, handle: 'alex.test' }
+  const value = { name: 'Autumn kilometres', description: 'Most km in October.', substrate: 'number', goal: { type: 'reach' }, template: { unit: 'km' } }
+  const mentions = [{ did: MIRA, handle: 'mira.test', avatar: 'x' }, { did: 'did:plc:nohandle', handle: '' }, null]
+  const p = challengeInvitePayload({ challenge: { uri: CH, value }, mentions, session })
+  ok(p.kind === 'challenge' && p.message === 'I started a challenge on tracker: “Autumn kilometres”. Come compete for the most km.', `the invite says challenge (${p.message})`)
+  ok(same(p.mentions, [{ did: MIRA, handle: 'mira.test' }]), 'mentions without a handle are dropped')
+  ok(p.embed.external.title === 'Autumn kilometres · tracker' && p.embed.external.description === 'Most km in October.' && p.embed.external.uri === p.link, 'the link card')
+  ok(p.link === shareUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test', ref: 'alex.test', to: `/profile/${MIRA}/${NS}.challenge/c1` }), 'the share link carries the referral and lands on the challenge itself')
+  ok(challengeSharePath({ uri: CH }) === `/profile/${MIRA}/${NS}.challenge/c1` && challengeSharePath({ value }) === '/friends/groups' && challengeSharePath({ uri: `${GROUP}/${MIRA}/${NS}.challenge/c2` }) === '/friends/groups', 'a challenge lands on its permalink, else Groups')
+  ok(challengeInvitePayload({ challenge: { uri: CH, value }, to: '/challenges' }).link.includes(encodeURIComponent('/challenges')) || challengeInvitePayload({ challenge: { uri: CH, value }, to: '/challenges' }).link.includes('to=%2Fchallenges'), 'a legacy screen can keep its own target')
+  ok(!/to=%2Fchallenges|to=%2Finsights/.test(p.link), `no legacy route in a new link: ${p.link}`)
+  ok(p.ogImageUrl === ogImageUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test' }), 'the OG image')
+  const bare = challengeInvitePayload({ challenge: { substrate: 'number', goal: { type: 'streak' } } })
+  ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · tracker' && bare.embed.external.description === 'Join this challenge and track together on the AT Protocol.', 'a bare value, with no session')
+  ok(!/league/i.test(JSON.stringify([p, bare])), 'no "league" anywhere')
+  // Same link, card and image the legacy invite built; only the noun moved.
+  const legacyMessage = challengeInviteText({ challengeName: value.name, unit: value.template.unit, goalType: value.goal.type })
+  ok(p.message === legacyMessage.replace('a league', 'a challenge'), 'the legacy message with challenge for league')
+  const legacyCard = challengeCardEmbed({ link: p.link, challengeName: value.name, description: value.description })
+  ok(same(p.embed, legacyCard), 'the legacy card when there is a description')
+  ok(challengeInviteText({}).includes('league'), 'the kept challengeInviteText is untouched')
+  const r = reportSharePayload({ title: 'Autumn', widgetCount: 3, session })
+  const og = { kind: 'log', title: 'Autumn', subtitle: pluralize(3, 'chart'), handle: 'alex.test' }
+  const link = shareUrl({ ...og, ref: 'alex.test', to: '/trackers/board' })
+  ok(same(r, { kind: 'log', message: widgetPostText({ title: 'Autumn', sublabel: '3 charts' }), embed: widgetCardEmbed({ link, title: 'Autumn', valueText: '3 charts' }), link, ogImageUrl: ogImageUrl(og) }), 'a board, as InsightsView built it, landing on Trackers, board')
+  ok(reportSharePayload({}).message === 'Untitled board (0 charts)', 'an untitled board is a board')
+  const w = widgetSharePayload({ heading: 'Run', headline: { value: '22.6', unit: 'km', sublabel: 'this week' }, session: { did: DID } })
+  const wog = { kind: 'log', title: 'Run', value: '22.6 km', subtitle: 'this week', handle: undefined }
+  const wlink = shareUrl({ ...wog, ref: DID, to: '/trackers/board' })
+  ok(same(w, { kind: 'log', message: 'Run: 22.6 km (this week)', embed: widgetCardEmbed({ link: wlink, title: 'Run', valueText: '22.6 km' }), link: wlink, ogImageUrl: ogImageUrl(wog) }), 'a chart, as DashboardWidget built it, landing on the board (the DID refers when there is no handle)')
+  ok(widgetSharePayload({ heading: 'Run' }) === null, 'no headline, nothing to share')
+})
+
+group('richtext · the budget and the host', () => {
+  ok(POST_MAX_GRAPHEMES === 300, 'the limit')
+  ok(same(postBudget('Hello', []), { used: 5, left: 295, max: 300 }), 'no mentions')
+  ok(same(postBudget('Hello', [{ did: MIRA, handle: 'mira.bsky.social' }]), { used: 25, left: 275, max: 300 }), 'a mention line: the handle, "@", a space and the line break')
+  ok(postBudget('👍🏽', []).used === 2, 'graphemes are counted in code points, as clampPostText does')
+  ok(postBudget('x'.repeat(320), []).left === 0, 'never below 0')
+  ok(postBudget(null, null).used === 0, 'nothing')
+  ok(hostOf('https://bsky.app/profile/x?ref=1') === 'bsky.app' && hostOf('not a url') === 'not a url', 'hostOf')
+  if (L.compose) for (const u of ['https://a.b/c', 'http://x:8080/y', 'nope', '', undefined]) ok(hostOf(u) === L.compose.hostOf(u), `hostOf is BskyComposeSheet's (${u})`)
+})
+
+group('engagement · likeCountWithLocal', () => {
+  const likes = [{ value: { subject: ENTRY } }]
+  ok(same(likeCountWithLocal({ uri: ENTRY, likeCount: 2, likedByMe: false }, likes), { liked: true, count: 3 }), 'a fresh like counts at once')
+  ok(same(likeCountWithLocal({ uri: ENTRY, likeCount: 3, likedByMe: true }, likes), { liked: true, count: 3 }), 'an indexed like counts once')
+  ok(same(likeCountWithLocal({ uri: ENTRY, likeCount: 3, likedByMe: true }, []), { liked: false, count: 2 }), 'a fresh unlike takes it back')
+  ok(same(likeCountWithLocal({ uri: ENTRY, likeCount: 0, likedByMe: true }, []), { liked: false, count: 0 }), 'never below 0')
+  ok(same(likeCountWithLocal({ likeCount: 1 }, likes, ENTRY), { liked: true, count: 2 }), 'a separate subject URI (the thread)')
+  ok(same(likeCountWithLocal(null, null), { liked: false, count: 0 }), 'nothing')
+})
+
+group('connection · the preview', () => {
+  ok(looksLikeNsid('app.bsky.feed.post') && looksLikeNsid(' fm.teal.alpha.feed.play ') && !looksLikeNsid('app.bsky') && !looksLikeNsid('1app.bsky.x') && !looksLikeNsid(''), 'looksLikeNsid')
+  if (L.lexicon) {
+    for (const s of ['app.bsky.feed.post', 'a.b.c', 'a.b', 'A.B.C-d', 'a..b.c', 'a.b.c ', '', 'x.y.z.w', '9.a.b']) ok(looksLikeNsid(s) === L.lexicon.looksLikeNsid(s), `looksLikeNsid is LexiconPicker's (${s})`)
+  }
+  ok(previewWindowStart({ connectedAt: at(10, 12, 0) }, NOW) === '2026-10-10' && previewWindowStart({}, NOW) === '2026-10-18' && previewWindowStart(null, NOW) === '2026-10-18', 'the past ends at connectedAt, else today')
+  const res = { records: 9, capped: false, entries: [{ value: { date: '2026-10-09', value: 25 } }, { value: { date: '2026-10-10', value: 15 } }, { value: { date: '2026-10-18', value: 10 } }] }
+  const s = summarizePreview(res, { metric: 'sum', connectedAt: at(10, 12, 0) }, 1, NOW)
+  ok(s.days === 3 && s.total === 5 && s.past === 1 && s.records === 9 && s.capped === false, `the figures, unscaled ${show({ days: s.days, total: s.total, past: s.past })}`)
+  ok(summarizePreview(res, {}, 0, NOW).past === 2, 'a new connection counts the past from today')
+  ok(summarizePreview(null, {}, 0, NOW) === null && summarizePreview({}, {}, 0, NOW).days === 0, 'no result')
+})
+
+/* ==========================================================================
+   onboarding and preset shapes
+   ========================================================================== */
+
+const selections = [
+  [[], false],
+  [[], true],
+  [['athlete'], false],
+  [['athlete', 'reader'], true],
+  [['reader', 'athlete'], true],
+  [['musiclover', 'cinephile', 'gamer'], false],
+  [PERSONAS.map((p) => p.id), true],
+  [['nobody'], false],
+]
+group('onboarding · the suggestions', () => {
+  const g = buildGroups(['reader', 'athlete'], true)
+  ok(same(g.map((x) => x.persona.id), ['essentials', 'athlete', 'reader']), 'essentials first, then catalogue order, never pick order')
+  const ids = groupPresetIds(g)
+  ok(new Set(ids).size === ids.length, 'every suggestion appears once')
+  ok(g[0].presets.some((p) => p.id === 'gen-sleep') && !g[1].presets.some((p) => p.id === 'gen-sleep'), 'Sleep goes to the first chooser that suggests it')
+  ok(same(buildGroups([], false), []) && same(buildGroups(['nobody'], false), []), 'nothing chosen, nothing suggested')
+  const folders = defaultFolderIds(g)
+  ok(folders instanceof Set && same([...folders], g.filter((x) => x.presets.length >= 2).map((x) => x.persona.id)), 'groups of two or more start as folders')
+  const enabled = new Set(ids.filter((id) => id !== 'reader-daily' && id !== 'reader-shelf'))
+  const defs = folderDefsFor(g, folders, enabled)
+  ok(defs.every((d) => d.ids.length >= 2 && d.ids.every((id) => enabled.has(id))) && defs.every((d) => !('icon' in d)), 'a folder holds two or more enabled trackers, and no icon')
+  ok(same(folderDefsFor(g, ['athlete'], ids).map((d) => d.name), ['Athlete']), 'arrays work as well as sets')
+  const one = new Set([g[1].presets[0].id])
+  ok(same(folderDefsFor(g, folders, one), []), 'a folder with one tracker left is dropped')
+  const { items, picked } = seedItemsFor(g, enabled)
+  ok(items.length === enabled.size && same(items.map((i) => i.id), ids.filter((id) => enabled.has(id))) && same(picked.map((p) => p.id), items.map((i) => i.id)), 'the seed list: every enabled tracker once, in review order')
+  ok(items.every((i) => i.substrate === getPreset(i.id).substrate && i.fields && typeof i.fields.name === 'string'), 'each with its substrate and its fields')
+  // The fields come from the one producer (trackerDraft.buildFields), and say
+  // what the legacy buildPresetFields said, two defaults written out.
+  const strip = (f) => JSON.parse(JSON.stringify(f, (k, v) => (k === 'id' || k === 'connectedAt' || k === 'startDate' || k === 'deadline' ? undefined : v)))
+  const canon = (o) => (Array.isArray(o) ? o.map(canon) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, canon(o[k])])) : o)
+  const legacyFields = (p) => {
+    const o = strip(buildPresetFields(p))
+    if (p.substrate === 'number' && p.inputMethod === 'toggle') o.scale = 0
+    if (p.substrate === 'project') o.milestones = o.milestones.map((m) => ({ done: false, ...m }))
+    return canon(o)
+  }
+  for (const i of items) ok(same(canon(strip(i.fields)), legacyFields(getPreset(i.id))), `the fields for ${i.id} are buildPresetFields' through buildFields`)
+  ok(same(seedItemsFor(g, []), { items: [], picked: [] }), 'nothing enabled')
+  ok(needsOnboarding({ status: 'ready', loadedAt: 1, trackers: [], folders: [] }, { online: true }) === true && needsOnboarding({ status: 'ready', loadedAt: 1, trackers: [run] }, {}) === false, 'needsOnboarding is untouched')
+})
+if (L.onboarding) {
+  group('onboarding · buildGroups is Onboarding’s', () => {
+    for (const [sel, ess] of selections) ok(same(buildGroups(sel, ess), L.onboarding.buildGroups(sel, ess)), `${sel.join(',') || 'none'} ${ess ? '+ essentials' : ''}`)
+  })
+} else skip('onboarding · buildGroups is Onboarding’s', 'Onboarding.jsx is gone')
+
+group('presetShape · pinned', () => {
+  ok(shapeOf(null) === 'bars' && shapeOf({ substrate: 'number', inputMethod: 'toggle' }) === 'yesno' && shapeOf({ substrate: 'list', inputMethod: 'choice' }) === 'choice', 'shapes')
+  ok(personaShape({ presetIds: [] }) === 'bars' && personaShape(null) === 'bars', 'an empty persona')
+  ok(personaShape({ presetIds: ['a', 'b'] }, (id) => (id === 'a' ? { substrate: 'number', inputMethod: 'toggle' } : { substrate: 'time' })) === 'clips', 'the first shape that isn’t yes/no')
+  ok(personaShape({ presetIds: ['a'] }, () => ({ substrate: 'number', inputMethod: 'toggle' })) === 'yesno', 'all yes/no reads yes/no')
+})
+if (L.miniLane && L.personaGrid) {
+  group('presetShape · same as MiniLane and PersonaGrid', () => {
+    for (const p of [...Object.values(PRESETS), null, {}, { substrate: 'game' }, { substrate: 'project' }]) ok(shapeOf(p) === L.miniLane.shapeOf(p), `shapeOf ${p?.id || show(p)}`)
+    for (const persona of [...PERSONAS, ESSENTIALS]) ok(personaShape(persona) === L.personaGrid.personaShape(persona), `personaShape ${persona.id}`)
+  })
+} else skip('presetShape · same as MiniLane and PersonaGrid', 'the onboarding components are gone')
+
+/* ==========================================================================
+   reportService.SUBJECT_LABEL
+   ========================================================================== */
+
+if (reportService) {
+  group('reportService · SUBJECT_LABEL', () => {
+    ok(same(reportService.SUBJECT_LABEL, { account: 'account', tracker: 'tracker', entry: 'entry', challenge: 'challenge' }), 'tracker, entry and challenge (were track, mark and league)')
+    ok(reportService.subjectLabel('entry') === 'entry' && reportService.subjectLabel('nope') === 'content' && reportService.subjectLabel() === 'content', 'subjectLabel')
+    for (const leg of [L.moderation, L.report].filter(Boolean)) ok(same(Object.keys(leg.SUBJECT_LABEL).sort(), Object.keys(reportService.SUBJECT_LABEL).sort()), 'the legacy sheets name the same subject types')
+    ok(typeof reportService.submitReport === 'function' && Array.isArray(reportService.REPORT_REASONS), 'the kept exports are still there')
+  })
+} else skip('reportService · SUBJECT_LABEL', 'esbuild is not installed')
+
+/* ==========================================================================
+   Import rules
+   ========================================================================== */
+
+const PURE = [
+  'src/utils/challengeView.js',
+  'src/utils/challenge.js',
+  'src/utils/feedItem.js',
+  'src/utils/levelText.js',
+  'src/utils/notifications.js',
+  'src/utils/shareTriggers.js',
+  'src/utils/shareText.js',
+  'src/utils/richtext.js',
+  'src/utils/engagement.js',
+  'src/utils/connection.js',
+  'src/utils/onboarding.js',
+  'src/utils/presetShape.js',
+]
+const HOOKS = [
+  'useActorSearch',
+  'useFeed',
+  'useThread',
+  'useActivityItem',
+  'useUserProfile',
+  'useProfiles',
+  'useProfileDraft',
+  'useSupportReturn',
+  'useSupportInfo',
+  'useRemoteRecord',
+  'useChallengeRecord',
+  'useLeaderboard',
+  'useBskyCompose',
+].map((h) => `src/hooks/${h}.js`)
+const LEGACY_UTILS = ['timeline', 'homeView', 'soloView', 'soloBodyView', 'profileView', 'leaguesView', 'insightsView', 'trackSettingsView', 'createView', 'feedTimeline', 'sheetRoutes', 'navConfig', 'navDirection']
+const forbidden = (p) =>
+  p.startsWith('src/components/') ||
+  p.startsWith('src/ui/') ||
+  p.startsWith('src/app/') ||
+  p === 'src/state/chromeStore.js' ||
+  p === 'src/state/timelineStore.js' ||
+  LEGACY_UTILS.some((u) => p === `src/utils/${u}.js`)
+
+if (esbuild) {
+  await group('import rules · the new code reaches no legacy UI', async () => {
+    for (const rel of [...PURE, ...HOOKS, 'src/services/reportService.js']) {
+      let inputs = []
+      let graph = {}
+      try {
+        const out = await esbuild.build({
+          entryPoints: [path.join(ROOT, rel)],
+          bundle: true,
+          write: false,
+          format: 'esm',
+          platform: 'browser',
+          packages: 'external',
+          metafile: true,
+          logLevel: 'silent',
+          absWorkingDir: ROOT,
+        })
+        graph = out.metafile.inputs
+        inputs = Object.keys(graph)
+      } catch (e) {
+        ok(false, `${rel} bundles: every import resolves (${String(e?.message || e).slice(0, 300)})`)
+        continue
+      }
+      // Walk the imports, but not into the kept data layer (src/state): the
+      // store's own couplings to the legacy UI (trackerStore → uiStore →
+      // sheetRoutes) are data-map §8's to cut at the swap, not this code's.
+      const seen = new Set([rel])
+      const queue = [rel]
+      while (queue.length) {
+        const at = queue.shift()
+        if (at !== rel && at.startsWith('src/state/')) continue
+        for (const imp of graph[at]?.imports || []) {
+          if (imp.external || seen.has(imp.path)) continue
+          seen.add(imp.path)
+          queue.push(imp.path)
+        }
+      }
+      const bad = [...seen].filter(forbidden)
+      ok(bad.length === 0, `${rel} imports no legacy UI${bad.length ? ` (${bad.join(', ')})` : ''}`)
+      if (PURE.includes(rel)) {
+        const impure = inputs.filter((p) => !p.startsWith('src/utils/') && !p.startsWith('src/constants/'))
+        ok(impure.length === 0, `${rel} is pure: only src/utils and src/constants${impure.length ? ` (${impure.join(', ')})` : ''}`)
+      }
+    }
+  })
+} else skip('import rules', 'esbuild is not installed')
+
+/* ==========================================================================
+   The hooks, rendered once against a stubbed store
+   ========================================================================== */
+
+const STORE_STUB = `
+const S = () => globalThis.__store
+export const useTrackers = () => S().state
+export const likeSubject = () => {}
+export const unlikeSubject = () => {}
+export const postComment = async () => null
+export const isFollowing = (did) => (S().state.follows || []).some((f) => f.value?.subject === did)
+export const blockedDids = () => []
+export const markTrackerShared = () => {}
+export const saveProfile = async () => {}
+export const importBskyProfile = async () => ({ ok: false })
+export const getBskyProfileRecord = async () => null
+`
+const AUTH_STUB = 'export const useAuth = () => globalThis.__auth'
+const SUPABASE_STUB = 'export const supabase = null'
+
+if (esbuild) {
+  const entry = `
+import * as React from 'react'
+import { renderToString } from 'react-dom/server.browser'
+${HOOKS.map((h) => `export * from './${path.basename(h)}'`).join('\n')}
+export { React, renderToString }
+`
+  let H = null
+  try {
+    const keep = ['src/utils', 'src/constants', 'src/hooks']
+    const file = path.join(ROOT, 'src/hooks/__check_entry__.js')
+    const custom = {
+      'src/state/trackerStore.js': STORE_STUB,
+      'src/hooks/useAuth.js': AUTH_STUB,
+      'src/services/supabase.js': SUPABASE_STUB,
+    }
+    const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
+    const realAbs = new Set(['src/state/toastStore.js', 'src/services/trackerService.js'].map((r) => path.join(ROOT, r)))
+    const keepDirs = keep.map((d) => path.join(ROOT, d) + path.sep)
+    const nm = `${path.sep}node_modules${path.sep}`
+    const out = await esbuild.build({
+      stdin: { contents: entry, loader: 'js', resolveDir: path.dirname(file), sourcefile: file },
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      logLevel: 'silent',
+      define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+      plugins: [
+        {
+          name: 'hook-stubs',
+          setup(build) {
+            build.onResolve({ filter: /.*/ }, async (args) => {
+              if (args.pluginData?.skip || args.kind === 'entry-point') return undefined
+              if (!args.path.startsWith('.') && !args.path.startsWith('/')) return undefined
+              const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+              if (r.errors.length) return { path: args.path, namespace: 'stub' }
+              if (customAbs[r.path] != null) return { path: r.path, namespace: 'custom' }
+              if (r.path.includes(nm) || realAbs.has(r.path) || keepDirs.some((d) => r.path.startsWith(d))) return { path: r.path }
+              return { path: r.path, namespace: 'stub' }
+            })
+            build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: STUB, loader: 'js' }))
+            build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
+          },
+        },
+      ],
+    })
+    H = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  } catch (e) {
+    ok(false, `the hooks bundle for a render (${String(e?.message || e).replace(/data:text\S+/g, '<bundle>').slice(0, 300)})`)
+  }
+
+  if (H) {
+    const challenge = { uri: CH, value: { name: 'Autumn kilometres', substrate: 'number' } }
+    globalThis.__store = {
+      state: {
+        status: 'ready',
+        trackers,
+        entriesByTracker,
+        follows: [{ value: { subject: MIRA } }],
+        blocks: [{ value: { subject: 'did:plc:blocked' } }],
+        likes: [{ value: { subject: `at://${MIRA}/${NS}.entry/3kabc` } }],
+        challenges: [challenge],
+        profile: { value: { displayName: 'Alex R', description: 'Runs slowly.' } },
+      },
+    }
+    globalThis.__auth = { session: { did: DID, handle: 'alex.test', displayName: 'Alex Rivera', avatar: 'https://x/me.jpg' }, oauthClient: { agent: {} }, isAuthenticated: true }
+
+    const got = {}
+    const miraItem = { actorDid: MIRA, uri: `at://${MIRA}/${NS}.entry/3kabc`, likeCount: 2, likedByMe: false }
+    function Probe() {
+      got.search0 = H.useActorSearch('')
+      got.search1 = H.useActorSearch('@mira', { exclude: [{ did: MIRA }] })
+      got.feed = H.useFeed('global')
+      got.discover = H.useFeed('discover')
+      got.threadMine = H.useThread(ENTRY, { actorDid: DID })
+      got.threadOpen = H.useThread(miraItem.uri, miraItem)
+      got.threadNobody = H.useThread(miraItem.uri, { ...miraItem, engagement: 'nobody' })
+      got.threadFollowing = H.useThread(miraItem.uri, { ...miraItem, engagement: 'following' })
+      got.threadFollowers = H.useThread(miraItem.uri, { ...miraItem, engagement: 'followers' })
+      got.threadSpace = H.useThread(`${GROUP}/${MIRA}/${NS}.entry/e1`, miraItem)
+      got.threadLive = H.useThread(read.uri, { actorDid: DID, live: true })
+      got.threadCold = H.useThread(miraItem.uri, null)
+      got.threadNoOwner = H.useThread(miraItem.uri, { engagement: 'everyone' })
+      got.activityMine = H.useActivityItem(DID, 'r2')
+      got.activityUnlisted = H.useActivityItem(DID, 'r3')
+      got.activityOther = H.useActivityItem(MIRA, '3kabc')
+      got.activityGiven = H.useActivityItem(MIRA, '3kabc', { given: miraItem })
+      got.me = H.useUserProfile(DID)
+      got.them = H.useUserProfile(MIRA, { actor: { handle: 'mira.test', displayName: 'Mira' } })
+      got.blocked = H.useUserProfile('did:plc:blocked')
+      got.profiles = H.useProfiles([])
+      got.draft = H.useProfileDraft()
+      got.supportReturn = H.useSupportReturn()
+      got.support = H.useSupportInfo()
+      got.remoteIdle = H.useRemoteRecord(MIRA, `${NS}.number`, 'run', { enabled: false })
+      got.remoteSpace = H.useRemoteRecord(MIRA, `${NS}.number`, 'run', { space: GROUP })
+      got.challengeLocal = H.useChallengeRecord(CH)
+      got.challengeGiven = H.useChallengeRecord(`at://${MIRA}/${NS}.challenge/c9`, { initial: { name: 'Given' } })
+      got.board = H.useLeaderboard()
+      got.compose = H.useBskyCompose({ kind: 'challenge', message: 'Hello', mentions: [{ did: MIRA, handle: 'mira.bsky.social' }], link: 'https://example.test/s?ref=alex', embed: { external: { uri: 'https://example.test/s', title: 'T' } } })
+      got.composeEmpty = H.useBskyCompose({ kind: 'log', message: '  ' })
+      got.composeNone = H.useBskyCompose(null)
+      return H.React.createElement('p', null, 'ok')
+    }
+    let html = ''
+    try {
+      html = H.renderToString(H.React.createElement(Probe))
+    } catch (e) {
+      ok(false, `the hooks render (${String(e?.stack || e).replace(/data:text\S+/g, '<bundle>').slice(0, 500)})`)
+    }
+    if (html) {
+      group('hooks · one render against a stubbed store', () => {
+        ok(html.includes('ok'), 'every hook renders')
+        for (const h of HOOKS.map((x) => path.basename(x, '.js'))) ok(typeof H[h] === 'function', `${h} is exported`)
+        ok(typeof H.useImageDraft === 'function' && typeof H.blobForDraft === 'function' && typeof H.commitOnboardingProfile === 'function' && H.FEED_PAGE === 40 && H.PROFILE_FEED_PAGE === 30, 'the helpers beside them')
+        ok(same(got.search0, { results: [], loading: false, settled: false }) && got.search1.settled === false, 'useActorSearch starts empty and unsettled')
+        ok(got.feed.loading === true && same(got.feed.items, []) && got.feed.hasMore === false && typeof got.feed.loadMore === 'function', 'useFeed starts loading')
+        ok(got.discover.loading === false, 'useFeed loads nothing for another scope')
+        ok(got.threadMine.isMine && got.threadMine.allowed && got.threadMine.reason === '', 'your own entry is open to you')
+        ok(got.threadOpen.allowed && got.threadOpen.liked && got.threadOpen.likeCount === 1, 'an open entry, with your local like counted')
+        ok(!got.threadNobody.allowed && got.threadNobody.reason === 'Responses are turned off here.', 'a closed entry says so')
+        ok(!got.threadFollowing.allowed && got.threadFollowing.reason === 'Only people the owner follows can respond here.', 'an unknown owner edge denies')
+        ok(got.threadFollowers.allowed, 'followers: you follow them in the store')
+        ok(!got.threadSpace.allowed && got.threadSpace.reason === 'Likes and replies aren’t available in a private space yet.', 'nothing in a space takes a like or a reply')
+        ok(!got.threadLive.allowed && got.threadLive.reason === 'Still running. It files when you stop the clock.', 'a running clock takes neither')
+        ok(!got.threadCold.allowed && !got.threadCold.ready && got.threadCold.reason === '', 'a cold item that has not landed opens nothing yet, and says nothing')
+        ok(!got.threadNoOwner.allowed && !got.threadNoOwner.ready, 'an item without an owner takes no like or reply (no subjectDid)')
+        ok(got.threadOpen.ready && got.threadMine.ready && got.threadLive.ready, 'a known item is ready')
+        ok(!got.threadFollowing.ready, 'a mode that needs the owner edge waits for it')
+        ok(got.activityMine.uri === ENTRY && got.activityMine.item?.rkey === 'r2' && got.activityMine.item?.mine && feedEntryText(got.activityMine.item) === '5.9 km', 'your entry comes from the store')
+        ok(got.activityUnlisted.item?.rkey === 'r3', 'your unlisted entry too (it is your thread)')
+        ok(got.activityOther.item === null && got.activityOther.uri === `at://${MIRA}/${NS}.entry/3kabc`, 'someone else’s waits for the cold read')
+        ok(got.activityGiven.item === miraItem, 'a given row is used as it is')
+        ok(got.me.isMe && got.me.handle === 'alex.test' && got.me.followingCount === 1 && same(got.me.countsKnown, { followers: false, following: true }), 'your profile: your follows count, and only that is known while the AppView is dark')
+        ok(got.me.name === 'Alex R' && got.me.effective.description === 'Runs slowly.', 'your custom profile wins')
+        ok(!got.them.isMe && got.them.handle === 'mira.test' && got.them.name === `${MIRA.slice(0, 18)}…` && same(got.them.feed, []), 'someone else’s, before the reads land')
+        ok(got.blocked.blocked && !got.me.blocked, 'blocked')
+        ok(same(got.profiles, []), 'useProfiles with nobody')
+        ok(got.draft.displayName === 'Alex R' && got.draft.description === 'Runs slowly.' && got.draft.dirty === false && got.draft.avatar.url === 'https://x/me.jpg' && got.draft.banner.url === null && got.draft.hasBsky === false, 'useProfileDraft seeds from the record')
+        ok(got.supportReturn === null && got.support.isSupporter === false && typeof got.support.support === 'function', 'the support hooks')
+        ok(got.remoteIdle.status === 'idle' && got.remoteSpace.status === 'idle' && got.remoteIdle.record === null, 'useRemoteRecord never reads a held or in-space record')
+        ok(got.challengeLocal.local && got.challengeLocal.challenge === challenge && !got.challengeLocal.missing, 'your challenge comes from the store')
+        ok(got.challengeGiven.challenge?.value?.name === 'Given' && !got.challengeGiven.missing && !got.challengeGiven.local, 'a given challenge value')
+        ok(same(got.board.rows, []) && got.board.loading && got.board.configured === false && got.board.hasMore === false, 'useLeaderboard starts empty, AppView not configured')
+        ok(got.compose.message === 'Hello' && got.compose.used === 25 && got.compose.left === 275 && got.compose.canPost && got.compose.linkHost === 'example.test' && got.compose.external?.title === 'T', 'useBskyCompose: the draft and its budget')
+        ok(!got.composeEmpty.canPost && !got.composeNone.canPost && got.composeNone.left === 300, 'nothing to post')
+      })
+    }
+  }
+} else skip('hooks', 'esbuild is not installed')
+
+console.log('')
+if (failures) {
+  console.error(`check-social-models: ${failures} of ${checks} checks FAILED${skipped ? ` (${skipped} groups skipped)` : ''}`)
+  process.exit(1)
+}
+console.log(`check-social-models: ${checks} checks passed${skipped ? ` (${skipped} groups skipped)` : ''}`)

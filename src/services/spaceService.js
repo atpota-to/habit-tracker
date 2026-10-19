@@ -334,20 +334,29 @@ export function isOwnSpace(spaceUri, did) {
 // same sort), so the store can concatenate the two and every downstream screen
 // stays oblivious to where a tracker actually lives.
 
-/** Every tracker the user holds in one space, across all six substrates. */
-export async function loadSpaceTrackers(agent, did, space) {
+/**
+ * Every tracker the user holds in one space, across all six substrates. A
+ * substrate whose read fails reads as empty, unless `onError(substrate, error)`
+ * says what to use instead (the same contract as trackerService#loadAllTrackers).
+ */
+export async function loadSpaceTrackers(agent, did, space, { onError } = {}) {
   const lists = await Promise.all(
     TRACKER_SUBSTRATES.map(async (substrate) => {
-      const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS[substrate]).catch(() => [])
+      let rows
+      try {
+        rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS[substrate])
+      } catch (e) {
+        return onError ? onError(substrate, e) : []
+      }
       return rows.map((r) => ({ substrate, uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
     }),
   )
   return lists.flat()
 }
 
-/** The user's entries in one space, grouped by tracker URI (space-form). */
+/** The user's entries in one space, grouped by tracker URI (space-form). Throws on a failed read. */
 export async function loadSpaceEntriesByTracker(agent, did, space) {
-  const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.entry).catch(() => [])
+  const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.entry)
   const byTracker = {}
   for (const r of rows) {
     const t = r.value?.tracker
@@ -358,32 +367,50 @@ export async function loadSpaceEntriesByTracker(agent, did, space) {
   return byTracker
 }
 
-/** The user's folders in one space. */
+/** The user's folders in one space. Throws on a failed read. */
 export async function loadSpaceFolders(agent, did, space) {
-  const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.folder).catch(() => [])
+  const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.folder)
   return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
 }
 
-/** One simple collection out of the user's own repo in a space. */
+/** One simple collection out of the user's own repo in a space. Throws on a failed read. */
 async function loadOwnSpaceCollection(agent, did, space, collection) {
-  const rows = await listSpaceRecords(agent, space, did, collection).catch(() => [])
+  const rows = await listSpaceRecords(agent, space, did, collection)
   return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
 }
 
 /**
- * Everything the app needs out of one space in one pass.
- * Failures degrade to empty: a space that's gone, or a PDS that dropped support
- * mid-session, must not take the public-repo load down with it.
+ * Everything the app needs out of one space in one pass. Never throws.
+ *
+ * A failed read degrades to empty, so a space that's gone, or a PDS that
+ * dropped support mid-session, can't take the public-repo load down with it.
+ * But empty is not the same as absent: every collection whose read failed is
+ * named in `failed` (NSIDs), so the caller can keep what it already holds for
+ * it and never read a blip as "this record was deleted".
  */
 export async function loadSpaceBundle(agent, did, space) {
+  const failed = []
+  const read = (collection, p, empty) =>
+    p.catch(() => {
+      failed.push(collection)
+      return empty
+    })
   const [trackers, entriesByTracker, folders, challenges, participations] = await Promise.all([
-    loadSpaceTrackers(agent, did, space).catch(() => []),
-    loadSpaceEntriesByTracker(agent, did, space).catch(() => ({})),
-    loadSpaceFolders(agent, did, space).catch(() => []),
-    loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge),
-    loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant),
+    loadSpaceTrackers(agent, did, space, {
+      onError: (substrate) => {
+        failed.push(TRACKER_COLLECTIONS[substrate])
+        return []
+      },
+    }).catch(() => {
+      failed.push(...TRACKER_SUBSTRATES.map((s) => TRACKER_COLLECTIONS[s]))
+      return []
+    }),
+    read(TRACKER_COLLECTIONS.entry, loadSpaceEntriesByTracker(agent, did, space), {}),
+    read(TRACKER_COLLECTIONS.folder, loadSpaceFolders(agent, did, space), []),
+    read(TRACKER_COLLECTIONS.challenge, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge), []),
+    read(TRACKER_COLLECTIONS.challengeParticipant, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant), []),
   ])
-  return { space, trackers, entriesByTracker, folders, challenges, participations }
+  return { space, trackers, entriesByTracker, folders, challenges, participations, failed: [...new Set(failed)] }
 }
 
 /**

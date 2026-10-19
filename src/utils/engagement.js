@@ -78,3 +78,17 @@ export function engagementBlockedReason(mode) {
       return ''
   }
 }
+
+/**
+ * An item's like count with your own fresh tap folded in, before the AppView
+ * has indexed it: `{ liked, count }`. `liked` is whether your local likes
+ * (the store's `likes` records) hold one for `uri` (default `item.uri`); the
+ * count adds it, or takes back the AppView's `likedByMe`, so a like or an
+ * unlike shows at once and never counts twice. `item` carries the AppView's
+ * `likeCount` and `likedByMe` (a feed item, or `loadEngagement`'s result).
+ */
+export function likeCountWithLocal(item, likes, uri = item?.uri) {
+  const liked = !!uri && (likes || []).some((l) => l?.value?.subject === uri)
+  const delta = (liked ? 1 : 0) - (item?.likedByMe ? 1 : 0)
+  return { liked, count: Math.max(0, (Number(item?.likeCount) || 0) + delta) }
+}
