@@ -253,8 +253,11 @@ export function occurrenceIndex(records = [], config = null) {
  * (`occurrenceOf(item)`, for the items that have one), else per person per
  * stretch of entries within `gapMin` minutes on one day.
  *
- * Each card: `{ id, actorDid, actorHandle, actorName, actorAvatar, occ,
- * items (oldest first), lead, newest, oldest, at }`, where `newest`, `oldest`
+ * Each card: `{ id, actorDid, actorHandle, actorName, actorAvatar,
+ * actorSupporter, occ, items (oldest first), lead, newest, oldest, at }`
+ * (`actorSupporter`: true when any of its items says the person supports
+ * the app, feedService#enrichEntries' flag, for the badge beside the name;
+ * false when the AppView's rows say not; null when no item came with it), where `newest`, `oldest`
  * and `at` are ms; `at` is the time the card prints (its check-in's finish,
  * else its newest item) and the order cards come in. The lead is the item a
  * caller showed as a lead before (`leads`, a Set of entry URIs), else the
@@ -287,6 +290,7 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
         actorHandle: r.it.actorHandle || null,
         actorName: r.it.actorName || null,
         actorAvatar: r.it.actorAvatar || '',
+        actorSupporter: typeof r.it.actorSupporter === 'boolean' ? r.it.actorSupporter : null,
         occ: r.occ,
         items: [],
         newest: r.t,
@@ -302,6 +306,8 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
     if (!card.actorName && r.it.actorName) card.actorName = r.it.actorName
     if (!card.actorHandle && r.it.actorHandle) card.actorHandle = r.it.actorHandle
     if (!card.actorAvatar && r.it.actorAvatar) card.actorAvatar = r.it.actorAvatar
+    if (r.it.actorSupporter === true) card.actorSupporter = true
+    else if (r.it.actorSupporter === false && card.actorSupporter == null) card.actorSupporter = false
   }
   for (const c of cards) {
     c.lead = (leads && leads.size ? c.items.find((i) => i.uri && leads.has(i.uri)) : null) || c.items[0]
@@ -557,6 +563,8 @@ export function mergeOwnItems(appItems = [], ownItems = []) {
         actorName: o.actorName || a.actorName,
         actorHandle: o.actorHandle || a.actorHandle,
         actorAvatar: o.actorAvatar || a.actorAvatar,
+        // Only the AppView's row knows who supports the app.
+        actorSupporter: a.actorSupporter ?? o.actorSupporter,
       })
     } else {
       out.push(a)

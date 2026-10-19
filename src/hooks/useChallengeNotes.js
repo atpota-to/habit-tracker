@@ -19,7 +19,7 @@
 //   post(text) → Promise<boolean>
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { blockedDids, postComment, spaceOf } from '../state/trackerStore.js'
+import { blockedDids, postComment, spaceOf, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { loadEngagement } from '../services/feedService.js'
 import { readAcrossMembers } from '../services/spaceService.js'
@@ -160,7 +160,13 @@ export function useChallengeNotes(challenge) {
     [busy, uri, myDid],
   )
 
-  const notes = useMemo(() => mergeNotes(read.uri === uri ? read.notes : [], kept, myDid), [read, uri, kept, myDid])
+  // Someone you block from a note's More menu goes at once, before any read again.
+  const { blocks } = useTrackers()
+  const notes = useMemo(() => {
+    const blocked = new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean))
+    const fromRead = read.uri === uri ? read.notes.filter((n) => n.did === myDid || !blocked.has(n.did)) : []
+    return mergeNotes(fromRead, kept, myDid)
+  }, [read, uri, kept, myDid, blocks])
   return { notes, loading: read.uri !== uri || read.loading, partial: read.partial, busy, post }
 }
 

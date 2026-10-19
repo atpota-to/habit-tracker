@@ -1,32 +1,40 @@
-// Community-guideline reporting. Reports are PRIVATE — unlike every other record
-// in this app they are NOT written to the user's PDS (world-readable on the
-// firehose) but POSTed to the BFF backend, which stores them in a service-role-
-// only Supabase table only the app owner can read (see
-// backend/api/moderation/report.js + sql/020_moderation.sql).
+// Community-guideline reporting. Reports are PRIVATE: unlike every other
+// record in this app they are NOT written to the user's PDS (world-readable on
+// the firehose) but POSTed to the BFF backend, which stores them in a
+// service-role-only Supabase table only the app's moderators can read (see
+// backend/api/moderation/report.js and sql/021_moderation.sql). The reported
+// person is never told.
 //
 // Mirrors supporterService's use of the BFF: read the same session token the
 // OAuth client already holds and send it as a Bearer header.
+//
+// The one report sheet (screens/moderation/ReportSheet.jsx, opened with
+// app/overlays.js#openReport) is the only caller; utils/moderation.js builds
+// the subject and the words.
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
 
-// Whether reporting is wired up at all (needs a backend to POST to).
+// Whether reporting is wired up at all (needs a backend to POST to). The
+// backend can still say it has nowhere to keep reports (no Supabase): then
+// submitReport throws with `code: 'not_configured'`.
 export const reportingEnabled = !!BACKEND_URL
 
 // The reason taxonomy shown in the report sheet. Plain string values (NOT the
-// com.atproto.moderation.defs#reason* NSIDs) — these go to our own private queue,
-// not a Bluesky labeler. Kept in parity with backend REASONS + sql copy.
+// com.atproto.moderation.defs#reason* NSIDs): these go to our own private queue,
+// not a Bluesky labeler. Kept in parity with the backend's REASONS and the sql.
 export const REPORT_REASONS = [
-  { value: 'spam', label: 'Spam', help: 'Unsolicited or repetitive activity' },
-  { value: 'harassment', label: 'Harassment', help: 'Targeted or abusive behavior' },
-  { value: 'inappropriate', label: 'Inappropriate content', help: "Content that doesn't belong here" },
-  { value: 'misleading', label: 'Misleading', help: 'Impersonation, scams, or false claims' },
-  { value: 'other', label: 'Something else', help: "A concern that doesn't fit the others" },
+  { value: 'spam', label: 'Spam', help: 'Ads, scams or the same thing over and over' },
+  { value: 'harassment', label: 'Harassment', help: 'Aimed at someone, or abusive' },
+  { value: 'inappropriate', label: 'Inappropriate', help: 'Something that doesn’t belong here' },
+  { value: 'misleading', label: 'Misleading', help: 'Pretending to be someone else, or false claims' },
+  { value: 'other', label: 'Something else', help: 'Say what in the note' },
 ]
 
 export const REPORT_DETAILS_MAX = 1000
 
-// The word a report or moderation screen uses for its subject's type, as in
-// "Report this tracker". Unknown types read as "content".
+// The record word for a subject's type (pinned by check-social-models).
+// Unknown types read as "content". The report sheet's own words (a title for
+// every type, "comment" included) are utils/moderation.js#reportTitle.
 export const SUBJECT_LABEL = {
   account: 'account',
   tracker: 'tracker',
@@ -40,13 +48,24 @@ export function subjectLabel(type) {
 }
 
 // Submit a report. `subject` is
-//   { type:'account', did }                         — report an account
-//   { type:'tracker'|'entry'|'challenge', uri, did, collection } — report content
-// Throws on failure so the caller can toast.
+//   { type: 'account', did }                                       an account
+//   { type: 'tracker'|'entry'|'comment'|'challenge', uri, did, collection }   content
+// (utils/moderation.js#reportSubject builds it). Throws on failure so the
+// caller can say so: the error carries `status` (the HTTP status, absent when
+// the request never got an answer) and `code` ('not_configured' when there is
+// nowhere to keep reports, from the backend or from a missing backend URL).
 export async function submitReport(oauthClient, subject, reason, details = '') {
-  if (!BACKEND_URL) throw new Error('Reporting is not configured.')
+  if (!BACKEND_URL) {
+    const err = new Error('Reporting is not configured.')
+    err.code = 'not_configured'
+    throw err
+  }
   const token = oauthClient?.sessionToken
-  if (!token) throw new Error('You must be signed in to report.')
+  if (!token) {
+    const err = new Error('You must be signed in to report.')
+    err.status = 401
+    throw err
+  }
 
   const body = {
     subjectType: subject?.type,
@@ -65,7 +84,10 @@ export async function submitReport(oauthClient, subject, reason, details = '') {
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok || data?.success === false) {
-    throw new Error(data?.error || `Report failed (${res.status})`)
+    const err = new Error(data?.error || `Report failed (${res.status})`)
+    err.status = res.status
+    if (data?.code) err.code = data.code
+    throw err
   }
   return data.report
 }

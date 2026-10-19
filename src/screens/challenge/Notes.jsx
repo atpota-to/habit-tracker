@@ -10,10 +10,16 @@
 //   - Offline a note waits in the outbox and the line under the field says
 //     so. A public challenge shows only your own notes until the AppView is
 //     online; a group's are read across its members today.
+//   - Each note someone else left has a More menu: report it (the one report
+//     sheet, "Report this note") and block whoever left it.
 //
 // Phone: a Section under the standings. Desktop: a Card in the main column.
 import { useRef, useState } from 'react'
-import { Avatar, Card, FeedReplies, Section, initialsOf } from '../../ui'
+import { Card, FeedReplies, Icons, Menu, Section, initialsOf } from '../../ui'
+import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
+import { whoWords } from '../../utils/moderation.js'
+import { reportItem } from '../moderation/items.jsx'
+import { useModeration } from '../profile/Moderation.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { spaceOf } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -34,7 +40,12 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
   const { session } = useAuth()
   // Yours reads "You", with your own initials on the avatar.
   const myInitials = initialsOf(session?.displayName || session?.handle || '')
-  const rows = notes.map((n) => ({ id: n.id, name: noteAuthor(n, byDid.get(n.did), { space }), initials: n.mine && myInitials ? myInitials : undefined, text: n.text }))
+  const mod = useModeration()
+  const rows = notes.map((n) => {
+    const name = noteAuthor(n, byDid.get(n.did), { space })
+    const more = n.mine ? null : noteMenu(n, byDid.get(n.did), session?.did || null, mod)
+    return { id: n.id, name, initials: n.mine && myInitials ? myInitials : undefined, text: n.text, ...(more ? { more } : {}) }
+  })
 
   if (!canPost && !rows.length) return null
 
@@ -64,26 +75,39 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
     </div>
   ) : (
     <div className={s.notes}>
-      <ul role="list" className={s.noteList}>
-        {rows.map((r) => (
-          <li key={r.id} className={s.noteRow}>
-            <Avatar name={r.name} initials={r.initials} size={32} />
-            <p className={s.noteText}>
-              <strong className={s.noteName}>{r.name}</strong> {r.text}
-            </p>
-          </li>
-        ))}
-      </ul>
+      <FeedReplies readOnly replies={rows} />
       {readOnlyLine && <p className={s.note}>{readOnlyLine}</p>}
     </div>
   )
-  return desk ? (
-    <Card title="Notes" pad="lg">
-      {body}
-    </Card>
-  ) : (
-    <Section title="Notes" className={[s.standings, s.afterSection].join(' ')}>
-      {body}
-    </Section>
+  return (
+    <>
+      {desk ? (
+        <Card title="Notes" pad="lg">
+          {body}
+        </Card>
+      ) : (
+        <Section title="Notes" className={[s.standings, s.afterSection].join(' ')}>
+          {body}
+        </Section>
+      )}
+      {mod.dialogs}
+    </>
   )
+}
+
+/**
+ * The More menu on a note someone else left: report it, block its author.
+ * Only once it names a record (a note read back, not one still on its way).
+ */
+function noteMenu(note, profile, viewerDid, mod) {
+  if (!note?.did || note.did === viewerDid) return null
+  const person = { did: note.did, handle: profile?.handle || undefined, name: profile?.displayName || undefined }
+  const who = person.name || whoWords(person)
+  const report = reportItem(
+    { type: 'comment', noun: 'note', uri: note.uri, did: note.did, collection: TRACKER_COLLECTIONS.comment, handle: person.handle, name: person.name, label: note.text },
+    viewerDid,
+    'Report this note',
+  )
+  const items = [report, { label: `Block ${who}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }].filter(Boolean)
+  return <Menu label={`More: ${who}’s note`} items={items} />
 }

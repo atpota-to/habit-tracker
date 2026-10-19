@@ -1,0 +1,29 @@
+/*
+ * The supporter badge. 'sm' is D15's chip exactly (a 28px --fill pill, the
+ * 14px heart, 13/800 ink words). 'xs' sits in a line of text: a 22px --fill-3
+ * pill (D10's "Default" badge), the 12px heart, 12px words, 6px after the name.
+ */
+.badge {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+
+.xs {
+  margin-left: 6px;
+  /* Lifted a hair so it centres on a 22px text line, not its baseline. */
+  position: relative;
+  top: -1px;
+}
+
+.chip {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.chipXs {
+  gap: 4px;
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}

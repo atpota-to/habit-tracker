@@ -225,7 +225,7 @@ export default function NewTracker() {
                 </Button>
               )}
               <Button type="submit" full busy={c.creating} busyLabel="Creating" kbd={isMobile ? undefined : 'Enter'} aria-describedby={tried && blocker ? `${titleId}-why` : undefined}>
-                {primaryWords}
+                <span className={s.primaryWords}>{primaryWords}</span>
               </Button>
             </div>
           </div>

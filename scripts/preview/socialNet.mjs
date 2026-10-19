@@ -2,8 +2,11 @@
 // fixture (shoot.mjs --social; the identity half alone for --referral):
 //
 //   the public Bluesky AppView (utils/appViewService.js, public.api.bsky.app)
-//     app.bsky.actor.getProfiles, app.bsky.actor.getProfile,
-//     app.bsky.actor.searchActorsTypeahead, com.atproto.identity.resolveHandle
+//     app.bsky.actor.getProfiles (25 actors at most, as Bluesky enforces),
+//     app.bsky.actor.getProfile, app.bsky.actor.searchActorsTypeahead,
+//     app.bsky.graph.getFollows (from the app.bsky.graph.follow records in
+//     that person's repo: Alex follows Priya and Ben there under --social),
+//     com.atproto.identity.resolveHandle
 //   the PLC directory (utils/plcDirectoryService.js, plc.directory)
 //     GET /<did> -> a DID document whose #atproto_pds is the fake PDS
 //   that fake PDS (socialFixture.mjs#SOCIAL_PDS), everyone's public repo
@@ -19,6 +22,7 @@ import { BLOCKED } from './fixture.mjs'
 import { SOCIAL_PDS } from './socialFixture.mjs'
 
 const APPVIEW_HOST = 'public.api.bsky.app'
+const BSKY_FOLLOW = 'app.bsky.graph.follow'
 const PLC_HOST = 'plc.directory'
 const PDS_HOST = new URL(SOCIAL_PDS).host
 
@@ -53,10 +57,35 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
     indexedAt: '2026-01-01T00:00:00.000Z',
   })
 
+  // Someone's Bluesky follows (app.bsky.graph.follow in their repo), newest
+  // first, as getFollows pages them: { subject did, rkey }.
+  const bskyFollows = (actorDid) =>
+    rowsOf(actorDid, BSKY_FOLLOW)
+      .map((r) => ({ subject: r.value?.subject, rkey: r.uri.split('/').pop() }))
+      .filter((f) => f.subject)
+      .sort((a, b) => (a.rkey < b.rkey ? 1 : a.rkey > b.rkey ? -1 : 0))
+
   function appView(method, q) {
     switch (method) {
-      case 'app.bsky.actor.getProfiles':
-        return answer({ profiles: q.getAll('actors').map(find).filter(Boolean).map(profileView) })
+      case 'app.bsky.actor.getProfiles': {
+        // Bluesky refuses more than 25 actors in one call; so does this.
+        const actors = q.getAll('actors')
+        if (actors.length > 25) return answer({ error: 'InvalidRequest', message: `actors must not have more than 25 elements (got ${actors.length})` }, 400)
+        return answer({ profiles: actors.map(find).filter(Boolean).map(profileView) })
+      }
+      case 'app.bsky.graph.getFollows': {
+        const p = find(q.get('actor') || '')
+        if (!p) return answer({ error: 'InvalidRequest', message: 'Profile not found' }, 400)
+        const limit = Math.max(1, Math.min(100, Number(q.get('limit')) || 50))
+        const cursor = q.get('cursor')
+        const all = bskyFollows(p.did).filter((f) => !cursor || f.rkey < cursor)
+        const page = all.slice(0, limit)
+        return answer({
+          subject: profileView(p),
+          follows: page.map((f) => find(f.subject)).filter(Boolean).map(profileView),
+          ...(all.length > limit ? { cursor: page[page.length - 1].rkey } : {}),
+        })
+      }
       case 'app.bsky.actor.getProfile': {
         const p = find(q.get('actor'))
         return p ? answer(profileView(p)) : answer({ error: 'InvalidRequest', message: 'Profile not found' }, 400)

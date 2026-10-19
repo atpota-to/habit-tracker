@@ -26,22 +26,27 @@ const BLOCK_TABLE = 'trackerapp_block_records'
 
 // The set of DIDs to hide from `viewerDid` on social surfaces: the union of the
 // viewer's OUTGOING blocks (accounts they blocked) and INCOMING blocks (accounts
-// that blocked them) — a blocked pair must not see each other in EITHER
-// direction. `extra` seeds the set with the viewer's local optimistic blocks (so
-// a just-tapped Block hides content before the record is indexed). Degrades to
-// just `extra` when the AppView is dark.
-export async function loadBlockExclusion(viewerDid, extra = []) {
+// that blocked them): a blocked pair must not see each other in EITHER
+// direction. `extra` seeds the set with the viewer's own blocks from the store
+// (trackerStore#blockedDids), so a just-tapped Block hides content before the
+// record is indexed. With `localOutgoing`, `extra` IS the outgoing half and
+// only the incoming half is read: the store is authoritative for your own
+// blocks, and an AppView row you wrote can be stale after an Unblock (offline,
+// or before the consumer indexes the delete), which would keep hiding someone
+// you just unblocked. Every read surface in the app passes the store's list
+// and `localOutgoing` (this file's feeds and engagement, notifications, the
+// challenge surfaces). Degrades to just `extra` when the AppView is dark.
+export async function loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false } = {}) {
   const set = new Set((extra || []).filter(Boolean))
   if (!supabase || !viewerDid) return set
   try {
-    const { data, error } = await supabase
-      .from(BLOCK_TABLE)
-      .select('did,subject_did')
-      .or(`did.eq.${viewerDid},subject_did.eq.${viewerDid}`)
+    const q = supabase.from(BLOCK_TABLE).select('did,subject_did')
+    const { data, error } = localOutgoing ? await q.eq('subject_did', viewerDid) : await q.or(`did.eq.${viewerDid},subject_did.eq.${viewerDid}`)
     if (error) return set
     for (const r of data || []) {
-      if (r.did === viewerDid && r.subject_did) set.add(r.subject_did) // I blocked them
-      else if (r.subject_did === viewerDid && r.did) set.add(r.did) // they blocked me
+      if (r.did === viewerDid && r.subject_did) {
+        if (!localOutgoing) set.add(r.subject_did) // I blocked them
+      } else if (r.subject_did === viewerDid && r.did) set.add(r.did) // they blocked me
     }
     return set
   } catch {
@@ -82,7 +87,7 @@ function excludeAuthors(query, excludeSet) {
 export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], limit = 40, before = null } = {}) {
   if (!supabase) return []
   try {
-    const exclude = await loadBlockExclusion(viewerDid, blockedDids)
+    const exclude = await loadBlockExclusion(viewerDid, blockedDids, { localOutgoing: true })
     let q = supabase
       .from(ENTRY_TABLE)
       .select('*')
@@ -108,7 +113,7 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], limit
 export async function loadFollowingFeed({ did, followees = null, blockedDids = [], limit = 40, before = null } = {}) {
   if (!supabase) return { items: [], followingCount: (followees || []).filter(Boolean).length }
   try {
-    const exclude = await loadBlockExclusion(did, blockedDids)
+    const exclude = await loadBlockExclusion(did, blockedDids, { localOutgoing: true })
     const targets = (
       followees && followees.length
         ? [...new Set(followees.filter(Boolean))]
@@ -138,7 +143,7 @@ export async function loadFollowingFeed({ did, followees = null, blockedDids = [
 export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], limit = 30, before = null } = {}) {
   if (!supabase || !did) return []
   try {
-    const exclude = await loadBlockExclusion(viewerDid, blockedDids)
+    const exclude = await loadBlockExclusion(viewerDid, blockedDids, { localOutgoing: true })
     // If the profile being viewed is on either side of a block, show nothing.
     if (exclude.has(did)) return []
     let q = supabase
@@ -343,7 +348,7 @@ export async function loadEngagement(subjectUri, viewerDid = null, blockedDids =
   if (!supabase || !subjectUri) return { likeCount: 0, likedByMe: false, comments: [] }
   try {
     const [exclude, [likesRes, commentsRes]] = await Promise.all([
-      loadBlockExclusion(viewerDid, blockedDids),
+      loadBlockExclusion(viewerDid, blockedDids, { localOutgoing: true }),
       Promise.all([
         supabase.from(LIKE_TABLE).select('did').eq('subject', subjectUri),
         supabase

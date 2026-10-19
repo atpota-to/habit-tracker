@@ -54,3 +54,15 @@
 .checkin .dot {
   background: var(--checkin-faint);
 }
+
+/* In a SolidHero's back row (a tracker's page on a phone): the label's
+   on-solid words on its glass, as an unselected answer on a card. */
+.solid,
+.solid[data-offline] {
+  color: var(--l-on-solid);
+  background: var(--l-glass);
+}
+
+.solid .dot {
+  background: var(--l-on-solid-dim);
+}

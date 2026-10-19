@@ -8,7 +8,8 @@
 // their streak only if they chose to show it (D-10, D-16), followers and
 // following (each a list of its own), Follow and Share. Then Trackers |
 // Check-ins | Badges: their public trackers as tiles, each one a "Track this
-// too" away, with this week's figures (hooks/usePeopleWeek); their public
+// too" away, with this week's figures (hooks/usePeopleWeek) and Report in its
+// More menu (the one report sheet, screens/moderation); their public
 // check-ins as the feed draws them; their level and the badge they wear.
 //
 // Everything here is public, read from the AppView or straight off their
@@ -68,7 +69,9 @@ import FriendCard from '../friends/FriendCard.jsx'
 import { profileLink, shareLink } from '../friends/share.js'
 import PublicTiles from './PublicTiles.jsx'
 import FollowButton from './FollowButton.jsx'
-import { canReport, useModeration, whoWords } from './Moderation.jsx'
+import { useModeration, whoWords } from './Moderation.jsx'
+import { reportItem } from '../moderation/items.jsx'
+import { splitAtUri } from '../../utils/permalinks.js'
 import s from './Profile.module.css'
 
 export { FollowButton }
@@ -235,7 +238,7 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
   const chip = levelChip(level)
   const streakText = streakWords(streak)
   const items = [
-    ...(canReport ? [{ label: `Report ${whoWords(person)}`, icon: <Icons.flag size={18} />, onSelect: () => mod.report({ type: 'account', did, handle, name: displayName || undefined }) }] : []),
+    ...[reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${whoWords(person)}`)].filter(Boolean),
     p.blocked
       ? { label: `Unblock ${whoWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockUser(did) }
       : { label: `Block ${whoWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
@@ -319,6 +322,7 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
    ========================================================================== */
 
 function TrackersTab({ did, p, now, who, avState }) {
+  const { session } = useAuth()
   const { trackers } = useTrackers()
   const week = usePeopleWeek(did, { now, active: !p.blocked })
   const copies = useMemo(() => {
@@ -355,7 +359,15 @@ function TrackersTab({ did, p, now, who, avState }) {
   }
   const tiles = p.publicTrackers.map((row) => {
     const entries = row.kind === 'list' ? [...(week.byTracker[row.uri] || []), ...(recent[row.uri] || [])] : week.byTracker[row.uri] || []
-    return { row, tile: trackerTile(row, entries, now, { partial: week.partial }), copy: copies.get(row.uri) || null }
+    const tile = trackerTile(row, entries, now, { partial: week.partial })
+    // Report a tracker from its tile's More menu (never your own).
+    const report = reportItem(
+      { type: 'tracker', uri: row.uri, did, collection: splitAtUri(row.uri)?.collection || undefined, handle: p.handle || undefined, name: p.effective.displayName || undefined, label: tile.title },
+      session?.did || null,
+      'Report this tracker',
+    )
+    const meta = report ? <Menu label={`More: report ${tile.title}`} items={[report]} /> : undefined
+    return { row, tile, copy: copies.get(row.uri) || null, meta }
   })
   return (
     <section aria-labelledby={headId}>
@@ -568,7 +580,7 @@ function useBlockSet(viewer) {
     setBoth(new Set(local))
     if (!viewer) return undefined
     let alive = true
-    loadBlockExclusion(viewer, blockedDids()).then((set) => alive && setBoth(set))
+    loadBlockExclusion(viewer, blockedDids(), { localOutgoing: true }).then((set) => alive && setBoth(set))
     return () => {
       alive = false
     }

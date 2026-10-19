@@ -161,7 +161,8 @@ function fmt(real, scale) {
  * unit, record }`); `entries` are that tracker's public entries in the
  * store's entry shape (`feedItem.entriesFromItems`), which may be few or none.
  *
- * - a time tracker: the week's total ("5h 05m", "this week");
+ * - a time tracker: the week's total ("5h 05m", "this week"), or the
+ *   average day when its goal averages ("7h 20m", "average this week");
  * - an amount or count: the week's total when its goal adds up, its average
  *   when the goal averages ("average this week"), else the latest ("today",
  *   or "last logged" when that was an earlier day this week);
@@ -215,6 +216,12 @@ function weekTile(row, entries, now) {
   if (!week.length) return describe()
   if (substrate === 'time') {
     const secs = week.reduce((a, e) => a + (Number(e.value?.value) || 0), 0)
+    // A goal that averages reads the average day, as the goal does (summed
+    // seconds per day with time logged): Sleep "7h 20m", "average this week".
+    if (v.goal?.type === 'reach' && v.goal.aggregation === 'mean') {
+      const days = new Set(week.map((e) => e.value.date)).size
+      return { ...base, value: formatDurationPadded(Math.round(secs / days)), note: 'average this week' }
+    }
     return { ...base, value: formatDurationPadded(secs), note: 'this week' }
   }
   if (substrate === 'dataset') {

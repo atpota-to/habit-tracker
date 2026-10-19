@@ -15,6 +15,7 @@ import {
   settingsPatch,
 } from '../utils/trackerForm.js'
 import { clampText } from '../utils/trackerDraft.js'
+import { effectiveEngagement, engagementToSave } from '../utils/engagement.js'
 
 const shareOf = (t) => {
   const sh = t?.value?.share || {}
@@ -32,7 +33,7 @@ const shareOf = (t) => {
  * (`trackerForm.settingsPatch`: locked settings held, the counter step's
  * guardrails kept), the goal (set, or removed when "No goal"; the same as
  * `setGoal` / `clearGoal`), the visibility (`setVisibility`), who can like
- * and reply (`setTrackerEngagement`), the share config (`saveShareConfig`'s
+ * and reply (a real mode, stamped: `utils/engagement.js#engagementToSave`), the share config (`saveShareConfig`'s
  * rule) and a project's steps (done steps stay done); then each check-in
  * whose membership flipped (`toggleCheckinTracker`).
  *
@@ -127,7 +128,9 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     const fields = settingsPatch(initial, draft, tracker, locks)
     const goalChanged = !goalEquals(goalBase, draft.goal)
     const visChanged = !tracker.space && (draft.visibility || 'unlisted') !== (initial.visibility || 'unlisted')
-    const engChanged = (draft.engagement || '') !== (initial.engagement || '')
+    // Compared as its viewers read it (no mode of its own is everyone), so
+    // choosing Everyone on such a tracker is no change.
+    const engChanged = effectiveEngagement({ engagement: draft.engagement }) !== effectiveEngagement({ engagement: initial.engagement })
     const shareChanged = !sameValue(share, shareBase)
     const stepsChanged = tracker.substrate === 'project' && !sameValue(initial.config?.milestones, draft.config?.milestones)
     const toggles = membershipToggles(stored, checkinIds)
@@ -152,7 +155,9 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       const p = { ...changes.fields }
       if (changes.goalChanged) p.goal = draft.goal?.type ? draft.goal : undefined
       if (changes.visChanged) p.visibility = draft.visibility === 'public' ? 'public' : 'unlisted'
-      if (changes.engChanged) p.engagement = draft.engagement || undefined
+      // Always a real mode: viewers can't read your account default, so
+      // "inherit" would leave the tracker open to everyone.
+      if (changes.engChanged) p.engagement = engagementToSave(draft.engagement)
       if (changes.shareChanged) p.share = share.enabled ? share : { ...share, enabled: false }
       if (changes.stepsChanged) p.milestones = mergeMilestones(cur.value?.milestones, draft.config?.milestones)
       if (Object.keys(p).length) await updateTracker(cur, p)

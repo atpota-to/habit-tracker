@@ -141,7 +141,10 @@ export function useThread(uri, item) {
   const { liked, count: likeCount } = likeCountWithLocal(eng, likes, uri)
 
   const indexed = new Set(eng.comments.map((c) => c.uri).filter(Boolean))
-  const comments = [...eng.comments, ...mine.filter((c) => !c.uri || !indexed.has(c.uri))]
+  // Someone you block from this thread (a reply's More menu) goes at once,
+  // before any read again: the store's blocks are the word on yours.
+  const blockedSet = new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean))
+  const comments = [...eng.comments.filter((c) => !c.did || c.did === viewerDid || !blockedSet.has(c.did)), ...mine.filter((c) => !c.uri || !indexed.has(c.uri))]
 
   const toggleLike = useCallback(() => {
     // A like names the owner as its subject; there is none until the item lands.

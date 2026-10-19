@@ -15,6 +15,8 @@ import s from './FeedCard.module.css'
  *
  * Props
  *   name, initials?, avatarSrc?   the person (the avatar is decorative)
+ *   badge             a node after the name, inside the heading (the
+ *                     supporter badge); it is not part of the link
  *   nameHref / linkAs / onName    open their profile: with nameHref a link,
  *                     with only onName a button. The target covers the
  *                     avatar and the name (at least 44px tall); the ring is
@@ -41,6 +43,7 @@ import s from './FeedCard.module.css'
  */
 export default function FeedCard({
   name,
+  badge,
   initials,
   avatarSrc,
   nameHref,
@@ -86,6 +89,7 @@ export default function FeedCard({
           <div className={s.who}>
             <H id={`${id}-n`} className={s.name}>
               {nameEl}
+              {badge}
             </H>
             {meta && <span className={s.meta}>{meta}</span>}
           </div>
@@ -158,12 +162,19 @@ export default function FeedCard({
  * Props
  *   id            put it on the thread so the card's replies button can
  *                 point at it (aria-controls)
- *   replies       [{ id, name, initials?, text }]
+ *   replies       [{ id, name, initials?, text, badge? }] (badge: a node
+ *                 after the name, the supporter badge)
  *   value, onChange(string), onSend(value)
  *   replyTo       "Mira": the field's placeholder and name ("Reply to Mira")
  *   fieldLabel    the field's placeholder and name outright, when it isn't a
  *                 reply ("Add a note"); wins over replyTo
  *   sendLabel     ("Reply"); note: the privacy line under the field
+ *   readOnly      the replies alone, no field and no line (a thread you
+ *                 can't add to says why itself)
+ *
+ * A reply may carry `more`: a node at its end, normally a
+ * `<Menu label="More: report or block Sam" … />` (report or block that
+ * reply's author), which owns its button and popup.
  */
 export function FeedReplies({
   id,
@@ -175,23 +186,34 @@ export function FeedReplies({
   fieldLabel,
   sendLabel = 'Reply',
   note = 'Replies are public, like the check-in.',
+  readOnly = false,
 }) {
   const fid = useId()
   const fieldName = fieldLabel || (replyTo ? `Reply to ${replyTo}` : 'Reply')
+  const list = replies.length > 0 && (
+    <ul role="list" className={s.replyList}>
+      {replies.map((r) => (
+        <li key={r.id ?? r.text} className={s.reply}>
+          <Avatar name={r.name} initials={r.initials} size={32} />
+          <p className={s.replyText}>
+            <strong className={s.replyName}>{r.name}</strong>
+            {r.badge} {r.text}
+          </p>
+          {r.more && <div className={s.replyMore}>{r.more}</div>}
+        </li>
+      ))}
+    </ul>
+  )
+  if (readOnly) {
+    return (
+      <div id={id} className={s.replies}>
+        {list}
+      </div>
+    )
+  }
   return (
     <div id={id} className={s.replies}>
-      {replies.length > 0 && (
-        <ul role="list" className={s.replyList}>
-          {replies.map((r) => (
-            <li key={r.id ?? r.text} className={s.reply}>
-              <Avatar name={r.name} initials={r.initials} size={32} />
-              <p className={s.replyText}>
-                <strong className={s.replyName}>{r.name}</strong> {r.text}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      {list}
       <form
         className={s.compose}
         onSubmit={(e) => {

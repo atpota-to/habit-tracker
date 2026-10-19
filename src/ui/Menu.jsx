@@ -25,9 +25,14 @@
 //   align       'end' (default: the popup's right edge on the trigger's) | 'start'
 //   placement   'below' (default) | 'above'
 //   defaultOpen show it open without moving focus (a static picture)
+//
+// The popup is kept inside the viewport sideways: one that would run off an
+// edge (a tile's menu in a phone's left column, aligned to the trigger's
+// right) slides back in by the overflow, 8px from the edge.
 import { useEffect, useId, useRef, useState } from 'react'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
+import useIsoLayoutEffect from './useIsoLayoutEffect.js'
 import s from './Menu.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -51,6 +56,24 @@ export default function Menu({
   const wrapRef = useRef(null)
   const triggerRef = useRef(null)
   const itemRefs = useRef([])
+  const menuRef = useRef(null)
+  // How far the popup slides back inside the viewport (px; 0 when it fits).
+  const [shift, setShift] = useState(0)
+  useIsoLayoutEffect(() => {
+    if (!open) {
+      setShift(0)
+      return
+    }
+    const el = menuRef.current
+    if (!el || typeof document === 'undefined') return
+    const r = el.getBoundingClientRect()
+    const vw = document.documentElement.clientWidth || window.innerWidth
+    const EDGE = 8
+    let dx = 0
+    if (r.left < EDGE) dx = EDGE - r.left
+    else if (r.right > vw - EDGE) dx = vw - EDGE - r.right
+    setShift(Math.round(dx))
+  }, [open])
 
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0)
 
@@ -143,10 +166,12 @@ export default function Menu({
       />
       {open && (
         <ul
+          ref={menuRef}
           id={menuId}
           role="menu"
           aria-labelledby={triggerId}
           className={cx(s.menu, align === 'start' ? s.start : s.end, placement === 'above' ? s.above : s.below)}
+          style={shift ? { translate: `${shift}px 0` } : undefined}
           onKeyDown={onMenuKeyDown}
         >
           {items.map((item, i) => (

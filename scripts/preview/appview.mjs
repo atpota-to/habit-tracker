@@ -9,12 +9,17 @@
 // collection's promoted fields, `record`, and the notifications its notify()
 // hooks derive (self-notifications skipped, as index.js does). Only
 // `indexed_at` is pinned (the record's own time plus a few seconds, unique
-// per row) so a run is deterministic. The views are worked out the way the
-// SQL defines them (sql/014 discovery, sql/018 referrals, sql/020 challenge
-// leaderboard, sql/023 levels); the named people's XP is their artboard
-// level (their history reaches back further than the fixture), everyone
-// else's is the SQL's sum over their indexed rows, Alex's included, which is
-// the parity the app's utils/leveling.js keeps.
+// per row) so a run is deterministic, and someone else's row whose
+// `indexed_at` would be after the fixture's `now` isn't indexed yet, so it
+// isn't there (Alex's own rows are indexed as the store holds them). The views
+// are worked out the way the SQL defines them (sql/014 discovery, sql/018
+// referrals, sql/022 challenge leaderboard: number, time and list, sql/023
+// levels); the named people's XP is their artboard level (their history
+// reaches back further than the fixture), everyone else's is the SQL's sum
+// over their indexed rows, Alex's included, which is the parity the app's
+// utils/leveling.js keeps. The one exception: `social.levelsExempt` (the like
+// --social adds to Alex's repo) is left out of the levels sum, so Alex's
+// AppView level stays D16's (socialFixture.mjs says why).
 //
 // The PostgREST half understands what the app sends (every `.from(…)` under
 // src/): select lists (columns, `alias:col`, `col::cast`, json arrows;
@@ -22,14 +27,32 @@
 // ilike match imatch is in cs cd ov, `not.` on any of them, or=(…) and
 // and=(…) trees, order (several keys, nullsfirst/nullslast), limit, offset
 // and a Range header, Prefer count=exact (Content-Range total, HEAD for a
-// count alone) and the single-object Accept. An unknown table or view
-// answers [] (logged once with --verbose), so does an rpc.
+// count alone) and the single-object Accept. It is as strict as PostgREST
+// about columns: every table's columns are the SQL's (sql/*.sql, CREATE
+// TABLE and ADD COLUMN) plus whatever the consumer writes, every view's are
+// its SELECT list, and a select, filter or order naming any other column
+// answers 400 (42703, "column … does not exist"), as production would. A bad
+// pattern or anything else that throws answers 500. Both are always reported
+// (`warn`), not only with --verbose. An unknown table or view answers [] and
+// an rpc too (logged once with --verbose).
 //
-//   const av = buildAppView(social, { log })
+// `mode` stands in for an AppView that isn't answering well (shoot.mjs
+// --appview): 'error' answers every read 500, 'empty' answers [] (count 0)
+// as a freshly deployed AppView would; 'hold' is shoot.mjs's (it never lets
+// the answer go before the shot).
+//
+//   const av = buildAppView(social, { log, warn, mode })
 //   av.handle({ method, url, headers }) -> { status, contentType, headers, body }
+
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { COLLECTIONS } from '../../jetstream-consumer/src/collections.js'
 import { buildRow } from '../../jetstream-consumer/src/mapper.js'
+
+/** What --appview accepts (shoot.mjs). */
+export const APPVIEW_MODES = ['hold', 'error', 'empty']
 
 /** The same-origin path the harness points VITE_SUPABASE_URL at. */
 export const APPVIEW_PATH = '/__appview'
@@ -37,6 +60,8 @@ export const APPVIEW_PATH = '/__appview'
 export const APPVIEW_ANON_KEY = 'preview-harness-anon-key'
 
 const BY_NSID = new Map(COLLECTIONS.map((d) => [d.nsid, d]))
+/** The substrates sql/022's challenge leaderboard sums. */
+export const BOARD_SUBSTRATES = ['number', 'time', 'list']
 const NOTIFICATIONS = 'trackerapp_notifications'
 const INDEX_LAG_MS = 3000
 const MAX_ROWS = 1000 // Supabase's default db-max-rows
@@ -56,6 +81,7 @@ export function indexRepos(social) {
   const singletons = new Map() // `${table}|${did}` -> index, for conflictKey 'did'
   let seq = 0
   let notifId = 0
+  const nowMs = Date.parse(social.now)
   for (const [did, collections] of Object.entries(social.repos)) {
     const handle = social.directory.get(did)?.handle || 'unknown'
     for (const [nsid, rows] of Object.entries(collections)) {
@@ -66,7 +92,14 @@ export function indexRepos(social) {
         const record = r.value
         if (def.filter && !def.filter(record)) continue
         const at = Date.parse(record?.updatedAt || record?.createdAt || social.now)
-        const indexedAt = new Date(at + INDEX_LAG_MS + seq++).toISOString()
+        const indexed = at + INDEX_LAG_MS + seq++
+        // Someone else's record the consumer hasn't reached by the fixture's
+        // moment isn't there yet. Alex's own rows are the base fixture's,
+        // which keeps the artboard day whole at any --now; they are indexed
+        // as the store holds them, so the AppView's level and the local
+        // derivation still agree.
+        if (did !== social.did && indexed > nowMs) continue
+        const indexedAt = new Date(indexed).toISOString()
         const built = buildRow(def, { did, commit: { rkey, record, cid: r.cid } }, handle)
         built.row.indexed_at = indexedAt
         const list = rowsOf(built.table)
@@ -140,7 +173,9 @@ export function computeViews(tables, social) {
   const refCounts = groupCount(T('trackerapp_referral_records'), (r) => r.referrer_did)
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
 
-  // ---- trackerapp_challenge_leaderboard (sql/020)
+  // ---- trackerapp_challenge_leaderboard (sql/022, which sql/023 leaves
+  // alone): number, time (seconds sum like a number) and list; entries count
+  // regardless of the tracker's visibility (enrolment is the grant).
   const challengeByUri = new Map(T('trackerapp_challenge_records').map((c) => [c.uri, c]))
   const entriesByTracker = new Map()
   for (const e of entries) {
@@ -150,7 +185,7 @@ export function computeViews(tables, social) {
   const board = new Map()
   for (const p of T('trackerapp_challenge_participant_records')) {
     const c = challengeByUri.get(p.challenge_uri)
-    if (!c || !['number', 'list'].includes(c.substrate)) continue
+    if (!c || !BOARD_SUBSTRATES.includes(c.substrate)) continue
     const allow = Array.isArray(c.allowlist) ? c.allowlist : null
     if (allow && allow.length && !allow.includes(p.did)) continue
     const from = dateOnly(c.start_date)
@@ -202,7 +237,11 @@ export function computeViews(tables, social) {
   const created = groupCount(T('trackerapp_challenge_records'), (r) => r.did)
   const joined = groupCount(T('trackerapp_challenge_participant_records'), (r) => r.did)
   const followCounts = groupCount(follows, (r) => r.did)
-  const likes = groupCount(T('trackerapp_like_records'), (r) => r.did)
+  const exempt = social.levelsExempt || new Set()
+  const likes = groupCount(
+    T('trackerapp_like_records').filter((r) => !exempt.has(r.uri)),
+    (r) => r.did,
+  )
   const universe = new Set([...entryRows.keys(), ...trackerCounts.keys(), ...folders.keys(), ...created.keys(), ...joined.keys(), ...followCounts.keys(), ...likes.keys(), ...refCounts.keys()])
   const levels = [...universe].map((did) => {
     const e = entryRows.get(did) || { manual: 0, auto: 0, days: new Set() }
@@ -247,6 +286,82 @@ export function computeViews(tables, social) {
     trackerapp_challenge_leaderboard: leaderboard,
     trackerapp_levels: levels,
   }
+}
+
+// ------------------------------------------------------------- the columns
+
+const SQL_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../sql')
+
+/**
+ * Every table's columns as the migrations leave them (sql/*.sql in order:
+ * CREATE TABLE, then ALTER TABLE … ADD COLUMN / DROP COLUMN):
+ * `Map<table, Set<column>>`.
+ */
+export function sqlColumns(dir = SQL_DIR) {
+  const tables = new Map()
+  const cols = (t) => {
+    if (!tables.has(t)) tables.set(t, new Set())
+    return tables.get(t)
+  }
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
+    const sql = readFileSync(join(dir, f), 'utf8').replace(/--[^\n]*/g, '')
+    for (const m of sql.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:\w+\.)?(\w+)\s*\(([\s\S]*?)\n\s*\)\s*;/gi)) {
+      const set = cols(m[1])
+      for (const part of splitTop(m[2])) {
+        const word = part.trim().split(/\s+/)[0]?.replace(/"/g, '')
+        if (!word || /^(PRIMARY|UNIQUE|CONSTRAINT|CHECK|FOREIGN|EXCLUDE|LIKE)$/i.test(word)) continue
+        set.add(word.toLowerCase())
+      }
+    }
+    for (const m of sql.matchAll(/ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:\w+\.)?(\w+)([^;]*);/gi)) {
+      for (const a of m[2].matchAll(/ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi)) cols(m[1]).add(a[1].toLowerCase())
+      for (const d of m[2].matchAll(/DROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?"?(\w+)"?/gi)) cols(m[1]).delete(d[1].toLowerCase())
+    }
+  }
+  return tables
+}
+
+/** The views' SELECT lists, as the SQL defines them. */
+export const VIEW_COLUMNS = {
+  // sql/014_tracker_discovery.sql
+  trackerapp_tracker_discovery: ['uri', 'did', 'handle', 'kind', 'name', 'description', 'icon', 'unit', 'visibility', 'created_at', 'record', 'save_count'],
+  // sql/018_referrals.sql
+  trackerapp_referrals: ['referrer_did', 'handle', 'referrals'],
+  // sql/022_time_substrate.sql (a materialized view)
+  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by'],
+  // sql/023_game_substrate.sql
+  trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals'],
+}
+
+/** Every column one query names (select, filters, order), with where it was named. */
+function namedColumns(params) {
+  const out = []
+  const walk = (node, where) => {
+    if (node.kind === 'filter') out.push({ name: node.col.name, where })
+    else for (const n of node.items) walk(n, where)
+  }
+  for (const [key, value] of params.entries()) {
+    if (key === 'select') {
+      for (const it of parseSelect(value)) if (it.kind === 'col') out.push({ name: it.col.name, where: 'select' })
+    } else if (key === 'order') {
+      for (const o of parseOrder(value)) out.push({ name: o.col.name, where: 'order' })
+    } else if (RESERVED.has(key) || (key.includes('.') && !/^not\.(or|and)$/.test(key))) continue
+    else if (key === 'or' || key === 'and' || key === 'not.or' || key === 'not.and') walk(parseLogic(key, value), 'filter')
+    else out.push({ name: parseColumn(key).name, where: 'filter' })
+  }
+  return out
+}
+
+/**
+ * PostgREST's answer to a column `table` doesn't have (`{ body, where }`, the
+ * body as PostgREST words it), or null when every column the query names is
+ * one of `columns`.
+ */
+export function columnError(table, columns, params) {
+  if (!columns) return null
+  const bad = namedColumns(params).find((c) => c.name !== '*' && !columns.has(c.name))
+  if (!bad) return null
+  return { body: { code: '42703', details: null, hint: null, message: `column ${table}.${bad.name} does not exist` }, where: bad.where }
 }
 
 // ------------------------------------------------------------- PostgREST
@@ -581,16 +696,34 @@ export function runQuery(rows, params, headers = {}, note = () => {}) {
  * The fake AppView for one browser context. `log(msg)` (optional) hears each
  * thing it couldn't answer, once.
  */
-export function buildAppView(social, { log = null } = {}) {
+export function buildAppView(social, { log = null, warn = null, mode = null } = {}) {
   const tables = indexRepos(social)
   tables.set('trackerapp_supporters', social.supporters.map((s) => ({ ...s })))
   const views = computeViews(tables, social)
   const sources = new Map([...tables, ...Object.entries(views)])
+  // Each table's columns: the SQL's plus whatever the consumer wrote; each
+  // view's its SELECT list. A table the SQL has but no row reached is there
+  // (and empty), as it would be in production.
+  const columns = new Map()
+  for (const [t, set] of sqlColumns()) columns.set(t, new Set(set))
+  for (const [t, rows] of tables) {
+    const set = columns.get(t) || new Set()
+    for (const r of rows) for (const k of Object.keys(r)) set.add(k)
+    columns.set(t, set)
+  }
+  for (const [v, list] of Object.entries(VIEW_COLUMNS)) columns.set(v, new Set(list))
   const said = new Set()
   const note = (msg) => {
     if (!log || said.has(msg)) return
     said.add(msg)
     log(msg)
+  }
+  // What production would answer differently: always reported, once each.
+  const warned = new Set()
+  const shout = (msg) => {
+    if (warned.has(msg)) return
+    warned.add(msg)
+    ;(warn || ((m) => console.warn(`[appview] ${m}`)))(msg)
   }
   const reply = (status, body, headers = {}) => ({
     status,
@@ -599,7 +732,7 @@ export function buildAppView(social, { log = null } = {}) {
     body: body === undefined ? '' : JSON.stringify(body),
   })
 
-  function handle({ method, url, headers = {} }) {
+  function answer({ method, url, headers = {} }) {
     const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
     const path = url.pathname.slice(APPVIEW_PATH.length)
     if (!path.startsWith('/rest/v1/')) {
@@ -608,6 +741,10 @@ export function buildAppView(social, { log = null } = {}) {
       return reply(200, {})
     }
     const name = decodeURIComponent(path.slice('/rest/v1/'.length))
+    if (mode === 'error') {
+      note(`${method} ${name} answered 500 (--appview error)`)
+      return reply(500, { code: 'XX000', details: null, hint: null, message: 'The AppView is not answering (preview --appview error)' })
+    }
     if (name.startsWith('rpc/')) {
       note(`rpc ${name.slice(4)} answered []`)
       return reply(200, [])
@@ -616,9 +753,15 @@ export function buildAppView(social, { log = null } = {}) {
       note(`${method} ${name} (a write) ignored`)
       return reply(method === 'DELETE' ? 204 : 201, method === 'DELETE' ? undefined : [])
     }
-    const rows = sources.get(name)
-    if (!rows) note(`unknown table or view ${name} answered []`)
-    const { rows: out, total, offset } = runQuery(rows || [], url.searchParams, h, (m) => note(`${name}: ${m}`))
+    const known = sources.get(name) || (columns.has(name) ? [] : null)
+    if (!known) note(`unknown table or view ${name} answered []`)
+    const bad = columnError(name, columns.get(name) || null, url.searchParams)
+    if (bad) {
+      shout(`400 for ${method} ${name}: ${bad.body.message} (in the ${bad.where}; ${url.search.slice(0, 300)})`)
+      return reply(400, bad.body)
+    }
+    const rows = mode === 'empty' ? [] : known || []
+    const { rows: out, total, offset } = runQuery(rows, url.searchParams, h, (m) => note(`${name}: ${m}`))
     const wantsCount = /count=(exact|planned|estimated)/.test(String(h.prefer || ''))
     const range = out.length ? `${offset}-${offset + out.length - 1}/${wantsCount ? total : '*'}` : `*/${wantsCount ? total : '*'}`
     if (/application\/vnd\.pgrst\.object\+json/.test(String(h.accept || ''))) {
@@ -628,6 +771,18 @@ export function buildAppView(social, { log = null } = {}) {
       return reply(200, method === 'HEAD' ? undefined : out[0], { 'content-range': range })
     }
     return reply(200, method === 'HEAD' ? undefined : out, { 'content-range': range })
+  }
+
+  // Never throws: a request this can't answer (a bad match pattern, a
+  // malformed name) gets a 500 in PostgREST's shape, and is reported, so the
+  // page never waits on an answer that isn't coming.
+  function handle(req) {
+    try {
+      return answer(req)
+    } catch (e) {
+      shout(`500 for ${req?.method} ${req?.url?.pathname || ''}${req?.url?.search || ''}: ${e?.message || e}`)
+      return reply(500, { code: 'XX000', details: null, hint: null, message: String(e?.message || e) })
+    }
   }
 
   // A Bluesky profile view's counts, the same graph (socialNet.mjs).

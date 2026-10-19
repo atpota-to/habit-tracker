@@ -531,8 +531,9 @@ A tracker with its one-tap action on the right. Artboard: D4.
 
 #### FeedCard, FeedReplies (`FeedCard.jsx`)
 A friend's check-in in the feed. Artboards: D11, DD5.
-- Props: `FeedCard({ name, initials, avatarSrc, nameHref, linkAs, onName, meta, items: [{ id, text, color }], notes: [{ id, tracker, color, text }], notePrefix = 'On', likes, replies, more, children, layout = 'phone', headingLevel = 3, className })`; `likes` is `{ count, pressed, onToggle }`, `replies` is `{ count, onClick, expanded?, controls? }` (a `count` of null prints no figure, for a count the app can't know yet, and the button is named "Like" or "Replies"); `more` is a node, normally `<Menu label="More: mute or report" items={…} />` (which owns its button and popup), or `{ label, onClick }` for a plain button that opens something else (it claims no popup). `FeedReplies({ id, replies: [{ id, name, initials?, text }], value = '', onChange, onSend, replyTo, fieldLabel, sendLabel = 'Reply', note = 'Replies are public, like the check-in.' })` (`fieldLabel` names the field outright when it isn't a reply, "Add a note")
+- Props: `FeedCard({ name, badge, initials, avatarSrc, nameHref, linkAs, onName, meta, items: [{ id, text, color }], notes: [{ id, tracker, color, text }], notePrefix = 'On', likes, replies, more, children, layout = 'phone', headingLevel = 3, className })`; `likes` is `{ count, pressed, onToggle }`, `replies` is `{ count, onClick, expanded?, controls? }` (a `count` of null prints no figure, for a count the app can't know yet, and the button is named "Like" or "Replies"); `more` is a node, normally `<Menu label="More: mute or report" items={…} />` (which owns its button and popup), or `{ label, onClick }` for a plain button that opens something else (it claims no popup). `FeedReplies({ id, replies: [{ id, name, initials?, text, badge?, more? }], value = '', onChange, onSend, replyTo, fieldLabel, sendLabel = 'Reply', note = 'Replies are public, like the check-in.', readOnly = false })` (`fieldLabel` names the field outright when it isn't a reply, "Add a note"; a reply's `more` is a node at its end, normally a `<Menu>` to report or block its author; `readOnly` draws the replies alone, without the field or the line)
   - `layout`: `'phone'` (an outlined card) · `'desktop'` (a surface, 44px avatar, the thread inline).
+  - `badge` (and a reply's `badge`): a node after the name, in the heading but outside the link: the supporter badge (`screens/you/SupporterBadge`).
 - Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more) while the ring stays on the name. Logged items are a list of tint chips; each note is attached to its tracker ("On Run"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
 
 #### Standings (`Standings.jsx`)
@@ -700,7 +701,10 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   so a desktop page with a visible scrollbar can shift slightly while a dialog
   is open.
 - **Menu** is not portaled: an ancestor with `overflow: hidden` clips it, and it
-  does not flip near the viewport edge (`placement="above"` is manual).
+  does not flip near the bottom of the viewport (`placement="above"` is
+  manual). Sideways it slides back inside the viewport (8px from the edge)
+  when its alignment would run it off one, as a tile's menu in a phone's left
+  column would.
 - **CheckinCard** slides in on mount only; swapping cards by key and an exit
   animation are the screen's job (P3.4). The keyboard layer (Esc, 1 to 5, N,
   L, Space, /) belongs to the screen and `app/keyboard.js`.

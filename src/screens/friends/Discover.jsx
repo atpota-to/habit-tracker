@@ -18,7 +18,8 @@ import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { DISCOVER_KINDS, discoverLine, trackerTile } from '../../utils/friendsProfile.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import PublicTiles from '../profile/PublicTiles.jsx'
-import { canReport } from '../profile/Moderation.jsx'
+import { reportItem } from '../moderation/items.jsx'
+import { useAuth } from '../../hooks/useAuth.js'
 import s from './Friends.module.css'
 
 export const DISCOVER_DEFAULTS = { search: '', kind: 'all', sort: 'popular' }
@@ -46,6 +47,7 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
   const f = { ...DISCOVER_DEFAULTS, ...filters }
   const set = (patch) => onFilters?.({ ...f, ...patch })
   const d = useFriendsDiscover(true, f)
+  const viewerDid = useAuth().session?.did || null
   const av = useFriendsAppView()
   const narrowed = !!f.search.trim() || f.kind !== 'all'
 
@@ -103,19 +105,8 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
     const tiles = d.items.map((row) => {
       const tile = trackerTile(row, [], now)
       const collection = splitAtUri(row.uri)?.collection || undefined
-      const meta =
-        canReport && mod ? (
-          <Menu
-            label={`More: report ${tile.title}`}
-            items={[
-              {
-                label: 'Report this tracker',
-                icon: <Icons.flag size={18} />,
-                onSelect: () => mod.report({ type: 'tracker', uri: row.uri, did: row.did, collection, handle: row.handle, trackerName: tile.title }),
-              },
-            ]}
-          />
-        ) : undefined
+      const report = mod ? reportItem({ type: 'tracker', uri: row.uri, did: row.did, collection, handle: row.handle, label: tile.title }, viewerDid, 'Report this tracker') : null
+      const meta = report ? <Menu label={`More: report ${tile.title}`} items={[report]} /> : undefined
       return { row, tile, copy: d.savedCopy(row.uri), meta, note: <TileWords row={row} /> }
     })
     content = (

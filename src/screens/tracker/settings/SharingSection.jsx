@@ -1,5 +1,6 @@
-// Sharing (a tracker's settings): who can see it, who can like and reply,
-// and posting to Bluesky as you log. A tracker in a space gets the hard stop
+// Sharing (a tracker's settings): who can see it, who can like and reply
+// (WhoFields#EngagementChoice: the five modes with your default marked, so
+// Save stamps a real mode), and posting to Bluesky as you log. A tracker in a space gets the hard stop
 // printed instead of the controls: it never posts, and its likes and replies
 // stay off (data-map §2.15, §2.19, the leak rule). Off your profile, the
 // opt-in says its posts are public on Bluesky anyway. Preview a post builds
@@ -8,12 +9,11 @@
 // the visibility chosen here, saved or not.
 import { Button, Checkbox, Field, Select, Stepper } from '../../../ui'
 import { previewTrackerShare } from '../../../state/trackerStore.js'
-import { ENGAGEMENT_OPTIONS, engagementLabel } from '../../../utils/engagement.js'
 import { hasConnection } from '../../../utils/connection.js'
 import { clampEvery, shareUnitWords, triggersFor } from '../../../utils/shareTriggers.js'
 import { autoShareWords } from '../../../utils/shareCompose.js'
 import { substrateOf } from '../../../constants/kinds.js'
-import { SpaceVisibility, VisibilityChoice } from './WhoFields.jsx'
+import { EngagementChoice, SpaceVisibility, VisibilityChoice } from './WhoFields.jsx'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
 import s from './Form.module.css'
 
@@ -45,14 +45,8 @@ export default function SharingSection({ tracker, draft, patch, share, setShare,
       <div className={s.stack}>
         <VisibilityChoice value={draft.visibility === 'public' ? 'public' : 'unlisted'} onChange={(visibility) => patch({ visibility })} fallback={null} />
         <p className={s.note}>What you logged before keeps the visibility it was logged with.</p>
-        <Select
-          label="Who can like and reply"
-          lead="Likes and replies"
-          look="outline"
-          value={draft.engagement || ''}
-          options={[{ value: '', label: `Your default: ${engagementLabel(defaultEngagement)}` }, ...ENGAGEMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))]}
-          onChange={(engagement) => patch({ engagement })}
-        />
+        {/* The one control New tracker uses too; a tracker with no mode of its own is open to everyone, as its viewers read it. */}
+        <EngagementChoice value={draft.engagement || ''} unset="everyone" defaultEngagement={defaultEngagement} onChange={(engagement) => patch({ engagement })} />
         {connected ? (
           <p className={s.note}>It logs itself from another app, so there is nothing to post to Bluesky as you log.</p>
         ) : (

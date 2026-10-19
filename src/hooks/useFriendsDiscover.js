@@ -16,7 +16,9 @@
 //   AppView is live (hooks/useFriendsAppView); an empty one doesn't.
 // - `loadMore()` asks for a longer list (the service has no cursor, so the
 //   limit grows a page at a time); `hasMore` while the last answer was full.
-// - `items` leave out your own trackers and anyone you blocked.
+// - `items` leave out your own trackers, anyone you blocked and anyone who
+//   blocked you (hooks/useChallengeBlocks: a blocked pair never sees each
+//   other, CLAUDE.md Moderation).
 // - `savedCopy(uri)` is your tracker copied from that one, or null: read from
 //   the store (each copy names its `source`), so a remount can never offer
 //   the same save twice (data-map §3.4).
@@ -27,6 +29,7 @@ import { useSync } from '../state/syncStore.js'
 import { isDiscoveryConfigured, loadDiscoverTrackers } from '../services/discoveryService.js'
 import { DISCOVER_KINDS, matchesKind } from '../utils/friendsProfile.js'
 import { markAppViewLive } from './useFriendsAppView.js'
+import { useChallengeBlocks } from './useChallengeBlocks.js'
 
 export const DISCOVER_PAGE = 60
 const SEARCH_DELAY = 300
@@ -34,7 +37,7 @@ const SEARCH_DELAY = 300
 export function useFriendsDiscover(active = true, { search = '', kind = 'all', sort = 'popular' } = {}) {
   const { session } = useAuth()
   const me = session?.did || null
-  const { trackers, blocks } = useTrackers()
+  const { trackers } = useTrackers()
   const { online } = useSync()
   const offline = online === false
   const configured = isDiscoveryConfigured()
@@ -82,7 +85,8 @@ export function useFriendsDiscover(active = true, { search = '', kind = 'all', s
     }
   }, [active, configured, offline, tick, key, query, substrate, order, limit])
 
-  const blocked = useMemo(() => new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean)), [blocks])
+  // Yours (fresh from a tap) and, once the AppView answers, who blocked you.
+  const blocked = useChallengeBlocks(me)
   const items = useMemo(
     () => state.items.filter((r) => r && r.uri && r.did !== me && !blocked.has(r.did) && matchesKind(r, kind)),
     [state.items, me, blocked, kind],

@@ -1,6 +1,8 @@
 // You (/profile; plan P5.5; artboard D16): your avatar, name and handle
 // (your app profile wins field by field over Bluesky's, utils/profile.js),
-// the badge you wear beside your name, and Edit; the level card (Level 9
+// the badge you wear beside your name, the supporter badge when you support
+// the app (P6.15: D15's chip; your status from the backend, or the public
+// supporters table, so it shows as soon as either knows), and Edit; the level card (Level 9
 // Committed, XP to the next level, the ink bar, your check-in streak) and
 // your badges, both opening Achievements; then Settings as D16's rows
 // (SettingsRows, the same rows the Settings page shows) and Sign out.
@@ -23,6 +25,8 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
+import { useSupportInfo } from '../../hooks/useSupportInfo.js'
+import { useIsSupporter } from '../../hooks/useSupporters.js'
 import { useYouRail } from '../../hooks/useYouRail.js'
 import { useYouStreak } from '../../hooks/useYouStreak.js'
 import { useTrackers } from '../../state/trackerStore.js'
@@ -30,6 +34,7 @@ import { effectiveProfile } from '../../utils/profile.js'
 import { badgeGallery, badgesWord, levelCardProps, stackOrder, streakNote, youName } from '../../utils/youSettings.js'
 import SettingsRows from '../settings/SettingsRows.jsx'
 import { BadgeIcon, BadgeStack } from './BadgeIcon.jsx'
+import SupporterBadge from './SupporterBadge.jsx'
 import s from './You.module.css'
 
 function Head({ titleId, wearing }) {
@@ -38,6 +43,9 @@ function Head({ titleId, wearing }) {
   const p = effectiveProfile(profile?.value, session)
   const avatarUrl = useAvatarUrl(session?.did, p.avatarBlob, p.bskyAvatarUrl)
   const { name, showHandle } = youName(profile?.value, session)
+  const support = useSupportInfo()
+  const listed = useIsSupporter(session?.did || null)
+  const supporter = support.isSupporter || listed
   return (
     <header className={s.head}>
       <Avatar name={name} src={avatarUrl || undefined} size={60} className={s.avatar} />
@@ -51,6 +59,7 @@ function Head({ titleId, wearing }) {
               <BadgeIcon id={wearing.id} size={24} />
             </span>
           )}
+          {supporter && <SupporterBadge className={s.supporter} />}
         </div>
         {showHandle && <span className={s.handle}>@{session.handle}</span>}
       </div>

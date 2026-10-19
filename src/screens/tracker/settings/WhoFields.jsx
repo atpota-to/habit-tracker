@@ -5,7 +5,7 @@
 import { useRef } from 'react'
 import { Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, PrivacyNote, Select } from '../../../ui'
 import { SPACE_COPY } from '../../../constants/spaces.js'
-import { ENGAGEMENT_OPTIONS, engagementLabel } from '../../../utils/engagement.js'
+import { effectiveEngagement, engagementOptions } from '../../../utils/engagement.js'
 import { VISIBILITY, checkinTitle, checkinWhen } from '../../../utils/trackerForm.js'
 import s from './Form.module.css'
 
@@ -111,11 +111,15 @@ export function SpaceVisibility({ label }) {
 export const ENGAGEMENT_SPACE_REASON = "A tracker in a space can't be liked or replied to."
 
 /**
- * Who can like and reply: the account default (named) or a mode (data-map
- * §2.4, §6.8). `blocked`: why there is no choice (a tracker in a space),
- * shown instead of it.
+ * Who can like and reply: the five modes, the account default marked
+ * ("Followers · your default"), so what is chosen is always a real mode a
+ * viewer applies (data-map §2.15, §6.7, §6.8). `value` '' stands for
+ * `unset`: in New tracker the account default (createTracker stamps it); in
+ * a tracker's settings what its viewers apply to a tracker with no mode of
+ * its own, 'everyone' (utils/engagement.js#effectiveEngagement). `blocked`:
+ * why there is no choice (a tracker in a space), shown instead of it.
  */
-export function EngagementChoice({ value = '', onChange, defaultEngagement = 'everyone', blocked = '' }) {
+export function EngagementChoice({ value = '', onChange, defaultEngagement = 'everyone', unset, blocked = '' }) {
   if (blocked) {
     return (
       <div className={s.group}>
@@ -124,13 +128,14 @@ export function EngagementChoice({ value = '', onChange, defaultEngagement = 'ev
       </div>
     )
   }
+  const shown = effectiveEngagement({ engagement: value || unset || defaultEngagement })
   return (
     <Select
       label="Who can like and reply"
       lead="Likes and replies"
       look="outline"
-      value={value || ''}
-      options={[{ value: '', label: `Your default: ${engagementLabel(defaultEngagement)}` }, ...ENGAGEMENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))]}
+      value={shown}
+      options={engagementOptions(defaultEngagement)}
       onChange={onChange}
     />
   )

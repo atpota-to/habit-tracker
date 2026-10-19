@@ -44,6 +44,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   ARTBOARD_NOW,
+  BLOCKED,
   CHECKIN_DEVICE_KEYS,
   FRIENDS,
   NS,
@@ -57,10 +58,10 @@ import {
 import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
-import { APPVIEW_ANON_KEY, APPVIEW_PATH, buildAppView } from './appview.mjs'
+import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { buildDirectory, buildSocialFixture, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
-import { BSKY_BIO, STRIPE_MODES, bffExtra, bskyProfileRecord, chooseOption, describeWrite, flagSuffix } from './flags.mjs'
+import { BSKY_BIO, STRIPE_MODES, bffExtra, bskyProfileRecord, chooseOption, describeWrite, flagSuffix, parseFailWrites, serverEnv, serverEnvProblems } from './flags.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -166,6 +167,13 @@ Flags
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
+  --appview <mode>     the AppView misbehaving (implies --social): hold (no answer before the
+                       shot: loading states) | error (every read 500) | empty (every read [])
+  --unread             with --social: every path opens with the five new notifications (the tab
+                       badge, You's "5 new"); without it only /notifications does
+  --fail-writes <k>    PDS writes through the fake BFF fail: 5xx (transient: they stay queued)
+                       | 4xx (permanent: dropped, then a reload); :<collection> narrows it
+                       (4xx:app.bsky.feed.post fails the composer's post alone)
   --referral <who>     a pending referral from one of the fixture people (key, name, handle or
                        DID), as if the app was opened with ?ref=<handle>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
@@ -180,7 +188,9 @@ Flags
 Env
   PREVIEW_URL   reuse an already-running dev server instead of spawning one. It MUST have
                 been started with VITE_BACKEND_URL=<that origin>/__bff (and, for --social,
-                VITE_SUPABASE_URL=<that origin>/__appview and any VITE_SUPABASE_ANON_KEY)
+                VITE_SUPABASE_URL=<that origin>/__appview and any VITE_SUPABASE_ANON_KEY;
+                without --social, not that one). The run reads them back and refuses a
+                server that doesn't match.
 `.trim()
 
 function splitWords(value, words, valid, flag) {
@@ -213,6 +223,9 @@ function parseArgs(argv) {
     expect: null,
     spaces: false,
     social: false,
+    appview: null,
+    failWrites: null,
+    unread: false,
     referral: null,
     stripe: null,
     bskyProfile: false,
@@ -263,6 +276,12 @@ function parseArgs(argv) {
       } else o.safeArea = { top: 59, bottom: 34 }
     } else if (a === '--spaces') o.spaces = true
     else if (a === '--social') o.social = true
+    else if (a === '--appview') {
+      o.appview = val()
+      if (!APPVIEW_MODES.includes(o.appview)) throw new Error(`--appview must be ${APPVIEW_MODES.join(' | ')}`)
+      o.social = true // the AppView only answers with the fake one lit
+    } else if (a === '--fail-writes') o.failWrites = parseFailWrites(val())
+    else if (a === '--unread') o.unread = true
     else if (a === '--referral') o.referral = val()
     else if (a === '--stripe') {
       o.stripe = val()
@@ -635,7 +654,7 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
 function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, postData, stripe: extra.stripe, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, failWrites: extra.failWrites, state: extra.state })
   if (own) return own
   if (route === '/oauth/session') {
     // --logged-out: what the real BFF says to a browser with no session, so
@@ -790,7 +809,11 @@ function slug(s) {
 const who = (did) =>
   did === PREVIEW_DID
     ? ''
-    : FRIENDS.find((f) => f.did === did)?.key || lower(SPACE_MEMBERS.find((m) => m.did === did)?.displayName) || did
+    : FRIENDS.find((f) => f.did === did)?.key ||
+      lower(SPACE_MEMBERS.find((m) => m.did === did)?.displayName) ||
+      // The two accounts Alex blocked: profile-blocked-one, as the target names them.
+      BLOCKED.find((b) => b.did === did)?.handle.split('.')[0] ||
+      did
 
 // A readable file name for a path: '/' -> home, '/trackers/board' ->
 // trackers-board, a tracker permalink -> tracker-run[-history|-log|-edit-goal],
@@ -910,7 +933,9 @@ function baseScenarioName(name, path, sc) {
   if (sc.booting) return path === '/' ? 'booting' : `booting-${name}`
   let n = name
   if (sc.variant && sc.variant !== 'artboard' && !n.includes(slug(sc.variant))) n += `-${slug(sc.variant)}`
-  if (sc.spaces && !n.startsWith('space-')) n += '-spaces'
+  // Not a bare '-spaces': '/settings' under --spaces would then be
+  // settings-spaces, the name '/settings/spaces' has without it.
+  if (sc.spaces && !n.startsWith('space-')) n += '-with-spaces'
   return n
 }
 
@@ -1039,7 +1064,7 @@ async function main() {
   const baseSocial = opts.social ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
-  const runFlags = { social: opts.social, referral: !!referrer, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline }
+  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, failWrites: opts.failWrites }
 
   const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces }
   const jobs = opts.all
@@ -1069,6 +1094,12 @@ async function main() {
   if (origin) {
     origin = origin.replace(/\/+$/, '')
     if (!(await waitForServer(origin, 10_000))) throw new Error(`PREVIEW_URL ${origin} is not answering`)
+    // It has to have been started for this run: the fake BFF on this origin,
+    // and the fake AppView exactly when --social is on.
+    const env = await serverEnv(origin)
+    const wrong = serverEnvProblems(env, { origin, bffPath: BFF_PATH, appviewPath: APPVIEW_PATH, social: opts.social })
+    if (wrong.length) throw new Error(`PREVIEW_URL ${origin} was started for another run: ${wrong.join('; ')}`)
+    if (!env) console.log(`  note: PREVIEW_URL ${origin}: couldn't read the server's VITE_* settings (not a Vite dev server?), so they weren't checked`)
   } else {
     server = await startDevServer(await freePort(), { keep: opts.keep, social: opts.social })
     origin = server.origin
@@ -1110,7 +1141,19 @@ async function main() {
     // this context's own fixture; --referral alone answers who they are.
     const bskyBio = opts.bskyProfile ? BSKY_BIO : ''
     const social = opts.social ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio }) : null
-    const appview = social ? buildAppView(social, { log: opts.verbose ? (m) => console.log(`    ${label} [appview] ${m}`) : null }) : null
+    // --social adds Alex's own few (the like on Mira's Run, two Bluesky follows).
+    if (social) for (const o of social.own) repo.put(o.collection, o.rkey, o.value)
+    const appview = social
+      ? buildAppView(social, {
+          log: opts.verbose ? (m) => console.log(`    ${label} [appview] ${m}`) : null,
+          // What production would answer differently (a 400, a 500): always said.
+          warn: (m) => {
+            console.log(`    ${label} [appview] ${m}`)
+            notes.push(`${label} [appview] ${m}`)
+          },
+          mode: opts.appview,
+        })
+      : null
     const net =
       social || referrer
         ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts })
@@ -1136,7 +1179,7 @@ async function main() {
     // it. Signed out, only the device keys a stranger's browser could hold
     // land: the theme choice and the shortcuts setting.
     await context.addInitScript(
-      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, shortcutsKey, shortcutsOff, always }) => {
+      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always }) => {
         try {
           // Device keys any browser could hold (--referral's pending invite).
           for (const [k, v] of Object.entries(always || {})) localStorage.setItem(k, v)
@@ -1145,7 +1188,10 @@ async function main() {
             localStorage.setItem('tracker-backend-did', did)
             localStorage.setItem('tracker-backend-session-' + did, token)
             localStorage.setItem('tracker-cache-v2-' + did, snapshot)
-            localStorage.setItem('tracker-notif-seen-' + did, String(seen))
+            // --social: the Notifications page opens with last night's and
+            // today's still new; everywhere else everything is read.
+            const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
+            localStorage.setItem('tracker-notif-seen-' + did, String(notif))
             for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
           }
           localStorage.setItem(themeKey, theme)
@@ -1155,13 +1201,15 @@ async function main() {
       {
         did: fixture.did,
         token: SESSION_TOKEN,
-        snapshot: JSON.stringify(fixture.snapshot),
+        snapshot: JSON.stringify(social ? social.snapshot : fixture.snapshot),
         storage: fixture.storage,
         themeKey: THEME_KEY,
         theme,
         signedIn: !scenario.loggedOut,
         // --social: read up to last night, so the evening's and today's are new.
-        seen: social ? social.notifSeen : (clock || now).getTime(),
+        seen: (clock || now).getTime(),
+        seenNotifications: social ? social.notifSeen : null,
+        unread: !!opts.unread,
         shortcutsKey: CHECKIN_DEVICE_KEYS.shortcuts,
         shortcutsOff: !opts.shortcuts,
         always: referrer ? { 'tracker-pending-ref': referrer } : {},
@@ -1182,10 +1230,10 @@ async function main() {
       try {
         if (held) await held.promise
         const xrpc = req.headers()['x-xrpc-method']
-        const res = handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, state: bffState })
+        const res = handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, state: bffState })
         // Every write the app makes lands in the fake PDS (and is echoed with --verbose).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
-        if (wrote) console.log(`    ${label} ${currentPath} wrote ${wrote}`)
+        if (wrote) console.log(`    ${label} ${currentPath} ${res.status >= 400 ? `was refused (${res.status}, --fail-writes)` : 'wrote'} ${wrote}`)
         await route.fulfill(res)
       } catch {
         // The page moved on (or the context closed) while a request was held.
@@ -1199,16 +1247,29 @@ async function main() {
     if (appview) {
       await context.route(`**${APPVIEW_PATH}/**`, async (route) => {
         const req = route.request()
-        activity.inflight++
+        // --appview hold: nothing answers before the shot (and a held read
+        // isn't waited for), so the loading states can be shot.
+        const held = opts.appview === 'hold' ? hold : null
+        if (!held) activity.inflight++
         activity.last = Date.now()
         try {
-          await route.fulfill(appview.handle({ method: req.method(), url: new URL(req.url()), headers: req.headers() }))
+          if (held) await held.promise
+          // handle() never throws: anything it can't answer is a 500, reported.
+          const res = appview.handle({ method: req.method(), url: new URL(req.url()), headers: req.headers() })
+          await route.fulfill(res)
         } catch {
           // The page moved on.
         } finally {
-          activity.inflight--
+          if (!held) activity.inflight--
           activity.last = Date.now()
         }
+      })
+    } else {
+      // Without --social nothing may reach the fake AppView's path: if a
+      // reused server sends it there, say so rather than let Vite answer HTML.
+      await context.route(`**${APPVIEW_PATH}/**`, async (route) => {
+        problems.push(`${label} ${currentPath}: a request reached ${APPVIEW_PATH} without --social (the dev server's VITE_SUPABASE_URL points there)`)
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }).catch(() => {})
       })
     }
     // … and everything that isn't this dev server (the people's profiles,
@@ -1250,15 +1311,15 @@ async function main() {
     try {
       for (const job of unit.jobs) {
         currentPath = job.path
-        if (scenario.booting) hold = deferred()
+        if (scenario.booting || opts.appview === 'hold') hold = deferred()
         const file = join(outDir, `${job.name}-${sizeName}-${themeLabel}.png`)
         try {
           if (opts.offline) await context.setOffline(false)
           await page.goto(origin + job.path, { waitUntil: 'domcontentloaded' })
           await waitForApp(page, phase, activity, { quiet: !scenario.booting })
-          // --social: what the AppView's answers set off settles too (the
-          // notifications page marks them read 800 ms after its read).
-          if (opts.social) {
+          // --social on Notifications: it marks what it read as read 800 ms
+          // after the read, so let that land before the shot.
+          if (opts.social && job.path.startsWith('/notifications')) {
             await page.waitForTimeout(1000)
             await waitQuiet(activity)
           }

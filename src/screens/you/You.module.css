@@ -41,9 +41,15 @@
 
 .nameRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
+  gap: var(--s-1) var(--s-2);
   min-width: 0;
+}
+
+/* The supporter badge (D15's chip) wraps under the name when the row is full. */
+.supporter {
+  flex: none;
 }
 
 .name {

@@ -1,0 +1,63 @@
+/*
+ * The invite prompt (P6.15): first run's card (a surface card among the
+ * profile step's fields) and the Settings sheet's body. The question at
+ * 18/24 display 800, the handle 13/18 --dim, the lines 14/20 --ink-2.
+ */
+.prompt {
+  min-width: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: var(--lh-section);
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.handle {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* The sheet: its body starts where the title and description do. */
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: 0 6px;
+}

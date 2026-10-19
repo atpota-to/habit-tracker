@@ -12,9 +12,10 @@
 // What it holds (the artboards' figures, at the artboards' moment):
 //   Mira Okafor   evening check-in 20:12 today: Run 8.4 km ("Canal loop,
 //                 finally dry."), Water 8 of 8, Meditate, Reading 40m; 3 likes
-//                 and Sam's reply on it; Level 14 Dedicated, 212 followers,
-//                 180 following; this week Run 32.1 km, Reading 5h 05m, the
-//                 garden note "Picked chard. Last of the tomatoes are on the sill."
+//                 (Jonas, Sam and Alex: D11's filled heart) and Sam's reply on
+//                 it; Level 14 Dedicated, 212 followers, 180 following; this
+//                 week Run 32.1 km, Reading 5h 05m, the garden note "Picked
+//                 chard. Last of the tomatoes are on the sill."
 //   Sam Lee       19:15: Reading 1h 10m, Water 6 of 8
 //   Jonas Berg    morning check-in 07:40: Run 12.0 km, Sleep 6h 50m, Stretch;
 //                 shows his check-in streak on his profile
@@ -28,12 +29,32 @@
 // (guitar sessions), the two group members Rowan and Imani, and a crowd of
 // generated accounts behind the big counts (followers, "214 joined").
 //
-// Nobody here is blocked, and Alex's own repo is untouched: the likes and
-// replies on Alex's entries are other people's records, so Alex's derived XP
-// (4160, D16) stays what the default fixture gives, and the AppView's level
-// for Alex is computed from Alex's indexed rows (appview.mjs), which matches.
+// Records that must stay HIDDEN, so a regression in a read rule shoots
+// differently from correct behaviour (check-preview-social drives the app's
+// own services over them):
+//   - Mira's unlisted Mood, rated tonight at 20:11 inside her card's window:
+//     never on her card, her activity page or her profile;
+//   - Sam's Run is unlisted but enrolled in Autumn kilometres: it still counts
+//     (22.4), as sql/022 counts entries regardless of visibility;
+//   - blocked-one (Alex blocked them) logs in public, likes and replies to
+//     Mira's lead and follows Alex; a crowd account blocks Alex and logs in
+//     public: none of it reaches Alex's feeds, counts, threads or
+//     notifications;
+//   - Ben only takes replies from people he follows, and doesn't follow Alex.
+//
+// Alex's own repo gains three records under --social only (`own`): the like on
+// Mira's Run and Bluesky follows of Priya and Ben (DD5's "You follow them on
+// Bluesky"). A like is 2 XP; the AppView's level for Alex leaves that one like
+// out (`levelsExempt`) so D16 still reads 340 XP to 10, while the local
+// derivation (shown offline) counts it. Every other figure of Alex's is the
+// default fixture's.
+//
+// Nothing is dated after `now`: a record whose createdAt (or a session's
+// endedAt, an occurrence's finishedAt) is later is left out, and so is what
+// hangs off it, so `--now 2026-10-18T12:00` shows the morning only.
 
 import {
+  BLOCKED,
   C,
   FRIENDS,
   NS,
@@ -86,10 +107,15 @@ const LAST = ['Abbott', 'Bauer', 'Chen', 'Diaz', 'Evans', 'Fischer', 'Garcia', '
 /** How many generated accounts stand behind the big counts. */
 export const CROWD_SIZE = 1300
 
-/** The i-th generated account: `{ key, did, handle, displayName, crowd: true }`. */
+/**
+ * The i-th generated account: `{ key, did, handle, displayName, crowd: true }`.
+ * The surname steps by 3 from one account to the next (and by 16 each time
+ * the first names come round), so a list of neighbours never repeats one,
+ * and every (first, last) pair is still unique below 35 rounds (1,400).
+ */
 export function crowdPerson(i) {
   const first = FIRST[i % FIRST.length]
-  const last = LAST[Math.floor(i / FIRST.length) % LAST.length]
+  const last = LAST[(Math.floor(i / FIRST.length) + 3 * i) % LAST.length]
   return {
     key: `crowd${i}`,
     did: `did:plc:preview7crowd7${String(i).padStart(4, '0')}`,
@@ -115,6 +141,9 @@ export function buildDirectory(base, { bskyBio = '' } = {}) {
     add({ key, did: m.did, handle: m.handle, displayName: m.displayName, description: NAMED[key]?.bio || '', ...pick(NAMED[key]) })
   }
   for (let i = 0; i < CROWD_SIZE; i++) add({ ...crowdPerson(i), description: '' })
+  // The two accounts Alex blocked (D16 "Blocked accounts 2"): no name of
+  // their own, as Blocked accounts draws them.
+  for (const b of BLOCKED) add({ key: b.handle.split('.')[0], did: b.did, handle: b.handle, displayName: '', description: '', blocked: true })
   return people
 }
 const pick = (n) => (n ? { xp: n.xp, badge: n.badge } : {})
@@ -140,7 +169,7 @@ export function findPerson(directory, label) {
 export function referrerRef(value, base) {
   const p = findPerson(buildDirectory(base), value)
   if (!p) {
-    const have = [...buildDirectory(base).values()].filter((x) => !x.crowd && !x.you).map((x) => x.key)
+    const have = [...buildDirectory(base).values()].filter((x) => !x.crowd && !x.you && !x.blocked).map((x) => x.key)
     throw new Error(`--referral ${value}: not one of the fixture people (${have.join(', ')}; a name, handle or DID works too)`)
   }
   return String(value).startsWith('did:') ? p.did : p.handle
@@ -151,43 +180,63 @@ export function referrerRef(value, base) {
 /**
  * The social fixture around a base fixture (fixture.mjs#buildFixture output).
  *
- * Returns `{ did, now, directory, repos, supporters, notifSeen, challenges,
- * byKey }`:
+ * Returns `{ did, now, directory, repos, own, snapshot, levelsExempt,
+ * supporters, notifSeen, challenges, byKey }`:
  *   - `repos`: `{ [did]: { [collection]: [{ uri, cid, value }] } }`, every
- *     person's public repo (Alex's is the base fixture's own `records`), the
- *     one source both the fake PDS (socialNet.mjs) and the fake AppView
- *     (appview.mjs) read, so the two always agree;
+ *     person's public repo (Alex's is the base fixture's own `records` plus
+ *     `own`), the one source both the fake PDS (socialNet.mjs) and the fake
+ *     AppView (appview.mjs) read, so the two always agree;
+ *   - `own`: `[{ collection, rkey, value }]`, what --social adds to Alex's
+ *     live repo (shoot.mjs puts them there): the like on Mira's Run and the
+ *     Bluesky follows of Priya and Ben;
+ *   - `snapshot`: the base snapshot with that like in `likes`, for the cold
+ *     paint (the base fixture's own snapshot is left as it was);
+ *   - `levelsExempt`: the URIs the AppView's levels view leaves out (that
+ *     like), so Alex's AppView level stays D16's;
  *   - `supporters`: rows of `trackerapp_supporters` (Stripe-fed, not a PDS
- *     record): Mira and Priya, and Alex too with `stripe: 'supporter'`;
- *   - `notifSeen`: the read mark to seed (`tracker-notif-seen-<did>`):
- *     yesterday 21:00, so the evening's and today's notifications are new;
+ *     record): Priya (active) and Jonas (cancelled), and Alex too with
+ *     `stripe: 'supporter'`;
+ *   - `notifSeen`: the read mark for the Notifications page
+ *     (`tracker-notif-seen-<did>`): yesterday 21:00, so the evening's and
+ *     today's notifications are new there (shoot.mjs seeds it only when the
+ *     target is /notifications; everywhere else everything is read, as the
+ *     artboards draw the badge-free tab bar);
  *   - `challenges`: the other people's challenges `[{ uri, did, rkey, value }]`.
  *
  * `opts`: `{ stripe, bskyBio }`.
  */
 export function buildSocialFixture(base, now, opts = {}) {
   const iso = (d) => new Date(d).toISOString()
+  const nowMs = new Date(now).getTime()
   const directory = buildDirectory(base, { bskyBio: opts.bskyBio || '' })
   const byKey = new Map([...directory.values()].map((p) => [p.key, p]))
   const me = byKey.get('you')
   const repos = { [base.did]: base.records }
+  // A record dated after `now` hasn't happened yet: by its write, a session's
+  // stop, an occurrence's finish or its last edit.
+  const LATER = ['createdAt', 'endedAt', 'finishedAt', 'updatedAt']
+  const isFuture = (value) => LATER.some((k) => value?.[k] && Date.parse(value[k]) > nowMs)
 
   // ---- a person's repo, with the record builders the app's store uses ----
   function repoOf(person) {
     const did = person.did
     const records = (repos[did] ||= {})
     let seq = 0
+    // Null (and nothing written) for a record dated after `now`.
     const put = (collection, rkey, value) => {
+      if (isFuture(value)) return null
       const row = { uri: `at://${did}/${collection}/${rkey}`, cid: fakeCid(`${did}/${collection}/${rkey}`), value }
       ;(records[collection] ||= []).push(row)
       return row
     }
     const r = { person, did, records, put }
+    // Trackers and challenges are made days back, so they always exist.
     r.tracker = (substrate, createdOff, value) => {
       const created = at(now, createdOff, 9)
       const rkey = tidAt(created.getTime(), seq++)
-      const row = put(C[substrate], rkey, { $type: C[substrate], ...value, createdAt: iso(created), updatedAt: iso(created) })
-      return { substrate, uri: row.uri, rkey, value: row.value }
+      const v = { $type: C[substrate], ...value, createdAt: iso(created), updatedAt: iso(created) }
+      put(C[substrate], rkey, v)
+      return { substrate, uri: `at://${did}/${C[substrate]}/${rkey}`, rkey, value: v }
     }
     const entry = (t, rkey, value) => put(C.entry, rkey, { $type: C.entry, tracker: t.uri, ...value, visibility: t.value.visibility })
     // number: one per (tracker, day), the deterministic per-day rkey
@@ -241,9 +290,11 @@ export function buildSocialFixture(base, now, opts = {}) {
       })
     r.challenge = (createdAt, value) => {
       const rkey = tidAt(createdAt.getTime(), 700)
-      const row = put(C.challenge, rkey, { $type: C.challenge, ...value, createdAt: iso(createdAt), updatedAt: iso(createdAt) })
-      return { uri: row.uri, did, rkey, value: row.value }
+      const v = { $type: C.challenge, ...value, createdAt: iso(createdAt), updatedAt: iso(createdAt) }
+      put(C.challenge, rkey, v)
+      return { uri: `at://${did}/${C.challenge}/${rkey}`, did, rkey, value: v }
     }
+    r.block = (subject, when) => put(C.block, deterministicRkey(`${did}|${subject}`), { $type: C.block, subject, createdAt: iso(when) })
     r.join = (challengeUri, t, when, via = 'bind') =>
       put(C.challengeParticipant, tidAt(when.getTime(), 750 + (seq++ % 50)), {
         $type: C.challengeParticipant,
@@ -276,15 +327,30 @@ export function buildSocialFixture(base, now, opts = {}) {
     // D15's tiles are newest first: Run, Garden log, Sleep, Reading, then the two older ones.
     mira.run = runTracker(r, 100, { goal: goalWeeklySum(250) })
     mira.garden = r.tracker('list', 105, { name: 'Garden log', description: 'Two beds and a lot of hope.', inputMethod: 'note', color: 'mustard', visibility: 'public' })
-    // Eight hours a night on average: D15's "7h 20m average this week".
+    // Eight hours a night on average (a mean goal), so D15's tile can read
+    // "7h 20m average this week". The app's tile doesn't yet: a time tile
+    // sums the week ("36h 40m this week") whatever the goal says
+    // (utils/friendsProfile.js#trackerTile; README "Known gaps").
     mira.sleep = r.tracker('time', 110, { name: 'Sleep', inputMethod: 'clock', goal: { type: 'reach', basis: 'value', aggregation: 'mean', direction: 'increase', targetValue: 28800, cadence: { frequency: 'daily' } }, visibility: 'public' })
     mira.reading = r.tracker('time', 115, { name: 'Reading', description: 'On the bus, both ways.', inputMethod: 'clock', categories: ['Fiction', 'Non-fiction'], color: 'plum', visibility: 'public' })
     mira.water = r.tracker('number', 140, { name: 'Water', inputMethod: 'counter', unit: 'glasses', scale: 0, color: 'slate', goal: goalDaily(8), visibility: 'public' })
     mira.meditate = r.tracker('number', 150, { name: 'Meditate', inputMethod: 'toggle', scale: 0, color: 'moss', goal: streakDaily, visibility: 'public' })
+    // HIDDEN: off her profile (unlisted), rated tonight inside her card's
+    // window. No surface Alex sees may show it.
+    mira.mood = r.tracker('number', 145, {
+      name: 'Mood',
+      prompt: 'How was today?',
+      inputMethod: 'rating',
+      scale: 0,
+      rating: { min: 1, max: 5, labels: ['Awful', 'Low', 'Okay', 'Good', 'Great'] },
+      color: 'plum',
+      visibility: 'unlisted',
+    })
 
     const RUN = { [OCT(3)]: 6.5, [OCT(6)]: 7.0, [OCT(9)]: 6.4, 6: 6.2, 4: 7.8, 2: 9.7, 0: 8.4 }
     const RUN_NOTES = { 0: 'Canal loop, finally dry.', 2: 'Long one. Legs fine, lungs not.' }
     const WATER = { 13: 7, 12: 8, 11: 6, 10: 8, 9: 8, 8: 7, 7: 8, 6: 7, 5: 8, 4: 8, 3: 6, 2: 8, 1: 7, 0: 8 }
+    const MOOD = { 6: 4, 5: 3, 3: 4, 2: 2, 1: 4, 0: 5 } // unlisted: tonight's at 20:11
     const READING = { 13: 35, 12: 50, 11: 40, 10: 30, 9: 45, 8: 55, 7: 40, 6: 45, 5: 50, 4: 40, 3: 60, 2: 30, 1: 40, 0: 40 }
     const GARDEN = {
       9: 'Sowed green manure in the empty beds.',
@@ -301,6 +367,7 @@ export function buildSocialFixture(base, now, opts = {}) {
       if (WATER[off] != null) r.num(mira.water, t(4), WATER[off])
       if (off <= 13) r.num(mira.meditate, t(6), 1)
       if (GARDEN[off]) r.note(mira.garden, t(7), GARDEN[off])
+      if (MOOD[off] != null) r.num(mira.mood, t(7), MOOD[off])
       if (READING[off]) r.session(mira.reading, plusMin(t(8), -READING[off]), READING[off], off % 3 ? 'Fiction' : 'Non-fiction')
     }
     // Sleep, typed in each morning; last night's isn't in yet (so today has
@@ -375,7 +442,9 @@ export function buildSocialFixture(base, now, opts = {}) {
     const r = P.sam
     sam.reading = r.tracker('time', 160, { name: 'Reading', inputMethod: 'clock', categories: ['Fiction', 'Non-fiction'], color: 'mustard', visibility: 'public' })
     sam.water = r.tracker('number', 158, { name: 'Water', inputMethod: 'counter', unit: 'glasses', scale: 0, color: 'slate', goal: goalDaily(8), visibility: 'public' })
-    sam.run = runTracker(r, 150)
+    // Off his profile (unlisted) but enrolled in Autumn kilometres: enrolment
+    // is the grant, so his October 22.4 km (D13) still counts on the board.
+    sam.run = runTracker(r, 150, { visibility: 'unlisted' })
     // October 22.4 km (D13).
     const RUN = { [OCT(5)]: 5.0, [OCT(10)]: 6.2, 4: 5.6, 1: 5.6 }
     const READING = { 12: 40, 11: 55, 9: 30, 8: 45, 6: 50, 5: 35, 3: 60, 2: 25, 1: 45, 0: 70 }
@@ -451,10 +520,12 @@ export function buildSocialFixture(base, now, opts = {}) {
   }
 
   // ============================================================ Ben Ortiz
+  // Only people he follows can reply, and he doesn't follow Alex, so Alex
+  // reads the closed gate on his sessions.
   const ben = {}
   {
     const r = P.ben
-    ben.guitar = r.tracker('time', 70, { name: 'Guitar practice', inputMethod: 'clock', categories: ['Scales', 'Songs'], color: 'moss', visibility: 'public' })
+    ben.guitar = r.tracker('time', 70, { name: 'Guitar practice', inputMethod: 'clock', categories: ['Scales', 'Songs'], color: 'moss', visibility: 'public', engagement: 'following' })
     for (let off = 10; off >= 0; off--) if (off % 3 !== 1) r.session(ben.guitar, at(now, off, 16, 0), 25 + ((off * 11) % 20), off % 2 ? 'Scales' : 'Songs')
   }
 
@@ -483,19 +554,20 @@ export function buildSocialFixture(base, now, opts = {}) {
   followAt('sam', me.did, 40)
   followAt('ana', me.did, 3, 21)
   P.tomas.follow(me.did, at(now, 0, 9, 15))
-  // Between the friends.
-  followAt('mira', byKey.get('jonas').did, 300)
-  followAt('mira', byKey.get('sam').did, 290)
-  followAt('mira', byKey.get('ana').did, 280)
-  followAt('mira', byKey.get('priya').did, 270)
-  followAt('mira', byKey.get('ben').did, 260)
-  followAt('jonas', byKey.get('mira').did, 299)
+  // Between the friends. Recent, so on Mira's Followers and Following pages
+  // (newest first) the people the artboards name come before the crowd.
+  followAt('mira', byKey.get('jonas').did, 3)
+  followAt('mira', byKey.get('sam').did, 5)
+  followAt('mira', byKey.get('ana').did, 8)
+  followAt('mira', byKey.get('priya').did, 11)
+  followAt('mira', byKey.get('ben').did, 14)
+  followAt('jonas', byKey.get('mira').did, 4)
   followAt('jonas', byKey.get('tomas').did, 120)
-  followAt('sam', byKey.get('mira').did, 250)
-  followAt('ana', byKey.get('mira').did, 240)
+  followAt('sam', byKey.get('mira').did, 6)
+  followAt('ana', byKey.get('mira').did, 9)
   followAt('ana', byKey.get('jonas').did, 230)
   followAt('tomas', byKey.get('jonas').did, 60)
-  followAt('priya', byKey.get('mira').did, 220)
+  followAt('priya', byKey.get('mira').did, 12)
   // Mira's 212 followers and 180 following (D15), and Jonas's crowd.
   const crowdRepos = new Map()
   const crowdRepo = (i) => {
@@ -509,9 +581,9 @@ export function buildSocialFixture(base, now, opts = {}) {
 
   // ============================================================= challenges
   // Alex's own two (the base fixture's), joined by friends with their trackers.
-  const own = (name) => (base.snapshot?.challenges || []).find((c) => c.value?.name === name) || null
-  const autumn = own('Autumn kilometres')
-  const readDaily = own('Read every day')
+  const ownChallenge = (name) => (base.snapshot?.challenges || []).find((c) => c.value?.name === name) || null
+  const autumn = ownChallenge('Autumn kilometres')
+  const readDaily = ownChallenge('Read every day')
   if (autumn) {
     P.jonas.join(autumn.uri, jonas.run, at(now, 17, 18, 30))
     P.mira.join(autumn.uri, mira.run, at(now, 16, 20, 0))
@@ -586,24 +658,70 @@ export function buildSocialFixture(base, now, opts = {}) {
   const today = (h, m) => at(now, 0, h, m)
   const firstOn = (t, off) => (P[t.owner]?.records[C.entry] || []).find((e) => e.value.tracker === t.uri && e.value.date === dateKey(dayOf(now, off)))
   for (const [k, list] of Object.entries({ mira, jonas, sam, ana, tomas, priya, ben })) for (const t of Object.values(list)) t.owner = k
-  // D11: Mira's card hangs off her first answer (Run): 3 likes, Sam's reply.
+  // Alex's own additions (`own`): kept apart from base.records, which other
+  // callers share, and merged into Alex's repo below.
+  const own = []
+  const ownPut = (collection, rkey, value) => {
+    if (isFuture(value)) return null
+    own.push({ collection, rkey, value })
+    return { uri: `at://${me.did}/${collection}/${rkey}` }
+  }
+  const ownLike = (subject, when) =>
+    ownPut(C.like, deterministicRkey(`${me.did}|${subject}`), {
+      $type: C.like,
+      subject,
+      subjectDid: subject.split('/')[2],
+      subjectCollection: subject.split('/')[3],
+      createdAt: iso(when),
+    })
+
+  // D11, DD5: Mira's card hangs off her first answer (Run): 3 likes (Jonas,
+  // Sam, and Alex, so the heart is filled) and Sam's reply. Each hangs off
+  // the entry only once the entry exists (an early --now has none of it).
   const miraRun = firstOn(mira.run, 0)
-  P.jonas.like(miraRun.uri, today(20, 14))
-  P.sam.like(miraRun.uri, today(20, 16))
-  P.sam.reply(miraRun.uri, 'Dry at last. Same loop tomorrow?', today(20, 17))
-  P.ana.like(miraRun.uri, today(20, 18))
+  const alexLike = miraRun ? ownLike(miraRun.uri, today(20, 15)) : null
+  if (miraRun) {
+    P.jonas.like(miraRun.uri, today(20, 14))
+    P.sam.like(miraRun.uri, today(20, 16))
+    P.sam.reply(miraRun.uri, 'Dry at last. Same loop tomorrow?', today(20, 17))
+  }
   // Earlier in the week.
-  const miraFri = firstOn(mira.run, 2)
-  P.jonas.like(miraFri.uri, at(now, 2, 21, 0))
-  P.ana.like(miraFri.uri, at(now, 2, 21, 30))
-  P.jonas.reply(miraFri.uri, 'That pace on a Friday. Who are you?', at(now, 2, 21, 2))
-  const samThu = firstOn(sam.reading, 3)
-  P.mira.like(samThu.uri, at(now, 3, 21, 15))
-  const jonasWed = firstOn(jonas.run, 4)
-  P.mira.like(jonasWed.uri, at(now, 4, 8, 20))
-  const priyaFri = firstOn(priya.climbing, 2)
-  P.mira.like(priyaFri.uri, at(now, 2, 19, 40))
-  P.priya.reply(priyaFri.uri, 'Next week, the roof.', at(now, 2, 19, 45))
+  const hang = (entry, fn) => entry && fn(entry.uri)
+  hang(firstOn(mira.run, 2), (u) => {
+    P.jonas.like(u, at(now, 2, 21, 0))
+    P.ana.like(u, at(now, 2, 21, 30))
+    P.jonas.reply(u, 'That pace on a Friday. Who are you?', at(now, 2, 21, 2))
+  })
+  hang(firstOn(sam.reading, 3), (u) => P.mira.like(u, at(now, 3, 21, 15)))
+  hang(firstOn(jonas.run, 4), (u) => P.mira.like(u, at(now, 4, 8, 20)))
+  hang(firstOn(priya.climbing, 2), (u) => {
+    P.mira.like(u, at(now, 2, 19, 40))
+    P.priya.reply(u, 'Next week, the roof.', at(now, 2, 19, 45))
+  })
+
+  // ============================================== HIDDEN: blocks, both ways
+  // blocked-one: Alex blocked them (the base fixture's block record). They
+  // log in public tonight, like and reply to Mira's lead and follow Alex.
+  // Alex must see none of it: not the entry (All), not the like (Mira's card
+  // still reads 3) or the reply (still 1), not the follow notification.
+  {
+    const r = repoOf(byKey.get('blocked-one'))
+    const plunge = r.tracker('number', 40, { name: 'Cold plunges', inputMethod: 'toggle', scale: 0, color: 'slate', visibility: 'public' })
+    for (const off of [3, 1, 0]) r.num(plunge, at(now, off, 19, 45), 1)
+    if (miraRun) {
+      r.like(miraRun.uri, today(20, 13))
+      r.reply(miraRun.uri, 'Saw you on the canal.', today(20, 18))
+    }
+    r.follow(me.did, at(now, 1, 22, 0))
+  }
+  // A crowd account that blocked Alex and logs in public: an incoming block
+  // hides them from Alex just the same.
+  {
+    const r = repoOf(crowd(1299))
+    const walks = r.tracker('number', 30, { name: 'Night walks', inputMethod: 'value', unit: 'km', scale: 1, color: 'kraft', visibility: 'public' })
+    for (const off of [2, 0]) r.num(walks, at(now, off, 19, 50), 3.2 + off)
+    r.block(me.did, at(now, 20, 10))
+  }
 
   // On Alex's own public entries, so You, Notifications and Alex's own
   // threads have something in them.
@@ -666,12 +784,39 @@ export function buildSocialFixture(base, now, opts = {}) {
   }
 
   // ========================================================= supporters
+  // Priya carries the badge (no artboard draws her head); D15 draws Mira's
+  // head without one, so she isn't a supporter.
   const supporters = [
-    { did: byKey.get('mira').did, handle: byKey.get('mira').handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 120, 12)), updated_at: iso(at(now, 30, 12)) },
     { did: byKey.get('priya').did, handle: byKey.get('priya').handle, status: 'active', tier: 'yearly', source: 'stripe', created_at: iso(at(now, 200, 12)), updated_at: iso(at(now, 200, 12)) },
     { did: byKey.get('jonas').did, handle: byKey.get('jonas').handle, status: 'canceled', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 300, 12)), updated_at: iso(at(now, 100, 12)) },
   ]
   if (opts.stripe === 'supporter') supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
+
+  // ====================================== Alex's Bluesky follows (DD5's rail)
+  // "You follow them on Bluesky": Priya ("Tracks climbing, sleep") and Ben
+  // ("Tracks guitar practice"), people Alex follows on Bluesky but not here.
+  // app.bsky.graph.follow records in Alex's repo (socialNet.mjs answers
+  // app.bsky.graph.getFollows from them); the consumer ignores app.bsky.*.
+  // The connected variant already follows everyone on Bluesky: no doubles.
+  const BSKY_FOLLOW = 'app.bsky.graph.follow'
+  const bskyFollowed = new Set((base.records[BSKY_FOLLOW] || []).map((r) => r.value?.subject))
+  ;[
+    ['priya', 120],
+    ['ben', 95],
+  ].forEach(([k, off], i) => {
+    const subject = byKey.get(k).did
+    if (bskyFollowed.has(subject)) return
+    const when = at(now, off, 21, 5)
+    ownPut(BSKY_FOLLOW, tidAt(when.getTime(), 900 + i), { $type: BSKY_FOLLOW, subject, createdAt: iso(when) })
+  })
+
+  // Alex's repo as the AppView and the other hosts see it: the base records
+  // plus `own` (a copy: base.records itself is left alone).
+  const mine = { ...base.records }
+  for (const o of own) mine[o.collection] = [...(mine[o.collection] || []), { uri: `at://${me.did}/${o.collection}/${o.rkey}`, cid: fakeCid(`${me.did}/${o.collection}/${o.rkey}`), value: o.value }]
+  repos[base.did] = mine
+  const ownLikes = own.filter((o) => o.collection === C.like).map((o) => ({ uri: `at://${me.did}/${o.collection}/${o.rkey}`, cid: fakeCid(`${me.did}/${o.collection}/${o.rkey}`), rkey: o.rkey, value: o.value }))
+  const snapshot = base.snapshot ? { ...base.snapshot, likes: [...ownLikes, ...(base.snapshot.likes || [])] } : base.snapshot
 
   return {
     did: base.did,
@@ -679,6 +824,9 @@ export function buildSocialFixture(base, now, opts = {}) {
     directory,
     byKey,
     repos,
+    own,
+    snapshot,
+    levelsExempt: new Set(alexLike ? [alexLike.uri] : []),
     supporters,
     challenges,
     notifSeen: at(now, 1, 21, 0).getTime(),
@@ -746,7 +894,9 @@ export function socialPath(head, arg, social) {
       const t = byName(trackersOf(social, person.did), tail, 'tracker')
       list = list.filter((e) => e.value.tracker === t.uri)
     }
-    if (!list.length) throw new Error(`${person.displayName} has no entries${tail ? ` on ${tail}` : ''}`)
+    // Without a tracker: the newest card the feed draws, so public entries only.
+    else list = list.filter((e) => e.value.visibility === 'public')
+    if (!list.length) throw new Error(`${person.displayName || person.handle} has no entries${tail ? ` on ${tail}` : ''}`)
     return `/activity/${person.did}/${(tail ? list[list.length - 1] : leadOfNewestCard(list)).uri.split('/').pop()}`
   }
   if ((head === 'detail' || head === 'tracker') && tail) {

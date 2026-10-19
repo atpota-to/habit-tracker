@@ -7,9 +7,9 @@
 //   closeOverlay(id)
 //   const { open, held } = useOverlays()
 //
-// Kinds today: 'compose' (the Bluesky composer; a placeholder until P6.14),
-// 'log' (the log sheet) and 'report' (openReport). The reconcile-timer
-// resolver (P6.4) and space members (P6.10) join here as they are built.
+// Kinds: 'compose' (the Bluesky composer, app/Composer.jsx), 'log' (the log
+// sheet) and 'report' (openReport). A group's members and the double-stop
+// resolver are local sheets on their own pages, not app-wide overlays.
 //
 // The Bluesky composer is asked for from inside the tracker store (the first
 // auto-share preview, data-map §2.19), so the root registers

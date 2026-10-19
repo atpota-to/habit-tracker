@@ -11,12 +11,14 @@
 //   (from its descriptor record, read once) and its member count when known
 //   (read once for a group you own; only the owner may list members).
 //   A group that runs a challenge you can see still lists once as a group.
-// - `featured`: the next upcoming challenge you haven't joined, or null.
+// - `featured`: the next upcoming challenge you haven't joined, yours or a
+//   public one from the AppView (hooks/useFeaturedChallenge), or null.
 import { useEffect, useMemo } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
 import { useHomeChallenges } from './useHomeChallenges.js'
-import { challengeEntries, featuredChallenge } from '../utils/friendsGroups.js'
+import { useFeaturedChallenge } from './useFeaturedChallenge.js'
+import { challengeEntries } from '../utils/friendsGroups.js'
 
 export function useFriendsGroups(now = new Date()) {
   const { challenges, participations } = useTrackers()
@@ -52,7 +54,8 @@ export function useFriendsGroups(now = new Date()) {
     members: Array.isArray(spaces.membersBySpace[g.uri]) ? spaces.membersBySpace[g.uri].length : null,
   }))
 
-  return { entries, groups, featured: featuredChallenge(entries) }
+  const featured = useFeaturedChallenge(entries, now)
+  return { entries, groups, featured }
 }
 
 export default useFriendsGroups

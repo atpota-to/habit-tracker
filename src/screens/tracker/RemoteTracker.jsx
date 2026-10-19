@@ -14,18 +14,26 @@
 // a member, a lapsed sign-in, gone) the page says which, in one line. A
 // member's tracker in one of your groups is reached from the group's
 // standings, so its way back is the group (by name), not the member's
-// public profile, which never lists it.
+// public profile, which never lists it. On a phone the sync words (spec
+// §10.5: "Offline" while the held record shows) sit in the hero's back row,
+// since the page has no ScreenHeader to carry them; on desktop they are in
+// the sidebar. Beside them, More: report the tracker (the one report sheet,
+// screens/moderation) and block its owner (or unblock them).
 import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Empty, List, ListRow, Loading, PageBody, PrivacyNote, SkeletonText, SolidHero, SolidPanel } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, Loading, Menu, PageBody, PrivacyNote, SkeletonText, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, GROUPS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
-import { copyTracker, getDefaultVisibility } from '../../state/trackerStore.js'
+import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useProfiles } from '../../hooks/useProfiles.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY, SPACE_TYPES, spaceAcceptsCollection } from '../../constants/spaces.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -33,6 +41,9 @@ import { spaceOfUri } from '../../utils/spaceUri.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
+import { whoWords } from '../../utils/moderation.js'
+import { reportItem } from '../moderation/items.jsx'
+import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph, colorOf } from './TrackerIcon.jsx'
 import s from './Tracker.module.css'
 
@@ -58,6 +69,12 @@ export default function RemoteTracker({ uri }) {
   const priv = useSpaceRecord(space ? uri : null)
   const [busy, setBusy] = useState(false)
   const { online } = useSync()
+  const phone = useIsMobile()
+  // Report and block its owner (More, in the hero's back row).
+  const mod = useModeration()
+  const { session } = useAuth()
+  const { blocks } = useTrackers()
+  const [ownerProfile] = useProfiles(p?.did ? [p.did] : [])
   const substrate = substrateForNsid(p?.collection)
   // A group's name, read once (spaceStore caches it), for "Who can see it".
   const memberOf = !!group
@@ -101,6 +118,22 @@ export default function RemoteTracker({ uri }) {
   // where you can write there: a group you're in whose type takes trackers.
   const canCopy = !space || (!!group && spaceAcceptsCollection(SPACE_TYPES.group, p.collection))
 
+  // More: report it, and block (or unblock) whoever it belongs to. Never on your own.
+  const mine = !!session?.did && p.did === session.did
+  const person = { did: p.did, handle: ownerProfile?.handle || undefined, name: ownerProfile?.displayName || undefined }
+  const blocked = (blocks || []).some((b) => b.value?.subject === p.did)
+  const report = reportItem(
+    { type: 'tracker', uri, did: p.did, collection: p.collection, handle: person.handle, name: person.name, label: name },
+    session?.did || null,
+    'Report this tracker',
+  )
+  const blockRow = blocked
+    ? { label: `Unblock ${whoWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockUser(p.did) }
+    : { label: `Block ${whoWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }
+  const more = mine ? null : (
+    <Menu label={`More: ${report ? `report ${name} or ` : ''}${blocked ? 'unblock' : 'block'} ${whoWords(person)}`} items={[report, blockRow].filter(Boolean)} />
+  )
+
   const trackToo = async () => {
     if (busy || !canCopy) return
     setBusy(true)
@@ -121,6 +154,14 @@ export default function RemoteTracker({ uri }) {
         <SolidHero
           color={colorOf(tracker)}
           back={back}
+          backActions={
+            phone || more ? (
+              <>
+                {phone && <SyncStatus layout="phone" surface="solid" />}
+                {more}
+              </>
+            ) : undefined
+          }
           eyebrow="Someone else's tracker"
           icon={<TrackerGlyph tracker={tracker} size={24} />}
           title={name}
@@ -164,6 +205,7 @@ export default function RemoteTracker({ uri }) {
           </div>
         </SolidPanel>
       </div>
+      {mod.dialogs}
     </Screen>
   )
 }

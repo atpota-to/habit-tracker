@@ -14,8 +14,12 @@
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
 //   Notifications · 2 new, Blocked accounts · 2
 //   Your data · Download          (P6.17: the account as one JSON file)
-//   Support the app, Invite friends (P6.15 keeps these simple), and
-//   You were invited · @mira when a ?ref= invite is still unanswered
+//   Support the app · Supporter   (P6.15: Monthly, Yearly, Patreon; Manage
+//                                 once you are one; hidden when none of
+//                                 them is set up and you aren't one)
+//   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
+//                                 same prompt as first run (ReferralSheet)
+//   Invite friends                the invites page (/settings/invites)
 //   Sign out                      (asks first when it would lose something)
 //
 // Before the first load lands (a new device with no snapshot) the account
@@ -28,10 +32,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { CHECKINS_PATH, SPACES_PATH } from '../../app/nav.js'
-import { useAuth } from '../../hooks/useAuth.js'
+import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useProfiles } from '../../hooks/useProfiles.js'
+import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import {
@@ -81,7 +84,6 @@ import {
   visibilityChoices,
   visibilityWord,
 } from '../../utils/youSettings.js'
-import { canShare, inviteLink, shareLink } from '../friends/share.js'
 import ChoiceSheet from './ChoiceSheet.jsx'
 import PauseSheet from './PauseSheet.jsx'
 import ReferralSheet from './ReferralSheet.jsx'
@@ -102,18 +104,8 @@ function canVibrate() {
   }
 }
 
-/** Who sent the pending invite, as the row and the sheet name them. */
-function useReferrerName(referrer) {
-  const [p] = useProfiles(referrer?.did ? [referrer.did] : [])
-  if (!referrer?.did) return ''
-  if (p?.displayName) return p.displayName
-  if (p?.handle) return `@${p.handle}`
-  const ref = String(referrer.ref || '')
-  return ref && !ref.startsWith('did:') ? `@${ref.replace(/^@/, '')}` : 'Someone'
-}
-
 /** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick? }]. */
-function useRows({ full, open, invite, theme, referrerName }) {
+function useRows({ full, open, theme, referrerName }) {
   const { preferences, trackers, blocks, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
@@ -158,11 +150,11 @@ function useRows({ full, open, invite, theme, referrerName }) {
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: when(blockedWord(blocks?.length)), href: '/settings/blocked' },
     { id: 'data', group: 'account', title: 'Your data', value: 'Download', onClick: () => open('data') },
-    support.showStripe || support.patreonUrl
+    support.showStripe || support.patreonUrl || support.isSupporter
       ? { id: 'support', group: 'support', title: 'Support the app', value: support.isSupporter ? 'Supporter' : '', onClick: () => open('support') }
       : null,
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, onClick: () => open('referral') } : null,
-    { id: 'invite', group: 'support', title: 'Invite friends', value: canShare() ? 'Share a link' : 'Copy a link', onClick: invite },
+    { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
     full ? { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() } : null,
   ].filter(Boolean)
   return { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer }
@@ -236,17 +228,19 @@ function About() {
 export default function SettingsRows({ layout = 'list', full = false, labelledBy }) {
   const [sheet, setSheet] = useState(null)
   const close = () => setSheet(null)
-  const { session } = useAuth()
   const { online } = useSync()
   const { keyboardShortcuts } = useCheckinDevice()
   const [theme, chooseTheme] = useSettingsTheme()
   const store = useTrackers()
-  const referrerName = useReferrerName(store.pendingReferrer)
-  // The invite row shares at once: there is nothing to choose.
-  const invite = () => shareLink({ url: inviteLink(session), title: 'Track with me' }, 'Invite link')
-  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, invite, theme, referrerName })
+  // Who sent a pending invite, by the same lookup the prompt uses.
+  const referrerName = useReferralInvite(store.pendingReferrer).name || ''
+  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName })
   const [applying, setApplying] = useState(false)
   const supportRef = useRef(null)
+  // Support that came through Patreon is changed there, not in Stripe's portal.
+  const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
+  // Whether the sheet has anything to press (a supporter with Stripe off has only Close).
+  const supportActions = support.isSupporter ? manageOnPatreon || support.showStripe : support.showStripe || !!support.patreonUrl
 
   const grouped = useMemo(
     () => GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
@@ -404,9 +398,13 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         open={sheet === 'support'}
         onClose={close}
         title="Support the app"
-        description={support.isSupporter ? 'You’re a supporter. Thank you.' : 'Support pays for running the app. Nothing you track depends on it.'}
+        description={
+          support.isSupporter
+            ? 'You’re a supporter. Thank you.'
+            : 'Support pays for running the app, and a supporter badge shows beside your name. Nothing you track depends on it.'
+        }
         // A disabled button can't take focus: offline, focus starts on the sheet itself.
-        initialFocus={online ? supportRef : undefined}
+        initialFocus={online && supportActions ? supportRef : undefined}
         footer={
           <Button variant="secondary" full onClick={close}>
             Close
@@ -415,33 +413,44 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
       >
         <div className={s.sheetExtra}>
           {support.isSupporter ? (
-            support.showStripe && (
+            manageOnPatreon ? (
               <div className={s.actions}>
-                <Button ref={supportRef} variant="secondary" size="sm" onClick={support.manage} disabled={!online}>
-                  Manage your support
+                <Button ref={supportRef} variant="secondary" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
+                  Manage on Patreon
                 </Button>
               </div>
+            ) : (
+              support.showStripe && (
+                <div className={s.actions}>
+                  <Button ref={supportRef} variant="secondary" size="sm" onClick={support.manage} disabled={!online}>
+                    Manage your support
+                  </Button>
+                </div>
+              )
             )
           ) : (
-            <div className={s.actions}>
-              {support.showStripe && (
-                <>
-                  <Button ref={supportRef} size="sm" onClick={() => support.support('monthly')} busy={support.starting} busyLabel="Opening checkout" disabled={!online}>
-                    Monthly
+            <>
+              <div className={s.actions}>
+                {support.showStripe && (
+                  <>
+                    <Button ref={supportRef} size="sm" onClick={() => support.support('monthly')} busy={support.starting} busyLabel="Opening checkout" disabled={!online}>
+                      Monthly
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => support.support('yearly')} disabled={!online || support.starting}>
+                      Yearly
+                    </Button>
+                  </>
+                )}
+                {support.patreonUrl && (
+                  <Button ref={support.showStripe ? undefined : supportRef} variant="secondary" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
+                    On Patreon
                   </Button>
-                  <Button variant="secondary" size="sm" onClick={() => support.support('yearly')} disabled={!online || support.starting}>
-                    Yearly
-                  </Button>
-                </>
-              )}
-              {support.patreonUrl && (
-                <Button variant="secondary" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
-                  On Patreon
-                </Button>
-              )}
-            </div>
+                )}
+              </div>
+              {support.showStripe && <p className={s.sheetNote}>Checkout shows the price before you pay, and you can stop any time.</p>}
+            </>
           )}
-          {!online && <p className={s.sheetNote}>You’re offline. Supporting needs a connection.</p>}
+          {!online && supportActions && <p className={s.sheetNote}>You’re offline. Supporting needs a connection.</p>}
         </div>
       </ResponsiveSheet>
 
@@ -453,7 +462,6 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
           if (answered) requestAnimationFrame(() => document.querySelector('[data-row="invite"]')?.focus())
         }}
         referrer={pendingReferrer}
-        who={referrerName}
       />
     </>
   )

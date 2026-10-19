@@ -20,12 +20,15 @@
 //   counts and the buttons always agree with the thread under them.
 // - Where the owner limits who can respond, the buttons give way to a
 //   gentle line saying who can (utils/engagement.js).
-// - More: on someone else's card, report the check-in or block them; on
-//   your own, for each of your entries on it, who can see it (Public or Off
-//   your profile) and Delete, with Undo. On a card of several entries each
+// - A supporter wears the supporter badge beside their name (P6.15).
+// - More: on someone else's card, report each entry on it (the one report
+//   sheet; "Report this check-in" when there is one) or block them, and each
+//   reply in the thread has its own (report it, block its author); on your
+//   own, for each of your entries on it, who can see it (Public or Off your
+//   profile) and Delete, with Undo. On a card of several entries each
 //   choice names its entry ("Take Water off your profile", "Delete Run
 //   8.4 km"); the lead comes first.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FeedCard, Icons, Menu } from '../../ui'
 import { YOU_PATH, activityPath, go, openProfile, profilePath } from '../../app/nav.js'
@@ -47,9 +50,11 @@ import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { FEED_SUBJECT_COLLECTION } from '../../services/feedService.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { primeSupporters, useIsSupporter } from '../../hooks/useSupporters.js'
 import { deleteEntry } from '../../utils/entryActions.js'
 import { cardFigures, cardWords, entryNames, hasCounts, listWords, offProfileWords } from '../../utils/friendsFeed.js'
-import { canReport } from '../profile/Moderation.jsx'
+import { reportItem } from '../moderation/items.jsx'
+import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedThread from './FeedThread.jsx'
 import s from './Friends.module.css'
 
@@ -92,6 +97,14 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   const name = personName(card)
   const desk = layout === 'desktop'
   const hint = { handle: card.actorHandle || undefined, displayName: card.actorName || undefined, avatar: card.actorAvatar || undefined }
+  // The supporter badge beside the name: the AppView rows say (the card's
+  // `actorSupporter`), and teach the cache for the thread's replies; a card
+  // with no such row (a cold read, your own entries) asks once per person.
+  useEffect(() => {
+    if (card.actorDid && typeof card.actorSupporter === 'boolean') primeSupporters([[card.actorDid, card.actorSupporter]])
+  }, [card.actorDid, card.actorSupporter])
+  const lookedUp = useIsSupporter(card.actorSupporter == null ? card.actorDid : null)
+  const supporter = card.actorSupporter === true || (card.actorSupporter == null && lookedUp)
   const nameHref = mine ? YOU_PATH : card.actorDid ? profilePath(card.actorDid) : undefined
   const onName = (e) => {
     if (mine || !card.actorDid || modified(e)) return
@@ -171,13 +184,23 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     }))
     more = <Menu label={`More: who can see or delete ${listWords(names.map((n) => n.long))}`} items={[...shown, ...deletes]} />
   } else if (!mine && card.actorDid && mod) {
+    // Report each entry on the card, the lead first ("Report Run 8.4 km"; a
+    // card of one says "Report this check-in"), then block them.
+    const theirs = [lead, ...card.items.filter((i) => i !== lead)].filter((i) => i?.uri && i.type !== 'milestone' && !i.live)
+    const named = entryNames(theirs)
+    const reports = theirs
+      .map((i, n) =>
+        reportItem(
+          { type: 'entry', uri: i.uri, did: card.actorDid, collection: FEED_SUBJECT_COLLECTION, handle: card.actorHandle, name: card.actorName || undefined, label: named[n].long },
+          viewerDid,
+          theirs.length === 1 ? 'Report this check-in' : `Report ${named[n].long}`,
+        ),
+      )
+      .filter(Boolean)
     more = (
       <Menu
-        label={`More: report or block ${name}`}
-        items={[
-          ...(canReport ? [{ label: 'Report this check-in', icon: <Icons.flag size={18} />, onSelect: () => mod.report({ type: 'entry', uri: lead.uri, did: card.actorDid, collection: FEED_SUBJECT_COLLECTION, handle: card.actorHandle, name: card.actorName || undefined }) }] : []),
-          { label: `Block ${name}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
-        ]}
+        label={`More: ${reports.length ? 'report or block' : 'block'} ${name}`}
+        items={[...reports, { label: `Block ${name}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person), separated: reports.length > 1 }]}
       />
     )
   }
@@ -194,6 +217,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       onCount={onThreadCount}
       onState={setThreadState}
       privacy={privacy}
+      mod={mod}
     />
   )
 
@@ -202,6 +226,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       layout={layout}
       headingLevel={headingLevel}
       name={name}
+      badge={supporter ? <SupporterBadge size="xs" /> : undefined}
       avatarSrc={card.actorAvatar || undefined}
       nameHref={nameHref}
       linkAs={Link}

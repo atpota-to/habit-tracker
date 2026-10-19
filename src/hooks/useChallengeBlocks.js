@@ -1,9 +1,10 @@
 // useChallengeBlocks(): the accounts a challenge surface leaves out (a
 // blocked pair never sees each other: CLAUDE.md, Moderation): the ones you
-// blocked (the store's own, fresh from a tap) and, once the AppView is
-// online, the ones who blocked you (feedService#loadBlockExclusion, read once
-// per session per account). Returns a Set of DIDs; used by the public board,
-// Starting soon, the leaderboard and the people picker.
+// blocked (the store's own, fresh from a tap or an Unblock) and, once the
+// AppView is online, the ones who blocked you (feedService#loadBlockExclusion
+// with `localOutgoing`, read once per session per account). Returns a Set of
+// DIDs; used by the public board, Starting soon, the leaderboard and the
+// people picker.
 import { useEffect, useMemo, useState } from 'react'
 import { blockedDids, useTrackers } from '../state/trackerStore.js'
 import { loadBlockExclusion } from '../services/feedService.js'
@@ -15,7 +16,9 @@ function readRemote(viewerDid) {
   if (!viewerDid) return Promise.resolve(new Set())
   if (remote.has(viewerDid)) return Promise.resolve(remote.get(viewerDid))
   if (inflight.has(viewerDid)) return inflight.get(viewerDid)
-  const p = loadBlockExclusion(viewerDid, [])
+  // Only who blocked you: your own blocks come from the store below, so an
+  // Unblock counts at once (a stale AppView row would hide them all session).
+  const p = loadBlockExclusion(viewerDid, [], { localOutgoing: true })
     .then((set) => {
       remote.set(viewerDid, set)
       return set

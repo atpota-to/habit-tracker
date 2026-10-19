@@ -51,7 +51,8 @@ function useBlockedBy(viewer, owner) {
   useEffect(() => {
     if (!key) return undefined
     let alive = true
-    loadBlockExclusion(viewer, []).then((set) => alive && setState({ key, blocked: set.has(owner) }))
+    // Only who blocked you (your own blocks are the store's, checked above).
+    loadBlockExclusion(viewer, [], { localOutgoing: true }).then((set) => alive && setState({ key, blocked: set.has(owner) }))
     return () => {
       alive = false
     }

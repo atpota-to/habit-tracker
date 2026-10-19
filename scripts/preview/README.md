@@ -22,10 +22,10 @@ on the page went wrong (see "Failure checks").
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
 | `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now)` is the permissioned side for `--spaces`. Deterministic: same `did`, `now` and `variant` give identical output. |
-| `socialFixture.mjs` | `--social`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's), the supporters, the notification read mark. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
-| `appview.mjs` | `--social`: `buildAppView(social)` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`). |
-| `socialNet.mjs` | `--social` (identity alone for `--referral`): the public Bluesky AppView, the PLC directory and the people's PDS, answered from the same fixture. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads), the `--verbose` write log and the `choose:` step. |
+| `socialFixture.mjs` | `--social`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
+| `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
+| `socialNet.mjs` | `--social` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`), the `--verbose` write log, the `choose:` step, and the `PREVIEW_URL` server check. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
 entirely from outside the app. It imports one app module, the framework-free
@@ -43,7 +43,12 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    with `VITE_BACKEND_URL=http://127.0.0.1:<port>/__bff`: the fake BFF lives on
    the app's *own* origin, so there is no CORS and no preflight to satisfy.
    Set `PREVIEW_URL` to reuse a server you started yourself (it must have
-   been started with that same `VITE_BACKEND_URL`).
+   been started with that same `VITE_BACKEND_URL`, and with
+   `VITE_SUPABASE_URL=<origin>/__appview` exactly when you pass `--social`).
+   The run reads the settings back off the module Vite serves
+   (`/src/services/supabase.js`) and refuses a server that doesn't fit;
+   without `--social`, a request that still reaches `/__appview` fails the
+   run.
 2. **Fake BFF.** A Playwright route on `**/__bff/**`:
    - `/oauth/session` → `{authenticated: true, user: {did, handle, displayName}}`
      (`{authenticated: false}` under `--logged-out`; held open under `--booting`)
@@ -89,10 +94,10 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    lazy-load fallback (`data-screen="loading"`) or the boot screen, then for
    the fake BFF to go quiet (no request in flight for 350 ms), so the store's
    load against the fake PDS has landed. With `--social` the fake AppView and
-   the other hosts count as well, and the page gets another second (and quiet
-   again) so what their answers set off settles (Notifications marks itself
-   read 800 ms after its read). Then the steps, `--wait`, the checks and the
-   shot.
+   the other hosts count as well (a read `--appview hold` holds does not), and
+   `/notifications` gets another second (and quiet again), because it marks
+   itself read 800 ms after its read. Then the steps, `--wait`, the checks and
+   the shot.
 6. **Contexts.** One browser context per scenario × size × theme (the seeds
    and the fake PDS are per context, so a click path that writes on one pass
    never leaks into the next), up to `--jobs` (4) at a time.
@@ -114,7 +119,10 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - the page scrolls sideways (`scrollWidth` wider than the viewport);
 - neither web font loaded (the page fell back to the system sans);
 - with `--expect <key>` or under `--all`: the target did not land on
-  `main[data-screen="<key>"]`, or a redirect ended at the wrong address.
+  `main[data-screen="<key>"]`, or a redirect ended at the wrong address;
+- without `--social`, a request reached the fake AppView's path (a reused
+  server pointing `VITE_SUPABASE_URL` there; a reused server that doesn't fit
+  the run is refused before anything is shot).
 
 A failed target is still shot, so the PNG shows what went wrong. A region left
 `aria-busy="true"` at the shot is printed as a note, not a failure.
@@ -156,6 +164,10 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --booting            the boot screen (below)
 --spaces             serve atproto Spaces (below)
 --social             light the AppView up with the social fixture (below)
+--appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
+--unread             with --social, every path opens with five new notifications (below)
+--fail-writes <k>    PDS writes fail (below): 5xx (transient) | 4xx (permanent), optionally
+                     :<collection> (4xx:app.bsky.feed.post fails the composer's post alone)
 --referral <who>     a pending referral from one of the fixture people: a key (mira), a
                      name, a handle or a DID; as if the app was opened with ?ref=<handle>
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
@@ -166,7 +178,11 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --jobs <n>           browser contexts in parallel (default 4, max 8)
 --out <dir>          default scripts/preview/out (use your own when several people shoot at once)
 --keep               leave the dev server running and print its URL
---verbose            echo every console message, page error and failed request
+--verbose            echo every console message, page error and failed request, every write
+                     the app makes (a record's visibility, engagement, source, space, subject
+                     and subjectDid first and whole, the rest clipped at 600 characters; a
+                     write --fail-writes refused says so) and what the fake AppView couldn't
+                     answer (a 400 or 500 from it is printed, and noted, without --verbose too)
 -h, --help           usage
 ```
 
@@ -211,10 +227,15 @@ These look names up in the fixture the targets are shot against, so
 With `--social`, a shortcut can name someone else:
 
 ```
-activity:Mira                the lead of her newest card (D11's Run, where the likes hang)
-activity:Mira/Reading        her newest entry on that tracker
+activity:Mira                the lead (Run, where the likes hang) of her newest public card,
+                             opened on its own as a shared link would: one entry ("Run · 20:06"),
+                             not D11's four-chip card. For D11's and DD5's thread on the full
+                             card, open it from the feed: /friends --click "Replies, 1"
+activity:Mira/Reading        her newest entry on that tracker (an unlisted one too: Mira/Mood)
 detail:Mira/Run              her tracker's page (read off her PDS)
 person:Rowan[/<tab>]         anyone named in the social fixture, the group members too
+                             (and blocked-one, blocked-two: the profile with the blocked banner,
+                             shot as profile-blocked-one, profile-blocked-two)
 challenge:"100 km in November"   a challenge someone else made (Alex's resolve as above)
 ```
 
@@ -225,9 +246,14 @@ are opened with `--click` from the screen that owns them.
 A non-default scenario renames the file, so shots never overwrite each
 other: `--logged-out` gives `sign-in` (`/`), `sign-in-<name>` (any other
 path) and `create-account`; `--booting` gives `booting`; a variant is appended
-(`home-evening-2`), and so is `spaces`. The run-wide flags add theirs, in this
-order: `-social`, `-referral`, `-stripe-<mode>`, `-bsky-profile`, `-offline`
-(`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`).
+(`home-evening-2`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
+`/settings/spaces` is `settings-spaces` without the flag and
+`settings-spaces-with-spaces` with it; a space record's own name already
+starts `space-`). The run-wide flags add theirs, in this
+order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-stripe-<mode>`,
+`-bsky-profile`, `-offline`, `-fail-writes-<kind>[-<collection>]`
+(`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
+`friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`).
 
 ## `--all`
 
@@ -318,7 +344,8 @@ real state until the consumer deploys. `--social` lights it up:
 
 - **The dev server** is started with `VITE_SUPABASE_URL=<origin>/__appview`
   (same origin, so no CORS) and a dummy anon key, so `src/services/supabase.js`
-  builds a real client. With `PREVIEW_URL`, start your server that way yourself.
+  builds a real client. With `PREVIEW_URL`, start your server that way yourself
+  (the run checks).
 - **The fake AppView** (`appview.mjs`) answers `<origin>/__appview/rest/v1/…`
   from tables indexed out of every repo in the social fixture by the
   consumer's own registry and row mapper: `trackerapp_tracker_records`,
@@ -329,63 +356,128 @@ real state until the consumer deploys. `--social` lights it up:
   notify() hooks), `trackerapp_supporters`, and the views worked out as the SQL
   defines them: `trackerapp_levels` (sql/023's sum; the named people carry
   their artboard level, Alex's is the sum over Alex's own indexed rows, which
-  is exactly `deriveLeveling`, 4160), `trackerapp_challenge_leaderboard`
-  (sql/020, number and list only, allowlists enforced),
-  `trackerapp_tracker_discovery` (public, not archived, `save_count` from the
-  copies' `source_uri`) and `trackerapp_referrals`. It reads what supabase-js
-  sends: `select` (columns, `alias:col`, casts, json arrows; an embedded
-  resource answers null), `eq neq gt gte lt lte like ilike match imatch is in
-  cs cd ov` with `not.`, `or=(…)`/`and=(…)` trees, `order` (several keys,
-  nulls first/last), `limit`, `offset`, a `Range` header, `Prefer:
-  count=exact` (a `Content-Range` total, `HEAD` for a count alone) and the
-  single-object `Accept`. An unknown table or view, an rpc, a write: `[]`,
-  printed once with `--verbose`. The tables are a snapshot: what the app
-  writes during a shot goes to the fake PDS, not here (the consumer hasn't
-  indexed it yet, which is the app's honest situation too).
+  is exactly `deriveLeveling`, 4160, less the one like below),
+  `trackerapp_challenge_leaderboard` (sql/022, which sql/023 leaves alone:
+  number, time and list, allowlists enforced, entries counted whatever their
+  visibility), `trackerapp_tracker_discovery` (public, not archived,
+  `save_count` from the copies' `source_uri`) and `trackerapp_referrals`.
+  Someone else's row the consumer wouldn't have indexed by `now` (its time
+  plus the few seconds' lag) isn't there; Alex's own rows are indexed as the
+  store holds them. It reads what supabase-js sends: `select` (columns,
+  `alias:col`, casts, json arrows; an embedded resource answers null), `eq neq
+  gt gte lt lte like ilike match imatch is in cs cd ov` with `not.`,
+  `or=(…)`/`and=(…)` trees, `order` (several keys, nulls first/last),
+  `limit`, `offset`, a `Range` header, `Prefer: count=exact` (a
+  `Content-Range` total, `HEAD` for a count alone) and the single-object
+  `Accept`. **It is as strict as PostgREST about columns**: a table's columns
+  are the SQL's (`sql/*.sql`: CREATE TABLE, ADD COLUMN, DROP COLUMN; so
+  `unit` and `scale` answer null, as in production) plus what the consumer
+  writes, a view's its SELECT list; a select, filter or order naming any
+  other column answers 400 `42703 column … does not exist`. That, and a 500
+  for anything it can't answer (a bad `imatch` pattern), is printed and listed
+  as a note at the end of every run, `--verbose` or not; the page always gets
+  an answer. An unknown table or view, an rpc, a write: `[]`, printed once
+  with `--verbose`. The tables are a snapshot: what the app writes during a
+  shot goes to the fake PDS, not here (the consumer hasn't indexed it yet,
+  which is the app's honest situation too).
 - **The other hosts** (`socialNet.mjs`): the public Bluesky AppView answers
-  `getProfiles`, `getProfile`, `searchActorsTypeahead` and `resolveHandle` for
-  everyone in the fixture (initials avatars, as the artboards draw them); the
-  PLC directory gives each of them a DID document pointing at the fake PDS
-  `https://pds.preview.test`, which serves their repos (`getRecord`,
+  `getProfiles` (400 for more than 25 actors, as Bluesky does), `getProfile`,
+  `searchActorsTypeahead`, `resolveHandle` and `app.bsky.graph.getFollows`
+  for everyone in the fixture (initials avatars, as the artboards draw them);
+  the PLC directory gives each of them a DID document pointing at the fake
+  PDS `https://pds.preview.test`, which serves their repos (`getRecord`,
   `listRecords` newest first with a cursor, `describeRepo`). Alex's own repo
   there is the harness's live one, so a write in a click path reads back.
-- **Notifications**: `tracker-notif-seen-<did>` is seeded at yesterday 21:00,
-  so last night's and today's five are new and the rest read.
+- **Alex's own repo** gains three records, under `--social` only: the like on
+  Mira's Run (D11 and DD5 draw her heart filled) and `app.bsky.graph.follow`
+  records for Priya and Ben, which `getFollows` answers from (DD5's "You follow
+  them on Bluesky" card, ready for when Friends reads it; the connection
+  picker now lists Bluesky follows in Alex's repo too). The like is in the
+  store's cold paint as well. **The trade-off:** a like is 2 XP. The levels
+  view leaves that one like out, so with the AppView answering (every
+  `--social` shot) You reads D16's Level 9, 340 XP to 10; the local
+  derivation counts it (4162, 338 to 10), which only shows offline before the
+  AppView has ever answered. Nothing else of Alex's changes.
+- **Notifications**: on `/notifications` the read mark
+  (`tracker-notif-seen-<did>`) is yesterday 21:00, so last night's and
+  today's five are new there; on every other path it is `now`, so the tab
+  bar carries no badge and You reads a plain "Notifications", as D11 to D16
+  draw them. DD1 draws the other state, the unread dot on Home's bell: shoot
+  it with `--unread`, which opens every path with the five new (the dot, the
+  tab badge, You's "Notifications · 5 new").
+- **Nothing after `now`.** The fixture holds no record of anyone else's dated
+  later than `now` (a write, a session's stop, an occurrence's finish), nor
+  the likes, replies and joins that would hang off one, so `--now
+  2026-10-18T12:00` shows Jonas's morning, Tomas's 09:15 follow and nothing of
+  the evening. (Alex's own day is the base fixture's, which keeps the
+  artboard day whole at any `--now`.)
 
 The people and their week (`socialFixture.mjs`, dated relative to `now`; the
-names fit the artboard moment):
+names fit the artboard moment). "Renders" is what the app shows today, where
+that differs from the artboard (see "Known gaps" below):
 
 | Who | What the screens show |
 |---|---|
-| **Mira Okafor** `miraokafor.bsky.social` | today 20:06 to 20:12: Run 8.4 km ("Canal loop, finally dry."), Water 8 of 8, Meditate, Reading 40m; 3 likes (Jonas, Sam, Ana) and Sam's reply "Dry at last. Same loop tomorrow?" on her Run; this week Run 32.1 km, Reading 5h 05m, Sleep averaging 7h 20m, the garden note "Picked chard. Last of the tomatoes are on the sill."; her own profile record ("Runner, slow gardener, reads on the bus."); Level 14 Dedicated, 212 followers, 180 following, a supporter; referred 5 |
-| **Sam Lee** `samlee.bsky.social` | today 19:15: Reading 1h 10m, Water 6 of 8; Run 22.4 km in October; replies on Alex's Thursday run |
+| **Mira Okafor** `miraokafor.bsky.social` | today 20:06 to 20:12: Run 8.4 km ("Canal loop, finally dry."), Water 8 of 8, Meditate, Reading 40m; 3 likes (Jonas, Sam and Alex: the filled heart) and Sam's reply "Dry at last. Same loop tomorrow?" on her Run; this week Run 32.1 km, Reading 5h 05m, the garden note "Picked chard. Last of the tomatoes are on the sill."; five nights of Sleep averaging 7h 20m under a mean goal (D15's tile, "7h 20m · average this week"); her own profile record ("Runner, slow gardener, reads on the bus."); Level 14 Dedicated, 212 followers, 180 following, the head on one line (no supporter chip, as D15 draws it); referred 5; an **unlisted** Mood she rates at 20:11, inside her card's window, which must never show |
+| **Sam Lee** `samlee.bsky.social` | today 19:15: Reading 1h 10m, Water 6 of 8; an **unlisted** Run, 22.4 km in October, that still counts on Autumn kilometres (and so stays off Discover and his profile); replies on Alex's Thursday run |
 | **Jonas Berg** `jonasberg.bsky.social` | today's morning check-in 07:40: Run 12.0 km, Sleep 6h 50m, Stretch; Run 58.3 km in October; shows his check-in streak (22 days; preferences, check-ins and their occurrences on his PDS); Level 16; his invite-only, unlisted **Sunday long runs** (Alex, Mira and Sam on the list) |
-| **Ana Ruiz** | Run 31.0 km in October, push-ups (only people she follows can reply); made **100 km in November** (starts on the 1st, 214 in, Jonas among them); follows Alex since Thursday |
+| **Ana Ruiz** | Run 31.0 km in October, push-ups (only people she follows can reply, and she follows Alex, so Alex may); made **100 km in November** (starts on the 1st, 214 in, Jonas among them); follows Alex since Thursday |
 | **Tomas Kral** | Couch to 5k, Run 9.8 km in October, steps (only his followers can reply, so Alex reads "Only followers can respond here."); followed Alex this morning |
-| **Priya Nair** | Climbing rows (a dataset: route, grade, attempts, sent), sleep; made **8 glasses, 30 days** (running, 1,204 in: "1.2k"); a supporter |
-| **Ben Ortiz** | guitar practice sessions (Scales, Songs) |
+| **Priya Nair** | Climbing rows (a dataset: route, grade, attempts, sent), sleep; made **8 glasses, 30 days** (running to 31 December, 1,204 in: "1.2k"; D12's "Start any day" is a gap); the one supporter (the badge on the leaderboard and her cards) |
+| **Ben Ortiz** | guitar practice sessions (Scales, Songs); only people he follows can reply, and he doesn't follow Alex: "Only people the owner follows can respond here." (`activity:Ben`) |
 | **Rowan**, **Imani** | the group members from `--spaces`: a public tracker each, a level |
-| the crowd | 1,300 generated accounts behind the big counts (Mira's followers, the challenge fields, Track this too copies); they log nothing, so feeds stay the people above |
+| **blocked-one** | one of the two accounts Alex blocked (D16): Cold plunges in public tonight at 19:45, a like and a reply on Mira's Run, a follow of Alex last night at 22:00. None of it may reach Alex: All skips them, Mira's Run reads 3 likes and 1 reply, the follow isn't a notification |
+| the crowd | 1,300 generated accounts behind the big counts (Mira's followers, the challenge fields, Track this too copies); neighbours never share a surname, and on Mira's Followers and Following the named people come first. They log nothing, except `tarajensen.bsky.social` (crowd 1299), **who blocked Alex** and walks in public tonight at 19:50: hidden from Alex just the same, Discover included (neither Night walks nor Cold plunges is there) |
 
-Alex follows Mira, Jonas and Sam (the base fixture); Mira, Jonas, Sam, Ana and
-Tomas follow back. Nobody in it is blocked (Alex's own two blocks are indexed,
-as the consumer would). **Autumn kilometres** ranks Jonas 58.3, Mira 52.0,
-Alex 47.6, Ana 31.0, Sam 22.4, Tomas 9.8 (D13); Mira and Sam joined **Read
-every day**. Alex's notifications: likes and replies on the Thursday and
-Saturday runs, the Thursday garden note and today's reading, follows, the
-invite, the joins. The leaderboard: Jonas, Mira, Priya, Ana, then Alex
-(4,160). Discovery: everyone's public trackers, most saved first (Jonas's Run,
-31). Alex has no referrals and is no supporter (D16's level and rows stay as
-drawn); `--stripe supporter` adds Alex to the supporters too.
+Alex follows Mira, Jonas and Sam (the base fixture); Mira, Jonas, Sam, Ana,
+Tomas and blocked-one follow back. **Autumn kilometres** ranks Jonas 58.3,
+Mira 52.0, Alex 47.6, Ana 31.0, Sam 22.4, Tomas 9.8 (D13); Mira and Sam joined
+**Read every day** (a time board: its rows are in the view, which the app
+doesn't read for time yet). Alex's notifications: likes and replies on the
+Thursday and Saturday runs, the Thursday garden note and today's reading,
+follows, the invite, the joins. The leaderboard: Jonas, Mira, Priya, Ana, then
+Alex (4,160). Discovery: everyone's public trackers, most saved first (Jonas's
+Run, 31). Alex has no referrals and is no supporter, so D16's level card reads as
+drawn (Level 9, 340 XP to 10; its other figures and rows differ, see "Known
+gaps"); `--stripe supporter` adds Alex to the supporters too.
+`scripts/check-preview-social.mjs` drives the app's own feed and notification
+services over this fixture, so a regression in any of the read rules above
+(visibility, blocks both ways, the reply gates, enrolment counting) fails
+there, not only in a shot.
 
 ```
 node scripts/preview/shoot.mjs --social / /friends /friends/groups /notifications /leaderboard --size both --theme both
 node scripts/preview/shoot.mjs --social /friends --click All --tag all
 node scripts/preview/shoot.mjs --social /friends --click Discover --click "choose:Kind=Time spent" --tag discover
+node scripts/preview/shoot.mjs --social /friends --click "Replies, 1" --tag thread --size both   # D11/DD5's thread on the full card
+node scripts/preview/shoot.mjs --social /friends --size wide                                    # DD5 at 1440
 node scripts/preview/shoot.mjs --social person:Mira person:Mira/check-ins person:Mira/followers person:Jonas
-node scripts/preview/shoot.mjs --social activity:Mira "challenge:Autumn kilometres" "challenge:100 km in November" detail:Mira/Run
-node scripts/preview/shoot.mjs --social --verbose activity:Mira --click "Like, 3 likes"
+node scripts/preview/shoot.mjs --social activity:Mira activity:Ben "challenge:Autumn kilometres" "challenge:100 km in November" detail:Mira/Run
+node scripts/preview/shoot.mjs --social --now 2026-10-18T12:00 /friends /notifications --tag noon
+node scripts/preview/shoot.mjs --social --verbose /friends --click "Like, 0 likes"
 ```
+
+### Known gaps against the artboards
+
+What the `--social` shots show today that an artboard draws differently.
+`check-preview-social` sets what the app works out (its own pure code, over
+the queries its hooks send to the fake AppView) beside what the artboard
+draws for D15's Sleep tile, the Autumn kilometres rank on Friends and Home
+(D11, DD5, DD1), D14's head count and DD5's featured card, which now agree
+(`ok`), and for D12's "Start any day", which prints a `gap` line.
+
+| Artboard | Draws | Renders | Where |
+|---|---|---|---|
+| D12 | 8 glasses, 30 days "Start any day · 1.2k joined" | "74 days left · 1.2k joined" | the lexicon: a challenge requires `startDate` and `endDate`, so a rolling "start any day" window has no record to say it; the fixture runs it 1 October to 31 December |
+| D12, DD5 | Read every day "17 of 18 days" | "10 of 18 days" | the base fixture: Alex reads on 10 of October's 18 days (`READING_DAYS_BEFORE` skips about a third of the days before this week; more reading days would move the 4160 XP that D16 and the checks pin) |
+| D11, DD5 | "Evening check-in · 20:12", "Morning check-in · 07:40" | the time alone | Friends cards |
+| DD5 | "You follow them on Bluesky": Priya, Ben | not built (the harness answers `getFollows`) | `screens/friends/Friends.jsx` |
+| (every other screen) | "Mira Okafor", "MO" | Notifications names people by handle ("@miraokafor.bsky.social", "MI") | `screens/notifications/Notifications.jsx` |
+| D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (one privacy sentence per screen, the Show my streak row says it) |
+| D16 | "12 badges" | "7 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
+| D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
+| D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off", with "Check-in records stay public." under it | `utils/youSettings.js` (D-10's words) |
+| D16 | Settings ends at Your data | also Theme, Keyboard shortcuts, Notifications, All settings, Support the app, Invite friends, Sign out | `screens/you/You.jsx` (every settings row, data-map §6.12) |
 
 `--social` combines with everything else (`--spaces`, `--variant`, `--all`).
 
@@ -438,6 +530,40 @@ load.
 ```
 node scripts/preview/shoot.mjs --offline / /friends --social
 node scripts/preview/shoot.mjs --offline --social /friends --click "Like, 0 likes" --tag queued   # "Offline · 1 change to sync"
+```
+
+## `--appview <hold|error|empty>` and `--fail-writes <5xx|4xx>[:<collection>]` (P6.18)
+
+The loading, error and syncing states, which a well-behaved fake never
+reaches:
+
+- `--appview hold` (implies `--social`): no AppView read is answered before
+  the shot (they are let go after it, and the quiet wait doesn't count them),
+  so the skeletons and `aria-busy` regions show.
+- `--appview error`: every AppView read answers 500 in PostgREST's shape, so a
+  screen's failed-read path shows (Notifications: "Couldn't load your
+  notifications", Try again; a screen that keeps what it shows keeps it).
+- `--appview empty`: every read answers `[]` (counts 0), a freshly deployed
+  AppView with nothing indexed ("Nothing here yet").
+- `--fail-writes 5xx`: every PDS write through the fake BFF (`createRecord`,
+  `putRecord`, `deleteRecord`, `applyWrites`, the space writes) answers 503
+  `{ success: false, … }`, which the outbox treats as transient: the change
+  stays queued and the sync words say "1 change to sync".
+- `--fail-writes 4xx`: 400 instead, which is permanent: the outbox drops the
+  op, says "A change couldn't be saved and was reverted." and reloads.
+- `:<collection>` narrows either to writes to that collection.
+  `app.bsky.feed.post` is the composer's post (postService writes it straight
+  through the proxy, not the outbox), so `--fail-writes 4xx:app.bsky.feed.post`
+  shoots the composer's failed post while every other write lands.
+
+`--verbose` marks each write the flag refused. Reads always go through.
+
+```
+node scripts/preview/shoot.mjs --appview hold /friends /notifications
+node scripts/preview/shoot.mjs --appview error /notifications /friends --size both
+node scripts/preview/shoot.mjs --appview empty /friends
+node scripts/preview/shoot.mjs --social --fail-writes 5xx /friends --click "Like, 0 likes" --wait 1500   # "1 change to sync"
+node scripts/preview/shoot.mjs --social --fail-writes 4xx:to.atpota.tracker.like /friends --click "Like, 0 likes" --wait 1500
 ```
 
 ## The fixture
@@ -552,6 +678,11 @@ are the label ids every tracker's `color` field stores, resolved through
 - **The fake AppView is a snapshot.** It is indexed when the browser context
   starts; likes, replies and follows made in a click path land in the fake
   PDS (and read back from it) but not in the AppView's tables.
+- **Other agents' edits can split a module.** The dev server serves `src/`
+  live; a file saved elsewhere while a run is under way can leave a lazily
+  loaded screen with its own copy of a store (seen once: Notifications read
+  "Nothing yet" while the tab badge said 5). A shot that contradicts itself
+  like that is worth shooting again before reading anything into it.
 - **A cold page has no opener hint.** A screen handed a payload through
   `location.state.hint` (a profile header, a feed row) shows its plain state
   when loaded by URL. Reach those with `--click` steps from the opener.

@@ -185,6 +185,16 @@ div.body {
   }
 }
 
+/* The primary keeps to one line (DD4-phone "Create Run"): a long name ends
+   in an ellipsis instead of doubling the foot; the button's accessible
+   name keeps every word. */
+.primaryWords {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .footNote {
   margin: 0;
   padding: 0;

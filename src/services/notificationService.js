@@ -26,7 +26,8 @@ export async function loadNotificationsResult(did, limit = 50, blockedDids = [])
         .eq('recipient_did', did)
         .order('indexed_at', { ascending: false })
         .limit(limit),
-      loadBlockExclusion(did, blockedDids),
+      // blockedDids is the store's own list (authoritative for your blocks).
+      loadBlockExclusion(did, blockedDids, { localOutgoing: true }),
     ])
     if (res.error) return { ok: false, items: [] }
     const rows = res.data || []

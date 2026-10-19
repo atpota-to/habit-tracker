@@ -1,21 +1,24 @@
 // "Groups and challenges" on Friends: the phone's carousel of cards (D11)
 // and the desktop rail's card of rows plus a featured challenge (DD5). The
-// list comes from hooks/useFriendsGroups; each challenge reads your own
-// standing (`challengeSelfProgress`), and one in a group space its members'
-// standings too (hooks/useSpaceLeaderboard, which works without the
-// AppView), so it can print your rank: "3rd of 6", a rank, never a name.
-// A public challenge's cross-user standings have no reader yet, so its card
-// shows your own figure.
+// list comes from hooks/useFriendsGroups; each challenge reads the same board
+// and standing as its Groups row and its page (hooks/useChallengeBoard,
+// utils/groups.js#standingFor): a group's members' board (works without the
+// AppView) or a public challenge's AppView board, so it can print your rank,
+// "3rd of 6", a rank, never a name; with no board, your own figure
+// ("17 of 18 days", "47.6 km").
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, List, ListRow, PrivacyNote, RowIcon } from '../../ui'
 import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath } from '../../app/nav.js'
-import { challengeSelfProgress, trackerByUri, useTrackers } from '../../state/trackerStore.js'
+import { entriesFor, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { useSpaceLeaderboard } from '../../hooks/useSpaceLeaderboard.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { labelOf } from '../../utils/labels.js'
-import { rankParticipants } from '../../utils/challenge.js'
-import { challengeFigure, featuredKicker, membersText, rankOf } from '../../utils/friendsGroups.js'
+import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
+import { featuredKicker, featuredLine, membersText } from '../../utils/friendsGroups.js'
+import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import s from './Friends.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -26,14 +29,17 @@ function colorOf(entry) {
   return labelOf(t) || 'grey'
 }
 
-/** Your standing in one challenge, as the figure its card prints. */
+/** Your standing in one challenge, as the figure its card prints (the Groups row's rule). */
 function useFigure(entry) {
-  useTrackers() // re-read the standing whenever the store changes
-  const status = entry.joined ? challengeSelfProgress(entry.challenge) : null
-  const board = useSpaceLeaderboard(entry.space && entry.joined ? entry.challenge : null)
-  const mine = entry.participation?.value?.tracker
-  const rank = entry.space && entry.joined ? rankOf(rankParticipants(board.rows || []).map((r) => ({ ...r, you: r.trackerUri === mine }))) : null
-  return challengeFigure(entry, status, rank)
+  const { entriesByTracker } = useTrackers() // re-read the standing whenever the store changes
+  const { session } = useAuth()
+  const now = useMinute()
+  const tracker = entry.participation ? trackerByUri(entry.participation.value?.tracker) : null
+  const board = useChallengeBoard(entry.challenge, { myDid: session?.did || null, joined: entry.joined, tracker, active: entry.joined, now })
+  if (!entry.joined) return null
+  const entries = tracker ? entriesByTracker?.[tracker.uri] || entriesFor(tracker.uri) : null
+  const standing = standingFor({ v: entry.challenge.value || {}, status: board.status, board: board.ranked.length > 1 ? board.ranked : null, entries, now })
+  return standing ? { big: standing.strong, small: standing.rest || '' } : null
 }
 
 function ChallengeTile({ entry }) {
@@ -123,7 +129,7 @@ function ChallengeRow({ entry }) {
     <ListRow
       title={entry.name}
       subtitle={[entry.space ? 'Group challenge' : '', entry.when].filter(Boolean).join(' · ') || undefined}
-      leading={<RowIcon size={32} color={color} icon={<Icons.trophy size={18} />} />}
+      leading={<RowIcon size={32} color={color} icon={<ChallengeIcon challenge={entry.challenge} tracker={entry.participation ? trackerByUri(entry.participation.value?.tracker) : null} size={18} />} />}
       value={
         fig ? (
           <>
@@ -176,20 +182,26 @@ export function GroupsCard({ entries, groups }) {
   )
 }
 
-/** DD5: the next challenge you haven't joined, on its colour, with Join. */
+/**
+ * DD5: the next challenge you haven't joined (yours, else a public one from
+ * the AppView), on its colour, with how many are in and Join, which opens
+ * the join sheet on its page (as Starting soon does).
+ */
 export function FeaturedChallenge({ entry }) {
   const titleId = useId()
+  const { trackers } = useTrackers()
   if (!entry) return null
   const v = entry.challenge.value || {}
-  const color = colorOf(entry)
+  const color = entry.participation ? colorOf(entry) : challengeColor(entry.challenge, colorTrackerFor(entry.challenge, null, trackers, spaceOf))
+  const line = featuredLine(entry)
   return (
     <Card tone="tint" color={color} as="section" aria-labelledby={titleId} className={s.featured}>
       <p className={s.featuredKicker}>{featuredKicker(entry)}</p>
       <h2 id={titleId} className={s.featuredName}>
         {entry.name}
       </h2>
-      {v.description && <p className={s.featuredLine}>{v.description}</p>}
-      <Button variant="label" color={color} size="sm" href={challengePath(entry.uri)} linkAs={Link} className={s.featuredJoin}>
+      {line && <p className={s.featuredLine}>{line}</p>}
+      <Button variant="label" color={color} size="sm" href={challengePath(entry.uri)} linkAs={Link} state={{ join: true, hint: { value: v } }} className={s.featuredJoin}>
         Join
       </Button>
     </Card>

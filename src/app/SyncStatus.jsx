@@ -15,7 +15,9 @@
 // time); one hidden polite line speaks only when the connection changes
 // (offline, unreachable, back).
 //
-// `surface="checkin"` takes the check-in page's colours (the dark surface).
+// `surface="checkin"` takes the check-in page's colours (the dark surface);
+// `surface="solid"` the label's on-solid words on its glass, for a phone's
+// SolidHero back row (a tracker's page has no ScreenHeader to carry it).
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useSync } from '../state/syncStore.js'
@@ -55,7 +57,7 @@ export default function SyncStatus({ layout = 'sidebar', surface, className }) {
       </span>
       {words && (
         <span
-          className={[s.status, layout === 'phone' ? s.phone : s.side, surface === 'checkin' && s.checkin, className]
+          className={[s.status, layout === 'phone' ? s.phone : s.side, surface === 'checkin' && s.checkin, surface === 'solid' && s.solid, className]
             .filter(Boolean)
             .join(' ')}
           data-offline={connection !== 'online' || undefined}

@@ -4,9 +4,10 @@
 // PURE. The screen hands in the challenges you can see (yours from the
 // store, joined ones read off their owners' PDSes), your participations and
 // a scoring function; this file orders them and words each one. Rank words
-// name ranks, never people (spec §2.5, §7); a public challenge's cross-user
-// standings have no reader yet (data-map §2.14), so its card shows your own
-// figure instead of a rank.
+// name ranks, never people (spec §2.5, §7). The cards' figures come from the
+// same board as the Groups rows (hooks/useChallengeBoard); `challengeFigure`
+// is the older card figure, kept for its callers. The featured card falls
+// back to a public challenge from the AppView (`featuredFromDiscovery`).
 
 import { challengeLifecycle } from './challenge.js'
 import { challengeWindow, whenText } from './challengeView.js'
@@ -86,6 +87,44 @@ export function challengeEntries({ challenges = [], participations = [], now = n
  */
 export function featuredChallenge(entries = []) {
   return (entries || []).find((e) => e.lifecycle === 'upcoming' && !e.joined) || null
+}
+
+/**
+ * The public challenge DD5 features when none of yours is upcoming: of the
+ * AppView's open challenges (hooks/useChallengeDiscovery's items, `{ uri,
+ * value, joined }`, which already leave out yours, the ones you're in and the
+ * invite-only ones you aren't on), the first still to start, as an entry in
+ * `challengeEntries`' shape carrying `people`, how many are in. Null with none.
+ */
+export function featuredFromDiscovery(items = [], now = new Date()) {
+  for (const it of items || []) {
+    if (!it?.uri || !it.value) continue
+    const [e] = challengeEntries({ challenges: [{ uri: it.uri, value: it.value }], now })
+    if (e && e.lifecycle === 'upcoming') return { ...e, people: Math.max(0, Math.trunc(Number(it.joined) || 0)) }
+  }
+  return null
+}
+
+/**
+ * The featured card's line (DD5): "214 people in, including Jonas" from the
+ * entry's `people` and `including` (the first name of someone you follow who
+ * is in), else the challenge's description, else ''.
+ */
+export function featuredLine(entry) {
+  if (!entry) return ''
+  const n = Number(entry.people)
+  if (Number.isFinite(n) && n > 0) {
+    const count = `${n.toLocaleString()} ${n === 1 ? 'person' : 'people'} in`
+    return entry.including ? `${count}, including ${entry.including}` : count
+  }
+  return String(entry.challenge?.value?.description || '').trim()
+}
+
+/** A first name for "including Jonas": the display name's first word, else the @handle, else ''. */
+export function firstName(profile) {
+  const word = String(profile?.displayName || '').trim().split(/\s+/)[0]
+  if (word) return word
+  return profile?.handle ? `@${profile.handle}` : ''
 }
 
 /**

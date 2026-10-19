@@ -8,14 +8,18 @@
 // takes that for "no profile". Nothing is written until Finish
 // (FirstRun → hooks/useProfileDraft#commitOnboardingProfile).
 //
-// A pending ?ref= invite (state.pendingReferrer) asks after the editor:
-// "Did Mira Okafor invite you?" Yes writes the referral record
-// (acceptReferral, plus a follow when asked; the follow is only offered once
-// the inviter has a name or handle), No thanks writes nothing. The answer
-// lives in FirstRun, so Back and Next never ask it twice.
-import { useRef } from 'react'
-import { Avatar, Button, Card, Checkbox, ChoiceCard, ChoiceGroup, Field, PrivacyNote, TextArea } from '../../ui'
+// A pending ?ref= invite (state.pendingReferrer, latched by FirstRun) asks
+// after the editor: "Did Mira Okafor invite you?" It is the same prompt the
+// Settings row opens (settings/ReferralSheet#ReferralPrompt over
+// hooks/useReferralInvite: one name lookup, one yes, no and follow), which
+// keeps the answer for the session, so Back and Next never ask it twice.
+// The step's one privacy sentence says a yes is a public record naming who
+// invited you, and Yes is described by it.
+import { useId, useRef } from 'react'
+import { Avatar, Button, ChoiceCard, ChoiceGroup, Field, PrivacyNote, TextArea } from '../../ui'
 import { BIO_MAX, DISPLAY_NAME_MAX } from '../../utils/profile.js'
+import { INVITE_PUBLIC } from '../../utils/referrals.js'
+import { ReferralPrompt } from '../settings/ReferralSheet.jsx'
 import s from './FirstRun.module.css'
 
 const MODES = [
@@ -87,46 +91,6 @@ function Editor({ draft, online, namePlaceholder }) {
   )
 }
 
-/** The invite (a ?ref= link), asked as a question; once answered, only the answer. */
-function Invite({ name, handle, invite, onAnswer, onFollow }) {
-  const { answer, follow, busy } = invite
-  return (
-    <Card className={s.invite}>
-      <div className={s.inviteBody}>
-        <div className={s.inviteHead}>
-          <h2 className={s.inviteTitle}>{name ? `Did ${name} invite you?` : 'Did someone invite you?'}</h2>
-          {handle && handle !== name && <p className={s.inviteHandle}>{handle}</p>}
-        </div>
-        {answer == null ? (
-          <>
-            <p className={s.inviteText}>Say yes and they get the credit for bringing you here.</p>
-            {name && <Checkbox label="Also follow them" checked={follow} onChange={(e) => onFollow(e.target.checked)} disabled={busy} />}
-            <div className={s.inviteActions}>
-              <Button variant="secondary" size="sm" busy={busy} busyLabel="Saving" onClick={() => onAnswer(true)}>
-                Yes
-              </Button>
-              <Button variant="text" size="sm" onClick={() => onAnswer(false)} disabled={busy}>
-                No thanks
-              </Button>
-            </div>
-          </>
-        ) : null}
-        <p className={s.inviteText} role="status">
-          {answer === 'yes'
-            ? name
-              ? `Thanks. ${name} gets the credit.`
-              : 'Thanks. They get the credit.'
-            : answer === 'no'
-              ? 'No problem. Nothing was saved.'
-              : answer === 'none'
-                ? 'That invite was already answered.'
-                : ''}
-        </p>
-      </div>
-    </Card>
-  )
-}
-
 export default function ProfileStep({
   titleId,
   titleRef,
@@ -139,12 +103,11 @@ export default function ProfileStep({
   draft,
   session,
   referrer,
-  inviter,
-  invite,
-  onInvite,
-  onInviteFollow,
   online,
 }) {
+  // FirstRun still passes inviter, invite, onInvite and onInviteFollow; the
+  // shared prompt owns that now and they are ignored.
+  const noteId = useId()
   // 'checking' is a retry after 'failed': the editor stays while it runs.
   const known = bskyStatus !== 'pending'
   const checking = bskyStatus === 'pending' || bskyStatus === 'checking'
@@ -200,16 +163,20 @@ export default function ProfileStep({
 
       {showProfile && known && editing && <Editor draft={draft} online={online} namePlaceholder={namePlaceholder} />}
 
-      {referrer && (
-        <Invite name={inviter.name} handle={inviter.handle} invite={invite} onAnswer={onInvite} onFollow={onInviteFollow} />
-      )}
+      {referrer?.did && <ReferralPrompt referrer={referrer} describedBy={noteId} />}
 
       {showProfile ? (
-        <PrivacyNote kind="public">
-          {referrer ? 'Your profile is public, like a Bluesky profile, and so is saying yes to an invite.' : 'Your profile is public, like a Bluesky profile.'}
+        <PrivacyNote kind="public" id={noteId}>
+          {referrer?.did
+            ? 'Your profile is public, like a Bluesky profile, and a yes to the invite is a public record that names who invited you.'
+            : 'Your profile is public, like a Bluesky profile.'}
         </PrivacyNote>
       ) : (
-        referrer && <PrivacyNote kind="public">Saying yes to an invite is public, like a Bluesky post.</PrivacyNote>
+        referrer?.did && (
+          <PrivacyNote kind="public" id={noteId}>
+            {INVITE_PUBLIC}
+          </PrivacyNote>
+        )
       )}
     </>
   )

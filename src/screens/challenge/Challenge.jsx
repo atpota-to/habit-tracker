@@ -4,13 +4,16 @@
 //
 //   - the head in the challenge's colour: back, Share (public only: a post
 //     would name a group in public) and More (edit and delete when it is
-//     yours, leave when you are in it), "Public challenge · 6 people", the
-//     name, the rule and the end, and your rank big ("3rd") with your total
-//     and the gap in ranks, not names ("4.4 km to 2nd");
+//     yours, leave when you are in it), "Public challenge · 6 people" (the
+//     board's field, or the people in it from the AppView,
+//     hooks/useChallengePeople, before anyone has logged: D14's "214
+//     people"), the name, the rule and the end, and your rank big ("3rd")
+//     with your total and the gap in ranks, not names ("4.4 km to 2nd");
 //   - Standings (hooks/useChallengeBoard): a private group's board,
 //     assembled from the members' repos (works today); a public challenge's
 //     cross-user board from the AppView once it is online, and until then
-//     your own figure with an honest note;
+//     your own figure with an honest note (online, an empty board says the
+//     standings start with the challenge, or that nobody has logged yet);
 //   - the people it invites, for an invite-only public challenge;
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
@@ -18,7 +21,8 @@
 //     you joined with is gone). "Hide my rank" is not offered: no record can
 //     say it yet;
 //   - Notes (Notes.jsx): the people in it leave notes for each other;
-//   - Report (ReportSheet.jsx), from More, for a challenge someone else made,
+//   - Report (the one report sheet, screens/moderation/ReportSheet.jsx), from
+//     More, for a challenge someone else made,
 //     where the app has a backend to report to.
 //
 // Phone: D13, the foot in place of the tab bar. Desktop (not drawn): the head
@@ -78,6 +82,7 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { useUserLevel } from '../../hooks/useUserLevel.js'
 import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
+import { useChallengePeople } from '../../hooks/useChallengePeople.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { mainAction } from '../../utils/trackerPage.js'
@@ -107,7 +112,7 @@ import { TrackerGlyph, colorOf } from '../tracker/TrackerIcon.jsx'
 import JoinSheet from './JoinSheet.jsx'
 import InviteSheet from './InviteSheet.jsx'
 import Notes from './Notes.jsx'
-import ReportSheet, { canReportChallenge } from './ReportSheet.jsx'
+import { reportItem } from '../moderation/items.jsx'
 import s from './Challenge.module.css'
 
 const unitWords = (v) => (v?.substrate === 'time' ? '' : String(v?.template?.unit || '').trim())
@@ -172,7 +177,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, color, size = 
   )
 }
 
-function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counted, now, color, notes = false, desk }) {
+function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
   const unit = unitWords(v)
@@ -224,9 +229,16 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
                 : 'Nobody in the group has joined yet.'
               : joined && !counted
                 ? 'It counts only the people it invites, so its board leaves you out.'
-                : joined
-                  ? `Everyone’s standings show here once they’re online. Until then this is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
-                  : 'Everyone’s standings show here once they’re online.'}
+                : live && board.measure
+                  ? // The AppView answered: its board (sql/022) only has people who logged inside the window.
+                    phaseOf(v, now) === 'upcoming'
+                    ? 'The standings start when the challenge does.'
+                    : joined && mine
+                      ? 'Nobody else has logged anything for it yet.'
+                      : 'Nobody has logged anything for it yet.'
+                  : joined
+                    ? `Everyone’s standings show here once they’re online. Until then this is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
+                    : 'Everyone’s standings show here once they’re online.'}
         </p>
       </>
     )
@@ -392,8 +404,11 @@ function Page({ challenge }) {
   const phase = phaseOf(v, now)
   const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
   const board = useChallengeBoard(challenge, { myDid, joined, tracker, now })
+  // How many are in (D14 "214 people"), which the board can't say before anyone logs.
+  const people = useChallengePeople(challenge, { enabled: !space })
   const status = board.status
   const ranked = board.ranked
+  const peopleIn = Math.max(ranked.length > 1 ? ranked.length : 0, people.count || 0) || null
   const you = ranked.find((r) => r.you)
   const unit = unitWords(v)
   const fmt = fmtFor(v, board.measure === 'days' || v.goal?.type === 'streak' ? 'streak' : 'reach')
@@ -424,7 +439,6 @@ function Page({ challenge }) {
   const [joinOpen, setJoinOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
-  const [reportOpen, setReportOpen] = useState(false)
   const [confirm, setConfirm] = useState(null) // 'leave' | 'delete'
   const [busy, setBusy] = useState(false)
   const leftToast = useRef(null)
@@ -468,14 +482,22 @@ function Page({ challenge }) {
   }
 
   const share = () => openBskyCompose(challengeInvitePayload({ challenge, session }))
+  // You don't report your own; someone else's, where there is a backend to report to.
+  const report = owner
+    ? null
+    : reportItem(
+        { type: 'challenge', uri: challenge.uri, did: splitAtUri(challenge.uri)?.did, collection: TRACKER_COLLECTIONS.challenge, label: v.name || undefined },
+        myDid,
+        'Report the challenge',
+        { separated: joined },
+      )
   const menuItems = [
     ...(owner ? [{ label: 'Edit the challenge', icon: <Icons.edit size={18} />, onSelect: () => setEditOpen(true) }] : []),
     ...(joined ? [{ label: 'Leave the challenge', icon: <Icons.leave size={18} />, onSelect: () => setConfirm('leave') }] : []),
     ...(owner ? [{ label: 'Delete the challenge', icon: <Icons.close size={18} />, onSelect: () => setConfirm('delete'), separated: true }] : []),
-    // You don't report your own; someone else's, where there is a backend to report to.
-    ...(!owner && canReportChallenge ? [{ label: 'Report the challenge', icon: <Icons.flag size={18} />, onSelect: () => setReportOpen(true), separated: joined }] : []),
+    ...(report ? [report] : []),
   ]
-  const menuWords = [owner && 'edit', joined && 'leave', owner && 'delete', !owner && canReportChallenge && 'report'].filter(Boolean)
+  const menuWords = [owner && 'edit', joined && 'leave', owner && 'delete', report && 'report'].filter(Boolean)
   const menuLabel = `More: ${menuWords.length > 2 ? `${menuWords.slice(0, -1).join(', ')} or ${menuWords.at(-1)}` : menuWords.join(' or ')} the challenge`
 
   const doConfirm = async () => {
@@ -534,7 +556,7 @@ function Page({ challenge }) {
           color={color}
           back={back}
           backActions={backActions}
-          eyebrow={eyebrowFor({ space: !!space, visibility: v.visibility, count: ranked.length > 1 ? ranked.length : null })}
+          eyebrow={eyebrowFor({ space: !!space, visibility: v.visibility, count: peopleIn })}
           eyebrowIcon={space ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
           title={v.name || 'Challenge'}
           titleId={titleId}
@@ -550,7 +572,7 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} />
+              <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={people.answered} />
               <Invited challenge={challenge} myDid={myDid} />
               <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
               {foot}
@@ -558,7 +580,7 @@ function Page({ challenge }) {
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} desk />
+                <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={people.answered} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
@@ -574,7 +596,6 @@ function Page({ challenge }) {
       <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
       <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
       {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} />}
-      {!owner && canReportChallenge && <ReportSheet open={reportOpen} onClose={() => setReportOpen(false)} challenge={challenge} />}
       <ResponsiveSheet
         open={!!confirm}
         onClose={() => setConfirm(null)}

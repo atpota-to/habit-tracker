@@ -22,14 +22,49 @@ export function bskyProfileRecord(fixture) {
 
 /**
  * What a run-wide flag appends to a file name, so shots with and without it
- * never overwrite each other: -social, -referral, -stripe-<mode>,
- * -bsky-profile, -offline. '' when none is on.
+ * never overwrite each other: -social, -appview-<mode>, -unread, -referral,
+ * -stripe-<mode>, -bsky-profile, -offline, -fail-writes-<kind>[-<collection>].
+ * '' when none is on.
  */
 export function flagSuffix(sc = {}) {
-  return [sc.social && 'social', sc.referral && 'referral', sc.stripe && `stripe-${sc.stripe}`, sc.bskyProfile && 'bsky-profile', sc.offline && 'offline']
+  const fail = sc.failWrites && ['fail-writes', sc.failWrites.kind, sc.failWrites.collection && sc.failWrites.collection.replace(/[^A-Za-z0-9]+/g, '-')].filter(Boolean).join('-')
+  return [sc.social && 'social', sc.appview && `appview-${sc.appview}`, sc.unread && 'unread', sc.referral && 'referral', sc.stripe && `stripe-${sc.stripe}`, sc.bskyProfile && 'bsky-profile', sc.offline && 'offline', fail]
     .filter(Boolean)
     .map((w) => `-${w}`)
     .join('')
+}
+
+/**
+ * --fail-writes <5xx|4xx>[:<collection>]: `{ kind, collection }`. A 5xx is
+ * transient (the outbox keeps the op queued and the app says it is syncing);
+ * a 4xx is permanent (the outbox drops it, says so, and reloads). With a
+ * collection, only writes to it fail: `4xx:app.bsky.feed.post` fails the
+ * composer's post and nothing else.
+ */
+export function parseFailWrites(spec) {
+  const m = /^(5xx|4xx)(?::([A-Za-z0-9.-]+))?$/.exec(String(spec || '').trim())
+  if (!m) throw new Error(`--fail-writes ${spec}: want 5xx | 4xx, optionally :<collection> (4xx:app.bsky.feed.post)`)
+  return { kind: m[1], collection: m[2] || null }
+}
+
+const WRITE_XRPC = /^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/
+
+/**
+ * The fake BFF's answer to a write --fail-writes fails, or null to let it
+ * through: what the real BFF sends when the PDS refuses (`{ success: false,
+ * error, code }`, the PDS's status).
+ */
+export function failedWrite(route, { http, xrpc, postData, failWrites }) {
+  if (!failWrites || route !== '/oauth/proxy' || http === 'GET' || !WRITE_XRPC.test(xrpc || '')) return null
+  let body = {}
+  try {
+    body = JSON.parse(postData || '{}')
+  } catch {}
+  const collections = [body.collection, ...(Array.isArray(body.writes) ? body.writes.map((w) => w?.collection) : [])].filter(Boolean)
+  if (failWrites.collection && !collections.includes(failWrites.collection)) return null
+  return failWrites.kind === '5xx'
+    ? json({ success: false, error: 'The PDS did not answer (preview --fail-writes 5xx)', code: 'UpstreamFailure' }, 503)
+    : json({ success: false, error: 'Record failed validation (preview --fail-writes 4xx)', code: 'InvalidRecord' }, 400)
 }
 
 const json = (body, status = 200, headers = {}) => ({
@@ -50,9 +85,13 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     (the dummy Stripe URL is only recorded)
  *   /oauth/upload-blob                a blob ref with a CID of its own per
  *                                     upload (two photos never share one)
+ *   /oauth/proxy writes               with --fail-writes: 503 or 400, as the
+ *                                     real BFF relays a PDS refusal
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, postData, stripe, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites = null, state }) {
+  const failed = failedWrite(route, { http, xrpc, postData, failWrites })
+  if (failed) return failed
   if (route === '/api/stripe/status' && stripe) {
     return json({
       success: true,
@@ -82,12 +121,23 @@ function stripeUrl(route, postData) {
   return route.endsWith('create-checkout-session') ? `https://checkout.stripe.test/c/pay/preview_${plan}` : 'https://billing.stripe.test/p/session/preview'
 }
 
-const clip = (s, n = 300) => (s.length > n ? `${s.slice(0, n)}…` : s)
+const clip = (s, n = 600) => (s.length > n ? `${s.slice(0, n)}…` : s)
+
+// The fields a privacy check reads, printed whole ahead of the clipped
+// record: who sees it (visibility, engagement), where it came from (source),
+// where it goes (space) and what it points at (subject, subjectDid).
+const KEY_FIELDS = ['visibility', 'engagement', 'source', 'space', 'subject', 'subjectDid']
+const keyFields = (record) =>
+  record && typeof record === 'object'
+    ? KEY_FIELDS.filter((k) => record[k] !== undefined).map((k) => `${k}=${typeof record[k] === 'object' ? JSON.stringify(record[k]) : record[k]}`)
+    : []
 
 /**
  * One line for a write the app made through the fake BFF, or null for a read:
  * a PDS write (create/put/delete, a space write, applyWrites), an upload, a
- * report, a Stripe hand-off, a reminder.
+ * report, a Stripe hand-off, a reminder. A record's privacy fields
+ * (KEY_FIELDS) come first and whole, then the record clipped at 600
+ * characters.
  */
 export function describeWrite(route, { http, xrpc, postData }) {
   let body = {}
@@ -97,7 +147,8 @@ export function describeWrite(route, { http, xrpc, postData }) {
   if (route === '/oauth/proxy' && xrpc) {
     if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.simplespace\./.test(xrpc)) {
       const where = [body.space, body.collection && `${body.collection}/${body.rkey || '(new)'}`].filter(Boolean).join(' ')
-      return clip(`${xrpc} ${where}${body.record ? ` ${JSON.stringify(body.record)}` : ''}`)
+      const keys = keyFields(body.record)
+      return `${xrpc} ${where}${keys.length ? ` [${keys.join(' ')}]` : ''}${body.record ? ` ${clip(JSON.stringify(body.record))}` : ''}`
     }
     return null
   }
@@ -130,4 +181,36 @@ export async function chooseOption(page, arg, nth = 0) {
   }, option)
   if (value == null) throw new Error(`"${label}" has no option "${option}"`)
   await target.selectOption(value, { timeout: 4000 })
+}
+
+/**
+ * PREVIEW_URL: what the reused dev server was started with, read off the
+ * module Vite serves (it injects `import.meta.env = {…}` at the top of each
+ * one), or null when that can't be read (not a Vite dev server).
+ */
+export async function serverEnv(origin) {
+  try {
+    const res = await fetch(`${origin}/src/services/supabase.js`)
+    if (!res.ok) return null
+    const m = /^import\.meta\.env = (\{.*?\});/m.exec(await res.text())
+    return m ? JSON.parse(m[1]) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The reasons a reused server can't run this scenario (none: []): the fake
+ * BFF must be on `<origin><bffPath>`, and the AppView on `<origin><appviewPath>`
+ * exactly when --social is on (without it, that origin's requests would go
+ * to Vite unanswered). `env` null (unreadable) gives no reasons.
+ */
+export function serverEnvProblems(env, { origin, bffPath, appviewPath, social }) {
+  if (!env) return []
+  const out = []
+  if (env.VITE_BACKEND_URL !== `${origin}${bffPath}`) out.push(`VITE_BACKEND_URL is ${JSON.stringify(env.VITE_BACKEND_URL || '')}, want ${origin}${bffPath}`)
+  const lit = env.VITE_SUPABASE_URL === `${origin}${appviewPath}`
+  if (social && (!lit || !env.VITE_SUPABASE_ANON_KEY)) out.push(`--social needs VITE_SUPABASE_URL=${origin}${appviewPath} and a VITE_SUPABASE_ANON_KEY (it has ${JSON.stringify(env.VITE_SUPABASE_URL || '')})`)
+  if (!social && lit) out.push(`VITE_SUPABASE_URL points at the fake AppView (${appviewPath}) but --social is off: add --social, or restart the server without it`)
+  return out
 }

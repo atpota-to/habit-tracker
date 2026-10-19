@@ -8,7 +8,8 @@
 // blocked accounts left out, your own replies held for the session until
 // they're indexed, and whether you may reply at all. Names come from
 // Bluesky (useProfiles); a reply from someone it doesn't know reads as
-// their handle.
+// their handle. A supporter's reply carries the supporter badge after the
+// name (one batched read per thread, hooks/useSupporters).
 //
 // `onState` hears what the thread knows that its card shows too (whether you
 // may respond and why not, the like and its count, how many replies, and
@@ -17,12 +18,17 @@
 // proves the AppView answers (hooks/useFriendsAppView), so the card's
 // figures can print.
 import { useEffect, useState } from 'react'
-import { FeedReplies } from '../../ui'
+import { FeedReplies, Icons, Menu } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useThread } from '../../hooks/useThread.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
+import { useSupporterSet } from '../../hooks/useSupporters.js'
 import { markAppViewLive } from '../../hooks/useFriendsAppView.js'
 import { useSync } from '../../state/syncStore.js'
+import SupporterBadge from '../you/SupporterBadge.jsx'
+import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
+import { reportItem } from '../moderation/items.jsx'
+import { whoWords } from '../../utils/moderation.js'
 import s from './Friends.module.css'
 
 export function replyRows(comments, profiles, me) {
@@ -30,21 +36,53 @@ export function replyRows(comments, profiles, me) {
   return (comments || []).map((c, i) => {
     const p = byDid.get(c.did)
     const name = c.did && me?.did === c.did ? me.name || 'You' : p?.displayName || (p?.handle || c.handle ? `@${p?.handle || c.handle}` : 'Someone')
-    return { id: c.uri || `${c.did || 'me'}-${c.createdAt || i}`, name, text: c.text }
+    return { id: c.uri || `${c.did || 'me'}-${c.createdAt || i}`, did: c.did || null, name, text: c.text }
   })
 }
 
 const PUBLIC_NOTE = 'Replies are public, like the check-in.'
 
-/** `privacy` replaces the privacy sentence (your own entry kept off your profile). */
-export default function FeedThread({ id, item, replyTo, onCount, onState, readOnlyNote, privacy }) {
+/**
+ * The More menu on a reply someone else wrote, once it has a record to
+ * name (an indexed reply): report it (the one report sheet) and block its
+ * author. None on your own, or with nothing it could do.
+ */
+function replyMenu(comment, name, handle, viewerDid, mod) {
+  if (!comment?.did || comment.did === viewerDid) return null
+  const person = { did: comment.did, handle: handle || comment.handle || undefined, name: name && !name.startsWith('@') && name !== 'Someone' ? name : undefined }
+  const report = reportItem(
+    { type: 'comment', uri: comment.uri, did: comment.did, collection: TRACKER_COLLECTIONS.comment, handle: person.handle, name: person.name, label: comment.text },
+    viewerDid,
+    'Report this reply',
+  )
+  const who = person.name || whoWords(person)
+  const block = mod ? { label: `Block ${who}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) } : null
+  const items = [report, block].filter(Boolean)
+  if (!items.length) return null
+  return <Menu label={`More: ${who}’s reply`} items={items} />
+}
+
+/**
+ * `privacy` replaces the privacy sentence (your own entry kept off your
+ * profile). `mod` (profile/Moderation.jsx#useModeration) puts a More menu on
+ * each reply someone else wrote: report the reply, block its author.
+ */
+export default function FeedThread({ id, item, replyTo, onCount, onState, readOnlyNote, privacy, mod }) {
   const { session } = useAuth()
   const { online } = useSync()
   const thread = useThread(item?.uri, item)
   const [value, setValue] = useState('')
-  const profiles = useProfiles([...new Set(thread.comments.map((c) => c.did).filter(Boolean))])
+  const dids = [...new Set(thread.comments.map((c) => c.did).filter(Boolean))]
+  const profiles = useProfiles(dids)
+  // The supporter badge beside a reply's name: one batched read for the thread.
+  const supporters = useSupporterSet(dids)
   const me = { did: session?.did, name: session?.displayName || (session?.handle ? `@${session.handle}` : 'You') }
-  const rows = replyRows(thread.comments, profiles, me)
+  const byDid = new Map((profiles || []).map((p) => [p.did, p]))
+  const rows = replyRows(thread.comments, profiles, me).map((r, i) => {
+    const out = r.did && supporters.has(r.did) ? { ...r, badge: <SupporterBadge size="xs" /> } : r
+    const more = replyMenu(thread.comments[i], out.name, byDid.get(r.did)?.handle, me.did, mod)
+    return more ? { ...out, more } : out
+  })
 
   useEffect(() => {
     onCount?.(thread.comments.length)
@@ -74,15 +112,7 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
     // Read only: the replies so far, and why you can't add one.
     return (
       <div id={id} className={s.threadReadOnly}>
-        {rows.length > 0 && (
-          <ul role="list" className={s.replyList}>
-            {rows.map((r) => (
-              <li key={r.id} className={s.replyRow}>
-                <strong className={s.replyName}>{r.name}</strong> {r.text}
-              </li>
-            ))}
-          </ul>
-        )}
+        <FeedReplies readOnly replies={rows} />
         {(thread.reason || readOnlyNote) && <p className={s.gateNote}>{thread.reason || readOnlyNote}</p>}
       </div>
     )

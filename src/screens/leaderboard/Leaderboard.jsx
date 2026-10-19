@@ -11,6 +11,8 @@
 // connection) it is empty, so the page says so plainly and shows your own
 // level from this device, never a made-up list. Accounts you blocked, or who
 // blocked you, are left out (hooks/useChallengeBlocks), and the ranks close up.
+// A supporter wears the supporter badge after their name (P6.15): one batched
+// read for the rows shown (hooks/useSupporters), never one per row.
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, SkeletonRow } from '../../ui'
@@ -21,8 +23,10 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useLeaderboard } from '../../hooks/useLeaderboard.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
 import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
+import { useSupporterSet } from '../../hooks/useSupporters.js'
 import { formatNum } from '../../utils/format.js'
 import { ordinal } from '../../utils/groups.js'
+import SupporterBadge from '../you/SupporterBadge.jsx'
 import s from './Leaderboard.module.css'
 
 function Rank({ n }) {
@@ -44,6 +48,7 @@ export default function Leaderboard() {
   const blocked = useChallengeBlocks(session?.did || null)
   const board = { ...raw, rows: raw.rows.filter((r) => !blocked.has(r.did)).map((r, i) => ({ ...r, rank: i + 1 })) }
   const me = useLeveling()
+  const supporters = useSupporterSet(board.rows.map((r) => r.did))
   const myName = session?.displayName || session?.handle || 'You'
 
   let body
@@ -75,7 +80,18 @@ export default function Leaderboard() {
                   {r.you ? <Avatar initials="You" tone="ink" size={36} /> : <Avatar name={r.name} src={r.avatar || undefined} size={36} />}
                 </span>
               }
-              title={r.you ? 'You' : r.name}
+              title={
+                supporters.has(r.did) ? (
+                  <>
+                    {r.you ? 'You' : r.name}
+                    <SupporterBadge size="xs" />
+                  </>
+                ) : r.you ? (
+                  'You'
+                ) : (
+                  r.name
+                )
+              }
               subtitle={`Level ${r.level} · ${r.title}`}
               value={
                 <>
