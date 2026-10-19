@@ -45,7 +45,7 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 0 · Foundation docs
 
-- [x] **P0.1** Artboards in `docs/design/artboards/` with PNG renders and
+- [x] **P0.1** (#155) Artboards in `docs/design/artboards/` with PNG renders and
   `scripts/design/shoot-artboards.mjs`.
 - [x] **P0.2** `spec.md`, `plan.md`, `decisions.md`.
 - [x] **P0.3** CLAUDE.md points at the new spec; Multitrack marked legacy.
@@ -231,5 +231,5 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2026-10-19 | design-spec-plan | P0.4 | Owner accepted the recommendations, with changes: hard swap (no users yet), any number of check-ins with four schedule kinds, Trackers kept as a complete direct path, a one-page create. D-8 still open. |
-| 2026-10-19 | design-spec-plan | P0.1–P0.3 | Design docs, artboards and renderer committed; CLAUDE.md updated. |
+| 2026-10-19 | #155 | P0.4 | Owner accepted the recommendations, with changes: hard swap (no users yet), any number of check-ins with four schedule kinds, Trackers kept as a complete direct path, a one-page create. D-8 still open. |
+| 2026-10-19 | #155 | P0.1–P0.3 | Design docs, artboards and renderer committed; CLAUDE.md updated. |
