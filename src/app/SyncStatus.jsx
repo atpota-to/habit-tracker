@@ -1,0 +1,70 @@
+// SyncStatus: the offline and syncing words (spec §10.5). Under the account
+// in the desktop sidebar; on a phone under the page header's title (its own
+// line, so the title keeps the width; in the back row on a sub-page:
+// app/Screen.jsx puts it there), in a flow's top bar row (app/FocusLayout)
+// and on the offline loading screen. Nothing is drawn when everything is
+// synced: a working app says nothing about its plumbing.
+//
+//   offline                 "Offline" / "Offline · 3 changes to sync"
+//   server unreachable      "Can’t reach the server" (useAuth().offline: the
+//                           backend didn't answer at launch)
+//   a flush in flight       "Syncing" / "Syncing 3 changes"
+//   queued, online          "3 changes to sync"
+//
+// The words are not a live region (a write would announce "Syncing" every
+// time); one hidden polite line speaks only when the connection changes
+// (offline, unreachable, back).
+//
+// `surface="checkin"` takes the check-in page's colours (the dark surface).
+import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '../hooks/useAuth.js'
+import { useSync } from '../state/syncStore.js'
+import { Icons } from '../ui'
+import { connectionOf, syncWords } from './syncWords.js'
+import s from './SyncStatus.module.css'
+
+const NOTICE = {
+  online: 'Back online. Your changes are syncing.',
+  offline: 'You’re offline. Changes are kept and sync when you’re back.',
+  unreachable: 'Can’t reach the server. Changes are kept and sync when it answers.',
+}
+
+function useConnectivityNotice(connection) {
+  const [said, setSaid] = useState('')
+  const prev = useRef(connection)
+  useEffect(() => {
+    if (prev.current === connection) return undefined
+    prev.current = connection
+    const t = setTimeout(() => setSaid(NOTICE[connection]), 60)
+    return () => clearTimeout(t)
+  }, [connection])
+  return said
+}
+
+export default function SyncStatus({ layout = 'sidebar', surface, className }) {
+  const sync = useSync()
+  const { offline: unreachable } = useAuth()
+  const state = { ...sync, unreachable: !!unreachable }
+  const words = syncWords(state)
+  const connection = connectionOf(state)
+  const notice = useConnectivityNotice(connection)
+  return (
+    <>
+      <span role="status" className="sr">
+        {notice}
+      </span>
+      {words && (
+        <span
+          className={[s.status, layout === 'phone' ? s.phone : s.side, surface === 'checkin' && s.checkin, className]
+            .filter(Boolean)
+            .join(' ')}
+          data-offline={connection !== 'online' || undefined}
+          data-sync=""
+        >
+          {connection !== 'online' ? <Icons.offline size={16} /> : <span className={s.dot} aria-hidden="true" />}
+          <span className={s.words}>{words}</span>
+        </span>
+      )}
+    </>
+  )
+}

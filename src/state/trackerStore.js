@@ -52,8 +52,11 @@ let sessionGen = 0
 // `loadedAt` is when the last load() in this session came back with every read
 // intact (ms), or null: never from the snapshot, so "loaded" always means the
 // PDS answered this session. The first-run gate waits on it
-// (utils/onboarding.js#needsOnboarding).
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, error: null }
+// (utils/onboarding.js#needsOnboarding). `settledAt` is when the last load()
+// in this session came back at all (complete, partial or failed), or null:
+// the gate holds an empty snapshot on the loading screen until it is set
+// (app/gate.js), so a partial or failed load can't hold it there forever.
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -167,6 +170,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       checkins: cached.checkins || null,
       checkinRecords: cached.checkinRecords || [],
       loadedAt: null,
+      settledAt: null,
       error: null,
     })
   } else {
@@ -506,7 +510,7 @@ export async function load() {
     const timerConflicts = findSessionConflicts(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _spaceTrackerReads = spaceReads
-    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), error: null })
+    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     persist()
     settleClock(clock)
     // If we arrived through someone's invite link, resolve who invited us so the
@@ -521,7 +525,8 @@ export async function load() {
     syncAllConnections(slices.trackers).catch(() => {})
   } catch (e) {
     if (gen !== sessionGen) return
-    if (state.status !== 'ready') set({ status: 'error', error: e.message })
+    if (state.status !== 'ready') set({ status: 'error', error: e.message, settledAt: Date.now() })
+    else set({ settledAt: Date.now() })
   } finally {
     endLoad(token)
   }
@@ -1572,8 +1577,9 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
 // ISO), and `date` = the LOCAL day of startedAt (a midnight-crossing session
 // belongs wholly to the day it started; no splitting). `choice` carries the
 // category label (same role as a list's vocabulary pick). The RUNNING clock is
-// device-local state in clockStore — a session only becomes a record on stop /
-// manual add, flowing through the same optimistic set + outbox as list entries.
+// the `…timer/self` singleton (startClock/stopClock below) — a session only
+// becomes a record on stop / manual add, flowing through the same optimistic
+// set + outbox as list entries.
 export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds } = {}) {
   if (substrateOf(tracker) !== 'time') return { ok: false }
   if (refuseArchived(tracker)) return { ok: false }
@@ -3860,12 +3866,12 @@ export function challengeSelfProgress(challenge) {
 export function entriesFor(uri) {
   return state.entriesByTracker[uri] || []
 }
-// Non-reactive current-tracker lookup for imperative callers (e.g. clockStore
-// resolving a running clock's tracker at stop time, outside any hook).
+// Non-reactive current-tracker lookup for imperative callers (e.g. the
+// running-clock strip, app/RunningClock.jsx, naming the clock's tracker).
 export function trackerByUri(uri) {
   return currentTracker(uri)
 }
-// Has the tracker cache finished loading? clockStore uses this to distinguish a
+// Has the tracker cache finished loading? Lets an imperative caller tell a
 // genuinely-deleted tracker (ready + not found → discard the session) from one
 // that just hasn't hydrated yet (not ready → keep the running clock).
 export function trackersReady() {

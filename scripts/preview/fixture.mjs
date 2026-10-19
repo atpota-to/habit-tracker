@@ -62,6 +62,12 @@ export const PREVIEW_DID = 'did:plc:preview7harness7fixturez'
 export const PREVIEW_HANDLE = 'alexrivera.bsky.social'
 export const PREVIEW_DISPLAY_NAME = 'Alex Rivera'
 
+// The artboards' moment, local wall-clock time (data-map §10.4): Sunday 18
+// October 2026, 20:20, ten minutes before the evening check-in asks. shoot.mjs
+// builds the fixture at this moment and pins the browser clock to it unless
+// told otherwise (--now, --clock), so the figures read as the artboards do.
+export const ARTBOARD_NOW = '2026-10-18T20:20'
+
 // The people around Alex in the artboards (D1, D11, D13, D15, DD1, DD5). Not
 // real DIDs. The account follows the first three; the rest are in the Autumn
 // kilometres standings or suggested from Bluesky. Their own records are not
@@ -89,6 +95,9 @@ export const BLOCKED = [
 export const CHECKIN_DEVICE_KEYS = {
   settings: (did) => `tracker-checkin-device-${did}`,
   later: (did) => `tracker-checkin-later-${did}`,
+  // Device-wide, not per account; absent means on. Never in `storage`: the
+  // harness writes '0' only for `--no-shortcuts`.
+  shortcuts: 'tracker-keyboard-shortcuts',
 }
 
 // What `opts.variant` accepts (comma-separate to combine, e.g.
@@ -200,9 +209,10 @@ function parseVariant(variant) {
 // -------------------------------------------------------------------- builders
 
 export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
-  // `theme` rides the preferences record so `shoot.mjs --theme dark` is not undone
-  // by SettingsSync applying a light record to the DOM after boot.
-  const themePref = opts.theme === 'dark' ? 'dark' : 'light'
+  // `theme` ('light' | 'dark' | 'system', default light) rides the preferences
+  // record, so `shoot.mjs --theme dark` is not undone by PreferencesSync
+  // applying a light record to the page once the store loads.
+  const themePref = ['light', 'dark', 'system'].includes(opts.theme) ? opts.theme : 'light'
   const variant = parseVariant(opts.variant)
   const has = (f) => variant.flags.has(f)
   const nowMs = now.getTime()

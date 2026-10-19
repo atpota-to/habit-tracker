@@ -1,0 +1,41 @@
+.root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  padding: calc(var(--safe-top) + var(--s-12)) var(--gutter) var(--s-12);
+  background: var(--page);
+}
+
+.root:focus {
+  outline: none;
+}
+
+.column {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-heavy);
+}
+
+.text {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.flowTitle {
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+  overflow-wrap: anywhere;
+}

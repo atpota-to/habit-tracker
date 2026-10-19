@@ -635,7 +635,7 @@ The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D
 
 #### Sidebar (`shell/Sidebar.jsx`)
 The desktop navigation column, 232px with a rule on its right edge. Artboards: DD1, DD3, DD5.
-- Props: `{ as = 'div', brand, appName = '[App name]', items = DESTINATIONS, current, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, className }`
+- Props: `{ as = 'div', brand, appName = '[App name]', items = DESTINATIONS, current, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
   - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
 - States: the check-in button is `--checkin-sidebar`: the dark check-in in light; in dark, where the sidebar is the surface grey, it lifts to the chip grey and its Start becomes the hero's white button, so it stays the sidebar's one strong thing.
 - Accessibility: a labelled `nav` of 44px items with `aria-current="page"`; the check-in button is named in the order it reads, "6 to go, Start Evening check-in" (WCAG 2.5.3). The inner column is sticky; its height is `--sidebar-h` (the viewport by default).
@@ -706,9 +706,9 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   L, Space, /) belongs to the screen and `app/keyboard.js`.
 - **Tile** has no built-in project-steps chart; use `DayBoxes` with `'todo'`
   (its text alternative then says "steps").
-- **Sidebar's** brand is the "[App name]" placeholder (spec 10.7), and there is
-  no `SyncStatus` component yet; the `sync` slot takes any node.
-- **TabBar and Sidebar** take hrefs as data; mapping the route to `current` is
-  the shell's job (P2.8, P2.9).
-- **ToastRegion** portals to `<body>`; the shell must mount exactly one and keep
-  it mounted.
+- **Sidebar's** brand is the "[App name]" placeholder (spec 10.7); the shell
+  fills its `sync` slot with `app/SyncStatus.jsx`.
+- **TabBar and Sidebar** take hrefs as data; `app/Shell.jsx` maps the route to
+  `current` (`app/nav.js#tabForPath`).
+- **ToastRegion** portals to `<body>`; `app/effects/Toaster.jsx` is the one,
+  mounted above the gate.

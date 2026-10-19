@@ -20,9 +20,11 @@ function subscribe(l) {
 // failure must pass 'error' explicitly; confirmations pass 'success'.
 // `action` (optional) renders a trailing button: { label, onAction }. Used for
 // "Undo" after a swipe-delete — give those a longer ttl so there's time to react.
-export function pushToast(message, type = 'info', ttl = 3500, action = null) {
+// `{ dismissible: false }` draws no close button: a toast that stands for a
+// state (signed out, the first load failed) and goes when the state does.
+export function pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {}) {
   const id = nextId++
-  state = { toasts: [...state.toasts, { id, message, type, action }] }
+  state = { toasts: [...state.toasts, { id, message, type, action, dismissible }] }
   emit()
   if (ttl) setTimeout(() => dismissToast(id), ttl)
   return id

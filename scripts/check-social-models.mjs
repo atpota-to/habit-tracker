@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * check-social-models — the test bench for the social and sharing models
- * salvaged out of the legacy UI for the Concept D swap (data-map §7.1, §7.2).
+ * salvaged out of the legacy UI before the Concept D swap deleted it
+ * (data-map §7.1, §7.2).
  *
  * There is no test runner in this repo, so this is one. It covers:
  *
@@ -11,17 +12,15 @@
  *     utils/richtext (budget, hostOf), utils/engagement (likeCountWithLocal),
  *     utils/connection (preview), utils/onboarding (suggestions),
  *     utils/presetShape and services/reportService#SUBJECT_LABEL;
- *   - EQUIVALENCE with the legacy code they were copied from, while it still
- *     exists: the legacy .js view models are imported directly, and functions
- *     that were local to a legacy .jsx file are pulled out of it with esbuild
- *     (its components, state and services stubbed; utils and constants
- *     real). Where the copy was rewritten (spec §7) the check says how;
- *     everything else must match exactly. Once the legacy files are deleted
- *     these groups print "skipped" and the pinned assertions still run;
+ *     The expectations are pinned: until the swap these groups also ran
+ *     the legacy copies side by side, and what they agreed on is written
+ *     down here, with the spec §7 rewrites (challenge for league, no em
+ *     dashes) and the named fixes;
  *   - the import rules (data-map §7, architecture.md): the pure modules reach
- *     only src/utils and src/constants, and nothing new reaches the legacy UI;
+ *     only src/utils and src/constants, and nothing salvaged reaches src/ui
+ *     or src/app;
  *   - a server render of every salvaged hook against a stubbed store, which
- *     runs their render paths (the build can't: nothing imports them yet).
+ *     runs their render paths (the build can't: no screen imports them yet).
  *
  *   node scripts/check-social-models.mjs     → exits 0, prints a line per group
  */
@@ -32,7 +31,7 @@ process.env.TZ = 'Europe/London'
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 import {
   clamp01,
@@ -151,14 +150,8 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
 const show = (v) => JSON.stringify(v)
 
 /* ==========================================================================
-   Loading the legacy code (while it exists)
+   Loading a kept module whose state and services the check doesn't need
    ========================================================================== */
-
-async function tryImport(rel) {
-  const file = path.join(ROOT, rel)
-  if (!fs.existsSync(file)) return null
-  return import(pathToFileURL(file).href)
-}
 
 let esbuild = null
 try {
@@ -167,7 +160,7 @@ try {
   esbuild = null
 }
 
-// A stub module for everything the legacy file needs but the check doesn't:
+// A stub module for everything the module needs but the check doesn't:
 // any property is the stub again, calling it returns it, and it turns into ''
 // when a template literal or a string join needs a primitive. CommonJS, so a
 // named import of any name resolves (esbuild reads it off the prototype).
@@ -187,24 +180,19 @@ module.exports = Object.create(new Proxy({}, { get: (t, k) => (typeof k === 'sym
 `
 
 /**
- * Bundle `rel` with esbuild and import it. `names` that the file defines but
- * doesn't export are exported. Modules under src/utils, src/constants,
- * node_modules and `real` load for real; `custom` maps a path to module text;
- * everything else (components, state, services, the router) is a stub.
- * Returns the module, or null when the file or esbuild is gone.
+ * Bundle `rel` with esbuild and import it. Modules under src/utils,
+ * src/constants and node_modules load for real; everything else (state,
+ * services, the router) is a stub. Returns the module, or null when esbuild
+ * is not installed.
  */
-async function loadModule(rel, names = [], { real = [], custom = {}, keep = ['src/utils', 'src/constants'] } = {}) {
+async function loadModule(rel) {
   const file = path.join(ROOT, rel)
-  if (!esbuild || !fs.existsSync(file)) return null
-  let src = fs.readFileSync(file, 'utf8')
-  const missing = names.filter((n) => !new RegExp(`export\\s+(async\\s+)?(function|const|let|class)\\s+${n}\\b`).test(src))
-  if (missing.length) src += `\nexport { ${missing.join(', ')} }\n`
-  const realAbs = new Set(real.map((r) => path.join(ROOT, r)))
-  const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
-  const keepDirs = keep.map((d) => path.join(ROOT, d) + path.sep)
+  if (!esbuild) return null
+  const src = fs.readFileSync(file, 'utf8')
+  const keepDirs = ['src/utils', 'src/constants'].map((d) => path.join(ROOT, d) + path.sep)
   const nm = `${path.sep}node_modules${path.sep}`
   const plugin = {
-    name: 'legacy-stubs',
+    name: 'stubs',
     setup(build) {
       build.onResolve({ filter: /.*/ }, async (args) => {
         if (args.pluginData?.skip || args.kind === 'entry-point') return undefined
@@ -217,12 +205,10 @@ async function loadModule(rel, names = [], { real = [], custom = {}, keep = ['sr
           pluginData: { skip: true },
         })
         if (r.errors.length) return { path: args.path, namespace: 'stub' }
-        if (customAbs[r.path] != null) return { path: r.path, namespace: 'custom' }
-        if (r.path.includes(nm) || realAbs.has(r.path) || keepDirs.some((d) => r.path.startsWith(d))) return { path: r.path }
+        if (r.path.includes(nm) || keepDirs.some((d) => r.path.startsWith(d))) return { path: r.path }
         return { path: r.path, namespace: 'stub' }
       })
       build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: STUB, loader: 'js' }))
-      build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
     },
   }
   const out = await esbuild.build({
@@ -239,53 +225,16 @@ async function loadModule(rel, names = [], { real = [], custom = {}, keep = ['sr
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
 }
 
-async function legacy(rel, names, opts) {
+async function bundled(rel) {
   try {
-    return await loadModule(rel, names, opts)
+    return await loadModule(rel)
   } catch (e) {
-    ok(false, `legacy ${rel} loads (${String(e?.message || e).replace(/data:text\S+/g, '<bundle>').slice(0, 200)})`)
+    ok(false, `${rel} loads (${String(e?.message || e).replace(/data:text\S+/g, '<bundle>').slice(0, 200)})`)
     return null
   }
 }
 
-const NAV_STUB = `
-export const calls = (globalThis.__navCalls ||= [])
-export const openChallengeDetail = (...a) => calls.push(['challenge', ...a])
-export const openDetail = (...a) => calls.push(['record', ...a])
-export const openActivity = (...a) => calls.push(['activity', ...a])
-export const openUserProfile = (...a) => calls.push(['profile', ...a])
-`
-const DATASET_REAL = ['src/components/StructuredFieldBuilder.jsx', 'src/components/RollupEditor.jsx', 'src/components/ProjectMilestoneBuilder.jsx']
-
-const L = {
-  leagues: await tryImport('src/utils/leaguesView.js'),
-  feed: await tryImport('src/utils/feedTimeline.js'),
-  profile: await tryImport('src/utils/profileView.js'),
-  home: await tryImport('src/utils/homeView.js'),
-  soloBody: await tryImport('src/utils/soloBodyView.js'),
-  timeline: await tryImport('src/utils/timeline.js'),
-  share: await legacy('src/components/ShareSettings.jsx', ['TRIGGERS', 'triggersFor']),
-  notif: await legacy('src/components/NotificationsSheet.jsx', ['TYPE_WORD', 'textFor', 'navigate', 'groupByDay'], {
-    real: ['src/state/notificationStore.js'],
-    custom: { 'src/state/uiStore.js': NAV_STUB },
-  }),
-  notifStore: await legacy('src/state/notificationStore.js', ['tsOf']),
-  createChallenge: await legacy('src/components/CreateChallengeSheet.jsx', ['templateFromDraft', 'templateFromTracker'], {
-    real: ['src/components/CreateTrackerSheet.jsx', ...DATASET_REAL],
-  }),
-  createTracker: await legacy('src/components/CreateTrackerSheet.jsx', ['buildFields'], { real: DATASET_REAL }),
-  fields: await legacy('src/components/StructuredFieldBuilder.jsx', ['serializeFields']),
-  rollups: await legacy('src/components/RollupEditor.jsx', ['serializeRollups']),
-  feedView: await legacy('src/components/FeedView.jsx', ['isNotes']),
-  compose: await legacy('src/components/BskyComposeSheet.jsx', ['hostOf']),
-  lexicon: await legacy('src/components/LexiconPicker.jsx', ['looksLikeNsid']),
-  onboarding: await legacy('src/components/onboarding/Onboarding.jsx', ['buildGroups']),
-  miniLane: await legacy('src/components/onboarding/MiniLane.jsx', ['shapeOf']),
-  personaGrid: await legacy('src/components/onboarding/PersonaGrid.jsx', ['personaShape'], { real: ['src/components/onboarding/MiniLane.jsx'] }),
-  moderation: await legacy('src/components/ModerationSheet.jsx', ['SUBJECT_LABEL']),
-  report: await legacy('src/components/ReportSheet.jsx', ['SUBJECT_LABEL']),
-}
-const reportService = await legacy('src/services/reportService.js', ['SUBJECT_LABEL', 'subjectLabel'])
+const reportService = await bundled('src/services/reportService.js')
 
 /* ==========================================================================
    Fixtures, in the stored shapes
@@ -402,8 +351,6 @@ const windows = [
   {},
   null,
 ]
-const lifecycles = ['active', 'upcoming', 'ended']
-
 group('challengeView · pinned', () => {
   ok(clamp01(1.4) === 1 && clamp01(-2) === 0 && clamp01(NaN) === 0 && clamp01(0.25) === 0.25, 'clamp01')
   const w = challengeWindow(windows[0], NOW)
@@ -431,39 +378,6 @@ group('challengeView · pinned', () => {
   ok(windowText(null) === '' && windowText({}) === '', 'no window, no text')
   ok(!/—/.test(windowText(windows[0])) && windowText(windows[0]).includes(' – '), 'a range is an en dash, never an em dash')
 })
-
-if (L.leagues) {
-  group('challengeView · same as leaguesView', () => {
-    for (const v of windows) {
-      ok(fmtDate(v?.startDate) === L.leagues.fmtDate(v?.startDate), `fmtDate ${v?.startDate}`)
-      ok(fmtDate(v?.endDate, true) === L.leagues.fmtDate(v?.endDate, true), `fmtDate with year ${v?.endDate}`)
-      ok(windowText(v) === L.leagues.windowText(v) && windowText(v, true) === L.leagues.windowText(v, true), `windowText ${show(v)}`)
-      for (const now of [NOW, new Date(2026, 8, 1), new Date(2026, 11, 25)]) {
-        ok(same(challengeWindow(v, now), L.leagues.challengeWindow(v, now)), `challengeWindow ${show(v)} at ${now.toISOString()}`)
-      }
-    }
-    for (const n of [-1, 0, 0.5, 1, 2, NaN, Infinity]) ok(clamp01(n) === L.leagues.clamp01(n), `clamp01 ${n}`)
-    for (const s of statuses) {
-      for (const fmt of [formatNum, formatDuration]) {
-        ok(same(heroReading(s, fmt), L.leagues.heroReading(s, fmt)), `heroReading ${show(s)}`)
-        ok(readingText(s, fmt) === L.leagues.readingText(s, fmt), `readingText ${show(s)}`)
-      }
-      for (const sub of ['number', 'time', 'list']) {
-        const theirs = L.leagues.valueFormatter(sub, s)
-        ok(valueFormatter(sub, s) === (theirs === formatDuration ? formatDurationPadded : theirs), `valueFormatter ${sub} ${show(s)} (durations padded)`)
-      }
-      for (const lc of lifecycles) {
-        for (const v of windows) {
-          const win = challengeWindow(v, NOW)
-          ok(paceLine(s, lc, win) === L.leagues.paceLine(s, lc, win), `paceLine ${lc} ${show(s)} ${show(v)}`)
-        }
-      }
-    }
-    for (const [t, a, j] of [[0, 0, 0], [1, 1, 0], [3, 2, 1], [12, 0, 4]]) {
-      ok(challengeCount(t, a, j) === L.leagues.leagueCount(t, a, j).replace(/league/g, 'challenge'), `challengeCount ${t} ${a} ${j} says challenge where leagueCount said league`)
-    }
-  })
-} else skip('challengeView · same as leaguesView', 'utils/leaguesView.js is gone')
 
 /* ==========================================================================
    challenge: templates, the metric, compatible trackers (D-3)
@@ -506,41 +420,6 @@ group('challenge · templates and the metric', () => {
   const fromDraft = buildTemplate({ draft: { substrate: 'number', inputMethod: 'value' }, icon: '🏃' }, (d) => (seenDraft.push(d), { ...d, unit: 'km' }))
   ok(same(fromDraft, { inputMethod: 'value', unit: 'km' }) && seenDraft[0].icon === '🏃', `a draft template: the icon reaches buildFields but not the template ${show(fromDraft)}`)
 })
-
-if (L.createChallenge && L.createTracker && L.fields && L.rollups) {
-  group('challenge · same as CreateChallengeSheet', () => {
-    for (const t of trackers) ok(same(templateFromTracker(t), L.createChallenge.templateFromTracker(t)), `templateFromTracker ${t.value.name}`)
-    const base = { name: '', description: '', visibility: 'public', icon: '' }
-    const drafts = [
-      { ...base, substrate: 'number', inputMethod: 'value', config: { unit: ' km ', scale: 1, presets: [] } },
-      { ...base, substrate: 'number', inputMethod: 'counter', config: { unit: 'glasses', step: 2 } },
-      { ...base, substrate: 'number', inputMethod: 'toggle', config: {} },
-      { ...base, substrate: 'number', inputMethod: 'rating', config: { rating: { min: 1, max: 5 } } },
-      { ...base, substrate: 'time', inputMethod: 'clock', config: { categories: [' Papers ', '', 'Novel'] } },
-      { ...base, substrate: 'list', inputMethod: 'choice', config: { vocabulary: ['Good', ' ', 'Bad'] } },
-      { ...base, substrate: 'dataset', inputMethod: 'form', config: { fields: [{ label: 'Reps', type: 'number' }, { label: 'Weight', type: 'number', unit: 'kg', scale: 1 }], rollups: [{ label: 'Volume', expr: 'reps * weight' }] } },
-      { ...base, substrate: 'project', config: { milestones: [{ id: 'a', title: 'One' }, { id: 'b', title: 'Two', trackerUri: run.uri, done: true }] } },
-    ]
-    for (const d of drafts) {
-      const mine = templateFromDraft(d, L.createTracker.buildFields)
-      const theirs = L.createChallenge.templateFromDraft(d)
-      ok(same(mine, theirs), `templateFromDraft ${d.substrate}:${d.inputMethod || ''} ${show(mine)} vs ${show(theirs)}`)
-    }
-    // The wizard's scratch metric ran the dataset serializers the same way.
-    const d = drafts[6]
-    const fields = L.fields.serializeFields(d.config.fields)
-    const want = {
-      substrate: 'dataset',
-      inputMethod: 'form',
-      scale: 0,
-      unit: '',
-      rating: null,
-      fields,
-      rollups: L.rollups.serializeRollups(d.config.rollups, fields.filter((f) => ['number', 'rating', 'duration', 'toggle'].includes(f.type)).map((f) => f.key)) || [],
-    }
-    ok(same(metricFor({ draft: d }, { serializeFields: L.fields.serializeFields, serializeRollups: L.rollups.serializeRollups }), want), 'metricFor a scratch dataset draft')
-  })
-} else skip('challenge · same as CreateChallengeSheet', 'the legacy create flow is gone')
 
 group('challenge · compatibleTrackers (D-3)', () => {
   const ch = (value, uri = `at://${MIRA}/${NS}.challenge/c1`, space = null) => ({ uri, ...(space ? { space } : {}), value: { name: 'Autumn kilometres', startDate: '2026-10-01', endDate: '2026-10-31', visibility: 'public', ...value } })
@@ -646,8 +525,6 @@ group('challenge · compatibleTrackers compares the input', () => {
    feedItem
    ========================================================================== */
 
-const runningTotalText = L.timeline ? (t, e, d, n) => L.timeline.runningTotal(t, e, d, n).text : null
-
 group('feedItem · readings, pinned', () => {
   const byId = Object.fromEntries(myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW, includeUnlisted: true }).map((it) => [it.rkey || it.id, it]))
   ok(feedEntryText(byId.r2) === '5.9 km', `a figure with its unit (${feedEntryText(byId.r2)})`)
@@ -716,83 +593,6 @@ group('feedItem · records into items, and back', () => {
   ok(same(trackerFromRow({ uri: 'at://a/b/c', kind: 'time', record: { name: 'R' } }), { uri: 'at://a/b/c', substrate: 'time', value: { name: 'R' } }) && trackerFromRow({}) === null, 'trackerFromRow')
 })
 
-if (L.feed && L.timeline) {
-  group('feedItem · same as feedTimeline', () => {
-    const legacyAll = L.feed.myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW })
-    const mineAll = myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW, includeUnlisted: true, totalOf: runningTotalText })
-    ok(legacyAll.length === mineAll.length && legacyAll.length > 10, `as many items (${mineAll.length} vs ${legacyAll.length})`)
-    legacyAll.forEach((a, i) => ok(same(a, mineAll[i]), `item ${a.id} is identical`))
-    const pub = myFeedItems(trackers, entriesByTracker, { did: DID, handle: 'alex.test', now: NOW, totalOf: runningTotalText })
-    const want = legacyAll.filter((it) => it.trackerUri !== mood.uri && it.trackerUri !== secret.uri && it.rkey !== 'r3')
-    ok(same(pub, want), 'the public default is the legacy list minus the unlisted and in-space items')
-    const timer = { trackerUri: read.uri, startedAt: at(18, 19, 30), category: 'Novel' }
-    const a = L.feed.runningItem(timer, trackers, NOW, DID)
-    const b = runningItem(timer, trackers, NOW, DID)
-    ok(same({ ...a, total: null }, { ...b, total: null }), 'runningItem is identical but for its total')
-    ok(a.total === '0:42 today' && b.total === '42m today', 'the total reads "42m today" (was "0:42 today")')
-    const probes = [...mineAll, b, {}, null, { actorDid: MIRA, actorHandle: 'mira.test', substrate: 'time', choice: 'Papers', name: 'Read', startedAt: 'bad', createdAt: at(18, 6, 5) }]
-    for (const it of probes) {
-      ok(whoOf(it, DID) === L.feed.whoOf(it, DID) && whoOf(it) === L.feed.whoOf(it), `whoOf ${it?.id}`)
-      ok(trackOf(it) === L.feed.trackOf(it), `trackOf ${it?.id}`)
-      ok(clockOf(it) === L.feed.clockOf(it), `clockOf ${it?.id}`)
-      ok(isTextPayload(it) === L.feed.isTextPayload(it), `isTextPayload ${it?.id}`)
-      // The copy changed for durations, yes/no and the fallbacks; nothing else.
-      const FALLBACK = { 'a note': 'A note', 'a match': 'A match', 'a step': 'A step', 'step done': 'Step done', '1 row': 'A row', win: 'Won', loss: 'Lost', draw: 'Drew' }
-      const legacyText = FALLBACK[L.feed.feedEntryText(it)] || L.feed.feedEntryText(it)
-      const rewritten = it?.substrate === 'time' || it?.inputMethod === 'toggle'
-      if (!rewritten) ok(feedEntryText(it) === legacyText, `feedEntryText ${it?.id}: ${feedEntryText(it)} vs ${legacyText}`)
-      const legacyDetail = L.feed.feedDetailText(it).replace(' — ', ' · ')
-      ok(feedDetailText(it) === legacyDetail, `feedDetailText ${it?.id} (the em dash became a middle dot)`)
-    }
-  })
-} else skip('feedItem · same as feedTimeline', 'utils/feedTimeline.js is gone')
-
-if (L.home && L.soloBody) {
-  group('feedItem · feedItemFor is homeView.feedItemFor and soloBodyView.logItemFor', () => {
-    for (const t of trackers) {
-      for (const e of entriesByTracker[t.uri] || []) {
-        const mine = feedItemFor(t, e)
-        ok(same(mine, L.home.feedItemFor(t, e)) && same(mine, L.soloBody.logItemFor(t, e)), `${t.value.name} ${e.rkey}`)
-      }
-    }
-    ok(feedItemFor(null, {}) === null && feedItemFor(run, null) === null && L.home.feedItemFor(run, null) === null, 'the null guard')
-  })
-} else skip('feedItem · feedItemFor is homeView.feedItemFor', 'the legacy view models are gone')
-
-if (L.profile && L.timeline) {
-  group('feedItem · same as profileView', () => {
-    for (const iso of [at(17, 7, 40), at(18, 0, 0), '2026-10-12T23:59:00Z', 'nope', null]) ok(stampOf(iso) === L.profile.stampOf(iso), `stampOf ${iso}`)
-    for (const it of [{ likeCount: 2, commentCount: 1 }, { likeCount: 1 }, { commentCount: 1 }, {}, null]) {
-      ok(engagementWord(it) === L.profile.engagementWord(it).replace(/(\d+) noted/, (m, n) => `${n} ${n === '1' ? 'like' : 'likes'}`), `engagementWord ${show(it)} (noted became likes)`)
-    }
-    // publicTracks read someone's entries back out of their feed items; the
-    // reshape must give the same reading.
-    const miraRun = T('number', 'run', { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1 }, { did: MIRA })
-    const miraRead = T('time', 'read', { name: 'Reading', inputMethod: 'clock' }, { did: MIRA })
-    const rows = [miraRun, miraRead, T('list', 'quiet', { name: 'Quiet' }, { did: MIRA })].map((t) => ({ uri: t.uri, kind: t.substrate, name: t.value.name, record: t.value }))
-    const items = [
-      { id: `at://${MIRA}/${NS}.entry/e1`, uri: `at://${MIRA}/${NS}.entry/e1`, trackerUri: miraRun.uri, date: '2026-10-18', value: 84, createdAt: at(18, 7, 0) },
-      { id: `at://${MIRA}/${NS}.entry/e2`, uri: `at://${MIRA}/${NS}.entry/e2`, trackerUri: miraRun.uri, date: '2026-10-16', value: 120, createdAt: at(16, 7, 0) },
-      { id: `at://${MIRA}/${NS}.entry/e3`, uri: `at://${MIRA}/${NS}.entry/e3`, trackerUri: miraRead.uri, date: '2026-10-18', value: 1800, createdAt: at(18, 21, 0), choice: 'Novel' },
-    ]
-    const board = L.profile.publicTracks(rows, items, { window: L.profile.weekWindow(NOW), now: NOW })
-    const back = entriesFromItems(items)
-    rows.forEach((r, i) => {
-      const entries = back[r.uri] || []
-      const reading = entries.length ? L.timeline.formatReading(trackerFromRow(r), entries, NOW) : ''
-      ok(reading === board.tracks[i].reading, `${r.name}: the same reading from the reshaped entries (${reading})`)
-    })
-  })
-} else skip('feedItem · same as profileView', 'utils/profileView.js is gone')
-
-if (L.feedView) {
-  group('feedItem · isNotes is FeedView’s', () => {
-    for (const it of [{ substrate: 'list' }, { substrate: 'dataset' }, { substrate: 'game' }, { type: 'milestone' }, { substrate: 'time' }, { substrate: 'number' }, {}]) {
-      ok(isNotes(it) === L.feedView.isNotes(it), show(it))
-    }
-  })
-} else skip('feedItem · isNotes is FeedView’s', 'FeedView.jsx is gone')
-
 /* ==========================================================================
    levelText
    ========================================================================== */
@@ -814,15 +614,6 @@ group('levelText · pinned', () => {
   ok(levelWords(levels[4]).pct === 100 && levelWords(levels[4]).left === 0, 'over-full clamps')
   ok(levelWords(levels[5]).span === 0 && levelWords().head === 'undefined', 'no progress reads 0')
 })
-if (L.profile) {
-  group('levelText · same as profileView.levelWords', () => {
-    for (const l of levels) {
-      const a = L.profile.levelWords(l)
-      const b = levelWords(l)
-      ok(a.head === b.head && a.xp === b.xp && a.pct === b.pct && a.into === b.into && a.span === b.span, `level ${l.level}`)
-    }
-  })
-} else skip('levelText · same as profileView.levelWords', 'utils/profileView.js is gone')
 
 /* ==========================================================================
    notifications
@@ -860,32 +651,6 @@ group('notifications · pinned', () => {
   ok(days[0].count === 3 && days[0].countText === '3 notifications' && days[4].countText === '1 notification', 'the counts')
   ok(same(days[0].rows.map((r) => r.n.id), [1, 2, 10]), 'rows keep their order inside a day')
 })
-if (L.notif && L.notifStore) {
-  group('notifications · same as NotificationsSheet', () => {
-    for (const n of rowsN) {
-      const legacyText = L.notif.textFor(n)
-      const rewritten = legacyText.replace('a league', 'a challenge').replace('your league', 'your challenge').replace('noted your mark', 'liked your entry')
-      ok(textFor(n) === rewritten, `textFor ${n.type}: ${textFor(n)} vs ${legacyText}`)
-      ok(notificationTime(n) === L.notifStore.tsOf(n) || (Number.isNaN(notificationTime(n)) && Number.isNaN(L.notifStore.tsOf(n))), `notificationTime is tsOf (${n.id})`)
-      const calls = (globalThis.__navCalls ||= [])
-      calls.length = 0
-      L.notif.navigate(n)
-      const call = calls[0] || null
-      const want = !call ? null : call[0] === 'profile' ? { kind: 'profile', did: call[1], handle: call[2]?.handle || null } : { kind: call[0], uri: call[1] }
-      ok(same(targetFor(n), want), `targetFor ${n.id} is where navigate went (${show(want)})`)
-    }
-    for (const [k, v] of Object.entries(L.notif.TYPE_WORD)) ok(TYPE_WORD[k] === (k === 'like' ? 'Like' : v), `TYPE_WORD ${k}`)
-    // The legacy sort put the unreadable "Earlier" group first; it is last now.
-    const a = L.notif.groupByDay(rowsN, NOW).sort((x, y) => (x.key === 'unknown') - (y.key === 'unknown'))
-    const b = groupByDay(rowsN, NOW)
-    ok(same(a.map((d) => d.key), b.map((d) => d.key)), 'the same days, "Earlier" moved last')
-    a.forEach((d, i) => {
-      ok(same(d.rows.map((r) => r.n.id), b[i].rows.map((r) => r.n.id)), `the same rows on ${d.key}`)
-      ok(d.count === `${b[i].count} ${b[i].count === 1 ? 'item' : 'items'}`, `the same count on ${d.key}`)
-      ok((d.sub === '· today') === b[i].today, `today on ${d.key}`)
-    })
-  })
-} else skip('notifications · same as NotificationsSheet', 'NotificationsSheet.jsx is gone')
 
 /* ==========================================================================
    shareTriggers
@@ -909,12 +674,6 @@ group('shareTriggers · pinned', () => {
   const labels = Object.values(TRIGGERS).flat().map((t) => t.label)
   ok(labels.every((l) => /^[A-Z][a-z ]+$/.test(l)), 'every label is sentence case')
 })
-if (L.share) {
-  group('shareTriggers · same as ShareSettings', () => {
-    ok(same(TRIGGERS, L.share.TRIGGERS), 'the trigger lists')
-    for (const t of triggerTrackers) ok(same(triggersFor(t), L.share.triggersFor(t)), `triggersFor ${t.substrate} ${t.value.goal?.type || 'no goal'}`)
-  })
-} else skip('shareTriggers · same as ShareSettings', 'ShareSettings.jsx is gone')
 
 /* ==========================================================================
    shareText payloads, richtext, engagement, connection
@@ -962,7 +721,6 @@ group('richtext · the budget and the host', () => {
   ok(postBudget('x'.repeat(320), []).left === 0, 'never below 0')
   ok(postBudget(null, null).used === 0, 'nothing')
   ok(hostOf('https://bsky.app/profile/x?ref=1') === 'bsky.app' && hostOf('not a url') === 'not a url', 'hostOf')
-  if (L.compose) for (const u of ['https://a.b/c', 'http://x:8080/y', 'nope', '', undefined]) ok(hostOf(u) === L.compose.hostOf(u), `hostOf is BskyComposeSheet's (${u})`)
 })
 
 group('engagement · likeCountWithLocal', () => {
@@ -977,9 +735,6 @@ group('engagement · likeCountWithLocal', () => {
 
 group('connection · the preview', () => {
   ok(looksLikeNsid('app.bsky.feed.post') && looksLikeNsid(' fm.teal.alpha.feed.play ') && !looksLikeNsid('app.bsky') && !looksLikeNsid('1app.bsky.x') && !looksLikeNsid(''), 'looksLikeNsid')
-  if (L.lexicon) {
-    for (const s of ['app.bsky.feed.post', 'a.b.c', 'a.b', 'A.B.C-d', 'a..b.c', 'a.b.c ', '', 'x.y.z.w', '9.a.b']) ok(looksLikeNsid(s) === L.lexicon.looksLikeNsid(s), `looksLikeNsid is LexiconPicker's (${s})`)
-  }
   ok(previewWindowStart({ connectedAt: at(10, 12, 0) }, NOW) === '2026-10-10' && previewWindowStart({}, NOW) === '2026-10-18' && previewWindowStart(null, NOW) === '2026-10-18', 'the past ends at connectedAt, else today')
   const res = { records: 9, capped: false, entries: [{ value: { date: '2026-10-09', value: 25 } }, { value: { date: '2026-10-10', value: 15 } }, { value: { date: '2026-10-18', value: 10 } }] }
   const s = summarizePreview(res, { metric: 'sum', connectedAt: at(10, 12, 0) }, 1, NOW)
@@ -992,17 +747,28 @@ group('connection · the preview', () => {
    onboarding and preset shapes
    ========================================================================== */
 
+// What the legacy Onboarding.jsx#buildGroups made of each pick (compared
+// with it pick by pick until the swap): each chooser and how many presets it
+// suggests, in order.
 const selections = [
-  [[], false],
-  [[], true],
-  [['athlete'], false],
-  [['athlete', 'reader'], true],
-  [['reader', 'athlete'], true],
-  [['musiclover', 'cinephile', 'gamer'], false],
-  [PERSONAS.map((p) => p.id), true],
-  [['nobody'], false],
+  [[], false, []],
+  [[], true, ['essentials:5']],
+  [['athlete'], false, ['athlete:7']],
+  [['athlete', 'reader'], true, ['essentials:5', 'athlete:6', 'reader:6']],
+  [['reader', 'athlete'], true, ['essentials:5', 'athlete:6', 'reader:6']],
+  [['musiclover', 'cinephile', 'gamer'], false, ['cinephile:4', 'musiclover:3', 'gamer:3']],
+  [
+    PERSONAS.map((p) => p.id),
+    true,
+    ['essentials:5', 'athlete:6', 'writer:5', 'artist:4', 'engineer:5', 'parent:4', 'student:4', 'gardener:5', 'farmer:4', 'cook:4', 'musician:4', 'reader:6', 'cinephile:3', 'musiclover:3', 'taster:3', 'gamer:3'],
+  ],
+  [['nobody'], false, []],
 ]
 group('onboarding · the suggestions', () => {
+  for (const [sel, ess, want] of selections) {
+    const got = buildGroups(sel, ess).map((x) => `${x.persona.id}:${x.presets.length}`)
+    ok(same(got, want), `buildGroups(${sel.length > 3 ? 'every persona' : sel.join(', ') || 'none'}${ess ? ' + essentials' : ''}): ${show(got)}`)
+  }
   const g = buildGroups(['reader', 'athlete'], true)
   ok(same(g.map((x) => x.persona.id), ['essentials', 'athlete', 'reader']), 'essentials first, then catalogue order, never pick order')
   const ids = groupPresetIds(g)
@@ -1034,11 +800,6 @@ group('onboarding · the suggestions', () => {
   ok(same(seedItemsFor(g, []), { items: [], picked: [] }), 'nothing enabled')
   ok(needsOnboarding({ status: 'ready', loadedAt: 1, trackers: [], folders: [] }, { online: true }) === true && needsOnboarding({ status: 'ready', loadedAt: 1, trackers: [run] }, {}) === false, 'needsOnboarding is untouched')
 })
-if (L.onboarding) {
-  group('onboarding · buildGroups is Onboarding’s', () => {
-    for (const [sel, ess] of selections) ok(same(buildGroups(sel, ess), L.onboarding.buildGroups(sel, ess)), `${sel.join(',') || 'none'} ${ess ? '+ essentials' : ''}`)
-  })
-} else skip('onboarding · buildGroups is Onboarding’s', 'Onboarding.jsx is gone')
 
 group('presetShape · pinned', () => {
   ok(shapeOf(null) === 'bars' && shapeOf({ substrate: 'number', inputMethod: 'toggle' }) === 'yesno' && shapeOf({ substrate: 'list', inputMethod: 'choice' }) === 'choice', 'shapes')
@@ -1046,12 +807,6 @@ group('presetShape · pinned', () => {
   ok(personaShape({ presetIds: ['a', 'b'] }, (id) => (id === 'a' ? { substrate: 'number', inputMethod: 'toggle' } : { substrate: 'time' })) === 'clips', 'the first shape that isn’t yes/no')
   ok(personaShape({ presetIds: ['a'] }, () => ({ substrate: 'number', inputMethod: 'toggle' })) === 'yesno', 'all yes/no reads yes/no')
 })
-if (L.miniLane && L.personaGrid) {
-  group('presetShape · same as MiniLane and PersonaGrid', () => {
-    for (const p of [...Object.values(PRESETS), null, {}, { substrate: 'game' }, { substrate: 'project' }]) ok(shapeOf(p) === L.miniLane.shapeOf(p), `shapeOf ${p?.id || show(p)}`)
-    for (const persona of [...PERSONAS, ESSENTIALS]) ok(personaShape(persona) === L.personaGrid.personaShape(persona), `personaShape ${persona.id}`)
-  })
-} else skip('presetShape · same as MiniLane and PersonaGrid', 'the onboarding components are gone')
 
 /* ==========================================================================
    reportService.SUBJECT_LABEL
@@ -1061,7 +816,6 @@ if (reportService) {
   group('reportService · SUBJECT_LABEL', () => {
     ok(same(reportService.SUBJECT_LABEL, { account: 'account', tracker: 'tracker', entry: 'entry', challenge: 'challenge' }), 'tracker, entry and challenge (were track, mark and league)')
     ok(reportService.subjectLabel('entry') === 'entry' && reportService.subjectLabel('nope') === 'content' && reportService.subjectLabel() === 'content', 'subjectLabel')
-    for (const leg of [L.moderation, L.report].filter(Boolean)) ok(same(Object.keys(leg.SUBJECT_LABEL).sort(), Object.keys(reportService.SUBJECT_LABEL).sort()), 'the legacy sheets name the same subject types')
     ok(typeof reportService.submitReport === 'function' && Array.isArray(reportService.REPORT_REASONS), 'the kept exports are still there')
   })
 } else skip('reportService · SUBJECT_LABEL', 'esbuild is not installed')
@@ -1099,18 +853,31 @@ const HOOKS = [
   'useLeaderboard',
   'useBskyCompose',
 ].map((h) => `src/hooks/${h}.js`)
-const LEGACY_UTILS = ['timeline', 'homeView', 'soloView', 'soloBodyView', 'profileView', 'leaguesView', 'insightsView', 'trackSettingsView', 'createView', 'feedTimeline', 'sheetRoutes', 'navConfig', 'navDirection']
-const forbidden = (p) =>
-  p.startsWith('src/components/') ||
-  p.startsWith('src/ui/') ||
-  p.startsWith('src/app/') ||
-  p === 'src/state/chromeStore.js' ||
-  p === 'src/state/timelineStore.js' ||
-  LEGACY_UTILS.some((u) => p === `src/utils/${u}.js`)
+// Kept modules no screen imports yet (data-map §2 "unreferenced salvage"
+// names the plan item that first will). Bundling them here means a break in
+// one shows now rather than in the phase that picks it up; they get the same
+// import rule, not a run.
+const SALVAGE = [
+  'src/constants/features.js',
+  'src/constants/emojis.js',
+  'src/hooks/useElementWidth.js',
+  'src/hooks/useEscapeClose.js',
+  'src/hooks/useKeyboardInset.js',
+  'src/hooks/useSpaceLeaderboard.js',
+  'src/hooks/useWakeLock.js',
+  'src/services/discoveryService.js',
+  'src/utils/agentInstructions.js',
+  'src/utils/emojiSearch.js',
+  'src/utils/exportData.js',
+  'src/utils/pace.js',
+]
+// The UI layers a model or a hook never reaches (architecture.md rules 1-2):
+// the primitives and the shell. The legacy UI they were salvaged from is gone.
+const forbidden = (p) => p.startsWith('src/ui/') || p.startsWith('src/app/')
 
 if (esbuild) {
-  await group('import rules · the new code reaches no legacy UI', async () => {
-    for (const rel of [...PURE, ...HOOKS, 'src/services/reportService.js']) {
+  await group('import rules · the salvaged code reaches no UI layer', async () => {
+    for (const rel of [...PURE, ...HOOKS, ...SALVAGE, 'src/services/reportService.js']) {
       let inputs = []
       let graph = {}
       try {
@@ -1131,14 +898,12 @@ if (esbuild) {
         ok(false, `${rel} bundles: every import resolves (${String(e?.message || e).slice(0, 300)})`)
         continue
       }
-      // Walk the imports, but not into the kept data layer (src/state): the
-      // store's own couplings to the legacy UI (trackerStore → uiStore →
-      // sheetRoutes) are data-map §8's to cut at the swap, not this code's.
+      // Walk the whole graph, the kept data layer (src/state) included: the
+      // swap cut the store's couplings to the legacy UI (data-map §8).
       const seen = new Set([rel])
       const queue = [rel]
       while (queue.length) {
         const at = queue.shift()
-        if (at !== rel && at.startsWith('src/state/')) continue
         for (const imp of graph[at]?.imports || []) {
           if (imp.external || seen.has(imp.path)) continue
           seen.add(imp.path)
@@ -1146,7 +911,7 @@ if (esbuild) {
         }
       }
       const bad = [...seen].filter(forbidden)
-      ok(bad.length === 0, `${rel} imports no legacy UI${bad.length ? ` (${bad.join(', ')})` : ''}`)
+      ok(bad.length === 0, `${rel} reaches nothing in src/ui or src/app${bad.length ? ` (${bad.join(', ')})` : ''}`)
       if (PURE.includes(rel)) {
         const impure = inputs.filter((p) => !p.startsWith('src/utils/') && !p.startsWith('src/constants/'))
         ok(impure.length === 0, `${rel} is pure: only src/utils and src/constants${impure.length ? ` (${impure.join(', ')})` : ''}`)

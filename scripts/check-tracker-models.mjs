@@ -3,18 +3,14 @@
  * check-tracker-models — the salvaged tracker models' test bench
  * (data-map §7.1, plan P2.11).
  *
- * The legacy UI is being deleted, so the logic it carried was moved into kept
- * pure modules under src/utils/. While BOTH copies still exist, this script
- * runs them side by side on the same stored shapes and asserts the new one
- * says what the old one said: exactly where the behaviour is unchanged, the
- * same figures where only the copy was rewritten (spec §7), and the named
- * fixes where it was meant to change. Once the legacy files are gone, drop
- * the legacy imports and keep the pinned expectations.
+ * The legacy UI's logic was moved into kept pure modules under src/utils/
+ * before the swap deleted it (D-7). Until then this script ran both copies
+ * side by side; what is left are the pinned expectations: the figures and
+ * words each module must produce for the stored shapes below, the named fixes
+ * (spec §7 copy, the linked-step and descriptor fixes), and one render of
+ * every salvaged hook against a stubbed store.
  *
  *   node scripts/check-tracker-models.mjs     → exits 0, prints a line per group
- *   CHECK_WITHOUT_LEGACY=1 node scripts/check-tracker-models.mjs
- *       → the same run as if the legacy modules were deleted: every check
- *         that reads one is skipped, the pinned ones still pass
  */
 
 // A pinned zone, so a run reads the same on every machine (like check-checkin).
@@ -46,67 +42,6 @@ import * as game from '../src/utils/game.js'
 import * as charts from '../src/utils/charts.js'
 import * as completions from '../src/utils/completions.js'
 
-// ---- the legacy copies they were salvaged from (optional) ------------------
-// P2.11 deletes these with the legacy UI (D-7), so none is a static import: a
-// module that is gone (or no longer loads) becomes the GONE stand-in below,
-// and every check that touches it counts as skipped while the pinned checks
-// (the ones that never read legacy code) run on. The script keeps working
-// through the deletion commit and after it.
-let legacyTouched = false
-let legacySkipped = 0
-const legacyMissing = []
-const NO_ITER = () => [][Symbol.iterator]()
-// Any touch of a gone module (a property, a call, a loop, a string, JSON)
-// flags the check being built and yields GONE again; a loop over it is empty.
-const GONE = new Proxy(() => {}, {
-  get(_, key) {
-    legacyTouched = true
-    if (key === 'then') return undefined
-    if (key === Symbol.iterator) return NO_ITER
-    if (key === Symbol.toPrimitive) return () => ''
-    if (key === 'toJSON') return () => null
-    return GONE
-  },
-  apply() {
-    legacyTouched = true
-    return GONE
-  },
-  has() {
-    legacyTouched = true
-    return false
-  },
-  ownKeys() {
-    legacyTouched = true
-    return []
-  },
-})
-// `CHECK_WITHOUT_LEGACY=1 node scripts/check-tracker-models.mjs` runs as if
-// the legacy UI were already deleted: the dry run for the P2.11 commit.
-const WITHOUT_LEGACY = !!process.env.CHECK_WITHOUT_LEGACY
-async function legacyModule(rel) {
-  if (WITHOUT_LEGACY) {
-    legacyMissing.push(rel)
-    return GONE
-  }
-  try {
-    return await import(rel)
-  } catch {
-    legacyMissing.push(rel)
-    return GONE
-  }
-}
-const L = await legacyModule('../src/utils/timeline.js')
-const homeView = await legacyModule('../src/utils/homeView.js')
-const soloView = await legacyModule('../src/utils/soloView.js')
-const soloBody = await legacyModule('../src/utils/soloBodyView.js')
-const tsView = await legacyModule('../src/utils/trackSettingsView.js')
-const createView = await legacyModule('../src/utils/createView.js')
-const insightsView = await legacyModule('../src/utils/insightsView.js')
-const profileView = await legacyModule('../src/utils/profileView.js')
-const sheetRoutes = await legacyModule('../src/utils/sheetRoutes.js')
-const mtSpec = await legacyModule('../src/components/mt/spec.js')
-const mtNum = await legacyModule('../src/components/mt/num.js')
-
 import { deriveGoalStatus } from '../src/utils/goals.js'
 import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
@@ -115,12 +50,6 @@ let failures = 0
 let checks = 0
 
 function ok(cond, what) {
-  // A check that read a deleted legacy module compares against nothing.
-  if (legacyTouched) {
-    legacyTouched = false
-    legacySkipped++
-    return
-  }
   checks++
   if (!cond) {
     failures++
@@ -130,30 +59,16 @@ function ok(cond, what) {
 
 function group(name, fn) {
   console.log(name)
-  legacyTouched = false
   fn()
 }
 
 async function groupAsync(name, fn) {
   console.log(name)
-  legacyTouched = false
   await fn()
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-// The figures a reading carries, in order: the arithmetic, without the words.
-const digits = (s) => String(s ?? '').match(/\d+(?:[.,]\d+)*/g) || []
-const sameDigits = (a, b) => same(digits(a), digits(b))
 const noEmDash = (s) => !String(s ?? '').includes('—')
-// Seconds out of a duration in either voice: '0:35', '1:31', '1h 06m', '35m', '2h'.
-const secsOf = (s) => {
-  const t = String(s ?? '')
-  const clock = t.match(/(\d+):(\d{2})/)
-  if (clock) return Number(clock[1]) * 3600 + Number(clock[2]) * 60
-  const h = t.match(/(\d+)h/)
-  const m = t.match(/(\d+)m\b/)
-  return (h ? Number(h[1]) * 3600 : 0) + (m ? Number(m[1]) * 60 : 0)
-}
 // Run fn and return what it printed through console.warn (the pure modules
 // warn when a project is read without the trackers its linked steps need).
 const captureWarn = (fn) => {
@@ -172,7 +87,7 @@ const canon = (o) => (Array.isArray(o) ? o.map(canon) : o && typeof o === 'objec
 const deq = (a, b) => same(canon(a), canon(b))
 
 /* ==========================================================================
-   Fixtures: the stored shapes, not convenient ones (as check-timeline).
+   Fixtures: the stored shapes, not convenient ones (as check-checkin).
    ========================================================================== */
 
 // A pinned moment: a Saturday afternoon, five earlier days in its week.
@@ -384,7 +299,6 @@ const entriesByTracker = {
 }
 
 const runningTimer = { trackerUri: reading.uri, startedAt: at(0, 13, 50), category: 'Papers', note: null }
-const WEEK_L = L.windowFor('week', NOW, NOW)
 const WEEK = dates.weekWindow(NOW, NOW)
 const live = trackers.filter((t) => !t.value?.archivedAt)
 const eOf = (t) => entriesByTracker[t.uri] || []
@@ -394,30 +308,14 @@ const eOf = (t) => entriesByTracker[t.uri] || []
    ========================================================================== */
 
 group('dates', () => {
-  for (let n = -400; n <= 400; n += 37) {
-    const d = new Date(NOW)
-    d.setDate(d.getDate() + n)
-    ok(dates.dayKey(d) === L.dayKey(d), `dayKey ${n}`)
-    ok(dates.dayName(d) === L.dayName(d), `dayName ${n}`)
-    ok(dates.isoWeek(d) === L.isoWeek(d), `isoWeek ${n}`)
-    const k = dates.dayKey(d)
-    ok(dates.parseDayKey(k).getTime() === L.parseDayKey(k).getTime(), `parseDayKey ${k}`)
-    ok(dates.dayName(k) === L.dayName(k), `dayName of a key ${k}`)
-    const w = dates.weekWindow(d, NOW)
-    const lw = L.windowFor('week', d, NOW)
-    ok(w.start.getTime() === lw.start.getTime() && w.end.getTime() === lw.end.getTime(), `weekWindow span ${n}`)
-    ok(
-      same(
-        w.cols,
-        lw.cols.map((c) => ({ key: c.key, label: c.label, long: c.long, short: c.short, today: c.today, future: c.future })),
-      ),
-      `weekWindow cols ${n}`,
-    )
-    for (const delta of [-3, -1, 0, 2]) {
-      ok(dates.shiftWeek(d, delta).getTime() === L.shiftAnchor('week', d, delta).getTime(), `shiftWeek ${n} ${delta}`)
-    }
-  }
-  ok(dates.dayKey() === L.dayKey(), 'dayKey defaults to now')
+  // Pinned from the engine they were salvaged from (until the swap this group
+  // compared the two copies on dates ±400 days around NOW).
+  ok(dates.dayKey(NOW) === '2026-09-19' && dates.dayName(NOW) === 'Sat 19' && dates.dayName('2026-09-14') === 'Mon 14', 'dayKey and dayName')
+  ok(dates.isoWeek(NOW) === 38 && dates.isoWeek(new Date(2027, 0, 1)) === 53, 'isoWeek, a 53-week year included')
+  ok(dates.parseDayKey('2026-09-19').getTime() === new Date(2026, 8, 19).getTime(), 'parseDayKey is local midnight')
+  ok(same([-1, 0, 2].map((n) => dates.dayKey(dates.shiftWeek(NOW, n))), ['2026-09-12', '2026-09-19', '2026-10-03']), 'shiftWeek moves whole weeks')
+  ok(dates.hhmm(at(0, 9, 5)) === '09:05' && ['', null, 'nonsense'].every((x) => dates.hhmm(x) === ''), 'hhmm of a stamp, and of nothing')
+  ok(dates.shortDate(at(0, 9, 5)) === 'Sep 19' && dates.shortDate('') === '' && dates.shortDate('2026-08-20') === 'Aug 20', 'shortDate')
   ok(WEEK.cols.length === 7 && WEEK.cols[0].short === 'Mon', 'a week runs Monday to Sunday')
   ok(WEEK.cols.filter((c) => c.today).length === 1 && WEEK.cols[5].today, 'Saturday is today in the pinned week')
   ok(WEEK.cols[6].future && !WEEK.cols[4].future, 'Sunday is still to come')
@@ -428,19 +326,11 @@ group('dates', () => {
   ok(same(dst.cols.map((c) => c.key), ['2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25']), 'the DST week keeps seven local days')
   ok(dst.end.getHours() === 0 && dst.end.getDate() === 26, 'it ends at local midnight after the change')
 
-  ok(same(dates.weekDays(NOW), soloView.weekDays(NOW)), 'weekDays matches soloView')
   ok(dates.weekDays(NOW)[6].today && dates.weekDays(NOW)[0].key === day(-6), 'weekDays: today last, six days back first')
 
-  const ordered = soloBody.newestFirst(eOf(strength))
-  ok(same(dates.groupByDay(ordered, NOW), soloBody.groupByDay(ordered, NOW)), 'groupByDay matches soloBodyView')
   ok(same(dates.groupByDay(eOf(water), NOW).map((g) => g.sub), ['', '', 'today']), 'groupByDay marks today')
 
-  for (const iso of [at(0, 9, 5), at(-3, 23, 59), '', null, 'nonsense', '2026-08-20']) {
-    ok(dates.hhmm(iso) === soloBody.hhmm(iso), `hhmm(${iso}) matches soloBodyView`)
-    ok(dates.shortDate(iso) === soloBody.shortDate(iso), `shortDate(${iso}) matches soloBodyView`)
-  }
   ok(dates.hhmm(new Date(2026, 0, 1, 7, 3)) === '07:03', 'hhmm takes a Date')
-  ok(dates.hhmm(new Date(2026, 0, 1, 7, 3)) === mtNum.hhmm(new Date(2026, 0, 1, 7, 3)), 'hhmm matches mt/num for a Date')
 
   ok(dates.dateToIso('2026-10-31') === new Date(2026, 9, 31).toISOString(), 'dateToIso is local midnight')
   ok(dates.dateToIso('2026-1-31') === undefined && dates.dateToIso('') === undefined && dates.dateToIso('2026-02-31x') === undefined, 'dateToIso refuses what is not a date')
@@ -456,9 +346,6 @@ group('dates', () => {
    ========================================================================== */
 
 group('duration, num, clock', () => {
-  for (const s of [0, 1, 29, 30, 59, 60, 61, 89, 90, 2520, 3599, 3600, 3660, 5520, 9840, 36000, 86399, -5, null, 'x']) {
-    ok(duration.hoursMins(s) === L.hoursMins(s), `hoursMins(${s}) matches timeline`)
-  }
   const padded = [
     [0, '0m'],
     [null, '0m'],
@@ -473,25 +360,18 @@ group('duration, num, clock', () => {
   ]
   for (const [s, want] of padded) ok(duration.formatDurationPadded(s) === want, `formatDurationPadded(${s}) → ${want}`)
   ok(duration.formatDuration(3960) === '1h 6m', 'formatDuration is unchanged')
-  for (const s of [0, 59, 60, 2520, 3600, 3660, 3959, 5520, 7200, 86399, -5, null, 'x']) {
-    ok(duration.hoursSpaced(s) === L.hoursSpaced(s), `hoursSpaced(${s}) matches timeline: ${duration.hoursSpaced(s)}`)
-  }
+  // Pinned from the engine's clock-face and spaced voices (timeline.js).
+  const clockFace = [[0, '0:00'], [59, '0:01'], [2520, '0:42'], [3600, '1:00'], [5520, '1:32'], [86399, '24:00'], [-5, '0:00'], [null, '0:00']]
+  for (const [s, want] of clockFace) ok(duration.hoursMins(s) === want, `hoursMins(${s}) → ${want}`)
+  const spaced = [[0, '0 min'], [59, '1 min'], [2520, '42 min'], [3600, '1 h'], [3660, '1 h 01'], [3959, '1 h 06'], [7200, '2 h'], [null, '0 min']]
+  for (const [s, want] of spaced) ok(duration.hoursSpaced(s) === want, `hoursSpaced(${s}) → ${want}`)
 
-  for (const [v, lo, hi] of [[5, 0, 10], [-1, 0, 10], [11, 0, 10]]) ok(num.clamp(v, lo, hi) === mtNum.clamp(v, lo, hi), `clamp(${v})`)
-  for (const [raw, step, lo, hi] of [[13, 5, 0, 100], [0.123, 0.01, 0, 1], [150, 10, 0, 100], [-3, 2, 0, 9]]) {
-    ok(num.snapToStep(raw, step, lo, hi) === mtNum.snapToStep(raw, step, lo, hi), `snapToStep(${raw}, ${step})`)
-  }
-  for (const [v, lo, hi] of [[5, 0, 10], [5, 5, 5], [20, 0, 10]]) {
-    ok(num.ratio(v, lo, hi) === mtNum.ratio(v, lo, hi), `ratio(${v})`)
-    ok(num.pct(v, lo, hi) === mtNum.pct(v, lo, hi), `pct(${v})`)
-    ok(num.pctStr(v, lo, hi) === mtNum.pctStr(v, lo, hi), `pctStr(${v})`)
-  }
-  for (const n of ['', 'mira', 'Mira Okafor', '@jonas.berg', 'a-b-c', null]) ok(num.initials(n) === mtNum.initials(n), `initials(${n})`)
+  // Pinned from mt/num.js, which num.js replaced.
+  ok(num.clamp(5, 0, 10) === 5 && num.clamp(-1, 0, 10) === 0 && num.clamp(11, 0, 10) === 10, 'clamp')
+  ok(num.snapToStep(13, 5, 0, 100) === 15 && num.snapToStep(0.123, 0.01, 0, 1) === 0.12 && num.snapToStep(150, 10, 0, 100) === 100 && num.snapToStep(-3, 2, 0, 9) === 0, 'snapToStep rounds to the step, inside the bounds')
+  ok(same([num.ratio(5, 0, 10), num.pct(5, 0, 10), num.pctStr(5, 0, 10)], [0.5, 50, '50%']) && num.ratio(5, 5, 5) === 0 && num.pctStr(20, 0, 10) === '100%', 'ratio, pct and pctStr: an empty span is 0, past the top is 100%')
+  ok(same(['', 'mira', 'Mira Okafor', '@jonas.berg', 'a-b-c', null].map((n) => num.initials(n)), ['?', 'MI', 'MO', 'JB', 'AB', '?']), 'initials')
 
-  ok(clock.LAST_CLOCK_KEY === homeView.LAST_CLOCK_KEY && clock.LAST_CLOCK_KEY === 'tracker-last-clock', 'the storage key is kept')
-  for (const [s, nowMs] of [[at(0, 13, 50), NOW.getTime()], ['', NOW.getTime()], [at(0, 15, 0), NOW.getTime()]]) {
-    ok(clock.elapsedSeconds(s, nowMs) === homeView.elapsedSeconds(s, nowMs), `elapsedSeconds(${s})`)
-  }
   ok(clock.elapsedSeconds(at(0, 13, 50), NOW.getTime()) === 42 * 60, 'a clock started 42 minutes ago reads 2520 s')
 
   // Device memory, through a stand-in localStorage.
@@ -500,7 +380,6 @@ group('duration, num, clock', () => {
   ok(clock.readLastClock('did:plc:a') === null, 'nothing remembered yet')
   clock.writeLastClock('did:plc:a', reading.uri)
   clock.writeLastClock('did:plc:b', 'at://x/y/z')
-  ok(clock.readLastClock('did:plc:a') === reading.uri && homeView.readLastClock('did:plc:a') === reading.uri, 'both copies read the same memory')
   ok(clock.readLastClock(null) === null, 'no DID, no memory')
   mem.set(clock.LAST_CLOCK_KEY, '{not json')
   ok(clock.readLastClock('did:plc:a') === null, 'a broken memory reads as none')
@@ -529,46 +408,42 @@ group('permalinks', () => {
     null,
     'at://did:plc:x/only-two',
   ]
-  for (const u of uris) {
-    ok(same(permalinks.splitAtUri(u), sheetRoutes.splitAtUri(u)), `splitAtUri(${u})`)
-    for (const suffix of [undefined, 'edit', 'edit/goal', 'history', 'log']) {
-      ok(permalinks.recordPathForUri(u, suffix) === sheetRoutes.recordPathForUri(u, suffix), `recordPathForUri(${u}, ${suffix})`)
-    }
-  }
   ok(permalinks.recordPathForUri(run.uri) === '/profile/did:plc:test/to.atpota.tracker.number/run', 'the public permalink shape')
   ok(
     permalinks.recordPathForUri(uris[2]) === '/space/did:plc:auth/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky',
     'the space permalink shape',
   )
   const space = { authority: 'did:plc:auth', type: 'to.atpota.tracker.space.group', skey: '3kx' }
-  ok(permalinks.recordUri('did:plc:me', C.time, '3ky', space) === sheetRoutes.recordUri('did:plc:me', C.time, '3ky', space), 'recordUri in a space')
-  ok(permalinks.recordUri('did:plc:me', C.time, '3ky') === sheetRoutes.recordUri('did:plc:me', C.time, '3ky'), 'recordUri in public')
   ok(permalinks.recordUri('did:plc:me', C.time, '3ky', space) === uris[2], 'recordUri round-trips a space uri')
 
-  const paths = [
-    '/profile/did:plc:me',
-    '/profile/alice.bsky.social/activity',
-    '/profile/did:plc:me/people',
-    '/profile/did:plc:me/to.atpota.tracker.number/run',
-    '/profile/did:plc:me/to.atpota.tracker.number/run/edit',
-    '/profile/did:plc:me/to.atpota.tracker.number/run/edit/goal',
-    '/profile/did:plc:me/to.atpota.tracker.number/run/history',
-    '/profile/did:plc:me/to.atpota.tracker.list/x/log',
-    '/profile/did:plc:me/nsid',
-    '/profile/edit',
-    '/profile',
-    '/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky',
-    '/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky/edit/categories',
-    '/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time',
-    '/space/a%3Ab/t/k/d/n/r/log',
-    '/trackers',
-    '',
-    null,
+  // Pinned from sheetRoutes, which permalinks replaced (the two were compared
+  // path by path until the swap). These paths are public: posts, OG cards and
+  // referral links carry them, so they must keep parsing the same way.
+  const rec = (actor, nsid, rkey, extra) => ({ kind: 'record', actor, nsid, rkey, space: null, suffix: null, ...extra })
+  const routes = [
+    ['/profile/did:plc:me', { kind: 'profile', actor: 'did:plc:me', tab: null }],
+    ['/profile/alice.bsky.social/activity', { kind: 'profile', actor: 'alice.bsky.social', tab: 'activity' }],
+    ['/profile/did:plc:me/nsid', { kind: 'profile', actor: 'did:plc:me', tab: null }],
+    ['/profile/did:plc:me/to.atpota.tracker.number/run', rec('did:plc:me', C.number, 'run')],
+    ['/profile/did:plc:me/to.atpota.tracker.number/run/history', rec('did:plc:me', C.number, 'run', { suffix: 'history' })],
+    ['/profile/did:plc:me/to.atpota.tracker.list/x/log', rec('did:plc:me', C.list, 'x', { suffix: 'log' })],
+    ['/profile/did:plc:me/to.atpota.tracker.number/run/edit/goal', { kind: 'record-edit', actor: 'did:plc:me', nsid: C.number, rkey: 'run', space: null, section: 'goal' }],
+    [
+      '/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky/edit/categories',
+      { kind: 'record-edit', actor: 'did:plc:me', nsid: C.time, rkey: '3ky', space: { authority: 'did:plc:auth', type: 't', skey: '3kx' }, section: 'categories' },
+    ],
+    ['/space/a%3Ab/t/k/d/n/r/log', rec('d', 'n', 'r', { space: { authority: 'a:b', type: 't', skey: 'k' }, suffix: 'log' })],
+    ['/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time', null],
+    ['/profile/edit', null],
+    ['/trackers', null],
+    ['', null],
+    [null, null],
   ]
-  for (const p of paths) ok(same(permalinks.parseRecordRoute(p), sheetRoutes.parseRecordRoute(p)), `parseRecordRoute(${p})`)
-  for (const n of [C.dataset, C.time, C.game, C.list, C.number, C.project, 'x']) {
-    ok(permalinks.composerForCollection(n) === sheetRoutes.composerForCollection(n), `composerForCollection(${n})`)
-  }
+  for (const [p, want] of routes) ok(deq(permalinks.parseRecordRoute(p), want), `parseRecordRoute(${p}): ${JSON.stringify(permalinks.parseRecordRoute(p))}`)
+  ok(deq(permalinks.splitAtUri(run.uri), { did: 'did:plc:test', collection: C.number, rkey: 'run', space: null }), 'splitAtUri of a public uri')
+  ok(deq(permalinks.splitAtUri(uris[2]), { did: 'did:plc:me', collection: C.time, rkey: '3ky', space: { authority: 'did:plc:auth', type: 'to.atpota.tracker.space.group', skey: '3kx' } }), 'splitAtUri of a space uri')
+  ok(['not-a-uri', '', null, 'at://did:plc:x/only-two'].every((u) => permalinks.splitAtUri(u) === null), 'splitAtUri of what is not a record uri')
+  ok(same([C.dataset, C.time, C.game, C.list, C.number, C.project, 'x'].map((n) => permalinks.composerForCollection(n)), ['formComposer', 'timeEntry', 'scorecard', 'logComposer', null, null, null]), 'composerForCollection')
 
   // Rewritten for the new flows (spec §6).
   const flows = [
@@ -600,30 +475,6 @@ group('permalinks', () => {
   for (const [p, want] of flows) ok(permalinks.isFlowPath(p) === want, `isFlowPath(${p}) → ${want}`)
   ok(permalinks.isFlowPath('/', { firstRun: true }) && permalinks.isFlowPath('/friends', { firstRun: true }), 'first run is a flow wherever it shows')
   ok(permalinks.isFlowPath('/friends/groups', { busy: true }) && !permalinks.isFlowPath('/friends/groups'), 'a screen holding a draft on an unnamed route says busy')
-
-  // The legacy rule, kept beside it until the swap: the same answers as
-  // sheetRoutes#isFlowPath for every path either UI routes.
-  const legacyPaths = [
-    ...flows.map(([p]) => p),
-    ...paths,
-    '/quick-log',
-    '/quick-log/edit',
-    '/folder/new',
-    '/challenges/new',
-    '/compose',
-    '/moderate',
-    '/report',
-    '/insights/report',
-    '/insights/chart',
-    '/settings/groups/new',
-    '/timer/reconcile',
-    '/settings',
-    '/feed',
-    '/log',
-    '/log/past',
-  ]
-  for (const p of legacyPaths) ok(permalinks.isLegacyFlowPath(p) === sheetRoutes.isFlowPath(p), `isLegacyFlowPath(${p}) matches the legacy rule`)
-  ok(permalinks.isLegacyFlowPath('/compose') && permalinks.isLegacyFlowPath('/profile/did:plc:me/to.atpota.tracker.list/x/log'), 'pinned: the composer pages are legacy flows')
 })
 
 /* ==========================================================================
@@ -652,19 +503,7 @@ group('project and kept', () => {
   ok(loose.start.toISOString() === at(-5, 9) && loose.end.toISOString() === at(5, 9), 'without dates the span runs first step to last')
   ok(project.projectSpan({ value: {} }, NOW).end.getTime() === NOW.getTime() + 30 * 864e5, 'with nothing, now to 30 days on')
 
-  for (const t of trackers) ok(kept.paceFor(t) === L.paceFor(t), `paceFor(${t.value.name})`)
   ok(Math.abs(kept.paceFor(run) - 20 / 7) < 1e-9, 'a weekly 20 km sum paces 2.86 a day')
-
-  // keptOnDate: identical for everything but a project with linked steps.
-  for (const t of trackers) {
-    for (const c of WEEK.cols) {
-      ok(kept.keptOnDate(t, eOf(t), c.key, NOW) === L.keptOnDate(t, eOf(t), c.key, NOW), `keptOnDate(${t.value.name}, ${c.key})`)
-    }
-    ok(kept.keptOnDate(t, eOf(t), NOW, NOW) === L.keptOnDate(t, eOf(t), NOW, NOW), `keptOnDate(${t.value.name}, a Date)`)
-  }
-  for (const c of WEEK.cols) {
-    ok(same(kept.keptOn(trackers, entriesByTracker, c.key, NOW), L.keptOn(trackers, entriesByTracker, c.key, NOW)), `keptOn(${c.key})`)
-  }
 
   // The fix: a goal-carrying project whose linked step's goal is met.
   const metWater = { ...water, uri: 'at://did:plc:test/to.atpota.tracker.number/w2' }
@@ -675,7 +514,6 @@ group('project and kept', () => {
     milestones: [{ id: 'a', title: 'A', order: 0, done: true }, { id: 'b', title: 'B', order: 1, trackerUri: metWater.uri }],
   })
   ok(deriveGoalStatus(metWater, metEntries[metWater.uri]).met === true, 'the linked goal is met')
-  ok(L.keptOnDate(proj, [], day(0), NOW) === false, 'legacy: a linked step never reads done')
   ok(kept.keptOnDate(proj, [], day(0), NOW, { trackers: [metWater], entriesByTracker: metEntries }) === true, 'fixed: the linked step reads its goal')
   let noCtxKept
   const keptWarned = captureWarn(() => (noCtxKept = kept.keptOnDate(proj, [], day(0), NOW)))
@@ -683,30 +521,11 @@ group('project and kept', () => {
   ok(keptWarned.length === 1 && keptWarned[0].startsWith('kept.keptOnDate:'), `and warns that it needs them: ${keptWarned}`)
   ok(kept.keptOn([proj, metWater], metEntries, day(0), NOW).kept === 2, 'keptOn passes the trackers along')
 
-  // ledgerRows, transposed: the same figures per cell as the legacy rows, in
-  // the spec's voice (DD1): durations "1h 31m", "Done", "A note", hidden
-  // "Nothing" and "Still to come tonight".
-  const legacyRows = L.ledgerRows(trackers, entriesByTracker, { window: WEEK_L, now: NOW })
+  // ledgerRows, transposed to one row per tracker, in the spec's voice (DD1):
+  // durations "1h 31m", "Done", "A note", hidden "Nothing" and "Still to come
+  // tonight".
   const rows = kept.ledgerRows(trackers, entriesByTracker, { window: WEEK, now: NOW })
   ok(rows.length === trackers.length && rows.every((r) => r.cells.length === 7), 'one row per tracker, a cell per day')
-  const COPY = { kept: 'Done', missed: 'Not done' }
-  for (const lr of legacyRows) {
-    for (const lc of lr.cells) {
-      const row = rows.find((r) => r.trackerUri === lc.trackerUri)
-      const t = trackers.find((x) => x.uri === lc.trackerUri)
-      const cell = row.cells.find((c) => c.date === lr.key)
-      const want = COPY[lc.text] || lc.text
-      if (t.substrate === 'time') ok(secsOf(cell.text) === secsOf(want) && cell.text === cell.figure, `ledger ${row.name} ${lr.key}: ${cell.text} is ${want} as a duration`)
-      else if (t.substrate === 'game') ok(sameDigits(cell.text, want), `ledger ${row.name} ${lr.key}: "${cell.text}" counts ${want || 'nothing'}`)
-      else if (t.substrate === 'list' || t.substrate === 'dataset') ok(!want === !cell.text && (!want || Number(want) === (Number(digits(cell.text)[0]) || 1)), `ledger ${row.name} ${lr.key}: "${cell.text}" counts ${want || 'nothing'}`)
-      else ok(cell.text === want, `ledger ${row.name} ${lr.key}: ${cell.text} = ${want}`)
-      ok(cell.blank === lc.blank, `ledger blank ${row.name} ${lr.key}`)
-      ok(noEmDash(cell.aria) && cell.aria.startsWith(`${dates.dayName(dates.parseDayKey(lr.key))}, ${row.name}: `), `ledger aria ${row.name} ${lr.key}: ${cell.aria}`)
-    }
-    // The legacy per-day kept count survives as ledgerDays.
-    const d = kept.ledgerDays(trackers, entriesByTracker, { window: WEEK, now: NOW }).find((x) => x.key === lr.key)
-    ok(d.text === lr.kept, `ledgerDays ${lr.key}: "${d.text}" = "${lr.kept}"`)
-  }
   const days7 = kept.ledgerDays(trackers, entriesByTracker, { window: WEEK, now: NOW })
   ok(days7.length === 7 && days7[6].future && days7[6].text === '' && days7[5].today && /so far$/.test(days7[5].text), `the day columns: today "so far", nothing to come (${days7.map((x) => x.text).join(' | ')})`)
   ok(rows[0].cells[6].future && rows[0].cells[6].text === '' && !rows[0].cells[6].blank && rows[0].cells[6].mark === 'future', 'Sunday is a future cell')
@@ -813,18 +632,13 @@ group('project and kept', () => {
 
 group('readings', () => {
   // Every reader gets the trackers, so a project counts its linked steps (the
-  // data-map §7.1 fix); legacy counted hand-ticked steps only.
+  // data-map §7.1 fix; the legacy readers counted hand-ticked steps only).
   const CTX = { trackers, entriesByTracker }
   const waterMet = deriveGoalStatus(water, eOf(water)).met === true
   const steps = `${waterMet ? 3 : 2} of 4`
   for (const t of trackers) {
-    const legacy = L.formatReading(t, eOf(t), NOW)
     const fresh = readings.trackerReading(t, eOf(t), NOW, CTX)
     ok(noEmDash(fresh) && !/\bwk\b|\bsess\b/.test(fresh), `trackerReading(${t.value.name}) has no Multitrack words: ${fresh}`)
-    if (t.substrate === 'project') ok(fresh === `${steps} steps` && legacy === '2 of 4 steps', `trackerReading(${t.value.name}) counts the linked step: "${fresh}" (legacy "${legacy}")`)
-    else if (t.value.inputMethod !== 'rating' || eOf(t).some((e) => e.value.date === day(0))) {
-      ok(sameDigits(fresh, legacy), `trackerReading(${t.value.name}) carries the legacy figures: "${fresh}" vs "${legacy}"`)
-    }
   }
   const pins = [
     [reading, '2h 06m this week'],
@@ -854,12 +668,8 @@ group('readings', () => {
 
   for (const t of trackers) {
     for (const c of WEEK.cols.slice(0, 6)) {
-      const lt = L.runningTotal(t, eOf(t), c.key, NOW)
       const nt = readings.runningTotal(t, eOf(t), c.key, NOW, CTX)
       if (t.substrate === 'project') ok(nt.text === `${steps} steps`, `runningTotal(${t.value.name}) counts the linked step: ${nt.text}`)
-      else if (t.value.inputMethod === 'rating') ok(nt.text === '' && lt.text === '—', `runningTotal(${t.value.name}) is silent for a rating`)
-      else if (t.substrate === 'time') ok(secsOf(nt.text) === secsOf(lt.text), `runningTotal(${t.value.name}, ${c.key}): "${nt.text}" vs "${lt.text}"`)
-      else ok(sameDigits(nt.text, lt.text), `runningTotal(${t.value.name}, ${c.key}): "${nt.text}" vs "${lt.text}"`)
       ok(noEmDash(nt.text), 'runningTotal has no em dash')
     }
   }
@@ -871,53 +681,17 @@ group('readings', () => {
   ok(readings.runningTotal(reading, eOf(reading), day(0), NOW).text === '1h 31m today', 'a time total today')
   ok(readings.runningTotal(water, eOf(water), day(0), NOW).cadence === 'day' && readings.runningTotal(run, eOf(run), day(0), NOW).cadence === 'week', 'cadence words')
 
-  // entryText: every line the legacy Log printed, through the new words.
-  const ENTRY_COPY = { kept: 'Done', missed: 'Not done', 'a note': 'A note', '1 row': 'A row', 'a match': 'A match', 'step done': 'Step done', win: 'Won', loss: 'Lost', draw: 'Drew' }
-  const days = L.logLines(trackers, entriesByTracker, { now: NOW })
-  let lines = 0
-  for (const d of days) {
-    for (const line of d.lines) {
-      if (line.live || line.backfill) continue
-      const t = trackers.find((x) => x.uri === line.trackerUri)
-      const fresh = readings.entryText(t, line.item)
-      lines++
-      if (t.substrate === 'time') ok(secsOf(fresh) === secsOf(line.entry), `entryText time "${fresh}" vs "${line.entry}"`)
-      else ok(fresh === (ENTRY_COPY[line.entry] || line.entry), `entryText ${t.value.name}: "${fresh}" vs "${line.entry}"`)
-    }
-  }
-  ok(lines > 15, `entryText checked over ${lines} lines`)
   ok(readings.entryText(reading, { substrate: 'time', value: 3960 }) === '1h 06m', 'a session reads as a duration')
 
-  ok(same(readings.notYetToday(trackers, entriesByTracker, NOW), L.notYetToday(trackers, entriesByTracker, NOW)), 'notYetToday matches timeline')
-
-  for (const t of trackers) {
-    for (const liveSecs of [0, 1500]) {
-      const lf = soloView.soloFigure(t, eOf(t), NOW, liveSecs)
-      const nf = readings.soloFigure(t, eOf(t), NOW, liveSecs, CTX)
-      ok((lf == null) === (nf == null), `soloFigure(${t.value.name}) presence`)
-      if (t.substrate === 'project') ok(nf.fig === steps && nf.sub === lf.sub, `soloFigure(${t.value.name}) counts the linked step: ${nf.fig}`)
-      else if (lf && nf) {
-        ok(sameDigits(nf.fig, lf.fig), `soloFigure(${t.value.name}) figure "${nf.fig}" vs "${lf.fig}"`)
-        ok(nf.sub === lf.sub, `soloFigure(${t.value.name}) scope`)
-      }
-    }
-  }
   ok(same(readings.soloFigure(reading, eOf(reading), NOW, 0), { fig: '1h 31m', sub: 'today' }), 'a time head reads 1h 31m today')
 
   ok(readings.figureFor(floss, eOf(floss)[0]) === 'Done' && readings.figureFor(floss, eOf(floss)[1]) === 'Not done', 'figureFor a yes or no')
   ok(readings.figureFor(mood, eOf(mood)[1]) === 'good · 4' && readings.figureFor(run, eOf(run)[2]) === '8.0 km', 'figureFor a rating and an amount')
 
-  for (const t of trackers.filter((x) => x.substrate === 'number')) {
-    ok(same(readings.weekNumberFigures(t, eOf(t), WEEK, NOW), soloView.weekNumberFigures(t, eOf(t), WEEK_L, NOW)), `weekNumberFigures(${t.value.name})`)
-  }
-  for (const t of trackers) ok(readings.quickInputFor(t) === homeView.laneInputFor(t), `quickInputFor(${t.value.name})`)
   ok(readings.quickInputFor({ ...weight, value: { ...weight.value, inputMethod: 'timer' } }) === 'value', 'the retired timer input reads as an amount')
   ok(readings.quickInputFor(null) === null, 'quickInputFor(null)')
 
-  // pickerBounds: the same as the legacy lane wherever the two targets agree.
-  for (const t of [water, floss, mood, weight, oldOne, posts, garden, coffee]) {
-    ok(same(readings.pickerBounds(t, eOf(t)) && { ...readings.pickerBounds(t, eOf(t)), logged: undefined, target: undefined }, homeView.laneScrub(t, eOf(t)) && { ...homeView.laneScrub(t, eOf(t)), target: undefined }), `pickerBounds(${t.value.name}) spans like the legacy lane`)
-  }
+  // pickerBounds: the amount picker's span, step and target.
   const wb = readings.pickerBounds(water, eOf(water), { now: NOW })
   ok(wb.target === 8 && wb.value === 3 && wb.logged && wb.step === 1, `a counter steps by one toward its daily 8: ${JSON.stringify(wb)}`)
   const rb = readings.pickerBounds(run, eOf(run), { now: NOW })
@@ -932,28 +706,8 @@ group('readings', () => {
   ok(same(readings.numberWrite(water, eOf(water), 5, NOW), { value: 2, op: 'add' }), 'a sum goal adds the difference to today')
   ok(same(readings.numberWrite(weight, eOf(weight), 700, NOW), { value: 700, op: 'set' }), 'anything else sets the day')
 
-  ok(readings.fmtReal(14.2, 1) === soloView.fmtReal(14.2, 1) && readings.fmtShort(20, 1) === soloView.fmtShort(20, 1) && readings.fmtShort(20, 1) === '20', 'fmtReal and fmtShort')
   ok(readings.fmtReal(null) === '' && readings.fmtReal('x') === '', 'fmtReal of nothing')
 
-  const items = [
-    { substrate: 'list', note: 'Picked chard' },
-    { substrate: 'list' },
-    { substrate: 'dataset' },
-    { substrate: 'time', value: 2400, choice: 'Fiction' },
-    { substrate: 'time', value: 3960 },
-    { substrate: 'project', title: 'Paint' },
-    { substrate: 'project' },
-    { substrate: 'number', inputMethod: 'toggle', value: 1 },
-    { substrate: 'number', inputMethod: 'toggle', value: 0 },
-    { substrate: 'number', inputMethod: 'value', value: 84, scale: 1, unit: 'km' },
-  ]
-  const ITEM_COPY = { kept: 'Done', missed: 'Not done', 'a note': 'A note', 'a row': 'A row', 'a step': 'A step' }
-  for (const it of items) {
-    const lr = profileView.itemReading(it)
-    const nr = readings.itemReading(it)
-    if (it.substrate === 'time') ok(sameDigits(nr, lr.replace(/(\d+)h (\d)m/, '$1h 0$2m')) || sameDigits(nr, lr), `itemReading time "${nr}" vs "${lr}"`)
-    else ok(nr === (ITEM_COPY[lr] || lr), `itemReading "${nr}" vs "${lr}"`)
-  }
   ok(readings.itemReading(null) === '', 'itemReading(null)')
 })
 
@@ -969,23 +723,14 @@ group('trackers and folders', () => {
     { uri: 'at://did:plc:test/to.atpota.tracker.folder/f3', value: { name: 'Gone', members: ['at://did:plc:test/to.atpota.tracker.number/nope'] } },
     { uri: 'at://did:plc:test/to.atpota.tracker.folder/f4', value: { members: [reading.uri, water.uri] } },
   ]
-  for (const fu of [null, fold[0].uri, fold[1].uri, fold[3].uri, 'at://none']) {
-    ok(same(trackersM.groupTracks(trackers, fold, fu), homeView.groupTracks(trackers, fold, fu)), `groupTracks(${fu})`)
-  }
-  ok(same(trackersM.groupTracks(trackers, []), homeView.groupTracks(trackers, [])), 'groupTracks without folders')
   const g = trackersM.groupTracks(trackers, fold)
   ok(g[0].name === 'Health' && g[0].tracks.length === 2 && g[g.length - 1].name === 'Everything else', 'folders first, then everything else')
   ok(!g.some((x) => x.tracks.some((t) => t.value.archivedAt)), 'archived trackers are not grouped')
-  ok(same(trackersM.archivedTracks(trackers), homeView.archivedTracks(trackers)), 'archivedTracks matches')
   ok(trackersM.archivedTracks(trackers)[0] === oldOne, 'most recently archived first')
-  for (const q of ['', 'gar', 'greenhouse beds', 'RUN', 'zzz', '  ']) {
-    for (const t of trackers) ok(trackersM.matchesQuery(t, q) === homeView.matchesQuery(t, q), `matchesQuery(${t.value.name}, "${q}")`)
-  }
-  ok(same(trackersM.folderWords(fold), homeView.folderWords(fold)), 'folderWords matches')
+  ok(same(['', 'gar', 'greenhouse beds', 'GARDEN', 'zzz', '  '].map((q) => trackersM.matchesQuery(garden, q)), [true, true, true, true, false, true]), 'matchesQuery: name or description, any case, words in any order; blank matches all')
   ok(same(trackersM.folderWords([]), []), 'no folders, no filter')
   // The descriptor fix: a group space's folder is never a tracker folder, members or not.
   const descriptor = { uri: 'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx/did:plc:test/to.atpota.tracker.folder/d1', space: 'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx', value: { name: 'Run crew', members: [water.uri] } }
-  ok(homeView.folderWords([descriptor]).length === 2, 'legacy: a descriptor with a member shows')
   ok(trackersM.folderWords([descriptor]).length === 0, 'fixed: a descriptor never shows')
   ok(trackersM.isSpaceDescriptor(descriptor) && trackersM.isSpaceDescriptor({ uri: descriptor.uri, value: {} }) && !trackersM.isSpaceDescriptor(fold[0]), 'isSpaceDescriptor')
   ok(trackersM.groupTracks(trackers, [descriptor])[0].name === null, 'a descriptor does not group trackers')
@@ -1031,75 +776,17 @@ group('tracker settings', () => {
     { type: 'reach', targetValue: 5, undefinedKey: undefined },
     ...goals,
   ]
-  for (const a of variants) for (const b of variants) ok(settings.goalEquals(a, b) === tsView.goalEquals(a, b), `goalEquals ${JSON.stringify(a)} ${JSON.stringify(b)}`)
   ok(settings.goalEquals(variants[3], variants[4]) && settings.goalEquals(variants[3], variants[5]) && !settings.goalEquals(variants[3], variants[6]), 'goalEquals ignores what the engine ignores')
 
-  const goalCases = [
-    [strength, { type: 'reach', basis: 'field', key: 'weight', targetValue: 1000 }],
-    [strength, { type: 'reach', basis: 'rollup', key: 'volume', targetValue: 1000 }],
-    [strength, { type: 'reach', basis: 'count', targetValue: 3 }],
-    [strength, { type: 'reach', basis: 'field', key: 'nope', targetValue: 3 }],
-    [strength, { type: 'reach', basis: 'rollup', key: 'nope', targetValue: 3 }],
-    [strength, { type: 'limit', basis: 'field', key: 'reps', targetValue: 50, cadence: { frequency: 'weekly' } }],
-    [run, run.value.goal],
-    [run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }],
-    [run, { type: 'reach', aggregation: 'mean', period: 'rolling', targetValue: 30 }],
-    [run, { type: 'reach', aggregation: 'latest', targetValue: 30, direction: 'decrease' }],
-    [water, water.value.goal],
-    [floss, floss.value.goal],
-    [sleep, sleep.value.goal],
-    [coffee, coffee.value.goal],
-    [reading, reading.value.goal],
-    [garden, { type: 'reach', basis: 'count', targetValue: 10, period: 'month' }],
-    [darts, { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 2 } }],
-    [mood, null],
-  ]
-  for (const [t, gl] of goalCases) {
-    const name = `${t.value.name} ${JSON.stringify(gl)}`
-    ok(settings.goalScaleOf(t.value, gl) === tsView.goalScaleOf(t.value, gl), `goalScaleOf ${name}`)
-    const a = settings.goalMeasure(t, eOf(t), gl)
-    const b = tsView.goalMeasure(t, eOf(t), gl)
-    // A time measure prints in the spec's voice ('3h 25m'), the same seconds.
-    const sameFmt = t.substrate === 'time' ? secsOf(a.fmt(12345)) === secsOf(b.fmt(12345)) && a.fmt(3960) === '1h 06m' : a.fmt(12345) === b.fmt(12345)
-    ok(same(a.points, b.points) && a.unit === b.unit && a.scale === b.scale && sameFmt, `goalMeasure ${name}`)
-    ok(settings.goalPeriod(gl) === tsView.goalPeriod(gl), `goalPeriod ${name}`)
-    const pa = settings.goalPeriods(t, eOf(t), gl)
-    const pb = tsView.goalPeriods(t, eOf(t), gl)
-    ok(same({ ...pa, fmt: null }, { ...pb, fmt: null }), `goalPeriods ${name}`)
-  }
-
-  for (const f of [...strength.value.fields, { key: 'k', label: 'K', type: 'duration', scale: 2, unit: 'min' }, { key: 'r', type: 'rating', min: 0, max: 10 }, { key: 'c', type: 'choice', vocabulary: ['a', 'b'] }, { key: 'c2', type: 'choice' }, { key: 't', type: 'toggle' }, null]) {
-    ok(settings.fieldDetail(f) === tsView.fieldDetail(f), `fieldDetail ${JSON.stringify(f)}`)
-  }
   ok(settings.fieldTypeWord({ type: 'toggle' }) === 'Yes or no' && settings.fieldTypeWord({ type: 'text' }) === 'Text' && settings.fieldTypeWord(null) === 'Number', 'fieldTypeWord in sentence case')
-  for (const r of [...strength.value.rollups, { expr: 'a / b + 2' }, null]) {
-    ok(settings.rollupDetail(r, strength.value.fields) === tsView.rollupDetail(r, strength.value.fields), `rollupDetail ${JSON.stringify(r)}`)
-  }
   ok(settings.rollupDetail(strength.value.rollups[0], strength.value.fields) === 'Reps × Weight', 'rollupDetail reads in names and signs')
 
-  for (const t of trackers) {
-    ok(settings.firstEntryDay(eOf(t)) === tsView.firstEntryDay(eOf(t)), `firstEntryDay(${t.value.name})`)
-    const legacy = tsView.settingsSummary(t, eOf(t))
-    const fresh = settings.settingsSummary(t, eOf(t))
-    ok(fresh === legacy.replace(/ · unlisted$/, ' · off your profile'), `settingsSummary(${t.value.name}): ${fresh}`)
-  }
   const unlisted = { ...garden, value: { ...garden.value, visibility: 'unlisted' } }
   ok(settings.settingsSummary(unlisted, []).endsWith('nothing logged yet · off your profile'), 'an unlisted tracker is off your profile')
   ok(settings.visibilityWords({ space: 'at://x', value: { visibility: 'public' } }) === 'a private space', 'a space tracker is in a private space')
   ok(settings.lockNote(71) === 'Fixed once you log: 71 entries already use it. Duplicate the tracker to start fresh.', 'lockNote')
   ok(settings.lockNote(1).includes('1 entry already'), 'lockNote counts one entry')
-  ok(settings.plural(1250, 'entry', 'entries') === tsView.plural(1250, 'entry', 'entries'), 'plural')
 
-  // The legacy copy reads the real clock; so does the new one when no `now` is passed.
-  const realWeek = [0, -1, -3, -8].map((n) => {
-    const d = new Date()
-    d.setDate(d.getDate() + n)
-    return entry(reading, { date: dates.dayKey(d), value: 600 * (2 - n), choice: n === -3 ? '' : n === -8 ? 'Papers' : 'Fiction' })
-  })
-  const cr0 = settings.categoryRows(reading, realWeek)
-  const lc = tsView.categoryRows(reading, realWeek)
-  ok(same(cr0.rows, lc.rows.map(({ tint, tintWord, ...r }) => r)), 'categoryRows: the same counts, no tints')
-  ok(cr0.weekTotal === lc.weekTotal && cr0.uncategorised === lc.uncategorised && cr0.uncategorisedSeconds === lc.uncategorisedSeconds, 'categoryRows totals')
   const cr = settings.categoryRows(reading, eOf(reading), NOW)
   ok(cr.uncategorised === 1 && cr.uncategorisedSeconds === 3960 && cr.weekTotal === 7560, 'uncategorised sessions are counted apart')
   ok(!('tint' in cr.rows[0]), 'categoryRows carries no tint')
@@ -1116,19 +803,6 @@ group('tracker settings', () => {
    ========================================================================== */
 
 group('goal words', () => {
-  const lines = [
-    [{ type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3, rate: 80 } }, 0, 'number'],
-    [{ type: 'streak' }, 0, 'number'],
-    [{ type: 'reach', targetValue: 200, aggregation: 'sum', period: 'week', scope: 'current' }, 1, 'number'],
-    [{ type: 'reach', targetValue: 55, aggregation: 'mean', period: 'rolling', rollingWindowDays: 14, direction: 'decrease', startValue: 80 }, 1, 'number'],
-    [{ type: 'reach', basis: 'field', key: 'weight', targetValue: 1000, scope: 'overall' }, 1, 'dataset'],
-    [{ type: 'reach', basis: 'count', targetValue: 12 }, 0, 'list'],
-    [{ type: 'range', min: 70, max: 90 }, 1, 'number'],
-    [{ type: 'limit', basis: 'rollup', key: 'volume', targetValue: 5, cadence: { frequency: 'monthly' } }, 0, 'dataset'],
-    [{ type: 'limit', targetValue: 0 }, 0, 'number'],
-    [null, 0, 'number'],
-  ]
-  for (const [gl, sc, sub] of lines) ok(goalText.goalLine(gl, sc, sub) === mtSpec.goalLine(gl, sc, sub), `goalLine ${JSON.stringify(gl)}`)
   // A deadline: the legacy line sliced the UTC date; the new one reads the local day.
   const deadline = new Date(2026, 9, 31).toISOString()
   ok(goalText.goalLine({ type: 'reach', targetValue: 5, deadline }, 0) === 'reach 5 by 2026-10-31', 'goalLine writes the local deadline day')
@@ -1139,35 +813,18 @@ group('goal words', () => {
     const gl = { type: 'reach', targetValue: secs, aggregation: 'sum', period: 'week', scope: 'current' }
     const text = `name: T\nsubstrate: time\ngoal: ${goalText.goalLine(gl, 0, 'time')}`
     ok(spec.parseSpec(text).value.goal.targetValue === secs, `a ${secs}s time goal round-trips`)
-    ok(mtSpec.parseSpec(text).value.goal.targetValue === secs, `the legacy parser reads the new voice for ${secs}s`)
   }
 
-  for (const t of trackers) {
-    const lg = soloView.goalClause(t)
-    const ng = goalText.goalClause(t)
-    ok((lg == null) === (ng == null), `goalClause(${t.value.name}) presence`)
-    if (lg) ok(sameDigits(ng, lg), `goalClause(${t.value.name}): "${ng}" vs "${lg}"`)
-  }
   ok(goalText.goalClause(reading) === 'goal 30m a day', 'a time goal clause')
   ok(goalText.goalClause(run) === 'goal 20 km a week', 'a weekly sum clause')
   ok(goalText.goalClause({ ...floss, value: { ...floss.value, goal: { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } } } }) === 'goal 3 times a week', 'a streak clause in words')
   ok(goalText.goalClause(coffee) === 'goal under 2 a day' && goalText.goalClause(sleep) === 'goal 7 h to 9 h', 'limit and range clauses')
 
-  for (const t of trackers) {
-    const ls = soloView.specLine(t, { now: NOW })
-    const ns = goalText.specLine(t, { now: NOW })
-    ok(sameDigits(ns, ls), `specLine(${t.value.name}): "${ns}" vs "${ls}"`)
-    ok(ns.split(' · ')[0] === ls.split(' · ')[0], `specLine(${t.value.name}) names the kind`)
-  }
   ok(goalText.specLine(reading, { now: NOW }) === 'Time · a timer · goal 30m a day', 'specLine for a clock')
   ok(goalText.specLine(meals, { now: NOW }) === 'List · pick a word · Pasta, Curry, Soup and 2 more', 'specLine for a choice list')
   ok(goalText.specLine(run, { goal: false }) === 'Number · an amount · km', 'specLine without the goal')
   ok(goalText.specLine(null) === '', 'specLine(null)')
 
-  for (const n of [-30, -1, 0, 1, 5, 13, 14, 40, 200]) {
-    const target = new Date(NOW.getTime() + n * 864e5).toISOString()
-    ok(goalText.runOut(target, NOW) === soloView.runOut(target, NOW), `runOut(${n})`)
-  }
   ok(goalText.runOut('', NOW) === '' && goalText.runOut('x', NOW) === '', 'runOut of nothing')
 
   const wordCases = [
@@ -1186,11 +843,8 @@ group('goal words', () => {
     [garden, { type: 'reach', basis: 'count', targetValue: 10, period: 'month' }],
   ]
   for (const [t, gl] of wordCases) {
-    const lw = tsView.goalWords(t, gl)
     const nw = goalText.goalWords(t, gl)
     ok(noEmDash(nw), `goalWords has no em dash: ${nw}`)
-    if (!(gl && gl.deadline)) ok(sameDigits(nw, lw), `goalWords(${t.value.name}): "${nw}" vs "${lw}"`)
-    ok(goalText.paceWords(t, gl) === tsView.paceWords(t, gl), `paceWords(${t.value.name})`)
   }
   ok(goalText.goalWords(run, null) === 'No goal, just a record', 'no goal')
   ok(goalText.goalWords(run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }) === 'Reach 20 km · in total · every week', 'a reach in words')
@@ -1199,8 +853,6 @@ group('goal words', () => {
   const dlWords = goalText.goalWords(run, { type: 'reach', aggregation: 'latest', targetValue: 650, direction: 'decrease', deadline })
   ok(dlWords === `Down to 65 km · latest · by ${dates.shortDate('2026-10-31')}`, `a deadline reads as the local date: ${dlWords}`)
   ok(goalText.paceWords(run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }) === '2.9 km a day', 'paceWords')
-  const fmt = (v) => v.toFixed(1)
-  ok(goalText.readTarget(fmt, 'km', 8) === tsView.readTarget(fmt, 'km', 8) && goalText.readTarget(fmt, '', null) === '', 'readTarget')
 })
 
 /* ==========================================================================
@@ -1294,26 +946,11 @@ group('goal form', () => {
 group('dataset', () => {
   const fields = strength.value.fields
   const rows = eOf(strength)
-  const allFields = [...fields, { key: 'ok', label: 'Done', type: 'toggle' }, { key: 'kind', label: 'Kind', type: 'choice', vocabulary: ['a'] }, { key: 'mins', label: 'Time', type: 'duration', unit: 'min', scale: 0 }]
-  for (const e of rows) {
-    for (const f of allFields) {
-      const fv = (e.value.fields || []).find((x) => x.key === f.key)
-      ok(dataset.fieldDisplay(f, fv) === soloBody.fieldDisplay(f, fv), `fieldDisplay ${f.key}`)
-      ok(dataset.fieldFigure(f, fv) === soloBody.fieldFigure(f, fv), `fieldFigure ${f.key}`)
-    }
-    ok(same(dataset.rowToDraft(allFields, e), soloBody.rowToDraft(allFields, e)), 'rowToDraft')
-    ok(dataset.rowLine(fields, e) === soloBody.rowLine(fields, e) && dataset.rowLine(fields, e, { skipKey: 'lift' }) === soloBody.rowLine(fields, e, { skipKey: 'lift' }), 'rowLine')
-  }
-  for (const f of allFields) {
-    ok(dataset.fieldHead(f) === soloBody.fieldHead(f) && dataset.fieldKeyLine(f) === soloBody.fieldKeyLine(f), `fieldHead and fieldKeyLine ${f.key}`)
-  }
-  ok(same(dataset.blankDraft(allFields), soloBody.blankDraft(allFields)), 'blankDraft')
   const drafts = [
     { lift: ' Squat ', reps: '5', weight: '82.5', ok: true, kind: 'a', mins: '' },
     { lift: '', reps: 'x', weight: '', ok: false, kind: '', mins: '12' },
     {},
   ]
-  for (const d of drafts) ok(same(dataset.draftToFields(allFields, d), soloBody.draftToFields(allFields, d)), `draftToFields ${JSON.stringify(d)}`)
   ok(same(dataset.draftToFields(fields, drafts[0]), [{ key: 'lift', text: 'Squat' }, { key: 'reps', value: 5 }, { key: 'weight', value: 825 }]), 'a row writes fields and no value')
   ok(!('value' in Object.fromEntries(dataset.draftToFields(fields, drafts[0]).map((f) => [f.key, 1]))), 'no top-level value')
   // Added: the required-field check.
@@ -1324,20 +961,8 @@ group('dataset', () => {
   const keys = fields.map((f) => f.key)
   const exprs = [{ key: 'v', expr: 'reps * weight' }, { key: 'bad', expr: 'reps *' }, { key: 'x', expr: 'nope + 1' }, { key: 'n', expr: '-(reps + 2) / 2' }]
   const na = dataset.rollupAstsFor(exprs, keys)
-  const la = soloBody.rollupAstsFor(exprs, keys)
-  ok(same(na, la), 'rollupAstsFor')
-  for (let i = 0; i < na.length; i++) {
-    ok(same(dataset.astVars(na[i].ast), soloBody.astVars(la[i].ast)), `astVars ${exprs[i].expr}`)
-    for (const e of rows) ok(dataset.rowRollup(e, na[i].ast, { weight: 1 }) === soloBody.rowRollup(e, la[i].ast, { weight: 1 }), `rowRollup ${exprs[i].expr}`)
-  }
   ok(dataset.rowRollup(rows[4], na[0].ast, { weight: 1 }) === null, 'a chin-up with no weight has no volume')
-  ok(dataset.namingField(fields) === soloBody.namingField(fields), 'namingField')
-  ok(same(dataset.bestPerField(fields, rows), soloBody.bestPerField(fields, rows)), 'bestPerField')
-  ok(same(dataset.bestPerField(allFields, rows), soloBody.bestPerField(allFields, rows)), 'bestPerField ignores a yes or no')
-  ok(same(dataset.bestByName(fields, rows), soloBody.bestByName(fields, rows)), 'bestByName')
   ok(dataset.bestByName(fields, rows)[0].startsWith('Squat 80 kg'), `bestByName: ${dataset.bestByName(fields, rows)[0]}`)
-  ok(same(dataset.newestFirst(rows), soloBody.newestFirst(rows)), 'newestFirst')
-  ok(same(dataset.NUMERIC_FIELD_TYPES, ['number', 'rating', 'duration', 'toggle']) && same(dataset.MEASURE_FIELD_TYPES, soloBody.NUMERIC_FIELD_TYPES), 'the two numeric lists, settled')
 
   // The schema editor's rows ⇄ the record.
   const draftRows = [
@@ -1404,39 +1029,24 @@ group('dataset', () => {
    ========================================================================== */
 
 group('spec', () => {
-  const norm = (s) => s.replace(/ — /g, ' - ')
   for (const t of trackers) {
-    const legacy = mtSpec.serializeSpec(t)
     const fresh = spec.serializeSpec(t)
-    if (t.substrate === 'time') ok(fresh.replace(/^goal: .*$/m, '') === legacy.replace(/^goal: .*$/m, ''), `serializeSpec(${t.value.name}) matches but the time goal`)
-    else ok(fresh === norm(legacy), `serializeSpec(${t.value.name})`)
     ok(noEmDash(fresh), `serializeSpec(${t.value.name}) has no em dash`)
-    ok(same(spec.specItems(t).map((i) => i.label), mtSpec.specItems(t).map((i) => i.label)), `specItems(${t.value.name})`)
 
-    // The new parser reads every legacy spec as the legacy parser did.
-    const lp = mtSpec.parseSpec(legacy)
-    const np = spec.parseSpec(legacy)
-    ok(same(np.value, lp.value) && np.ok === lp.ok && np.errors.length === lp.errors.length, `parseSpec(legacy ${t.value.name})`)
-    // And its own text round-trips.
+    // Its own text round-trips.
     const rp = spec.parseSpec(fresh)
     ok(rp.ok && rp.value.substrate === t.substrate && rp.value.name === (t.value.name || '') && same(spec.parseSpec(fresh), rp), `parseSpec(new ${t.value.name}) reads its own text: ${JSON.stringify(rp.errors)}`)
-    ok(mtSpec.parseSpec && same(rp.value, np.value) && rp.errors.length === np.errors.length, `parseSpec(new ${t.value.name}) round-trips to what the legacy text parses to`)
   }
-  const shareT = { ...run, space: 'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx', value: { ...run.value, engagement: 'followers', share: { enabled: true, trigger: 'cadence', every: 3, includeStreak: false }, connection: { collection: 'app.bsky.feed.post', metric: 'distinct', field: 'embed.uri', dateField: 'createdAt', filters: [{ path: 'embed.$type', op: 'eq', equals: 'app.bsky.embed.external' }, { path: 'reply', op: 'absent' }] }, entry: { min: 0, max: 500, step: 5 } } }
-  ok(spec.serializeSpec(shareT) === mtSpec.serializeSpec(shareT), 'serializeSpec with share, connection, space and bounds')
-  ok(same(spec.parseSpec(spec.serializeSpec(shareT)).value, mtSpec.parseSpec(mtSpec.serializeSpec(shareT)).value), 'and parses the same')
 
   // The changes.
   const dl = spec.parseSpec('input: value\ngoal: reach 5 by 2026-10-31')
   ok(dl.value.goal.deadline === new Date(2026, 9, 31).toISOString(), 'a typed deadline is local midnight')
-  ok(mtSpec.parseSpec('input: value\ngoal: reach 5 by 2026-10-31').value.goal.deadline === '2026-10-31T00:00:00.000Z', 'legacy: it was UTC midnight')
   ok(spec.parseSpec('input: value\ngoal: reach 5 by soon').errors.length === 1, 'a deadline that is not a date is reported')
   const errs = spec.parseSpec('nonsense\nwhat: ever\ninput: frob\nlabel: teal\ngoal: zoom 4\nrating: high\npreset: oops\nvisibility: secret\nconnection: notanid frob\ncolumn: X - wibble').errors
   ok(errs.length === 11 && errs.every((e) => noEmDash(e) && /^[A-Z]/.test(e)), `every error is a sentence: ${JSON.stringify(errs)}`)
   ok(spec.parseSpec('').ok === false && spec.parseSpec('').errors[0].startsWith('No kind of tracker'), 'no substrate')
   ok(spec.parseSpec('column: Weight - number kg (1 dp) required').value.config.fields[0].unit === 'kg', 'the spaced-hyphen column reads back')
   ok(spec.parseSpec('column: Weight — number kg').value.config.fields[0].unit === 'kg', 'the old em dash column still reads')
-  ok(same(spec.specVerdict('a: 1\n# c\n\nb: 2', ['x']), createView.specVerdict('a: 1\n# c\n\nb: 2', ['x'])), 'specVerdict')
   ok(spec.specVerdict('').text === 'Nothing pasted yet', 'specVerdict of nothing')
   ok(spec.goalLine === goalText.goalLine, 'spec re-exports goalLine')
 })
@@ -1510,14 +1120,9 @@ group('tracker draft', () => {
   ok(draftM.withDefaultGoal(withG) === withG && draftM.withDefaultGoal(base({ substrate: 'number', inputMethod: 'value' })).goal === null, 'other drafts are unchanged')
 
   // The kinds.
-  const legacyIds = createView.OPTION_GROUPS.flatMap((g) => g.options.map((o) => o.preset.id)).sort()
-  const ids = draftM.OPTION_GROUPS.flatMap((g) => g.options.map((o) => o.preset.id)).sort()
-  ok(same(ids, legacyIds), 'the same kinds are offered')
-  ok(same(draftM.OPTION_GROUPS.map((g) => g.name), createView.OPTION_GROUPS.map((g) => g.name)), 'in the same groups')
   ok(draftM.OPTION_GROUPS.every((g) => g.options.every((o) => !('mark' in o) && noEmDash(o.sub))), 'no Multitrack mark, no em dash')
   ok(draftM.OPTION_GROUPS[0].options[0].name === 'Yes or no' && draftM.optionForPreset('measurement').name === 'An amount', 'words follow D7')
   ok(draftM.optionForPreset('nope') === null && draftM.optionForPreset('note').preset === draftM.NOTE_PRESET, 'optionForPreset')
-  ok(same(draftM.NOTE_PRESET, createView.NOTE_PRESET), 'NOTE_PRESET is unchanged')
   ok(draftM.presetFor('number', 'value').id === 'measurement' && draftM.presetFor('list', 'composer').id === 'note' && draftM.presetFor('project', null).id === 'project' && draftM.presetFor('x', 'y') === null, 'presetFor')
   const typed = base({ substrate: 'number', inputMethod: 'value', presetId: 'measurement', config: { unit: 'km' }, goal: { type: 'reach' }, connection: { collection: 'x' } })
   const applied = draftM.applyPreset(typed, draftM.presetFor('number', 'counter'))
@@ -1626,25 +1231,11 @@ group('tracker draft', () => {
     { ...fromRun, name: '', goal: null },
     { substrate: 'time', inputMethod: 'clock', name: 'Read', config: {}, goal: { type: 'reach', targetValue: 1800, aggregation: 'sum', period: 'day' } },
   ]
-  for (const d of drafts) {
-    const lp = createView.previewPace(d.goal, d.substrate === 'number' ? 1 : 0, d.config?.unit || '', d.substrate)
-    const np = draftM.previewPace(d.goal, d.substrate === 'number' ? 1 : 0, d.config?.unit || '', d.substrate)
-    ok((lp == null) === (np == null), `previewPace presence ${JSON.stringify(d.goal)}`)
-    if (lp && np) ok(np.pace === lp.pace && sameDigits(np.label, lp.label) && !('y' in np), `previewPace ${JSON.stringify(d.goal)}`)
-    const ls = createView.summaryLine(d, { substrateLabel: 'Number' })
-    const ns = draftM.summaryLine(d, { substrateLabel: 'Number' })
-    ok(ns.toLowerCase() === ls.toLowerCase() || sameDigits(ns, ls), `summaryLine "${ns}" vs "${ls}"`)
-    ok(sameDigits(draftM.previewReading(d), createView.previewReading(d)), `previewReading "${draftM.previewReading(d)}" vs "${createView.previewReading(d)}"`)
-  }
   ok(draftM.previewPace({ type: 'reach', targetValue: 200, aggregation: 'sum' }, 1, 'km') === null, 'an all-time total has no pace (the all-time rule)')
   ok(draftM.draftGoalPeriod({ type: 'reach', aggregation: 'sum' }) === null && draftM.draftGoalPeriod({ type: 'reach', aggregation: 'mean' }) === 'week' && draftM.draftGoalPeriod({ type: 'limit' }) === 'daily', 'draftGoalPeriod')
   ok(draftM.previewReading(drafts[0]) === '20 km a week' && draftM.previewReading(drafts[8]) === 'No goal yet' && draftM.previewReading(drafts[5]) === 'Every day', 'previewReading in sentences')
   ok(draftM.summaryLine(drafts[0]) === 'Run · km · Brick · reach 20 a week', `summaryLine: ${draftM.summaryLine(drafts[0])}`)
   ok(draftM.previewPace(drafts[10].goal, 0, '', 'time').label === '30m a day', 'a time pace reads as a duration')
-  for (const [s, m] of [['number', 'toggle'], ['list', 'note'], ['project', null], ['x', 'y'], ['game', 'scorecard']]) {
-    const want = createView.namePlaceholder(s, m)
-    ok(draftM.namePlaceholder(s, m) === (want === 'Track' ? 'Tracker' : want), `namePlaceholder(${s}, ${m})`)
-  }
 })
 
 /* ==========================================================================
@@ -1738,36 +1329,11 @@ group('games', () => {
    ========================================================================== */
 
 group('charts', () => {
-  const cfgs = [{}, { basis: 'field', fieldKey: 'weight' }, { basis: 'rollup', fieldKey: 'volume' }, { basis: 'rollup', fieldKey: 'nope' }, { basis: 'count' }]
-  for (const t of trackers) {
-    for (const cfg of cfgs) {
-      ok(same(charts.projectSeries(t.substrate, eOf(t), t, cfg), insightsView.projectSeries(t.substrate, eOf(t), t, cfg)), `projectSeries(${t.value.name}, ${JSON.stringify(cfg)})`)
-    }
-    for (const stat of ['total', 'average', 'current', 'best', 'days', 'streak', 'rate']) {
-      const p = charts.projectSeries(t.substrate, eOf(t), t)
-      const a = charts.computeStat(stat, p.entries, p.scale, p.unit, t)
-      const b = insightsView.computeStat(stat, p.entries, p.scale, p.unit, t)
-      if (stat === 'rate') ok(a.value === b.value && a.unit === b.unit && sameDigits(a.sublabel, b.sublabel), `computeStat rate(${t.value.name}): "${a.sublabel}" vs "${b.sublabel}"`)
-      else ok(same(a, b), `computeStat ${stat}(${t.value.name})`)
-    }
-    ok(charts.emptyDayValue(t) === insightsView.emptyDayValue(t), `emptyDayValue(${t.value.name})`)
-  }
   ok(charts.computeStat('rate', charts.projectSeries('number', eOf(floss), floss).entries, 0, '', floss).sublabel === '2 of 3 days met', 'the rate in words')
-  for (const n of [0, 7, 30, 180, 365, undefined]) ok(charts.rangeWord(n) === insightsView.rangeWord(n), `rangeWord(${n})`)
-  const bars = Array.from({ length: 20 }, (_, i) => ({ key: i }))
-  ok(same(charts.capBars(bars), insightsView.capBars(bars)) && same(charts.capBars(bars.slice(0, 3)), insightsView.capBars(bars.slice(0, 3))) && same(charts.capBars(null), insightsView.capBars(null)), 'capBars')
   ok(charts.hasReading([{ empty: true }, { empty: false }]) && !charts.hasReading([{ empty: true }]), 'hasReading')
-  for (const st of [null, { type: 'none' }, { type: 'reach', target: 20 }, { type: 'reach', indeterminate: true, target: 3 }, { type: 'streak' }]) {
-    ok(charts.goalLineOf(st) === insightsView.goalLineOf(st), `goalLineOf(${JSON.stringify(st)})`)
-  }
-  ok(charts.splitWord('time') === insightsView.splitWord('time') && charts.splitWord('list') === insightsView.splitWord('list'), 'splitWord')
-  ok(same(charts.STAT_WORD, insightsView.STAT_WORD) && same(charts.PERIOD_WORD, insightsView.PERIOD_WORD) && same(charts.TYPE_WORD, insightsView.TYPE_WORD), 'the words are unchanged')
-  // The re-tint: the same four steps, named as label roles.
-  for (const [v, top] of [[0, 10], [null, 10], [5, 0], [10, 10], [8, 10], [6, 10], [3, 10], [1, 10]]) {
-    const lt = insightsView.cellTint(v, top)
-    const nt = charts.cellTint(v, top)
-    ok(lt == null ? nt == null : nt === charts.CELL_ROLES[insightsView.CELL_TINTS.indexOf(lt)], `cellTint(${v}, ${top}) → ${nt}`)
-  }
+  // The re-tint: insightsView's four opacity steps, named as label roles.
+  ok(same(charts.CELL_ROLES, ['solid', 'mark', 'mid', 'soft']), 'CELL_ROLES')
+  ok(same([[0, 10], [null, 10], [5, 0], [10, 10], [8, 10], [6, 10], [3, 10], [1, 10]].map(([v, top]) => charts.cellTint(v, top)), [null, null, 'solid', 'solid', 'solid', 'mark', 'mid', 'soft']), 'cellTint by quarter of the busiest day; nothing is no tint')
   ok(same(charts.TYPE_WORDS('list', 'line').map((o) => o.id), ['heatmap', 'line', 'bar', 'stat', 'distribution']) && charts.TYPE_WORDS('number', 'area').some((o) => o.id === 'area'), 'TYPE_WORDS')
   ok(same(charts.datasetSources(strength).map((o) => o.id), ['count', 'field:reps', 'field:weight', 'rollup:volume']), 'datasetSources')
   ok(same(charts.chartableTrackers([...trackers, { ...run, space: 'at://x' }]).map((t) => t.value.name), live.filter((t) => ['number', 'time', 'list', 'dataset'].includes(t.substrate)).map((t) => t.value.name)), 'chartableTrackers leaves out games, projects, archived and space trackers')
@@ -1850,17 +1416,12 @@ try {
 
 const PURE_TRACKER = ['dates', 'duration', 'num', 'clock', 'permalinks', 'project', 'kept', 'readings', 'trackers', 'folders', 'trackerSettings', 'goalText', 'goalForm', 'dataset', 'spec', 'trackerDraft', 'entryActions', 'timeEntry', 'game', 'charts', 'completions'].map((m) => `src/utils/${m}.js`)
 const TRACKER_HOOKS = ['useTrackerDraft', 'useGoalForm', 'useNumberEntry', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useRecordUri', 'useAppUpdater'].map((h) => `src/hooks/${h}.js`)
-const LEGACY_UTILS = ['timeline', 'homeView', 'soloView', 'soloBodyView', 'profileView', 'leaguesView', 'insightsView', 'trackSettingsView', 'createView', 'feedTimeline', 'sheetRoutes', 'navConfig', 'navDirection']
-const forbidden = (p) =>
-  p.startsWith('src/components/') ||
-  p.startsWith('src/ui/') ||
-  p.startsWith('src/app/') ||
-  p === 'src/state/chromeStore.js' ||
-  p === 'src/state/timelineStore.js' ||
-  LEGACY_UTILS.some((u) => p === `src/utils/${u}.js`)
+// The UI layers a model or a hook never reaches (architecture.md rules 1-2):
+// the primitives and the shell. The legacy UI they were salvaged from is gone.
+const forbidden = (p) => p.startsWith('src/ui/') || p.startsWith('src/app/')
 
 if (esbuild) {
-  await groupAsync('import rules · the tracker models and hooks reach no legacy UI', async () => {
+  await groupAsync('import rules · the tracker models and hooks reach no UI layer', async () => {
     // permalinks reads the NSID table from trackerService (data-map §7.1), the
     // one kept import outside utils and constants a model may make.
     const allowed = (p) => p.startsWith('src/utils/') || p.startsWith('src/constants/') || p === 'src/services/trackerService.js'
@@ -1873,13 +1434,12 @@ if (esbuild) {
         ok(false, `${rel} bundles (${String(e?.message || e).slice(0, 300)})`)
         continue
       }
-      // Walk the graph, but not into the kept data layer (src/state, whose own
-      // couplings are data-map §8's to cut at the swap).
+      // Walk the whole graph, the kept data layer (src/state) included: the
+      // swap cut its couplings to the legacy UI (data-map §8).
       const seen = new Set([rel])
       const queue = [rel]
       while (queue.length) {
         const at = queue.shift()
-        if (at !== rel && at.startsWith('src/state/')) continue
         for (const imp of graph[at]?.imports || []) {
           if (imp.external || seen.has(imp.path)) continue
           seen.add(imp.path)
@@ -1887,7 +1447,7 @@ if (esbuild) {
         }
       }
       const bad = [...seen].filter(forbidden)
-      ok(bad.length === 0, `${rel} imports no legacy UI${bad.length ? ` (${bad.join(', ')})` : ''}`)
+      ok(bad.length === 0, `${rel} reaches nothing in src/ui or src/app${bad.length ? ` (${bad.join(', ')})` : ''}`)
       if (rel.startsWith('src/utils/')) {
         const impure = Object.keys(graph).filter((p) => !allowed(p))
         ok(impure.length === 0, `${rel} is pure${impure.length ? ` (${impure.join(', ')})` : ''}`)
@@ -2331,7 +1891,6 @@ if (esbuild) {
   }
 } else console.log('hooks  (skipped: esbuild is not installed)')
 
-if (legacyMissing.length) console.log(`\nlegacy modules gone: ${legacyMissing.join(', ')}; ${legacySkipped} comparisons with them skipped`)
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) {
   console.error(`${failures} failed`)

@@ -164,7 +164,8 @@ export function useAuth() {
     }
   }, [])
 
-  const login = (handle) => getClient().signIn(handle)
+  // `opts.redirectPath`: where OAuth returns (default: this page's path).
+  const login = (handle, opts) => getClient().signIn(handle, opts)
   // Legacy callers pass the click event (onClick={logout}); it has no
   // `reload` or `discardClock`, so it behaves like the default.
   const logout = (opts) => signOutEverywhere(opts)

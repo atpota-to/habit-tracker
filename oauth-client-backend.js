@@ -314,10 +314,16 @@ export class BackendOAuthClient {
     return this._revalidating
   }
 
-  /** Redirect to the backend to begin OAuth. */
-  signIn(handle) {
+  /**
+   * Redirect to the backend to begin OAuth. It returns to the page sign-in
+   * started from, or to `redirectPath` (a same-origin path, '/…'): Create an
+   * account passes the deep link the visitor arrived on, so a new account
+   * still lands where its invite pointed.
+   */
+  signIn(handle, { redirectPath } = {}) {
     if (!this.backendUrl) throw new Error('VITE_BACKEND_URL is not set.')
-    const redirectUri = window.location.origin + window.location.pathname
+    const path = typeof redirectPath === 'string' && /^\/(?!\/)/.test(redirectPath) ? redirectPath : window.location.pathname
+    const redirectUri = window.location.origin + path
     const u = new URL(`${this.backendUrl}/oauth/login`)
     u.searchParams.set('handle', handle)
     u.searchParams.set('redirect_uri', redirectUri)

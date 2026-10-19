@@ -1,0 +1,53 @@
+/* The composer placeholder's body: the post as it would read. */
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--sunken);
+}
+
+.mentions,
+.cardHost {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.message {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-3);
+  border-radius: var(--r-segment);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.cardTitle {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+}
+
+.cardText {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--dim);
+}
+
+.note {
+  margin-top: var(--s-4);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--dim);
+}

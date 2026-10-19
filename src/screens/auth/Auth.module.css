@@ -1,0 +1,130 @@
+/* The signed-out pages: a page on a phone, a centred column on the canvas
+   from 1000px (one surface card holding the form). */
+.frame {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--page);
+}
+
+.screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  padding: calc(var(--safe-top) + var(--s-8)) var(--gutter) calc(var(--safe-bottom) + var(--s-8));
+}
+
+.column {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+@media (min-width: 1000px) {
+  .frame {
+    background: var(--canvas);
+  }
+
+  .screen {
+    align-items: center;
+    padding: var(--s-12) var(--main-pad);
+  }
+
+  .column {
+    padding: var(--s-8);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--fill-2);
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mark {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--checkin);
+  box-shadow: inset 0 0 0 1px var(--solid-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.markDot {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-full);
+  background: var(--checkin-on);
+}
+
+.appName {
+  font-family: var(--font-display);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+.lede {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--dim);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+/* An error: ink words with the alert icon, never red (spec 10.5). */
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.alert svg {
+  margin-top: 2px;
+}
+
+.or {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.small {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--dim);
+}

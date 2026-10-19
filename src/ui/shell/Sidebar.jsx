@@ -24,7 +24,11 @@ import s from './Sidebar.module.css'
  *   account      { name, handle, initials?, avatarSrc?, href | onClick }:
  *                at the bottom; or a node
  *   sync         a node under the account for the sync status (spec 10.5)
- *   as           the root element ("div"; the shell may pass "aside")
+ *   as           the root element ("div"; the shell passes "aside", so the
+ *                brand, New tracker, the check-in, the account and the
+ *                sync status sit in a landmark, not only the nav)
+ *   label        the root's accessible name (aria-label: "App"), for an
+ *                aside
  */
 export default function Sidebar({
   as: Tag = 'div',
@@ -39,10 +43,11 @@ export default function Sidebar({
   checkin,
   account,
   sync,
+  label,
   className,
 }) {
   return (
-    <Tag className={[s.side, className].filter(Boolean).join(' ')}>
+    <Tag className={[s.side, className].filter(Boolean).join(' ')} aria-label={label}>
       <div className={s.inner}>
         <div className={s.brand}>
           {brand ?? (

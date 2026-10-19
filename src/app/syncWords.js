@@ -1,0 +1,30 @@
+// The sync status words (spec §10.5), pure: app/SyncStatus.jsx draws them.
+//   offline                 "Offline" / "Offline · 3 changes to sync"
+//   the server unreachable  "Can’t reach the server" / "… · 3 changes to sync"
+//                           (online, but the backend didn't answer at launch:
+//                           useAuth().offline; the app runs on the saved
+//                           session and writes queue)
+//   a flush in flight       "Syncing" / "Syncing 3 changes"
+//   queued, online          "3 changes to sync"
+//   synced                  '' (nothing is drawn)
+
+const changes = (n) => `${n} ${n === 1 ? 'change' : 'changes'}`
+
+/** The words for a sync state ({ online, pending, syncing, unreachable }), or '' when synced. */
+export function syncWords({ online = true, pending = 0, syncing = false, unreachable = false } = {}) {
+  const n = Number(pending) || 0
+  if (!online) return n > 0 ? `Offline · ${changes(n)} to sync` : 'Offline'
+  if (unreachable) return n > 0 ? `Can’t reach the server · ${changes(n)} to sync` : 'Can’t reach the server'
+  if (syncing) return n > 0 ? `Syncing ${changes(n)}` : 'Syncing'
+  if (n > 0) return `${changes(n)} to sync`
+  return ''
+}
+
+/** Which connection state the words describe: 'online' | 'offline' | 'unreachable'. */
+export function connectionOf({ online = true, unreachable = false } = {}) {
+  if (!online) return 'offline'
+  if (unreachable) return 'unreachable'
+  return 'online'
+}
+
+export default syncWords

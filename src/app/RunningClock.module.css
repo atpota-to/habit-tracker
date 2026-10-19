@@ -1,0 +1,54 @@
+/* The running clock strip (not drawn; P6.4 polishes it). A surface band with a
+   hairline under it: the tracker's dot, its name, the elapsed time and Stop. */
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: calc(var(--target) + var(--s-3));
+  padding: calc(var(--safe-top) + var(--s-1)) var(--gutter) var(--s-1) var(--gutter-title);
+  background: var(--surface);
+  box-shadow: var(--shadow-hairline);
+}
+
+@media (min-width: 1000px) {
+  .strip {
+    padding: var(--s-1) var(--main-pad);
+  }
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-full);
+  background: var(--l-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  padding-block: calc((var(--target) - var(--lh-row-sm)) / 2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.elapsed {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}

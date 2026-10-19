@@ -24,6 +24,17 @@ export function needsOnboarding(state, sync) {
   if (!state || state.status !== 'ready') return false
   if (!state.loadedAt) return false
   if (sync && sync.online === false) return false
+  return looksFirstRun(state)
+}
+
+/**
+ * Does what the store holds look like first run (no trackers, no folders, no
+ * `preferences.onboardedAt`), whether or not a load has confirmed it? The
+ * gate (app/gate.js) uses it to keep an empty snapshot on the loading screen
+ * until this session's first load says which it is.
+ */
+export function looksFirstRun(state) {
+  if (!state) return false
   if (state.preferences?.value?.onboardedAt) return false
   if ((state.trackers || []).length) return false
   if ((state.folders || []).length) return false

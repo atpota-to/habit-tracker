@@ -8,16 +8,23 @@ follows. `data-map.md` lists the store, service and util calls a screen makes.
 
 ```
 src/
-  main.jsx              boot: auth, router, theme; nothing visual
+  main.jsx              boot: ?ref= capture, theme, the data router; nothing visual
   app/                  the shell and app-wide behaviour
-    routes.jsx          the one route table
-    Shell.jsx           root layout: TabBar (phone) or Sidebar (desktop), outlet, sync status
-    FocusLayout.jsx     the layout for flows (check-in, create): FocusBar, no tabs
-    TabBar.jsx  Sidebar.jsx  FocusBar.jsx  SyncStatus.jsx
-    effects/            global side effects the shell mounts (one file each)
-    nav.js              navigation helpers (the replacements for uiStore open*)
-    overlays.js         app-wide sheet/dialog state (e.g. the log sheet)
-    keyboard.js         the shortcut layer and its on/off setting
+    routes.jsx          the one route table (createBrowserRouter)
+    AppRoot.jsx         the root route: the app-wide effects, then the gate
+                        (html[data-app] = booting | signed-out | onboarding | ready)
+    screens.jsx         every screen as a React.lazy chunk, and the Suspense wrapper
+    Shell.jsx           the four places: TabBar (phone) or Sidebar (desktop), the outlet
+    FocusLayout.jsx     the layout for flows (check-in, create, first run), FocusScreen
+    Screen.jsx          Screen (<main id="main" data-screen>), ScreenHeader, ScreenBody, Page
+    RecordRoute.jsx     the record permalinks: a tracker, a challenge or an entry
+    SyncStatus.jsx  RunningClock.jsx  BootScreen.jsx  RouteError.jsx  SkipLink.jsx
+    OverlayHost.jsx     draws app/overlays.js (the composer preview today)
+    effects/            global side effects the root mounts (one file each)
+    nav.js              paths and navigation helpers (the replacements for uiStore open*)
+    overlays.js         app-wide sheet/dialog state (the composer; the log sheet next)
+    keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
+    useRouteFocus.js    focus <main> after a route change
     theme.js            System/Light/Dark: resolve, apply, persist
   ui/                   presentational primitives; no imports from state/ or services/
     tokens.css          every colour, size and font token, light and dark
@@ -35,8 +42,8 @@ src/
 
 The legacy UI (`src/components/**`, `src/styles/main/`, `public/theme.css`,
 `chromeStore`, `useChrome`, `PageFrame`, `sheetRoutes`, `timelineStore`, the
-timeline engine) is deleted at the swap (plan P2.11). Nothing in `app/`,
-`ui/` or `screens/` imports from it, ever.
+timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
+`ui/` or `screens/` brings any of it back, ever.
 
 ## Rules
 
@@ -72,7 +79,9 @@ timeline engine) is deleted at the swap (plan P2.11). Nothing in `app/`,
 - `app/theme.js` resolves System/Light/Dark (System follows
   `prefers-color-scheme` and listens for changes), sets `data-theme` on
   `<html>`, updates `<meta name="theme-color">`, and caches the choice in
-  local storage. The synced source of truth is `preferences.theme`.
+  local storage. The synced source of truth is `preferences.theme`. While the
+  check-in's dark page is up, `FocusScreen` points the meta at
+  `--checkin-page` (`setChromeColor`), so the browser chrome matches it.
 - `index.html` carries a tiny inline script that reads the cached choice and
   sets `data-theme` before first paint, so there is no flash.
 
@@ -88,6 +97,14 @@ timeline engine) is deleted at the swap (plan P2.11). Nothing in `app/`,
   store does not change shape; the helper navigates or opens an overlay.
 - Flows (the check-in, creating a tracker, first run) use `FocusLayout`.
   Everything else uses `Shell`.
+- The DOM contract the preview harness relies on: `<html data-app>` says
+  which side of the gate is showing; every screen's root is one
+  `<main id="main" data-screen="<route-key>" tabIndex={-1}>` holding exactly
+  one `h1` (`app/Screen.jsx` and `FocusScreen` render it); `[data-shell="app"]`
+  marks Shell and FocusLayout, `[data-shell="signin"]` the signed-out pages;
+  a screen still loading is `data-screen="loading"`.
+- Each screen is its own lazy chunk under a per-layout `errorElement`, so one
+  broken screen shows an error inside the layout and the rest keeps working.
 
 ## Overlays
 

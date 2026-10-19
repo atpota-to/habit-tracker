@@ -114,16 +114,16 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
   handling, `inert` background and Esc; `Toast`.
 - [x] **P2.7** A dev-only gallery route that renders every primitive and state,
   so primitives can be shot and reviewed before screens use them.
-- [ ] **P2.8** The shell: `TabBar` under 1000px, `Sidebar` above, `FocusBar`
+- [x] **P2.8** The shell: `TabBar` under 1000px, `Sidebar` above, `FocusBar`
   for flows, a slot for the sync status, and the keyboard-shortcut layer with
   its on/off setting.
-- [ ] **P2.9** Routes (spec §6): keep every public permalink, redirect `/feed`
+- [x] **P2.9** Routes (spec §6): keep every public permalink, redirect `/feed`
   and `/challenges`, and replace the `open*` helpers in `state/uiStore.js`.
   Tabs not built yet show a plain placeholder.
-- [ ] **P2.10** A minimal sign-in (handle field, Sign in, Create an account
+- [x] **P2.10** A minimal sign-in (handle field, Sign in, Create an account
   through the existing `login()`), so the app stays usable after the swap. The
   full landing page is P6.1.
-- [ ] **P2.11** The swap. Make the new shell the app's root and delete the
+- [x] **P2.11** The swap. Make the new shell the app's root and delete the
   legacy UI in the same PR. First move out anything still needed:
   - pure logic inside legacy components (field building in
     `CreateTrackerSheet.jsx`, goal parameter checks in `GoalParamsForm.jsx`,
@@ -230,7 +230,12 @@ straight from the primitives if it's just rows. Note which in the PR.
   `docs/grain*` and `docs/observatory.md`; rewrite CLAUDE.md's design and
   status sections for the new UI.
 - [ ] **P7.2** PWA manifest colours and icons, the theme colour in
-  `vite.config.js`, and the OG card (`api/og.js`) in the new look.
+  `vite.config.js`, and the OG card (`api/og.js`) in the new look. Known gap
+  until then: the manifest's `theme_color` and `background_color` are a fixed
+  white, so an installed app on a dark device shows a white splash before the
+  dark page paints (a manifest takes one value; pick the splash colour). The
+  in-page `theme-color` meta already follows the theme and the check-in's dark
+  page (`app/theme.js#setChromeColor`).
 - [ ] **P7.3** A full accessibility pass (keyboard, screen reader spot checks,
   contrast) and a full set of phone and desktop shots.
 
@@ -243,6 +248,9 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-10-19 | claude/concept-d-build | P2.11 (deletion half), review fixes | Deleted the legacy UI: `src/components/` (incl. `mt/`), `src/styles/main/`, `src/App.jsx`, `public/theme.css`, `dev/`, `scripts/build-main-css.js` (and the `build:main-css` prefix on `dev`/`build`: both are plain `vite` now), `scripts/check-timeline.mjs`, `scripts/preview/fetch-fonts.mjs`, `chromeStore`, `timelineStore`, `screenStore`, `clockStore`, `useChrome`, `useClosePage`, `sheetRoutes`, `utils/timeline.js`, the view-model utils and `constants/uiStyles.js`. `check-tokens.mjs` bans any import of a legacy path from `src/app`, `src/screens` and `src/main.jsx`. The harness targets the new routes (`shoot.mjs --all`) and spawns vite directly, killing its process group on exit. Review fixes: an empty snapshot waits on the loading screen for this session's first load (`store.settledAt`, `gate.js#awaitingFirstLoad`), signed in with nothing to show the boot screen is bare (no tabs before first run) and says when the device is offline; a failed first load with no snapshot raises a Try again toast (`effects/LoadErrorPrompt`); the signed-out toast can't be dismissed and comes back (`effects/useStateToast`); the sync status reads `useAuth().offline` ("Can’t reach the server"), sits on its own line on a phone and under the FocusBar in flows; opening Notifications marks them read; a flow's route error has Leave, no raw exception, and a failed chunk reloads once; Checkin preloads CheckinDone; the sidebar is an `aside`, the clock strip a region; `tabForPath` knows your handle; the check-in page sets the theme-color meta; the List/Board switch keeps focus; sign-in errors are plain words, a back/forward-cache restore unlocks the sign-in buttons, and Create an account returns to the deep link it came from. Unreferenced salvage is listed in data-map §7.4 and bundled by `check-social-models`. Checks: check-tracker-models 881 (`CHECK_WITHOUT_LEGACY=1` too), check-social-models 332, check-checkin 549, check-shell 187, check-tokens 520, check-controls 268. CLAUDE.md still describes the legacy tree and commands: its rewrite needs the owner (P7.1). |
+| 2026-10-19 | claude/concept-d-build | P2.8–P2.10, P2.11 (boot half) | `index.html` boots the new app: `src/main.jsx` (ref capture, theme, data router over `app/routes.jsx`), `app/AppRoot.jsx` (effects above the gate; `html[data-app]`), `Shell`/`FocusLayout`, `nav.js`, `overlays.js` (the composer placeholder, held during a check-in), `keyboard.js`, `SyncStatus`, `RunningClock`, every route as a lazy placeholder screen under `src/screens/`, the minimal sign-in. `state/uiStore.js` is the composer registry only. Legacy files are still on disk but unreachable; deleting them is the rest of P2.11. `check-tokens.mjs` now also checks `src/app`, `src/screens` and the `index.html` pre-paint script. |
+| 2026-10-19 | claude/concept-d-build | P2.8–P2.11 | The swap: new boot, gate, global effects, Shell/FocusLayout, lazy routes with placeholders, sign-in, harness rewritten for the new UI (`--all`, both themes), legacy UI deleted; `check-shell.mjs` (187). Pre-registered for the screen groups: the `log` overlay (`openLogSheet`) and `/friends/groups/new`. CLAUDE.md updated for the new layout. |
 | 2026-10-19 | claude/concept-d-build | P2.1–P2.7, salvage | `src/ui/` (tokens light and dark, self-hosted fonts, about 60 primitives with a gallery at `ui-gallery.html`; `check-tokens.mjs` 520 pairs, `check-controls.mjs` 268 checks, `shoot-gallery.mjs` 44 shots). Salvage modules and hooks for P2.11 with `check-tracker-models.mjs` (2758) and `check-social-models.mjs` (990). CSS Modules chosen (P2.3). |
 | 2026-10-19 | claude/concept-d-build | P1.1–P1.8 | Check-in records, store actions, `utils/checkin.js` (491 assertions), leak fixes, offline and session robustness, fixture. Left for the shell: mount `useForegroundResync`, show `useAuth().needsSignIn`, gate first run with `utils/onboarding.js#needsOnboarding`. Open edge: a transient space read failure can make a space clock look orphaned (`localClockOrphaned`). |
 | 2026-10-19 | #155 | P0.4 | Owner accepted the recommendations, with changes: hard swap (no users yet), any number of check-ins with four schedule kinds, Trackers kept as a complete direct path, a one-page create. D-8 still open. |

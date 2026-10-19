@@ -909,7 +909,7 @@ equippedBadge }`. Bluesky profile: `{ did, handle, displayName, avatar }`.
 | `constants/onboardingPresets.js` | §2.17 | `buildPresetFields` duplicates `buildFields` by hand; merge once both live in utils |
 | `constants/spaces.js` | `SPACE_TYPES`, `PERSONAL_SKEY`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection`, `POLICY`, `APP_ACCESS`, `policyLabel`, `DESTINATION`, `SPACE_COPY` | must match the two space lexicons byte for byte |
 | `constants/gamePresets.js` | `GAME_TEMPLATES`, `toDraftRoundFields` | emits the legacy field-builder draft row; the new field builder must accept it |
-| `constants/schemes.js`, `uiStyles.js`, `features.js`, `emojis.js` | | schemes are visually inert but still level and referral rewards: product decision owed |
+| `constants/schemes.js`, `features.js`, `emojis.js` | | schemes are visually inert but still level and referral rewards: product decision owed. (`uiStyles.js` was deleted at the swap: its one importer, the legacy `utils/theme.js`, is gone, and the `preferences.uiStyle` ids live on in the lexicon enum only; `PreferencesSync` drops the field, D-12.) |
 | `config/pdsHosts.js` | `PDS_HOSTS [{ id, name, host, domain, region, recommended? }]` | Create an account |
 | `services/trackerService.js` constants | `NS`, `TRACKER_COLLECTIONS`, `TRACKER_SUBSTRATES` (`TRACKER_KINDS` is a deprecated alias), `todayLocalDate(d = new Date())`, `buildAtUri`, `byEntryTime` | the loaders (`loadAllTrackers` over `loadTrackersOfKind`, `loadEntriesByTracker`, `loadFolders`, `loadChallenges`, `loadParticipations`, `loadFollows`, `loadLikes`, `loadBlocks`, `loadDashboards`, `loadDashboardWidgets`, the five singleton loaders and `loadBskyProfileRecord`) are store-only; `loadEntries` and the writers (`createTracker`, `updateTracker`, `deleteTracker`, `logNumber`, `appendEntry`, `deleteEntry`, `deleteEntryForDate`, `mutateProject`, `toggleMilestone`, `projectPercent`) are dead: nothing calls them (other importers take only the constants) |
 
@@ -1519,6 +1519,28 @@ Deliberately dropped: all mark and lane geometry (`marksFor`, `optionMarks`,
 the Log and Ledger screens (D-4), the Mark page and its editor, chooser pages,
 focus mode, view-transition direction, handedness and tab order (D-12), the
 Multitrack copy.
+
+### 7.4 Unreferenced salvage (kept; no screen imports it yet)
+
+After the swap these modules are reached by no entry point (the app, the
+gallery or a script's runtime). They are kept for the screens named here.
+`scripts/check-social-models.mjs` bundles each one (its `SALVAGE` list), so a
+broken import shows now, not in the phase that picks it up. Take a module off
+that list once a screen imports it.
+
+| Module | First import (plan item) |
+|---|---|
+| `constants/emojis.js`, `utils/emojiSearch.js` | P4.4 (the emoji suggested from the name, §6.8) |
+| `constants/features.js` | P5.5 (the profile banner flag) |
+| `hooks/useElementWidth.js` | P4.2, P6.8 (chart widths) |
+| `hooks/useEscapeClose.js` | P3.8, or fold into `Sheet`/`Dialog` and delete |
+| `hooks/useKeyboardInset.js` | P3.4 (cards above the phone keyboard) |
+| `hooks/useSpaceLeaderboard.js` | P6.10 (private group standings) |
+| `hooks/useWakeLock.js` | P6.6 (the scorecard) |
+| `services/discoveryService.js` | P5.1 (Discover), P5.2 |
+| `utils/agentInstructions.js` | P5.5 (agent access in settings) |
+| `utils/exportData.js` | P6.17 |
+| `utils/pace.js` | P4.3 (the pace line on a tracker's page) |
 
 ---
 

@@ -1,0 +1,403 @@
+#!/usr/bin/env node
+// Checks the new shell's pure parts (plan P2.8 to P2.11):
+//   app/nav.js        recordKind, the path builders, recordTarget (the
+//                     record permalink dispatch), tabForPath
+//   app/gate.js       gatePhase
+//   app/overlays.js   the overlay store and holdsCompose (the composer never
+//                     interrupts a check-in)
+//   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
+//                     `false` passes down, character keys off with the setting)
+//   app/syncWords.js  the sync status words
+//   screens/auth/authWords.js  plain words for OAuth errors, the return path
+//   state/uiStore.js  the composer registry (queue, drain in order, cap)
+//   utils/permalinks  isFlowPath for the new flows
+//
+//   node scripts/check-shell.mjs
+//
+// Shaped like check-checkin.mjs: ok(cond, what) inside group(name, fn), a
+// final count, exit 1 on any failure. Plain Node: the modules are imported as
+// they ship (React and React Router load but nothing renders).
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const load = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href)
+
+let passed = 0
+const failures = []
+let current = ''
+function ok(cond, what) {
+  if (cond) passed++
+  else failures.push(`${current} · ${what}`)
+}
+async function group(name, fn) {
+  current = name
+  try {
+    await fn()
+  } catch (e) {
+    failures.push(`${name} · threw ${e?.stack || e}`)
+  }
+}
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+const nav = await load('src/app/nav.js')
+const gate = await load('src/app/gate.js')
+const overlays = await load('src/app/overlays.js')
+const keyboard = await load('src/app/keyboard.js')
+const { syncWords, connectionOf } = await load('src/app/syncWords.js')
+const ui = await load('src/state/uiStore.js')
+const { isFlowPath } = await load('src/utils/permalinks.js')
+const device = await load('src/state/checkinDevice.js')
+const authWords = await load('src/screens/auth/authWords.js')
+
+const ME = 'did:plc:me'
+const NS = 'to.atpota.tracker'
+const RUN = `at://${ME}/${NS}.number/run1`
+const SPACE_RUN = `at://${ME}/space/${NS}.personal/self/${ME}/${NS}.number/r2`
+const CH = `at://did:plc:jonas/${NS}.challenge/c1`
+const ENTRY = `at://did:plc:mira/${NS}.entry/e1`
+
+await group('nav · recordKind', () => {
+  for (const s of ['number', 'time', 'list', 'dataset', 'game', 'project'])
+    ok(nav.recordKind(`${NS}.${s}`) === 'tracker', `${s} is a tracker`)
+  ok(nav.recordKind(`${NS}.challenge`) === 'challenge', 'challenge')
+  ok(nav.recordKind(`${NS}.entry`) === 'entry', 'entry')
+  ok(nav.recordKind(`${NS}.folder`) === 'folder', 'folder')
+  ok(nav.recordKind(`${NS}.checkins`) === null, 'the check-ins record has no screen')
+  ok(nav.recordKind('app.bsky.feed.post') === null, 'another lexicon')
+})
+
+await group('nav · paths', () => {
+  ok(nav.trackerPath(RUN) === `/profile/${ME}/${NS}.number/run1`, 'a tracker permalink')
+  ok(nav.trackerPath(SPACE_RUN) === `/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`, 'a space permalink')
+  ok(nav.trackerPath('nonsense') === '/trackers', 'a bad uri falls back to Trackers')
+  ok(nav.trackerHistoryPath(RUN).endsWith('/run1/history'), 'history')
+  ok(nav.trackerSettingsPath(RUN).endsWith('/run1/edit'), 'settings')
+  ok(nav.trackerSettingsPath(RUN, 'goal').endsWith('/run1/edit/goal'), 'a settings section')
+  ok(nav.checkinPath('evening') === '/check-in/evening', 'a check-in')
+  ok(nav.checkinDonePath('evening') === '/check-in/evening/done', 'its summary')
+  ok(nav.checkinSetupPath('new') === '/check-ins/new', 'a check-in setup')
+  ok(nav.profilePath('did:plc:mira') === '/profile/did%3Aplc%3Amira', 'a profile (encoded)')
+  ok(nav.profilePath('mira.bsky.social', 'people') === '/profile/mira.bsky.social/people', 'a profile tab')
+  ok(nav.profilePath(null) === '/profile', 'no actor is You')
+  ok(nav.activityPath('did:plc:mira', 'e1') === '/activity/did%3Aplc%3Amira/e1', 'activity from did and rkey')
+  ok(nav.activityPath(ENTRY) === '/activity/did%3Aplc%3Amira/e1', 'activity from the entry uri')
+  ok(nav.activityPath(null) === '/friends', 'no entry falls back to Friends')
+  ok(nav.challengePath(CH) === '/challenge/did%3Aplc%3Ajonas/c1', 'a challenge')
+  ok(nav.challengePath('x') === '/friends/groups', 'a bad challenge uri falls back to Groups')
+})
+
+await group('nav · recordTarget (the kept permalinks)', () => {
+  const p = `/profile/${ME}/${NS}.number/run1`
+  ok(eq(nav.recordTarget(p), { screen: 'Tracker', props: { suffix: null } }), 'a tracker')
+  ok(eq(nav.recordTarget(`${p}/history`), { screen: 'Tracker', props: { suffix: 'history' } }), 'its history')
+  ok(eq(nav.recordTarget(`${p}/log`), { screen: 'Tracker', props: { suffix: 'log' } }), 'the old log suffix')
+  ok(eq(nav.recordTarget(`${p}/edit`), { screen: 'TrackerSettings', props: { section: null } }), 'its settings')
+  ok(eq(nav.recordTarget(`${p}/edit/goal`), { screen: 'TrackerSettings', props: { section: 'goal' } }), 'a settings section')
+  ok(nav.recordTarget(`${p}/bogus`).screen === 'NotFound', 'an unknown suffix')
+  ok(nav.recordTarget(`/profile/alice.bsky.social/${NS}.time/t1`).screen === 'Tracker', 'a handle in the link')
+  ok(nav.recordTarget(`/space/${ME}/${NS}.personal/self/${ME}/${NS}.list/l1`).screen === 'Tracker', 'the space form')
+  ok(nav.recordTarget(`/profile/did:plc:jonas/${NS}.challenge/c1`).screen === 'Challenge', 'an old challenge link')
+  ok(nav.recordTarget(`/profile/did:plc:jonas/${NS}.challenge/c1/edit`).screen === 'NotFound', 'a challenge has no settings page')
+  ok(nav.recordTarget(`/profile/did:plc:mira/${NS}.entry/e1`).screen === 'Activity', 'an entry')
+  ok(nav.recordTarget(`/profile/${ME}/${NS}.folder/f1`).redirect === '/trackers?group=folder', 'a folder goes to Trackers by folder')
+  ok(nav.recordTarget(`/profile/${ME}/app.bsky.feed.post/x`).screen === 'NotFound', 'another lexicon')
+  ok(nav.recordTarget(`/profile/${ME}`).screen === 'NotFound', 'a profile is not a record')
+})
+
+await group('nav · tabForPath', () => {
+  const cases = [
+    ['/', 'home'],
+    ['/trackers', 'trackers'],
+    ['/trackers/board', 'trackers'],
+    ['/trackers/new', null],
+    ['/check-in/evening', null],
+    ['/check-in/evening/done', null],
+    ['/check-ins', 'you'],
+    ['/check-ins/evening', 'you'],
+    ['/friends', 'friends'],
+    ['/friends/groups', 'friends'],
+    ['/challenge/did:plc:jonas/c1', 'friends'],
+    ['/activity/did:plc:mira/e1', 'friends'],
+    ['/profile', 'you'],
+    ['/profile/edit', 'you'],
+    [`/profile/${ME}`, 'you'],
+    ['/profile/did:plc:mira', 'friends'],
+    ['/profile/did:plc:mira/people', 'friends'],
+    [`/profile/${ME}/${NS}.number/run1`, 'trackers'],
+    [`/profile/did:plc:mira/${NS}.number/run9`, 'friends'],
+    [`/profile/did:plc:jonas/${NS}.challenge/c1`, 'friends'],
+    [`/profile/did:plc:mira/${NS}.entry/e1`, 'friends'],
+    [`/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`, 'trackers'],
+    ['/settings', 'you'],
+    ['/settings/blocked', 'you'],
+    ['/notifications', 'you'],
+    ['/achievements', 'you'],
+    ['/leaderboard', 'you'],
+    ['/nowhere', null],
+  ]
+  for (const [p, want] of cases) ok(nav.tabForPath(p, ME) === want, `${p} → ${want}`)
+  ok(nav.tabForPath('/trackers/', ME) === 'trackers', 'a trailing slash')
+  const me = { did: ME, handle: 'alexrivera.bsky.social' }
+  ok(nav.tabForPath('/profile/alexrivera.bsky.social', me) === 'you', 'your own profile by handle is You')
+  ok(nav.tabForPath('/profile/@AlexRivera.bsky.social', me) === 'you', 'by handle, case and @ ignored')
+  ok(nav.tabForPath(`/profile/alexrivera.bsky.social/${NS}.number/run1`, me) === 'trackers', 'your own tracker by handle is Trackers')
+  ok(nav.tabForPath(`/profile/mira.bsky.social/${NS}.number/run9`, me) === 'friends', 'someone else by handle is Friends')
+  ok(nav.tabForPath(`/profile/${ME}`, me) === 'you', 'by DID with the object form')
+  ok(nav.isMe('alexrivera.bsky.social', me) && !nav.isMe('mira.bsky.social', me) && !nav.isMe('x', null), 'isMe')
+})
+
+await group('gate · gatePhase', () => {
+  const ready = { status: 'ready', loadedAt: 1, trackers: [{}], folders: [], preferences: { value: { onboardedAt: 'x' } } }
+  const empty = { status: 'ready', loadedAt: 1, trackers: [], folders: [], preferences: null }
+  const signedIn = { isReady: true, isAuthenticated: true }
+  const G = (o) => gate.gatePhase({ auth: signedIn, store: ready, sync: { online: true }, onboardingOpen: false, ...o })
+  ok(G({ auth: { isReady: false } }) === 'booting', 'the session resolving')
+  ok(G({ auth: { isReady: true, isAuthenticated: false } }) === 'signed-out', 'signed out')
+  ok(G({ store: { status: 'idle' } }) === 'booting', 'signed in, the store not started')
+  ok(G({ store: { status: 'loading' } }) === 'booting', 'signed in, the first load in flight')
+  ok(G({}) === 'ready', 'signed in with data')
+  ok(G({ store: { ...ready, status: 'error' } }) === 'ready', 'a failed first load still opens the app (app/effects/LoadErrorPrompt says so, with Try again)')
+  ok(G({ store: empty }) === 'onboarding', 'a confirmed empty account')
+  ok(G({ store: { ...empty, loadedAt: null } }) === 'booting', 'an empty snapshot waits for the first load (no Home flash before first run)')
+  ok(G({ store: { ...empty, loadedAt: null, settledAt: 5 } }) === 'ready', 'empty from a snapshot after a partial load: not first run')
+  ok(G({ store: { ...empty, loadedAt: null }, sync: { online: false } }) === 'ready', 'an empty snapshot offline opens (no hold)')
+  ok(G({ store: { ...empty, loadedAt: null }, auth: { ...signedIn, offline: true } }) === 'ready', 'an empty snapshot with the backend unreachable opens')
+  ok(G({ store: { ...ready, loadedAt: null } }) === 'ready', 'a snapshot with trackers opens at once')
+  ok(G({ store: { ...empty, loadedAt: null, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'an onboarded empty snapshot opens at once')
+  ok(G({ store: empty, sync: { online: false } }) === 'ready', 'empty while offline: not first run')
+  ok(G({ store: { ...empty, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'onboarded already')
+  ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
+  ok(gate.GATE_PHASES.length === 4, 'four phases')
+})
+
+await group('overlays · store and holdsCompose', () => {
+  overlays.closeAllOverlays()
+  ok(overlays.holdsCompose('/check-in/evening'), 'held during the check-in cards')
+  ok(overlays.holdsCompose('/check-in/evening/'), 'a trailing slash too')
+  ok(!overlays.holdsCompose('/check-in/evening/done'), 'not on the summary')
+  ok(!overlays.holdsCompose('/'), 'not on Home')
+  ok(!overlays.holdsCompose('/trackers/new'), 'not in another flow')
+  overlays.composeHandler({ message: 'a' })
+  overlays.composeHandler({ message: 'b' })
+  ok(overlays.getOverlays().held.length === 2 && overlays.getOverlays().open.length === 0, 'requests are queued')
+  const id = overlays.releaseHeld()
+  ok(id && overlays.getOverlays().open[0].payload.message === 'a', 'released oldest first')
+  ok(overlays.holdsCompose('/'), 'another overlay holds the next')
+  ok(!overlays.overlaysBusy(), 'not busy')
+  overlays.setOverlayBusy(id, true)
+  ok(overlays.overlaysBusy(), 'a draft makes it busy')
+  overlays.closeOverlay(id)
+  ok(!overlays.overlaysBusy() && overlays.getOverlays().open.length === 0, 'closed')
+  ok(overlays.releaseHeld() && overlays.getOverlays().open[0].payload.message === 'b', 'the second follows')
+  overlays.closeAllOverlays()
+  ok(overlays.releaseHeld() === null, 'nothing left')
+  const opened = overlays.openOverlay('compose', { message: 'now' })
+  ok(
+    overlays.getOverlays().open.some((o) => o.id === opened),
+    'openOverlay opens at once',
+  )
+  overlays.closeOverlay('nope')
+  ok(overlays.getOverlays().open.length === 1, 'closing an unknown id is a no-op')
+  overlays.closeAllOverlays()
+})
+
+await group('uiStore · the composer registry', () => {
+  ui.setBskyComposeHandler(null)
+  for (let i = 0; i < 7; i++) ui.openBskyCompose({ n: i })
+  ok(ui.pendingBskyCompose() === 5, 'queued, capped at five')
+  const got = []
+  ui.setBskyComposeHandler((p) => got.push(p.n))
+  ok(eq(got, [2, 3, 4, 5, 6]), 'drained in order on registration, the newest kept')
+  ok(ui.pendingBskyCompose() === 0, 'nothing left queued')
+  ui.openBskyCompose({ n: 9 })
+  ok(eq(got, [2, 3, 4, 5, 6, 9]), 'a request with a handler goes straight through')
+  ui.setBskyComposeHandler(null)
+  ui.openBskyCompose()
+  ok(ui.pendingBskyCompose() === 1, 'an empty payload queues too')
+  ui.setBskyComposeHandler(() => {})
+})
+
+await group('keyboard · keys and targets', () => {
+  ok(keyboard.keyName({ key: 'N' }) === 'n', 'letters are lower case')
+  ok(keyboard.keyName({ key: ' ' }) === 'Space', 'Space')
+  ok(keyboard.keyName({ key: '/' }) === '/', '/')
+  ok(keyboard.keyName({ key: 'Escape' }) === 'Escape', 'Escape')
+  ok(keyboard.keyName({ key: '3' }) === '3', 'digits')
+  ok(keyboard.keyName({}) === '', 'no key')
+  const el = (tagName, attrs = {}, extra = {}) => ({
+    nodeType: 1,
+    tagName,
+    isContentEditable: false,
+    getAttribute: (k) => attrs[k] ?? null,
+    ...extra,
+  })
+  ok(keyboard.isTextTarget(el('INPUT')), 'an input with no type')
+  ok(keyboard.isTextTarget(el('INPUT', { type: 'search' })), 'a search field')
+  ok(keyboard.isTextTarget(el('INPUT', { type: 'TEXT' })), 'type is case-insensitive')
+  ok(!keyboard.isTextTarget(el('INPUT', { type: 'checkbox' })), 'a checkbox is not a text field')
+  ok(!keyboard.isTextTarget(el('INPUT', { type: 'radio' })), 'nor a radio')
+  ok(keyboard.isTextTarget(el('TEXTAREA')), 'a textarea')
+  ok(keyboard.isTextTarget(el('SELECT')), 'a select')
+  ok(keyboard.isTextTarget(el('DIV', {}, { isContentEditable: true })), 'contenteditable')
+  ok(keyboard.isTextTarget(el('DIV', { role: 'spinbutton' })), 'a spinbutton (typed numbers)')
+  ok(!keyboard.isTextTarget(el('BUTTON')), 'a button')
+  ok(!keyboard.isTextTarget(null), 'nothing')
+})
+
+await group('keyboard · layers', () => {
+  // A fake document: the layer only needs addEventListener and querySelector.
+  const handlers = []
+  globalThis.document = {
+    addEventListener: (t, fn) => t === 'keydown' && handlers.push(fn),
+    removeEventListener: (t, fn) => {
+      const i = handlers.indexOf(fn)
+      if (i >= 0) handlers.splice(i, 1)
+    },
+    querySelector: () => null,
+  }
+  const uninstall = keyboard.installKeyboard()
+  const uninstall2 = keyboard.installKeyboard()
+  ok(handlers.length === 1, 'one listener however often it is installed')
+  const press = (
+    key,
+    target = { nodeType: 1, tagName: 'BODY', isContentEditable: false, getAttribute: () => null, closest: () => null },
+  ) => {
+    const e = {
+      key,
+      target,
+      defaultPrevented: false,
+      prevented: false,
+      preventDefault() {
+        this.prevented = true
+      },
+    }
+    handlers[0](e)
+    return e
+  }
+  const log = []
+  const off1 = keyboard.registerShortcuts({ n: () => log.push('shell n'), '/': () => false })
+  const off2 = keyboard.registerShortcuts({ n: () => log.push('screen n') })
+  ok(press('n').prevented && eq(log, ['screen n']), 'the newest layer wins')
+  ok(!press('/').prevented, 'a handler returning false passes the key on (nothing below takes it)')
+  off2()
+  press('N')
+  ok(eq(log, ['screen n', 'shell n']), 'after the screen leaves, the shell has N')
+  const input = { nodeType: 1, tagName: 'INPUT', isContentEditable: false, getAttribute: () => 'text', closest: () => null }
+  press('n', input)
+  ok(log.length === 2, 'never in a text field')
+  const inMenu = {
+    nodeType: 1,
+    tagName: 'BUTTON',
+    isContentEditable: false,
+    getAttribute: () => null,
+    closest: (sel) => (sel.includes('menu') ? {} : null),
+  }
+  press('n', inMenu)
+  ok(log.length === 2, 'never inside a menu (its typeahead)')
+  const spaceLog = []
+  const off3 = keyboard.registerShortcuts({ Space: () => spaceLog.push('start'), Escape: () => spaceLog.push('esc') })
+  const onButton = {
+    nodeType: 1,
+    tagName: 'BUTTON',
+    isContentEditable: false,
+    getAttribute: () => null,
+    closest: (sel) => (sel.startsWith('button') ? {} : null),
+  }
+  press(' ', onButton)
+  ok(spaceLog.length === 0, 'Space leaves a focused button alone')
+  press(' ')
+  ok(eq(spaceLog, ['start']), 'Space on the page')
+  device.setKeyboardShortcuts(false)
+  press(' ')
+  press('n')
+  ok(eq(spaceLog, ['start']) && log.length === 2, 'character keys are off with the setting')
+  press('Escape')
+  ok(eq(spaceLog, ['start', 'esc']), 'Escape is not a character key and still works')
+  device.setKeyboardShortcuts(true)
+  press('n')
+  ok(log.length === 3, 'back on')
+  globalThis.document.querySelector = (sel) => (sel === '[aria-modal="true"]' ? {} : null)
+  press('n')
+  press('Escape')
+  ok(log.length === 3 && spaceLog.length === 2, 'nothing while a modal sheet is open')
+  globalThis.document.querySelector = () => null
+  const mod = press('n')
+  ok(mod.prevented, 'sanity: n still works')
+  const withCtrl = {
+    key: 'n',
+    ctrlKey: true,
+    target: null,
+    defaultPrevented: false,
+    preventDefault() {
+      this.prevented = true
+    },
+  }
+  handlers[0](withCtrl)
+  ok(!withCtrl.prevented, 'never with Ctrl held')
+  off1()
+  off3()
+  uninstall()
+  ok(handlers.length === 1, 'still attached while another install holds it')
+  uninstall2()
+  uninstall2()
+  ok(handlers.length === 0, 'detached once every install is released (and only once)')
+  delete globalThis.document
+})
+
+await group('syncWords', () => {
+  ok(syncWords({ online: true, pending: 0, syncing: false }) === '', 'synced says nothing')
+  ok(syncWords({ online: false, pending: 0 }) === 'Offline', 'offline')
+  ok(syncWords({ online: false, pending: 3 }) === 'Offline · 3 changes to sync', 'offline with a queue')
+  ok(syncWords({ online: false, pending: 1 }) === 'Offline · 1 change to sync', 'one change')
+  ok(syncWords({ online: true, syncing: true, pending: 0 }) === 'Syncing', 'syncing')
+  ok(syncWords({ online: true, syncing: true, pending: 2 }) === 'Syncing 2 changes', 'syncing a queue')
+  ok(syncWords({ online: true, pending: 4 }) === '4 changes to sync', 'queued')
+  ok(syncWords() === '', 'no state')
+  ok(syncWords({ online: true, unreachable: true }) === 'Can’t reach the server', 'the server unreachable')
+  ok(syncWords({ online: true, unreachable: true, pending: 2 }) === 'Can’t reach the server · 2 changes to sync', 'unreachable with a queue')
+  ok(syncWords({ online: false, unreachable: true }) === 'Offline', 'offline wins over unreachable')
+  ok(connectionOf({ online: true }) === 'online' && connectionOf({ online: false }) === 'offline', 'connectionOf online / offline')
+  ok(connectionOf({ online: true, unreachable: true }) === 'unreachable', 'connectionOf unreachable')
+})
+
+await group('permalinks · isFlowPath (the new flows)', () => {
+  for (const p of [
+    '/trackers/new',
+    '/trackers/new/',
+    '/check-in/evening',
+    '/check-in/evening/done',
+    '/check-ins/new',
+    '/profile/edit',
+    `/profile/${ME}/${NS}.number/run1/edit`,
+    `/profile/${ME}/${NS}.number/run1/edit/goal`,
+  ]) {
+    ok(isFlowPath(p), `${p} is a flow`)
+  }
+  for (const p of ['/', '/trackers', '/check-ins', '/friends', `/profile/${ME}/${NS}.number/run1`, '/settings'])
+    ok(!isFlowPath(p), `${p} is not`)
+  ok(isFlowPath('/', { firstRun: true }), 'first run is busy anywhere')
+  ok(isFlowPath('/', { busy: true }), 'an overlay draft is busy anywhere')
+})
+
+await group('auth · signInErrorWords and returnPathFor', () => {
+  const W = authWords.SIGN_IN_WORDS
+  ok(authWords.signInErrorWords('access_denied') === W.cancelled, 'access_denied is cancelled')
+  ok(authWords.signInErrorWords('The user rejected the request') === W.cancelled, 'a host description of a refusal')
+  ok(authWords.signInErrorWords('This sign-in link has expired or was already used. Please sign in again.') === W.expired, 'the backend expired sentence')
+  ok(authWords.signInErrorWords('temporarily_unavailable') === W.unavailable, 'temporarily_unavailable')
+  ok(authWords.signInErrorWords('VITE_BACKEND_URL is not set.') === W.notSetUp, 'not set up')
+  ok(authWords.signInErrorWords('server_error') === W.generic, 'anything else is generic')
+  ok(authWords.signInErrorWords('invalid_request') === W.generic, 'no code is shown as it is')
+  ok(authWords.signInErrorWords(null) === '' && authWords.signInErrorWords('  ') === '', 'none')
+  ok(authWords.returnPathFor('/challenge/did:plc:j/c1') === '/challenge/did:plc:j/c1', 'a deep link is kept')
+  ok(authWords.returnPathFor('/sign-in') === '/' && authWords.returnPathFor('/create-account/') === '/', 'the sign-in pages go Home')
+  ok(authWords.returnPathFor('//evil.example') === '/' && authWords.returnPathFor('https://x') === '/' && authWords.returnPathFor(undefined) === '/', 'only same-origin paths')
+})
+
+if (failures.length) {
+  console.error(failures.map((f) => `FAIL ${f}`).join('\n'))
+  console.error(`\ncheck-shell: ${failures.length} failed, ${passed} passed`)
+  process.exit(1)
+}
+console.log(`check-shell: ${passed} checks passed`)

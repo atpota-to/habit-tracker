@@ -1,0 +1,53 @@
+// useNextCheckin() — the check-in that gets the hero now, in the few words
+// the shell needs (the sidebar's "6 to go · Start" on pages other than Home,
+// and Home's Space shortcut), or null when there is nothing to start.
+//
+//   { checkin, next, name: 'Evening check-in', text: '6 to go' | 'Next at 20:30'
+//     | 'One is waiting', toGo, total, href: '/check-in/evening' }
+//
+// Ranking, states and the queue are utils/checkin.js (soonestCheckin,
+// progressFor); this hook only reads the store slices and this device's
+// settings, and re-reads once a minute. Home (P3.1) draws the full hero from
+// the same model.
+import { useMemo } from 'react'
+import { useCheckinConfig, useCheckinOccurrences, useTrackers } from '../state/trackerStore.js'
+import { deviceSettingsFor, laterFor, useCheckinDevice } from '../state/checkinDevice.js'
+import { hhmm, progressFor, soonestCheckin } from '../utils/checkin.js'
+import { useMinute } from './useMinute.js'
+
+/** The words for the next check-in, pure: null when there is nothing to start. */
+export function nextCheckinSummary(config, devices, records, trackers, entriesByTracker, now, later = () => []) {
+  const top = soonestCheckin(config, devices, records, now)
+  if (!top?.next) return null
+  const { checkin, next } = top
+  const progress = progressFor(checkin, next.record || null, trackers, entriesByTracker, later(checkin.id, next.date), next.date)
+  if (!progress.toGo) return null
+  let text = `${progress.toGo} to go`
+  if (next.state === 'upcoming') text = next.at ? `Next at ${hhmm(next.at)}` : 'Not yet'
+  else if (next.state === 'waiting') text = 'One is waiting'
+  return {
+    checkin,
+    next,
+    name: `${checkin.name || 'Your'} check-in`,
+    text,
+    toGo: progress.toGo,
+    total: progress.total,
+    href: `/check-in/${encodeURIComponent(checkin.id)}`,
+  }
+}
+
+export function useNextCheckin() {
+  const config = useCheckinConfig()
+  const records = useCheckinOccurrences()
+  const { trackers, entriesByTracker } = useTrackers()
+  const device = useCheckinDevice()
+  const now = useMinute()
+  return useMemo(
+    () => nextCheckinSummary(config, (id) => deviceSettingsFor(id), records, trackers, entriesByTracker, now, laterFor),
+    // `device` is the snapshot deviceSettingsFor and laterFor read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config, records, trackers, entriesByTracker, device, now],
+  )
+}
+
+export default useNextCheckin

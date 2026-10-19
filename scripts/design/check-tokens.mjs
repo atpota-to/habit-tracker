@@ -13,11 +13,13 @@
 // 2. Completeness. Every --l-* role resolves to a colour for every label in
 //    both themes; every var(--x) used in src/ui is defined somewhere.
 // 3. No hex outside tokens.css. Any hex colour in src/**/*.{css,jsx,js} fails,
-//    except tokens.css and the IGNORE list (legacy code that goes at the swap,
-//    P2.11). In src/ui, rgb()/hsl() literals fail too.
-// 4. Rule 1. Nothing in src/ui imports from src/state, src/services, src/app
-//    or the legacy UI (the dev-only gallery may import src/app/theme.js).
-// 5. src/app/theme.js PAGE_COLORS (the pre-paint theme-color) match --page.
+//    except in tokens.css itself. In src/ui, rgb()/hsl() literals fail too.
+// 4. Rule 1. Nothing in src/ui imports from src/state, src/services or src/app
+//    (the dev-only gallery may import src/app/theme.js); nothing in src/app,
+//    src/screens or src/main.jsx brings back a path of the legacy UI the swap
+//    deleted (P2.11); every var(--x) those use is defined too.
+// 5. src/app/theme.js PAGE_COLORS (the pre-paint theme-color) match --page,
+//    and index.html carries its PREPAINT_SCRIPT and two theme-color metas.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -38,11 +40,6 @@ const L_ROLES = [
 // a trailing slash means the whole folder.
 const IGNORE = {
   'src/ui/tokens.css': 'the tokens file: the one place hex lives',
-  'src/components/': 'legacy Multitrack UI, deleted at the swap (P2.11)',
-  'src/styles/': 'legacy Multitrack styles, deleted at the swap (P2.11)',
-  'public/': 'legacy public/theme.css and static assets',
-  'src/utils/theme.js': 'legacy Multitrack theme controller, replaced by src/app/theme.js at P2.11',
-  'src/utils/labels.js': 'comments recording the legacy label hexes labelOf still maps (spec 3.3)',
 }
 
 // ---------------------------------------------------------------- parsing
@@ -323,7 +320,7 @@ for (const file of srcFiles) {
 }
 for (const h of hexHits) failures.push(`HEX ${h}`)
 
-// Rule 1 and the legacy ban for src/ui.
+// Rule 1 for src/ui (and no way back to the deleted legacy UI).
 const BANNED = ['src/state/', 'src/services/', 'src/app/', 'src/components/', 'src/styles/', 'src/hooks/useChrome', 'public/theme.css']
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|@import\s+(?:url\()?)['"]([^'"]+)['"]/g
 for (const file of srcFiles.filter((p) => rel(p).startsWith('src/ui/'))) {
@@ -340,10 +337,30 @@ for (const file of srcFiles.filter((p) => rel(p).startsWith('src/ui/'))) {
   }
 }
 
+// The new UI (src/app, src/screens and the entry, src/main.jsx) never brings
+// back a path of the legacy UI, which the swap deleted (P2.11, architecture.md).
+const LEGACY = [
+  'src/components/', 'src/styles/', 'public/theme.css', 'public/main.css', 'src/App.jsx',
+  'src/hooks/useChrome', 'src/hooks/useClosePage', 'src/state/chromeStore', 'src/state/timelineStore',
+  'src/state/screenStore', 'src/state/clockStore', 'src/utils/sheetRoutes', 'src/utils/timeline.js',
+  'src/utils/navDirection', 'src/utils/navConfig', 'src/utils/hand.js', 'src/utils/theme.js',
+]
+const isNewUi = (r) => r.startsWith('src/app/') || r.startsWith('src/screens/') || r === 'src/main.jsx'
+for (const file of srcFiles.filter((p) => isNewUi(rel(p)))) {
+  const r = rel(file)
+  for (const m of readFileSync(file, 'utf8').matchAll(IMPORT)) {
+    const spec = m[1]
+    if (!spec.startsWith('.') && !spec.startsWith('/')) continue
+    const target = rel(spec.startsWith('/') ? join(ROOT, spec) : resolve(dirname(file), spec))
+    const hit = LEGACY.find((b) => target.startsWith(b))
+    if (hit) failures.push(`IMPORT ${r} imports ${spec} (${hit} is the legacy UI, which the new UI never imports)`)
+  }
+}
+
 // Every var(--x) used in src/ui is defined (catches typos in modules).
 const defined = new Set([...Object.keys(rootDark), ...Object.keys(anyLabel)])
 for (const r of rules) for (const k of Object.keys(r.decls)) defined.add(k)
-const uiFiles = srcFiles.filter((p) => rel(p).startsWith('src/ui/'))
+const uiFiles = srcFiles.filter((p) => rel(p).startsWith('src/ui/') || isNewUi(rel(p)))
 for (const file of uiFiles) {
   const text = readFileSync(file, 'utf8')
   for (const m of text.matchAll(/(--[a-zA-Z][\w-]*)\s*:/g)) defined.add(m[1])
@@ -366,13 +383,27 @@ for (const t of THEMES) {
     failures.push(`THEME src/app/theme.js PAGE_COLORS.${t} is ${theme.PAGE_COLORS[t]}, but --page is ${hex(want)}`)
 }
 
+// index.html carries theme.js's PREPAINT_SCRIPT verbatim, and its two
+// theme-color metas start at the two page colours.
+{
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8')
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1].trim())
+  if (!scripts.includes(theme.PREPAINT_SCRIPT.trim())) failures.push('THEME index.html does not carry src/app/theme.js PREPAINT_SCRIPT verbatim')
+  for (const t of THEMES) {
+    const re = new RegExp(`<meta name="theme-color" media="\\(prefers-color-scheme: ${t}\\)" content="([^"]+)"`)
+    const m = re.exec(html)
+    if (!m) failures.push(`THEME index.html has no theme-color meta for prefers-color-scheme: ${t}`)
+    else if (m[1] !== theme.PAGE_COLORS[t]) failures.push(`THEME index.html's ${t} theme-color is ${m[1]}, not PAGE_COLORS.${t} (${theme.PAGE_COLORS[t]})`)
+  }
+}
+
 // ---------------------------------------------------------------- report
 
 if (lines.length) console.log(lines.join('\n'))
 for (const f of failures.filter((f) => !f.startsWith('ok') && !/^FAIL/.test(f))) console.log(f)
 console.log(
   `\n${checked} contrast checks in ${THEMES.length} themes x ${LABELS.length} labels, ` +
-    `${srcFiles.length} source files scanned (ignoring ${Object.keys(IGNORE).length} legacy paths). ` +
+    `${srcFiles.length} source files scanned (hex allowed only in ${Object.keys(IGNORE).join(', ')}). ` +
     (failures.length ? `${failures.length} failure(s).` : 'All passed.'),
 )
 process.exit(failures.length ? 1 : 0)

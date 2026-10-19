@@ -40,12 +40,12 @@ export default defineConfig({
         name: 'tracker: habits, goals, and data',
         short_name: 'tracker',
         description: 'Track habits, goals, and data on the AT Protocol. Works offline.',
-        // Multitrack day paper (--pa in public/theme.css) — the :root
-        // default before initTheme runs; index.html's pre-paint script and
-        // utils/theme.js repaint the live theme-color meta per mode. Keep
-        // these two literals in step with those three places.
-        theme_color: '#ECEBE6',
-        background_color: '#ECEBE6',
+        // The light page colour (--page in src/ui/tokens.css): one static
+        // value for the splash and the install sheet. index.html's two
+        // theme-color metas and src/app/theme.js paint the live bar per theme;
+        // P7.2 finishes the manifest's colours and icons.
+        theme_color: '#FFFFFF',
+        background_color: '#FFFFFF',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -68,31 +68,15 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        // Archivo + Archivo Narrow come from Google Fonts (index.html), so
-        // they are not in the precache glob. CacheFirst for a year: the
-        // stylesheet and the woff2 files never change under a given URL, and
-        // after one online visit the app's type works offline. The system
-        // stack stands in before the first fetch (display=swap).
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-stylesheets',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-webfonts',
-              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        // The web fonts are self-hosted (src/ui/fonts.css, @fontsource): their
+        // woff2 files are build assets, so the precache glob above already
+        // carries them and the type works offline with no runtime caching.
+        //
+        // The share route (/s, api/share.js) and the API are server responses,
+        // never the app shell: without this an installed PWA answers /s from
+        // the cache and its `to` redirect is lost (data-map §5.5). Workbox
+        // tests these against the path and query.
+        navigateFallbackDenylist: [/^\/s(?:[?#]|$)/, /^\/api\//],
       },
     }),
   ],

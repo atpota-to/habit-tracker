@@ -65,6 +65,19 @@ function reloadNow() {
   window.location.reload()
 }
 
+// Is a new build waiting to be applied (a reload deferred while busy)? A
+// screen whose chunk failed to load uses it to reload at once: its old chunk
+// is gone from the new worker's precache (app/RouteError.jsx).
+export function hasPendingReload() {
+  return _pendingReload
+}
+
+// Reload now, busy or not (a failed chunk after a deploy: the page can't go
+// on without the new build).
+export function reloadForUpdate() {
+  reloadNow()
+}
+
 // Apply a queued reload once we're no longer busy. Called when the busy state
 // clears, when the app is re-opened / navigated, and when it's backgrounded.
 export function applyPendingReload() {

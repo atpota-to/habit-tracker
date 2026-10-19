@@ -111,38 +111,9 @@ export function isFlowPath(pathname, { firstRun = false, busy = false } = {}) {
   if (/^\/check-in\/[^/]+(\/done)?$/.test(p)) return true
   if (/^\/check-ins\/[^/]+$/.test(p)) return true
   if (p === '/profile/edit') return true
+  if (p === '/friends/groups/new') return true
   const rr = parseRecordRoute(p)
   return !!rr && rr.kind === 'record-edit'
-}
-
-// The legacy UI's flow pages (its wizard, Mark, composers, editors and
-// choosers), kept only while that UI still routes. Deleted with it at P2.11.
-const LEGACY_FLOW_PATHS = new Set([
-  '/trackers/new',
-  '/quick-log',
-  '/quick-log/edit',
-  '/folder/new',
-  '/challenges/new',
-  '/compose',
-  '/moderate',
-  '/report',
-  '/insights/report',
-  '/insights/chart',
-  '/settings/groups/new',
-  '/profile/edit',
-  '/timer/reconcile',
-])
-
-/**
- * The legacy UI's flow rule, unchanged (was `sheetRoutes#isFlowPath`): one of
- * its flow pages, a record's settings or a record's `/log` composer page.
- * `hooks/useAppUpdater.js` reads it beside `isFlowPath` until the swap
- * (P2.11), which deletes it with the legacy routes.
- */
-export function isLegacyFlowPath(pathname) {
-  if (LEGACY_FLOW_PATHS.has(pathname)) return true
-  const rr = parseRecordRoute(pathname)
-  return !!rr && (rr.kind === 'record-edit' || rr.suffix === 'log')
 }
 
 /**

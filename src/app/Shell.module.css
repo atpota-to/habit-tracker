@@ -1,0 +1,44 @@
+/* The shell (spec 4): phone under 1000px (content, then the fixed tab bar),
+   desktop from 1000px (the sidebar beside the content on the canvas). */
+.shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--page);
+}
+
+.side {
+  display: none;
+}
+
+.column {
+  min-width: 0;
+  /* Room for the fixed tab bar (its height with the home indicator inset). */
+  padding-bottom: calc(60px + max(24px, var(--safe-bottom)));
+}
+
+/* With the clock strip on top, the strip takes the status-bar inset, so the
+   page header under it does not add it again. */
+.content[data-clock] {
+  --safe-top: 0px;
+}
+
+@media (min-width: 1000px) {
+  .shell {
+    display: flex;
+    align-items: stretch;
+    background: var(--canvas);
+  }
+
+  .side {
+    display: contents;
+  }
+
+  .column {
+    flex: 1;
+    padding-bottom: 0;
+  }
+
+  .tabs {
+    display: none;
+  }
+}

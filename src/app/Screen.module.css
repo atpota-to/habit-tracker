@@ -1,0 +1,55 @@
+/* A screen in the Shell: the header and the content share one centred
+   measure on desktop (the 1120px content max with the main padding); on a
+   phone the PageHeader brings its own gutters and the body has the 16px one. */
+.screen {
+  display: block;
+  min-width: 0;
+}
+
+/* Focus lands on <main> after a route change; it is a landmark, not a
+   control, so it draws no ring. */
+.screen:focus {
+  outline: none;
+}
+
+@media (min-width: 1000px) {
+  .head {
+    width: 100%;
+    max-width: calc(var(--content-max) + 2 * var(--main-pad));
+    margin: 0 auto;
+    padding: var(--s-10) var(--main-pad) 0;
+  }
+}
+
+.body {
+  padding-top: var(--s-6);
+  padding-bottom: var(--s-10);
+}
+
+.phoneOnly {
+  display: inline-flex;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .phoneOnly {
+    display: none;
+  }
+}
+
+/* The sync status's own line under a tab page's title (phone only). Zero
+   height while synced: the pill brings its own top margin. */
+.syncRow {
+  display: flex;
+  padding: 0 var(--gutter) 0 var(--gutter-title);
+}
+
+.syncPill {
+  margin-top: var(--s-3);
+}
+
+@media (min-width: 1000px) {
+  .syncRow {
+    display: none;
+  }
+}

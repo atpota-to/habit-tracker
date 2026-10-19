@@ -8,6 +8,9 @@
 //                         theme-color meta, the cached choice ('ui-theme')
 //   initTheme()           apply the cached choice (call once at boot)
 //   onThemeChange(fn)     fn({ choice, resolved }) after every change
+//   setChromeColor(token) the browser chrome (theme-color) follows another
+//                         page token while a surface covers the page (the
+//                         check-in's --checkin-page); null goes back to --page
 //   PREPAINT_SCRIPT       the inline script for index.html: sets data-theme
 //                         before first paint so there is no flash
 //
@@ -61,23 +64,54 @@ let current = null // null until the first setTheme/initTheme on this page
 let mql = null
 const listeners = new Set()
 
+// The token the theme-color meta follows: --page, or a surface's page while
+// one covers it (setChromeColor).
+let chromeToken = null
+
 function pageColor(resolved) {
   // Prefer the live token so the meta can never disagree with the page.
-  const live = getComputedStyle(document.documentElement).getPropertyValue('--page').trim()
+  const style = getComputedStyle(document.documentElement)
+  if (chromeToken) {
+    const surface = style.getPropertyValue(chromeToken).trim()
+    if (surface) return surface
+  }
+  const live = style.getPropertyValue('--page').trim()
   return live || PAGE_COLORS[resolved]
 }
 
+function applyChrome(resolved) {
+  let metas = document.querySelectorAll('meta[name="theme-color"]')
+  if (!metas.length) {
+    const meta = document.createElement('meta')
+    meta.setAttribute('name', 'theme-color')
+    document.head.appendChild(meta)
+    metas = [meta]
+  }
+  const color = pageColor(resolved)
+  for (const meta of metas) meta.setAttribute('content', color)
+}
+
+// Every theme-color meta follows the painted theme. index.html ships two,
+// one per prefers-color-scheme (so a browser picks the right one before any
+// script); once the theme is applied both carry the resolved page colour, so
+// a pinned Light on a dark device (or the reverse) is right too, and the
+// System listener below keeps them in step with the OS.
 function apply(resolved) {
   const root = document.documentElement
   root.setAttribute('data-theme', resolved)
   root.style.colorScheme = resolved
-  let meta = document.querySelector('meta[name="theme-color"]')
-  if (!meta) {
-    meta = document.createElement('meta')
-    meta.setAttribute('name', 'theme-color')
-    document.head.appendChild(meta)
-  }
-  meta.setAttribute('content', pageColor(resolved))
+  applyChrome(resolved)
+}
+
+/**
+ * Point the browser chrome (every theme-color meta) at another page token
+ * while a surface covers the page: FocusScreen's check-in sets
+ * '--checkin-page' (the one dark page in Light) and clears it on unmount.
+ * It follows theme changes meanwhile. `null` goes back to --page.
+ */
+export function setChromeColor(token) {
+  chromeToken = token || null
+  if (hasDom()) applyChrome(getResolvedTheme())
 }
 
 function emit() {
@@ -147,14 +181,15 @@ export function onThemeChange(fn) {
   return () => listeners.delete(fn)
 }
 
-// The inline script index.html will carry (plan P2.11). It must stay tiny,
-// dependency-free and identical in effect to initTheme(): read the cached
-// choice, resolve 'system' through matchMedia, set data-theme and
-// color-scheme on <html> and the theme-color meta, before first paint.
+// The inline script index.html carries (plan P2.11; keep the copy there
+// identical: scripts/design/check-tokens.mjs compares them). It must stay
+// tiny, dependency-free and identical in effect to initTheme(): read the
+// cached choice, resolve 'system' through matchMedia, set data-theme and
+// color-scheme on <html> and every theme-color meta, before first paint.
 export const PREPAINT_SCRIPT = `(function(){var c;try{c=localStorage.getItem(${JSON.stringify(
   THEME_KEY,
 )})}catch(e){}if(c!=='light'&&c!=='dark'){c=window.matchMedia&&window.matchMedia(${JSON.stringify(
   DARK_QUERY,
-)}).matches?'dark':'light'}var r=document.documentElement;r.setAttribute('data-theme',c);r.style.colorScheme=c;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',c==='dark'?${JSON.stringify(
+)}).matches?'dark':'light'}var r=document.documentElement;r.setAttribute('data-theme',c);r.style.colorScheme=c;var p=c==='dark'?${JSON.stringify(
   PAGE_COLORS.dark,
-)}:${JSON.stringify(PAGE_COLORS.light)})})();`
+)}:${JSON.stringify(PAGE_COLORS.light)};var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',p)})();`
