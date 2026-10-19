@@ -975,6 +975,75 @@ if (typeof fixture?.deterministicEntryRkey === 'function') {
   })
 }
 
+/* ==========================================================================
+   Labels and the landing sample's determinism (moved from check-timeline,
+   which the swap deletes with the engine: data-map §8). Engine-free: the
+   week comes from utils/dates.js and the reading from utils/readings.js.
+   ========================================================================== */
+
+const labels = await import('../src/utils/labels.js')
+const { buildLandingSample } = await import('../src/utils/landingSample.js')
+const dates = await import('../src/utils/dates.js')
+const readings = await import('../src/utils/readings.js')
+
+group('labels · a tracker’s colour', () => {
+  ok(labels.labelOf({ value: { color: 'brick' } }) === 'brick', 'a label id passes through')
+  ok(labels.labelOf({ value: { color: ' Slate ' } }) === 'slate', 'case and spaces are forgiven')
+  ok(labels.labelOf({ value: { color: '#3E6CA0' } }) === 'slate', 'a legacy hex maps by hue')
+  ok(labels.labelOf({ value: { color: '#888888' } }) === null, 'a grey hex is no label')
+  ok(labels.labelOf({ value: {} }) === null && labels.labelOf({ value: { color: 'grey' } }) === null && labels.labelOf(null) === null, 'no colour, or grey, is no label')
+  ok(labels.labelOf('moss') === 'moss', 'the raw field reads too')
+  ok(same(labels.LABEL_IDS, ['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft']), 'the six label ids, in picker order (the stored values)')
+  ok(labels.LABEL_IDS.every((id) => labels.labelOf({ value: { color: id } }) === id), 'every id reads as itself')
+  // The legacy token helpers, until data-map §4.2 drops them for data-label.
+  if (typeof labels.labelVar === 'function') {
+    ok(labels.labelVar('brick') === 'var(--label-brick)' && labels.labelVar(null) === 'var(--label-grey)', 'labelVar hands back a token, never a hex')
+  }
+  if (typeof labels.tintFor === 'function') {
+    ok(labels.tintFor('slate', 0) === 1 && labels.tintFor('slate', 2) === 0.45 && labels.tintFor('slate', 99) === 0.15, 'category tints')
+  }
+})
+
+group('landing sample · deterministic for its moment', () => {
+  const SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']
+  const plus = (d, n) => {
+    const x = new Date(d)
+    x.setDate(x.getDate() + n)
+    return x
+  }
+  // The artboards' moment, a Monday at breakfast (an almost empty week) and a
+  // Sunday at bedtime (the fullest week the sample can draw).
+  const moments = [
+    ['Sat 14:32', new Date(2026, 8, 19, 14, 32)],
+    ['Mon 07:00', new Date(2026, 8, 14, 7, 0)],
+    ['Sun 23:30', new Date(2026, 8, 20, 23, 30)],
+  ]
+  for (const [label, when] of moments) {
+    const s = buildLandingSample(when)
+    const win = dates.weekWindow(when, when)
+    ok(JSON.stringify(buildLandingSample(when)) === JSON.stringify(s), `${label}: the same sample every time for the same now`)
+    ok(s.trackers.length === 7, `${label}: seven trackers`)
+    const subs = new Set(s.trackers.map((t) => t.substrate))
+    ok(SUBSTRATES.every((k) => subs.has(k)), `${label}: one of every substrate`)
+    const all = Object.values(s.entriesByTracker).flat()
+    ok(all.every((e) => Date.parse(e.value.createdAt) <= when.getTime()), `${label}: nothing is dated after now`)
+    ok(all.every((e) => e.value.date >= dates.dayKey(plus(win.start, -7)) && e.value.date <= dates.dayKey(when)), `${label}: every entry is dated within last week or this one, up to today`)
+    ok(all.some((e) => e.value.date < dates.dayKey(win.start)), `${label}: last week is there`)
+    ok(all.every((e) => e.value.tracker && e.rkey && e.uri), `${label}: entries carry uri, rkey and tracker`)
+    for (const t of s.trackers) ok(typeof readings.trackerReading(t, s.entriesByTracker[t.uri] || [], when, s) === 'string', `${label}: ${t.value.name} has a reading`)
+    const reading = s.trackers.find((t) => t.value.name === 'Reading')
+    ok(s.runningTimer.trackerUri === reading.uri && Date.parse(s.runningTimer.startedAt) === when.getTime() - 42 * 60 * 1000, `${label}: the clock started 42 minutes ago, on Reading`)
+  }
+  const sun = buildLandingSample(moments[2][1])
+  const run = sun.trackers.find((t) => t.value.name === 'Run')
+  const sunday = readings.trackerReading(run, sun.entriesByTracker[run.uri], moments[2][1], sun)
+  ok(sunday === '20.0 of 20 km', `on Sunday night the week's run lands on its target: ${sunday}`)
+  const mon = buildLandingSample(moments[1][1])
+  const monWeek = dates.weekWindow(moments[1][1], moments[1][1]).cols[0].key
+  ok(Object.values(mon.entriesByTracker).flat().every((e) => e.value.date < monWeek), 'a Monday at 07:00 has nothing logged this week yet, only the clock')
+  ok(JSON.stringify(buildLandingSample(moments[0][1])) !== JSON.stringify(buildLandingSample(moments[2][1])), 'another moment, another sample')
+})
+
 console.log('')
 if (failures) {
   console.error(`check-checkin: ${failures} of ${checks} checks FAILED`)
