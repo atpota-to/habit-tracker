@@ -31,10 +31,12 @@ daily check-in, four places: Home · Trackers · Friends · You), is specified i
 **Multitrack is now legacy.** Everything below that describes Multitrack
 (`docs/multitrack.md`, `src/components/mt/`, `src/styles/main/`,
 `public/theme.css`, the dock, the timeline engine, the "MULTITRACK" parts of
-Status) describes the UI that ships until cutover. Fix its bugs; don't extend
-it; never import it into the new UI. The data layer (lexicons, `src/state/`,
-`src/services/`, the pure `src/utils/`, backend, consumer, SQL) carries over
-and stays authoritative.
+Status) describes the UI being replaced. There are no users yet, so it is a
+hard swap (decision D-7): the new shell replaces the old root and the legacy UI
+is deleted in the same PR (plan P2.11), with no switch and no parallel tree.
+Until then, don't extend Multitrack and never import it into the new UI. The
+data layer (lexicons, `src/state/`, `src/services/`, the pure `src/utils/`,
+backend, consumer, SQL) carries over and stays authoritative.
 
 ## Repository layout
 

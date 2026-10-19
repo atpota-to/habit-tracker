@@ -10,7 +10,8 @@ Rename it freely; the files don't depend on the name.
 Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
-- `docs/design/decisions.md`: open product questions. Some block parts of the plan.
+- `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
+  D-15) and the few still open.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -32,6 +33,17 @@ through them one card at a time: a rating is five answers, an amount is one
 number, a workout can repeat last time. About two minutes, then you're done.
 Everything else in the app supports that ritual: seeing your trackers, making
 new ones, and doing it alongside friends.
+
+You can have as many check-ins as you like. Each runs at set times, at random
+moments within a window (for sampling something like mood), a number of times
+per day or week, or whenever you start it (decision D-11).
+
+**The check-in is optional** (D-15). Trackers is the other way to use the app:
+direct, with more granular control and no guided flow. Every tracker logs in
+one tap from the list, and its own page logs any day with an exact value,
+edits history and changes every setting. Someone with no check-ins has a
+complete app, and Home shows today's trackers instead of the hero. Creating a
+tracker offers the four steps or one page with every setting.
 
 Four places, on every size:
 
@@ -74,6 +86,9 @@ on top of these places.
    semantics, and keyboard shortcuts that can be turned off (§8).
 8. **Phone first; desktop spends the width on context.** Desktop adds a
    sidebar, rails and an inspector. It does not make cards bigger.
+9. **Two ways to do everything.** The check-in (guided, one card at a time)
+   and Trackers (direct, everything in reach). Neither is required, and a
+   feature isn't done until it works from both where it applies.
 
 ## 3. Tokens
 
@@ -280,7 +295,11 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
 
 **The check-in**
 - `CheckinHero`: label, streak link, "N to go", the time line, the queue as
-  chips in the order it will ask, Start. Dark. D1, D1b, DD1.
+  chips in the order it will ask, Start. Dark. D1, D1b, DD1. Not drawn but
+  needed for the other schedule kinds: "2 of 3 today" for `random` and
+  `count`, "One is waiting" when a random moment has passed, and the next time
+  when nothing is due. With several check-ins, the one due soonest gets the
+  hero and the rest are rows under it.
 - `CheckinCard`: header (tracker icon, name, an "Off your profile" pill when
   the tracker is off the profile), the question (`h1`), a hint, the input, and
   a foot of Back · Add a note · Later (plus the real no where it applies). The
@@ -322,13 +341,15 @@ proposals; record the final route here when a screen lands.
 |---|---|---|---|
 | Home | D1, DD1 | `/` | Hero + still to come; ledger and rails on desktop |
 | Home, next morning | D1b | `/` | A check-in not finished last night stays open until noon |
+| Home, nothing due or no check-ins | not drawn | `/` | Today's trackers, each logged in one tap; the next check-in if there is one |
+| Check-ins | not drawn | `/check-ins`, `/check-ins/:id` | List, create, edit: name, trackers and order, schedule, this device's times, reminders |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public |
 | Trackers, list | D4 | `/trackers` | Grouped by check-in; one-tap actions |
 | Trackers, board | D5, DD3 | `/trackers/board` | Tiles; inspector on desktop |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` (keep) | Also the `/space/…` form (keep) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day |
-| New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show |
+| New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
 | First run | D0a, D0b | shown by the shell when `onboardedAt` is unset | Ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
@@ -410,8 +431,9 @@ accessibility, product and privacy, a first-time user) led to:
    outline is what identifies the control. Use a `--line-field` of at least
    3:1 (`#8C8A96` is 3.4:1), or give fields a sunken fill that is itself 3:1
    against the page. Check the result against the artboard's weight.
-2. **Check-in data.** The check-in, its questions, "No X today" and the streak
-   need data the app doesn't have yet. See decisions D-1, D-2, D-10, D-11.
+2. **Check-in data.** The check-ins record, each tracker's question, the
+   per-occurrence record (answers and "No X today") and the streak are new
+   data, decided in D-1, D-2 and D-11 and built in plan Phase 1.
 3. **Cards not drawn.** Yes/no, count, note and clock cards follow the
    `CheckinCard` anatomy: yes/no is two large buttons (Yes · No, not today)
    and logs on tap; a count is the number with − and + and quick picks; a note
@@ -426,3 +448,15 @@ accessibility, product and privacy, a first-time user) led to:
 7. **App name.** The sidebar shows "[App name]".
 8. **Keyboard shortcuts setting.** §8 needs a "Keyboard shortcuts" row in
    You's settings; D16 doesn't draw it. Add it there.
+9. **Check-ins row.** D16's "Check-in times · 07:00 · 20:30" becomes
+   "Check-ins · 3", opening the check-in list (§6). Times are per device, so
+   the row never shows them as if they were account settings. D16's "Show my
+   check-in streak · Only me" becomes "Show my streak on my profile · Off"
+   with one line saying check-in records are public (D-10).
+10. **Reminders.** Scheduled and random check-ins need notifications when the
+    app is closed, which needs web push from the backend (plan P6.3). Until
+    then a due check-in appears when you open the app. Copy for `times` and
+    `random` schedules must not promise a reminder before P6.3 lands.
+11. **Streak wording.** D3 and D1 say "23-day streak" for a daily check-in.
+    For a weekly `count` check-in say weeks ("6-week streak"). With several
+    check-ins, Home's streak is the one for the check-in in the hero.

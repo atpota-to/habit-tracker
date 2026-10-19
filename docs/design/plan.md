@@ -3,16 +3,20 @@
 The plan for replacing the Multitrack UI with Concept D (`docs/design/spec.md`).
 It is meant to be picked up by any session, so keep it current.
 
+There are no users yet, so the new UI **replaces the old one outright**
+(decision D-7): no switch, no parallel tree. The legacy UI is deleted once the
+new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
+
 ## How to use this plan
 
 1. Read `spec.md`, then `decisions.md`, then this file.
 2. Take the first unchecked item whose **Needs** are met. If it needs an open
    decision, ask the owner instead of guessing.
-3. One PR per item, or a few small related items. Keep each PR shippable.
-4. In the same PR: tick the box, add the PR number after the item
-   (`(#160)`), and add a line to the session log at the bottom. If you
-   changed the design, update `spec.md`; if you settled a question, update
-   `decisions.md`.
+3. One PR per item, or a few small related items. Keep each PR shippable: the
+   app builds and runs after every merge, even if parts of it are missing.
+4. In the same PR: tick the box, add the PR number after the item (`(#160)`),
+   and add a line to the session log at the bottom. If you changed the design,
+   update `spec.md`; if you settled a question, update `decisions.md`.
 5. If an item turns out bigger than it looks, split it here before starting.
 
 **Done means** (for any item with UI):
@@ -23,17 +27,19 @@ It is meant to be picked up by any session, so keep it current.
 - No horizontal scroll at 390px wide.
 - Works with the keyboard alone: visible focus, sensible order, Esc closes.
 - Text alternatives on visual-only marks; correct roles and `aria-current`.
-- Works offline for anything that worked offline before (the store and outbox
-  are unchanged, so this is mostly about not adding network-only paths).
+- Works offline for anything the store already handles offline (the store and
+  outbox carry over, so this is mostly about not adding network-only paths).
 
 **Rules for the new code**
-- New UI never imports from `src/components/mt/`, legacy screens or
-  `src/styles/main/`. Shared logic moves to `src/utils/` or `src/hooks/` if a
-  legacy file holds something worth keeping.
+- Never import from `src/components/mt/`, legacy screens or `src/styles/main/`
+  (they're going away). If a legacy file holds logic worth keeping, move it to
+  `src/utils/` or `src/hooks/` first (P2.11 lists the known cases).
 - Primitives in `src/ui/` are presentational: no imports from `src/state/` or
   `src/services/`.
 - Screens call the existing store (`state/trackerStore.js`) and services. They
   don't change data behaviour unless an item says so.
+- Both paths stay complete: anything the check-in does can also be done from
+  Trackers (spec §1, principle 9).
 
 ---
 
@@ -43,145 +49,177 @@ It is meant to be picked up by any session, so keep it current.
   `scripts/design/shoot-artboards.mjs`.
 - [x] **P0.2** `spec.md`, `plan.md`, `decisions.md`.
 - [x] **P0.3** CLAUDE.md points at the new spec; Multitrack marked legacy.
-- [ ] **P0.4** Owner answers the blocking decisions: D-1, D-2, D-7, D-11
-  (Phase 1 and 2), then D-3, D-4, D-6 (later phases).
+- [x] **P0.4** Owner answers the blocking decisions. All decided except D-8
+  (doesn't block until P6.10) and D-14 (deferred).
 
-## Phase 1 · Check-in data (needs D-1, D-2, D-11)
+## Phase 1 · Check-in data (D-1, D-2, D-11 decided)
 
-- [ ] **P1.1** Lexicons: optional `prompt` on the tracker lexicons; the
-  check-in setup record (D-1); the per-day check-in record (D-2). Run
-  `npm run lint:lexicons`. Add the new NSIDs to `TRACKER_COLLECTIONS`.
-- [ ] **P1.2** `utils/checkin.js` (pure): the queue for a check-in right now
-  (what's still to ask, in order), done state, the catch-up window (a check-in
-  not finished last night stays open until noon), Later, and the check-in
-  streak with one rest day a week. `scripts/check-checkin.mjs` asserts it, like
-  `check-timeline.mjs` does for the timeline engine.
-- [ ] **P1.3** Store: load and save the setup; record answers, skips and the
-  per-day record through the outbox; Later stays device-local. Times are
-  device-local if D-1 says so.
-- [ ] **P1.4** `preferences.defaultVisibility` (D-6) stamped onto new trackers.
-- [ ] **P1.5** Preview fixture (`scripts/preview/fixture.mjs`) gains a morning
-  and evening check-in and a week of check-in records, matching the artboards'
-  sample week (Alex Rivera, Run 14.1 of 20 km, and so on).
-- [ ] **P1.6** If the consumer should index anything new, add it to the registry
-  and SQL (probably nothing: the setup is personal, like `preferences`).
+- [ ] **P1.1** Lexicons (additive): an optional `prompt` on the tracker
+  lexicons; `to.atpota.tracker.checkins` (singleton, rkey `self`: each
+  check-in's id, name, ordered trackers and schedule shape, never clock times);
+  `to.atpota.tracker.checkin` (one record per check-in occurrence, rkey
+  `<checkinId>-<YYYY-MM-DD>-<n>`). Shapes in `decisions.md` D-1, D-2, D-11.
+  Run `npm run lint:lexicons`; add the NSIDs to `TRACKER_COLLECTIONS`.
+- [ ] **P1.2** `utils/checkin.js` (pure), with `scripts/check-checkin.mjs`
+  asserting it (like `check-timeline.mjs`):
+  - occurrences for a day or week from a schedule (`anytime`, `times`,
+    `random`, `count`) plus this device's times and windows;
+  - random times drawn deterministically (seeded by check-in id and date) so a
+    reload doesn't reshuffle them;
+  - what's due, waiting or done now; the queue for an occurrence (what's still
+    to ask, in order); Later;
+  - the catch-up window (a `times` check-in not finished last night stays open
+    until noon);
+  - the streak per schedule period: daily check-ins allow one missed day a
+    week; `count` check-ins count periods that met the count.
+- [ ] **P1.3** Store: load and save the check-ins record; this device's times,
+  windows and reminder choices in local storage (keyed by DID); occurrence
+  records, answers and skips through the outbox. Later stays on the device.
+- [ ] **P1.4** `preferences.defaultVisibility` (D-6), stamped onto new trackers.
+- [ ] **P1.5** Preview fixture (`scripts/preview/fixture.mjs`): morning and
+  evening `times` check-ins, a `random` mood check-in, and a week of occurrence
+  records matching the artboards' sample week (Alex Rivera, Run 14.1 of 20 km,
+  and so on).
+- [ ] **P1.6** Consumer: make sure both new collections are ignored (they're
+  personal, like `preferences`); no SQL.
 
-## Phase 2 · Foundation UI (needs D-7, D-12)
+## Phase 2 · Foundation UI and the swap (D-7, D-12 decided)
 
-- [ ] **P2.1** Stylesheets that never overlap. Today `index.html` links
-  `/theme.css` and `/main.css` for every page. Move those links into the
-  legacy root (or a loader in `main.jsx` keyed on the switch) so the new UI
-  loads only its own CSS. Same for the inline pre-paint theme script.
-- [ ] **P2.2** The switch between old and new roots (D-7), readable in the
-  preview harness (`shoot.mjs --ui next` or a query param).
-- [ ] **P2.3** Tokens (`src/ui/tokens.css`) from spec §3, including the
+- [ ] **P2.1** Tokens (`src/ui/tokens.css`) from spec §3, including the
   contrast fix for field outlines (§10.1).
-- [ ] **P2.4** Fonts: self-host Gabarito and Rethink Sans (confirm their
+- [ ] **P2.2** Fonts: self-host Gabarito and Rethink Sans (confirm their
   licences; both are on Google Fonts) so the offline PWA keeps its type; teach
   `scripts/preview/fetch-fonts.mjs` to cache them.
-- [ ] **P2.5** CSS approach. Proposal: CSS Modules next to each component
+- [ ] **P2.3** CSS approach. Proposal: CSS Modules next to each component
   (Vite supports them without a dependency) plus the global tokens file.
   Record the choice in `spec.md`.
-- [ ] **P2.6** Primitives, part 1: `Button`, `IconButton`, `Pick`, `Segmented`,
+- [ ] **P2.4** Primitives, part 1: `Button`, `IconButton`, `Pick`, `Segmented`,
   `ChoiceCard`, `Checkbox`, `Swatches`, `ChipToggle`, `Field`, `Avatar`, `Kbd`.
-- [ ] **P2.7** Primitives, part 2: `ListRow`, `TrackerRow`, `Tile` (all seven
+- [ ] **P2.5** Primitives, part 2: `ListRow`, `TrackerRow`, `Tile` (all seven
   drawings), `Ledger`, `Standings`, `LevelCard`, `Progress`, `UndoStrip`.
-- [ ] **P2.8** Overlays: `Sheet` (phone) and `Dialog` (desktop) with focus
+- [ ] **P2.6** Overlays: `Sheet` (phone) and `Dialog` (desktop) with focus
   handling, `inert` background and Esc; `Toast`.
-- [ ] **P2.9** A dev-only gallery route that renders every primitive and state,
+- [ ] **P2.7** A dev-only gallery route that renders every primitive and state,
   so primitives can be shot and reviewed before screens use them.
-- [ ] **P2.10** The shell: `TabBar` under 1000px, `Sidebar` above, `FocusBar`
+- [ ] **P2.8** The shell: `TabBar` under 1000px, `Sidebar` above, `FocusBar`
   for flows, a slot for the sync status, and the keyboard-shortcut layer with
   its on/off setting.
-- [ ] **P2.11** Routes for the new root (spec §6): keep every public permalink,
-  redirect `/feed` and `/challenges`, and wire the `open*` helpers in
-  `state/uiStore.js` (or replacements) to the new routes.
+- [ ] **P2.9** Routes (spec §6): keep every public permalink, redirect `/feed`
+  and `/challenges`, and replace the `open*` helpers in `state/uiStore.js`.
+  Tabs not built yet show a plain placeholder.
+- [ ] **P2.10** A minimal sign-in (handle field, Sign in, Create an account
+  through the existing `login()`), so the app stays usable after the swap. The
+  full landing page is P6.1.
+- [ ] **P2.11** The swap. Make the new shell the app's root and delete the
+  legacy UI in the same PR. First move out anything still needed:
+  - pure logic inside legacy components (field building in
+    `CreateTrackerSheet.jsx`, goal parameter checks in `GoalParamsForm.jsx`,
+    connection form state, the image upload flow, the Bluesky handle
+    typeahead);
+  - view-model utils worth keeping (read `homeView`, `soloView`, `profileView`,
+    `leaguesView`, `createView`, `trackSettingsView` before deleting them).
+
+  Then delete `src/components/mt/` and the legacy screens, `src/styles/main/`,
+  `scripts/build-main-css.js` (and the npm scripts that call it),
+  `public/theme.css`, the two stylesheet links and the pre-paint theme script
+  in `index.html`, `chromeStore`, `useChrome`, `PageFrame`, `sheetRoutes`,
+  `timelineStore`, and the timeline engine with `scripts/check-timeline.mjs`
+  unless something reuses them. Update the preview harness targets so it still
+  shoots the app.
 
 ## Phase 3 · The daily loop
 
-- [ ] **P3.1** Home on phone (D1) and desktop (DD1, including the week ledger
-  and the friends and challenge rails).
-- [ ] **P3.2** The next-morning state (D1b).
-- [ ] **P3.3** The check-in flow: progress, Back, Later, the real no, Leave
+- [ ] **P3.1** Home on phone (D1) and desktop (DD1, with the week ledger and
+  the friends and challenge rails).
+- [ ] **P3.2** Home's other states (not drawn; spec §6): no check-in due, a
+  random or count check-in ("2 of 3 today", "One is waiting"), and no
+  check-ins at all (today's trackers, each logged in one tap).
+- [ ] **P3.3** The next-morning state (D1b).
+- [ ] **P3.4** The check-in flow: progress, Back, Later, the real no, Leave
   (keeps answers), the undo strip, the next card peeking, and the keyboard
   model (DD2).
-- [ ] **P3.4** Cards: rating (D2), amount with quick picks and the
+- [ ] **P3.5** Cards: rating (D2), amount with quick picks and the
   goal-reaching pick (D2b), workout repeat (D2c).
-- [ ] **P3.5** Cards not drawn: yes/no, count, note, clock (spec §10.3). Add
+- [ ] **P3.6** Cards not drawn: yes/no, count, note, clock (spec §10.3). Add
   an artboard first if the result needs review.
-- [ ] **P3.6** The summary (D3): change any answer, what's public, streak.
-- [ ] **P3.7** Logging outside a check-in (D4b), including a past day.
+- [ ] **P3.7** The summary (D3): change any answer, what's public, streak.
+- [ ] **P3.8** Logging outside a check-in (D4b), including a past day.
+- [ ] **P3.9** Check-in setup (not drawn): list your check-ins; create and
+  edit one (name, trackers and their order, schedule kind and count, this
+  device's times or window, reminders on or off); delete. Reached from You and
+  from a tracker's page ("Asked in").
 
-## Phase 4 · Trackers (needs D-4, D-13)
+## Phase 4 · Trackers, the direct path (D-4, D-13 decided)
 
-- [ ] **P4.1** List (D4): grouped by check-in, one-tap actions, "Not in a
-  check-in", archived trackers reachable.
-- [ ] **P4.2** Board (D5, DD3) with the inspector on desktop.
-- [ ] **P4.3** A tracker's page (D6) at the existing permalink, including
-  history and editing past entries.
-- [ ] **P4.4** New tracker, four steps (D7–D10, DD4) with the live previews,
-  covering every substrate the store supports (number, time, list, dataset,
-  game, project).
+- [ ] **P4.1** List (D4): grouped by check-in or folder, one-tap actions, "Not
+  in a check-in", search, archived trackers reachable.
+- [ ] **P4.2** Board (D5, DD3) with the inspector on desktop; custom
+  dashboards as extra boards (D-4).
+- [ ] **P4.3** A tracker's page (D6) at the existing permalink, as the place
+  for full control: log any day with an exact value, history, edit and delete
+  past entries, goal progress, which check-ins ask for it.
+- [ ] **P4.4** New tracker: the four steps (D7–D10, DD4) with live previews,
+  plus "Set everything on one page" for people who'd rather skip the steps.
+  Cover every substrate the store supports (number, time, list, dataset, game,
+  project).
 - [ ] **P4.5** Tracker settings (not drawn): rows for everything settable at
   create, goal edit, the locked fields with their reason, archive, export,
-  delete (with the entry count).
-- [ ] **P4.6** Search and grouping (check-in or folder, per D-13).
+  delete (with the entry count). The one-page create (P4.4) reuses these rows.
 
-## Phase 5 · Friends and You (needs D-3, D-8, D-9, D-10)
+## Phase 5 · Friends and You (D-3, D-9, D-10 decided)
 
 - [ ] **P5.1** Friends feed (D11, DD5): Following, All, Discover; likes;
   replies inline on desktop; paging.
 - [ ] **P5.2** Someone's profile (D15) with Track this too (`copyTracker`),
   follow, followers and following.
-- [ ] **P5.3** Groups and challenges (D12) and a challenge (D13) with standings.
-- [ ] **P5.4** Joining (D14) per D-3; leaving; inviting from Bluesky.
+- [ ] **P5.3** Groups and challenges (D12) and a challenge (D13) with
+  standings.
+- [ ] **P5.4** Joining (D14): your tracker when compatible, else a copy;
+  leaving; inviting from Bluesky.
 - [ ] **P5.5** You (D16): profile edit, level and badges, and settings rows
-  (check-in times, pause, default visibility, who can like and reply, streak
-  visibility, keyboard shortcuts, blocked accounts, your data).
+  (check-ins, pause, default visibility, who can like and reply, streak on
+  profile, keyboard shortcuts, blocked accounts, your data).
 
 ## Phase 6 · Surfaces not drawn yet
 
 Each one: draw it first (add artboards to `docs/design/artboards/`) or build it
 straight from the primitives if it's just rows. Note which in the PR.
 
-- [ ] **P6.1** Logged-out landing, sign-in and create account.
+- [ ] **P6.1** Logged-out landing page and create account (replacing P2.10's
+  minimal sign-in).
 - [ ] **P6.2** First run (D0a, D0b) wired to the onboarding presets, plus the
-  profile step.
-- [ ] **P6.3** Time tracking: the running clock anywhere in the app,
+  profile step. D0b's Mornings and Evenings become `times` check-ins.
+- [ ] **P6.3** Reminders: web push from the backend, so scheduled and random
+  check-ins reach you when the app is closed. Until this lands, a due check-in
+  only shows when you open the app (random check-ins suffer most).
+- [ ] **P6.4** Time tracking: the running clock anywhere in the app,
   categories, the cross-device timer, and reconciling double stops.
-- [ ] **P6.4** Projects and milestones, including linked milestones.
-- [ ] **P6.5** Games and scorecards.
-- [ ] **P6.6** Lists and journals: the composer with images.
-- [ ] **P6.7** Charts and dashboards (per D-4).
-- [ ] **P6.8** Auto-tracking: connecting a collection, filters, preview,
+- [ ] **P6.5** Projects and milestones, including linked milestones.
+- [ ] **P6.6** Games and scorecards.
+- [ ] **P6.7** Lists and journals: the composer with images.
+- [ ] **P6.8** Charts inside boards and dashboards (D-4).
+- [ ] **P6.9** Auto-tracking: connecting a collection, filters, preview,
   backfill.
-- [ ] **P6.9** Private spaces and groups: destination choice, members, the
-  space leaderboard, the not-encrypted sentence (D-8).
-- [ ] **P6.10** Notifications.
-- [ ] **P6.11** Moderation: report, block, who can like and reply.
-- [ ] **P6.12** Achievements, badges and the level-up toast.
-- [ ] **P6.13** Sharing to Bluesky: the composer, auto-share settings, invites.
-- [ ] **P6.14** Supporters and referrals.
-- [ ] **P6.15** Leaderboard.
-- [ ] **P6.16** Export and "Download my data".
-- [ ] **P6.17** Empty, loading, error, offline and syncing states everywhere.
-- [ ] **P6.18** Dark mode (per D-5).
+- [ ] **P6.10** Private spaces and groups: destination choice, members, the
+  space leaderboard, the not-encrypted sentence (needs D-8).
+- [ ] **P6.11** Notifications.
+- [ ] **P6.12** Moderation: report, block, who can like and reply.
+- [ ] **P6.13** Achievements, badges and the level-up toast.
+- [ ] **P6.14** Sharing to Bluesky: the composer, auto-share settings, invites.
+- [ ] **P6.15** Supporters and referrals.
+- [ ] **P6.16** Leaderboard.
+- [ ] **P6.17** Export and "Download my data".
+- [ ] **P6.18** Empty, loading, error, offline and syncing states everywhere.
+- [ ] **P6.19** Dark mode (D-5: after the light UI is complete).
 
-## Phase 7 · Cutover and cleanup
+## Phase 7 · Cleanup
 
-- [ ] **P7.1** Make the new UI the default.
-- [ ] **P7.2** Delete the legacy UI: `src/components/mt/`, legacy screens,
-  `src/styles/main/`, `scripts/build-main-css.js`, `public/theme.css`, the
-  timeline engine and `scripts/check-timeline.mjs` (keep anything the new UI
-  reuses), `chromeStore`, `useChrome`, `PageFrame`, `sheetRoutes`,
-  `timelineStore`.
-- [ ] **P7.3** Delete or archive `docs/multitrack.md`, `docs/multitrack/`,
-  `docs/grain*`, `docs/observatory.md`; rewrite CLAUDE.md's design and status
-  sections for the new UI.
-- [ ] **P7.4** PWA manifest colours and icons, the theme colour in
+- [ ] **P7.1** Delete or archive `docs/multitrack.md`, `docs/multitrack/`,
+  `docs/grain*` and `docs/observatory.md`; rewrite CLAUDE.md's design and
+  status sections for the new UI.
+- [ ] **P7.2** PWA manifest colours and icons, the theme colour in
   `vite.config.js`, and the OG card (`api/og.js`) in the new look.
-- [ ] **P7.5** Preview harness: default to the new routes; remove the switch.
-- [ ] **P7.6** A full accessibility pass (keyboard, screen reader spot checks,
+- [ ] **P7.3** A full accessibility pass (keyboard, screen reader spot checks,
   contrast) and a full set of phone and desktop shots.
 
 ---
@@ -193,4 +231,5 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2026-10-19 | branch `claude/design-spec-plan` | P0.1–P0.3 | Design docs, artboards and renderer committed; CLAUDE.md updated. Waiting on the owner for P0.4. |
+| 2026-10-19 | design-spec-plan | P0.4 | Owner accepted the recommendations, with changes: hard swap (no users yet), any number of check-ins with four schedule kinds, Trackers kept as a complete direct path, a one-page create. D-8 still open. |
+| 2026-10-19 | design-spec-plan | P0.1–P0.3 | Design docs, artboards and renderer committed; CLAUDE.md updated. |

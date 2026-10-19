@@ -1,163 +1,151 @@
-# Concept D: open decisions
+# Concept D: decisions
 
-Product questions the design raises that the current app doesn't answer. Each
-has options, a recommendation and the plan items it blocks. To decide one,
-write the answer under **Decision**, set **Status** to `decided`, add the date,
-and update `spec.md` if it changes the design. Lexicon changes must stay
+Product questions the design raises that the current app didn't answer. Each
+has the options considered, what was decided and the plan items it affects.
+To decide or change one, edit its **Decision**, set **Status**, add the date,
+and update `spec.md` and `plan.md` if they change. Lexicon changes must stay
 additive (new optional fields or new collections), because existing records
 and other apps keep reading the old shape.
 
 Status key: `open` · `decided` · `deferred`.
 
-| ID | Question | Blocks | Status |
+| ID | Question | Affects | Status |
 |---|---|---|---|
-| D-1 | Where check-in setup lives | Phase 1 | open |
-| D-2 | How "No X today" and check-in completion are stored | Phase 1 | open |
-| D-3 | Joining a challenge: your tracker or a copy | Join (Phase 5) | open |
-| D-4 | Where Charts/dashboards and the Log go | Trackers views (Phase 4) | open |
-| D-5 | Dark mode | Cutover (Phase 7) | open |
-| D-6 | A default-visibility preference | Create flow, You | open |
-| D-7 | Cutover: parallel switch or hard swap | Phase 2 | open |
-| D-8 | Wording of the not-encrypted sentence | Spaces surfaces | open |
-| D-9 | Group shared targets ("268 of 400 km together") | Groups | open |
-| D-10 | Hiding the check-in streak | You settings | open |
-| D-11 | How many check-ins, and their names | Phase 1 | open |
-| D-12 | Tab order and handedness settings | Shell (Phase 2) | open |
-| D-13 | Folders | Trackers list (Phase 4) | open |
-| D-14 | App name | Nothing yet | deferred |
+| D-1 | Where check-in setup lives | P1.1, P1.3 | decided |
+| D-2 | How "No X today" and check-in completion are stored | P1.1, P1.2 | decided |
+| D-3 | Joining a challenge: your tracker or a copy | P5.4 | decided |
+| D-4 | Where Charts/dashboards and the Log go | P4.2, P6.8 | decided |
+| D-5 | Dark mode | P6.19 | decided |
+| D-6 | A default-visibility preference | P1.4, P5.5 | decided |
+| D-7 | Cutover: parallel switch or hard swap | Phase 2 | decided |
+| D-8 | Wording of the not-encrypted sentence | P6.10 | open |
+| D-9 | Group shared targets | P5.3 | decided |
+| D-10 | Hiding the check-in streak | P5.5 | decided |
+| D-11 | How many check-ins, and how they're scheduled | P1.1, P1.2, P3.9 | decided |
+| D-12 | Tab order and handedness settings | P2.8 | decided |
+| D-13 | Folders | P4.1 | decided |
+| D-14 | App name | P6.1, P7.2 | deferred |
+| D-15 | Is the check-in required? | Phases 3 and 4 | decided |
+
+The owner accepted the recommendations on 2026-10-19, with the changes noted
+under D-7, D-11 and D-15.
 
 ---
 
 ## D-1 · Where check-in setup lives
 
-**Question.** Each check-in has a name, a time, and an ordered list of
-trackers; each tracker has the question the check-in asks ("How far did you
+**Question.** Each check-in has a name, a schedule, and an ordered list of
+trackers; each tracker has the question a check-in asks ("How far did you
 run?"). Where are these stored?
 
 **Why it matters.** Every PDS record is world-readable. A record holding
 "07:00 and 20:30" publishes your daily routine to anyone who looks.
 
-**Options.**
-- (a) A field on each tracker (`checkin: "evening"`, `checkinOrder`) plus
-  times in `preferences`. Simple; everything public, including the times.
-- (b) One singleton record (`to.atpota.tracker.checkins`, rkey `self`) holding
-  `[{ id, name, time, trackers: [uri…] }]`. Syncs across devices; public,
-  including the times.
-- (c) The same record in your personal space. Private, but Spaces is alpha
-  and env-gated (`ENABLE_SPACES`), so many accounts can't use it yet.
-- (d) Device-local only. Private; doesn't sync, so a second device starts empty.
+**Options considered.** (a) Fields on each tracker plus times in
+`preferences`, all public. (b) One singleton record, public, times included.
+(c) The same record in your personal space: private, but Spaces is alpha and
+env-gated. (d) Device-local only: private, doesn't sync.
 
-**Recommendation.** (b) for names, membership and order, with **times kept on
-the device** (reminders are device-local anyway, since web push isn't built).
-Move times into the personal space once Spaces is stable. Store each tracker's
-question as a new optional `prompt` string on the tracker lexicons (public is
-fine; it's just the question).
+**Decision (2026-10-19, decided).** (b), without clock times. A singleton
+`to.atpota.tracker.checkins` (rkey `self`) holds every check-in's id, name,
+ordered trackers and the *shape* of its schedule (D-11). Clock times, random
+windows and reminder choices stay on each device; a second device asks when to
+remind you there. Each tracker gets an optional `prompt` string (the question;
+public is fine). Move times into the personal space once Spaces is stable.
 
-**Decision.** _(open)_
+Sketch (P1.1 finalises names):
+
+```
+to.atpota.tracker.checkins   rkey "self"
+{
+  checkins: [
+    { id: "evening", name: "Evening",
+      trackers: [ "at://…/to.atpota.tracker.number/…", … ],   // in order
+      schedule: { kind: "times", count: 1, days: [1,2,3,4,5,6,7] },
+      paused: false }
+  ],
+  pausedUntil?: datetime,     // "Pause check-ins"
+  updatedAt: datetime
+}
+```
 
 ## D-2 · How "No X today" and check-in completion are stored
 
-**Question.** "No run today" is a real answer, and the check-in streak needs to
-know which days you checked in. How are these recorded?
+**Question.** "No run today" is a real answer, and streaks need to know when
+you checked in. How are these recorded?
 
 **Why it matters.** Logging a 0 would corrupt averages, sums and leaderboards.
 A skip stored as an entry would earn XP unless excluded in both
 `utils/leveling.js` and the `trackerapp_levels` view (last re-cut in
-`sql/023`), and would need excluding from feeds. Working
-the streak out from entries alone breaks when check-in membership changes
-(adding a tracker today would make past days look incomplete).
+`sql/023`), and would need excluding from feeds. Working the streak out from
+entries alone breaks when a check-in's trackers change.
 
-**Options.**
-- (a) An entry with a new `skipped: true` flag and no value. Needs exclusions in
-  aggregations, XP (both JS and SQL), feeds and goals.
-- (b) One record per check-in per day (`to.atpota.tracker.checkin`, rkey
-  `<checkinId>-<YYYY-MM-DD>`, upserted) listing which trackers were answered,
-  skipped or left for later. Streaks and "done" read from it; entries,
-  aggregations and XP are untouched. The consumer can ignore it. Public: it
-  shows when you checked in and what you said no to.
-- (c) Local only. Streak and skips don't sync across devices.
+**Options considered.** (a) An entry with `skipped: true` and no value.
+(b) One record per check-in occurrence. (c) Local only.
 
-**Recommendation.** (b). It records what happened at the time, leaves every
-existing aggregation alone, and is one additive collection. Say in the UI that
-check-ins are saved like entries. "Later" stays device-local in either case.
+**Decision (2026-10-19, decided).** (b). One `to.atpota.tracker.checkin`
+record per occurrence lists which trackers were answered and which were
+skipped. Streaks and "done" read from these records; entries, aggregations,
+XP and feeds are untouched. The consumer ignores the collection. These records
+are public like everything else (they show when you checked in and what you
+said no to); say so where check-ins are set up. "Later" stays on the device.
 
-**Decision.** _(open)_
+Sketch (P1.1 finalises names):
+
+```
+to.atpota.tracker.checkin   rkey "<checkinId>-<YYYY-MM-DD>-<n>"
+{
+  checkin: "evening",
+  date: "2026-10-18",        // local day
+  n: 1,                      // occurrence number within that day
+  answered: [ at-uri, … ],
+  skipped: [ at-uri, … ],
+  startedAt: datetime,
+  finishedAt?: datetime
+}
+```
+
+`n` is 1 for a check-in that runs once a day. A weekly `count` check-in still
+keys by the day it happened; its week's progress counts that week's records.
+Two devices starting the same occurrence at the same moment write the same
+rkey and the later write wins; the answers themselves are entries, so nothing
+logged is lost.
 
 ## D-3 · Joining a challenge: your tracker or a copy
 
-**Question.** D14 defaults to counting your existing Run tracker. The shipped
-app joins clone-first (`joinChallengeByClone`), so everyone competes on an
-identical metric, with bind-an-existing as a fallback.
-
-**Options.**
-- (a) Default to your existing tracker when it is compatible (same substrate,
-  unit, scale and aggregation, and public); otherwise default to a copy.
-- (b) Keep clone-first and offer your existing tracker second.
-
-**Recommendation.** (a). You log once instead of twice, and the compatibility
-check keeps the leaderboard fair. The copy remains one tap away.
-
-**Decision.** _(open)_
+**Decision (2026-10-19, decided).** Default to your existing tracker when it
+is compatible (same substrate, unit, scale and aggregation, and public);
+otherwise default to a copy (`joinChallengeByClone`). The other option is
+always one tap away. This reverses the shipped clone-first default.
 
 ## D-4 · Where Charts/dashboards and the Log go
 
-**Question.** Today's five tabs include Charts (custom dashboards) and a Log
-reading. Concept D has four tabs and neither.
-
-**Options.**
-- (a) The Board on Trackers becomes your default dashboard; custom dashboards
-  appear as extra boards you can switch to there. The Log's job is covered by
-  Home's week ledger and each tracker's history.
-- (b) Dashboards move under You.
-- (c) Drop custom dashboards from the new UI for now; keep the records.
-
-**Recommendation.** (a). Board tiles and dashboard widgets are already the same
-idea, and the `dashboard` / `dashboard.widget` records can back them unchanged.
-
-**Decision.** _(open)_
+**Decision (2026-10-19, decided).** The Board on Trackers is your default
+dashboard; custom dashboards appear as extra boards you can switch to there,
+backed by the existing `dashboard` and `dashboard.widget` records. The Log's
+job is covered by Home's week ledger and each tracker's history.
 
 ## D-5 · Dark mode
 
-**Question.** The app has Day/Night today. Concept D was only drawn in light
-(with one dark surface for the check-in).
-
-**Options.** (a) Draw a dark theme before cutover. (b) Ship light only at
-cutover and add dark after. (c) Follow the system setting from day one with an
-undrawn, token-derived dark theme.
-
-**Recommendation.** (a) if current users rely on Night, otherwise (b). The
+**Decision (2026-10-19, decided).** Ship light first and add dark after the
+light UI is complete (P6.19); there are no users relying on Night yet. The
 tokens are structured so a dark set can be added without touching components.
-In a dark theme the check-in needs a different way to stand out than being
-the one dark surface; that is the real design question.
-
-**Decision.** _(open)_
+The open design question for dark: how the check-in stands out when it's no
+longer the one dark surface.
 
 ## D-6 · A default-visibility preference
 
-**Question.** D16 shows "New trackers start as · Off your profile". There's
-`preferences.defaultEngagement` but no default visibility.
-
-**Recommendation.** Add `preferences.defaultVisibility` (optional,
-`public` | `unlisted`, absent means `unlisted`), stamped onto new trackers like
-`defaultEngagement`. A space is chosen per tracker, never as a default.
-
-**Decision.** _(open)_
+**Decision (2026-10-19, decided).** Add `preferences.defaultVisibility`
+(optional, `public` | `unlisted`; absent means `unlisted`), stamped onto new
+trackers like `defaultEngagement`. A space is chosen per tracker, never as a
+default.
 
 ## D-7 · Cutover: parallel switch or hard swap
 
-**Question.** Build the new UI beside the old one behind a switch, or replace it
-outright?
-
-**Options.**
-- (a) Parallel. The new tree lives on main behind a switch (`?ui=next` saved to
-  local storage, or a build flag); the old UI stays the default until Home, the
-  check-in, Trackers and logging work; then flip and delete.
-- (b) Hard swap. Delete the old UI first; features come back as they're rebuilt.
-
-**Recommendation.** (a) if people use the deployed app day to day; (b) if not.
-Either way the old and new stylesheets must never load together (plan, Phase 2).
-
-**Decision.** _(open)_
+**Decision (2026-10-19, decided).** Hard swap. There are no users yet, so the
+new shell replaces the old root outright and the legacy UI is deleted in the
+same PR (P2.11), after salvaging the logic worth keeping. Features come back as
+they're rebuilt. No switch, no parallel tree.
 
 ## D-8 · Wording of the not-encrypted sentence
 
@@ -169,70 +157,68 @@ any app you sign in to, can still read it."
 encrypted: the server that hosts your account, and any app you sign in to, can
 still read it."
 
-The proposal drops the em dash and says "the server that hosts your account"
-instead of "PDS". Either way there's one constant and every space surface
-shows it verbatim.
+**Recommendation.** The proposed wording: same facts, no jargon ("PDS"), no em
+dash. Either way there's one constant and every space surface shows it
+verbatim.
 
-**Decision.** _(open)_
+**Decision.** _(open; needed by P6.10)_
 
 ## D-9 · Group shared targets
 
-**Question.** D11 and D12 show "268 of 400 km together" for a private group.
-Challenges have a `goal`, but nothing says the target is shared across members.
-
-**Options.** (a) An optional challenge field for a shared target summed across
-participants. (b) Show the group's total without a target. (c) Drop it.
-
-**Recommendation.** (b) now, (a) later if groups use it.
-
-**Decision.** _(open)_
+**Decision (2026-10-19, decided).** Show a group's combined total without a
+target ("268 km together") for now. Add an optional shared-target field on
+challenges later if groups use it.
 
 ## D-10 · Hiding the check-in streak
 
-**Question.** D16 has "Show my check-in streak · Only me". Under D-2 (b) the
-check-in records are public, so anyone could work the streak out.
+**Decision (2026-10-19, decided).** The setting reads "Show my streak on my
+profile · Off" and hides it on this app's surfaces only. Its row says in one
+line that the check-in records are public, so the streak can still be worked
+out by anyone who reads them.
 
-**Recommendation.** Keep the setting but word it for what it does: "Show my
-streak on my profile · Off". It hides the streak on this app's surfaces only,
-and the settings row should say so in one line.
+## D-11 · How many check-ins, and how they're scheduled
 
-**Decision.** _(open)_
+**Decision (2026-10-19, decided by the owner).** As many check-ins as you
+like, each with one of four schedule kinds:
 
-## D-11 · How many check-ins, and their names
+| Kind | What it means | Example | Stored in the record | On the device |
+|---|---|---|---|---|
+| `anytime` | No schedule; start it yourself | "Weekend review" | kind | nothing |
+| `times` | At set times on chosen days | Morning 07:00, Evening 20:30 | kind, `count` per day, `days` | the times |
+| `random` | `count` times a day at random within a window | Mood, 3 times between 10:00 and 20:00 | kind, `count`, `days` | the window |
+| `count` | `count` times per `period` (day or week), whenever you like | Weigh in, twice a week | kind, `count`, `period` | nothing |
 
-**Options.** (a) Exactly two, Morning and Evening. (b) Up to three, renameable,
-each with its own time, plus "Not in a check-in". (c) Any number.
+First run creates a Morning and an Evening `times` check-in from D0b's answers.
+A tracker can be in several check-ins, or in none.
 
-**Recommendation.** (b). Two by default, named Morning and Evening, which is
-what every artboard shows.
-
-**Decision.** _(open)_
+**Caveat.** Until reminders exist (P6.3, web push from the backend), a `times`
+or `random` check-in only shows up when you open the app. That mostly defeats
+random sampling, so P6.3 matters more with this decision.
 
 ## D-12 · Tab order and handedness
 
-**Question.** The current app lets you reorder five tabs (`preferences.navOrder`)
-and mirrors the action row for left-handed use. Concept D has four fixed tabs
-and no handedness.
-
-**Recommendation.** Drop both from the new UI; leave the preference fields in
-the lexicon (old records stay valid). Revisit handedness if the check-in's
-bottom actions prove hard to reach one-handed.
-
-**Decision.** _(open)_
+**Decision (2026-10-19, decided).** Drop both from the new UI. The preference
+fields stay in the lexicon (old records remain valid). Revisit handedness if
+the check-in's bottom actions prove hard to reach one-handed.
 
 ## D-13 · Folders
 
-**Question.** Trackers are grouped by check-in in Concept D. Folders
-(`to.atpota.tracker.folder`) exist today.
-
-**Recommendation.** Keep folders as a second grouping on Trackers ("Group by:
-Check-in | Folder"), with no folder screen of its own.
-
-**Decision.** _(open)_
+**Decision (2026-10-19, decided).** Keep folders as a second grouping on
+Trackers ("Group by: Check-in | Folder"), with no folder screen of its own.
 
 ## D-14 · App name
 
 The sidebar shows "[App name]". Nothing depends on it until the landing page
-and PWA manifest (Phase 6 and 7).
+and PWA manifest.
 
 **Decision.** _(deferred)_
+
+## D-15 · Is the check-in required?
+
+**Decision (2026-10-19, decided by the owner).** No. The check-in is one way to
+use the app; Trackers is the other, for direct and more granular control
+without a guided flow. Anything a check-in does can be done from Trackers:
+log any tracker in one tap from the list, or open its page to log any day with
+an exact value, edit history and change every setting. Someone with no
+check-ins has a complete app, and Home shows today's trackers instead of a
+hero. Creating a tracker offers the four steps or one page with every setting.
