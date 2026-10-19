@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Concept D · New tracker, when and who</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800;900&amp;family=Rethink+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer}
+:focus-visible{outline:3px solid #17161D;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #FFFFFF; color: #17161D; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <!-- Steps -->
+  <div style="padding: 54px 12px 0 4px; display: flex; align-items: center; gap: 8px">
+    <a href="D4-TrackersList.dc.html" aria-label="Cancel" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; flex: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+    </a>
+    <div role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="4" aria-valuetext="Step 4 of 4" aria-label="New tracker progress" style="flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px">
+      <span style="height: 5px; border-radius: 3px; background: #17161D"></span>
+      <span style="height: 5px; border-radius: 3px; background: #17161D"></span>
+      <span style="height: 5px; border-radius: 3px; background: #17161D"></span>
+      <span style="height: 5px; border-radius: 3px; background: #17161D"></span>
+    </div>
+    <span aria-hidden="true" style="width: 44px; text-align: right; font-size: 14px; font-weight: 700; color: #5C5A66; flex: none">4 of 4</span>
+  </div>
+
+<main>
+  <h1 style="margin: 16px 22px 0; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 30px; line-height: 36px; font-weight: 800; letter-spacing: -0.02em">When, and who sees it</h1>
+
+  <!-- One, both or neither check-in -->
+  <fieldset style="margin: 14px 16px 0; padding: 0; border: 0">
+    <legend style="margin: 0 4px 8px; padding: 0; font-size: 14px; font-weight: 800">Ask me in</legend>
+    <div style="border-radius: 20px; background: #F4F3F8">
+      <label style="height: 54px; padding: 0 16px; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 0 #E2E0E8">
+        <input type="checkbox" checked="" style="margin: 0; width: 22px; height: 22px; accent-color: #17161D; flex: none">
+        <span style="flex: 1; font-size: 16px; font-weight: 800">Evening check-in</span>
+        <span style="font-size: 14px; font-weight: 600; color: #5C5A66">20:30</span>
+      </label>
+      <label style="height: 54px; padding: 0 16px; display: flex; align-items: center; gap: 12px">
+        <input type="checkbox" style="margin: 0; width: 22px; height: 22px; accent-color: #17161D; flex: none">
+        <span style="flex: 1; font-size: 16px; font-weight: 600">Morning check-in</span>
+        <span style="font-size: 14px; font-weight: 600; color: #5C5A66">07:00</span>
+      </label>
+    </div>
+    <p style="margin: 6px 4px 0; font-size: 13px; font-weight: 500; color: #5C5A66">Leave both off to log it yourself.</p>
+  </fieldset>
+
+  <!-- Who can see it, each with the plain truth -->
+  <fieldset style="margin: 16px 16px 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px">
+    <legend style="margin: 0 4px 8px; padding: 0; font-size: 14px; font-weight: 800">Who can see it</legend>
+    <label style="padding: 12px 16px; border-radius: 20px; background: #F4F3F8; display: flex; gap: 12px; align-items: flex-start">
+      <input type="radio" name="who" style="appearance: none; -webkit-appearance: none; margin: 1px 0 0; width: 22px; height: 22px; border-radius: 11px; box-shadow: inset 0 0 0 2px #6B6A75; flex: none">
+      <span style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 16px; font-weight: 800">Public</span>
+        <span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #5C5A66">On your profile and in the feed. Like a Bluesky post, anyone can read it.</span>
+      </span>
+    </label>
+    <label style="padding: 12px 16px; border-radius: 20px; background: #F4F3F8; box-shadow: inset 0 0 0 2px #17161D; display: flex; gap: 12px; align-items: flex-start">
+      <input type="radio" name="who" checked="" style="appearance: none; -webkit-appearance: none; margin: 1px 0 0; width: 22px; height: 22px; border-radius: 11px; box-shadow: inset 0 0 0 7px #17161D; flex: none">
+      <span style="display: flex; flex-direction: column; gap: 2px">
+        <span style="display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800">Off your profile <span style="height: 22px; padding: 0 8px; border-radius: 11px; background: #E6E5EC; font-size: 12px; font-weight: 700; display: flex; align-items: center">Default</span></span>
+        <span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #3E3C47">Kept out of the feed and off your profile. Still public data, like an unlisted link.</span>
+      </span>
+    </label>
+    <label style="padding: 12px 16px; border-radius: 20px; background: #F4F3F8; display: flex; gap: 12px; align-items: flex-start">
+      <input type="radio" name="who" style="appearance: none; -webkit-appearance: none; margin: 1px 0 0; width: 22px; height: 22px; border-radius: 11px; box-shadow: inset 0 0 0 2px #6B6A75; flex: none">
+      <span style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 16px; font-weight: 800">A private space</span>
+        <span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #5C5A66">Only you, or a group you pick. It can't be moved out later. A space limits who can ask for the data. It isn't encrypted: the server that hosts your account, and any app you sign in to, can still read it.</span>
+      </span>
+    </label>
+  </fieldset>
+</main>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 30px; background: #FFFFFF; box-shadow: 0 -1px 0 #EDECF2; display: flex; gap: 8px">
+    <a href="D9-NewGoal.dc.html" style="height: 56px; padding: 0 22px; border-radius: 20px; background: #F1F0F5; display: flex; align-items: center; justify-content: center; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 18px; font-weight: 700">Back</a>
+    <a href="D6-TrackerDetail.dc.html" style="flex: 1; height: 56px; border-radius: 20px; background: #17161D; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 19px; font-weight: 800">Create Run</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

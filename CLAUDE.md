@@ -14,6 +14,30 @@ backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`), and
 Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 `anisota-cocoon` (BFF backend).
 
+## Redesign in progress (read first)
+
+The UI is being replaced. The new design, **Concept D** (a working name: a
+daily check-in, four places: Home · Trackers · Friends · You), is specified in
+`docs/design/`:
+
+- `docs/design/spec.md`: the binding contract for all new UI (tokens,
+  components, layout, screens, copy, accessibility).
+- `docs/design/plan.md`: the phased build plan with checkboxes. Pick the next
+  unchecked item, tick it and log the session in the same PR.
+- `docs/design/decisions.md`: open product questions; ask the owner rather
+  than guessing an open one.
+- `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
+
+**Multitrack is now legacy.** Everything below that describes Multitrack
+(`docs/multitrack.md`, `src/components/mt/`, `src/styles/main/`,
+`public/theme.css`, the dock, the timeline engine, the "MULTITRACK" parts of
+Status) describes the UI being replaced. There are no users yet, so it is a
+hard swap (decision D-7): the new shell replaces the old root and the legacy UI
+is deleted in the same PR (plan P2.11), with no switch and no parallel tree.
+Until then, don't extend Multitrack and never import it into the new UI. The
+data layer (lexicons, `src/state/`, `src/services/`, the pure `src/utils/`,
+backend, consumer, SQL) carries over and stays authoritative.
+
 ## Repository layout
 
 - `lexicons/` — `to.atpota.tracker.*` record schemas (the data model; source of truth),
@@ -24,7 +48,8 @@ Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 - `jetstream-consumer/` — firehose → Supabase worker (registry-driven). Not Vercel; long-running host. Deploy in the social phase.
 - `sql/` — Supabase migrations: `001`/`002` (BFF session tables, required for auth), `010` (AppView tables). All objects live in a dedicated **`trackerapp` Postgres schema** (see Conventions).
 - `scripts/` — `build-main-css.js` (concat `src/styles/main/*.css` → `public/main.css`), `validate-lexicons.js`, `check-timeline.mjs` (asserts the timeline/log engine's pure functions and the landing page's sample week), `preview/` (the headless preview harness: `shoot.mjs` boots the app against a fake BFF with fixture data and screenshots any route or sheet at phone and desktop sizes, or the logged-out landing page with `--logged-out`; `fixture.mjs` is the sample account; `fetch-fonts.mjs` caches the web fonts so shots show the real type; `README.md` has the targets and flags).
-- `public/theme.css` — the Multitrack tokens: paper/ink/dim/rule/grid (`--pa`/`--tx`/`--dim`/`--hr`/`--grid`), the press wash, the scrim, the record dot (`--rec`), `--neg`, the seven tape labels (`--label-brick` … `--label-grey`), two type families (`--font-sans` Archivo, `--font-narrow` Archivo Narrow) and the type, size and motion scales; nothing else lives there. `docs/multitrack.md` — the design contract (binding); `docs/multitrack/artboards/*.dc.html` — the reference artboards (their geometry, type and copy are normative); `docs/grain.md`, `docs/grain-rig.html` and `docs/observatory.md` — RETIRED, historical only. `docs/SETUP.md` — deploy/config; `docs/SPACES.md` — atproto Spaces (private data).
+- `docs/design/` — the new design (Concept D): `spec.md` (binding for new UI), `plan.md` (build plan, checkboxes), `decisions.md` (open questions), `artboards/` (reference `.dc.html` + `png/` renders). `scripts/design/shoot-artboards.mjs` renders the artboards to PNG.
+- `public/theme.css` — LEGACY (Multitrack, until cutover). The Multitrack tokens: paper/ink/dim/rule/grid (`--pa`/`--tx`/`--dim`/`--hr`/`--grid`), the press wash, the scrim, the record dot (`--rec`), `--neg`, the seven tape labels (`--label-brick` … `--label-grey`), two type families (`--font-sans` Archivo, `--font-narrow` Archivo Narrow) and the type, size and motion scales; nothing else lives there. `docs/multitrack.md` — the legacy design contract (binding only for fixes to the shipped Multitrack UI); `docs/multitrack/artboards/*.dc.html` — its reference artboards; `docs/grain.md`, `docs/grain-rig.html` and `docs/observatory.md` — RETIRED, historical only. `docs/SETUP.md` — deploy/config; `docs/SPACES.md` — atproto Spaces (private data).
 
 ## Commands
 
@@ -35,7 +60,9 @@ Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 - `node scripts/preview/shoot.mjs / /log /feed --size both` — screenshot screens with fixture data (`scripts/preview/README.md`: targets like `detail:Run`, `--click`/`--type`/`--press` steps, `--tag`, `--theme dark`, `--out`; `/ --logged-out` shoots the landing page). Run `node scripts/preview/fetch-fonts.mjs` once first so the type is real.
 - Backend: `cd backend && npm install`; deploy as a separate Vercel project (Root Directory = `backend/`).
 
-There is no test suite or linter configured beyond those two scripts; a screen is checked by shooting it and reading the PNG against its artboard.
+- `node scripts/design/shoot-artboards.mjs [regex] [--out dir]` — render the Concept D reference artboards (`docs/design/artboards/`) to PNG (default `scripts/design/out/`; needs network for the web fonts).
+
+There is no test suite or linter configured beyond those scripts; a screen is checked by shooting it and reading the PNG against its artboard.
 
 ## AT Protocol model (read before touching auth/data code)
 
@@ -89,7 +116,12 @@ The old habit/target/average/logbook lexicons are **deleted**. New migration is
 
 ## Conventions
 
-- **Design:** the visual identity is **MULTITRACK** — read `docs/multitrack.md`
+- **Design (new UI):** read `docs/design/spec.md` and `docs/design/plan.md`
+  before writing any new-UI JSX or CSS, and the artboard for the screen you are
+  on. Never hardcode a hex: tokens per spec §3. A tracker's colour is still its
+  `color` field (the same label ids), resolved through `utils/labels.js#labelOf`.
+- **Design (legacy UI, until cutover):** the shipped visual identity is
+  **MULTITRACK**. For fixes to it, read `docs/multitrack.md`
   (the binding contract: tokens, the closed `mt-*` class vocabulary, the
   primitive signatures, the screens, what is banned) BEFORE touching any
   stylesheet or writing any JSX, and the governing artboard in
@@ -166,7 +198,7 @@ sentence every surface offering a space must show.
 - **Installable PWA:** `vite-plugin-pwa` (manifest + icons in `public/pwa-*.png`,
   Workbox SW with `navigateFallback` for offline launch). The app shell is
   precached; data comes from the IndexedDB/localStorage caches offline.
-- **Thumb-first:** the dock's action row (`--act-h`, 72px) is the transport —
+- **Thumb-first** (legacy Multitrack UI; the new UI's layout is spec §4): the dock's action row (`--act-h`, 72px) is the transport —
   `Record`/`Stop 0:42` and `+ Mark` — and every page's single primary action
   (a wizard's Next, a composer's Save, a solo's mechanic, the delete confirm)
   sits in that same row, under the thumb; `+ Track` is the last word of the
@@ -177,7 +209,7 @@ sentence every surface offering a space must show.
   `align="bottom"`); the keyboard lifts the dock (`--kb`); the row you read
   is the row you touch (a `Scrub`, a `Tapper`, a `Hold`, a `Jot`, a row of
   `Words`), never a widget.
-- **Copy earns its place** (`docs/multitrack.md` §I): a note under a row, a
+- **Copy earns its place** (`docs/multitrack.md` §I; the new UI's copy rules are spec §7 and keep this idea): a note under a row, a
   section note or a lede stays only when it changes what you do — a lock and
   its reason, a consequence the control cannot show (an irreversible count,
   the honest public-record sentence once per screen, `notEncrypted` beside a

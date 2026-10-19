@@ -1,0 +1,462 @@
+# Concept D: design spec
+
+**Status: binding for all new UI.** This replaces Multitrack (`docs/multitrack.md`),
+which still describes the UI that ships today and stays frozen until cutover:
+fix its bugs, don't extend it, and never import from it into the new UI.
+
+"Concept D" is a working name (it was the fourth of four concepts, "Check-in").
+Rename it freely; the files don't depend on the name.
+
+Read with:
+
+- `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
+- `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
+  D-15) and the few still open.
+- `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
+  `docs/design/artboards/png/*.png` (renders of them, regenerate with
+  `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
+  The design canvas they came from is
+  https://claude.ai/artifact/KZBVUGbVFvG8xAGVAFszh2 (private to the owner).
+
+**Precedence.** Artboard geometry, type and copy are normative unless this spec
+says otherwise. Where they disagree, this spec wins and §10 lists every known
+case. Where neither covers a case, follow the principles in §2 and record what
+you decided in this file.
+
+---
+
+## 1. The idea
+
+The app asks you once or twice a day. A **check-in** collects the trackers you
+want to be asked about (for example a morning one and an evening one) and walks
+through them one card at a time: a rating is five answers, an amount is one
+number, a workout can repeat last time. About two minutes, then you're done.
+Everything else in the app supports that ritual: seeing your trackers, making
+new ones, and doing it alongside friends.
+
+You can have as many check-ins as you like. Each runs at set times, at random
+moments within a window (for sampling something like mood), a number of times
+per day or week, or whenever you start it (decision D-11).
+
+**The check-in is optional** (D-15). Trackers is the other way to use the app:
+direct, with more granular control and no guided flow. Every tracker logs in
+one tap from the list, and its own page logs any day with an exact value,
+edits history and changes every setting. Someone with no check-ins has a
+complete app, and Home shows today's trackers instead of the hero. Creating a
+tracker offers the four steps or one page with every setting.
+
+Four places, on every size:
+
+| Place | What it's for | Artboards |
+|---|---|---|
+| **Home** | The next check-in, what's still to come, today and this week | D1, D1b, DD1 |
+| **Trackers** | Every tracker as a list (act) or a board (see), and each tracker's page | D4, D5, D6, DD3 |
+| **Friends** | Friends' check-ins, groups and challenges, profiles | D11–D15, DD5 |
+| **You** | Your profile, level, badges and settings | D16 |
+
+The check-in itself (D2, D2b, D2c, D3, DD2), first run (D0a, D0b), tracker
+creation (D7–D10, DD4) and logging outside a check-in (D4b) are flows that sit
+on top of these places.
+
+## 2. Principles
+
+1. **One ritual, one dark thing.** The check-in is the only dark (`--night`)
+   surface: the hero on Home, the check-in flow, the sidebar's Start button.
+   Everything else is light. A screen has at most one ink-filled primary button.
+2. **Every card has a way back.** Each check-in card has Back and Later, and a
+   real "no" (No run today, No training today) wherever "no" is a meaningful
+   answer. After each answer an undo strip offers Undo and Add a note until the
+   next answer. Leaving keeps the answers so far. The summary lets you change
+   any answer.
+3. **Colour names the tracker.** Each tracker wears one of seven labels; its
+   colour paints its card, tile, chips, swatch and marks. Status is never a
+   colour: done is the tracker's own tint with a check, missed is an empty
+   outline, still to come is a dashed outline. No success green, no failure
+   red. People are never coloured (avatars are neutral).
+4. **Say who can see it, plainly.** Any surface that writes or shows data says
+   who sees it in plain words. New trackers start **Off your profile**. Never
+   call anything private or encrypted unless it is in a space, and then show the
+   not-encrypted sentence (§7).
+5. **No scores on people.** Friends' cards list what someone logged, never
+   "3 of 4". Challenge copy names ranks, not people ("4.4 km to 2nd").
+6. **Plain words over jargon.** "An amount", "How precise · fixed once you log",
+   "Off your profile". Substrates and input methods are implementation words and
+   never appear in the UI.
+7. **Accessible by default.** 44px targets, visible focus, AA contrast, real
+   semantics, and keyboard shortcuts that can be turned off (§8).
+8. **Phone first; desktop spends the width on context.** Desktop adds a
+   sidebar, rails and an inspector. It does not make cards bigger.
+9. **Two ways to do everything.** The check-in (guided, one card at a time)
+   and Trackers (direct, everything in reach). Neither is required, and a
+   feature isn't done until it works from both where it applies.
+
+## 3. Tokens
+
+Implement these as CSS custom properties in one tokens file for the new UI.
+Names are proposals; values come from the artboards. Never hardcode a hex in a
+component.
+
+### 3.1 Neutrals (light)
+
+| Token | Value | Use | Contrast |
+|---|---|---|---|
+| `--paper` | `#FFFFFF` | Phone page; cards and panels on desktop | |
+| `--canvas` | `#F7F6FA` | Desktop page background | |
+| `--sunken` | `#F4F3F8` | Radio cards, reply input, bar tracks | |
+| `--fill` | `#F1F0F5` | Secondary buttons, icon buttons, segmented track (phone) | |
+| `--fill-2` | `#ECEBF1` | Segmented track (desktop) | |
+| `--fill-on` | `#E9E8EF` | Active tab pill, active sidebar item, done step dot | |
+| `--avatar` | `#EDECF2` | Neutral avatar background | |
+| `--rule` | `#EDECF2` | Hairlines, row separators, empty ledger cells | 1.17:1 (decorative) |
+| `--line` | `#E2E0E8` | Card and control outlines, raised-segment ring | |
+| `--line-field` | see §10.1 | Text field and quick-pick outlines | must be ≥ 3:1 |
+| `--ink` | `#17161D` | Text, primary buttons, selected rings, focus ring | 18.0:1 |
+| `--ink-2` | `#3E3C47` | Avatar initials, body text on tints | 10.8:1 |
+| `--ink-3` | `#4A4954` | Strong secondary text, inactive nav | 8.9:1 |
+| `--dim` | `#5C5A66` | Secondary text, captions, meta | 6.8:1 on paper, 5.7:1 on `--fill-2` |
+| `--faint` | `#6F6D79` | Lowest text colour allowed (future dates) | 5.1:1 |
+| `--icon-dim` | `#8C8A96` | Chevrons and inactive icons only, never text | 3.4:1 |
+
+### 3.2 The dark surface (the check-in)
+
+| Token | Value | Use |
+|---|---|---|
+| `--night` | `#17161D` | Check-in hero, check-in page, sidebar Start |
+| `--night-raised` | `#22212A` | Side panels in the desktop check-in |
+| `--night-chip` | `#2A2933` | Queue chips on the hero, current queue row |
+| `--night-strip` | `#26252E` | Undo strip |
+| `--night-key` | `#2E2D36` | `kbd` on dark |
+| `--night-track` | `#4A4954` | Progress segments still to come (`#6B6A75` on phone) |
+| `--night-dim` | `#C4C2CF` | Secondary text on dark (10.2:1) |
+| `--night-faint` | `#B4B2BE` | Tertiary text on dark (8.6:1) |
+
+Focus rings and text on dark are `#FFFFFF`.
+
+### 3.3 Labels
+
+A tracker's `color` field keeps the label ids it holds today (`brick`, `slate`,
+`mustard`, `moss`, `plum`, `kraft`, absent means `grey`), so no data migrates.
+`utils/labels.js#labelOf` stays (it also maps legacy hexes); only the values
+change. Each label has five roles:
+
+| Label | Solid (card, swatch, bar) | On solid | Tint (tile, chip) | Ink (text on tint) | Dot on dark |
+|---|---|---|---|---|---|
+| brick | `#C8432B` | `#FFFFFF` (4.9:1) | `#F9E1DB` | `#A8361F` (5.2:1); deep `#7A3A2B` | `#E0573D` |
+| slate | `#2563C9` | `#FFFFFF` (5.7:1) | `#E0EAFA` | `#1F4C99` (6.8:1) | `#5B8FE8` |
+| mustard | `#F2B53A` | `#17161D` (9.8:1) | `#FCEFCF` | `#7A5404` (5.9:1); deep `#5A3E03` | `#F2B53A` |
+| moss | `#1F7A50` | `#FFFFFF` (5.3:1) | `#DDEFE5` | `#1C5E3D` (6.5:1) | `#3FA672` |
+| plum | `#5B47D6` | `#FFFFFF` (6.3:1); dim `#E2DEF8` | `#E9E5FB` | `#4232A8` (7.6:1) | `#8E80EA` (light `#A99DF0`) |
+| kraft | `#8A6F4A` | `#FFFFFF` (4.7:1) | `#EFE7DB` | `#6A5233` (6.0:1) | `#B39770` |
+| grey | `#6B6A75` | `#FFFFFF` (5.3:1) | `#EEEEF2` | `#4A4954` (7.7:1) | `#8C8A96` |
+
+Also from the artboards: soft bars for "no entry" days in a label's chart
+(`#EDC4BA` for brick), and the mustard swatch needs a `#8A6F1A` outline on paper
+(the solid alone is 1.8:1 against white).
+
+Use: a check-in card is the label's solid with on-solid text; a board tile,
+logged chip and ledger cell is the tint with ink text; the queue chip on the
+dark hero is a dot in the on-dark colour.
+
+### 3.4 Type
+
+- **Display:** Gabarito, 700 to 800. Headings, big numbers, buttons, segment labels.
+- **Text:** Rethink Sans, 400 to 800. Everything else.
+- `font-variant-numeric: tabular-nums` everywhere.
+- Both are on Google Fonts. Self-host them for the offline PWA (plan, Phase 2).
+
+| Role | Size / line | Weight | Where |
+|---|---|---|---|
+| Hero number (desktop) | 60–64 / 60–62 | 800, −0.02 to −0.03em | DD1 "6 to go", D13 "3rd" |
+| Hero number (phone), card question (desktop) | 48 / 50–52 | 800, −0.02em | D1, DD2 |
+| Card question (phone) | 40 / 44 | 800, −0.02em | D2 |
+| Page title (desktop) | 40–44 / 46–50 | 800, −0.02em | DD1, DD3, DD5 |
+| Page title (phone) | 34 / 40 | 800, −0.02em | D11 |
+| Sub-page title | 28–30 / 32–36 | 800 | D12, D15 |
+| Sheet title | 26 / 30 | 800 | D14 |
+| Section heading | 18–20 | 800 (display) | "This week", "Standings" |
+| Primary button | 18–20 | 800 (display) | |
+| Row title | 15–16 | 700–800 | |
+| Body | 15 / 21 | 400–600 | notes, bios |
+| Secondary | 14 | 500–700 | |
+| Caption, meta | 13 / 18 | 500–700 | |
+| Tab label, `kbd`, ledger header | 12 | 700–800 | |
+
+### 3.5 Shape, space and depth
+
+- **Radius:** 36 check-in card · 32 sheet top, phone hero · 30 desktop hero ·
+  24–26 cards, tiles, feed cards · 22 radio cards · 20 primary buttons (56px) ·
+  16–18 fields, segmented tracks · 12–14 segments, nav items, chips · 10 ledger
+  cells · 6 `kbd` · full for pills and avatars.
+- **Spacing:** 4px base. Phone side gutter 16px (headings sit at 22px). Desktop
+  main padding `clamp(16px, 4vw, 48px)`, content max 1120px.
+- **Sizes:** controls 44px minimum; primary buttons 56px (52 in a desktop
+  panel); list rows 50–64px; chips 32px; tab bar 84px including the home
+  indicator inset.
+- **Depth:** hairlines are `box-shadow: 0 1px 0 var(--rule)`, not borders. The
+  selected segment is raised: `0 1px 2px rgba(23,22,29,.14), 0 0 0 1px var(--line)`.
+  The only real shadows are the check-in card on dark
+  (`0 20px 40px rgba(0,0,0,.35)`) and a sheet (`0 -10px 40px rgba(0,0,0,.2)`).
+  The sheet scrim is `rgba(23,22,29,.45)`.
+- **Focus:** `outline: 3px solid var(--ink); outline-offset: 2px` on
+  `:focus-visible`; white on dark.
+- **Motion:** not drawn. Proposal: the next card slides in from the right over
+  220ms ease-out; Back reverses it; a sheet rises over 240ms. Under
+  `prefers-reduced-motion` both become a 120ms fade. Record the final values here.
+
+## 4. Layout
+
+One breakpoint: **1000px** (the same as today's `useIsMobile`).
+
+### 4.1 Phone (< 1000px)
+
+- **Tab bar** at the bottom, 84px: Home, Trackers, Friends, You. Icon over a
+  12px label. Active: a 60×30 `--fill-on` pill behind the icon, label at 800.
+- **Top of a tab:** page title (34px) with up to two 44px round icon buttons on
+  the right (search, invite). Content starts below the status bar (58px top
+  padding in the artboards).
+- **Sub-page:** a "‹ Parent" back link (44px) at top left, title under it.
+- **Flow foot:** a bottom bar (12px 16px 30px padding, rule on top) with the
+  primary action at 56px; a secondary sits to its left.
+- **Sheets** rise from the bottom over a scrim (D4b, D14): 32px top radius, a
+  grabber, a title, the primary in the sheet foot.
+
+### 4.2 Desktop (≥ 1000px)
+
+- **Sidebar**, 232px, white with a rule on its right edge, sticky:
+  brand · nav (44px items, active `--fill-on`) · **New tracker** (`N`) · on
+  pages other than Home, the next check-in as a dark "6 to go · Start" button ·
+  your account at the bottom.
+- **Main**, centred, max 1120px. Page title 40–44px with tools on the right.
+- **Two columns** where a page has context: main `flex: 999 1 560px`, rail
+  `flex: 1 1 300–340px`. The rail wraps below the main column when narrow.
+- **Inspector** on Trackers: a 340px white panel for the selected tracker,
+  with its primary action at the bottom.
+- **Focus mode** for the check-in and for creating a tracker: no sidebar. A top
+  bar with the way out (Leave or Cancel, `Esc`), progress or the title, and the
+  step count. The check-in centres its card between two 240px side columns
+  (queue, context).
+- Below 1000px the sidebar hides and the tab bar appears, side columns that
+  only add context hide, and wide tables scroll sideways inside their card.
+
+## 5. Components
+
+Build these as presentational components (no store or service imports), in a
+new folder (the plan proposes `src/ui/`). Each entry names its artboard.
+
+**Shell**
+- `TabBar` (phone) and `Sidebar` (desktop), driven by the same four
+  destinations. `aria-current="page"` on the active one. D1, DD1.
+- `FocusBar`: Leave/Cancel, progress or title, step count. DD2, DD4.
+
+**Actions**
+- `Button`: `primary` (ink), `secondary` (`--fill`), `label` (a tracker's
+  solid, e.g. "Log a run"), `on-dark` (white on night, e.g. Start), `text`.
+  Heights 56 / 52 / 44.
+- `IconButton`: 44px round, `--fill` or bare. Always has an `aria-label`.
+- `Pick`: a quick-pick button (`5 km`, `5.9 km reaches 20`); on a card it is a
+  translucent dark chip. D2b, D8.
+
+**Choosing**
+- `Segmented`: a track with a raised white selected segment. Three roles,
+  three semantics: switching views or routes is a `nav` with `aria-current`
+  (List | Board); filtering is a group of `aria-pressed` buttons
+  (Following | All | Discover); a form value is a `radiogroup` (How precise).
+  D4, D11, D8.
+- `ChoiceCard`: a radio or checkbox inside a light card. Selected is a 2px ink
+  inset ring with a filled dot. Use a native `input` inside a `label`. This is
+  the one selection style for cards. D7, D9, D10, D14.
+- `Checkbox`: native, `accent-color: var(--ink)`, 22px. D0b, D10.
+- `Swatches`: 44px circles; selected gets a 3px paper gap and a 2px ink ring;
+  mustard carries its outline. D8, DD4.
+- `ChipToggle`: multi-select idea chips with `aria-pressed`. D0a.
+
+**Fields**
+- `Field`: label above (13px, 700, `--dim`), 52px input, 16px radius. Focused
+  or active: 2px ink inset ring. Outline: §10.1. D8, DD4.
+
+**Lists and data**
+- `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
+  chevron in `--icon-dim`; separators are rules. D12, D16.
+- `TrackerRow`: a tracker with its one-tap action (64×44) on the right. D4.
+- `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
+  fit what it tracks: bars for a weekly amount, a ring for a daily count, day
+  boxes for a yes/no streak, a line for a rating, the last session for a
+  workout, the last note for a list, a trend line for a measurement. D5, DD3.
+- `Ledger`: the week as a real `<table>`, one row per tracker grouped by
+  check-in, days across, a "This week" summary column. Cells are 32px: the
+  value on the tint, a check, a note icon, an empty outline (nothing), or a
+  dashed outline (still to come tonight). Visually empty cells carry hidden
+  text ("Nothing", "Done", "Still to come tonight"). DD1.
+- `Standings`: rank, avatar, name, a bar (tint; yours in the solid), value;
+  your row on the tint with `aria-current`. D13, DD1.
+- `Avatar`: initials on `--avatar` in `--ink-2`. Never coloured.
+- `LevelCard`: "Level 9 Committed", an ink progress bar, XP to the next level.
+  Level titles come from `utils/leveling.js`. D16.
+
+**The check-in**
+- `CheckinHero`: label, streak link, "N to go", the time line, the queue as
+  chips in the order it will ask, Start. Dark. D1, D1b, DD1. Not drawn but
+  needed for the other schedule kinds: "2 of 3 today" for `random` and
+  `count`, "One is waiting" when a random moment has passed, and the next time
+  when nothing is due. With several check-ins, the one due soonest gets the
+  hero and the rest are rows under it.
+- `CheckinCard`: header (tracker icon, name, an "Off your profile" pill when
+  the tracker is off the profile), the question (`h1`), a hint, the input, and
+  a foot of Back · Add a note · Later (plus the real no where it applies). The
+  next card peeks behind on phone. D2, D2b, D2c, DD2. Inputs by kind:
+  - **Rating:** five buttons in a row, 1 to 5 left to right, each with its
+    word. Tapping one logs it and moves on. D2.
+  - **Amount:** one big value you drag or type, with quick picks, one of which
+    reaches the goal ("5.9 km reaches 20"), and a primary "Log 5.9 km". D2b.
+  - **Workout (dataset):** "Same as Thursday?" with last session's rows,
+    "Log the same again" or "Change it first". D2c.
+  - **Yes/no, count, note, clock:** not drawn. Build them from the same
+    anatomy (§10.3) and add an artboard if the result needs review.
+- `UndoStrip`: "Mood: Good · Undo · Add a note", `role="status"`, stays until
+  the next answer. D2b, DD2.
+- `Progress`: one segment per card, done in white, the current one in the
+  label's on-dark colour; `role="progressbar"` with
+  `aria-valuetext="Question 3 of 6"`. D2, DD2.
+
+**Overlays and feedback**
+- `Sheet` (phone) / `Dialog` (desktop, not drawn: §10.4): `role="dialog"`,
+  `aria-modal`, labelled by its title, focus moves in on open and back on
+  close, Esc closes, the page behind is `inert`. D4b, D14.
+- `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
+  20:12", the logged items as chips on their tints (only what was logged, only
+  what is public), each note attached to its tracker ("On Run · Canal loop"),
+  like (`aria-pressed`) and reply counts. On desktop the reply thread opens
+  inline with "Replies are public, like the check-in." D11, DD5.
+- `Kbd`: a key hint. Always `aria-hidden`; hidden on
+  `(hover: none) and (pointer: coarse)`.
+- `Toast`, empty, loading, error and offline states: not drawn (§10.5).
+
+## 6. Screens
+
+Routes marked "keep" already exist and have been shared publicly (Bluesky
+posts, OG cards, referral links), so they must keep resolving. Others are
+proposals; record the final route here when a screen lands.
+
+| Screen | Artboards | Route | Notes |
+|---|---|---|---|
+| Home | D1, DD1 | `/` | Hero + still to come; ledger and rails on desktop |
+| Home, next morning | D1b | `/` | A check-in not finished last night stays open until noon |
+| Home, nothing due or no check-ins | not drawn | `/` | Today's trackers, each logged in one tap; the next check-in if there is one |
+| Check-ins | not drawn | `/check-ins`, `/check-ins/:id` | List, create, edit: name, trackers and order, schedule, this device's times, reminders |
+| Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` | `:id` names the check-in (e.g. `evening`) |
+| Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public |
+| Trackers, list | D4 | `/trackers` | Grouped by check-in; one-tap actions |
+| Trackers, board | D5, DD3 | `/trackers/board` | Tiles; inspector on desktop |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` (keep) | Also the `/space/…` form (keep) |
+| Log something | D4b | sheet over the current route | Today, yesterday or a picked day |
+| New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
+| First run | D0a, D0b | shown by the shell when `onboardedAt` is unset | Ends by offering the first check-in |
+| Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
+| Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
+| A challenge | D13 | proposal: `/challenge/:did/:rkey` | |
+| Join a challenge | D14 | sheet over the challenge | Decision D-3 |
+| Someone's profile | D15 | `/profile/:actor` (keep) | Track this too |
+| You | D16 | `/profile` (keep) | Level, badges, settings rows |
+
+Also keep: `/activity/:did/:rkey`, the `/s` share route (`api/share.js`),
+`?ref=` capture in `main.jsx`, and the OAuth callback paths.
+
+Not drawn yet (plan, Phase 6): the logged-out landing and sign-in, the running
+clock, projects, games, lists and journals with images, charts and dashboards,
+auto-tracking setup, folders, spaces, notifications, moderation, achievements,
+composing to Bluesky, supporters and referrals, the leaderboard, export, dark
+mode.
+
+## 7. Copy
+
+- Plain sentences in sentence case. Friendly, never cute. No exclamation marks.
+  No em dashes in UI copy.
+- **Visibility words.** Use exactly these three:
+  - **Public**: on your profile and in friends' feeds.
+  - **Off your profile** (`visibility: unlisted`): kept off feeds and your
+    public profile. Say honestly that the record can still be looked up.
+  - **A private space**: only members can ask for it; always followed by the
+    not-encrypted sentence (wording: decision D-8).
+- One privacy sentence per screen at most, where the decision is made or the
+  data is shown ("Mood is off your profile. The rest is public.").
+- Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
+- Units after values ("5.9 km"); durations as "1h 06m"; times and dates follow
+  the user's locale (the artboards show 24-hour en-GB).
+- A setting that can't change says why ("fixed once you log").
+- Keep copy that changes what you do; cut copy that explains the design.
+
+## 8. Accessibility
+
+- Targets at least 44×44px.
+- `:focus-visible` ring on everything interactive (§3.5).
+- Text colours no lighter than `--faint` (5.1:1). `--icon-dim` is for icons only.
+  Control boundaries at least 3:1 (§10.1).
+- One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
+  tabular data is a `table`; `aria-current` for the current page, step and row.
+- Native inputs wherever possible (radio, checkbox, text). Custom radios use
+  `role="radio"` inside a `radiogroup` with arrow-key support.
+- Sheets and dialogs: §5.
+- Live updates: the undo strip is `role="status"`.
+- **Keyboard model in the check-in:** 1 to 5 answer a rating; ← goes back;
+  N adds a note; L saves it for later; Esc leaves (answers are kept); Space
+  starts a check-in from Home; N opens New tracker elsewhere; / focuses search.
+  Single-key shortcuts must be switchable off (WCAG 2.1.4): a "Keyboard
+  shortcuts" row in You. They never fire while focus is in a text field.
+- `prefers-reduced-motion` respected (§3.5).
+- Visual-only marks (ledger cells, streak boxes, charts) carry text alternatives.
+- Pitfall: visually-hidden text inside a horizontal scroller needs a positioned
+  ancestor (`position: relative` on the scroller), or its absolutely positioned
+  spans escape the scroller and widen the page on phones.
+
+## 9. What the reviews changed
+
+Five independent reviews of the first version (visual design, UX flows,
+accessibility, product and privacy, a first-time user) led to:
+
+- Back and Undo in the check-in; any answer changeable from the summary.
+- Skip split into a real no ("No run today") and Later.
+- The streak rule printed: days you checked in, with one rest day a week.
+- New trackers off your profile by default, as the app does today, and each
+  privacy option worded plainly.
+- No "3 of 4" scores on friends' cards; ranks named, not people.
+- Black kept for the check-in and one primary button per screen.
+- Focus rings, contrast fixes, switchable keyboard shortcuts.
+- First run, the next morning, a workout card and a log sheet added.
+- Sample data made consistent between screens.
+
+## 10. Known gaps and overrides (this spec wins)
+
+1. **Field outlines.** The artboards draw text fields and quick picks with
+   `#CFCDD8` (1.6:1 on white), below the 3:1 WCAG 1.4.11 asks for when the
+   outline is what identifies the control. Use a `--line-field` of at least
+   3:1 (`#8C8A96` is 3.4:1), or give fields a sunken fill that is itself 3:1
+   against the page. Check the result against the artboard's weight.
+2. **Check-in data.** The check-ins record, each tracker's question, the
+   per-occurrence record (answers and "No X today") and the streak are new
+   data, decided in D-1, D-2 and D-11 and built in plan Phase 1.
+3. **Cards not drawn.** Yes/no, count, note and clock cards follow the
+   `CheckinCard` anatomy: yes/no is two large buttons (Yes · No, not today)
+   and logs on tap; a count is the number with − and + and quick picks; a note
+   is a text area with Log; a clock shows Start/Stop and the elapsed time.
+4. **Desktop dialog not drawn.** Use a centred dialog, max 520px wide, same
+   anatomy as the phone sheet.
+5. **States not drawn.** Empty, loading (skeletons), error, offline and
+   syncing. The sync status (`state/syncStore.js`) needs a place: proposal, the
+   top right of the page header on phone and under the account in the sidebar.
+   Errors use ink text with an icon, never red text.
+6. **Dark mode not drawn.** Decision D-5.
+7. **App name.** The sidebar shows "[App name]".
+8. **Keyboard shortcuts setting.** §8 needs a "Keyboard shortcuts" row in
+   You's settings; D16 doesn't draw it. Add it there.
+9. **Check-ins row.** D16's "Check-in times · 07:00 · 20:30" becomes
+   "Check-ins · 3", opening the check-in list (§6). Times are per device, so
+   the row never shows them as if they were account settings. D16's "Show my
+   check-in streak · Only me" becomes "Show my streak on my profile · Off"
+   with one line saying check-in records are public (D-10).
+10. **Reminders.** Scheduled and random check-ins need notifications when the
+    app is closed, which needs web push from the backend (plan P6.3). Until
+    then a due check-in appears when you open the app. Copy for `times` and
+    `random` schedules must not promise a reminder before P6.3 lands.
+11. **Streak wording.** D3 and D1 say "23-day streak" for a daily check-in.
+    For a weekly `count` check-in say weeks ("6-week streak"). With several
+    check-ins, Home's streak is the one for the check-in in the hero.

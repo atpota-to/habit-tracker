@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept D desktop · Check-in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800;900&amp;family=Rethink+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer}
+input::placeholder{color:#6E6C78}
+:focus-visible{outline:3px solid #17161D;outline-offset:2px}
+[data-on=dark] :focus-visible{outline-color:#FFFFFF}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+kbd{min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:6px;background:#F1F0F5;box-shadow:inset 0 -1px 0 #DAD8E2;font-family:'Rethink Sans',ui-sans-serif,system-ui,sans-serif;font-size:12px;font-weight:700;color:#4A4954;display:inline-flex;align-items:center;justify-content:center}
+[data-on=dark] kbd{background:#2E2D36;box-shadow:none;color:#E2E0EA}
+.dd-tabs,.dd-narrow{display:none}
+@media (max-width: 999px){
+.dd-side,.dd-wide{display:none !important}
+.dd-tabs{display:grid}
+.dd-narrow{display:flex}
+.dd-room{padding-bottom:108px !important}
+}
+@media (hover: none) and (pointer: coarse){.kbd{display:none !important}}
+</style>
+</helmet>
+<div data-on="dark" style="min-height: 100vh; display: flex; flex-direction: column; background: #17161D; color: #FFFFFF; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <!-- Top bar: a way out, where you are -->
+  <header style="padding: 24px clamp(16px, 4vw, 40px) 0; display: grid; grid-template-columns: minmax(44px, 1fr) minmax(0, 640px) minmax(0, 1fr); align-items: center; gap: 24px">
+    <a href="DD1-Home.dc.html" aria-label="Leave the check-in. Answers so far are saved" style="justify-self: start; height: 44px; padding: 0 12px 0 8px; border-radius: 14px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      <span class="dd-wide" aria-hidden="true">Leave</span>
+      <kbd class="kbd" aria-hidden="true">Esc</kbd>
+    </a>
+    <div style="display: flex; align-items: center; gap: 14px">
+      <div role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="3" aria-valuetext="Question 3 of 6" aria-label="Check-in progress" style="flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px">
+        <span style="height: 6px; border-radius: 3px; background: #FFFFFF"></span>
+        <span style="height: 6px; border-radius: 3px; background: #FFFFFF"></span>
+        <span style="height: 6px; border-radius: 3px; background: #A99DF0"></span>
+        <span style="height: 6px; border-radius: 3px; background: #4A4954"></span>
+        <span style="height: 6px; border-radius: 3px; background: #4A4954"></span>
+        <span style="height: 6px; border-radius: 3px; background: #4A4954"></span>
+      </div>
+      <span aria-hidden="true" style="font-size: 14px; font-weight: 700; color: #C4C2CF">3 of 6</span>
+    </div>
+    <span class="dd-wide" style="justify-self: end; font-size: 15px; font-weight: 700; color: #C4C2CF">Evening check-in</span>
+  </header>
+
+  <!-- The last answer, with a way back -->
+  <div role="status" style="margin: 28px auto 0; height: 44px; padding: 0 6px 0 16px; border-radius: 22px; background: #26252E; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"></path></svg>
+    Stretch: done
+    <button style="height: 34px; padding: 0 12px; border-radius: 17px; background: #33323C; font-size: 14px; font-weight: 800">Undo</button>
+  </div>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: flex-start; gap: 32px; padding: 24px clamp(16px, 4vw, 40px) 48px">
+
+    <!-- Tonight's queue; answered ones can be reopened -->
+    <nav class="dd-wide" aria-labelledby="q-l" style="flex: 0 1 240px; min-width: 0; padding-top: 8px">
+      <h2 id="q-l" style="margin: 0 0 10px 12px; font-size: 13px; font-weight: 700; color: #C4C2CF">Tonight</h2>
+      <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+        <li><button aria-label="Water, 8 of 8. Change it" style="width: 100%; height: 44px; padding: 0 12px; border-radius: 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #D6D4DE; text-align: left">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"></path></svg>
+          <span style="flex: 1">Water</span><span style="font-size: 13px">8 of 8</span>
+        </button></li>
+        <li><button aria-label="Stretch, done. Change it" style="width: 100%; height: 44px; padding: 0 12px; border-radius: 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #D6D4DE; text-align: left">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"></path></svg>
+          <span style="flex: 1">Stretch</span><span style="font-size: 13px">Done</span>
+        </button></li>
+        <li aria-current="step" style="height: 44px; padding: 0 12px; border-radius: 14px; background: #2A2933; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 800">
+          <span aria-hidden="true" style="width: 16px; display: flex; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8E80EA"></span></span>
+          <span style="flex: 1">Mood</span><span style="font-size: 13px; font-weight: 700; color: #C4C2CF">Now</span>
+        </li>
+        <li style="height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #B4B2BE">
+          <span aria-hidden="true" style="width: 16px; display: flex; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #E0573D"></span></span>Run
+        </li>
+        <li style="height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #B4B2BE">
+          <span aria-hidden="true" style="width: 16px; display: flex; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #B39770"></span></span>Strength
+        </li>
+        <li style="height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #B4B2BE">
+          <span aria-hidden="true" style="width: 16px; display: flex; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #F2B53A"></span></span>Garden log
+        </li>
+      </ol>
+    </nav>
+
+    <!-- This card -->
+    <main style="flex: 1 1 520px; max-width: 640px; min-width: 0; box-sizing: border-box; padding: 30px 32px 18px; border-radius: 36px; background: #5B47D6; display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(0,0,0,.35)">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 22px; background: rgba(23,22,29,.18); display: flex; align-items: center; justify-content: center">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.6 14.2c.9 1.2 2 1.8 3.4 1.8s2.5-.6 3.4-1.8"></path><path d="M9.2 9.6h.01M14.8 9.6h.01" stroke-width="2.6"></path></svg>
+        </span>
+        <span style="flex: 1; font-size: 17px; font-weight: 700">Mood</span>
+        <span style="height: 30px; padding: 0 12px; border-radius: 15px; background: rgba(23,22,29,.22); display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z"></path><path d="M4 20L20 4"></path></svg>
+          Off your profile
+        </span>
+      </div>
+      <h1 id="q" style="margin: 26px 0 0; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 48px; line-height: 52px; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance">How was today, overall?</h1>
+      <p id="q-hint" style="margin: 8px 0 0; font-size: 16px; font-weight: 600; color: #E2DEF8">Pick one to log it and move on.</p>
+
+      <div role="radiogroup" aria-labelledby="q" aria-describedby="q-hint" style="margin-top: 36px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px">
+        <sc-for list="{{opts}}" as="o" hint-placeholder-count="5">
+          <button role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" style="height: 132px; box-sizing: border-box; padding: 14px 0; border-radius: 22px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: {{o.bg}}; color: {{o.fg}}">
+            <span style="font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 36px; line-height: 38px; font-weight: 800">{{o.v}}</span>
+            <span style="font-size: 16px; font-weight: 800">{{o.label}}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <div style="margin-top: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+        <button style="height: 44px; padding: 0 6px 0 2px; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"></path></svg>
+          Back
+          <kbd class="kbd" aria-hidden="true">←</kbd>
+        </button>
+        <button style="height: 44px; padding: 0 6px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10z"></path></svg>
+          Add a note
+          <kbd class="kbd" aria-hidden="true">N</kbd>
+        </button>
+        <button style="height: 44px; padding: 0 2px 0 6px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700">
+          Later
+          <kbd class="kbd" aria-hidden="true">L</kbd>
+        </button>
+      </div>
+    </main>
+
+    <!-- A little context -->
+    <aside class="dd-wide" aria-label="Context" style="flex: 0 1 240px; min-width: 0; padding-top: 8px; display: flex; flex-direction: column; gap: 16px">
+      <section aria-labelledby="ctx-l" style="padding: 18px; border-radius: 24px; background: #22212A">
+        <h2 id="ctx-l" style="margin: 0; font-size: 13px; font-weight: 700; color: #C4C2CF">Mood, this week</h2>
+        <div role="img" aria-label="Monday 3, Tuesday 4, Wednesday 2, Thursday 3, Friday 4, Saturday 4. Today not yet." style="margin-top: 14px">
+          <svg viewBox="0 0 210 70" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 70px; overflow: visible">
+            <polyline points="8,35 40,18 72,52 104,35 136,18 168,18" fill="none" stroke="#A99DF0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+            <circle cx="8" cy="35" r="4" fill="#A99DF0"></circle><circle cx="40" cy="18" r="4" fill="#A99DF0"></circle><circle cx="72" cy="52" r="4" fill="#A99DF0"></circle><circle cx="104" cy="35" r="4" fill="#A99DF0"></circle><circle cx="136" cy="18" r="4" fill="#A99DF0"></circle><circle cx="168" cy="18" r="5" fill="#FFFFFF"></circle>
+            <circle cx="200" cy="35" r="6" fill="none" stroke="#8C8A96" stroke-width="2" stroke-dasharray="3 3"></circle>
+          </svg>
+          <div aria-hidden="true" style="margin-top: 6px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-size: 11px; font-weight: 700; color: #B4B2BE">
+            <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span style="color: #FFFFFF">Today</span>
+          </div>
+        </div>
+        <p style="margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #C4C2CF">Average 3.3. Yesterday: Good.</p>
+      </section>
+      <section aria-labelledby="nt-l" style="padding: 18px; border-radius: 24px; background: #22212A">
+        <h2 id="nt-l" style="margin: 0; font-size: 13px; font-weight: 700; color: #C4C2CF">Your note yesterday</h2>
+        <p style="margin: 8px 0 0; font-size: 15px; line-height: 21px; font-weight: 500">Long day, good dinner with Sam.</p>
+      </section>
+    </aside>
+  </div>
+
+  <p class="kbd" style="margin: 0; padding: 0 16px 28px; text-align: center; font-size: 13px; line-height: 20px; font-weight: 600; color: #B4B2BE">Keys: 1 to 5 answers, ← goes back, N adds a note, L saves it for later, Esc leaves. You can turn keys off in Settings.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { picked: null };
+  }
+  renderVals() {
+    const picked = this.state.picked;
+    const scale = [
+      { v: 1, label: 'Awful' },
+      { v: 2, label: 'Low' },
+      { v: 3, label: 'Okay' },
+      { v: 4, label: 'Good' },
+      { v: 5, label: 'Great' }
+    ];
+    const opts = scale.map((o) => {
+      const on = picked === o.v;
+      return {
+        v: o.v,
+        label: o.label,
+        checked: on ? 'true' : 'false',
+        bg: on ? '#FFFFFF' : 'rgba(255,255,255,.14)',
+        fg: on ? '#3B2BA8' : '#FFFFFF',
+        pick: () => this.setState({ picked: o.v })
+      };
+    });
+    return { opts };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Concept D · New tracker, what kind</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800;900&amp;family=Rethink+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer}
+input::placeholder{color:#5C5A66;opacity:1}
+:focus-visible{outline:3px solid #17161D;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #FFFFFF; color: #17161D; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <!-- Steps -->
+  <div style="padding: 54px 12px 0 4px; display: flex; align-items: center; gap: 8px">
+    <a href="D4-TrackersList.dc.html" aria-label="Cancel" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; flex: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+    </a>
+    <div role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Step 1 of 4" style="flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px">
+      <span style="height: 5px; border-radius: 3px; background: #17161D"></span>
+      <span style="height: 5px; border-radius: 3px; background: #8C8A96"></span>
+      <span style="height: 5px; border-radius: 3px; background: #8C8A96"></span>
+      <span style="height: 5px; border-radius: 3px; background: #8C8A96"></span>
+    </div>
+    <span style="width: 44px; text-align: right; font-size: 14px; font-weight: 700; color: #5C5A66; flex: none">1 of 4</span>
+  </div>
+
+  <h1 style="margin: 18px 22px 0; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 32px; line-height: 36px; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance">What do you want to track?</h1>
+
+  <!-- Start from an idea instead -->
+  <main>
+  <label style="margin: 14px 16px 0; height: 52px; padding: 0 16px; border-radius: 18px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #8C8A96; display: flex; align-items: center; gap: 10px">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5C5A66" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4 4"></path></svg>
+    <input placeholder="Or search ideas: water, sleep, guitar" aria-label="Search tracker ideas" style="flex: 1; min-width: 0; border: 0; background: none; padding: 0; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-size: 16px; color: #17161D; outline: none">
+  </label>
+
+  <!-- Kinds, in plain words -->
+  <div role="radiogroup" aria-label="Kind of tracker">
+  <div style="margin: 14px 16px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+    <button role="radio" aria-checked="false" style="height: 92px; box-sizing: border-box; padding: 12px 14px; border-radius: 22px; background: #F4F3F8; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M8 12.3l2.8 2.8L16.2 9.6"></path></svg>
+      <span style="margin-top: auto; font-size: 16px; font-weight: 800">Yes or no</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Meditated, vitamins</span>
+    </button>
+    <button role="radio" aria-checked="false" style="height: 92px; box-sizing: border-box; padding: 12px 14px; border-radius: 22px; background: #F4F3F8; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 5v14M10 5v14M14 5v14M18 5v14M4 16l16-7"></path></svg>
+      <span style="margin-top: auto; font-size: 16px; font-weight: 800">A count</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Glasses of water, pages</span>
+    </button>
+    <button role="radio" aria-checked="true" style="position: relative; height: 92px; box-sizing: border-box; padding: 12px 14px; border-radius: 22px; background: #F4F3F8; box-shadow: inset 0 0 0 2px #17161D; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 16.5a8 8 0 0 1 16 0"></path><path d="M12 16.5l4-5.5"></path></svg>
+      <span aria-hidden="true" style="position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 11px; background: #17161D; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4.2 4.2L18.5 8"></path></svg></span>
+      <span style="margin-top: auto; font-size: 16px; font-weight: 800">An amount</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Km run, kg, money</span>
+    </button>
+    <button role="radio" aria-checked="false" style="height: 92px; box-sizing: border-box; padding: 12px 14px; border-radius: 22px; background: #F4F3F8; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 18v-3M9.5 18v-6M14 18v-9M18.5 18V6"></path></svg>
+      <span style="margin-top: auto; font-size: 16px; font-weight: 800">A rating</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Mood, energy, pain</span>
+    </button>
+    <button role="radio" aria-checked="false" style="height: 92px; box-sizing: border-box; padding: 12px 14px; border-radius: 22px; background: #F4F3F8; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"></circle><path d="M12 9.5V13l2.5 1.6M10 3.5h4"></path></svg>
+      <span style="margin-top: auto; font-size: 16px; font-weight: 800">Time spent</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Sleep, practice, a clock</span>
+    </button>
+    <button role="radio" aria-checked="false" style="height: 92px; box-sizing: border-box; padding: 12px 14px; border-radius: 22px; background: #F4F3F8; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M5 10.5h14M5 15h9"></path><path d="M16.5 19.5l1.2-3.4 2.3 2.3z" stroke-linejoin="round"></path></svg>
+      <span style="margin-top: auto; font-size: 16px; font-weight: 800">Notes</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">A garden log, a journal</span>
+    </button>
+    <button role="radio" aria-checked="false" style="height: 92px; box-sizing: border-box; padding: 12px 14px; border-radius: 22px; background: #F4F3F8; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5"></rect><path d="M4 10h16M4 14.5h16M10 5v14"></path></svg>
+      <span style="margin-top: auto; font-size: 16px; font-weight: 800">A form</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Workouts, meals</span>
+    </button>
+    <button role="radio" aria-checked="false" style="height: 92px; box-sizing: border-box; padding: 12px 14px; border-radius: 22px; background: #F4F3F8; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20.5V4"></path><path d="M6 4.5h11l-2.2 4 2.2 4H6"></path></svg>
+      <span style="margin-top: auto; font-size: 16px; font-weight: 800">A project</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Steps to a finish line</span>
+    </button>
+  </div>
+
+  <!-- Auto-tracking from another AT Protocol app -->
+  <button role="radio" aria-checked="false" style="margin: 10px 16px 0; width: calc(100% - 32px); height: 64px; box-sizing: border-box; padding: 0 16px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px #8C8A96; display: flex; align-items: center; gap: 12px; text-align: left">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V3.5M15 7V3.5M7 7h10v4a5 5 0 0 1-10 0z"></path><path d="M12 16v4.5"></path></svg>
+    <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <span style="font-size: 16px; font-weight: 800">From another app</span>
+      <span style="font-size: 13px; font-weight: 500; color: #5C5A66">Logs itself from Bluesky posts or teal.fm plays</span>
+    </span>
+  </button>
+  </div>
+  </main>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 30px; background: #FFFFFF; box-shadow: 0 -1px 0 #EDECF2">
+    <a href="D8-NewDetails.dc.html" style="height: 56px; border-radius: 20px; background: #17161D; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 19px; font-weight: 800">Next</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

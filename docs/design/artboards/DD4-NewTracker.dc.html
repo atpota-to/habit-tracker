@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept D desktop · New tracker</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;600;700;800;900&amp;family=Rethink+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer}
+input::placeholder{color:#6E6C78}
+:focus-visible{outline:3px solid #17161D;outline-offset:2px}
+[data-on=dark] :focus-visible{outline-color:#FFFFFF}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+kbd{min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:6px;background:#F1F0F5;box-shadow:inset 0 -1px 0 #DAD8E2;font-family:'Rethink Sans',ui-sans-serif,system-ui,sans-serif;font-size:12px;font-weight:700;color:#4A4954;display:inline-flex;align-items:center;justify-content:center}
+[data-on=dark] kbd{background:#2E2D36;box-shadow:none;color:#E2E0EA}
+.dd-tabs,.dd-narrow{display:none}
+@media (max-width: 999px){
+.dd-side,.dd-wide{display:none !important}
+.dd-tabs{display:grid}
+.dd-narrow{display:flex}
+.dd-room{padding-bottom:108px !important}
+}
+@media (hover: none) and (pointer: coarse){.kbd{display:none !important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #F7F6FA; color: #17161D; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+
+  <!-- Focus bar: no sidebar while making something -->
+  <header style="min-height: 64px; padding: 0 clamp(16px, 3vw, 32px); box-sizing: border-box; background: #FFFFFF; box-shadow: 0 1px 0 #EDECF2; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px">
+    <a href="DD3-Trackers.dc.html" style="justify-self: start; height: 44px; padding: 0 10px 0 6px; border-radius: 12px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      Cancel
+      <kbd class="kbd" aria-hidden="true">Esc</kbd>
+    </a>
+    <span style="font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 18px; font-weight: 800">New tracker</span>
+    <span style="justify-self: end; font-size: 14px; font-weight: 700; color: #5C5A66">2 of 4</span>
+  </header>
+
+  <div style="width: 100%; max-width: 1280px; box-sizing: border-box; margin: 0 auto; padding: 40px clamp(16px, 4vw, 48px) 48px; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 40px">
+
+    <!-- Steps -->
+    <nav class="dd-wide" aria-label="Steps" style="flex: 0 1 220px; min-width: 0">
+      <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px">
+        <li>
+          <a href="#" style="min-height: 60px; padding: 8px 10px; border-radius: 16px; display: flex; align-items: center; gap: 12px">
+            <span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 15px; background: #E9E8EF; color: #17161D; display: flex; align-items: center; justify-content: center; flex: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4.2 4.2L18.5 8"></path></svg></span>
+            <span style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 800">What kind</span><span style="font-size: 13px; font-weight: 500; color: #5C5A66">An amount</span></span>
+          </a>
+        </li>
+        <li aria-current="step">
+          <span style="min-height: 60px; padding: 8px 10px; border-radius: 16px; background: #FFFFFF; box-shadow: inset 0 0 0 2px #17161D; display: flex; align-items: center; gap: 12px">
+            <span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 15px; background: #17161D; color: #FFFFFF; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">2</span>
+            <span style="font-size: 15px; font-weight: 800">Details</span>
+          </span>
+        </li>
+        <li>
+          <span style="min-height: 60px; padding: 8px 10px; display: flex; align-items: center; gap: 12px; color: #5C5A66">
+            <span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 15px; box-shadow: inset 0 0 0 2px #CFCDD8; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">3</span>
+            <span style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 700">Goal</span><span style="font-size: 13px; font-weight: 500">Optional</span></span>
+          </span>
+        </li>
+        <li>
+          <span style="min-height: 60px; padding: 8px 10px; display: flex; align-items: center; gap: 12px; color: #5C5A66">
+            <span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 15px; box-shadow: inset 0 0 0 2px #CFCDD8; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none">4</span>
+            <span style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 700">When and who</span><span style="font-size: 13px; font-weight: 500">Check-in and sharing</span></span>
+          </span>
+        </li>
+      </ol>
+    </nav>
+
+    <!-- The form -->
+    <main style="flex: 1 1 420px; max-width: 520px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+      <h1 style="margin: 0 0 2px; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 36px; line-height: 42px; font-weight: 800; letter-spacing: -0.02em">The details</h1>
+      <label style="display: flex; flex-direction: column; gap: 6px">
+        <span style="padding-left: 4px; font-size: 13px; font-weight: 700; color: #4A4954">Name</span>
+        <input value="Run" style="height: 52px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 16px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #CFCDD8; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-size: 17px; font-weight: 600; color: #17161D; outline: none">
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 6px">
+        <span style="padding-left: 4px; font-size: 13px; font-weight: 700; color: #4A4954">What the check-in asks</span>
+        <input value="How far did you run?" style="height: 52px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 16px; background: #FFFFFF; box-shadow: inset 0 0 0 2px #17161D; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-size: 17px; font-weight: 600; color: #17161D; outline: none">
+      </label>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px">
+        <label style="flex: 1 1 120px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="padding-left: 4px; font-size: 13px; font-weight: 700; color: #4A4954">Unit</span>
+          <input value="km" style="width: 100%; min-width: 0; height: 52px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 16px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #CFCDD8; font-family: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif; font-size: 17px; font-weight: 600; color: #17161D; outline: none">
+        </label>
+        <div style="flex: 2 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span id="st-l" style="padding-left: 4px; font-size: 13px; font-weight: 700; color: #4A4954">How precise <span style="font-weight: 500">· fixed once you log</span></span>
+          <div role="radiogroup" aria-labelledby="st-l" style="height: 52px; box-sizing: border-box; padding: 4px; border-radius: 16px; background: #ECEBF1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px">
+            <button role="radio" aria-checked="false" style="border-radius: 12px; font-size: 15px; font-weight: 700; color: #4A4954">5</button>
+            <button role="radio" aria-checked="true" style="border-radius: 12px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(23,22,29,.14), 0 0 0 1px #E2E0E8; font-size: 15px; font-weight: 800">5.2</button>
+            <button role="radio" aria-checked="false" style="border-radius: 12px; font-size: 15px; font-weight: 700; color: #4A4954">5.25</button>
+          </div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span id="co-l" style="padding-left: 4px; font-size: 13px; font-weight: 700; color: #4A4954">Colour</span>
+        <div role="radiogroup" aria-labelledby="co-l" style="display: flex; gap: 10px; flex-wrap: wrap">
+          <button role="radio" aria-checked="true" aria-label="Brick" style="width: 44px; height: 44px; border-radius: 22px; background: #C8432B; box-shadow: 0 0 0 3px #F7F6FA, 0 0 0 5px #17161D"></button>
+          <button role="radio" aria-checked="false" aria-label="Slate" style="width: 44px; height: 44px; border-radius: 22px; background: #2563C9"></button>
+          <button role="radio" aria-checked="false" aria-label="Mustard" style="width: 44px; height: 44px; border-radius: 22px; background: #F2B53A; box-shadow: inset 0 0 0 1.5px #8A6F1A"></button>
+          <button role="radio" aria-checked="false" aria-label="Moss" style="width: 44px; height: 44px; border-radius: 22px; background: #1F7A50"></button>
+          <button role="radio" aria-checked="false" aria-label="Plum" style="width: 44px; height: 44px; border-radius: 22px; background: #5B47D6"></button>
+          <button role="radio" aria-checked="false" aria-label="Kraft" style="width: 44px; height: 44px; border-radius: 22px; background: #8A6F4A"></button>
+          <button role="radio" aria-checked="false" aria-label="Grey" style="width: 44px; height: 44px; border-radius: 22px; background: #6B6A75"></button>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span id="qp-l" style="padding-left: 4px; font-size: 13px; font-weight: 700; color: #4A4954">Quick picks</span>
+        <ul aria-labelledby="qp-l" style="list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap">
+          <li style="height: 44px; padding: 0 4px 0 14px; border-radius: 14px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #CFCDD8; display: flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 700">5 km <button aria-label="Remove 5 km" style="width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #4A4954"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></li>
+          <li style="height: 44px; padding: 0 4px 0 14px; border-radius: 14px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #CFCDD8; display: flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 700">10 km <button aria-label="Remove 10 km" style="width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #4A4954"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></li>
+          <li><button style="height: 44px; padding: 0 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px #CFCDD8; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add</button></li>
+        </ul>
+      </div>
+      <div style="margin-top: 10px; display: flex; gap: 10px">
+        <a href="#" style="height: 56px; padding: 0 24px; border-radius: 20px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #CFCDD8; display: flex; align-items: center; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 18px; font-weight: 700">Back</a>
+        <a href="#" style="flex: 1; height: 56px; border-radius: 20px; background: #17161D; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 10px; font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 19px; font-weight: 800" data-on="dark">
+          Next: goal
+          <kbd class="kbd" aria-hidden="true">Enter</kbd>
+        </a>
+      </div>
+    </main>
+
+    <!-- Live previews: the three places it will show up -->
+    <aside aria-labelledby="pv-t" style="flex: 0 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+      <h2 id="pv-t" style="margin: 6px 4px 4px; font-size: 14px; font-weight: 800">How it will look</h2>
+
+      <span style="margin: 4px 4px 0; font-size: 13px; font-weight: 600; color: #5C5A66">In the check-in</span>
+      <div aria-hidden="true" style="padding: 18px 20px; border-radius: 28px; background: #C8432B; color: #FFFFFF; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <span style="width: 30px; height: 30px; border-radius: 15px; background: rgba(23,22,29,.18); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="18" r="2.2"></circle><circle cx="18" cy="6" r="2.2"></circle><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"></path></svg></span>
+          <span style="font-size: 14px; font-weight: 700">Run</span>
+        </div>
+        <span style="font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 26px; line-height: 30px; font-weight: 800">How far did you run?</span>
+        <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 8px">
+          <span style="display: flex; align-items: baseline; gap: 4px"><span style="font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 40px; line-height: 40px; font-weight: 800">0.0</span><span style="font-size: 14px; font-weight: 700">km</span></span>
+          <span style="display: flex; gap: 6px">
+            <span style="height: 32px; padding: 0 12px; border-radius: 12px; background: rgba(23,22,29,.2); font-size: 13px; font-weight: 800; display: flex; align-items: center">5 km</span>
+            <span style="height: 32px; padding: 0 12px; border-radius: 12px; background: rgba(23,22,29,.2); font-size: 13px; font-weight: 800; display: flex; align-items: center">10 km</span>
+          </span>
+        </div>
+      </div>
+
+      <span style="margin: 8px 4px 0; font-size: 13px; font-weight: 600; color: #5C5A66">In your list</span>
+      <div aria-hidden="true" style="height: 64px; padding: 0 12px; border-radius: 20px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #ECEBF1; display: flex; align-items: center; gap: 12px">
+        <span style="width: 36px; height: 36px; border-radius: 11px; background: #C8432B; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="6" cy="18" r="2.2"></circle><circle cx="18" cy="6" r="2.2"></circle><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"></path></svg></span>
+        <span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 700">Run</span><span style="font-size: 13px; font-weight: 500; color: #5C5A66">No goal yet</span></span>
+        <span style="height: 44px; padding: 0 16px; border-radius: 16px; background: #F9E1DB; color: #A8361F; display: flex; align-items: center; font-size: 15px; font-weight: 800">Log</span>
+      </div>
+
+      <span style="margin: 8px 4px 0; font-size: 13px; font-weight: 600; color: #5C5A66">On your board</span>
+      <div aria-hidden="true" style="width: 220px; height: 140px; box-sizing: border-box; padding: 16px 18px; border-radius: 24px; background: #F9E1DB; display: flex; flex-direction: column">
+        <span style="font-size: 15px; font-weight: 800">Run</span>
+        <span style="margin-top: 2px; display: flex; align-items: baseline; gap: 4px"><span style="font-family: Gabarito, ui-sans-serif, system-ui, sans-serif; font-size: 30px; line-height: 32px; font-weight: 800">0.0</span><span style="font-size: 14px; font-weight: 700; color: #7A3A2B">km this week</span></span>
+        <span style="margin-top: auto; height: 36px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; align-items: end">
+          <span style="height: 4px; border-radius: 2px; background: #EDC4BA"></span><span style="height: 4px; border-radius: 2px; background: #EDC4BA"></span><span style="height: 4px; border-radius: 2px; background: #EDC4BA"></span><span style="height: 4px; border-radius: 2px; background: #EDC4BA"></span><span style="height: 4px; border-radius: 2px; background: #EDC4BA"></span><span style="height: 4px; border-radius: 2px; background: #EDC4BA"></span><span style="height: 4px; border-radius: 2px; background: #EDC4BA"></span>
+        </span>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
