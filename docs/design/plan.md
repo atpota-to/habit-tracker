@@ -21,7 +21,7 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 **Done means** (for any item with UI):
 - Shot with the preview harness (`scripts/preview/shoot.mjs`) at phone and
-  desktop sizes, and compared with the artboard render
+  desktop sizes, in light and dark, and compared with the artboard render
   (`docs/design/artboards/png/`, or `node scripts/design/shoot-artboards.mjs`).
   Note any deliberate difference in `spec.md`.
 - No horizontal scroll at 390px wide.
@@ -85,8 +85,10 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 2 · Foundation UI and the swap (D-7, D-12 decided)
 
-- [ ] **P2.1** Tokens (`src/ui/tokens.css`) from spec §3, including the
-  contrast fix for field outlines (§10.1).
+- [ ] **P2.1** Tokens (`src/ui/tokens.css`) from spec §3 in light and dark
+  (§3.3a), including the field-outline fix (§10.1); a script that checks every
+  text pair for AA in both themes and that no hex appears outside the tokens
+  file; the theme setting (System, Light, Dark) applied before first paint.
 - [ ] **P2.2** Fonts: self-host Gabarito and Rethink Sans (confirm their
   licences; both are on Google Fonts) so the offline PWA keeps its type; teach
   `scripts/preview/fetch-fonts.mjs` to cache them.
@@ -210,7 +212,6 @@ straight from the primitives if it's just rows. Note which in the PR.
 - [ ] **P6.16** Leaderboard.
 - [ ] **P6.17** Export and "Download my data".
 - [ ] **P6.18** Empty, loading, error, offline and syncing states everywhere.
-- [ ] **P6.19** Dark mode (D-5: after the light UI is complete).
 
 ## Phase 7 · Cleanup
 

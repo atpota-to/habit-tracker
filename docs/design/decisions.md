@@ -15,7 +15,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-2 | How "No X today" and check-in completion are stored | P1.1, P1.2 | decided |
 | D-3 | Joining a challenge: your tracker or a copy | P5.4 | decided |
 | D-4 | Where Charts/dashboards and the Log go | P4.2, P6.8 | decided |
-| D-5 | Dark mode | P6.19 | decided |
+| D-5 | Dark mode (required from the start) | P2.1, every screen | decided |
 | D-6 | A default-visibility preference | P1.4, P5.5 | decided |
 | D-7 | Cutover: parallel switch or hard swap | Phase 2 | decided |
 | D-8 | Wording of the not-encrypted sentence | P6.10 | open |
@@ -127,11 +127,11 @@ job is covered by Home's week ledger and each tracker's history.
 
 ## D-5 · Dark mode
 
-**Decision (2026-10-19, decided).** Ship light first and add dark after the
-light UI is complete (P6.19); there are no users relying on Night yet. The
-tokens are structured so a dark set can be added without touching components.
-The open design question for dark: how the check-in stands out when it's no
-longer the one dark surface.
+**Decision (2026-10-19, changed by the owner).** Dark mode is a necessity: it
+ships with the new UI from the start, not after. Every token has a light and
+a dark value (spec §3.3a), every screen is checked in both themes, and the
+theme is System, Light or Dark. In dark the check-in stands out by being the
+one raised surface instead of the one dark surface.
 
 ## D-6 · A default-visibility preference
 
