@@ -82,6 +82,17 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
   and so on).
 - [ ] **P1.6** Consumer: make sure both new collections are ignored (they're
   personal, like `preferences`); no SQL.
+- [ ] **P1.7** Fix the space leaks the mapping found (`data-map.md`, store
+  risks): project milestone edits on a space project are written to the
+  public repo; the running-timer singleton stores a space tracker's URI in
+  public; likes and comments on space entries land in public with the space
+  URI. Each write must follow its subject into the space, or be refused.
+- [ ] **P1.8** Auth and sync robustness the new shell relies on
+  (`data-map.md` §5.2): an offline cold launch with a saved session stays
+  signed in and paints the snapshot; session expiry prompts sign-in instead of
+  dropping the outbox; sign-out resets the stores; the onboarding gate waits
+  for a successful online load; resync when the app comes back to the
+  foreground.
 
 ## Phase 2 · Foundation UI and the swap (D-7, D-12 decided)
 

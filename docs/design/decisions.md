@@ -26,6 +26,12 @@ Status key: `open` · `decided` · `deferred`.
 | D-13 | Folders | P4.1 | decided |
 | D-14 | App name | P6.1, P7.2 | deferred |
 | D-15 | Is the check-in required? | Phases 3 and 4 | decided |
+| D-16 | Where "show my streak on my profile" is stored | P5.5 | decided (rec) |
+| D-17 | Keyboard shortcuts setting: synced or per device | P2.8 | decided (rec) |
+| D-18 | Week boundary for weekly counts and the rest day | P1.2 | decided (rec) |
+| D-19 | How the summary finds a list, time or dataset answer to change | P1.1, P3.7 | decided (rec) |
+| D-20 | Do copies follow the default visibility | P1.4 | decided (rec) |
+| D-21 | What "No" on a yes/no card writes | P3.6 | decided (rec) |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15.
@@ -222,3 +228,47 @@ log any tracker in one tap from the list, or open its page to log any day with
 an exact value, edit history and change every setting. Someone with no
 check-ins has a complete app, and Home shows today's trackers instead of a
 hero. Creating a tracker offers the four steps or one page with every setting.
+
+---
+
+The six below came out of mapping the code (`data-map.md` §9.6). Claude
+decided them on its recommendation while building, since the owner had
+accepted the earlier recommendations; the owner can change any of them.
+
+## D-16 · Where "show my streak on my profile" is stored
+
+Other people's clients must read it, so it needs a public record. **Decision:**
+an optional `preferences.showStreak` boolean (absent means off). It hides the
+streak on this app's surfaces only (D-10).
+
+## D-17 · Keyboard shortcuts: synced or per device
+
+**Decision:** per device (local storage). Whether single-key shortcuts suit
+you depends on the keyboard and assistive tech in front of you, not on the
+account. Default on, switchable off in You (spec §8).
+
+## D-18 · Week boundary
+
+**Decision:** Monday, matching `utils/metrics.js`, for weekly `count`
+check-ins and for "one rest day a week". Revisit with locale support.
+
+## D-19 · How the summary finds a list, time or dataset answer to change
+
+Those substrates append entries with fresh rkeys, so a tracker URI alone
+doesn't say which entry the check-in wrote. **Decision:** add an optional
+`entries: at-uri[]` to the occurrence record (additive), built from the DID,
+collection and rkey when the answer is written, so the summary can edit or
+delete exactly that entry.
+
+## D-20 · Do copies follow the default visibility
+
+**Decision:** yes. "Track this too" and Duplicate create the copy with
+`preferences.defaultVisibility` (absent means off your profile), the same as a
+new tracker.
+
+## D-21 · What "No" on a yes/no card writes
+
+**Decision:** a recorded miss (`logNumber(t, 0)`), as the legacy "No" did, and
+the tracker counts as answered on the occurrence. For a yes/no tracker "no" is
+the value, not a skip. "No run today" on an amount, count or other card is a
+skip on the occurrence and writes no entry (D-2).
