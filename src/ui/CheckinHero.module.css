@@ -42,14 +42,15 @@
   font-size: var(--fs-row-sm);
 }
 
-/* A small link with a 44px hit area that does not move the layout. */
+/* A small link with a 44px hit area (13px above and below an 18px line) that
+   does not move the layout. */
 .streak {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 11px 6px;
-  margin: -11px -6px;
+  padding: 13px 6px;
+  margin: -13px -6px;
   border-radius: var(--r-chip);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
@@ -62,8 +63,7 @@
 }
 
 @media (hover: hover) {
-  a.streak:hover,
-  button.streak:hover {
+  .streak[data-opens]:hover {
     text-decoration: underline;
     text-underline-offset: 0.15em;
   }

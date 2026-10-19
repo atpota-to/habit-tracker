@@ -4,14 +4,40 @@
 //   <TextArea label="Note" placeholder="How did it go?" rows={3} value={v} onChange={...} />
 //
 // Props: label, note, hideLabel, hint, error (as Field), rows (default 3),
-// maxLength with showCount (prints "12 of 300" under it, announced politely
-// only in the last tenth), active. Everything else goes to the <textarea>.
-import { forwardRef } from 'react'
+// maxLength (the count, "40 characters left", appears in the last 20% and is
+// announced politely there; showCount keeps it visible all the time), active.
+// The count works controlled (value) or not (defaultValue). Everything else
+// goes to the <textarea>; the ref is the <textarea>.
+//
+// Also exports CharCount, the one character counter (NoteInput uses it too).
+import { forwardRef, useState } from 'react'
 import { FieldLabel, FieldMessages, useFieldIds } from './Field.jsx'
 import f from './Field.module.css'
 import s from './TextArea.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
+
+/** Whether the count shows: always with `always`, else in the last 20%. */
+export function countShows(length, max, always = false) {
+  if (!max) return false
+  return always || max - length <= Math.ceil(max * 0.2)
+}
+
+/**
+ * CharCount: "40 characters left" under a text field. Rendered only when it
+ * shows (countShows); polite in the last 20%, quiet before that. Give the
+ * field aria-describedby={id} while it shows.
+ */
+export function CharCount({ id, length = 0, max, always = false, className }) {
+  if (!countShows(length, max, always)) return null
+  const left = Math.max(0, max - length)
+  const near = countShows(length, max, false)
+  return (
+    <span id={id} className={className ?? s.count} aria-live={near ? 'polite' : 'off'}>
+      {left === 1 ? '1 character left' : `${left} characters left`}
+    </span>
+  )
+}
 
 const TextArea = forwardRef(function TextArea(
   {
@@ -29,16 +55,19 @@ const TextArea = forwardRef(function TextArea(
     disabled,
     readOnly,
     value,
+    defaultValue,
+    onChange,
     'aria-describedby': describedBy,
     ...input
   },
   ref,
 ) {
   const { inputId, hintId, errorId } = useFieldIds({ id, hint, error })
-  const countId = showCount && maxLength ? `${inputId}-count` : undefined
+  const controlled = value !== undefined
+  const [typed, setTyped] = useState(() => String(defaultValue ?? '').length)
+  const length = controlled ? String(value ?? '').length : typed
+  const countId = countShows(length, maxLength, showCount) ? `${inputId}-count` : undefined
   const describe = [describedBy, errorId, hintId, countId].filter(Boolean).join(' ') || undefined
-  const length = typeof value === 'string' ? value.length : 0
-  const near = maxLength ? length >= maxLength * 0.9 : false
 
   return (
     <div className={cx(f.field, className)}>
@@ -57,17 +86,18 @@ const TextArea = forwardRef(function TextArea(
           disabled={disabled}
           readOnly={readOnly}
           value={value}
+          defaultValue={defaultValue}
           aria-invalid={error ? true : undefined}
           aria-describedby={describe}
           {...input}
+          onChange={(e) => {
+            if (!controlled) setTyped(e.target.value.length)
+            onChange?.(e)
+          }}
         />
       </div>
       <FieldMessages hint={hint} hintId={hintId} error={error} errorId={errorId} />
-      {countId && (
-        <span id={countId} className={s.count} aria-live={near ? 'polite' : 'off'}>
-          {length} of {maxLength}
-        </span>
-      )}
+      <CharCount id={countId} length={length} max={maxLength} always={showCount} />
     </div>
   )
 })

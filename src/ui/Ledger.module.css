@@ -72,8 +72,18 @@
 }
 
 a.name {
+  position: relative;
   color: inherit;
   border-radius: var(--r-cell);
+}
+
+/* The link is a 32px row; its hit area grows over the 5px row spacing to the
+   full 37px row pitch DD1 draws, without overlapping the next row's. That is
+   under spec 8's 44px: recorded in src/ui/README.md, Known gaps. */
+a.name::before {
+  content: '';
+  position: absolute;
+  inset: -2.5px 0;
 }
 
 @media (hover: hover) {
@@ -159,15 +169,4 @@ a.name {
 
 .footnote {
   margin-top: 10px;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  font-weight: var(--fw-semibold);
-  color: var(--dim);
-}
-
-.footnote > svg {
-  margin-top: 2px;
 }

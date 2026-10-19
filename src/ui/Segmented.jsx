@@ -116,17 +116,17 @@ export default function Segmented({
           if (it.href !== undefined) {
             return LinkAs ? (
               <LinkAs key={it.value} {...props} to={it.href}>
-                {it.label}
+                <span className={s.text}>{it.label}</span>
               </LinkAs>
             ) : (
               <a key={it.value} {...props} href={it.href}>
-                {it.label}
+                <span className={s.text}>{it.label}</span>
               </a>
             )
           }
           return (
             <button key={it.value} {...props} type="button" disabled={it.disabled} onClick={() => onChange?.(it.value)}>
-              {it.label}
+              <span className={s.text}>{it.label}</span>
             </button>
           )
         })}
@@ -146,7 +146,7 @@ export default function Segmented({
             disabled={it.disabled}
             onClick={() => onChange?.(it.value)}
           >
-            {it.label}
+            <span className={s.text}>{it.label}</span>
           </button>
         ))}
       </div>
@@ -166,7 +166,7 @@ export default function Segmented({
           onClick={() => it.value !== value && onChange?.(it.value)}
           {...itemProps(i)}
         >
-          {it.label}
+          <span className={s.text}>{it.label}</span>
         </button>
       ))}
     </div>

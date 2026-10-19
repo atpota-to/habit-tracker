@@ -128,6 +128,39 @@
   width: 100%;
 }
 
+/* Beside a full button (a flow foot, a sheet foot) every other button keeps
+   its natural width: the full one takes what is left. max-width keeps a lone
+   long button inside its row, where its words may wrap. */
+.button:not(.full) {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+/* Two lines (D0b): the words at 18/22 over a 12px line. */
+.hasSub {
+  --btn-h: 60px;
+  padding-block: 8px;
+}
+
+.hasSub .words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.main {
+  font-size: var(--fs-button-sm);
+  line-height: var(--lh-button-sm);
+}
+
+.sub {
+  font-family: var(--font-text);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+  color: color-mix(in srgb, currentColor 82%, transparent);
+}
+
 /* ---------------------------------------------------------------- variants */
 
 .primary {

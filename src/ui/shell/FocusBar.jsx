@@ -1,14 +1,8 @@
 import Kbd from '../Kbd.jsx'
+import LinkOrButton from '../LinkOrButton.jsx'
 import Progress from '../Progress.jsx'
+import { Icons } from '../icons.jsx'
 import s from './FocusBar.module.css'
-
-function Close({ size = 20 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  )
-}
 
 /**
  * FocusBar: the top bar of a flow, with no sidebar or tabs (spec 4.2, 5;
@@ -16,8 +10,9 @@ function Close({ size = 20 }) {
  * then progress or a title, then the step count.
  *
  * Props
- *   variant    "checkin" (on the dark check-in page) or "light" (a flow on
- *              the page or canvas: a surface bar with a hairline on desktop)
+ *   surface    "checkin" (on the dark check-in page) or "light" (a flow on
+ *              the page or canvas: a surface bar with a hairline on desktop),
+ *              the same word Progress takes
  *   layout     "phone" (an icon-only way out, the bar, the count) or
  *              "desktop" (the way out with its word and Esc, the centre, the
  *              context or step on the right)
@@ -25,8 +20,9 @@ function Close({ size = 20 }) {
  *              Answers so far are saved", onClick?, href?, kbd?: "Esc" }.
  *              On a phone only the icon shows, so ariaLabel (or label)
  *              names it.
- *   progress   props for Progress ({ total, current, label, states,
- *              valueText, ariaLabel }); the bar's surface follows variant
+ *   progress   props for Progress ({ total, current, color, states,
+ *              valueText, ariaLabel }); the bar's surface and layout follow
+ *              the bar's
  *   title      the flow's name ("New tracker"): the desktop centre when
  *              there is no progress
  *   step       the count ("3 of 6", "2 of 4"), aria-hidden when progress
@@ -36,7 +32,7 @@ function Close({ size = 20 }) {
  */
 export default function FocusBar({
   as: Tag = 'header',
-  variant = 'checkin',
+  surface = 'checkin',
   layout = 'phone',
   exit,
   progress,
@@ -50,7 +46,7 @@ export default function FocusBar({
   const exitName = exit ? exit.ariaLabel || exit.label : undefined
   const exitInner = (
     <>
-      <Close />
+      <Icons.close size={20} />
       {desk && exit?.label && <span aria-hidden={exit.ariaLabel ? 'true' : undefined}>{exit.label}</span>}
       {desk && exit?.kbd && <Kbd>{exit.kbd}</Kbd>}
     </>
@@ -60,30 +56,18 @@ export default function FocusBar({
     'aria-label': desk && !exit?.ariaLabel ? undefined : exitName,
     onClick: exit?.onClick,
   }
-  let exitEl = <span />
-  if (exit) {
-    if (exit.href !== undefined)
-      exitEl = LinkAs ? (
-        <LinkAs {...exitProps} to={exit.href}>
-          {exitInner}
-        </LinkAs>
-      ) : (
-        <a {...exitProps} href={exit.href}>
-          {exitInner}
-        </a>
-      )
-    else
-      exitEl = (
-        <button type="button" {...exitProps}>
-          {exitInner}
-        </button>
-      )
-  }
+  const exitEl = exit ? (
+    <LinkOrButton {...exitProps} href={exit.href} linkAs={LinkAs}>
+      {exitInner}
+    </LinkOrButton>
+  ) : (
+    <span />
+  )
 
   const bar = progress ? (
     <Progress
-      surface={variant === 'checkin' ? 'checkin' : 'light'}
-      size={desk ? 'desktop' : 'phone'}
+      surface={surface === 'checkin' ? 'checkin' : 'light'}
+      layout={desk ? 'desktop' : 'phone'}
       showCount={!!step}
       countText={step}
       {...progress}
@@ -93,9 +77,9 @@ export default function FocusBar({
   return (
     <Tag
       className={[s.bar, className].filter(Boolean).join(' ')}
-      data-variant={variant}
+      data-variant={surface}
       data-layout={layout}
-      data-surface={variant === 'checkin' ? 'dark' : undefined}
+      data-surface={surface === 'checkin' ? 'dark' : undefined}
     >
       <div className={s.start}>{exitEl}</div>
       <div className={s.centre}>

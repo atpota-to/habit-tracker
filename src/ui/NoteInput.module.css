@@ -91,12 +91,12 @@
   box-shadow: var(--l-ring-shadow);
 }
 
-.log:disabled {
+.log[aria-disabled='true'] {
   background: var(--on-solid-wash);
   color: var(--l-on-solid-dim);
 }
 
-.root[data-surface-tone='page'] .log:disabled {
+.root[data-surface-tone='page'] .log[aria-disabled='true'] {
   background: var(--fill-on);
   color: var(--dim);
   box-shadow: none;

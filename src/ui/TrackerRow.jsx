@@ -1,14 +1,16 @@
+import LinkOrButton from './LinkOrButton.jsx'
+import { labelAttr } from './labels.js'
 import s from './TrackerRow.module.css'
 
 /**
  * TrackerRow: a tracker with its one-tap action on the right (spec 5, D4).
  * The caller decides what the action is and passes its state.
  *
- *   <TrackerRow label="slate" icon={<DropIcon />} name="Water" subtitle="5 of 8 glasses"
+ *   <TrackerRow color="slate" icon={<Icons.water />} name="Water" subtitle="5 of 8 glasses"
  *     action={{ icon: <PlusIcon />, label: 'Add a glass of water', onClick }} />
  *
  * Props
- *   label      the tracker's label id; the icon tile is its solid
+ *   color      the tracker's label id; the icon tile is its solid
  *   icon       the tracker's icon (an svg, drawn at 20px, aria-hidden)
  *   name       the tracker's name; subtitle: one line under it
  *   href / linkAs / onOpen   make the icon, name and subtitle open the
@@ -28,7 +30,7 @@ import s from './TrackerRow.module.css'
  */
 export default function TrackerRow({
   as: Tag = 'li',
-  label,
+  color,
   icon,
   name,
   subtitle,
@@ -52,21 +54,11 @@ export default function TrackerRow({
   )
 
   let main
-  if (href !== undefined) {
-    main = LinkAs ? (
-      <LinkAs className={s.open} to={href} onClick={onOpen}>
-        {body}
-      </LinkAs>
-    ) : (
-      <a className={s.open} href={href} onClick={onOpen}>
-        {body}
-      </a>
-    )
-  } else if (onOpen) {
+  if (href !== undefined || onOpen) {
     main = (
-      <button type="button" className={s.open} onClick={onOpen}>
+      <LinkOrButton className={s.open} href={href} linkAs={LinkAs} onClick={onOpen}>
         {body}
-      </button>
+      </LinkOrButton>
     )
   } else {
     main = <span className={s.main}>{body}</span>
@@ -116,7 +108,7 @@ export default function TrackerRow({
   }
 
   return (
-    <Tag className={[s.row, className].filter(Boolean).join(' ')} data-label={label} {...rest}>
+    <Tag className={[s.row, className].filter(Boolean).join(' ')} data-label={labelAttr(color, 'TrackerRow')} {...rest}>
       {main}
       {actionEl}
     </Tag>

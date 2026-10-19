@@ -32,18 +32,12 @@
 //
 // List({ label, labelledBy, plain, className, children }): the <ul>.
 import { forwardRef } from 'react'
+import { labelAttr } from './labels.js'
+import { Icons } from './icons.jsx'
 import s from './ListRow.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 const SIZES = { sm: s.sm, md: s.md, lg: s.lg }
-
-function Chevron() {
-  return (
-    <svg className={s.chevron} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M9.5 6l6 6-6 6" />
-    </svg>
-  )
-}
 
 export function List({ label, labelledBy, plain = false, className, children }) {
   return (
@@ -57,7 +51,7 @@ export function RowIcon({ icon, color, size = 40, tone = 'solid', className }) {
   return (
     <span
       className={cx(s.rowIcon, size === 32 ? s.icon32 : s.icon40, tone === 'neutral' ? s.neutral : s.solid, className)}
-      data-label={color || undefined}
+      data-label={labelAttr(color, 'RowIcon')}
       aria-hidden="true"
     >
       {icon}
@@ -100,7 +94,7 @@ const ListRow = forwardRef(function ListRow(
         {subtitle && <span className={s.subtitle}>{subtitle}</span>}
       </span>
       {value !== undefined && value !== null && <span className={s.value}>{value}</span>}
-      {showChevron && <Chevron />}
+      {showChevron && <Icons.chevronRight className={s.chevron} size={16} />}
     </>
   )
 

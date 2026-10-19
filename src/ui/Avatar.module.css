@@ -47,6 +47,11 @@
   font-size: var(--fs-secondary);
 }
 
+.s44 {
+  --av: 44px;
+  font-size: var(--fs-row-sm);
+}
+
 .s60 {
   --av: 60px;
   font-family: var(--font-display);

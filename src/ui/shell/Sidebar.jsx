@@ -1,23 +1,8 @@
 import Avatar from '../Avatar.jsx'
 import Kbd from '../Kbd.jsx'
+import { Icons } from '../icons.jsx'
 import { DESTINATIONS, NAV_ICONS, NavLink, badgeText, badgeWords } from './navIcons.jsx'
 import s from './Sidebar.module.css'
-
-function Plus() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  )
-}
-
-function Arrow() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-  )
-}
 
 /**
  * Sidebar: the desktop's navigation column (spec 4.2, 5; DD1, DD3, DD5),
@@ -104,7 +89,7 @@ export default function Sidebar({
 
         {newTracker && (
           <NavLink href={newTracker.href} linkAs={linkAs} className={s.newTracker} onClick={newTracker.onClick}>
-            <Plus />
+            <Icons.plus size={18} strokeWidth={2.4} />
             <span className={s.word}>{newTracker.label ?? 'New tracker'}</span>
             {newTracker.kbd !== null && <Kbd className={s.kbd}>{newTracker.kbd ?? 'N'}</Kbd>}
           </NavLink>
@@ -120,12 +105,12 @@ export default function Sidebar({
               linkAs={linkAs}
               className={s.start}
               onClick={checkin.onClick}
-              aria-label={checkin.ariaLabel ?? `${checkin.startLabel ?? 'Start'} ${checkin.name}, ${checkin.text}`}
+              aria-label={checkin.ariaLabel ?? `${checkin.text}, ${checkin.startLabel ?? 'Start'} ${checkin.name}`}
             >
               <span>{checkin.text}</span>
               <span className={s.startWord}>
                 {checkin.startLabel ?? 'Start'}
-                <Arrow />
+                <Icons.arrowRight size={14} strokeWidth={2.8} />
               </span>
             </NavLink>
           </div>

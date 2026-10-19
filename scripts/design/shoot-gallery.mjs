@@ -143,7 +143,7 @@ async function shoot(section, size, theme) {
   const tab = await ctx.newPage()
   const problems = []
   tab.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`console error: ${m.text()}`)
+    if (m.type() === 'error' || m.type() === 'warning') problems.push(`console ${m.type()}: ${m.text()}`)
   })
   tab.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
   tab.on('requestfailed', (r) => problems.push(`request failed: ${r.url()} (${r.failure()?.errorText})`))

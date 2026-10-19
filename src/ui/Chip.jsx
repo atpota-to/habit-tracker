@@ -20,13 +20,21 @@
 //               button at the end); removeLabel names that button (default
 //               "Remove <text>" when the children are a string)
 //   outline     for an editable chip on the desktop canvas (DD4)
+//   removeRef   a ref to the remove button
+//
+// The ref is the chip's root. When a chip is removed its focused remove
+// button goes with it: the screen moves focus to the next chip's remove
+// button (removeRef) or to the Add control.
+import { forwardRef } from 'react'
+import { Icons } from './icons.jsx'
+import { labelAttr } from './labels.js'
 import s from './Chip.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 const TONES = { tint: s.tint, dark: s.dark, neutral: s.neutral, badge: s.badge, 'on-solid': s.onSolid }
 const SIZES = { md: s.md, sm: s.sm, lg: s.lg }
 
-export default function Chip({
+const Chip = forwardRef(function Chip({
   tone = 'tint',
   color,
   size = 'md',
@@ -36,26 +44,25 @@ export default function Chip({
   onRemove,
   removeLabel,
   outline = false,
+  removeRef,
   className,
   children,
   ...rest
-}) {
+}, ref) {
   const showDot = dot ?? tone === 'dark'
   if (onRemove) {
     const name = removeLabel || (typeof children === 'string' ? `Remove ${children}` : 'Remove')
     return (
-      <Tag className={cx(s.chip, s.removable, outline && s.outline, className)} data-label={color || undefined} {...rest}>
+      <Tag ref={ref} className={cx(s.chip, s.removable, outline && s.outline, className)} data-label={labelAttr(color, 'Chip')} {...rest}>
         <span className={s.words}>{children}</span>
-        <button type="button" className={s.remove} aria-label={name} onClick={onRemove}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true" focusable="false">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
+        <button ref={removeRef} type="button" className={s.remove} aria-label={name} onClick={onRemove}>
+          <Icons.close size={14} strokeWidth={2.6} />
         </button>
       </Tag>
     )
   }
   return (
-    <Tag className={cx(s.chip, TONES[tone] || s.tint, SIZES[size] || s.md, className)} data-label={color || undefined} {...rest}>
+    <Tag ref={ref} className={cx(s.chip, TONES[tone] || s.tint, SIZES[size] || s.md, className)} data-label={labelAttr(color, 'Chip')} {...rest}>
       {showDot && <span className={s.dot} aria-hidden="true" />}
       {icon && (
         <span className={s.icon} aria-hidden="true">
@@ -65,4 +72,6 @@ export default function Chip({
       <span className={s.words}>{children}</span>
     </Tag>
   )
-}
+})
+
+export default Chip

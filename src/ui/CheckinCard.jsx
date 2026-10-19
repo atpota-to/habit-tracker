@@ -1,31 +1,8 @@
-import { useId } from 'react'
+import { forwardRef, useId } from 'react'
 import Kbd from './Kbd.jsx'
+import { Icons } from './icons.jsx'
+import { labelAttr } from './labels.js'
 import s from './CheckinCard.module.css'
-
-function EyeOff() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z" />
-      <path d="M4 20L20 4" />
-    </svg>
-  )
-}
-
-function Chevron() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M14.5 6l-6 6 6 6" />
-    </svg>
-  )
-}
-
-function Pencil() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10z" />
-    </svg>
-  )
-}
 
 /**
  * CheckinCard: one card of a check-in (spec 5, D2, D2b, D2c, DD2). The card
@@ -33,7 +10,7 @@ function Pencil() {
  * question as the screen's h1, a hint, the input, and a foot with Back,
  * Add a note, the real no (where "no" means something) and Later.
  *
- *   <CheckinCard label="plum" icon={<MoodIcon />} name="Mood" offProfile
+ *   <CheckinCard color="plum" icon={<Icons.mood />} name="Mood" offProfile
  *     question="How was today, overall?" hint="Tap an answer to log it and move on."
  *     context={<MiniLine tone="solid" … />} onBack={…} onNote={…} onLater={…}>
  *     {({ questionId, hintId }) => (
@@ -42,11 +19,15 @@ function Pencil() {
  *   </CheckinCard>
  *
  * Props
- *   label, icon, name   the tracker (icon: an svg, drawn at 22px)
+ *   color, icon, name   the tracker: its label id, an icon (drawn at 22px),
+ *                       its name
  *   offProfile          the "Off your profile" pill (`offProfileLabel`)
  *   meta                text at the right of the header instead of the pill
  *                       ("This week: 14.1 of 20 km", "2 of 3 this week")
- *   question            the h1 (`headingLevel` to change); hint: a line under it
+ *   question            the h1 (`headingLevel` to change); hint: a line under it.
+ *                       It takes tabIndex=-1, so a screen can move focus to it
+ *                       when the card changes: pass `questionRef`, or call
+ *                       ref.current.querySelector('[data-question]')
  *   context             a chart or note for context, centred in the free
  *                       space above the input (D2's last six days)
  *   children            the input; a function gets { questionId, hintId }
@@ -57,15 +38,20 @@ function Pencil() {
  *   no                  { label: "No run today", onClick }: the real no
  *   onLater / laterLabel "Later": save this card for later
  *   keys                show key hints (desktop): ← Back, N note, L Later
- *   peekLabel           the next card's label id: drawn peeking behind (phone)
+ *   peekColor           the next card's label id: drawn peeking behind (phone)
  *   layout              "phone" (fills its container's height) or "desktop"
  *   enter               "forward" or "back": slide in from the right or the
  *                       left on mount (a 120ms fade under reduced motion)
  *   as                  the card element ("section"; a screen may pass "main")
+ *
+ * Focus hand-off (spec 8, P3.4): when an answer swaps the card, the focused
+ * radio unmounts. The screen moves focus to the new card's question
+ * (questionRef.current.focus()) or to its input (each input forwards a ref
+ * to the control that holds its tab stop). The ref is the card element.
  */
-export default function CheckinCard({
+const CheckinCard = forwardRef(function CheckinCard({
   as: Tag = 'section',
-  label,
+  color,
   icon,
   name,
   offProfile = false,
@@ -85,11 +71,12 @@ export default function CheckinCard({
   onLater,
   laterLabel = 'Later',
   keys = false,
-  peekLabel,
+  peekColor,
   layout = 'phone',
   enter,
+  questionRef,
   className,
-}) {
+}, ref) {
   const id = useId()
   const questionId = `${id}-q`
   const hintId = hint ? `${id}-hint` : undefined
@@ -101,12 +88,13 @@ export default function CheckinCard({
     <div
       className={[s.stack, className].filter(Boolean).join(' ')}
       data-layout={layout}
-      data-peek={peekLabel && layout === 'phone' ? '' : undefined}
+      data-peek={peekColor && layout === 'phone' ? '' : undefined}
     >
-      {peekLabel && layout === 'phone' && <div className={s.peek} data-label={peekLabel} aria-hidden="true" />}
+      {peekColor && layout === 'phone' && <div className={s.peek} data-label={labelAttr(peekColor, 'CheckinCard peek')} aria-hidden="true" />}
       <Tag
+        ref={ref}
         className={s.card}
-        data-label={label}
+        data-label={labelAttr(color, 'CheckinCard')}
         data-surface="solid"
         data-enter={enter}
         aria-labelledby={questionId}
@@ -121,7 +109,7 @@ export default function CheckinCard({
           <span className={s.name}>{name}</span>
           {offProfile ? (
             <span className={s.pill}>
-              <EyeOff />
+              <Icons.eyeOff size={14} />
               {offProfileLabel}
             </span>
           ) : meta ? (
@@ -129,7 +117,7 @@ export default function CheckinCard({
           ) : null}
         </div>
 
-        <H id={questionId} className={s.question}>
+        <H id={questionId} ref={questionRef} tabIndex={-1} data-question="" className={s.question}>
           {question}
         </H>
         {hint && (
@@ -147,7 +135,7 @@ export default function CheckinCard({
           <div className={s.foot}>
             {onBack ? (
               <button type="button" className={s.footBtn} onClick={onBack} disabled={backDisabled} data-edge="start">
-                <Chevron />
+                <Icons.chevronLeft size={18} />
                 {backLabel}
                 {showKeys && <Kbd>←</Kbd>}
               </button>
@@ -158,7 +146,7 @@ export default function CheckinCard({
               <span className={s.middle}>
                 {onNote && (
                   <button type="button" className={s.footBtn} onClick={onNote}>
-                    <Pencil />
+                    <Icons.pencil size={17} />
                     {noteLabel}
                     {showKeys && <Kbd>N</Kbd>}
                   </button>
@@ -183,4 +171,6 @@ export default function CheckinCard({
       </Tag>
     </div>
   )
-}
+})
+
+export default CheckinCard

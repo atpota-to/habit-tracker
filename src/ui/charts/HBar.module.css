@@ -68,7 +68,7 @@
 }
 
 .rows[data-tone='surface'] .track {
-  background: var(--sunken);
+  background: var(--fill);
 }
 
 .rows[data-tone='surface'] .fill {

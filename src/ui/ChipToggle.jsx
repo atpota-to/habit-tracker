@@ -15,6 +15,7 @@
 // ChipToggleGroup props: options [{ value, label, note? }], value (array of
 // values), onChange(array), label (aria-label) or labelledBy.
 import { forwardRef } from 'react'
+import { Icons } from './icons.jsx'
 import s from './ChipToggle.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -35,9 +36,7 @@ const ChipToggle = forwardRef(function ChipToggle(
       }}
       {...rest}
     >
-      <svg className={s.check} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M5.5 12.5l4.2 4.2L18.5 8" />
-      </svg>
+      <Icons.check className={s.check} size={16} />
       <span>{children}</span>
       {note && <span className={s.note}>{note}</span>}
     </button>

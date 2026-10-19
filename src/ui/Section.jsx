@@ -11,49 +11,52 @@
 //
 // Props
 //   title       the heading's words
-//   level       2 (default) or 3
+//   headingLevel  2 (default) or 3
 //   meta        quieter words after the title, inside the heading (DD3)
 //   action      a node, or { label, href, onClick, linkAs }: a 44px text
 //               link at the right. Its name gets the title appended for
 //               screen readers ("See all, Groups and challenges").
 //   as          'section' (default) | 'div' (no landmark)
 //   id          the heading id (generated when omitted)
+//   Anything else (data-*, aria-*) goes to the root.
+//
+// A group that folds away when done (D4's finished check-in) is a
+// Disclosure; a section drawn as a panel is a Card.
 import { useId } from 'react'
+import LinkOrButton from './LinkOrButton.jsx'
 import s from './Section.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
-function Action({ label, href, onClick, linkAs: LinkAs, title }) {
+function Action({ label, href, onClick, linkAs, title }) {
   const extra = typeof title === 'string' ? <span className="sr">, {title}</span> : null
-  if (href !== undefined) {
-    return LinkAs ? (
-      <LinkAs className={s.action} to={href} onClick={onClick}>
-        {label}
-        {extra}
-      </LinkAs>
-    ) : (
-      <a className={s.action} href={href} onClick={onClick}>
-        {label}
-        {extra}
-      </a>
-    )
-  }
   return (
-    <button type="button" className={s.action} onClick={onClick}>
+    <LinkOrButton className={s.action} href={href} linkAs={linkAs} onClick={onClick}>
       {label}
       {extra}
-    </button>
+    </LinkOrButton>
   )
 }
 
-export default function Section({ title, level = 2, meta, action, as: Tag = 'section', id, className, headClassName, children }) {
+export default function Section({
+  title,
+  headingLevel = 2,
+  meta,
+  action,
+  as: Tag = 'section',
+  id,
+  className,
+  headClassName,
+  children,
+  ...rest
+}) {
   const auto = useId()
   const headingId = id || `${auto}-h`
-  const H = level === 3 ? 'h3' : 'h2'
+  const H = headingLevel === 3 ? 'h3' : 'h2'
   const actionNode =
     action && typeof action === 'object' && !('$$typeof' in action) && 'label' in action ? <Action {...action} title={title} /> : action
   return (
-    <Tag className={cx(s.section, className)} aria-labelledby={Tag === 'section' ? headingId : undefined}>
+    <Tag className={cx(s.section, className)} aria-labelledby={Tag === 'section' ? headingId : undefined} {...rest}>
       <div className={cx(s.head, headClassName)}>
         <H id={headingId} className={s.title}>
           {title}

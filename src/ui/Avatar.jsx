@@ -9,7 +9,8 @@
 // Props
 //   name      used for the initials (first and last word)
 //   initials  override them
-//   size      32 | 36 | 40 (default) | 60 | 76
+//   size      32 | 36 | 40 (default) | 44 (DD5's feed) | 60 | 76; any other
+//             size warns in dev and draws at 40
 //   src       an image; the initials show while it loads or if it fails
 //   label     give the avatar its own name (role="img"); leave it out when
 //             the person's name is printed beside it, which is almost always
@@ -18,7 +19,7 @@ import { useState } from 'react'
 import s from './Avatar.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
-const SIZES = { 32: s.s32, 36: s.s36, 40: s.s40, 60: s.s60, 76: s.s76 }
+const SIZES = { 32: s.s32, 36: s.s36, 40: s.s40, 44: s.s44, 60: s.s60, 76: s.s76 }
 
 export function initialsOf(name = '') {
   const words = String(name).replace(/^@/, '').trim().split(/\s+/).filter(Boolean)
@@ -33,6 +34,7 @@ export default function Avatar({ name, initials, size = 40, src, label, tone = '
   const text = initials ?? initialsOf(name)
   const showImage = src && failedSrc !== src
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }
+  if (import.meta.env?.DEV && !SIZES[size]) console.warn(`Avatar: size ${size} is not one of ${Object.keys(SIZES).join(', ')}; drawing at 40.`)
   return (
     <span className={cx(s.avatar, SIZES[size] || s.s40, tone === 'ink' && s.ink, className)} style={style} {...a11y}>
       <span className={s.initials}>{text}</span>

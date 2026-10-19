@@ -231,7 +231,9 @@
 }
 
 .footBtn {
+  min-width: var(--target);
   min-height: var(--target);
+  justify-content: center;
   padding: 0 6px;
   border-radius: var(--r-chip);
   display: inline-flex;
@@ -250,6 +252,12 @@
 
 .footBtn[data-edge='end'] {
   padding-right: 2px;
+}
+
+/* The question takes focus when the card changes (tabIndex=-1); it is not a
+   control, so it draws no ring. */
+.question:focus {
+  outline: none;
 }
 
 .footBtn :global([data-kbd]) {

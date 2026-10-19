@@ -1,11 +1,12 @@
 // Lists and page furniture: ListRow, Section, PageHeader, BackLink, Avatar,
 // Chip, Empty and Skeleton, with Alex Rivera's week (D1, D11, D12, D15, D16,
 // DD3, DD5).
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import ListRow, { List, RowIcon } from '../../ListRow.jsx'
 import SectionBlock from '../../Section.jsx'
 import PageHeader from '../../PageHeader.jsx'
 import BackLink from '../../BackLink.jsx'
+import SolidHero, { SolidPanel } from '../../SolidHero.jsx'
 import Avatar, { AvatarStack } from '../../Avatar.jsx'
 import Chip from '../../Chip.jsx'
 import Empty from '../../Empty.jsx'
@@ -21,7 +22,7 @@ export const title = 'Lists and headers'
 
 function Settings() {
   return (
-    <SectionBlock title="Settings" level={3}>
+    <SectionBlock title="Settings" headingLevel={3}>
       <List>
         <ListRow title="Check-ins" value="3" href="#check-ins" />
         <ListRow title="Pause check-ins" value="Off" href="#pause" />
@@ -39,7 +40,7 @@ function Settings() {
 function Challenges() {
   return (
     <Stack gap="lg">
-      <SectionBlock title="Your challenges" level={3}>
+      <SectionBlock title="Your challenges" headingLevel={3}>
         <List>
           <ListRow
             title="Autumn kilometres"
@@ -67,7 +68,7 @@ function Challenges() {
           />
         </List>
       </SectionBlock>
-      <SectionBlock title="Private groups" level={3}>
+      <SectionBlock title="Private groups" headingLevel={3}>
         <List>
           <ListRow
             title="Morning run crew"
@@ -90,7 +91,7 @@ function Challenges() {
 function SoFar() {
   return (
     <Stack>
-      <SectionBlock title="So far today" level={3}>
+      <SectionBlock title="So far today" headingLevel={3}>
         <List>
           <ListRow title="Meditate" value="Done · 07:12" leading={<RowIcon size={32} color="moss" icon={<I.meditate size={18} />} />} />
           <ListRow title="Weight" value="71.4 kg · 07:05" leading={<RowIcon size={32} color="grey" icon={<I.weight size={18} />} />} />
@@ -134,7 +135,7 @@ function People() {
     ['Ben Ortiz', 'Tracks guitar practice'],
   ]
   return (
-    <SectionBlock title="You follow them on Bluesky" level={3}>
+    <SectionBlock title="You follow them on Bluesky" headingLevel={3}>
       <List>
         {people.map(([name, sub]) => (
           <ListRow
@@ -177,7 +178,7 @@ function Headers() {
     <Stack gap="lg">
       <div className={s.frame}>
         <PageHeader
-          level={3}
+          headingLevel={3}
           title="Friends"
           actions={
             <>
@@ -189,7 +190,7 @@ function Headers() {
       </div>
       <div className={s.frame}>
         <PageHeader
-          level={3}
+          headingLevel={3}
           kicker="Sunday 18 October"
           title="Good evening"
           actions={
@@ -204,7 +205,7 @@ function Headers() {
       </div>
       <div className={s.frame}>
         <PageHeader
-          level={3}
+          headingLevel={3}
           title="Trackers"
           actions={
             <>
@@ -224,11 +225,11 @@ function SubHeaders() {
   return (
     <Stack gap="lg">
       <div className={s.frame}>
-        <PageHeader level={3} back={{ label: 'Friends', href: '#friends' }} title="Groups and challenges" />
+        <PageHeader headingLevel={3} back={{ label: 'Friends', href: '#friends' }} title="Groups and challenges" />
       </div>
       <div className={s.frame}>
         <PageHeader
-          level={3}
+          headingLevel={3}
           back={{ label: 'Friends', href: '#friends' }}
           backActions={<IconButton variant="bare" label="More: block or report" icon={<MoreDots />} />}
           title="Mira Okafor"
@@ -236,7 +237,7 @@ function SubHeaders() {
         />
       </div>
       <div className={s.frame}>
-        <PageHeader level={3} back={<BackLink onClick={() => {}} plain>Back</BackLink>} title="When should we check in?" />
+        <PageHeader headingLevel={3} back={<BackLink onClick={() => {}} plain>Back</BackLink>} title="When should we check in?" />
       </div>
     </Stack>
   )
@@ -261,16 +262,45 @@ const QUEUE = [
   ['mustard', 'Garden log'],
 ]
 
+// Editable picks (D8). Keys are ids, so a removed "5 km" and a new one never
+// collide; removing a chip hands focus to the next chip's remove button (or
+// Add), since the focused button goes with it.
 function Picks() {
-  const [picks, setPicks] = useState(['5 km', '10 km'])
+  const [picks, setPicks] = useState([
+    { id: 1, km: 5 },
+    { id: 2, km: 10 },
+  ])
+  const nextId = useRef(3)
+  const removeRefs = useRef({})
+  const add = useRef(null)
+  const remove = (i) => {
+    const next = picks[i + 1] || picks[i - 1]
+    setPicks(picks.filter((_, j) => j !== i))
+    requestAnimationFrame(() => (next ? removeRefs.current[next.id] : add.current)?.focus())
+  }
   return (
     <Row wrap>
-      {picks.map((p) => (
-        <Chip key={p} onRemove={() => setPicks(picks.filter((x) => x !== p))}>
-          {p}
+      {picks.map((p, i) => (
+        <Chip
+          key={p.id}
+          removeRef={(el) => {
+            removeRefs.current[p.id] = el
+          }}
+          onRemove={() => remove(i)}
+        >
+          {`${p.km} km`}
         </Chip>
       ))}
-      <Button size="sm" variant="outline" icon={<I.plus size={14} />} onClick={() => setPicks([...picks, `${5 * (picks.length + 1)} km`])}>
+      <Button
+        ref={add}
+        size="sm"
+        variant="outline"
+        icon={<I.plus size={14} />}
+        onClick={() => {
+          const km = Math.max(0, ...picks.map((p) => p.km)) + 5
+          setPicks([...picks, { id: nextId.current++, km }])
+        }}
+      >
         Add
       </Button>
     </Row>
@@ -302,10 +332,10 @@ export function Section() {
 
       <Demo title="Sections" note="A heading with an action, or with quieter words (D11, DD3).">
         <Stack gap="lg">
-          <SectionBlock title="Groups and challenges" level={3} action={{ label: 'See all', href: '#groups' }}>
+          <SectionBlock title="Groups and challenges" headingLevel={3} action={{ label: 'See all', href: '#groups' }}>
             <Note>The section's content.</Note>
           </SectionBlock>
-          <SectionBlock title="Evening check-in" meta="20:30 · 6 to go" level={3}>
+          <SectionBlock title="Evening check-in" meta="20:30 · 6 to go" headingLevel={3}>
             <Note>The section's content.</Note>
           </SectionBlock>
         </Stack>
@@ -319,13 +349,62 @@ export function Section() {
         <SubHeaders />
       </Demo>
 
-      <Demo title="On a tracker's colour" surface="solid" color="brick" note="The back link and buttons take the solid's text colour (D13).">
-        <div className={s.solidHead}>
-          <BackLink href="#groups">Groups and challenges</BackLink>
-          <Row>
-            <IconButton variant="bare" label="Share" icon={<I.share />} />
-            <IconButton variant="bare" label="More: report or leave" icon={<MoreDots />} />
-          </Row>
+      <Demo title="SolidHero: a tracker's page" flush note="D6: the band in the tracker's colour, the h1, the figure, an on-solid bar; the body rises over it in a SolidPanel.">
+        <div className={s.heroFrame}>
+          <SolidHero
+            color="brick"
+            headingLevel={3}
+            back={{ label: 'Trackers', href: '#trackers' }}
+            backActions={
+              <Button variant="text" size="sm">
+                Edit
+              </Button>
+            }
+            icon={<I.run size={24} />}
+            title="Run"
+            figureLabel="This week"
+            value="14.1"
+            unit="of 20 km"
+            progress={{ value: 14.1, max: 20 }}
+            note="5.9 km to go this week."
+          />
+          <SolidPanel>
+            <SectionBlock title="October" headingLevel={4} meta="47.6 km · 7 runs">
+              <SkeletonText lines={2} />
+            </SectionBlock>
+          </SolidPanel>
+        </div>
+      </Demo>
+
+      <Demo title="SolidHero: a challenge" flush note="D13: an eyebrow with its globe, the rank as the figure, the words beside it.">
+        <div className={s.heroFrame}>
+          <SolidHero
+            color="brick"
+            headingLevel={3}
+            back={{ label: 'Groups and challenges', href: '#groups' }}
+            backActions={
+              <Row>
+                <IconButton variant="bare" label="Share this challenge" icon={<I.share />} />
+                <IconButton variant="bare" label="More: hide my rank, leave the challenge" icon={<MoreDots />} />
+              </Row>
+            }
+            eyebrow="Public challenge · 6 people"
+            eyebrowIcon={<I.globe size={14} />}
+            title="Autumn kilometres"
+            description="Most km in October. Ends Saturday 31 October."
+            value="3rd"
+            aside={
+              <>
+                <strong>47.6 km</strong>
+                <span>4.4 km to 2nd</span>
+              </>
+            }
+          />
+          <SolidPanel>
+            <SectionBlock title="Standings" headingLevel={4}>
+              <SkeletonText lines={2} />
+            </SectionBlock>
+          </SolidPanel>
         </div>
       </Demo>
 
@@ -387,10 +466,10 @@ export function Section() {
 
       <Demo title="Empty states" note="What is missing, what to do, one action. Not drawn (spec 10.5).">
         <Stack>
-          <Empty title="No trackers yet" level={3} icon={<I.notes size={22} />} action={<Button size="sm">New tracker</Button>}>
+          <Empty title="No trackers yet" headingLevel={3} icon={<I.notes size={22} />} action={<Button size="sm">New tracker</Button>}>
             Make one, or start from an idea.
           </Empty>
-          <Empty title="Nothing called guitarr" level={3} tone="plain" live>
+          <Empty title="Nothing called guitarr" headingLevel={3} tone="plain" live>
             Check the spelling, or search ideas instead.
           </Empty>
         </Stack>
@@ -400,7 +479,7 @@ export function Section() {
         <Stack>
           <Empty
             title="The board didn't load"
-            level={3}
+            headingLevel={3}
             icon={<AlertIcon size={22} />}
             action={
               <Button size="sm" variant="secondary">
@@ -410,7 +489,7 @@ export function Section() {
           >
             Your trackers are safe on this device.
           </Empty>
-          <Empty title="You're offline" level={3} icon={<I.offline size={22} />}>
+          <Empty title="You're offline" headingLevel={3} icon={<I.offline size={22} />}>
             Friends' check-ins load when you're back online. Logging still works.
           </Empty>
         </Stack>

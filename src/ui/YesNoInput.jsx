@@ -1,20 +1,6 @@
+import { forwardRef } from 'react'
+import { Icons } from './icons.jsx'
 import s from './YesNoInput.module.css'
-
-function Check() {
-  return (
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M5.5 12.5l4.2 4.2L18.5 8" />
-    </svg>
-  )
-}
-
-function Dash() {
-  return (
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M6 12h12" />
-    </svg>
-  )
-}
 
 /**
  * YesNoInput: a yes/no card's input (spec 10.3; not drawn, built from the
@@ -28,9 +14,12 @@ function Dash() {
  *   yesLabel, noLabel   ("Yes", "No, not today")
  *   labelledBy     the card's question id, naming the group
  *   surface        "card" (default) or "page"
- *   size           "phone" or "desktop"
+ *   layout         "phone" or "desktop"
+ *
+ * The ref reaches the answer already logged, else Yes (the button to focus
+ * when the card appears).
  */
-export default function YesNoInput({
+const YesNoInput = forwardRef(function YesNoInput({
   value = null,
   onYes,
   onNo,
@@ -39,9 +28,9 @@ export default function YesNoInput({
   labelledBy,
   label,
   surface = 'card',
-  size = 'phone',
+  layout = 'phone',
   className,
-}) {
+}, ref) {
   return (
     <div
       role="group"
@@ -49,16 +38,18 @@ export default function YesNoInput({
       aria-label={labelledBy ? undefined : label}
       className={[s.group, className].filter(Boolean).join(' ')}
       data-surface-tone={surface}
-      data-size={size}
+      data-size={layout}
     >
-      <button type="button" className={s.option} data-kind="yes" aria-pressed={value === 'yes'} onClick={onYes}>
-        <Check />
+      <button ref={value === 'no' ? undefined : ref} type="button" className={s.option} data-kind="yes" aria-pressed={value === 'yes'} onClick={onYes}>
+        <Icons.check size={30} strokeWidth={2.8} />
         <span className={s.word}>{yesLabel}</span>
       </button>
-      <button type="button" className={s.option} data-kind="no" aria-pressed={value === 'no'} onClick={onNo}>
-        <Dash />
+      <button ref={value === 'no' ? ref : undefined} type="button" className={s.option} data-kind="no" aria-pressed={value === 'no'} onClick={onNo}>
+        <Icons.dash size={30} />
         <span className={s.word}>{noLabel}</span>
       </button>
     </div>
   )
-}
+})
+
+export default YesNoInput

@@ -1,0 +1,71 @@
+/* Disclosure (D4): a 52px sunken row, 16px radius, 0 12px 0 14px. */
+.root {
+  min-width: 0;
+}
+
+.heading {
+  font: inherit;
+}
+
+.row {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px 0 14px;
+  border-radius: var(--r-field);
+  background: var(--sunken);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--fill);
+  }
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-text);
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  flex: none;
+  font-family: var(--font-text);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.chevron {
+  flex: none;
+  display: inline-flex;
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.root[data-open] .chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}
+
+.content {
+  padding-top: var(--s-2);
+}

@@ -61,48 +61,9 @@
   background: var(--canvas);
 }
 
-/* D4b: the value between minus and plus. */
-.amount {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-}
-
-.value {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.number {
-  font-family: var(--font-display);
-  font-size: 76px;
-  line-height: 80px;
-  font-weight: var(--fw-heavy);
-  letter-spacing: var(--ls-tighter);
-}
-
-.unit {
-  font-size: var(--fs-row);
-  font-weight: var(--fw-bold);
-  color: var(--dim);
-}
-
+/* D4b: the privacy line sits 8px under the note field. */
 .privacy {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2);
-  margin: 0 6px;
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  font-weight: var(--fw-medium);
-  color: var(--ink-2);
-}
-
-.privacy :global(svg) {
-  flex: none;
-  margin-top: 2px;
+  margin: 8px 2px 0;
 }
 
 .said {

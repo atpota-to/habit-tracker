@@ -1,8 +1,13 @@
 // Tiles (the board), the week ledger and tracker rows: D5, DD3, DD1, D4.
 import { useState } from 'react'
 import Tile, { TileQuote, TileSession } from '../../Tile.jsx'
+import Board from '../../Board.jsx'
+import Card from '../../Card.jsx'
+import Disclosure from '../../Disclosure.jsx'
 import Ledger from '../../Ledger.jsx'
 import TrackerRow from '../../TrackerRow.jsx'
+import Select from '../../Select.jsx'
+import { Icons } from '../../icons.jsx'
 import MiniBars from '../../charts/MiniBars.jsx'
 import MiniLine from '../../charts/MiniLine.jsx'
 import DayBoxes from '../../charts/DayBoxes.jsx'
@@ -26,17 +31,28 @@ function Group({ title, note, children }) {
   )
 }
 
+const RANGES = [
+  { value: 'week', label: 'This week' },
+  { value: 'month', label: 'This month' },
+  { value: 'year', label: 'This year' },
+]
+
 function PhoneBoard() {
   const [water, setWater] = useState(5)
+  const [range, setRange] = useState('week')
   return (
-    <ul role="list" className={s.phoneBoard} aria-label="Board, this week">
+    <div className={s.phoneBoard}>
+      <div className={s.boardTools}>
+        <Select look="bare" label="Show" value={range} onChange={setRange} options={RANGES} />
+      </div>
+    <Board label="Board, this week">
       <Tile
         as="li"
-        label="brick"
+        color="brick"
         title="Run"
         span={2}
         layout="row"
-        valueSize="lg"
+        valueSize="xl"
         value="14.1"
         unit="/ 20 km"
         note="5.9 to go tonight"
@@ -48,19 +64,19 @@ function PhoneBoard() {
       </Tile>
       <Tile
         as="li"
-        label="slate"
+        color="slate"
         title="Water"
         action={{ label: 'Add a glass of water', icon: <Icon.plus />, onClick: () => setWater((w) => Math.min(8, w + 1)) }}
       >
         <Ring value={water} max={8} size={80} label={`${water} of 8 glasses today`} />
       </Tile>
-      <Tile as="li" label="moss" title="Meditate" value="13" unit="days">
+      <Tile as="li" color="moss" title="Meditate" value="13" valueSize="lg" unit="days">
         <DayBoxes size="sm" days={['missed', ...Array(13).fill('done')]} label="13 days running" />
       </Tile>
-      <Tile as="li" label="plum" title="Mood" span={2} size="auto" meta="Average 3.3 · not rated today">
+      <Tile as="li" color="plum" title="Mood" span={2} size="auto" meta="Average 3.3 · not rated today">
         <MiniLine values={MOOD} baseline={3.3} pending labels={DAYS} height={56} label="Mood this week: 3, 4, 2, 3, 4, 4. Not rated today." />
       </Tile>
-      <Tile as="li" label="mustard" title="Reading" value="4h 10m" valueSize="sm" caption="Fiction 58%, then non-fiction">
+      <Tile as="li" color="mustard" title="Reading" value="4h 10m" valueSize="sm" caption="Fiction 58%, then non-fiction">
         <HBar
           segments={[
             { label: 'Fiction', value: 145 },
@@ -70,10 +86,11 @@ function PhoneBoard() {
           label="Reading, 4 hours 10 minutes this week: fiction 2 hours 25, non-fiction 1 hour 8, articles 37 minutes"
         />
       </Tile>
-      <Tile as="li" label="kraft" title="Kitchen reno" value="5 of 9" valueSize="sm" caption="Next: splashback">
-        <DayBoxes size="sm" columns={9} days={[...Array(5).fill('done'), ...Array(4).fill('todo')]} label="5 of 9 steps done" />
+      <Tile as="li" color="kraft" title="Kitchen reno" value="5 of 9" valueSize="sm" caption="Next: splashback">
+        <DayBoxes size="sm" columns={9} days={[...Array(5).fill('done'), ...Array(4).fill('todo')]} />
       </Tile>
-    </ul>
+    </Board>
+    </div>
   )
 }
 
@@ -83,16 +100,26 @@ function DeskBoard() {
     e.preventDefault()
     setSelected(id)
   }
+  const [group, setGroup] = useState('checkin')
+  const [range, setRange] = useState('week')
   return (
     <div className={s.deskBoard}>
+      <div className={s.deskTools}>
+        <Select look="outline" label="Group by" lead="Group by" value={group} onChange={setGroup} options={[
+          { value: 'checkin', label: 'Check-in' },
+          { value: 'colour', label: 'Colour' },
+          { value: 'none', label: 'Nothing' },
+        ]} />
+        <Select look="outline" label="Show" lead="Show" value={range} onChange={setRange} options={RANGES} />
+      </div>
       <section aria-labelledby="g-ev">
         <h4 id="g-ev" className={s.boardHead}>
           Evening check-in <span className={s.boardMeta}>20:30 · 6 to go</span>
         </h4>
-        <ul role="list" className={s.deskGrid}>
+        <Board labelledBy="g-ev">
           <Tile
             as="li"
-            label="brick"
+            color="brick"
             size="lg"
             title="Run"
             value="14.1"
@@ -106,7 +133,7 @@ function DeskBoard() {
           </Tile>
           <Tile
             as="li"
-            label="slate"
+            color="slate"
             size="lg"
             title="Water"
             href="#water"
@@ -119,7 +146,7 @@ function DeskBoard() {
           </Tile>
           <Tile
             as="li"
-            label="moss"
+            color="moss"
             size="lg"
             title="Stretch"
             value="5"
@@ -132,7 +159,7 @@ function DeskBoard() {
           </Tile>
           <Tile
             as="li"
-            label="plum"
+            color="plum"
             size="lg"
             title="Mood"
             offProfile
@@ -143,26 +170,26 @@ function DeskBoard() {
           >
             <MiniLine values={MOOD} pending height={70} label="3, 4, 2, 3, 4, 4. Not yet today." />
           </Tile>
-          <Tile as="li" label="kraft" size="lg" title="Strength" meta="2 of 3 this week" href="#strength" onSelect={pick('strength')} selected={selected === 'strength'}>
+          <Tile as="li" color="kraft" size="lg" title="Strength" meta="2 of 3 this week" href="#strength" onSelect={pick('strength')} selected={selected === 'strength'}>
             <TileSession when="Thursday" rows={['Squat 5×5 · 80 kg', 'Bench 5×5 · 55 kg']} />
           </Tile>
-          <Tile as="li" label="mustard" size="lg" title="Garden log" href="#garden" onSelect={pick('garden')} selected={selected === 'garden'}>
+          <Tile as="li" color="mustard" size="lg" title="Garden log" href="#garden" onSelect={pick('garden')} selected={selected === 'garden'}>
             <TileQuote text="Garlic in, bed three. Mulched with the last of the straw." when="Thursday" />
           </Tile>
-        </ul>
+        </Board>
       </section>
       <section aria-labelledby="g-mo">
         <h4 id="g-mo" className={s.boardHead}>
           Morning check-in <span className={s.boardMeta}>Done at 07:12</span>
         </h4>
-        <ul role="list" className={s.deskGrid}>
-          <Tile as="li" label="moss" title="Meditate" value="13" unit="days running" href="#meditate" onSelect={pick('meditate')} selected={selected === 'meditate'}>
+        <Board labelledBy="g-mo">
+          <Tile as="li" color="moss" title="Meditate" value="13" unit="days running" href="#meditate" onSelect={pick('meditate')} selected={selected === 'meditate'}>
             <DayBoxes days={Array(7).fill('done')} label="Done every day this week" />
           </Tile>
-          <Tile as="li" label="grey" title="Weight" meta="−0.6 kg this month" value="71.4" unit="kg" href="#weight" onSelect={pick('weight')} selected={selected === 'weight'}>
+          <Tile as="li" color="grey" title="Weight" meta="−0.6 kg this month" value="71.4" unit="kg" href="#weight" onSelect={pick('weight')} selected={selected === 'weight'}>
             <TrendLine values={WEIGHT_MONTH} label="Weight this month, from 72.0 to 71.4 kg" />
           </Tile>
-        </ul>
+        </Board>
       </section>
     </div>
   )
@@ -173,27 +200,27 @@ const LEDGER = [
     id: 'evening',
     title: 'Evening check-in',
     rows: [
-      { id: 'water', name: 'Water', label: 'slate', cells: ['8', '7', '8', '6', '8', '8', { kind: 'partial', text: '5' }], summary: '4 days at 8' },
+      { id: 'water', name: 'Water', color: 'slate', cells: ['8', '7', '8', '6', '8', '8', { kind: 'partial', text: '5' }], summary: '4 days at 8' },
       {
         id: 'stretch',
         name: 'Stretch',
-        label: 'moss',
+        color: 'moss',
         cells: [null, { kind: 'done' }, { kind: 'done' }, { kind: 'done' }, { kind: 'done' }, { kind: 'done' }, { kind: 'pending' }],
         summary: '5-day streak',
       },
-      { id: 'mood', name: 'Mood', label: 'plum', offProfile: true, cells: ['3', '4', '2', '3', '4', '4', { kind: 'pending' }], summary: 'Average 3.3' },
-      { id: 'run', name: 'Run', label: 'brick', href: '#run', cells: [null, null, null, '8.0', null, '6.1', { kind: 'pending' }], summary: '14.1 of 20 km' },
+      { id: 'mood', name: 'Mood', color: 'plum', offProfile: true, cells: ['3', '4', '2', '3', '4', '4', { kind: 'pending' }], summary: 'Average 3.3' },
+      { id: 'run', name: 'Run', color: 'brick', href: '#run', cells: [null, null, null, '8.0', null, '6.1', { kind: 'pending' }], summary: '14.1 of 20 km' },
       {
         id: 'strength',
         name: 'Strength',
-        label: 'kraft',
+        color: 'kraft',
         cells: [{ kind: 'done' }, null, null, { kind: 'done' }, null, null, { kind: 'pending' }],
         summary: '2 of 3',
       },
       {
         id: 'garden',
         name: 'Garden log',
-        label: 'mustard',
+        color: 'mustard',
         cells: [null, { kind: 'note' }, null, { kind: 'note' }, null, null, { kind: 'pending' }],
         summary: '2 notes',
       },
@@ -203,36 +230,28 @@ const LEDGER = [
     id: 'morning',
     title: 'Morning check-in',
     rows: [
-      { id: 'meditate', name: 'Meditate', label: 'moss', cells: Array(7).fill({ kind: 'done' }), summary: '13-day streak' },
-      { id: 'weight', name: 'Weight', label: 'grey', cells: ['71.8', '71.9', '71.7', '71.6', '71.6', '71.5', '71.4'], summary: '−0.4 kg' },
+      { id: 'meditate', name: 'Meditate', color: 'moss', cells: Array(7).fill({ kind: 'done' }), summary: '13-day streak' },
+      { id: 'weight', name: 'Weight', color: 'grey', cells: ['71.8', '71.9', '71.7', '71.6', '71.6', '71.5', '71.4'], summary: '−0.4 kg' },
     ],
   },
   {
     id: 'none',
     title: 'Not in a check-in',
-    rows: [{ id: 'reading', name: 'Reading', label: 'mustard', cells: ['40m', null, '55m', '30m', null, '1h 20m', '1h 06m'], summary: '4h 31m' }],
+    rows: [{ id: 'reading', name: 'Reading', color: 'mustard', cells: ['40m', null, '55m', '30m', null, '1h 20m', '1h 06m'], summary: '4h 31m' }],
   },
 ]
 
 function LedgerCard() {
   return (
-    <section className={s.card} aria-labelledby="wk">
-      <div className={s.cardHead}>
-        <h4 id="wk" className={s.cardTitle}>
-          This week
-        </h4>
-        <a className={s.cardLink} href="#trackers" onClick={noop}>
-          All trackers
-        </a>
-      </div>
+    <Card title="This week" headingLevel={3} pad="lg" action={{ label: 'All trackers', href: '#trackers', onClick: noop }}>
       <Ledger
         caption="Every tracker, Monday to today, grouped by check-in"
         days={WEEK}
         groups={LEDGER}
         footnote="Mood is off your profile. The rest is public. Dashed days are still to come tonight."
-        footnoteIcon="off-profile"
+        footnoteKind="off-profile"
       />
-    </section>
+    </Card>
   )
 }
 
@@ -240,8 +259,30 @@ function PhoneList() {
   const [stretch, setStretch] = useState(false)
   const [water, setWater] = useState(5)
   const [clock, setClock] = useState(false)
+  const [grouping, setGrouping] = useState('checkin')
   return (
     <div className={s.list}>
+      <div className={s.listTools}>
+        <span className={s.listMeta}>10 trackers</span>
+        <Select
+          look="bare"
+          size="sm"
+          label="Group trackers"
+          value={grouping}
+          onChange={setGrouping}
+          options={[
+            { value: 'checkin', label: 'Grouped by check-in' },
+            { value: 'colour', label: 'Grouped by colour' },
+            { value: 'none', label: 'Not grouped' },
+          ]}
+        />
+      </div>
+      <Disclosure headingLevel={4} icon={<Icons.check size={18} strokeWidth={2.8} />} title="Morning check-in" meta="Done 07:12 · 2">
+        <ul role="list">
+          <TrackerRow color="moss" icon={<Icon.meditate />} name="Meditate" subtitle="13-day streak" action={{ kind: 'toggle', label: 'Mark Meditate done', icon: <Icon.check />, pressed: true }} />
+          <TrackerRow color="grey" icon={<Icon.weight />} name="Weight" subtitle="71.4 kg · 07:05" action={{ text: 'Log', label: 'Log Weight' }} />
+        </ul>
+      </Disclosure>
       <section aria-labelledby="l-ev">
         <div className={s.listHead}>
           <h4 id="l-ev" className={s.listTitle}>
@@ -251,22 +292,22 @@ function PhoneList() {
         </div>
         <ul role="list">
           <TrackerRow
-            label="slate"
+            color="slate"
             icon={<Icon.water />}
             name="Water"
             subtitle={`${water} of 8 glasses`}
             action={{ label: 'Add a glass of water', icon: <Icon.plus />, onClick: () => setWater((w) => w + 1) }}
           />
           <TrackerRow
-            label="moss"
+            color="moss"
             icon={<Icon.stretch />}
             name="Stretch"
             subtitle={stretch ? '6-day streak' : '5-day streak'}
             action={{ kind: 'toggle', label: 'Mark Stretch done', icon: <Icon.check />, pressed: stretch, onClick: () => setStretch((v) => !v) }}
           />
-          <TrackerRow label="plum" icon={<Icon.mood />} name="Mood" subtitle="Not rated yet · off your profile" action={{ text: 'Rate', label: 'Rate Mood' }} />
+          <TrackerRow color="plum" icon={<Icon.mood />} name="Mood" subtitle="Not rated yet · off your profile" action={{ text: 'Rate', label: 'Rate Mood' }} />
           <TrackerRow
-            label="brick"
+            color="brick"
             icon={<Icon.run />}
             name="Run"
             subtitle="14.1 of 20 km this week"
@@ -274,8 +315,8 @@ function PhoneList() {
             onOpen={noop}
             action={{ text: 'Log', label: 'Log a run', href: '#log-run' }}
           />
-          <TrackerRow label="kraft" icon={<Icon.strength />} name="Strength" subtitle="2 of 3 sessions this week" action={{ text: 'Log', label: 'Log Strength' }} />
-          <TrackerRow label="mustard" icon={<Icon.garden />} name="Garden log" subtitle="Last note Thursday" action={{ text: 'Note', label: 'Add a note to Garden log' }} />
+          <TrackerRow color="kraft" icon={<Icon.strength />} name="Strength" subtitle="2 of 3 sessions this week" action={{ text: 'Log', label: 'Log Strength' }} />
+          <TrackerRow color="mustard" icon={<Icon.garden />} name="Garden log" subtitle="Last note Thursday" action={{ text: 'Note', label: 'Add a note to Garden log' }} />
         </ul>
       </section>
       <section aria-labelledby="l-no">
@@ -286,7 +327,7 @@ function PhoneList() {
         </div>
         <ul role="list">
           <TrackerRow
-            label="mustard"
+            color="mustard"
             icon={<Icon.reading />}
             name="Reading"
             subtitle={clock ? 'Running · 0:42' : '1h 06m today'}
@@ -299,8 +340,8 @@ function PhoneList() {
               onClick: () => setClock((v) => !v),
             }}
           />
-          <TrackerRow label="moss" icon={<Icon.stretch />} name="Stretch, done" subtitle="Done · 07:12" action={{ kind: 'toggle', label: 'Mark Stretch done', icon: <Icon.check />, pressed: true }} />
-          <TrackerRow label="grey" icon={<Icon.weight />} name="Weight" subtitle="71.4 kg · 07:05" />
+          <TrackerRow color="moss" icon={<Icon.stretch />} name="Stretch, done" subtitle="Done · 07:12" action={{ kind: 'toggle', label: 'Mark Stretch done', icon: <Icon.check />, pressed: true }} />
+          <TrackerRow color="grey" icon={<Icon.weight />} name="Weight" subtitle="71.4 kg · 07:05" />
         </ul>
       </section>
     </div>
@@ -310,18 +351,18 @@ function PhoneList() {
 export function Section() {
   return (
     <>
-      <Group title="Tile, phone board" note="D5. Two columns; wide tiles span both. The water tile's plus is its one action.">
+      <Group title="Tile on a Board, phone" note="D5. Two columns; wide tiles span both. The water tile's plus is its one action. Under 1000px tiles take D5's 26px radius and 150px height.">
         <PhoneBoard />
       </Group>
-      <Group title="Tile, desktop board" note="DD3. Tiles open the inspector; the selected one has an ink ring and aria-current. Pick another to move it.">
+      <Group title="Tile on a Board, desktop" note="DD3. Tiles open the inspector; the selected one has an ink ring and aria-current. Pick another to move it. The header's controls are outline Selects.">
         <DeskBoard />
       </Group>
-      <Group title="Ledger" note="DD1. A real table; on a phone it scrolls sideways inside its card.">
+      <Group title="Ledger, in a Card" note="DD1. A real table; on a phone it scrolls sideways inside its card. The card is the Card primitive; the footnote is a PrivacyNote.">
         <div className={s.canvas}>
           <LedgerCard />
         </div>
       </Group>
-      <Group title="TrackerRow" note="D4. One-tap actions: add, a toggle, a word, a link to the log sheet, a clock.">
+      <Group title="TrackerRow, Disclosure, Select" note="D4. One-tap actions: add, a toggle, a word, a link to the log sheet, a clock. A finished check-in folds into a Disclosure; the grouping is a bare Select.">
         <PhoneList />
       </Group>
     </>

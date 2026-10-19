@@ -48,9 +48,21 @@
 }
 
 .main {
+  max-width: 100%;
   font-size: var(--fs-row);
   line-height: 20px;
-  white-space: nowrap;
+  /* A long, user-defined word ("Non-fiction", "Same as Thursday") wraps to
+     a second line inside the pick rather than running into its edges. */
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* A lone pick beside a full button keeps its natural width. */
+.pick {
+  flex-shrink: 0;
+  max-width: 100%;
+  padding-block: 4px;
 }
 
 .sub {

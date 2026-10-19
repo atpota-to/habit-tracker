@@ -7,9 +7,9 @@ import Dialog from '../../Dialog.jsx'
 import Toast, { ToastRegion } from '../../Toast.jsx'
 import Menu from '../../Menu.jsx'
 import Button from '../../Button.jsx'
-import IconButton from '../../IconButton.jsx'
-import Segmented from '../../Segmented.jsx'
-import { PickGroup } from '../../Pick.jsx'
+import AmountInput from '../../AmountInput.jsx'
+import DayPicker from '../../DayPicker.jsx'
+import PrivacyNote from '../../PrivacyNote.jsx'
 import Field from '../../Field.jsx'
 import ChoiceCard, { ChoiceGroup } from '../../ChoiceCard.jsx'
 import { RowIcon } from '../../ListRow.jsx'
@@ -21,10 +21,20 @@ import s from './14-Overlays.module.css'
 
 export const title = 'Overlays'
 
-// The log sheet's parts, shared by the picture and the live sheet.
+const RUN_PICKS = [
+  { value: 5, label: '5 km' },
+  { value: 5.9, label: '5.9 km', sub: 'reaches 20' },
+  { value: 10, label: '10 km' },
+]
+
+// The log sheet's parts, shared by the picture and the live sheet: built
+// from DayPicker, AmountInput (on a page, its Log in the sheet's foot),
+// Field and the one PrivacyNote.
 function useLogRun({ onCancel } = {}) {
   const [day, setDay] = useState('today')
+  const [date, setDate] = useState('2026-10-14')
   const [km, setKm] = useState(5.9)
+  const privacyId = useId()
   return {
     title: 'Log a run',
     description: 'This week: 14.1 of 20 km',
@@ -35,43 +45,20 @@ function useLogRun({ onCancel } = {}) {
           Cancel
         </Button>
         <Button variant="label" color="brick" full onClick={onCancel}>
-          Log {km} km
+          Log {km.toFixed(1)} km
         </Button>
       </>
     ),
     body: (
       <Stack>
-        <Segmented
-          kind="radio"
-          label="Day"
-          value={day}
-          onChange={setDay}
-          items={[
-            { value: 'today', label: 'Today' },
-            { value: 'yesterday', label: 'Yesterday' },
-            { value: 'pick', label: 'Pick a day' },
-          ]}
-        />
-        <div className={s.amount}>
-          <IconButton size="lg" label="0.1 km less" icon={<I.minus />} onClick={() => setKm((v) => Math.max(0, Math.round((v - 0.1) * 10) / 10))} />
-          <span className={s.value}>
-            <span className={s.number}>{km.toFixed(1)}</span>
-            <span className={s.unit}>km</span>
-          </span>
-          <IconButton size="lg" label="0.1 km more" icon={<I.plus size={20} strokeWidth={2.6} />} onClick={() => setKm((v) => Math.round((v + 0.1) * 10) / 10)} />
+        <DayPicker day={day} onDay={setDay} date={date} onDate={setDate} max="2026-10-18" />
+        <AmountInput value={km} onChange={setKm} step={0.1} unit="km" label="Distance in km" picks={RUN_PICKS} surface="page" color="brick" showLog={false} />
+        <div>
+          <Field label="Note" placeholder="How did it go?" aria-describedby={privacyId} />
+          <PrivacyNote id={privacyId} kind="public" className={s.privacy}>
+            Run is public, so this entry and its note will be too.
+          </PrivacyNote>
         </div>
-        <PickGroup
-          label="Quick picks"
-          color="brick"
-          value={km}
-          onChange={setKm}
-          options={[
-            { value: 5, label: '5 km' },
-            { value: 5.9, label: '5.9 km', sub: 'reaches 20' },
-            { value: 10, label: '10 km' },
-          ]}
-        />
-        <Field label="Note" placeholder="How did it go?" hint="Run is public, so this entry and its note will be too." />
       </Stack>
     ),
   }
@@ -102,10 +89,9 @@ function JoinBody() {
           onChange={() => setHow('copy')}
         />
       </ChoiceGroup>
-      <p className={s.privacy}>
-        <I.globe size={16} />
+      <PrivacyNote kind="public" size="md" tone="ink">
         Joining is public: your name and November km show on the board. Leave any time; your runs stay yours.
-      </p>
+      </PrivacyNote>
     </Stack>
   )
 }
@@ -113,7 +99,7 @@ function JoinBody() {
 function Behind() {
   return (
     <div className={s.behind} aria-hidden="true">
-      <PageHeader level={3} title="Trackers" />
+      <PageHeader headingLevel={3} title="Trackers" />
       <div className={s.behindRows}>
         <SkeletonRow subtitle={false} />
         <SkeletonRow subtitle={false} />
@@ -304,7 +290,7 @@ function Toasts() {
 export function Section() {
   return (
     <Demos>
-      <Demo title="Log sheet" flush note="D4b: grabber, the tracker's icon, a close button, the primary in the foot.">
+      <Demo title="Log sheet" flush note="D4b: grabber, the tracker's icon, a close button, the primary in the foot. DayPicker, AmountInput on a page and a PrivacyNote, no gallery-only parts.">
         <LogSheetPicture />
       </Demo>
 

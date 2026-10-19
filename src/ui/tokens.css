@@ -28,6 +28,7 @@
   --fill-2: #ECEBF1;        /* segmented track (desktop) */
   --fill-3: #E6E5EC;        /* a segmented track or badge on a sunken card */
   --fill-on: #E9E8EF;       /* active tab pill, active sidebar item, done step dot */
+  --chip-fill: var(--sunken); /* a chip radio (D4b's day chips): sunken in light, lifted in dark */
   --raised: #FFFFFF;        /* the raised selected segment */
   --avatar: #EDECF2;        /* neutral avatar background (people are never coloured) */
   --white: #FFFFFF;         /* pure white in both themes: Start, picks and done segments on dark */
@@ -72,6 +73,9 @@
   --checkin-on: #FFFFFF;        /* the white Start button (same in both themes) */
   --checkin-on-ink: #17161D;    /* text on the white Start button */
   --checkin-focus: #FFFFFF;     /* focus ring on dark */
+  --checkin-sidebar: var(--checkin);           /* the sidebar's "6 to go · Start" button */
+  --checkin-sidebar-go: transparent;           /* its Start word: plain words in light */
+  --checkin-sidebar-go-ink: var(--checkin-ink);
 
   /* spec 3.2 names, kept as aliases of the themed check-in tokens */
   --night: var(--checkin);
@@ -275,6 +279,7 @@
   --fill-2: #2A2933;
   --fill-3: #2E2D36;
   --fill-on: #34333D;
+  --chip-fill: var(--fill);
   --raised: #383741;
   --avatar: #2E2D36;
 
@@ -302,6 +307,11 @@
   --checkin-chip: #33323C;
   --checkin-strip: #2A2933;
   --checkin-key: #3A3944;
+  /* The sidebar is --surface in dark, so its check-in lifts to the chip grey
+     and its Start becomes the hero's white button (spec 3.3a). */
+  --checkin-sidebar: var(--checkin-chip);
+  --checkin-sidebar-go: var(--checkin-on);
+  --checkin-sidebar-go-ink: var(--checkin-on-ink);
 
   /* @group Depth */
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, .5), 0 0 0 1px var(--line);

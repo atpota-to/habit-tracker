@@ -55,7 +55,7 @@ function Like() {
 export function Section() {
   return (
     <Demos>
-      <Demo title="Flow foot" note="One primary per screen; the secondary sits to its left (D7 to D10, D14).">
+      <Demo title="Flow foot" note="One primary per screen; the secondary sits to its left at its own width (D7 to D10, D14). A primary can carry a second line (D0b).">
         <Stack>
           <Row>
             <Button variant="secondary">Back</Button>
@@ -66,6 +66,12 @@ export function Section() {
             <Button full>Join</Button>
           </Row>
           <Button full>Start something together</Button>
+          <Row>
+            <Button variant="secondary">Later</Button>
+            <Button full sub="4 questions, about a minute">
+              First check-in
+            </Button>
+          </Row>
         </Stack>
       </Demo>
 

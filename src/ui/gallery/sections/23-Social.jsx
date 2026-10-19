@@ -4,6 +4,9 @@ import { useState } from 'react'
 import FeedCard, { FeedReplies } from '../../FeedCard.jsx'
 import Standings from '../../Standings.jsx'
 import LevelCard from '../../LevelCard.jsx'
+import Card from '../../Card.jsx'
+import Menu from '../../Menu.jsx'
+import { Icons } from '../../icons.jsx'
 import { Icon } from '../alexWeek.jsx'
 import s from './23-Social.module.css'
 
@@ -15,21 +18,21 @@ const MIRA = {
   name: 'Mira Okafor',
   meta: 'Evening check-in · 20:12',
   items: [
-    { id: 'run', text: 'Run 8.4 km', label: 'brick' },
-    { id: 'water', text: 'Water 8 of 8', label: 'slate' },
-    { id: 'meditate', text: 'Meditate', label: 'moss' },
-    { id: 'reading', text: 'Reading 40m', label: 'plum' },
+    { id: 'run', text: 'Run 8.4 km', color: 'brick' },
+    { id: 'water', text: 'Water 8 of 8', color: 'slate' },
+    { id: 'meditate', text: 'Meditate', color: 'moss' },
+    { id: 'reading', text: 'Reading 40m', color: 'plum' },
   ],
-  notes: [{ id: 'n1', tracker: 'Run', label: 'brick', text: 'Canal loop, finally dry.' }],
+  notes: [{ id: 'n1', tracker: 'Run', color: 'brick', text: 'Canal loop, finally dry.' }],
 }
 
 const JONAS = {
   name: 'Jonas Berg',
   meta: 'Morning check-in · 07:40',
   items: [
-    { id: 'run', text: 'Run 12.0 km', label: 'brick' },
-    { id: 'sleep', text: 'Sleep 6h 50m', label: 'grey' },
-    { id: 'stretch', text: 'Stretch', label: 'moss' },
+    { id: 'run', text: 'Run 12.0 km', color: 'brick' },
+    { id: 'sleep', text: 'Sleep 6h 50m', color: 'grey' },
+    { id: 'stretch', text: 'Stretch', color: 'moss' },
   ],
 }
 
@@ -37,8 +40,8 @@ const SAM = {
   name: 'Sam Lee',
   meta: 'Evening check-in · 19:15',
   items: [
-    { id: 'reading', text: 'Reading 1h 10m', label: 'mustard' },
-    { id: 'water', text: 'Water 6 of 8', label: 'slate' },
+    { id: 'reading', text: 'Reading 1h 10m', color: 'mustard' },
+    { id: 'water', text: 'Water 6 of 8', color: 'slate' },
   ],
 }
 
@@ -90,7 +93,15 @@ function Feed() {
           headingLevel={4}
           nameHref="#mira"
           onName={noop}
-          more={{ label: 'More: mute or report', onClick: noop }}
+          more={
+            <Menu
+              label="More: mute or report"
+              items={[
+                { label: 'Mute Mira', icon: <Icons.offline size={18} />, onSelect: noop },
+                { label: 'Report', icon: <Icons.flag size={18} />, onSelect: noop },
+              ]}
+            />
+          }
           likes={{ count: liked ? 3 : 2, pressed: liked, onToggle: () => setLiked((v) => !v) }}
           replies={{ count: thread.length, expanded: open, controls: 'g-mira-thread', onClick: () => setOpen((v) => !v) }}
         >
@@ -127,12 +138,12 @@ export function Section() {
           <div className={s.phone}>
             <div className={s.sheet} data-label="brick">
               <h4 className={s.sheetTitle}>Standings</h4>
-              <Standings label="brick" rows={STANDINGS} unit="km" ariaLabel="Standings, total km" />
+              <Standings color="brick" rows={STANDINGS} unit="km" ariaLabel="Standings, total km" />
               <p className={s.sheetNote}>Totals in km, from each person’s tracker for this challenge.</p>
             </div>
           </div>
           <div className={s.rail} data-label="brick">
-            <section className={s.railCard} aria-labelledby="g-ak">
+            <Card as="section" aria-labelledby="g-ak">
               <div className={s.railHead}>
                 <span className={s.trophy} aria-hidden="true">
                   <Icon.trophy />
@@ -144,15 +155,14 @@ export function Section() {
                   <span className={s.railMeta}>Public challenge · 13 days left</span>
                 </span>
               </div>
-              <Standings label="brick" compact rows={STANDINGS.slice(0, 3)} unit="km" ariaLabel="Top three" />
+              <Standings color="brick" compact rows={STANDINGS.slice(0, 3)} unit="km" ariaLabel="Top three" />
               <p className={s.railNote}>4.4 km to 2nd. Tonight’s run counts.</p>
-            </section>
+            </Card>
           </div>
           <div className={s.rail}>
-            <div className={s.railCard}>
-              <h4 className={s.sheetTitle}>Read every day</h4>
+            <Card title="Read every day" headingLevel={4} pad="list">
               <Standings
-                label="mustard"
+                color="mustard"
                 rows={[
                   { id: 'sl', rank: 1, name: 'Sam Lee', value: '18', fraction: 1 },
                   { id: 'me', rank: 2, name: 'You', value: '17', fraction: 0.94, you: true },
@@ -161,12 +171,12 @@ export function Section() {
                 unit="days"
                 ariaLabel="Standings, days read"
               />
-            </div>
+            </Card>
           </div>
         </div>
       </Group>
 
-      <Group title="LevelCard" note="D16. The bar is the only ink. As a link it opens achievements.">
+      <Group title="LevelCard" note="D16. The bar is the only ink. With href it is a link to achievements; with only onOpen, a button.">
         <div className={s.levels}>
           <div className={s.pageBg}>
             <LevelCard level={9} title="Committed" xpToNext={340} nextLevel={10} progress={0.62} note="23 days checked in" />
@@ -176,6 +186,9 @@ export function Section() {
           </div>
           <div className={s.pageBg}>
             <LevelCard level={1} title="Sprout" xpToNext={100} nextLevel={2} progress={0} note="Log anything to start" />
+          </div>
+          <div className={s.pageBg}>
+            <LevelCard level={4} title="Seedling" xpToNext={260} nextLevel={5} progress={0.4} note="Opens achievements (a button)" onOpen={noop} />
           </div>
         </div>
       </Group>

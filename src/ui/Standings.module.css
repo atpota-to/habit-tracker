@@ -76,11 +76,39 @@
 
 .nameLink {
   color: inherit;
-  border-radius: 4px;
+}
+
+/* The link's hit area is the whole row (the row is positioned and .name's
+   overflow does not clip it, since its containing block is the row). The
+   focus ring goes round the row, so it is never clipped by the ellipsis. */
+.nameLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.row:has(.nameLink) {
+  border-radius: var(--r-field);
+}
+
+.nameLink:focus-visible {
+  outline: none;
+}
+
+.row:has(.nameLink:focus-visible) {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* A linked compact row grows from 40 to 44px. */
+.list[data-compact] .row:has(.nameLink) {
+  min-height: var(--target);
+  border-radius: var(--r-segment);
 }
 
 @media (hover: hover) {
-  .nameLink:hover {
+  .row:has(.nameLink):hover .nameLink {
     text-decoration: underline;
     text-underline-offset: 0.15em;
   }

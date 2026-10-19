@@ -36,6 +36,17 @@
   gap: 12px;
 }
 
+/* The avatar and the name: one target when the name opens the profile. */
+.person {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
 .who {
   flex: 1;
   min-width: 0;
@@ -54,13 +65,28 @@
 .nameLink {
   color: inherit;
   border-radius: 4px;
+  text-align: left;
+}
+
+/* The hit area covers the avatar and the words (44px or more); the focus
+   ring stays on the name. */
+.nameLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-segment);
 }
 
 @media (hover: hover) {
-  .nameLink:hover {
+  .person[data-opens]:hover .nameLink {
     text-decoration: underline;
     text-underline-offset: 0.15em;
   }
+}
+
+.moreSlot {
+  flex: none;
+  display: flex;
 }
 
 .meta {
@@ -232,7 +258,7 @@
   inset: -4px 0;
 }
 
-.send:disabled {
+.send[aria-disabled='true'] {
   background: var(--fill-on);
   color: var(--dim);
 }

@@ -9,6 +9,7 @@
 // the words already say it ("Back"). It takes the colour of where it sits, so
 // it works on a tracker's solid header (D6, D13).
 import { forwardRef } from 'react'
+import { Icons } from './icons.jsx'
 import s from './BackLink.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -16,9 +17,7 @@ const cx = (...a) => a.filter(Boolean).join(' ')
 const BackLink = forwardRef(function BackLink({ href, linkAs: LinkAs, onClick, plain = false, className, children, ...rest }, ref) {
   const body = (
     <>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M14.5 6l-6 6 6 6" />
-      </svg>
+      <Icons.chevronLeft size={22} strokeWidth={2.4} />
       {!plain && <span className="sr">Back to </span>}
       <span>{children}</span>
     </>

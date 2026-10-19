@@ -1,13 +1,6 @@
 import Kbd from './Kbd.jsx'
+import { Icons } from './icons.jsx'
 import s from './UndoStrip.module.css'
-
-function Check() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M5.5 12.5l4.2 4.2L18.5 8" />
-    </svg>
-  )
-}
 
 /**
  * UndoStrip: the last answer, still changeable, until the next answer
@@ -40,7 +33,7 @@ export default function UndoStrip({
       <span className={s.status} role="status">
         {text && (
           <>
-            <Check />
+            <Icons.check size={16} />
             <span className={s.text}>{text}</span>
           </>
         )}

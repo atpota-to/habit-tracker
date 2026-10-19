@@ -1,6 +1,6 @@
 import s from './DayBoxes.module.css'
 
-const WORDS = { done: 'done', missed: 'missed', pending: 'not yet', future: 'to come', todo: 'to do' }
+const STATES = ['done', 'missed', 'pending', 'future', 'todo']
 
 /**
  * DayBoxes: a yes/no streak as a row (or rows) of day boxes (D5 "Meditate",
@@ -12,14 +12,16 @@ const WORDS = { done: 'done', missed: 'missed', pending: 'not yet', future: 'to 
  * - `columns`: boxes per row (7 for a week; 14 days wrap to two rows).
  * - `size`: "sm" (13px boxes) or "md" (16px).
  * - Text alternative: `label` (e.g. "Done Tuesday to Saturday. Not yet
- *   today."), else a count of each state.
+ *   today."), else a count: "5 of 6 days done", or "5 of 9 steps done" when
+ *   any box is "todo" (project steps). `noun` overrides the word.
  */
-export default function DayBoxes({ days = [], columns = 7, size = 'md', tone = 'tint', label, className }) {
+export default function DayBoxes({ days = [], columns = 7, size = 'md', tone = 'tint', label, noun, className }) {
   const count = (k) => days.filter((d) => d === k).length
+  const word = noun ?? (count('todo') ? 'steps' : 'days')
   const alt =
     label ||
     [
-      `${count('done')} of ${days.length - count('future')} days done`,
+      `${count('done')} of ${days.length - count('future')} ${word} done`,
       count('pending') ? 'today not yet' : null,
     ]
       .filter(Boolean)
@@ -35,7 +37,7 @@ export default function DayBoxes({ days = [], columns = 7, size = 'md', tone = '
       style={{ '--cols': columns }}
     >
       {days.map((d, i) => (
-        <span key={i} className={s.box} data-state={WORDS[d] ? d : 'future'} />
+        <span key={i} className={s.box} data-state={STATES.includes(d) ? d : 'future'} />
       ))}
     </div>
   )

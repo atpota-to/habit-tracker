@@ -1,0 +1,20 @@
+/* Board: D5 two columns at 10px; DD3 as many 220px-or-wider columns as fit,
+   14px apart. The column rule depends on the board's own width, so a board
+   in a narrow column is never fewer than two across: min(220px, half). */
+.board {
+  --board-min: 220px;
+  --board-gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--board-min), calc(50% - var(--board-gap) / 2)), 1fr));
+  gap: var(--board-gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 1000px) {
+  .board {
+    --board-gap: 14px;
+  }
+}

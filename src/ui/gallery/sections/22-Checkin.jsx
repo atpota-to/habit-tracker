@@ -13,6 +13,8 @@ import CountInput from '../../CountInput.jsx'
 import NoteInput from '../../NoteInput.jsx'
 import ClockFace from '../../ClockFace.jsx'
 import UndoStrip from '../../UndoStrip.jsx'
+import CheckinQueue from '../../CheckinQueue.jsx'
+import CheckinPanel from '../../CheckinPanel.jsx'
 import FocusBar from '../../shell/FocusBar.jsx'
 import MiniLine from '../../charts/MiniLine.jsx'
 import { EVENING, Icon, MOOD, MORNING, RATING } from '../alexWeek.jsx'
@@ -48,10 +50,10 @@ function Spec({ caption, children }) {
 }
 
 /** A phone's check-in page: the focus bar, an optional undo strip, the card. */
-function Phone({ current, label, undo, hint, children }) {
+function Phone({ current, color, undo, hint, children }) {
   return (
     <div className={s.phone} data-surface="dark">
-      <FocusBar exit={LEAVE} progress={{ total: 6, current, label }} step={`${current} of 6`} />
+      <FocusBar exit={LEAVE} progress={{ total: 6, current, color }} step={`${current} of 6`} />
       {undo}
       <div className={s.cardArea}>{children}</div>
       {hint && <p className={s.phoneHint}>{hint}</p>}
@@ -62,16 +64,16 @@ function Phone({ current, label, undo, hint, children }) {
 function MoodCard() {
   const [mood, setMood] = useState(null)
   return (
-    <Phone current={3} label="plum">
+    <Phone current={3} color="plum">
       <CheckinCard
         headingLevel={4}
-        label="plum"
+        color="plum"
         icon={<Icon.mood />}
         name="Mood"
         offProfile
         question="How was today, overall?"
         hint="Tap an answer to log it and move on."
-        peekLabel="brick"
+        peekColor="brick"
         context={
           <MiniLine
             values={MOOD}
@@ -98,18 +100,18 @@ function RunCard() {
   return (
     <Phone
       current={4}
-      label="brick"
+      color="brick"
       undo={<UndoStrip text="Mood: Good" onUndo={noop} onNote={noop} />}
       hint="Drag the number, or tap it to type"
     >
       <CheckinCard
         headingLevel={4}
-        label="brick"
+        color="brick"
         icon={<Icon.run />}
         name="Run"
         meta="This week: 14.1 of 20 km"
         question="How far did you run?"
-        peekLabel="kraft"
+        peekColor="kraft"
         onBack={noop}
         no={{ label: 'No run today', onClick: noop }}
         onLater={noop}
@@ -122,15 +124,15 @@ function RunCard() {
 
 function StrengthCard() {
   return (
-    <Phone current={5} label="kraft" undo={<UndoStrip text="Run: 5.9 km" onUndo={noop} onNote={noop} />} hint="Each lift is saved as its own row">
+    <Phone current={5} color="kraft" undo={<UndoStrip text="Run: 5.9 km" onUndo={noop} onNote={noop} />} hint="Each lift is saved as its own row">
       <CheckinCard
         headingLevel={4}
-        label="kraft"
+        color="kraft"
         icon={<Icon.strength />}
         name="Strength"
         meta="2 of 3 this week"
         question="Did you train today?"
-        peekLabel="mustard"
+        peekColor="mustard"
         onBack={noop}
         no={{ label: 'No training today', onClick: noop }}
         onLater={noop}
@@ -143,7 +145,7 @@ function StrengthCard() {
             { name: 'Bench', detail: '5 × 5 · 55 kg' },
           ]}
           onRepeat={noop}
-          onChange={noop}
+          onEdit={noop}
         />
       </CheckinCard>
     </Phone>
@@ -153,16 +155,16 @@ function StrengthCard() {
 function StretchCard() {
   const [v, setV] = useState(null)
   return (
-    <Phone current={2} label="moss" undo={<UndoStrip text="Water: 8 of 8" onUndo={noop} onNote={noop} />}>
+    <Phone current={2} color="moss" undo={<UndoStrip text="Water: 8 of 8" onUndo={noop} onNote={noop} />}>
       <CheckinCard
         headingLevel={4}
-        label="moss"
+        color="moss"
         icon={<Icon.stretch />}
         name="Stretch"
         meta="5-day streak"
         question="Did you stretch today?"
         hint="Tap to log it."
-        peekLabel="plum"
+        peekColor="plum"
         onBack={noop}
         onNote={noop}
         onLater={noop}
@@ -176,15 +178,15 @@ function StretchCard() {
 function WaterCard() {
   const [n, setN] = useState(5)
   return (
-    <Phone current={1} label="slate">
+    <Phone current={1} color="slate">
       <CheckinCard
         headingLevel={4}
-        label="slate"
+        color="slate"
         icon={<Icon.water />}
         name="Water"
         meta="Goal 8 a day"
         question="How many glasses today?"
-        peekLabel="moss"
+        peekColor="moss"
         onBack={noop}
         backDisabled
         onNote={noop}
@@ -212,10 +214,10 @@ function WaterCard() {
 function GardenCard() {
   const [text, setText] = useState('Garlic up in bed three. Watered the beans.')
   return (
-    <Phone current={6} label="mustard" undo={<UndoStrip text="Strength: same as Thursday" onUndo={noop} />}>
+    <Phone current={6} color="mustard" undo={<UndoStrip text="Strength: same as Thursday" onUndo={noop} />}>
       <CheckinCard
         headingLevel={4}
-        label="mustard"
+        color="mustard"
         icon={<Icon.garden />}
         name="Garden log"
         meta="Last note Thursday"
@@ -242,10 +244,10 @@ function ReadingCard() {
     return () => clearInterval(id)
   }, [running])
   return (
-    <Phone current={6} label="mustard">
+    <Phone current={6} color="mustard">
       <CheckinCard
         headingLevel={4}
-        label="mustard"
+        color="mustard"
         icon={<Icon.reading />}
         name="Reading"
         meta="1h 06m today"
@@ -282,16 +284,29 @@ function DeskCheckin() {
   return (
     <div className={s.desk} data-surface="dark">
       <div className={s.deskBar}>
-        <FocusBar layout="desktop" exit={LEAVE} progress={{ total: 6, current: 3, label: 'plum' }} step="3 of 6" context="Evening check-in" />
+        <FocusBar layout="desktop" exit={LEAVE} progress={{ total: 6, current: 3, color: 'plum' }} step="3 of 6" context="Evening check-in" />
       </div>
       <UndoStrip layout="desktop" text="Stretch: done" onUndo={noop} />
       <div className={s.deskRow}>
+        <CheckinQueue
+          className={s.deskSide}
+          headingLevel={4}
+          title="Tonight"
+          items={[
+            { id: 'water', name: 'Water', color: 'slate', state: 'done', reading: '8 of 8', onSelect: noop },
+            { id: 'stretch', name: 'Stretch', color: 'moss', state: 'done', reading: 'Done', onSelect: noop },
+            { id: 'mood', name: 'Mood', color: 'plum', state: 'current' },
+            { id: 'run', name: 'Run', color: 'brick' },
+            { id: 'strength', name: 'Strength', color: 'kraft' },
+            { id: 'garden', name: 'Garden log', color: 'mustard' },
+          ]}
+        />
         <CheckinCard
-        headingLevel={4}
+          headingLevel={4}
           className={s.deskCard}
           layout="desktop"
           keys
-          label="plum"
+          color="plum"
           icon={<Icon.mood />}
           name="Mood"
           offProfile
@@ -302,9 +317,21 @@ function DeskCheckin() {
           onLater={noop}
         >
           {({ questionId, hintId }) => (
-            <RatingInput size="desktop" options={RATING} value={mood} onChange={setMood} labelledBy={questionId} describedBy={hintId} />
+            <RatingInput layout="desktop" options={RATING} value={mood} onChange={setMood} labelledBy={questionId} describedBy={hintId} />
           )}
         </CheckinCard>
+        <aside className={s.deskSide} aria-label="Context" data-label="plum">
+          <CheckinPanel headingLevel={4} title="Mood, this week" note="Average 3.3. Yesterday: Good.">
+            <MiniLine
+              values={MOOD}
+              pending
+              tone="dark"
+              labels={['M', 'T', 'W', 'T', 'F', 'S', 'Today']}
+              label="Monday 3, Tuesday 4, Wednesday 2, Thursday 3, Friday 4, Saturday 4. Today not yet."
+            />
+          </CheckinPanel>
+          <CheckinPanel headingLevel={4} title="Your note yesterday" text="Long day, good dinner with Sam." />
+        </aside>
       </div>
       <p className={s.deskKeys} data-kbd="">
         Keys: 1 to 5 answers, ← goes back, N adds a note, L saves it for later, Esc leaves. You can turn keys off in Settings.
@@ -372,15 +399,15 @@ export function Section() {
         <div className={s.grid}>
           <Spec caption="Phone, on the check-in">
             <div className={s.dark} data-surface="dark">
-              <Progress total={6} current={3} label="plum" showCount />
-              <Progress total={6} current={4} label="brick" showCount />
-              <Progress total={6} current={5} label="kraft" states={['done', 'done', 'todo', 'done']} showCount />
+              <Progress total={6} current={3} color="plum" showCount />
+              <Progress total={6} current={4} color="brick" showCount />
+              <Progress total={6} current={5} color="kraft" states={['done', 'done', 'todo', 'done']} showCount />
             </div>
           </Spec>
           <Spec caption="Desktop, on the check-in">
             <div className={s.dark} data-surface="dark">
-              <Progress total={6} current={3} label="plum" size="desktop" showCount />
-              <Progress total={2} current={1} label="moss" size="desktop" showCount />
+              <Progress total={6} current={3} color="plum" layout="desktop" showCount />
+              <Progress total={2} current={1} color="moss" layout="desktop" showCount />
             </div>
           </Spec>
           <Spec caption="A light flow (D8)">
@@ -411,7 +438,7 @@ export function Section() {
           </Spec>
           <Spec caption="Next morning (D1b): last night's card, then the morning">
             <div className={s.home}>
-              <CheckinCatchUp headingLevel={4} label="mustard" text="Garden log is open until noon, and will be dated Sunday." onAnswer={noop} onLetGo={noop} />
+              <CheckinCatchUp headingLevel={4} color="mustard" text="Garden log is open until noon, and will be dated Sunday." onAnswer={noop} onLetGo={noop} />
               <CheckinHero headingLevel={4} name="Morning check-in" remaining={2} line="Under a minute" streak="24-day streak" queue={MORNING} onStart={noop} />
             </div>
           </Spec>
@@ -438,7 +465,7 @@ export function Section() {
                 remaining={1}
                 line="A moment came at 14:12. One answer, a few seconds."
                 streak="9-day streak"
-                queue={[{ id: 'mood', name: 'Mood', label: 'plum' }]}
+                queue={[{ id: 'mood', name: 'Mood', color: 'plum' }]}
                 onStart={noop}
               />
             </div>
@@ -453,7 +480,7 @@ export function Section() {
                 total={3}
                 line="The next moment comes between 15:00 and 20:00, or answer now."
                 streak="9-day streak"
-                queue={[{ id: 'mood', name: 'Mood', label: 'plum' }]}
+                queue={[{ id: 'mood', name: 'Mood', color: 'plum' }]}
                 onStart={noop}
               />
             </div>
@@ -467,7 +494,7 @@ export function Section() {
                 remaining={1}
                 line="Open until noon, and dated Sunday."
                 streak="23-day streak"
-                queue={[{ id: 'garden', name: 'Garden log', label: 'mustard' }]}
+                queue={[{ id: 'garden', name: 'Garden log', color: 'mustard' }]}
                 onStart={noop}
               />
             </div>
@@ -477,7 +504,7 @@ export function Section() {
           <div className={s.canvas}>
             <CheckinHero
               headingLevel={4}
-              layout="wide"
+              layout="desktop"
               name="Evening check-in"
               remaining={6}
               line="About 2 minutes. It asks at 20:30, or start now."
@@ -490,14 +517,14 @@ export function Section() {
             />
             <CheckinHero
               headingLevel={4}
-              layout="wide"
+              layout="desktop"
               name="Mood check-in"
               state="partial"
               done={2}
               total={3}
               line="The next moment comes between 15:00 and 20:00, or answer now."
               streak="9-day streak"
-              queue={[{ id: 'mood', name: 'Mood', label: 'plum' }]}
+              queue={[{ id: 'mood', name: 'Mood', color: 'plum' }]}
               startKey="Space"
               onStart={noop}
             />

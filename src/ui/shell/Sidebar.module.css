@@ -177,7 +177,7 @@
   min-height: var(--target);
   padding: 0 12px;
   border-radius: var(--r-nav);
-  background: var(--checkin);
+  background: var(--checkin-sidebar);
   color: var(--checkin-ink);
   box-shadow: inset 0 0 0 1px var(--solid-ring);
   display: flex;
@@ -194,12 +194,18 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 28px;
+  margin-right: -6px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--checkin-sidebar-go);
+  color: var(--checkin-sidebar-go-ink);
   font-weight: var(--fw-bold);
 }
 
 @media (hover: hover) {
   .start:hover {
-    background: color-mix(in srgb, var(--checkin), var(--checkin-ink) 10%);
+    background: color-mix(in srgb, var(--checkin-sidebar), var(--checkin-ink) 10%);
   }
 }
 

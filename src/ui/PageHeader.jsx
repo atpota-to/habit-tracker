@@ -14,9 +14,12 @@
 //   actions      right of the title (a tab page)
 //   back         { label, href, onClick, linkAs } or a node; makes it a sub-page
 //   backActions  right of the back row (a sub-page)
-//   level        the heading level, 1 by default (one h1 per screen)
+//   headingLevel the heading level, 1 by default (one h1 per screen)
 //   titleId      the heading's id, to label the page's <main> by it
 //   flush        no side gutters (the page already pads its content)
+//
+// A tracker's or a challenge's page opens with its colour instead: that is
+// SolidHero (D6, D13).
 //
 // On a phone it brings its own gutters (16px, the title at 22px) and the
 // top safe-area inset; from 1000px the page's main padding takes over.
@@ -32,12 +35,12 @@ export default function PageHeader({
   actions,
   back,
   backActions,
-  level = 1,
+  headingLevel = 1,
   titleId,
   flush = false,
   className,
 }) {
-  const H = `h${Math.min(6, Math.max(1, level))}`
+  const H = `h${Math.min(6, Math.max(1, headingLevel))}`
   const sub = !!back
   const backNode =
     back && typeof back === 'object' && !('$$typeof' in back) ? (

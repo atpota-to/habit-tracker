@@ -1,33 +1,10 @@
-import { useId } from 'react'
+import { isValidElement, useId } from 'react'
 import Avatar from './Avatar.jsx'
 import Chip from './Chip.jsx'
+import LinkOrButton from './LinkOrButton.jsx'
+import { Icons } from './icons.jsx'
+import { labelAttr } from './labels.js'
 import s from './FeedCard.module.css'
-
-function Heart({ filled }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={filled ? 0 : 2} strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" />
-    </svg>
-  )
-}
-
-function Bubble() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M5 18.5v-12A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H8z" />
-    </svg>
-  )
-}
-
-function Dots() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
-      <circle cx="5.5" cy="12" r="1.8" />
-      <circle cx="12" cy="12" r="1.8" />
-      <circle cx="18.5" cy="12" r="1.8" />
-    </svg>
-  )
-}
 
 /**
  * FeedCard: a friend's check-in in the feed (spec 5, D11, DD5). A neutral
@@ -38,17 +15,23 @@ function Dots() {
  *
  * Props
  *   name, initials?, avatarSrc?   the person (the avatar is decorative)
- *   nameHref / linkAs / onName    the name as a link to their profile
+ *   nameHref / linkAs / onName    open their profile: with nameHref a link,
+ *                     with only onName a button. The target covers the
+ *                     avatar and the name (at least 44px tall); the ring is
+ *                     drawn round the name.
  *   meta              "Evening check-in · 20:12"
- *   items             [{ id, text: "Run 8.4 km", label: "brick" }]
- *   notes             [{ id, tracker: "Run", label, text }]; notePrefix ("On")
+ *   items             [{ id, text: "Run 8.4 km", color: "brick" }]
+ *   notes             [{ id, tracker: "Run", color, text }]; notePrefix ("On")
  *   likes             { count, pressed, onToggle }: aria-pressed, named
  *                     "Like, 3 likes"
  *   replies           { count, onClick, expanded?, controls? }: named
  *                     "Replies, 1"; expanded/controls when the thread opens
  *                     inline (desktop)
- *   more              { label: "More: mute or report", onClick } (a menu
- *                     button; the menu itself is the caller's)
+ *   more              a node for the head's right end, normally a <Menu>
+ *                     (which owns its button and popup):
+ *                     more={<Menu label="More: mute or report" items={…} />}.
+ *                     Or { label, onClick } for a plain button that opens
+ *                     something else (a sheet): it does not claim a popup.
  *   children          the inline reply thread (FeedReplies), under a rule
  *   layout            "phone" (an outlined card) or "desktop" (a surface)
  *   headingLevel      the name is a heading (3 by default) so the feed can
@@ -76,39 +59,42 @@ export default function FeedCard({
   const id = useId()
   const H = `h${Math.min(6, Math.max(1, headingLevel))}`
   const desk = layout === 'desktop'
-  let nameEl = name
-  if (nameHref !== undefined)
-    nameEl = LinkAs ? (
-      <LinkAs className={s.nameLink} to={nameHref} onClick={onName}>
-        {name}
-      </LinkAs>
-    ) : (
-      <a className={s.nameLink} href={nameHref} onClick={onName}>
-        {name}
-      </a>
+  const opens = nameHref !== undefined || typeof onName === 'function'
+  const nameEl = opens ? (
+    <LinkOrButton className={s.nameLink} href={nameHref} linkAs={LinkAs} onClick={onName}>
+      {name}
+    </LinkOrButton>
+  ) : (
+    name
+  )
+  let moreEl = null
+  if (isValidElement(more)) moreEl = <span className={s.moreSlot}>{more}</span>
+  else if (more)
+    moreEl = (
+      <button type="button" className={s.more} aria-label={more.label || 'More'} onClick={more.onClick}>
+        <Icons.dots size={20} />
+      </button>
     )
 
   return (
     <article className={[s.card, className].filter(Boolean).join(' ')} data-layout={layout} aria-labelledby={`${id}-n`}>
       <div className={s.head}>
-        <Avatar name={name} initials={initials} src={avatarSrc} size={40} style={desk ? { '--av': '44px', fontSize: 15 } : undefined} />
-        <div className={s.who}>
-          <H id={`${id}-n`} className={s.name}>
-            {nameEl}
-          </H>
-          {meta && <span className={s.meta}>{meta}</span>}
+        <div className={s.person} data-opens={opens || undefined}>
+          <Avatar name={name} initials={initials} src={avatarSrc} size={desk ? 44 : 40} />
+          <div className={s.who}>
+            <H id={`${id}-n`} className={s.name}>
+              {nameEl}
+            </H>
+            {meta && <span className={s.meta}>{meta}</span>}
+          </div>
         </div>
-        {more && (
-          <button type="button" className={s.more} aria-label={more.label || 'More'} aria-haspopup="menu" onClick={more.onClick}>
-            <Dots />
-          </button>
-        )}
+        {moreEl}
       </div>
 
       {items.length > 0 && (
         <ul role="list" className={s.items} aria-label="Logged">
           {items.map((it) => (
-            <Chip key={it.id ?? it.text} as="li" color={it.label}>
+            <Chip key={it.id ?? it.text} as="li" color={it.color}>
               {it.text}
             </Chip>
           ))}
@@ -116,7 +102,7 @@ export default function FeedCard({
       )}
 
       {notes.map((n) => (
-        <p key={n.id ?? n.text} className={s.note} data-label={n.label}>
+        <p key={n.id ?? n.text} className={s.note} data-label={labelAttr(n.color, 'FeedCard note')}>
           <span className={s.on}>
             {notePrefix} {n.tracker}
           </span>
@@ -136,7 +122,7 @@ export default function FeedCard({
               onClick={likes.onToggle}
             >
               <span className={s.heart} data-label="brick">
-                <Heart filled={!!likes.pressed} />
+                <Icons.heart filled={!!likes.pressed} />
               </span>
               <span aria-hidden="true">{likes.count}</span>
             </button>
@@ -150,7 +136,7 @@ export default function FeedCard({
               aria-controls={replies.expanded ? replies.controls : undefined}
               onClick={replies.onClick}
             >
-              <Bubble />
+              <Icons.bubble size={18} />
               <span aria-hidden="true">{replies.count}</span>
             </button>
           )}
@@ -220,7 +206,7 @@ export function FeedReplies({
           aria-describedby={note ? `${fid}-note` : undefined}
           onChange={(e) => onChange?.(e.target.value)}
         />
-        <button type="submit" className={s.send} disabled={!String(value).trim()}>
+        <button type="submit" className={s.send} aria-disabled={!String(value).trim() || undefined}>
           {sendLabel}
         </button>
       </form>

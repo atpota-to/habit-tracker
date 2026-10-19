@@ -1,4 +1,5 @@
 import { PickGroup } from './Pick.jsx'
+import { Icons } from './icons.jsx'
 import s from './ClockFace.module.css'
 
 /** "0:42", "12:05", "1:06:12" from whole seconds. */
@@ -18,22 +19,6 @@ function spoken(seconds) {
   const sec = t % 60
   const part = (n, w) => (n ? `${n} ${w}${n === 1 ? '' : 's'}` : null)
   return [part(h, 'hour'), part(m, 'minute'), part(sec, 'second')].filter(Boolean).join(' ') || '0 seconds'
-}
-
-function Play() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M7 4.5v15l12.5-7.5z" fill="currentColor" />
-    </svg>
-  )
-}
-
-function Stop() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
-    </svg>
-  )
 }
 
 /**
@@ -94,12 +79,12 @@ export default function ClockFace({
 
       {running ? (
         <button type="button" className={s.go} data-kind="stop" onClick={onStop}>
-          <Stop />
+          <Icons.stop size={16} />
           {stopLabel}
         </button>
       ) : (
         <button type="button" className={s.go} data-kind="start" onClick={onStart}>
-          <Play />
+          <Icons.play size={16} />
           {startLabel}
         </button>
       )}

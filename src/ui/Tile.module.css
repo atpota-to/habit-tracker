@@ -1,4 +1,5 @@
-/* Tile (D5, DD3): the label tint, 24px radius, 140 to 164px. */
+/* Tile (DD3 on desktop: 24px radius, 16px 18px, 140px; D5 on a phone: 26px,
+   14px 16px for a half tile, 150px). */
 .tile {
   position: relative;
   min-width: 0;
@@ -27,6 +28,20 @@
 .tile[data-layout='row'] {
   flex-direction: row;
   gap: var(--s-3);
+}
+
+@media (max-width: 999.98px) {
+  .tile {
+    border-radius: var(--r-card-lg);
+  }
+
+  .tile:not([data-span]):not([data-layout='row']) {
+    padding: 14px 16px;
+  }
+
+  .tile[data-size='md']:not([data-layout='row']) {
+    min-height: 150px;
+  }
 }
 
 /* The desktop inspector's tile: a 2px gap in the page colour, then ink. */
@@ -116,9 +131,15 @@
   letter-spacing: var(--ls-tight);
 }
 
-.value[data-size='lg'] .num {
+.value[data-size='xl'] .num {
   font-size: 44px;
   line-height: 44px;
+}
+
+.value[data-size='lg'] .num {
+  font-size: 38px;
+  line-height: 40px;
+  letter-spacing: 0;
 }
 
 .value[data-size='sm'] {
@@ -135,7 +156,7 @@
   font-size: var(--fs-secondary);
   line-height: var(--lh-secondary);
   font-weight: var(--fw-bold);
-  color: var(--l-ink);
+  color: var(--l-ink-deep);
 }
 
 .note {

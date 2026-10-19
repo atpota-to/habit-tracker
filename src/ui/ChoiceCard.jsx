@@ -31,21 +31,29 @@
 //   checked, defaultChecked, onChange, name, value, disabled, and any other
 //   input props go to the <input>.
 //
-// ChoiceGroup({ legend, hideLegend, hint, layout: 'stack' | 'grid', children })
+// ChoiceGroup({ legend, hideLegend, hint, layout: 'stack' | 'grid', name,
+//   value, onChange(value), children })
 //   a fieldset with its legend (14px, 800) and an optional hint under it.
-import { forwardRef, useId } from 'react'
+//   With `value` and `onChange` it runs its cards like a radio group: each
+//   ChoiceCard gives only its `value`, and the group supplies the shared
+//   name (generated unless given, so the platform's arrow keys work),
+//   `checked` and `onChange`. For checkboxes pass `type="checkbox"` and an
+//   array value; onChange gets the new array. Cards may still take their own
+//   checked/onChange when the group has no value.
+//
+//   <ChoiceGroup legend="Count it with" value={how} onChange={setHow}>
+//     <ChoiceCard value="mine" title="Your Run tracker" … />
+//     <ChoiceCard value="copy" title="A new tracker for this" … />
+//   </ChoiceGroup>
+import { createContext, forwardRef, useContext, useId } from 'react'
+import { labelAttr } from './labels.js'
+import { Icons } from './icons.jsx'
 import s from './ChoiceCard.module.css'
 
-const cx = (...a) => a.filter(Boolean).join(' ')
-const LAYOUTS = { row: s.layoutRow, tile: s.layoutTile, wide: s.layoutWide }
+const GroupContext = createContext(null)
 
-function CheckMark() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M5.5 12.5l4.2 4.2L18.5 8" />
-    </svg>
-  )
-}
+const cx = (...a) => a.filter(Boolean).join(' ')
+const LAYOUTS = { row: undefined, tile: s.layoutTile, wide: s.layoutWide }
 
 const ChoiceCard = forwardRef(function ChoiceCard(
   {
@@ -67,6 +75,16 @@ const ChoiceCard = forwardRef(function ChoiceCard(
   },
   ref,
 ) {
+  const group = useContext(GroupContext)
+  if (group && inputProps.value !== undefined) {
+    const v = inputProps.value
+    const list = Array.isArray(group.value) ? group.value : []
+    type = group.type
+    inputProps.name = inputProps.name ?? group.name
+    checked = type === 'checkbox' ? list.includes(v) : group.value === v
+    inputProps.onChange = () =>
+      group.onChange?.(type === 'checkbox' ? (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]) : v)
+  }
   const autoId = useId()
   const inputId = id || autoId
   const titleId = `${inputId}-t`
@@ -78,7 +96,7 @@ const ChoiceCard = forwardRef(function ChoiceCard(
     <div
       className={cx(
         s.card,
-        LAYOUTS[layout] || s.layoutRow,
+        LAYOUTS[layout],
         outline && s.outline,
         checked && s.checked,
         disabled && s.disabled,
@@ -106,7 +124,7 @@ const ChoiceCard = forwardRef(function ChoiceCard(
         <span className={s.text}>
           <span id={titleId} className={s.title}>
             {row && icon && (
-              <span className={cx(s.titleIcon, color && s.swatch)} data-label={color || undefined} aria-hidden="true">
+              <span className={cx(s.titleIcon, color && s.swatch)} data-label={labelAttr(color, 'ChoiceCard')} aria-hidden="true">
                 {icon}
               </span>
             )}
@@ -121,7 +139,7 @@ const ChoiceCard = forwardRef(function ChoiceCard(
         </span>
         {!row && (
           <span className={s.check} aria-hidden="true">
-            <CheckMark />
+            <Icons.check size={12} strokeWidth={3.6} />
           </span>
         )}
       </label>
@@ -136,11 +154,14 @@ const ChoiceCard = forwardRef(function ChoiceCard(
 
 export default ChoiceCard
 
-export function ChoiceGroup({ legend, hideLegend = false, hint, layout = 'stack', className, children }) {
+export function ChoiceGroup({ legend, hideLegend = false, hint, layout = 'stack', type = 'radio', name, value, onChange, className, children }) {
+  const autoName = useId()
+  const managed = value !== undefined && typeof onChange === 'function'
+  const body = <div className={layout === 'grid' ? s.grid : s.stack}>{children}</div>
   return (
     <fieldset className={cx(s.group, className)}>
       <legend className={hideLegend ? 'sr' : s.legend}>{legend}</legend>
-      <div className={layout === 'grid' ? s.grid : s.stack}>{children}</div>
+      {managed ? <GroupContext.Provider value={{ type, name: name || autoName, value, onChange }}>{body}</GroupContext.Provider> : body}
       {hint && <p className={s.hint}>{hint}</p>}
     </fieldset>
   )

@@ -80,13 +80,6 @@
   gap: 10px;
 }
 
-.phoneTop {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-}
-
 .phoneHint {
   margin: 0;
   text-align: center;
@@ -123,7 +116,27 @@
 .deskRow {
   width: 100%;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  align-items: flex-start;
+  gap: var(--s-8);
+}
+
+/* DD2's two 240px side columns (queue, context); they only add context, so
+   they hide under 1000px (spec 4.2). */
+.deskSide {
+  flex: 0 1 var(--focus-col-w);
+  min-width: 0;
+  padding-top: var(--s-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+@media (max-width: 999.98px) {
+  .deskSide {
+    display: none;
+  }
 }
 
 .deskCard {
@@ -151,20 +164,6 @@
   gap: var(--s-4);
 }
 
-.darkRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.darkCount {
-  width: 44px;
-  text-align: right;
-  font-size: var(--fs-secondary);
-  font-weight: var(--fw-bold);
-  color: var(--checkin-dim);
-}
-
 .light {
   padding: var(--s-4);
   border-radius: var(--r-card);
@@ -180,20 +179,9 @@
   line-height: var(--lh-sheet);
 }
 
-.lightNote {
-  font-size: var(--fs-caption);
-  font-weight: var(--fw-semibold);
-  color: var(--dim);
-}
-
 .out {
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
   color: var(--dim);
 }
 
-.darkOut {
-  font-size: var(--fs-caption);
-  font-weight: var(--fw-semibold);
-  color: var(--checkin-dim);
-}

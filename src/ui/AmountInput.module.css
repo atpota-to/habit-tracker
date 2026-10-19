@@ -43,13 +43,13 @@
   height: 52px;
 }
 
-.nudge:disabled {
+.nudge[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
 }
 
 @media (hover: hover) {
-  .nudge:not(:disabled):hover {
+  .nudge:not([aria-disabled='true']):hover {
     background: color-mix(in srgb, var(--nudge-bg), var(--nudge-c) 8%);
   }
 }

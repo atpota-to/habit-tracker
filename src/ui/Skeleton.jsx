@@ -8,9 +8,12 @@
 //   <Skeleton width="60%" height={14} />
 //   <Skeleton circle size={40} />
 //
-// Blocks are aria-hidden. Wrap them in Loading, which is a polite status with
-// hidden words ("Loading trackers"), and sets aria-busy, so a screen reader
-// hears it once instead of a run of empty shapes.
+// Blocks are aria-hidden. Wrap them in Loading, a polite status whose hidden
+// words ("Loading trackers") arrive just after the region mounts (a live
+// region inserted with its text is often not read), so a screen reader hears
+// it once instead of a run of empty shapes. No aria-busy: readers hold back a
+// busy region's announcements. Put aria-busy on the content being replaced
+// instead, if anything.
 //
 // Skeleton({ width, height, radius, circle, size }): one block. Width and
 //   height are numbers (px) or CSS lengths; they are computed geometry, so
@@ -19,6 +22,7 @@
 // SkeletonRow({ subtitle = true }): an icon tile and one or two lines, the
 //   shape of a ListRow.
 // Loading({ label = 'Loading', children })
+import { useEffect, useState } from 'react'
 import s from './Skeleton.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -54,10 +58,21 @@ export function SkeletonRow({ subtitle = true, className }) {
   )
 }
 
+/** Mounted first, then filled: the words change inside a live region that already exists. */
+export function useLateWords(words, delay = 60) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setReady(true), delay)
+    return () => clearTimeout(t)
+  }, [delay])
+  return ready ? words : ''
+}
+
 export function Loading({ label = 'Loading', className, children }) {
+  const said = useLateWords(label)
   return (
-    <div className={cx(s.loading, className)} role="status" aria-busy="true">
-      <span className="sr">{label}</span>
+    <div className={cx(s.loading, className)} role="status">
+      <span className="sr">{said}</span>
       {children}
     </div>
   )

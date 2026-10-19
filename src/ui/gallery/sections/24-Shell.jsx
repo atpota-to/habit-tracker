@@ -4,6 +4,7 @@ import { useState } from 'react'
 import TabBar from '../../shell/TabBar.jsx'
 import Sidebar from '../../shell/Sidebar.jsx'
 import FocusBar from '../../shell/FocusBar.jsx'
+import StepList from '../../StepList.jsx'
 import s from './24-Shell.module.css'
 
 export const title = 'Shell'
@@ -122,7 +123,7 @@ export function Section() {
             <div className={`${s.checkinPage} ${s.phoneWide}`} data-surface="dark">
               <FocusBar
                 exit={{ label: 'Leave', ariaLabel: 'Leave the check-in. Answers so far are saved', onClick: noop }}
-                progress={{ total: 6, current: 3, label: 'plum' }}
+                progress={{ total: 6, current: 3, color: 'plum' }}
                 step="3 of 6"
               />
             </div>
@@ -130,7 +131,7 @@ export function Section() {
           <Spec caption="New tracker, phone (D8)">
             <div className={`${s.lightPage} ${s.phoneWide}`}>
               <FocusBar
-                variant="light"
+                surface="light"
                 exit={{ label: 'Cancel', onClick: noop }}
                 progress={{ total: 4, current: 2, ariaLabel: 'New tracker', valueText: 'Step 2 of 4' }}
                 step="2 of 4"
@@ -143,15 +144,25 @@ export function Section() {
             <FocusBar
               layout="desktop"
               exit={{ label: 'Leave', ariaLabel: 'Leave the check-in. Answers so far are saved', kbd: 'Esc', onClick: noop }}
-              progress={{ total: 6, current: 3, label: 'plum' }}
+              progress={{ total: 6, current: 3, color: 'plum' }}
               step="3 of 6"
               context="Evening check-in"
             />
           </div>
         </Spec>
-        <Spec caption="New tracker, desktop (DD4)">
+        <Spec caption="New tracker, desktop (DD4), with the StepList beside the form">
           <div className={s.canvasPage}>
-            <FocusBar variant="light" layout="desktop" exit={{ label: 'Cancel', kbd: 'Esc', onClick: noop }} title="New tracker" step="2 of 4" />
+            <FocusBar surface="light" layout="desktop" exit={{ label: 'Cancel', kbd: 'Esc', onClick: noop }} title="New tracker" step="2 of 4" />
+            <div className={s.steps}>
+              <StepList
+                steps={[
+                  { id: 'kind', title: 'What kind', value: 'An amount', state: 'done', href: '#kind', onSelect: noop },
+                  { id: 'details', title: 'Details', state: 'current' },
+                  { id: 'goal', title: 'Goal', value: 'Optional' },
+                  { id: 'when', title: 'When and who', value: 'Check-in and sharing' },
+                ]}
+              />
+            </div>
           </div>
         </Spec>
       </Group>

@@ -1,14 +1,9 @@
 import { useId } from 'react'
 import Kbd from './Kbd.jsx'
+import LinkOrButton from './LinkOrButton.jsx'
+import { Icons } from './icons.jsx'
+import { labelAttr } from './labels.js'
 import s from './CheckinHero.module.css'
-
-function Arrow({ size = 20 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-  )
-}
 
 const HEADLINES = {
   due: ({ remaining }) => `${remaining} to go`,
@@ -41,13 +36,13 @@ const START = { due: 'Start', upcoming: 'Start now', waiting: 'Answer now', part
  *                 copy for times and random schedules must not promise a
  *                 reminder (spec 10.10).
  *   streak        "23-day streak"; streakHref / onStreak make it a link
- *   queue         [{ id, name, label }] in the order it will ask
+ *   queue         [{ id, name, color }] in the order it will ask
  *   queueLabel    the list's name ("In the order it will ask")
  *   startLabel    default per state ("Start", "Start now", "Answer now")
  *   onStart / startHref / linkAs   the Start action
  *   startKey      a key hint shown under Start on desktop ("Space")
- *   layout        "compact" (phone, D1) or "wide" (desktop, DD1: number
- *                 and Start side by side; wraps on a narrow window)
+ *   layout        "phone" (D1) or "desktop" (DD1: number and Start side by
+ *                 side; the number steps down when the hero is narrow)
  */
 export default function CheckinHero({
   name,
@@ -68,11 +63,12 @@ export default function CheckinHero({
   startHref,
   startKey,
   linkAs: LinkAs,
-  layout = 'compact',
+  layout = 'phone',
   headingLevel = 2,
   className,
 }) {
   const id = useId()
+  const wide = layout === 'desktop'
   const H = `h${Math.min(6, Math.max(1, headingLevel))}`
   const big = headline ?? (HEADLINES[state] || HEADLINES.due)({ remaining, done, total, nextTime })
   const startText = startLabel ?? START[state] ?? 'Start'
@@ -85,52 +81,26 @@ export default function CheckinHero({
   )
   let streakEl = null
   if (streak) {
-    if (streakHref !== undefined)
-      streakEl = LinkAs ? (
-        <LinkAs className={s.streak} to={streakHref} onClick={onStreak}>
-          {streakInner}
-        </LinkAs>
-      ) : (
-        <a className={s.streak} href={streakHref} onClick={onStreak}>
-          {streakInner}
-        </a>
-      )
-    else if (onStreak)
+    if (streakHref !== undefined || onStreak)
       streakEl = (
-        <button type="button" className={s.streak} onClick={onStreak}>
+        <LinkOrButton className={s.streak} href={streakHref} linkAs={LinkAs} onClick={onStreak} data-opens="">
           {streakInner}
-        </button>
+        </LinkOrButton>
       )
     else streakEl = <span className={s.streak}>{streakInner}</span>
   }
 
-  const startInner = (
-    <>
+  const startEl = (
+    <LinkOrButton className={s.start} href={startHref} linkAs={LinkAs} onClick={onStart}>
       {startText}
-      <Arrow />
-    </>
+      <Icons.arrowRight size={20} />
+    </LinkOrButton>
   )
-  const startEl =
-    startHref !== undefined ? (
-      LinkAs ? (
-        <LinkAs className={s.start} to={startHref} onClick={onStart}>
-          {startInner}
-        </LinkAs>
-      ) : (
-        <a className={s.start} href={startHref} onClick={onStart}>
-          {startInner}
-        </a>
-      )
-    ) : (
-      <button type="button" className={s.start} onClick={onStart}>
-        {startInner}
-      </button>
-    )
 
   const queueEl = queue.length ? (
     <ol className={s.queue} aria-label={queueLabel}>
       {queue.map((q) => (
-        <li key={q.id ?? q.name} className={s.chip} data-label={q.label}>
+        <li key={q.id ?? q.name} className={s.chip} data-label={labelAttr(q.color, 'CheckinHero queue')}>
           <span className={s.dot} aria-hidden="true" />
           {q.name}
         </li>
@@ -142,7 +112,7 @@ export default function CheckinHero({
     <section
       className={[s.hero, className].filter(Boolean).join(' ')}
       data-surface="dark"
-      data-layout={layout}
+      data-layout={wide ? 'wide' : 'compact'}
       data-state={state}
       aria-labelledby={`${id}-name`}
       aria-describedby={`${id}-big`}
@@ -153,7 +123,7 @@ export default function CheckinHero({
         </H>
         {streakEl}
       </div>
-      {layout === 'wide' ? (
+      {wide ? (
         <div className={s.middle}>
           <div className={s.words}>
             <span id={`${id}-big`} className={s.big}>
@@ -179,7 +149,7 @@ export default function CheckinHero({
         </div>
       )}
       {queueEl}
-      {layout !== 'wide' && startEl}
+      {!wide && startEl}
     </section>
   )
 }
@@ -189,12 +159,12 @@ export default function CheckinHero({
  * morning's hero (D1b). On the tint of the tracker that is left, with
  * "Answer it now" and "Let it go".
  *
- *   <CheckinCatchUp label="mustard" title="One left from last night"
+ *   <CheckinCatchUp color="mustard" title="One left from last night"
  *     text="Garden log is open until noon, and will be dated Sunday."
  *     onAnswer={…} onLetGo={…} />
  */
 export function CheckinCatchUp({
-  label,
+  color,
   title = 'One left from last night',
   text,
   answerLabel = 'Answer it now',
@@ -208,24 +178,13 @@ export function CheckinCatchUp({
 }) {
   const id = useId()
   const H = `h${Math.min(6, Math.max(1, headingLevel))}`
-  const answer =
-    answerHref !== undefined ? (
-      LinkAs ? (
-        <LinkAs className={s.catchAnswer} to={answerHref} onClick={onAnswer}>
-          {answerLabel}
-        </LinkAs>
-      ) : (
-        <a className={s.catchAnswer} href={answerHref} onClick={onAnswer}>
-          {answerLabel}
-        </a>
-      )
-    ) : (
-      <button type="button" className={s.catchAnswer} onClick={onAnswer}>
-        {answerLabel}
-      </button>
-    )
+  const answer = (
+    <LinkOrButton className={s.catchAnswer} href={answerHref} linkAs={LinkAs} onClick={onAnswer}>
+      {answerLabel}
+    </LinkOrButton>
+  )
   return (
-    <section className={[s.catch, className].filter(Boolean).join(' ')} data-label={label} aria-labelledby={`${id}-t`}>
+    <section className={[s.catch, className].filter(Boolean).join(' ')} data-label={labelAttr(color, 'CheckinCatchUp')} aria-labelledby={`${id}-t`}>
       <div className={s.catchWords}>
         <H id={`${id}-t`} className={s.catchTitle}>
           {title}

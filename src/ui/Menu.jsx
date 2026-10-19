@@ -27,19 +27,10 @@
 //   defaultOpen show it open without moving focus (a static picture)
 import { useEffect, useId, useRef, useState } from 'react'
 import IconButton from './IconButton.jsx'
+import { Icons } from './icons.jsx'
 import s from './Menu.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
-
-function Dots() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
-      <circle cx="5.5" cy="12" r="1.8" />
-      <circle cx="12" cy="12" r="1.8" />
-      <circle cx="18.5" cy="12" r="1.8" />
-    </svg>
-  )
-}
 
 export default function Menu({
   label,
@@ -143,7 +134,7 @@ export default function Menu({
         id={triggerId}
         variant={variant}
         label={label}
-        icon={icon || <Dots />}
+        icon={icon || <Icons.dots size={22} />}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

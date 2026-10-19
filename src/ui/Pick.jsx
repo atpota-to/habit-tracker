@@ -19,6 +19,7 @@
 //   Anything else goes to the <button>.
 import { forwardRef } from 'react'
 import { useRovingRadio } from './Segmented.jsx'
+import { labelAttr } from './labels.js'
 import s from './Pick.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -32,8 +33,8 @@ const Pick = forwardRef(function Pick(
     <button
       ref={ref}
       type={type}
-      data-label={color || undefined}
-      className={cx(s.pick, onCard ? s.onCard : s.onPage, size === 'lg' && s.lg, sub && s.hasSub, className)}
+      data-label={labelAttr(color, 'Pick')}
+      className={cx(s.pick, onCard ? s.onCard : s.onPage, size === 'lg' && s.lg, className)}
       aria-pressed={isRadio || selected === undefined ? undefined : !!selected}
       {...rest}
     >
@@ -58,7 +59,7 @@ export function PickGroup({ options = [], value, onChange, label, labelledBy, co
       role="radiogroup"
       aria-label={labelledBy ? undefined : label}
       aria-labelledby={labelledBy}
-      data-label={color || undefined}
+      data-label={labelAttr(color, 'Pick')}
       className={cx(s.group, className)}
       style={{ '--pick-cols': columns || options.length || 1 }}
     >

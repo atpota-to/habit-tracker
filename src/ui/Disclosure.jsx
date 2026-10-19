@@ -1,0 +1,53 @@
+import { useId, useState } from 'react'
+import { Icons } from './icons.jsx'
+import s from './Disclosure.module.css'
+
+/**
+ * Disclosure: a group that folds into one row (D4: a finished check-in on
+ * the Trackers list, "✓ Morning check-in · Done 07:12 · 2 ⌄"). The row is a
+ * button inside a heading, with aria-expanded and aria-controls; the content
+ * is rendered only while open.
+ *
+ *   <Disclosure icon={<Icons.check size={18} strokeWidth={2.8} />} title="Morning check-in"
+ *     meta="Done 07:12 · 2">
+ *     <List>…the two trackers…</List>
+ *   </Disclosure>
+ *
+ * Props
+ *   title         the row's words (15px, 800); headingLevel (2)
+ *   meta          quieter words at the right (13px, 600, --dim)
+ *   icon          a leading status icon (decorative)
+ *   open, onToggle(open)   controlled; or defaultOpen (false)
+ *   children      what it folds away
+ */
+export default function Disclosure({ title, meta, icon, headingLevel = 2, open: openProp, defaultOpen = false, onToggle, className, children }) {
+  const id = useId()
+  const [own, setOwn] = useState(defaultOpen)
+  const open = openProp ?? own
+  const H = `h${Math.min(6, Math.max(1, headingLevel))}`
+  const toggle = () => {
+    if (openProp === undefined) setOwn(!open)
+    onToggle?.(!open)
+  }
+  return (
+    <div className={[s.root, className].filter(Boolean).join(' ')} data-open={open || undefined}>
+      <H className={s.heading}>
+        <button type="button" className={s.row} aria-expanded={open} aria-controls={`${id}-c`} onClick={toggle}>
+          {icon && (
+            <span className={s.icon} aria-hidden="true">
+              {icon}
+            </span>
+          )}
+          <span className={s.title}>{title}</span>
+          {meta && <span className={s.meta}>{meta}</span>}
+          <span className={s.chevron} aria-hidden="true">
+            <Icons.chevronDown size={16} />
+          </span>
+        </button>
+      </H>
+      <div id={`${id}-c`} className={s.content} hidden={!open}>
+        {open ? children : null}
+      </div>
+    </div>
+  )
+}

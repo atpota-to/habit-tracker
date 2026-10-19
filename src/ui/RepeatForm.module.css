@@ -45,6 +45,11 @@
   background: color-mix(in srgb, var(--surface) 65%, transparent);
 }
 
+.rowName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .rowDetail {
   text-align: right;
   white-space: nowrap;

@@ -1,3 +1,4 @@
+import { labelAttr } from './labels.js'
 import s from './Progress.module.css'
 
 /**
@@ -6,7 +7,7 @@ import s from './Progress.module.css'
  * white, the current one in the label's bright on-dark colour, the rest in
  * the track.
  *
- *   <Progress total={6} current={3} label="plum" />
+ *   <Progress total={6} current={3} color="plum" />
  *
  * Props
  *   total, current   plain numbers; current is 1-based
@@ -14,11 +15,11 @@ import s from './Progress.module.css'
  *                    saved for later stays "todo"); the current one is always
  *                    drawn as current. Default: every segment before current
  *                    is done.
- *   label            the current card's label id (its bright colour)
+ *   color            the current card's label id (its bright colour)
  *   surface          "checkin" (default, on the dark check-in) or "light"
  *                    (a light flow such as creating a tracker: ink and
  *                    --icon-dim)
- *   size             "phone" (5px) or "desktop" (6px)
+ *   layout           "phone" (5px) or "desktop" (6px)
  *   ariaLabel        the progressbar's name ("Check-in progress")
  *   valueText        aria-valuetext; default "Question 3 of 6" (use
  *                    "Step 2 of 4" in a flow)
@@ -29,9 +30,9 @@ export default function Progress({
   total = 1,
   current = 1,
   states,
-  label,
+  color,
   surface = 'checkin',
-  size = 'phone',
+  layout = 'phone',
   ariaLabel = 'Check-in progress',
   valueText,
   showCount = false,
@@ -42,7 +43,7 @@ export default function Progress({
   const cur = Math.max(1, Math.min(n, current))
   const text = valueText ?? `Question ${cur} of ${n}`
   return (
-    <div className={[s.root, className].filter(Boolean).join(' ')} data-surface-tone={surface} data-size={size} data-label={label}>
+    <div className={[s.root, className].filter(Boolean).join(' ')} data-surface-tone={surface} data-size={layout} data-label={labelAttr(color, 'Progress')}>
       <div
         className={s.bar}
         role="progressbar"

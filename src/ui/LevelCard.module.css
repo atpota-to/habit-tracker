@@ -14,6 +14,11 @@ a.card {
   text-decoration: none;
 }
 
+button.card {
+  width: 100%;
+  text-align: left;
+}
+
 @media (hover: hover) {
   .card[data-link]:hover {
     background: var(--fill);

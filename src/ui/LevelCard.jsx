@@ -1,13 +1,7 @@
+import LinkOrButton from './LinkOrButton.jsx'
 import ProgressBar from './ProgressBar.jsx'
+import { Icons } from './icons.jsx'
 import s from './LevelCard.module.css'
-
-function Chevron() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M9.5 6l6 6-6 6" />
-    </svg>
-  )
-}
 
 /**
  * LevelCard: your level on You (spec 5, D16): "Level 9 Committed", an ink
@@ -19,8 +13,9 @@ function Chevron() {
  *   xpToNext, nextLevel  340, 10: printed as "340 XP to 10"
  *   progress           0..1 through the current level
  *   note               a line under the bar ("23 days checked in")
- *   href / linkAs / onOpen   open achievements; the card becomes a link
- *                      with a chevron
+ *   href / linkAs / onOpen   open achievements: with href the card is a
+ *                      link, with only onOpen a button; either way it gets a
+ *                      chevron
  *   label              the card's accessible summary; default "Level 9,
  *                      Committed. 340 XP to level 10"
  */
@@ -42,24 +37,25 @@ export default function LevelCard({
     [`Level ${level}${title ? `, ${title}` : ''}.`, xpToNext != null ? `${xpToNext} XP to level ${nextLevel ?? level + 1}` : null]
       .filter(Boolean)
       .join(' ')
+  const opens = href !== undefined || typeof onOpen === 'function'
   // In the link the aria-label is the name; on a static card the words are read as they are.
-  const hide = href !== undefined ? 'true' : undefined
+  const hide = opens ? 'true' : undefined
   const body = (
     <>
       <span className={s.top}>
         <span className={s.level} aria-hidden={hide}>
           Level {level} {title && <span className={s.title}>{title}</span>}
         </span>
-        {(xpToNext != null || href !== undefined) && (
+        {(xpToNext != null || opens) && (
           <span className={s.xp}>
             {xpToNext != null && (
               <span aria-hidden={hide}>
                 {xpToNext} XP to {nextLevel ?? level + 1}
               </span>
             )}
-            {href !== undefined && (
+            {opens && (
               <span className={s.chev}>
-                <Chevron />
+                <Icons.chevronRight size={16} />
               </span>
             )}
           </span>
@@ -70,16 +66,18 @@ export default function LevelCard({
     </>
   )
   const cls = [s.card, className].filter(Boolean).join(' ')
-  if (href !== undefined) {
-    const props = { className: cls, 'aria-label': `${summary}${note ? ` ${note}.` : ''}`, onClick: onOpen, 'data-link': '' }
-    return LinkAs ? (
-      <LinkAs {...props} to={href}>
+  if (opens) {
+    return (
+      <LinkOrButton
+        className={cls}
+        href={href}
+        linkAs={LinkAs}
+        onClick={onOpen}
+        aria-label={`${summary}${note ? ` ${note}.` : ''}`}
+        data-link=""
+      >
         {body}
-      </LinkAs>
-    ) : (
-      <a {...props} href={href}>
-        {body}
-      </a>
+      </LinkOrButton>
     )
   }
   return (

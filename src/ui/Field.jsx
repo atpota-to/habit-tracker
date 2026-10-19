@@ -30,17 +30,14 @@
 // a control that is not a text field (a Segmented, Swatches): give the
 // control labelledBy={id}.
 import { forwardRef, useId, useRef } from 'react'
+import { Icons } from './icons.jsx'
 import s from './Field.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
+/** The error icon (kept as a named export; it is Icons.alert). */
 export function AlertIcon({ size = 16 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.8v4.8M12 16.2h.01" />
-    </svg>
-  )
+  return <Icons.alert size={size} />
 }
 
 export function FieldLabel({ id, htmlFor, note, as, className, children }) {

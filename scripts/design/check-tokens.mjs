@@ -179,9 +179,9 @@ function colorOf(stack, theme, label) {
 const TEXT = 4.5
 const UI = 3
 
-const NEUTRAL_SURFACES = ['--page', '--canvas', '--surface', '--sunken', '--fill', '--fill-2', '--fill-3', '--fill-on', '--raised']
+const NEUTRAL_SURFACES = ['--page', '--canvas', '--surface', '--sunken', '--fill', '--fill-2', '--fill-3', '--fill-on', '--raised', '--chip-fill']
 const QUIET_SURFACES = ['--page', '--canvas', '--surface', '--sunken'] // where --faint and --icon-dim may sit
-const CHECKIN_SURFACES = ['--checkin', '--checkin-page', '--checkin-chip', '--checkin-raised', '--checkin-strip']
+const CHECKIN_SURFACES = ['--checkin', '--checkin-page', '--checkin-chip', '--checkin-raised', '--checkin-strip', '--checkin-sidebar']
 
 const pairs = []
 const add = (fg, bg, min, opts = {}) => pairs.push({ fg, bg, min, ...opts })
@@ -207,6 +207,7 @@ for (const t of ['--checkin-ink', '--checkin-ink-2', '--checkin-dim', '--checkin
   for (const s of CHECKIN_SURFACES) add(t, s, TEXT)
 add('--checkin-kbd-ink', '--checkin-key', TEXT, { note: 'kbd on dark' })
 add('--checkin-on-ink', '--checkin-on', TEXT, { note: 'the white Start button' })
+add('--checkin-sidebar-go-ink', ['--checkin-sidebar-go', '--checkin-sidebar'], TEXT, { note: "the sidebar check-in's Start" })
 
 // Non-text roles, 3:1.
 for (const s of QUIET_SURFACES) add('--line-field', s, UI, { note: 'field outline (spec 10.1)' })

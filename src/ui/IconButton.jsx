@@ -41,11 +41,15 @@ const IconButton = forwardRef(function IconButton(
       {badge && <span className={s.badge} aria-hidden="true" />}
     </>
   )
+  // aria-pressed is a button state; a link cannot be pressed.
+  if (href !== undefined && pressed !== undefined && import.meta.env?.DEV) {
+    console.warn('IconButton: `pressed` is ignored on a link (href).')
+  }
   const common = {
     ref,
     className: cls,
     'aria-label': label,
-    'aria-pressed': pressed === undefined ? undefined : !!pressed,
+    'aria-pressed': pressed === undefined || href !== undefined ? undefined : !!pressed,
     ...rest,
   }
   if (href !== undefined) {

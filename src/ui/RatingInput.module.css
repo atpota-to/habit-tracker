@@ -103,3 +103,13 @@
   color: var(--l-on-solid);
   box-shadow: var(--l-ring-shadow);
 }
+
+/* The answer arrows moved to, not yet logged: a light wash beside the focus
+   ring. Only the logged answer is white (aria-checked). */
+.option[data-cursor] {
+  background: color-mix(in srgb, var(--l-glass), var(--l-on-solid) 14%);
+}
+
+.group[data-surface-tone='page'] .option[data-cursor] {
+  background: color-mix(in srgb, var(--l-tint), var(--l-ink) 10%);
+}

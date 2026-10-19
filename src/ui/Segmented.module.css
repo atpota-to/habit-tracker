@@ -26,10 +26,21 @@
   }
 }
 
-/* Inside a sunken card (D9 "a day | a week | a month"). */
+/* Inside a sunken card (D9 "a day | a week | a month"): 15px words. */
 .track.sunken {
   --seg-track: var(--fill-3);
   --seg-off: var(--ink-3);
+}
+
+.track.sunken .seg {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+}
+
+/* A track that fills its row sizes its segments' padding by its own width,
+   so words keep their room in a narrow column (320px, a card's settings). */
+.track:not(.fit) {
+  container: seg / inline-size;
 }
 
 .fit {
@@ -54,13 +65,29 @@
   font-weight: var(--fw-bold);
   text-align: center;
   text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   transition:
     background-color var(--dur-quick) var(--ease-out),
     color var(--dur-quick) var(--ease-out),
     box-shadow var(--dur-quick) var(--ease-out);
+}
+
+/* The words: one line while they fit; when a segment is narrower than its
+   words (320px, larger text, text-spacing overrides) they wrap onto a second
+   line inside the segment instead of being cut (WCAG 1.4.10, 1.4.12), and a
+   single word that still does not fit breaks rather than spilling out. */
+.text {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-wrap: balance;
+}
+
+@container seg (max-width: 360px) {
+  .seg {
+    padding: 0 var(--s-1);
+  }
 }
 
 @media (min-width: 1000px) {

@@ -2,11 +2,14 @@
 // and ChipToggle, with the artboards' own options (D0a, D4, D7 to D11, D14).
 import { useId, useState } from 'react'
 import Segmented from '../../Segmented.jsx'
+import Stepper from '../../Stepper.jsx'
 import ChoiceCard, { ChoiceGroup } from '../../ChoiceCard.jsx'
 import Checkbox, { CheckboxList } from '../../Checkbox.jsx'
 import Swatches from '../../Swatches.jsx'
 import { ChipToggleGroup } from '../../ChipToggle.jsx'
-import IconButton from '../../IconButton.jsx'
+import Select from '../../Select.jsx'
+import ChipRadioGroup from '../../ChipRadio.jsx'
+import DayPicker from '../../DayPicker.jsx'
 import { FieldLabel } from '../../Field.jsx'
 import { Demo, Demos, Note, Row, Stack } from '../controls-demo.jsx'
 import { I } from '../controls-icons.jsx'
@@ -109,14 +112,7 @@ function ReachSettings() {
   const [count, setCount] = useState('total')
   return (
     <>
-      <div className={s.stepper}>
-        <IconButton variant="outline" size="md" label="1 km less" icon={<I.minus size={18} />} onClick={() => setAmount((a) => Math.max(1, a - 1))} />
-        <span className={s.amount}>
-          <span className={s.amountValue}>{amount}</span>
-          <span className={s.amountUnit}>km</span>
-        </span>
-        <IconButton variant="outline" size="md" label="1 km more" icon={<I.plus size={18} strokeWidth={2.6} />} onClick={() => setAmount((a) => a + 1)} />
-      </div>
+      <Stepper label="Goal in km" unit="km" value={amount} step={1} min={1} max={500} onChange={setAmount} />
       <Segmented
         kind="radio"
         surface="sunken"
@@ -170,7 +166,6 @@ function Goals() {
 
 function WhoSees() {
   const [who, setWho] = useState('unlisted')
-  const name = useId()
   const opts = [
     { value: 'public', title: 'Public', description: 'On your profile and in the feed. Like a Bluesky post, anyone can read it.' },
     {
@@ -187,9 +182,9 @@ function WhoSees() {
     },
   ]
   return (
-    <ChoiceGroup legend="Who can see it">
+    <ChoiceGroup legend="Who can see it" value={who} onChange={setWho}>
       {opts.map((o) => (
-        <ChoiceCard key={o.value} name={name} value={o.value} {...o} checked={who === o.value} onChange={() => setWho(o.value)} />
+        <ChoiceCard key={o.value} {...o} />
       ))}
     </ChoiceGroup>
   )
@@ -336,6 +331,77 @@ function Ideas() {
   )
 }
 
+const VISIBILITY = [
+  { value: 'public', label: 'Public' },
+  { value: 'unlisted', label: 'Off your profile' },
+]
+
+function Selects() {
+  const [run, setRun] = useState('public')
+  const [water, setWater] = useState('unlisted')
+  const [group, setGroup] = useState('checkin')
+  const [range, setRange] = useState('week')
+  return (
+    <Stack gap="lg">
+      <div className={s.setupRows}>
+        <div className={s.setupRow}>
+          <span className={s.setupName}>Running</span>
+          <Select label="Running visibility" value={run} onChange={setRun} options={VISIBILITY} />
+        </div>
+        <div className={s.setupRow}>
+          <span className={s.setupName}>Water</span>
+          <Select label="Water visibility" value={water} onChange={setWater} options={VISIBILITY} />
+        </div>
+      </div>
+      <Row wrap>
+        <Select look="outline" label="Group by" lead="Group by" value={group} onChange={setGroup} options={[
+          { value: 'checkin', label: 'Check-in' },
+          { value: 'colour', label: 'Colour' },
+        ]} />
+        <Select look="bare" label="Show" value={range} onChange={setRange} options={[
+          { value: 'week', label: 'This week' },
+          { value: 'month', label: 'This month' },
+        ]} />
+      </Row>
+      <Note>Each is a native select under its drawn face, so a phone opens its own picker.</Note>
+    </Stack>
+  )
+}
+
+function DayChips() {
+  const [day, setDay] = useState('today')
+  const [date, setDate] = useState('2026-10-14')
+  const [unit, setUnit] = useState('km')
+  return (
+    <Stack gap="lg">
+      <DayPicker day={day} onDay={setDay} date={date} onDate={setDate} max="2026-10-18" />
+      <ChipRadioGroup
+        legend="Unit"
+        value={unit}
+        onChange={setUnit}
+        options={[
+          { value: 'km', label: 'km' },
+          { value: 'mi', label: 'miles' },
+          { value: 'steps', label: 'steps', disabled: true },
+        ]}
+      />
+    </Stack>
+  )
+}
+
+function Steppers() {
+  const [goal, setGoal] = useState(5.5)
+  const [cups, setCups] = useState(2)
+  return (
+    <Stack gap="lg">
+      <div className={s.sunkenBox}>
+        <Stepper label="Goal in km" unit="km" value={goal} step={0.5} min={0.5} max={50} onChange={setGoal} />
+      </div>
+      <Stepper surface="page" label="Coffee limit" unit="cups" value={cups} step={1} min={0} max={3} onChange={setCups} />
+    </Stack>
+  )
+}
+
 export function Section() {
   return (
     <Demos>
@@ -396,6 +462,18 @@ export function Section() {
 
       <Demo title="Ideas" note="ChipToggle: several can be picked (D0a).">
         <Ideas />
+      </Demo>
+
+      <Demo title="Select" note="A value with a chevron: sunken rows (D0b), an outline header control (DD3), bare words (D4, D5).">
+        <Selects />
+      </Demo>
+
+      <Demo title="Chip radios" note="D4b's day chips: native radios, the chosen one ringed with a check. Pick a day opens a date field.">
+        <DayChips />
+      </Demo>
+
+      <Demo title="Stepper" note="A compact amount in a form (D9): decimal steps, spinbutton, the nudges keep focus at a limit.">
+        <Steppers />
       </Demo>
     </Demos>
   )

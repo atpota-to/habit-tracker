@@ -17,20 +17,12 @@
 //             'canvas' | 'surface' | 'sunken'
 //   spread    spread across the row on a phone (D8); desktop always packs left
 import { useRovingRadio } from './Segmented.jsx'
+import { LABEL_IDS, LABEL_NAMES } from './labels.js'
 import s from './Swatches.module.css'
 
-const cx = (...a) => a.filter(Boolean).join(' ')
+export { LABEL_IDS, LABEL_NAMES }
 
-export const LABEL_IDS = ['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft', 'grey']
-export const LABEL_NAMES = {
-  brick: 'Brick',
-  slate: 'Slate',
-  mustard: 'Mustard',
-  moss: 'Moss',
-  plum: 'Plum',
-  kraft: 'Kraft',
-  grey: 'Grey',
-}
+const cx = (...a) => a.filter(Boolean).join(' ')
 
 const SURFACES = { page: s.onPage, canvas: s.onCanvas, surface: s.onSurface, sunken: s.onSunken }
 

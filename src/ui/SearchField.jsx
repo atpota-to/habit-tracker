@@ -18,18 +18,10 @@
 //   <input>. The ref is the input.
 import { forwardRef, useRef } from 'react'
 import Kbd from './Kbd.jsx'
+import { Icons } from './icons.jsx'
 import s from './SearchField.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
-
-function SearchIcon({ size }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="M16 16l4 4" />
-    </svg>
-  )
-}
 
 const SearchField = forwardRef(function SearchField(
   { label = 'Search', size = 'md', kbd, onClear, value, className, placeholder, ...input },
@@ -52,7 +44,7 @@ const SearchField = forwardRef(function SearchField(
       }}
     >
       <span className={s.icon}>
-        <SearchIcon size={size === 'sm' ? 18 : 20} />
+        <Icons.search size={size === 'sm' ? 18 : 20} />
       </span>
       <input
         ref={setRef}
@@ -77,9 +69,7 @@ const SearchField = forwardRef(function SearchField(
             inner.current?.focus()
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true" focusable="false">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
+          <Icons.close size={16} strokeWidth={2.6} />
         </button>
       )}
     </div>

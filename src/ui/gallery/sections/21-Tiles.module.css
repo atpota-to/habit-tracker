@@ -18,23 +18,32 @@
   max-width: 70ch;
 }
 
-.caption {
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  font-weight: var(--fw-bold);
-  color: var(--dim);
-}
-
-/* D5: the phone board, two columns at 10px. */
+/* D5: the phone board's frame (the Board inside lays out the tiles). */
 .phoneBoard {
   max-width: 390px;
-  padding: var(--s-4) var(--gutter);
+  padding: var(--s-2) var(--gutter) var(--s-4);
   border-radius: var(--r-card);
   background: var(--page);
   box-shadow: inset 0 0 0 1px var(--line);
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+}
+
+.boardTools {
+  margin: 0 -4px 4px -6px;
+  display: flex;
+}
+
+.deskTools {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.listTools {
+  margin: 0 -4px 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 /* DD3: the desktop board on the canvas. */
@@ -64,62 +73,10 @@
   color: var(--dim);
 }
 
-.deskGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
-  gap: 14px;
-}
-
-.columns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-6);
-  align-items: flex-start;
-}
-
-.col {
-  flex: 1 1 340px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-
-/* DD1: the ledger's card. */
-.card {
-  padding: 22px 24px 16px;
-  border-radius: var(--r-card-lg);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--fill-2);
-  min-width: 0;
-}
-
 .canvas {
   padding: var(--s-4);
   border-radius: var(--r-card);
   background: var(--canvas);
-}
-
-.cardHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--s-3);
-  margin-bottom: var(--s-2);
-}
-
-.cardTitle {
-  font-size: 20px;
-  line-height: var(--lh-section);
-}
-
-.cardLink {
-  min-height: var(--target);
-  display: flex;
-  align-items: center;
-  font-size: var(--fs-secondary);
-  font-weight: var(--fw-bold);
 }
 
 /* D4: the phone list. */
@@ -149,9 +106,3 @@
   color: var(--dim);
 }
 
-.desk {
-  padding: var(--s-4) var(--s-5);
-  border-radius: var(--r-card);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--fill-2);
-}

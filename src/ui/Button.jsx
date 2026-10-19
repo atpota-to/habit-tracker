@@ -19,7 +19,12 @@
 //   size      'lg' 56px (default) | 'md' 52px (a desktop panel) | 'sm' 44px
 //   color     a label id (brick, slate, mustard, moss, plum, kraft, grey);
 //             sets data-label on the button
-//   full      fills the row (in a flex row it takes the space that is left)
+//   full      fills the row: in a flex row it takes the space that is left,
+//             and the buttons and picks beside it keep their natural width
+//             (they do not shrink below their words)
+//   sub       a second, smaller line under the words (D0b "First check-in"
+//             over "4 questions, about a minute"): 60px tall, part of the
+//             accessible name
 //   pill      fully round ends (the small header buttons in D1 and D16)
 //   icon      node before the text; iconEnd: node after it (both aria-hidden)
 //   kbd       a key hint shown after the text (hidden on touch)
@@ -32,6 +37,7 @@
 //   Anything else (onClick, type, aria-*, data-*) goes to the element.
 import { forwardRef } from 'react'
 import Kbd from './Kbd.jsx'
+import { labelAttr } from './labels.js'
 import s from './Button.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -54,6 +60,7 @@ const Button = forwardRef(function Button(
     size = 'lg',
     color,
     full = false,
+    sub,
     pill = false,
     icon,
     iconEnd,
@@ -76,6 +83,7 @@ const Button = forwardRef(function Button(
     VARIANTS[variant] || s.primary,
     SIZES[size] || s.lg,
     full && s.full,
+    sub && s.hasSub,
     pill && s.pill,
     icon && s.hasIcon,
     iconEnd && s.hasIconEnd,
@@ -91,7 +99,14 @@ const Button = forwardRef(function Button(
             {icon}
           </span>
         )}
-        <span className={s.words}>{children}</span>
+        {sub ? (
+          <span className={s.words}>
+            <span className={s.main}>{children}</span>
+            <span className={s.sub}>{sub}</span>
+          </span>
+        ) : (
+          <span className={s.words}>{children}</span>
+        )}
         {iconEnd && (
           <span className={s.icon} aria-hidden="true">
             {iconEnd}
@@ -121,7 +136,7 @@ const Button = forwardRef(function Button(
   const common = {
     ref,
     className: cls,
-    'data-label': color || undefined,
+    'data-label': labelAttr(color, 'Button'),
     'aria-busy': busy || undefined,
     onClick: handleClick,
     ...rest,

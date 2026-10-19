@@ -55,24 +55,8 @@ export const DESTINATIONS = [
   { id: 'you', label: 'You', href: '/profile' },
 ]
 
-/** A link through the router when the caller gives one, else a plain <a>. */
-export function NavLink({ href, linkAs: LinkAs, children, ...rest }) {
-  if (href === undefined)
-    return (
-      <button type="button" {...rest}>
-        {children}
-      </button>
-    )
-  return LinkAs ? (
-    <LinkAs {...rest} to={href}>
-      {children}
-    </LinkAs>
-  ) : (
-    <a {...rest} href={href}>
-      {children}
-    </a>
-  )
-}
+/** A link through the router when the caller gives one, a plain <a>, or a button. */
+export { default as NavLink } from '../LinkOrButton.jsx'
 
 /** The badge's words for a reader: "3 new". */
 export const badgeWords = (n) => (n > 0 ? `${n} new` : '')

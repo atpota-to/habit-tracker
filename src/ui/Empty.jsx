@@ -14,17 +14,31 @@
 //   action      a node (a Button)
 //   tone        'card' (default: a --sunken card) | 'plain' (no card, for a
 //               page that is empty)
-//   level       2 | 3
-//   live        announce it when it appears (role="status"), for states that
-//               replace content in place (a search with no results)
+//   headingLevel  2 | 3
+//   live        announce it when it appears, for states that replace content
+//               in place (a search with no results): a polite status whose
+//               hidden copy of the words arrives just after it mounts, so it
+//               is read once
+import { useLateWords } from './Skeleton.jsx'
 import s from './Empty.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
-export default function Empty({ title, icon, action, tone = 'card', level = 2, live = false, className, children }) {
-  const H = level === 3 ? 'h3' : 'h2'
+function Said({ words }) {
+  const said = useLateWords(words)
+  return <span className="sr">{said}</span>
+}
+
+export default function Empty({ title, icon, action, tone = 'card', headingLevel = 2, live = false, className, children }) {
+  const H = headingLevel === 3 ? 'h3' : 'h2'
+  const words = [title, typeof children === 'string' ? children : null].filter(Boolean).join('. ')
   return (
-    <div className={cx(s.empty, tone === 'plain' ? s.plain : s.card, className)} role={live ? 'status' : undefined}>
+    <div className={cx(s.empty, tone === 'plain' ? s.plain : s.card, className)}>
+      {live && (
+        <div role="status" className="sr">
+          <Said words={words} />
+        </div>
+      )}
       {icon && (
         <span className={s.icon} aria-hidden="true">
           {icon}

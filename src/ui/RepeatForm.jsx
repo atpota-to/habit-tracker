@@ -10,7 +10,7 @@ import s from './RepeatForm.module.css'
  *   title         "Same as Thursday?" (an h2 inside the card)
  *   rows          [{ name: "Squat", detail: "5 × 5 · 80 kg" }]
  *   onRepeat / repeatLabel   the primary ("Log the same again")
- *   onChange / changeLabel   open the form first ("Change it first")
+ *   onEdit / editLabel   open the form first ("Change it first")
  *   surface       "card" (default) or "page"
  *   headingLevel  2 by default (the card's question is the h1)
  */
@@ -19,8 +19,8 @@ export default function RepeatForm({
   rows = [],
   onRepeat,
   repeatLabel = 'Log the same again',
-  onChange,
-  changeLabel = 'Change it first',
+  onEdit,
+  editLabel = 'Change it first',
   surface = 'card',
   headingLevel = 2,
   className,
@@ -45,9 +45,9 @@ export default function RepeatForm({
       <button type="button" className={s.repeat} onClick={onRepeat}>
         {repeatLabel}
       </button>
-      {onChange && (
-        <button type="button" className={s.change} onClick={onChange}>
-          {changeLabel}
+      {onEdit && (
+        <button type="button" className={s.change} onClick={onEdit}>
+          {editLabel}
         </button>
       )}
     </section>

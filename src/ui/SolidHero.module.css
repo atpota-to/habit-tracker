@@ -1,0 +1,182 @@
+/* SolidHero (D6, D13): the label's solid, 50px 20px 0 22px (the artboards'
+   50px includes the status bar: here the safe-area inset plus 4px), the
+   panel rising over it with a 32px top radius. */
+.hero {
+  --hero-pad-x: 20px;
+  min-width: 0;
+  padding: calc(var(--safe-top) + var(--s-1)) var(--hero-pad-x) 44px 22px;
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  display: flex;
+  flex-direction: column;
+}
+
+.backRow {
+  margin: 0 -8px 0 -14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-height: var(--target);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.eyebrow {
+  margin-top: var(--s-3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+}
+
+.eyebrowIcon {
+  display: inline-flex;
+}
+
+.titleRow {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.eyebrow + .titleRow {
+  margin-top: 4px;
+}
+
+.icon {
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--l-on-solid) 16%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-subtitle);
+  line-height: var(--lh-subtitle);
+  letter-spacing: var(--ls-tight);
+  overflow-wrap: anywhere;
+}
+
+.description {
+  margin-top: 4px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+
+.figureBlock {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+.figureBlock[data-aside] {
+  margin-top: 28px;
+}
+
+.figureLabel {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+}
+
+.figure {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.figureBlock[data-aside] .figure {
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.value {
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 60px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tighter);
+}
+
+.unit {
+  font-size: var(--fs-button-sm);
+  line-height: var(--lh-button-sm);
+  font-weight: var(--fw-bold);
+}
+
+.aside {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 4px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+}
+
+.aside :where(strong) {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: var(--fw-heavy);
+}
+
+.progress {
+  margin-top: var(--s-2);
+}
+
+.note {
+  margin-top: 10px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+
+.panel {
+  position: relative;
+  min-width: 0;
+  margin-top: -24px;
+  padding: 22px var(--gutter) 0;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  background: var(--page);
+  color: var(--ink);
+}
+
+@media (min-width: 1000px) {
+  .hero {
+    padding: 22px 32px 28px;
+    border-radius: var(--r-hero-desk);
+  }
+
+  .title {
+    font-size: 30px;
+    line-height: 36px;
+  }
+
+  .value {
+    font-size: var(--fs-hero-xl);
+    line-height: var(--lh-hero-xl);
+  }
+
+  .panel {
+    margin-top: 0;
+    padding: var(--s-6) 0 0;
+    border-radius: 0;
+    background: transparent;
+  }
+}

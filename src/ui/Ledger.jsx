@@ -1,4 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import LinkOrButton from './LinkOrButton.jsx'
+import PrivacyNote from './PrivacyNote.jsx'
+import { Icons } from './icons.jsx'
+import { labelAttr } from './labels.js'
 import s from './Ledger.module.css'
 
 const WORDS = {
@@ -10,32 +14,6 @@ const WORDS = {
   offProfile: ', off your profile',
 }
 
-function Check() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M5.5 12.5l4.2 4.2L18.5 8" />
-    </svg>
-  )
-}
-
-function NoteIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M6 4.5h9l3 3v12H6z" />
-      <path d="M9 11h6M9 14.5h4" />
-    </svg>
-  )
-}
-
-function EyeOff() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z" />
-      <path d="M4 20L20 4" />
-    </svg>
-  )
-}
-
 function Cell({ cell, words }) {
   const c = cell == null ? { kind: 'nothing' } : typeof cell === 'string' ? { kind: 'value', text: cell } : cell
   const kind = c.kind || 'value'
@@ -43,14 +21,14 @@ function Cell({ cell, words }) {
     case 'done':
       return (
         <span className={s.cell} data-kind="done">
-          <Check />
+          <Icons.check size={15} />
           <span className="sr">{c.sr ?? words.done}</span>
         </span>
       )
     case 'note':
       return (
         <span className={s.cell} data-kind="note">
-          <NoteIcon />
+          <Icons.noteDoc size={15} />
           <span className="sr">{c.sr ?? words.note}</span>
         </span>
       )
@@ -94,15 +72,19 @@ function Cell({ cell, words }) {
  *                column heads; `long` is the hidden name a reader hears
  *   summaryLabel the last column's head ("This week")
  *   groups       [{ id, title, rows: [row] }]: one tbody each, with a
- *                group header row ("Evening check-in")
- *   row          { id, name, label, offProfile?, href?, cells, summary }
+ *                group header row ("Evening check-in", a th with
+ *                scope="rowgroup": it heads the rows of its tbody)
+ *   row          { id, name, color, offProfile?, href?, cells, summary };
+ *                with href the name is a link whose hit area fills the
+ *                row pitch (37px: see README, Known gaps)
  *   cells        one per day, each a string (the value on the tint) or
  *                { kind, text?, sr? }, kind being "value" | "done" | "note" |
  *                "nothing" | "pending" (dashed, still to come tonight) |
  *                "partial" (today's value so far, dashed outline). Cells that
  *                draw no words carry hidden text (`words` overrides them).
- *   footnote     a line under the table (string or node); `footnoteIcon`
- *                "off-profile" puts the eye-slash before it
+ *   footnote     the screen's privacy sentence under the table, drawn as a
+ *                PrivacyNote; `footnoteKind` "off-profile" (default),
+ *                "public" or "space" picks its icon
  *   minWidth     the table's minimum width (620): on a phone the table
  *                scrolls sideways inside its own positioned scroller, which
  *                becomes keyboard-focusable only while it actually scrolls
@@ -114,7 +96,7 @@ export default function Ledger({
   summaryLabel = 'This week',
   groups = [],
   footnote,
-  footnoteIcon,
+  footnoteKind = 'off-profile',
   minWidth = 620,
   nameWidth = 132,
   summaryWidth = 118,
@@ -174,7 +156,7 @@ export default function Ledger({
             <tbody key={g.id ?? g.title}>
               {g.title && (
                 <tr>
-                  <th scope="colgroup" colSpan={cols} className={s.group}>
+                  <th scope="rowgroup" colSpan={cols} className={s.group}>
                     {g.title}
                   </th>
                 </tr>
@@ -186,25 +168,19 @@ export default function Ledger({
                     <span className={s.nameText}>{r.name}</span>
                     {r.offProfile && (
                       <span className={s.eye}>
-                        <EyeOff />
+                        <Icons.eyeOff size={14} />
                         <span className="sr">{words.offProfile}</span>
                       </span>
                     )}
                   </>
                 )
                 return (
-                  <tr key={r.id ?? r.name} data-label={r.label}>
+                  <tr key={r.id ?? r.name} data-label={labelAttr(r.color, 'Ledger row')}>
                     <th scope="row" className={s.rowHead}>
                       {r.href !== undefined ? (
-                        LinkAs ? (
-                          <LinkAs className={s.name} to={r.href}>
-                            {name}
-                          </LinkAs>
-                        ) : (
-                          <a className={s.name} href={r.href}>
-                            {name}
-                          </a>
-                        )
+                        <LinkOrButton className={s.name} href={r.href} linkAs={LinkAs}>
+                          {name}
+                        </LinkOrButton>
                       ) : (
                         <span className={s.name}>{name}</span>
                       )}
@@ -223,10 +199,9 @@ export default function Ledger({
         </table>
       </div>
       {footnote && (
-        <p className={s.footnote}>
-          {footnoteIcon === 'off-profile' && <EyeOff />}
-          <span>{footnote}</span>
-        </p>
+        <PrivacyNote kind={footnoteKind} className={s.footnote}>
+          {footnote}
+        </PrivacyNote>
       )}
     </div>
   )

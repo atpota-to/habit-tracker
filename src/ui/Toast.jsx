@@ -22,29 +22,13 @@
 // (shows a close button, dismissLabel names it).
 import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
+import { Icons } from './icons.jsx'
 import s from './Toast.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
-function AlertIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.8v4.8M12 16.2h.01" />
-    </svg>
-  )
-}
-
-function CloseIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  )
-}
-
 export default function Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children }) {
-  const lead = icon ?? (tone === 'error' ? <AlertIcon /> : null)
+  const lead = icon ?? (tone === 'error' ? <Icons.alert size={20} /> : null)
   return (
     <div className={cx(s.toast, tone === 'error' && s.error, className)}>
       {lead && (
@@ -61,7 +45,7 @@ export default function Toast({ tone = 'default', icon, action, onDismiss, dismi
           {action.label}
         </button>
       )}
-      {onDismiss && <IconButton variant="bare" label={dismissLabel} icon={<CloseIcon />} onClick={onDismiss} className={s.dismiss} />}
+      {onDismiss && <IconButton variant="bare" label={dismissLabel} icon={<Icons.close size={16} />} onClick={onDismiss} className={s.dismiss} />}
     </div>
   )
 }

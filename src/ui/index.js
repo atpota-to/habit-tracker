@@ -11,6 +11,17 @@
 // Props, states, accessibility notes and the artboard each one comes from are
 // in src/ui/README.md and in the header comment of each file.
 
+// Foundations
+export { Icons } from './icons.jsx'
+export { LABEL_IDS, LABEL_NAMES, labelAttr } from './labels.js'
+export { default as LinkOrButton } from './LinkOrButton.jsx'
+
+// Layout
+export { default as PageColumns, PageBody, MainColumn, Rail } from './PageColumns.jsx'
+export { default as Card } from './Card.jsx'
+export { default as Board } from './Board.jsx'
+export { default as Inspector } from './Inspector.jsx'
+
 // Actions
 export { default as Button } from './Button.jsx'
 export { default as IconButton } from './IconButton.jsx'
@@ -21,12 +32,16 @@ export { default as Kbd } from './Kbd.jsx'
 export { default as Segmented, useRovingRadio } from './Segmented.jsx'
 export { default as ChoiceCard, ChoiceGroup } from './ChoiceCard.jsx'
 export { default as Checkbox, CheckboxList } from './Checkbox.jsx'
-export { default as Swatches, LABEL_IDS, LABEL_NAMES } from './Swatches.jsx'
+export { default as Swatches } from './Swatches.jsx'
 export { default as ChipToggle, ChipToggleGroup } from './ChipToggle.jsx'
+export { default as ChipRadioGroup, ChipRadio } from './ChipRadio.jsx'
+export { default as DayPicker } from './DayPicker.jsx'
+export { default as Select } from './Select.jsx'
+export { default as Stepper } from './Stepper.jsx'
 
 // Fields
 export { default as Field, FieldLabel, FieldMessages, AlertIcon, useFieldIds } from './Field.jsx'
-export { default as TextArea } from './TextArea.jsx'
+export { default as TextArea, CharCount } from './TextArea.jsx'
 export { default as SearchField } from './SearchField.jsx'
 
 // Lists, headers and states
@@ -34,10 +49,13 @@ export { default as Avatar, AvatarStack, initialsOf } from './Avatar.jsx'
 export { default as Chip } from './Chip.jsx'
 export { default as ListRow, List, RowIcon } from './ListRow.jsx'
 export { default as Section } from './Section.jsx'
+export { default as Disclosure } from './Disclosure.jsx'
 export { default as PageHeader } from './PageHeader.jsx'
+export { default as SolidHero, SolidPanel } from './SolidHero.jsx'
 export { default as BackLink } from './BackLink.jsx'
 export { default as Empty } from './Empty.jsx'
 export { default as Skeleton, SkeletonText, SkeletonRow, Loading } from './Skeleton.jsx'
+export { default as PrivacyNote } from './PrivacyNote.jsx'
 
 // Overlays and feedback
 export { default as Toast, ToastRegion } from './Toast.jsx'
@@ -77,9 +95,12 @@ export { default as CountInput } from './CountInput.jsx'
 export { default as NoteInput } from './NoteInput.jsx'
 export { default as ClockFace, formatElapsed } from './ClockFace.jsx'
 export { default as UndoStrip } from './UndoStrip.jsx'
+export { default as CheckinQueue } from './CheckinQueue.jsx'
+export { default as CheckinPanel } from './CheckinPanel.jsx'
 
 // Shell
 export { default as TabBar } from './shell/TabBar.jsx'
 export { default as Sidebar } from './shell/Sidebar.jsx'
 export { default as FocusBar } from './shell/FocusBar.jsx'
+export { default as StepList } from './StepList.jsx'
 export { DESTINATIONS, NAV_ICONS } from './shell/navIcons.jsx'

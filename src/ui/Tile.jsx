@@ -1,33 +1,27 @@
+import { Icons } from './icons.jsx'
+import { labelAttr } from './labels.js'
 import s from './Tile.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
-
-function EyeOff() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z" />
-      <path d="M4 20L20 4" />
-    </svg>
-  )
-}
 
 /**
  * Tile: a board tile on the label's tint (spec 5, D5, DD3, D15). It shows
  * what a tracker tracks at a glance: a title, the headline value, an
  * optional note, one chart (children) and at most one action.
  *
- *   <Tile label="brick" title="Run" value="14.1" unit="of 20 km" href="/…">
+ *   <Tile color="brick" title="Run" value="14.1" unit="of 20 km" href="/…">
  *     <MiniBars … />
  *   </Tile>
  *
  * Props
- *   label        the tracker's label id (data-label); paints tint and marks
+ *   color        the tracker's label id (data-label); paints tint and marks
  *   title        the tracker's name
  *   offProfile   adds the eye-slash after the title, with hidden words
  *                (`offProfileText`, ", off your profile")
  *   meta         short text at the right of the title row ("Average 3.3")
  *   value, unit  the headline figure and what follows it ("of 20 km")
- *   valueSize    "lg" 44px (a wide phone tile), "md" 34px, "sm" 28px
+ *   valueSize    "xl" 44px (D5's wide Run tile), "lg" 38px (D5's streak
+ *                tile), "md" 34px (DD3), "sm" 28px
  *   note         a line under the value ("5.9 to go tonight")
  *   children     the one chart (MiniBars, Ring, DayBoxes, MiniLine,
  *                TrendLine, HBar, TileSession, TileQuote)
@@ -42,7 +36,9 @@ function EyeOff() {
  *                Open in the panel"); defaults to the title
  *   selected     the tile shown in the desktop inspector: a 2px ink ring
  *                with a gap, and aria-current="true" on the link
- *   size         "md" (140px, the default), "lg" (164px) or "auto"
+ *   size         "md" (the default: 150px under 1000px as D5 draws its
+ *                half tiles, 140px from 1000px as DD3), "lg" (164px) or
+ *                "auto"
  *   span         2 to take two columns of a board grid
  *   layout       "column" (default) or "row" (a wide tile: words left,
  *                chart right, D5 "Run")
@@ -50,7 +46,7 @@ function EyeOff() {
  */
 export default function Tile({
   as: Tag = 'div',
-  label,
+  color,
   title,
   offProfile = false,
   offProfileText = ', off your profile',
@@ -106,7 +102,7 @@ export default function Tile({
         {titleEl}
         {offProfile && (
           <span className={s.eye}>
-            <EyeOff />
+            <Icons.eyeOff size={14} />
             <span className="sr">{offProfileText}</span>
           </span>
         )}
@@ -144,7 +140,7 @@ export default function Tile({
   return (
     <Tag
       className={cx(s.tile, className)}
-      data-label={label}
+      data-label={labelAttr(color, 'Tile')}
       data-size={size}
       data-span={span > 1 ? span : undefined}
       data-layout={layout}

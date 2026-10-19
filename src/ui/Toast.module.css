@@ -54,6 +54,19 @@
     var(--shadow-raised);
 }
 
+/* An error: an ink outline and the alert icon, never a colour. */
+.error {
+  box-shadow:
+    0 0 0 1.5px var(--ink),
+    var(--shadow-dialog);
+}
+
+.inline .error {
+  box-shadow:
+    0 0 0 1.5px var(--ink),
+    var(--shadow-raised);
+}
+
 .icon {
   display: inline-flex;
   flex: none;
