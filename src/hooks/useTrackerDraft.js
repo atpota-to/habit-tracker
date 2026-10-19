@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react'
-import { createTracker, refreshConnection, backfillWithFeedback, toggleFolderMember, useTrackers } from '../state/trackerStore.js'
+import { createTracker, refreshConnection, backfillWithFeedback } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { sameRepo } from '../utils/spaceUri.js'
 import {
   EMPTY_DRAFT,
   buildFields,
@@ -23,19 +22,17 @@ import {
  *   blocker           what stops Create, in words ('' when nothing)
  *   canSubmit, willImport, submitting
  *   submit(d?)        create the tracker from `d` (a draft, else the current
- *                     one): `buildFields` → `createTracker`, then file
- *                     it in `draft.folderUri` when that folder is in the same
- *                     repo (a public folder must never list a space tracker),
- *                     then either import its history (when asked) or refresh
- *                     its connection. Resolves to the new tracker, or null
- *                     when it failed (the store toasts why).
+ *                     one): `buildFields` → `createTracker`, then either
+ *                     import its history (when asked) or refresh its
+ *                     connection. Resolves to the new tracker, or null when
+ *                     it failed (the store toasts why). Filing it in folders
+ *                     and check-ins is the caller's (hooks/useCreateTracker.js).
  *
  * Salvaged from the legacy `components/CreateTrackerSheet.jsx`.
  *
  * @param {object} [initial]  a draft to start from (default `EMPTY_DRAFT`)
  */
 export function useTrackerDraft(initial = EMPTY_DRAFT) {
-  const { folders } = useTrackers()
   const [draft, setDraft] = useState(initial)
   const [submitting, setSubmitting] = useState(false)
 
@@ -57,10 +54,6 @@ export function useTrackerDraft(initial = EMPTY_DRAFT) {
       setSubmitting(true)
       try {
         const t = await createTracker(d.substrate, buildFields(d), { space: d.space || null })
-        if (d.folderUri) {
-          const folder = (folders || []).find((f) => f.uri === d.folderUri)
-          if (folder && sameRepo(folder, t)) toggleFolderMember(folder, t.uri)
-        }
         if (t?.value?.connection?.collection) {
           // A history import derives every day, so it replaces the forward refresh.
           if (d.connectionBackfill) {
@@ -77,7 +70,7 @@ export function useTrackerDraft(initial = EMPTY_DRAFT) {
         setSubmitting(false)
       }
     },
-    [draft, folders, submitting],
+    [draft, submitting],
   )
 
   return { draft, setDraft, patch, patchConfig, pickPreset, startConnect, toGoal, blocker, canSubmit, willImport, submitting, submit }

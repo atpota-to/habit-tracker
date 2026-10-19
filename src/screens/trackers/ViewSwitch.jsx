@@ -1,5 +1,6 @@
 // The List | Board switch at the top of Trackers (spec §5 Segmented, the nav
-// kind: links with aria-current).
+// kind: links with aria-current). Across the width under the title on a phone
+// (D4, D5), sized to its words in the header on desktop (DD3).
 //
 // The switch is a route change, so the screen remounts and the segment that
 // had focus is gone. A switch made here hands focus to the new current
@@ -10,7 +11,6 @@ import { forwardRef, useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Segmented } from '../../ui'
 import { BOARD_PATH, TRACKERS_PATH } from '../../app/nav.js'
-import s from '../Screens.module.css'
 
 const ARMED_MS = 5000
 let armedAt = 0
@@ -30,28 +30,37 @@ const ViewLink = forwardRef(function ViewLink({ onClick, ...props }, ref) {
   )
 })
 
-export default function ViewSwitch({ value }) {
+export default function ViewSwitch({ value, stretch = false, search = '', className }) {
   const box = useRef(null)
   const { key } = useLocation()
 
   useEffect(() => {
     if (!armedAt) return
     const fresh = Date.now() - armedAt < ARMED_MS
-    armedAt = 0
-    if (fresh) box.current?.querySelector('[aria-current="page"]')?.focus({ preventScroll: true })
+    const el = box.current?.querySelector('[aria-current="page"]')
+    if (!fresh) {
+      armedAt = 0
+      return
+    }
+    if (el && el.getClientRects().length) {
+      armedAt = 0
+      el.focus({ preventScroll: true })
+    }
   }, [key])
 
+  // The grouping travels with the switch, so List and Board show the same groups.
+  const q = search ? `?${search}` : ''
   return (
-    <div className={s.row} ref={box}>
+    <div className={className} ref={box}>
       <Segmented
         kind="nav"
         label="View"
-        stretch={false}
+        stretch={stretch}
         linkAs={ViewLink}
         value={value}
         items={[
-          { value: 'list', label: 'List', href: TRACKERS_PATH },
-          { value: 'board', label: 'Board', href: BOARD_PATH },
+          { value: 'list', label: 'List', href: `${TRACKERS_PATH}${q}` },
+          { value: 'board', label: 'Board', href: `${BOARD_PATH}${q}` },
         ]}
       />
     </div>

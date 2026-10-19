@@ -157,6 +157,11 @@ a.name::before {
   color: var(--l-ink);
 }
 
+/* A day still ahead: blank (the cell keeps the row's rhythm). */
+.cell[data-kind='future'] {
+  background: none;
+}
+
 .summary {
   padding: 0 4px 0 10px;
   text-align: right;

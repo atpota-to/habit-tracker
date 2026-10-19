@@ -12,6 +12,7 @@ const WORDS = {
   note: 'A note',
   pending: 'Still to come tonight',
   partial: ', so far',
+  future: 'Not yet',
   offProfile: ', off your profile',
 }
 
@@ -37,6 +38,14 @@ function Cell({ cell, words }) {
       return (
         <span className={s.cell} data-kind="pending">
           <span className="sr">{c.sr ?? words.pending}</span>
+        </span>
+      )
+    case 'future':
+      // A day still ahead this week: no mark at all (an outline would read
+      // as missed, a dash as still to come tonight).
+      return (
+        <span className={s.cell} data-kind="future">
+          <span className="sr">{c.sr ?? words.future}</span>
         </span>
       )
     case 'partial':
@@ -81,7 +90,8 @@ function Cell({ cell, words }) {
  *   cells        one per day, each a string (the value on the tint) or
  *                { kind, text?, sr? }, kind being "value" | "done" | "note" |
  *                "nothing" | "pending" (dashed, still to come tonight) |
- *                "partial" (today's value so far, dashed outline). Cells that
+ *                "partial" (today's value so far, dashed outline) |
+ *                "future" (a day still ahead: blank, "Not yet"). Cells that
  *                draw no words carry hidden text (`words` overrides them).
  *   footnote     the screen's privacy sentence under the table, drawn as a
  *                PrivacyNote; `footnoteKind` "off-profile" (default),

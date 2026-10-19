@@ -124,27 +124,64 @@ export function goalPeriod(goal) {
   if (!goal) return 'week'
   if (goal.type === 'streak' || goal.type === 'limit') return PERIOD_OF[goal.cadence?.frequency || 'daily'] || 'day'
   if (goal.period === 'rolling') return 'week'
-  return goal.period || 'week'
+  if (goal.period) return goal.period
+  // A reach with a cadence and no period ("8 glasses a day", the latest
+  // reading each day) is read in its cadence's buckets.
+  return PERIOD_OF[goal.cadence?.frequency] || 'week'
 }
 
 const PERIOD_WORD = { day: 'days', week: 'weeks', month: 'months', year: 'years' }
 const PERIOD_DAYS = { day: 1, week: 7, month: 31, year: 366 }
 
+// The start of the period after the one starting at `d`.
+function nextPeriod(d, period) {
+  const x = new Date(d)
+  if (period === 'week') x.setDate(x.getDate() + 7)
+  else if (period === 'month') x.setMonth(x.getMonth() + 1)
+  else if (period === 'year') x.setFullYear(x.getFullYear() + 1)
+  else x.setDate(x.getDate() + 1)
+  return x
+}
+
+// When the tracker began: its createdAt, or its first entry's day if that
+// is earlier (an imported history), else null.
+function bornAt(tracker, entries) {
+  let born = null
+  const c = tracker?.value?.createdAt ? new Date(tracker.value.createdAt) : null
+  if (c && !Number.isNaN(c.getTime())) born = c
+  for (const e of entries || []) {
+    const d = e?.value?.date
+    if (!d) continue
+    const day = new Date(`${d}T00:00:00`)
+    if (!Number.isNaN(day.getTime()) && (!born || day < born)) born = day
+  }
+  return born
+}
+
 /**
- * The last `n` periods read against a goal (the strip at the top of a goal
- * editor: "Met 2 of the last 4 weeks").
+ * The last `n` periods read against a goal (the note under a goal editor:
+ * "Met 3 of the last 4 days").
  *
+ * Only periods the tracker existed in are read. The period under way is not
+ * over, so it never reads as a miss: it counts once it is met in a way more
+ * logging can't undo (a streak, or a reach that grows), and otherwise the
+ * window is the `n` periods before it.
+ *
+ * @param {{ now?: Date }} [opts]
  * @returns {{ bars: Array<{ key, label, value, met }>, target: number|null,
- *   unit: string, fmt: Function, met: number, of: number, period: string, periodWord: string }}
+ *   unit: string, fmt: Function, met: number, of: number, period: string,
+ *   periodWord: string, current: boolean }}
+ *   current: the window ends with the period under way
  */
-export function goalPeriods(tracker, entries = [], goal = null, n = 4) {
+export function goalPeriods(tracker, entries = [], goal = null, n = 4, { now = new Date() } = {}) {
   const v = tracker?.value || {}
   const period = goalPeriod(goal)
   const { points, scale, unit, fmt } = goalMeasure(tracker, entries, goal)
   const agg =
     goal?.type === 'streak' ? 'count' : goal?.aggregation === 'mean' ? 'mean' : goal?.aggregation === 'latest' ? 'last' : 'sum'
-  const all = buckets(points, { period, aggregation: agg, scale, fill: true, rangeDays: PERIOD_DAYS[period] * n })
-  const bars = all.slice(-n)
+  // One period more than asked, so the window still holds `n` once the
+  // period under way is set aside.
+  const all = buckets(points, { period, aggregation: agg, scale, fill: true, rangeDays: PERIOD_DAYS[period] * (n + 1) })
 
   const gScale = goalScaleOf(v, goal)
   let target = null
@@ -162,16 +199,28 @@ export function goalPeriods(tracker, entries = [], goal = null, n = 4) {
     return goal?.direction === 'decrease' ? val <= target : val >= target
   }
 
-  const marked = bars.map((b) => ({ key: b.key, label: b.label, value: b.value, met: goal ? hit(b.value) : false }))
+  const born = bornAt(tracker, entries)
+  let marked = all
+    .filter((b) => !(b.date instanceof Date) || !born || nextPeriod(b.date, period) > born)
+    .filter((b) => !(b.date instanceof Date) || b.date <= now)
+    .map((b) => ({ key: b.key, label: b.label, value: b.value, met: goal ? hit(b.value) : false, date: b.date }))
+  const last = marked[marked.length - 1]
+  const underWay = !!last && last.date instanceof Date && now < nextPeriod(last.date, period)
+  // Met so far, for good: a streak's count or a growing reach only rises
+  // (a limit, a range, an average or a "less" goal can still turn).
+  const settled = goal?.type === 'streak' || (goal?.type === 'reach' && goal.direction !== 'decrease' && goal.aggregation !== 'mean')
+  if (underWay && !(last.met && settled)) marked = marked.slice(0, -1)
+  const bars = marked.slice(-n).map(({ date, ...b }) => b)
   return {
-    bars: marked,
+    bars,
     target,
     unit,
     fmt,
-    met: marked.filter((b) => b.met).length,
-    of: marked.length,
+    met: bars.filter((b) => b.met).length,
+    of: bars.length,
     period,
     periodWord: PERIOD_WORD[period] || 'weeks',
+    current: underWay && marked.length > 0 && marked[marked.length - 1] === last,
   }
 }
 

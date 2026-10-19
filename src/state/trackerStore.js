@@ -39,6 +39,7 @@ import { setSync, getSync } from './syncStore.js'
 import { haptic } from '../utils/haptics.js'
 import { initCheckinDevice, forgetCheckinDevice, forgetCheckinDeviceAccount, setLater } from './checkinDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
+import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
 
 let agent = null
 let did = null
@@ -65,6 +66,12 @@ let state = { ...INITIAL_STATE }
 // replace the record on the PDS with one built from {}. Those writes read the
 // record first, or refuse (confirmSingleton).
 let known = new Set()
+// Check-in occurrences as this device last saw them on the PDS (rkey → value),
+// from a load with no local write pending for that rkey, or from a drain that
+// wrote one. An occurrence's rkey is deterministic (D-2), so another device
+// may have written the same record since: the drain reads the PDS copy and
+// merges against this one (utils/checkinFlowMerge.js) instead of overwriting.
+const _occSeen = new Map()
 // Single-flight guard for stopping the clock (see stopClock): concurrent
 // stop/switch/double-tap callers share one in-flight promise so a running
 // session commits exactly once.
@@ -214,6 +221,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _lastSpaceKey = null
   _lastResyncAt = 0
   known = new Set()
+  _occSeen.clear()
   _confirming.clear()
   _spaceTrackerReads = new Map()
   _spaceFailStreak = new Map()
@@ -459,6 +467,7 @@ export async function load() {
         },
       )
     const publicOnly = (list) => (list || []).filter((r) => !spaceOf(r))
+    let occurrencesRead = false
     const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, timerRec, checkins, checkinRecords] = await Promise.all([
       svc.loadAllTrackers(agent, did, {
         onError: (substrate) => {
@@ -487,7 +496,13 @@ export async function load() {
       // undefined: the read failed, so whatever clock we have stands.
       keep(svc.loadRunningTimer(agent, did), undefined),
       keep(svc.loadCheckins(agent, did), undefined, 'checkins'),
-      keep(svc.loadCheckinRecords(agent, did), state.checkinRecords || []),
+      keep(
+        svc.loadCheckinRecords(agent, did).then((list) => {
+          occurrencesRead = true
+          return list
+        }),
+        state.checkinRecords || [],
+      ),
     ])
     if (gen !== sessionGen) return
     // atproto Spaces: anything the user keeps in a permissioned repo is invisible
@@ -503,6 +518,7 @@ export async function load() {
     if (gen !== sessionGen || seq < appliedLoadSeq) return
     appliedLoadSeq = seq
     const local = localWritesFor(token, queuedOps)
+    if (occurrencesRead) noteOccurrencesSeen(checkinRecords, local)
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
     const singletons = { preferences: held('preferences', preferences), progress: held('progress', progress), referral: held('referral', referral), profile: held('profile', profile), checkins: held('checkins', checkins) }
     const slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
@@ -958,11 +974,15 @@ async function _drainOutbox() {
       // Everything else about the queue — coalescing, retry, the 4xx drop — is
       // identical, which is the whole point of routing here rather than giving
       // spaces their own queue.
+      // A check-in occurrence is merged with the PDS copy first (_occSeen).
+      const occurrence = isOccurrencePut(op)
+      const record = occurrence ? await mergedOccurrence(op) : op.record
+      if (gen !== sessionGen) return
       if (op.type === 'put') {
         if (op.space) {
           await agent.com.atproto.space.putRecord({ space: op.space, repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
         } else {
-          await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
+          await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record })
         }
       } else if (op.space) {
         await agent.com.atproto.space.deleteRecord({ space: op.space, repo: did, collection: op.collection, rkey: op.rkey })
@@ -973,6 +993,7 @@ async function _drainOutbox() {
       // replaced it under the same key and must stay queued.
       await outbox.deleteOpIf(op.key, op)
       journalFlushed(op)
+      if (occurrence) occurrenceFlushed(op, record)
       setSync({ pending: await outbox.countOps(did) })
     } catch (e) {
       if (gen !== sessionGen) return
@@ -1816,6 +1837,18 @@ export async function cancelClock() {
   await clearRunningTimer()
 }
 
+// Put back a clock that startClock stopped, as it was (its startedAt,
+// category and note): the check-in's Undo after "Start the clock" stopped
+// another tracker's clock. Only when no clock runs. Resolves { ok }.
+export async function restoreClock(running) {
+  if (state.runningTimer || !running?.trackerUri || !Number.isFinite(Date.parse(running.startedAt || ''))) return { ok: false }
+  const next = { trackerUri: running.trackerUri, startedAt: running.startedAt, category: running.category ?? null, note: running.note ?? null }
+  set({ runningTimer: next })
+  persist()
+  await putRunningTimer(next)
+  return { ok: true }
+}
+
 // Change the running clock's category/note mid-session; re-put the singleton so
 // the change syncs across devices (coalesces on the self key).
 export function setClockCategory(category) {
@@ -2239,6 +2272,8 @@ function refuseLink(project, trackerUri) {
 // is derived from the linked tracker's goal and must never be hand-set.
 export function toggleMilestone(tracker, milestoneId) {
   const cur = currentTracker(tracker.uri) || tracker
+  // An archived project is read only, like every archived tracker's logging.
+  if (refuseArchived(cur)) return Promise.resolve({ ok: false })
   const target = (cur.value.milestones || []).find((m) => m.id === milestoneId)
   if (target?.trackerUri) {
     pushToast('This milestone completes automatically from its linked tracker.')
@@ -3458,8 +3493,79 @@ async function putOccurrence(rkey, value) {
   const list = prev ? state.checkinRecords.map((r) => (r.rkey === rkey ? rec : r)) : [...state.checkinRecords, rec].sort(svc.byOccurrence)
   set({ checkinRecords: list })
   persist()
-  await enqueuePut(collection, rkey, record)
+  await enqueueOccurrence(rkey, record)
   return rec
+}
+
+// An occurrence's put carries `base`, the PDS copy this device built it from
+// (as _occSeen knew it, else the base of the op it replaces), so a drain after
+// a restart can still merge. Journaled before the outbox read, so a load
+// landing meanwhile keeps the write.
+async function enqueueOccurrence(rkey, record) {
+  const collection = svc.TRACKER_COLLECTIONS.checkin
+  const key = outbox.opKey(did, collection, rkey)
+  const op = { key, id: newOpId(), did, type: 'put', collection, rkey, record, space: null, ts: Date.now() }
+  const queued = journal.get(key)
+  if (_occSeen.has(rkey)) op.base = _occSeen.get(rkey)
+  else if (queued && 'base' in queued.op) op.base = queued.op.base
+  else {
+    journalWrite(op)
+    const prev = await outbox.getOp(key).catch(() => null)
+    if (prev && 'base' in prev) op.base = prev.base
+  }
+  return enqueue(op)
+}
+
+// What the last load saw on the PDS, for every occurrence with no local write
+// still to lay over it.
+function noteOccurrencesSeen(records, local) {
+  const collection = svc.TRACKER_COLLECTIONS.checkin
+  const pending = (rkey) => local.has(outbox.opKey(did, collection, rkey))
+  const seen = new Set()
+  for (const r of records || []) {
+    if (!r?.rkey) continue
+    seen.add(r.rkey)
+    if (!pending(r.rkey)) _occSeen.set(r.rkey, r.value)
+  }
+  for (const rkey of [..._occSeen.keys()]) if (!seen.has(rkey) && !pending(rkey)) _occSeen.delete(rkey)
+}
+
+const isOccurrencePut = (op) => op.type === 'put' && !op.space && op.collection === svc.TRACKER_COLLECTIONS.checkin
+const isRecordNotFound = (e) =>
+  e?.code === 'RecordNotFound' || e?.status === 404 || /could not locate record/i.test(String(e?.message || ''))
+
+// The record an occurrence put writes: this device's copy merged with the
+// PDS's (utils/checkinFlowMerge.js), so another device's answers, entries
+// and finishedAt survive. A read that fails for good writes this device's
+// copy as before; a retryable failure leaves the op queued.
+async function mergedOccurrence(op) {
+  let server = null
+  try {
+    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection: op.collection, rkey: op.rkey })
+    server = res?.data?.value || null
+  } catch (e) {
+    if (!isRecordNotFound(e)) {
+      if (retryable(e)) throw e
+      return op.record
+    }
+  }
+  if (!server) return op.record
+  const base = _occSeen.has(op.rkey) ? _occSeen.get(op.rkey) : op.base ?? null
+  const merged = mergeOccurrenceValues(op.record, server, base)
+  return namesSpace(merged) ? op.record : merged
+}
+
+// After an occurrence put: what the PDS holds now is what this device saw.
+// With a newer local edit queued, that edit was built from this op's record,
+// so the record is its base. Otherwise the merged copy is shown here too.
+function occurrenceFlushed(op, written) {
+  const j = journal.get(op.key)
+  const newer = !!j && j.op.id !== op.id
+  _occSeen.set(op.rkey, newer ? op.record : written)
+  if (newer || written === op.record || sameOccurrence(written, op.record)) return
+  if (j) j.op = { ...j.op, record: written }
+  set({ checkinRecords: state.checkinRecords.map((r) => (r.rkey === op.rkey ? { ...r, value: written } : r)) })
+  persist()
 }
 
 // The entry URIs an occurrence lists, minus those that belong to `trackerUri`
@@ -3827,6 +3933,12 @@ export function occurrencesFor(checkinId, date) {
 // a check-in change, not on every store write like useTrackers).
 export function useCheckinConfig() {
   return useSyncExternalStore(subscribe, () => state.checkins)
+}
+// Is the check-ins record known (read, or confirmed absent)? A null
+// useCheckinConfig() alone can also mean the read failed (see `known`), and a
+// screen must not call that "No check-ins yet".
+export function useCheckinsKnown() {
+  return useSyncExternalStore(subscribe, () => singletonKnown('checkins'))
 }
 export function useCheckinOccurrences() {
   return useSyncExternalStore(subscribe, () => state.checkinRecords)

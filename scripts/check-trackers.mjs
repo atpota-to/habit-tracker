@@ -1,0 +1,328 @@
+#!/usr/bin/env node
+/**
+ * check-trackers — the Trackers screens' pure models against the preview
+ * fixture (plan P3.8, P4.1 to P4.3): the list's groups and row readings
+ * (utils/boardGroups.js, utils/boardTiles.js#rowReading), the board's tiles
+ * (tileModel), a tracker page's head, month, rows and foot
+ * (utils/trackerPage.js) and the log sheet's day, picks, write and words
+ * (utils/trackerPageLog.js). The figures are the artboards' (D4, D5, D6,
+ * D4b, DD3) at their moment, Sunday 18 October 2026, 20:20.
+ *
+ *   node scripts/check-trackers.mjs     → exits 0, prints a line per group
+ */
+
+// The fixture's zone and moment, with the global clock pinned to it: a few
+// kept metrics read `new Date()` themselves (data-map §4.4).
+process.env.TZ = 'UTC'
+const NOW_ISO = '2026-10-18T20:20:00'
+{
+  const Real = Date
+  const fixed = new Real(NOW_ISO).getTime()
+  class Pinned extends Real {
+    constructor(...a) {
+      super(...(a.length ? a : [fixed]))
+    }
+    static now() {
+      return fixed
+    }
+  }
+  globalThis.Date = Pinned
+}
+
+const { buildFixture } = await import('./preview/fixture.mjs')
+const tp = await import('../src/utils/trackerPage.js')
+const bt = await import('../src/utils/boardTiles.js')
+const bg = await import('../src/utils/boardGroups.js')
+const lg = await import('../src/utils/trackerPageLog.js')
+const { deriveGoalStatus } = await import('../src/utils/goals.js')
+
+let failures = 0
+let checks = 0
+function ok(cond, what) {
+  checks++
+  if (!cond) {
+    failures++
+    console.error(`  ✗ ${what}`)
+  }
+}
+const eq = (a, b, what) => ok(a === b, `${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`)
+async function group(name, fn) {
+  const before = failures
+  await fn()
+  console.log(`${failures === before ? '✓' : '✗'} ${name}`)
+}
+
+const now = new Date(NOW_ISO)
+const f = await buildFixture(undefined, now)
+const S = f.snapshot
+const ctx = { trackers: S.trackers, entriesByTracker: S.entriesByTracker }
+const T = (name) => S.trackers.find((t) => t.value.name === name)
+const E = (name) => S.entriesByTracker[T(name).uri] || []
+
+await group('icons and visibility words', () => {
+  eq(tp.glyphFor(T('Run')), 'run', 'Run wears the run glyph (its emoji)')
+  eq(tp.glyphFor(T('Reading')), 'book', 'Reading wears the book')
+  eq(tp.glyphFor({ substrate: 'number', value: { name: 'Coffee', inputMethod: 'counter' } }), 'count', 'no emoji, no word: the kind (a count)')
+  eq(tp.glyphFor({ substrate: 'number', value: { name: 'Evening jog' } }), 'run', 'a word in the name')
+  eq(tp.visibilityOf(T('Run')).word, 'Public', 'public')
+  eq(tp.visibilityOf(T('Mood')).word, 'Off your profile', 'unlisted reads off your profile')
+  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/1', value: {} }).kind, 'space', 'a space URI')
+  eq(tp.visibilityOf({ value: {} }).word, 'Off your profile', 'absent visibility is off your profile')
+})
+
+await group('list rows (D4)', () => {
+  const row = (n) => bt.rowReading(T(n), E(n), { now, ctx })
+  eq(row('Water'), '5 of 8 glasses', 'Water')
+  eq(row('Stretch'), '5-day streak', 'Stretch')
+  eq(row('Mood'), 'Not rated yet · off your profile', 'Mood')
+  eq(row('Run'), '14.1 of 20 km this week', 'Run')
+  eq(row('Strength'), '2 of 3 sessions this week', 'Strength')
+  eq(row('Garden log'), 'Last note Thursday', 'Garden log')
+  eq(row('Reading'), '1h 06m today', 'Reading')
+  eq(row('Kitchen reno'), '5 of 9 steps', 'Kitchen reno')
+  eq(row('Meditate'), '13-day streak', 'Meditate')
+  eq(row('Weight'), '71.4 kg today', 'Weight')
+  const running = { trackerUri: T('Reading').uri, startedAt: new Date(now.getTime() - 42 * 60000).toISOString() }
+  eq(bt.rowReading(T('Reading'), E('Reading'), { now, ctx, running, liveSeconds: 42 * 60 }), 'Running · 42m', 'a running clock')
+  ok(bt.rowReading({ ...T('Run'), value: { ...T('Run').value, archivedAt: '2026-10-10T10:00:00Z' } }, E('Run'), { now }).startsWith('Archived'), 'archived')
+})
+
+await group('groups by check-in and by folder', () => {
+  const groups = bg.checkinGroups({
+    trackers: S.trackers,
+    checkins: S.checkins,
+    records: S.checkinRecords,
+    entriesByTracker: S.entriesByTracker,
+    now,
+    device: (id) => f.device.settings[id],
+    later: () => [],
+  })
+  eq(groups.map((g) => g.title).join(' | '), 'Evening check-in | Morning check-in | Not in a check-in', 'the order: due, done, none')
+  eq(groups[0].meta, '20:30 · 6 to go', 'the evening reads its time and what is left (D4)')
+  eq(groups[0].state, 'active', 'the evening is active')
+  eq(groups[1].meta, 'Done 07:12 · 2', 'the morning is done, with its count (D4)')
+  eq(groups[1].doneAt, '07:12', 'finished at')
+  eq(groups[0].trackers.map((t) => t.value.name).join(','), 'Water,Stretch,Mood,Run,Strength,Garden log', 'the evening holds its six in order')
+  eq(groups[2].trackers.map((t) => t.value.name).join(','), 'Reading,Kitchen reno', 'the rest')
+  eq(bg.countTrackers(groups), 10, 'ten trackers, each once (Mood is in two check-ins)')
+  const none = bg.checkinGroups({ trackers: S.trackers, checkins: null, now })
+  ok(none.length === 1 && none[0].title === null && none[0].trackers.length === 10, 'no check-ins: one untitled group')
+  const searched = bg.filterGroups(groups, 'garlic')
+  eq(bg.countTrackers(searched), 0, 'search reads names and descriptions, not entries')
+  eq(bg.countTrackers(bg.filterGroups(groups, 'slugs')), 1, 'a description matches (Garden log)')
+  const folders = bg.folderGroups(S.trackers, S.folders)
+  eq(folders.map((g) => `${g.title}:${g.trackers.length}`).join(','), 'Body:7,Home:3', 'the two folders')
+  const desc = bg.folderGroups(S.trackers, [...S.folders, { uri: 'at://x/space/to.atpota.tracker.group/abc/did:x/to.atpota.tracker.folder/1', space: 'x', value: { name: 'Crew', members: [T('Run').uri] } }])
+  ok(!desc.some((g) => g.title === 'Crew'), 'a group space descriptor is never a folder')
+})
+
+await group('board tiles (D5, DD3)', () => {
+  const tile = (n) => bt.tileModel(T(n), E(n), { now, ctx })
+  const run = tile('Run')
+  eq(run.kind, 'bars', 'Run is bars')
+  eq(`${run.value} ${run.unit}`, '14.1 of 20 km', 'Run 14.1 of 20 km')
+  eq(run.chart.pending, 5.9, "today's dashed bar is what is left")
+  eq(run.chart.values.filter((v) => v != null).join(','), '8,6.1', 'Thursday and Saturday')
+  eq(tile('Water').kind, 'ring', 'Water is a ring')
+  eq(`${tile('Water').chart.value}/${tile('Water').chart.max}`, '5/8', '5 of 8')
+  ok(tile('Water').action?.kind === 'step', 'Water has its plus')
+  eq(tile('Stretch').kind, 'boxes', 'Stretch is day boxes')
+  eq(`${tile('Stretch').value} ${tile('Stretch').unit}`, '5 days running', '5 days running')
+  eq(tile('Stretch').chart.days.join(','), 'missed,done,done,done,done,done,pending', "this week's boxes")
+  eq(tile('Mood').kind, 'line', 'Mood is a line')
+  eq(tile('Mood').meta, 'Average 3.3 · not rated today', 'Mood meta (D5)')
+  eq(tile('Mood').metaShort, 'Average 3.3', 'Mood meta on desktop (DD3)')
+  eq(tile('Strength').kind, 'session', 'Strength is its last session')
+  eq(tile('Strength').chart.rows.join(' | '), 'Squat 5×5 · 80 kg | Bench 5×5 · 55 kg', "Thursday's rows (DD3)")
+  eq(tile('Strength').meta, '2 of 3 this week', 'Strength meta')
+  eq(tile('Garden log').kind, 'quote', 'Garden log is its last note')
+  eq(tile('Garden log').chart.when, 'Thursday', 'written Thursday')
+  eq(tile('Weight').kind, 'trend', 'Weight is a trend')
+  eq(tile('Weight').meta, '−0.6 kg this month', 'Weight moved this month (DD3)')
+  eq(tile('Reading').kind, 'split', 'Reading is time by category')
+  eq(tile('Reading').value, '4h 31m', 'Reading this week')
+  eq(tile('Kitchen reno').kind, 'steps', 'a project is steps')
+  eq(tile('Kitchen reno').caption, 'Next: Splashback', 'next step (D5)')
+  const last = bt.tileModel(T('Run'), E('Run'), { now, weekOffset: -1, ctx })
+  ok(last.chart.pending === false && last.value === '19.8', `last week has no pending bar and its own total: ${last.value}`)
+})
+
+await group("a tracker's page (D6)", () => {
+  const h = tp.heroModel(T('Run'), E('Run'), { now, ctx })
+  eq(`${h.label}|${h.value}|${h.unit}|${h.note}`, 'This week|14.1|of 20 km|5.9 km to go this week.', 'the head')
+  ok(h.progress && h.progress.value === 14.1 && h.progress.max === 20, 'the bar')
+  const m = tp.monthModel(T('Run'), E('Run'), now, now)
+  eq(m.done.join(','), '2,4,7,9,11,15,17', 'October runs')
+  eq(m.meta, '47.6 km · 7 days', 'the month total')
+  eq(m.startWeekday, 3, 'October 2026 starts on a Thursday')
+  eq(m.today, 18, 'today')
+  ok(m.hasPrev && !m.hasNext, 'September is there, November is not yet')
+  eq(tp.goalRowWords(T('Run')), '20 km a week', 'the goal row')
+  eq(tp.goalRowWords(T('Water')), '8 glasses a day', 'a latest target reads per day')
+  eq(tp.goalRowWords(T('Mood')), 'No goal', 'an open tracker')
+  eq(tp.goalRowWords(T('Kitchen reno')), null, 'a project has steps, not a goal')
+  eq(tp.askedIn(T('Run'), S.checkins.value.checkins).words, 'Evening check-in', 'asked in')
+  eq(tp.askedIn(T('Reading'), S.checkins.value.checkins).words, 'Not in a check-in', 'not asked')
+  eq(tp.askedIn(T('Mood'), S.checkins.value.checkins).list.length, 2, 'Mood is in two')
+  const hw = tp.heroModel(T('Water'), E('Water'), { now, ctx })
+  eq(`${hw.label} ${hw.value} ${hw.unit} · ${hw.note}`, 'Today 5 of 8 glasses · 3 glasses to go today.', 'Water head')
+  const hk = tp.heroModel(T('Kitchen reno'), [], { now, ctx })
+  eq(`${hk.value} · ${hk.note.split(',')[0]}`, '5 of 9 · Next: Splashback', 'project head')
+  const foot = tp.mainAction(T('Run'), E('Run'), null, { ctx, now })
+  eq(`${foot.quick.label} | ${foot.main.label}`, '5 km | Log Run', "the foot: the first preset and the main action")
+  eq(tp.mainAction(T('Reading'), E('Reading'), null, { now }).main.kind, 'start', 'a clock starts')
+  eq(tp.mainAction(T('Reading'), E('Reading'), { trackerUri: T('Reading').uri }, { now }).main.kind, 'stop', 'and stops')
+  eq(tp.mainAction(T('Kitchen reno'), [], null, { ctx, now }).main.label, 'Mark Splashback done', 'the next manual step')
+  const conn = { ...T('Weight'), value: { ...T('Weight').value, connection: { collection: 'app.bsky.feed.post' } } }
+  ok(!tp.mainAction(conn, [], null, { now }).main && /automatically/.test(tp.mainAction(conn, [], null, { now }).reason), 'connected: no action, a reason')
+  const hist = tp.historyItems(T('Run'), E('Run'), { now, limit: 2 })
+  eq(hist.map((x) => `${x.day} ${x.reading}${x.text ? ` ${x.text}` : ''}`).join(' | '), 'Yesterday 6.1 km | Thu 15 8.0 km Hill repeats. Legs gone.', 'history, newest first with notes')
+  eq(tp.historyItems(T('Strength'), E('Strength'), { now, limit: 1 })[0].reading, 'Bench 5×5 · 55 kg', 'a dataset row reads as words')
+  eq(tp.weekStats(T('Weight'), E('Weight'), now)[0].label, 'Average', 'a measurement averages, never totals')
+})
+
+await group('the log sheet (D4b)', () => {
+  eq(lg.logDateFor('today', null, now), '2026-10-18', 'today')
+  eq(lg.logDateFor('yesterday', null, now), '2026-10-17', 'yesterday')
+  eq(lg.logDateFor('pick', '2026-10-14', now), '2026-10-14', 'a picked day')
+  eq(lg.logDateFor('pick', '2026-10-19', now), null, 'never a future day')
+  eq(lg.dayChoiceFor('2026-10-17', now), 'yesterday', 'a date back to its chip')
+  const p = lg.amountPlan(T('Run'), E('Run'), '2026-10-18', { now })
+  eq(p.mode, 'add', 'a summing goal adds')
+  eq(p.initial, 5.9, 'it starts at what reaches the goal')
+  eq(p.picks.map((x) => `${x.label}${x.sub ? ` (${x.sub})` : ''}`).join(', '), '5 km, 5.9 km (reaches 20), 10 km', 'the picks (D4b)')
+  eq(lg.logLabel('amount', { value: 5.9, unit: 'km', scale: 1, plan: p }), 'Log 5.9 km', 'Log 5.9 km')
+  const w = lg.numberWrite(T('Run'), p, '2026-10-18', 5.9, '')
+  ok(w.call === 'logNumber' && w.value === 59 && w.opts.op === 'add' && w.opts.date === '2026-10-18', `adds 59 (scaled) today: ${JSON.stringify(w)}`)
+  const past = lg.amountPlan(T('Run'), E('Run'), '2026-10-17', { now })
+  ok(past.hint.includes('6.1 km already') && !past.picks.some((x) => x.sub), 'a past day says what it has and offers no reaching pick')
+  const pw = lg.amountPlan(T('Weight'), E('Weight'), '2026-10-18', { now })
+  ok(pw.mode === 'set' && pw.initial === 71.4 && /Saving changes it/.test(pw.hint), 'a measurement sets the day')
+  eq(lg.logLabel('amount', { value: 71.2, unit: 'kg', scale: 1, plan: pw }), 'Set to 71.2 kg', 'and says so')
+  ok(lg.numberWrite(T('Weight'), pw, '2026-10-18', 71.2, '').call === 'editDay', 'an existing day is edited')
+  const edit = lg.amountPlan(T('Run'), E('Run'), '2026-10-17', { now, edit: true })
+  ok(edit.mode === 'set' && edit.initial === 6.1, 'History edit sets the day it opened')
+  const pc = lg.amountPlan(T('Water'), E('Water'), '2026-10-18', { now })
+  ok(pc.initial === 6 && pc.step === 1, 'a count starts one past today')
+  eq(lg.logKindOf(T('Mood')), 'rating', 'Mood rates')
+  eq(lg.logKindOf(T('Garden log')), 'note', 'Garden log notes')
+  eq(lg.logKindOf(T('Strength')), 'form', 'Strength is a form')
+  eq(lg.logKindOf(T('Reading')), 'session', 'Reading is a session')
+  eq(lg.privacyFor(T('Run')).text, 'Run is public, so this entry and its note will be too.', 'the public sentence (D4b)')
+  ok(/off your profile.*looked up/.test(lg.privacyFor(T('Mood')).text), 'off your profile, honestly')
+  eq(lg.sheetHeading(T('Run'), E('Run'), { now, ctx }).description, 'This week: 14.1 of 20 km', 'the line under the title')
+  ok(/project/.test(lg.refusalFor(T('Kitchen reno'))), 'a project is ticked on its page')
+  eq(lg.loggableTrackers(S.trackers).length, 9, 'the picker leaves the project out')
+  ok(!lg.refusalFor(T('Run')), 'Run takes entries')
+})
+
+await group('one figure everywhere (review fixes)', () => {
+  // A summed goal that is not weekly: the tile, the row and the head all read the goal engine.
+  const days = ['2026-10-05', '2026-10-06', '2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18']
+  const drink = (period) => ({
+    uri: `at://did:plc:t/to.atpota.tracker.number/${period}`,
+    substrate: 'number',
+    value: {
+      name: 'Juice',
+      inputMethod: 'value',
+      unit: 'L',
+      scale: 1,
+      goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: period === 'day' ? 20 : 1000, ...(period === 'all' ? {} : { period, scope: 'current' }) },
+    },
+  })
+  const es = days.map((d) => ({ rkey: d, value: { date: d, value: 15 } }))
+  for (const period of ['day', 'month', 'all']) {
+    const t = drink(period)
+    const tile = bt.tileModel(t, es, { now, ctx })
+    const hero = tp.heroModel(t, es, { now, ctx })
+    const row = bt.rowReading(t, es, { now, ctx })
+    eq(tile.value, hero.value, `${period}: the tile's figure is the head's`)
+    ok(row.startsWith(`${hero.value} of`), `${period}: the row reads the head's figure: ${row} vs ${hero.value}`)
+  }
+  eq(bt.tileModel(drink('day'), es, { now, ctx }).note, '0.5 L to go today', 'a daily sum says today')
+  eq(bt.tileModel(drink('all'), es, { now, ctx }).note, '86.5 L to go', 'an all-time sum has no scope')
+  eq(bt.tileModel(T('Run'), E('Run'), { now, ctx }).value, '14.1', 'a weekly sum still adds the week')
+
+  // A latest target that is not per day reads the last reading, never a false 0.
+  const scale = {
+    uri: 'at://did:plc:t/to.atpota.tracker.number/scale',
+    substrate: 'number',
+    value: { name: 'Scale', visibility: 'public', inputMethod: 'value', unit: 'kg', scale: 1, goal: { type: 'reach', basis: 'value', aggregation: 'latest', direction: 'decrease', targetValue: 700 } },
+  }
+  const morning = new Date('2026-10-18T07:00:00')
+  const weigh = [{ rkey: 'a', value: { date: '2026-10-17', value: 718 } }]
+  const hs = tp.heroModel(scale, weigh, { now: morning })
+  eq(`${hs.label}|${hs.value}|${hs.unit}|${hs.note}`, 'Latest|71.8|of 70 kg|1.8 kg to lose.', 'the head reads the last weigh-in')
+  eq(bt.rowReading(scale, weigh, { now: morning }), '71.8 of 70 kg', 'and so does the row')
+  eq(bt.tileModel(scale, weigh, { now: morning }).value, '71.8', 'and the tile')
+  eq(tp.heroModel(scale, [], { now: morning }).value, null, 'nothing logged prints nothing')
+  eq(tp.heroModel(T('Water'), E('Water'), { now, ctx }).value, '5', 'a per-day target still reads today')
+
+  // The same target as another client writes it, with a daily cadence or a
+  // day period: a weight to come down to is still a reading, never today's
+  // 0 read as met before the weigh-in (deriveGoalStatus says 71.8, not met).
+  for (const extra of [{ cadence: { frequency: 'daily' } }, { period: 'day', scope: 'current' }, { cadence: { frequency: 'daily' }, period: 'day' }]) {
+    const tag = JSON.stringify(extra)
+    const daily = { ...scale, value: { ...scale.value, goal: { ...scale.value.goal, ...extra } } }
+    const st = deriveGoalStatus(daily, weigh, { now: morning })
+    eq(`${st.current}|${st.met}`, '71.8|false', `${tag}: the engine reads the last weigh-in`)
+    eq(tp.latestPerDay(daily.value.goal), false, `${tag}: a decrease is not a per-day benchmark`)
+    eq(tp.goalScopeOf(daily.value.goal), null, `${tag}: so it has no day scope`)
+    const hd = tp.heroModel(daily, weigh, { now: morning })
+    eq(`${hd.label}|${hd.value}|${hd.unit}|${hd.note}`, 'Latest|71.8|of 70 kg|1.8 kg to lose.', `${tag}: the head reads the last weigh-in`)
+    eq(bt.rowReading(daily, weigh, { now: morning }), '71.8 of 70 kg', `${tag}: and so does the row`)
+    const tl = bt.tileModel(daily, weigh, { now: morning })
+    eq(`${tl.value}|${tl.unit}`, '71.8|kg', `${tag}: and the tile`)
+    eq(tp.goalRowWords(daily), '70 kg', `${tag}: the goal row has no "a day"`)
+    eq(tp.heroModel(daily, [], { now: morning }).value, null, `${tag}: nothing logged prints nothing`)
+    // Once today is weighed, every surface reads today's figure.
+    const today = [...weigh, { rkey: 'b', value: { date: '2026-10-18', value: 699 } }]
+    const ht = tp.heroModel(daily, today, { now: morning })
+    eq(`${ht.value}|${ht.note}`, '69.9|At or under 70 kg.', `${tag}: today's weigh-in under the target`)
+    eq(deriveGoalStatus(daily, today, { now: morning }).met, true, `${tag}: and the engine agrees`)
+    eq(bt.rowReading(daily, today, { now: morning }), '69.9 of 70 kg', `${tag}: the row too`)
+  }
+  // A climbing per-day target keeps its day, whatever writes it.
+  const glasses = { ...T('Water'), value: { ...T('Water').value, goal: { ...T('Water').value.goal, direction: undefined } } }
+  eq(tp.latestPerDay(glasses.value.goal), true, 'no direction climbs, so it is per day')
+  eq(tp.goalRowWords(glasses), '8 glasses a day', 'and says so')
+
+  // History's Edit can clear a note; a fresh log over a logged day keeps it.
+  const pe = { mode: 'set', existing: 8 }
+  eq(lg.numberWrite(T('Run'), pe, '2026-10-15', 8, '', { seededNote: true }).opts.note, '', 'an emptied note clears')
+  eq(lg.numberWrite(T('Run'), pe, '2026-10-15', 8, '').opts.note, undefined, 'an unseen note is kept')
+
+  // Asked in: paused check-ins do not ask; names never double "check-in".
+  eq(tp.askedIn(T('Mood'), S.checkins.value.checkins).words, 'Evening check-in', 'the paused Mood check-in is left out')
+  eq(tp.askedIn(T('Mood'), [{ id: 'm', name: 'Mood', trackers: [T('Mood').uri], paused: true }]).words, 'Mood check-in, paused', 'only a paused one says so')
+  eq(tp.askedIn(T('Run'), [{ id: 'x', name: 'Morning check-in', trackers: [T('Run').uri] }]).words, 'Morning check-in', 'no "check-in check-in"')
+  eq(tp.askedIn(T('Run'), [{ id: 'x', name: 'Morning', trackers: [T('Run').uri] }, { id: 'y', name: 'Evening', trackers: [T('Run').uri] }]).words, 'Morning and Evening', 'two by name')
+
+  // Words.
+  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/1', value: {} }).word, 'A private space', 'the space word (spec §7)')
+  ok(/Sep/.test(tp.historyItems(T('Run'), E('Run'), { now }).find((x) => x.date < '2026-10-01')?.day || ''), 'an earlier month carries its month')
+  eq(tp.historyItems(T('Run'), E('Run'), { now }).find((x) => x.date === '2026-10-15')?.day, 'Thu 15', 'this month does not')
+  eq(lg.sheetHeading(T('Garden log'), E('Garden log'), { now, ctx }).title, 'Add a note to Garden log', 'a note sheet says so')
+  eq(lg.sheetHeading(T('Mood'), E('Mood'), { now, ctx }).title, 'Rate Mood', 'a rating sheet rates')
+  eq(lg.sheetHeading(T('Run'), E('Run'), { now, ctx }).title, 'Log Run', 'an amount logs')
+  eq(tp.mainAction(T('Mood'), E('Mood'), null, { now }).main.label, 'Rate Mood', 'the foot rates too')
+  const st = tp.mainAction(T('Stretch'), [], null, { now }).quick
+  ok(st.label === 'Mark done' && st.pressed === false, `an undone yes/no offers Mark done: ${st.label}`)
+  const conn = { ...T('Weight'), value: { ...T('Weight').value, connection: { collection: 'com.example.scale.reading' } } }
+  ok(!/com\.example/.test(tp.mainAction(conn, [], null, { now }).reason + lg.refusalFor(conn)), 'a connected source is never an NSID')
+  ok(/Bluesky posts/.test(lg.refusalFor({ ...conn, value: { ...conn.value, connection: { collection: 'app.bsky.feed.post' } } })), 'a known source by name')
+  eq(lg.longDay('2026-10-17', 'en-GB'), 'Saturday 17 October', 'a long day in a locale')
+
+  // The foot's quick pick follows the sum-goal rule: Run's "5 km" adds.
+  const runPick = tp.mainAction(T('Run'), E('Run'), null, { ctx, now }).quick
+  const pw2 = lg.presetWrite(T('Run'), runPick.preset)
+  ok(pw2.opts.op === 'add' && pw2.value === 50 && /^Add 5 km to Run/.test(runPick.ariaLabel), `a summed goal's pick adds: ${JSON.stringify(pw2)} ${runPick.ariaLabel}`)
+  eq(lg.presetWrite(T('Weight'), { value: 714, op: 'set' }).opts.op, 'set', 'a measurement pick sets')
+
+  // Track this too drops what acts for the owner.
+  const foreign = tp.foreignCopy({ name: 'X', share: { enabled: true, every: 1 }, engagement: 'mutuals', milestones: [{ id: 'a', title: 'Step', trackerUri: 'at://did:plc:o/to.atpota.tracker.number/1', done: true }] })
+  ok(!('share' in foreign) && !('engagement' in foreign) && !foreign.milestones[0].trackerUri && foreign.milestones[0].done === false && foreign.milestones[0].title === 'Step', `a foreign copy: ${JSON.stringify(foreign)}`)
+})
+
+console.log(`\n${checks - failures} of ${checks} checks passed`)
+process.exit(failures ? 1 : 0)

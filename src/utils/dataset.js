@@ -161,9 +161,14 @@ export function fieldsToRows(fields, makeId = generateRkey) {
   }))
 }
 
-/** Stored `#rollup[]` → editable draft rows. */
+/** Stored `#rollup[]` → editable draft rows (a stored unit and scale ride along, so an edit keeps them). */
 export function rollupsToRows(rollups, makeId = generateRkey) {
-  return (rollups || []).map((r) => ({ id: makeId(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
+  return (rollups || []).map((r) => {
+    const row = { id: makeId(), key: r.key || '', label: r.label || '', expr: r.expr || '' }
+    if (r.unit) row.unit = r.unit
+    if (r.scale != null) row.scale = r.scale
+    return row
+  })
 }
 
 /** Does a rollup expression parse against these field keys? */
@@ -179,11 +184,13 @@ export function isValidExpr(expr, fieldKeys) {
 /** Draft rollup rows → the lexicon `#rollup[]`; a row that does not parse is dropped. undefined when none remain. */
 export function serializeRollups(rows, fieldKeys = []) {
   const out = (rows || [])
-    .map((r) => ({ key: (r.key || '').trim() || slug(r.label), label: (r.label || '').trim(), expr: (r.expr || '').trim() }))
+    .map((r) => ({ key: (r.key || '').trim() || slug(r.label), label: (r.label || '').trim(), expr: (r.expr || '').trim(), unit: (r.unit || '').trim(), scale: r.scale }))
     .filter((r) => r.key && r.expr && isValidExpr(r.expr, fieldKeys))
     .map((r) => {
       const o = { key: r.key, expr: r.expr }
       if (r.label) o.label = r.label
+      if (r.unit) o.unit = r.unit.slice(0, 32)
+      if (r.scale != null && Number.isFinite(Number(r.scale))) o.scale = Math.max(0, Math.min(6, Math.floor(Number(r.scale))))
       return o
     })
   return out.length ? out : undefined

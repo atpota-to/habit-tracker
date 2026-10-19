@@ -22,6 +22,24 @@
   --safe-top: 0px;
 }
 
+/* A sub-page that brings its own flow foot (D6: "5 km · Log a run") marks
+   its <main> with data-tabbar="off": under 1000px the tab bar steps aside
+   and the foot is the bottom bar (spec §4.1), as the artboards draw it.
+   Toasts then clear the foot instead of the tab bar. */
+@media (max-width: 999.98px) {
+  .shell:has(main[data-tabbar='off']) .tabs {
+    display: none;
+  }
+
+  .shell:has(main[data-tabbar='off']) .column {
+    padding-bottom: 0;
+  }
+
+  :global(html):has(main[data-tabbar='off']) {
+    --tabbar-h: calc(68px + max(30px, calc(var(--safe-bottom) + 12px)));
+  }
+}
+
 @media (min-width: 1000px) {
   .shell {
     display: flex;

@@ -252,7 +252,7 @@ The tile grid. Artboards: D5 (two columns, 10px), DD3 (auto-fill, 220px or wider
 
 #### Inspector (`Inspector.jsx`)
 The desktop panel for the selected item. Artboard: DD3.
-- Props: `{ title, headingLevel = 2, titleId, actions, onClose, closeLabel = 'Close panel', foot, label, sticky = true, as = 'aside', className, children }`
+- Props: `{ title, headingLevel = 2, titleId, icon, titleFocusable = false, actions, onClose, closeLabel = 'Close panel', foot, label, sticky = true, as = 'aside', className, children }`; `icon` is a leading mark before the title (DD3's tracker swatch, a `RowIcon`); `titleFocusable` lets a screen move focus to the heading when the panel opens (and back to the item that opened it on close, which is the screen's job).
 - States: 340px on `--surface` with a rule on its left; the body scrolls; `foot` (the primary, "5 km · Log a run") stays at the bottom; `sticky` keeps it in view (`--inspector-h`, the viewport by default).
 - Accessibility: an `<aside>` labelled by its title; Close is a 44px named button.
 

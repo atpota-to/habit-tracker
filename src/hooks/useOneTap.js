@@ -1,7 +1,8 @@
 // Binds utils/oneTap.js#oneTapFor to the store, the clock and the log sheet:
 // one call gives a list row its button (D4, Home without a due check-in).
 import { useCallback } from 'react'
-import { stepCounter, tapToggle, startClock, stopClock, useClock, useTrackers } from '../state/trackerStore.js'
+import { stepCounter, tapToggle, useClock, useTrackers } from '../state/trackerStore.js'
+import { startClockWithToast, stopClockWithToast } from './useTrackerClock.js'
 import { openLogSheet } from '../app/overlays.js'
 import { openTracker } from '../app/nav.js'
 import { oneTapFor } from '../utils/oneTap.js'
@@ -25,10 +26,11 @@ export function useOneTap(tracker) {
         return void tapToggle(tracker, entries)
       case 'step':
         return void stepCounter(tracker, step || 1)
+      // Starting stops a clock running elsewhere; both say what they logged.
       case 'start':
-        return void startClock(tracker)
+        return void startClockWithToast(tracker)
       case 'stop':
-        return void stopClock()
+        return void stopClockWithToast()
       case 'sheet':
         return void openLogSheet(tracker.uri)
       case 'open':

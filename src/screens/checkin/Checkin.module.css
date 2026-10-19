@@ -1,0 +1,355 @@
+/* The check-in flow (D2, D2b, D2c on a phone; DD2 from 1000px). The card,
+   the inputs and the side panels are ui/ primitives; this lays them out on
+   the check-in page. */
+
+/* FocusLayout's column, widened and tightened for the card (the doubled
+   class wins over the layout's own .body whatever order the sheets load). */
+.flowBody.flowBody {
+  max-width: none;
+  padding: 10px 12px calc(12px + var(--safe-bottom));
+  gap: 10px;
+}
+
+@media (min-width: 1000px) {
+  .flowBody.flowBody {
+    padding: 20px clamp(16px, 4vw, 40px) 20px;
+    gap: 16px;
+    align-items: center;
+  }
+}
+
+/* The undo strip. Always mounted, so its status region is there before the
+   first answer speaks; with nothing to say it takes no room on a phone and
+   keeps its place (empty) on desktop, so the card doesn't jump. */
+.stripRow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stripRow[data-empty] {
+  height: 0;
+  margin-bottom: -10px;
+  overflow: hidden;
+}
+
+/* On a phone a long reading ("Strength: same as Thursday") wraps onto a
+   second line instead of being cut short. */
+@media (max-width: 999.98px) {
+  .stripRow .strip {
+    height: auto;
+    min-height: 48px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .stripRow .strip [role='status'] > span:last-child {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+@media (min-width: 1000px) {
+  .stripRow {
+    align-items: center;
+    width: 100%;
+  }
+
+  .stripRow[data-empty] {
+    height: 44px;
+    margin-bottom: 0;
+  }
+
+  .stripRow[data-empty] .strip {
+    background: transparent;
+  }
+}
+
+/* Queue, card, context. On a phone only the card: it fills what is left,
+   and a card taller than the window (the workout's "Change it first" with
+   two lifts) grows and the page scrolls, never a scroller inside it. */
+.stage {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 1000px) {
+  .stage {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: center;
+    align-items: flex-start;
+    gap: var(--s-8);
+  }
+}
+
+.cardCol {
+  flex: 1 0 auto;
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (min-width: 1000px) {
+  .cardCol {
+    flex: 1 1 520px;
+    max-width: 640px;
+    min-width: 0;
+    min-height: 0;
+  }
+}
+
+.card {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The card's own phone height is its column's (100%); here it is at least
+   that, and as tall as what it holds. */
+.cardCol > .card[data-layout='phone'] {
+  flex: 1 0 auto;
+  height: auto;
+}
+
+@media (min-width: 1000px) {
+  .card {
+    flex: none;
+  }
+}
+
+/* DD2's two 240px columns. */
+.side {
+  flex: 0 1 var(--focus-col-w);
+  min-width: 0;
+  padding-top: var(--s-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.footHint {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--checkin-dim);
+}
+
+.keys {
+  margin: 0;
+  padding: 0 var(--s-4);
+  text-align: center;
+  font-size: var(--fs-caption);
+  line-height: 20px;
+  font-weight: var(--fw-semibold);
+  color: var(--checkin-faint);
+}
+
+.loading {
+  margin: auto;
+  color: var(--checkin-dim);
+}
+
+.none {
+  margin-top: var(--s-10);
+}
+
+/* ---- inputs that aren't a single primitive ---- */
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.simple {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.simpleText {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  color: var(--l-on-solid-dim);
+}
+
+.repeat {
+  display: flex;
+  flex-direction: column;
+}
+
+.timeStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* A line the card says back (an amount of 0); it takes no room while empty. */
+.cardNote {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--l-on-solid);
+}
+
+.cardNote:empty {
+  margin-top: -10px;
+}
+
+/* ---- the workout form on the card (D2c "Change it first") ---- */
+
+.wForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-card);
+  background: var(--on-solid-wash);
+  color: var(--l-on-solid);
+}
+
+/* Focus lands here when the form opens on a phone; it is not a control. */
+.wForm:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Every row shows: the card grows to hold them (see .cardCol > .card). */
+.wRows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wRow {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.wRow + .wRow {
+  padding-top: 10px;
+  box-shadow: inset 0 1px 0 var(--l-on-solid-line);
+}
+
+.wLegend {
+  padding: 0 52px 6px 0;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+}
+
+.wRemove {
+  flex: none;
+}
+
+.wGrid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px;
+}
+
+.wField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wField[data-wide] {
+  grid-column: 1 / -1;
+}
+
+/* Desktop: a row on one line (the name takes two columns), so a two-lift
+   session fits the window with the card's foot. */
+.wForm[data-layout='desktop'] .wGrid {
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-auto-flow: row dense;
+}
+
+.wForm[data-layout='desktop'] .wField[data-wide] {
+  grid-column: span 2;
+}
+
+.wLabel {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--l-on-solid-dim);
+}
+
+.wInput {
+  width: 100%;
+  height: var(--target);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-segment);
+  background: var(--on-solid-wash);
+  box-shadow: inset 0 0 0 1.5px var(--l-on-solid-line);
+  color: var(--l-on-solid);
+  caret-color: currentColor;
+  font-family: var(--font-text);
+  font-size: var(--fs-row);
+  font-weight: var(--fw-semibold);
+  appearance: none;
+}
+
+.wInput:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2.5px var(--l-on-solid);
+}
+
+select.wInput option {
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.wCheck {
+  grid-column: 1 / -1;
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-row-sm);
+  font-weight: var(--fw-bold);
+}
+
+.wCheck input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--l-on-solid);
+}
+
+.wError {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+}
+
+.wActions {
+  display: flex;
+  gap: 8px;
+}

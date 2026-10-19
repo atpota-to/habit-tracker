@@ -1,29 +1,315 @@
-// A check-in's summary (placeholder; P3.7 builds it): every answer still
-// changeable, what is public, the streak.
-import { useId } from 'react'
-import { useParams } from 'react-router-dom'
-import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { HOME_PATH, useGoBack } from '../../app/nav.js'
-import { BuiltIn } from '../Placeholder.jsx'
+// A check-in's summary (plan P3.7; artboard D3): every answer as a row in
+// the check-in's order, each one reopening its card to change it; what was
+// said no to and what waits for later; the streak with its rule printed; a
+// challenge an answer counted in; the one privacy sentence, from the
+// visibilities of what was answered; Done goes home.
+//
+// It is the end of the flow, so no top bar: the date, the title, the rows,
+// and Done at the foot under the thumb (Esc does the same). The answer that
+// ended the flow keeps its undo strip here (spec §2.2): its Undo goes back to
+// that card with the plan (hooks/useCheckinFlow.js reverts it there).
+// Auto-share previews held during the check-in (app/overlays.js) open here,
+// since this route isn't the cards. D3's "Share to Bluesky" waits for the
+// composer (plan P6.14).
+import { useCallback, useId, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Screen } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
+import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
+import { useShortcuts } from '../../app/keyboard.js'
+import { useTrackers, challengeSelfProgress } from '../../state/trackerStore.js'
+import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
+import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { substrateOf } from '../../constants/kinds.js'
+import { labelOf } from '../../utils/labels.js'
+import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
+import { challengeLifecycle } from '../../utils/challenge.js'
+import { readingText, valueFormatter } from '../../utils/challengeView.js'
+import {
+  answerReading,
+  cardKindFor,
+  challengePeriodWords,
+  laterWords,
+  lastSessionBefore,
+  longDate,
+  occurrenceEntries,
+  privacySentence,
+  sequenceFor,
+  streakWords,
+  summaryLine,
+  summaryOccurrence,
+  weekdayName,
+} from '../../utils/checkinFlow.js'
+import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, UndoStrip } from '../../ui'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { TrackerGlyph } from './trackerGlyph.jsx'
 import { useCheckinName } from './useCheckinName.js'
-import s from '../Screens.module.css'
+import s from './CheckinDone.module.css'
+
+const colorOf = (t) => labelOf(t) || 'grey'
+const nameOf = (t) => String(t?.value?.name || '').trim() || 'This tracker'
+const NO_URIS = []
 
 export default function CheckinDone() {
   const { id } = useParams()
-  const { name } = useCheckinName(id)
-  const back = useGoBack(HOME_PATH)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [given] = useState(() => location.state?.rkey || null)
+  const [lastAnswer] = useState(() => location.state?.last || null)
+  const { checkin, name } = useCheckinName(id)
+  const isMobile = useIsMobile()
+  const st = useTrackers()
+  const device = useCheckinDevice()
+  const now = useMinute()
+  const today = dayKey(now)
   const titleId = useId()
-  return (
-    <FocusScreen
-      name="checkin-done"
-      labelledBy={titleId}
-      title={name}
-      exit={{ label: 'Done', ariaLabel: 'Close the summary', onClick: back }}
-    >
-      <h1 id={titleId} className={s.flowTitle}>
-        That’s today.
-      </h1>
-      <BuiltIn plan="P3.7" what="the summary: change any answer, what is public, the streak" />
-    </FocusScreen>
+
+  const done = useCallback(() => navigate(HOME_PATH), [navigate])
+  useShortcuts({ Escape: done })
+
+  const occ = useMemo(() => {
+    if (given) {
+      const r = st.checkinRecords.find((x) => x.rkey === given)
+      if (r) return r
+    }
+    return summaryOccurrence(id, st.checkinRecords, today)
+  }, [given, st.checkinRecords, id, today])
+  const o = readOccurrence(occ)
+  const date = o?.date || null
+  const later = useMemo(() => (date ? laterFor(id, date) : NO_URIS), [device, id, date])
+
+  const items = useMemo(
+    () => (checkin && occ ? sequenceFor(checkin, occ, st.trackers, st.entriesByTracker, later, date, { order: 'checkin' }) : []),
+    [checkin, occ, st.trackers, st.entriesByTracker, later, date],
   )
+
+  if (st.status !== 'ready') {
+    return (
+      <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
+        <h1 id={titleId} className="sr">
+          {name}
+        </h1>
+        <Loading label="Opening the summary" className={s.loading} />
+      </Screen>
+    )
+  }
+
+  if (!checkin || !occ) {
+    return (
+      <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
+        <h1 id={titleId} className="sr">
+          {name}
+        </h1>
+        <div className={s.column}>
+          <Empty
+            tone="plain"
+            className={s.empty}
+            title={checkin ? 'Nothing checked in yet today' : 'This check-in isn’t here'}
+            action={
+              checkin ? (
+                <Button href={checkinPath(id)} linkAs={Link}>
+                  {`Start ${name.toLowerCase()}`}
+                </Button>
+              ) : (
+                <Button href={CHECKINS_PATH} linkAs={Link}>
+                  See your check-ins
+                </Button>
+              )
+            }
+          >
+            {checkin ? 'When you answer it, every answer shows here.' : 'It may have been deleted. Your check-ins are listed in You.'}
+          </Empty>
+        </div>
+      </Screen>
+    )
+  }
+
+  return (
+    <Summary
+      id={id}
+      checkin={checkin}
+      occ={occ}
+      o={o}
+      items={items}
+      st={st}
+      now={now}
+      today={today}
+      layout={isMobile ? 'phone' : 'desktop'}
+      lastAnswer={lastAnswer?.uri && occ.rkey === given && items.some((x) => x.uri === lastAnswer.uri) ? lastAnswer : null}
+      onDone={done}
+      onChange={(uri) => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey, card: uri, from: 'summary' } })}
+      onCarryOn={() => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey } })}
+      onUndo={(l) => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey, card: l.uri, undo: l } })}
+    />
+  )
+}
+
+function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswer, onDone, onChange, onCarryOn, onUndo }) {
+  const titleId = useId()
+  const date = o.date
+  const answered = items.filter((x) => x.status === 'answered' || x.status === 'logged')
+  const skipped = items.filter((x) => x.status === 'skipped')
+  const later = items.filter((x) => x.status === 'ask' && x.later)
+  const open = items.filter((x) => x.status === 'ask' && !x.later)
+
+  const result = streak(checkin, st.checkinRecords, now, {
+    device: deviceSettingsFor(id),
+    pausedUntil: st.checkins?.value?.pausedUntil,
+    pauses: st.checkins?.value?.pauses,
+  })
+  const streakText = streakWords(checkin, result)
+  const privacy = privacySentence(answered.map((x) => x.tracker))
+
+  // A challenge one of these answers counts in: the first active one whose
+  // bound tracker was answered (your own figure; standings need the AppView).
+  const answeredUris = new Set(answered.map((x) => x.uri))
+  const part = (st.participations || []).find((p) => answeredUris.has(p.value?.tracker))
+  const { challenge } = useChallengeRecord(part?.value?.challenge || null)
+  const race = challenge && challengeLifecycle(challenge.value, now) === 'active' ? challengeLine(challenge, part, st) : null
+
+  return (
+    <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
+      <div className={s.sync}>
+        <SyncStatus layout="phone" />
+      </div>
+      <div className={s.column}>
+        <header className={s.head}>
+          <p className={s.date}>{longDate(date)}</p>
+          <h1 id={titleId} className={s.title}>
+            {date === today ? 'That’s today.' : `That’s ${weekdayName(date)}.`}
+          </h1>
+          <p className={s.line}>{summaryLine({ answered: answered.length, skipped: skipped.length, later: later.length, open: open.length }, { layout })}</p>
+        </header>
+
+        {items.length > 0 && (
+          <List label="Your answers" className={s.list}>
+            {items.map((x) => (
+              <AnswerRow key={x.uri} item={x} checkin={checkin} occ={occ} st={st} date={date} today={today} onChange={onChange} />
+            ))}
+          </List>
+        )}
+
+        {streakText && (
+          <section className={s.streak} aria-label={`Check-in streak, ${streakText.value}`}>
+            <span className={s.streakLabel}>Check-in streak</span>
+            <span className={s.streakValue}>{streakText.value}</span>
+            <span className={s.streakRule}>{streakText.rule}</span>
+          </section>
+        )}
+
+        {race && (
+          <ListRow
+            as="div"
+            variant="card"
+            className={s.race}
+            leading={<RowIcon color={race.color} icon={<Icons.trophy size={20} />} />}
+            title={race.title}
+            subtitle={race.subtitle}
+            href={challengePath(challenge.uri)}
+            linkAs={Link}
+          />
+        )}
+
+        {privacy && (
+          <PrivacyNote kind={privacy.kind} className={s.privacy}>
+            {privacy.text}
+          </PrivacyNote>
+        )}
+      </div>
+
+      <div className={s.foot}>
+        {lastAnswer?.text && (
+          <div className={s.undoRow}>
+            <UndoStrip
+              layout={layout}
+              text={lastAnswer.text}
+              onUndo={() => onUndo(lastAnswer)}
+              undoLabel={
+                <>
+                  Undo<span className="sr">{` ${lastAnswer.name || 'the last answer'}`}</span>
+                </>
+              }
+            />
+          </div>
+        )}
+        <div className={s.footInner}>
+          {open.length > 0 && (
+            <Button variant="secondary" onClick={onCarryOn}>
+              Carry on
+            </Button>
+          )}
+          <Button full onClick={onDone}>
+            Done
+          </Button>
+        </div>
+      </div>
+    </Screen>
+  )
+}
+
+function AnswerRow({ item, checkin, occ, st, date, today, onChange }) {
+  const t = item.tracker
+  const kind = cardKindFor(t)
+  const entries = st.entriesByTracker[t.uri] || []
+  const mine = occurrenceEntries(occ, t, entries)
+  const offProfile = t.value?.visibility !== 'public'
+  let value
+  if (item.status === 'ask') {
+    value = item.later ? (
+      <span className={s.dimValue}>
+        <Icons.time size={15} />
+        {laterWords(checkin)}
+      </span>
+    ) : (
+      <span className={s.dimValue}>Not asked yet</span>
+    )
+  } else {
+    const r = answerReading(t, kind, {
+      status: item.status === 'logged' ? 'answered' : item.status,
+      entries: mine,
+      allEntries: entries,
+      previous: substrateOf(t) === 'dataset' ? lastSessionBefore(entries, date, { exclude: mine.map((e) => e.rkey) }) : null,
+      running: st.runningTimer?.trackerUri === t.uri,
+      date,
+      today,
+    })
+    value = (
+      <span className={s.value}>
+        {offProfile && item.status !== 'skipped' && (
+          <>
+            <Icons.eyeOff size={15} className={s.eye} />
+            <span className="sr">Off your profile, </span>
+          </>
+        )}
+        <span className={item.status === 'skipped' ? s.dimWords : s.strongWords}>{r.value}</span>
+        {r.extra && <span className={s.extra}>{` · ${r.extra}`}</span>}
+      </span>
+    )
+  }
+  return (
+    <ListRow
+      size="sm"
+      className={s.row}
+      leading={<RowIcon size={32} color={colorOf(t)} icon={<TrackerGlyph tracker={t} kind={kind} size={18} />} />}
+      title={nameOf(t)}
+      value={value}
+      onClick={() => onChange(item.uri)}
+    />
+  )
+}
+
+// Your own figure in the challenge (D3 "53.5 km in October"). D3's "Now 2nd
+// in …" needs the standings, which the AppView doesn't serve yet, so the
+// title is the challenge's name until it does.
+function challengeLine(challenge, part, st) {
+  const status = challengeSelfProgress(challenge)
+  const tracker = st.trackers.find((t) => t.uri === part?.value?.tracker)
+  const reading = status ? readingText(status, valueFormatter(challenge.value?.substrate, status)) : ''
+  const name = String(challenge.value?.name || '').trim() || 'A challenge'
+  return {
+    title: <span className={s.raceTitle}>{name}</span>,
+    subtitle: reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined,
+    color: labelOf(tracker) || 'grey',
+  }
 }

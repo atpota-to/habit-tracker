@@ -156,7 +156,7 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 - [ ] **P3.6** Cards not drawn: yes/no, count, note, clock (spec §10.3). Add
   an artboard first if the result needs review.
 - [ ] **P3.7** The summary (D3): change any answer, what's public, streak.
-- [ ] **P3.8** Logging outside a check-in (D4b), including a past day.
+- [x] **P3.8** Logging outside a check-in (D4b), including a past day.
 - [ ] **P3.9** Check-in setup (not drawn): list your check-ins; create and
   edit one (name, trackers and their order, schedule kind and count, this
   device's times or window, reminders on or off); delete. Reached from You and
@@ -164,18 +164,18 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 4 · Trackers, the direct path (D-4, D-13 decided)
 
-- [ ] **P4.1** List (D4): grouped by check-in or folder, one-tap actions, "Not
+- [x] **P4.1** List (D4): grouped by check-in or folder, one-tap actions, "Not
   in a check-in", search, archived trackers reachable.
-- [ ] **P4.2** Board (D5, DD3) with the inspector on desktop; custom
+- [x] **P4.2** Board (D5, DD3) with the inspector on desktop; custom
   dashboards as extra boards (D-4).
-- [ ] **P4.3** A tracker's page (D6) at the existing permalink, as the place
+- [x] **P4.3** A tracker's page (D6) at the existing permalink, as the place
   for full control: log any day with an exact value, history, edit and delete
   past entries, goal progress, which check-ins ask for it.
-- [ ] **P4.4** New tracker: the four steps (D7–D10, DD4) with live previews,
+- [x] **P4.4** New tracker: the four steps (D7–D10, DD4) with live previews,
   plus "Set everything on one page" for people who'd rather skip the steps.
   Cover every substrate the store supports (number, time, list, dataset, game,
   project).
-- [ ] **P4.5** Tracker settings (not drawn): rows for everything settable at
+- [x] **P4.5** Tracker settings (not drawn): rows for everything settable at
   create, goal edit, the locked fields with their reason, archive, export,
   delete (with the entry count). The one-page create (P4.4) reuses these rows.
 
@@ -219,6 +219,8 @@ straight from the primitives if it's just rows. Note which in the PR.
 - [ ] **P6.12** Moderation: report, block, who can like and reply.
 - [ ] **P6.13** Achievements, badges and the level-up toast.
 - [ ] **P6.14** Sharing to Bluesky: the composer, auto-share settings, invites.
+  Includes D3's "Share to Bluesky" beside Done on the check-in summary
+  (left out of P3.7 until the composer exists).
 - [ ] **P6.15** Supporters and referrals.
 - [ ] **P6.16** Leaderboard.
 - [ ] **P6.17** Export and "Download my data".
@@ -250,6 +252,7 @@ session should know.
 |---|---|---|---|
 | 2026-10-19 | claude/concept-d-build | P2.11 (deletion half), review fixes | Deleted the legacy UI: `src/components/` (incl. `mt/`), `src/styles/main/`, `src/App.jsx`, `public/theme.css`, `dev/`, `scripts/build-main-css.js` (and the `build:main-css` prefix on `dev`/`build`: both are plain `vite` now), `scripts/check-timeline.mjs`, `scripts/preview/fetch-fonts.mjs`, `chromeStore`, `timelineStore`, `screenStore`, `clockStore`, `useChrome`, `useClosePage`, `sheetRoutes`, `utils/timeline.js`, the view-model utils and `constants/uiStyles.js`. `check-tokens.mjs` bans any import of a legacy path from `src/app`, `src/screens` and `src/main.jsx`. The harness targets the new routes (`shoot.mjs --all`) and spawns vite directly, killing its process group on exit. Review fixes: an empty snapshot waits on the loading screen for this session's first load (`store.settledAt`, `gate.js#awaitingFirstLoad`), signed in with nothing to show the boot screen is bare (no tabs before first run) and says when the device is offline; a failed first load with no snapshot raises a Try again toast (`effects/LoadErrorPrompt`); the signed-out toast can't be dismissed and comes back (`effects/useStateToast`); the sync status reads `useAuth().offline` ("Can’t reach the server"), sits on its own line on a phone and under the FocusBar in flows; opening Notifications marks them read; a flow's route error has Leave, no raw exception, and a failed chunk reloads once; Checkin preloads CheckinDone; the sidebar is an `aside`, the clock strip a region; `tabForPath` knows your handle; the check-in page sets the theme-color meta; the List/Board switch keeps focus; sign-in errors are plain words, a back/forward-cache restore unlocks the sign-in buttons, and Create an account returns to the deep link it came from. Unreferenced salvage is listed in data-map §7.4 and bundled by `check-social-models`. Checks: check-tracker-models 881 (`CHECK_WITHOUT_LEGACY=1` too), check-social-models 332, check-checkin 549, check-shell 187, check-tokens 520, check-controls 268. CLAUDE.md still describes the legacy tree and commands: its rewrite needs the owner (P7.1). |
 | 2026-10-19 | claude/concept-d-build | P2.8–P2.10, P2.11 (boot half) | `index.html` boots the new app: `src/main.jsx` (ref capture, theme, data router over `app/routes.jsx`), `app/AppRoot.jsx` (effects above the gate; `html[data-app]`), `Shell`/`FocusLayout`, `nav.js`, `overlays.js` (the composer placeholder, held during a check-in), `keyboard.js`, `SyncStatus`, `RunningClock`, every route as a lazy placeholder screen under `src/screens/`, the minimal sign-in. `state/uiStore.js` is the composer registry only. Legacy files are still on disk but unreachable; deleting them is the rest of P2.11. `check-tokens.mjs` now also checks `src/app`, `src/screens` and the `index.html` pre-paint script. |
+| 2026-10-19 | claude/concept-d-build | P3.8, P4.1–P4.5 | Trackers list and board with the desktop inspector, a tracker's page with history, the log sheet, New tracker (four steps and one page) and tracker settings. `check-trackers.mjs` (108). Open: folder editing (D-13 gap), game editor after create, linked project steps in create, the connecting UI (P6.9), a fixture with dashboards. |
 | 2026-10-19 | claude/concept-d-build | P2.8–P2.11 | The swap: new boot, gate, global effects, Shell/FocusLayout, lazy routes with placeholders, sign-in, harness rewritten for the new UI (`--all`, both themes), legacy UI deleted; `check-shell.mjs` (187). Pre-registered for the screen groups: the `log` overlay (`openLogSheet`) and `/friends/groups/new`. CLAUDE.md updated for the new layout. |
 | 2026-10-19 | claude/concept-d-build | P2.1–P2.7, salvage | `src/ui/` (tokens light and dark, self-hosted fonts, about 60 primitives with a gallery at `ui-gallery.html`; `check-tokens.mjs` 520 pairs, `check-controls.mjs` 268 checks, `shoot-gallery.mjs` 44 shots). Salvage modules and hooks for P2.11 with `check-tracker-models.mjs` (2758) and `check-social-models.mjs` (990). CSS Modules chosen (P2.3). |
 | 2026-10-19 | claude/concept-d-build | P1.1–P1.8 | Check-in records, store actions, `utils/checkin.js` (491 assertions), leak fixes, offline and session robustness, fixture. Left for the shell: mount `useForegroundResync`, show `useAuth().needsSignIn`, gate first run with `utils/onboarding.js#needsOnboarding`. Open edge: a transient space read failure can make a space clock look orphaned (`localClockOrphaned`). |

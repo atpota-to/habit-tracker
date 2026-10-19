@@ -114,7 +114,9 @@
   line-height: 62px;
 }
 
-.hero[data-layout='wide']:is([data-state='catchup'], [data-state='upcoming']) .big {
+/* "One is waiting" fits a phone at the hero size but breaks beside Start at
+   60px, so on desktop it steps down with the other long headlines. */
+.hero[data-layout='wide']:is([data-state='catchup'], [data-state='upcoming'], [data-state='waiting']) .big {
   font-size: var(--fs-hero);
   line-height: var(--lh-hero);
 }

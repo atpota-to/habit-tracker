@@ -5,7 +5,10 @@
 // DID so accounts don't bleed:
 //   - each check-in's clock times (a `times` schedule), its random window (a
 //     `random` schedule) and whether this device reminds you;
-//   - Later: the cards put off within one check-in on one day.
+//   - Later: the cards put off within one check-in on one day;
+//   - Let go: last night's unfinished occurrences this device chose not to
+//     catch up on (D1b "Let it go"), so Home, the sidebar's next check-in and
+//     the check-in route all stop offering them (utils/homeModel.js#withLetGo).
 // A second device starts with nothing here and asks when to remind you there.
 //
 // Keyboard shortcuts on/off (D-17) live here too, but device-wide rather than
@@ -23,12 +26,15 @@ import { useSyncExternalStore } from 'react'
 export const CHECKIN_DEVICE_KEYS = {
   settings: (did) => `tracker-checkin-device-${did}`,
   later: (did) => `tracker-checkin-later-${did}`,
+  letGo: (did) => `tracker-home-letgo-${did}`,
   shortcuts: 'tracker-keyboard-shortcuts',
 }
 
 // Later is about today and the catch-up morning after; anything older than
 // this is dead weight and is pruned on the next write.
 const LATER_KEEP_DAYS = 14
+// A let-go key only matters until the catch-up closes (noon the next day).
+const LET_GO_KEEP_DAYS = 3
 
 // 'HH:MM' or 'H:MM' (utils/checkin.js#parseClock reads both); stored padded.
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/
@@ -60,11 +66,23 @@ function readShortcuts() {
   }
 }
 
+// '<checkinId>|<YYYY-MM-DD>|<n>', as utils/homeModel.js#letGoKey writes them.
+const LET_GO_RE = /^[^|]+\|\d{4}-\d{2}-\d{2}\|\d+$/
+function readLetGo(d) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHECKIN_DEVICE_KEYS.letGo(d)) || '[]')
+    return Array.isArray(raw) ? [...new Set(raw.filter((k) => typeof k === 'string' && LET_GO_RE.test(k)))] : []
+  } catch {
+    return []
+  }
+}
+
 function freshSnapshot(d) {
   return {
     did: d,
     checkins: d ? readJson(CHECKIN_DEVICE_KEYS.settings(d), {}) : {},
     later: d ? readJson(CHECKIN_DEVICE_KEYS.later(d), {}) : {},
+    letGo: d ? readLetGo(d) : [],
     keyboardShortcuts: readShortcuts(),
   }
 }
@@ -78,7 +96,11 @@ function emit(next) {
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     const k = e.key
-    if (k === null || k === CHECKIN_DEVICE_KEYS.shortcuts || (did && (k === CHECKIN_DEVICE_KEYS.settings(did) || k === CHECKIN_DEVICE_KEYS.later(did)))) {
+    if (
+      k === null ||
+      k === CHECKIN_DEVICE_KEYS.shortcuts ||
+      (did && (k === CHECKIN_DEVICE_KEYS.settings(did) || k === CHECKIN_DEVICE_KEYS.later(did) || k === CHECKIN_DEVICE_KEYS.letGo(did)))
+    ) {
       emit(freshSnapshot(did))
     }
   })
@@ -103,6 +125,7 @@ export function forgetCheckinDeviceAccount(didArg) {
   try {
     localStorage.removeItem(CHECKIN_DEVICE_KEYS.settings(didArg))
     localStorage.removeItem(CHECKIN_DEVICE_KEYS.later(didArg))
+    localStorage.removeItem(CHECKIN_DEVICE_KEYS.letGo(didArg))
   } catch {}
   if (didArg === did) emit(freshSnapshot(did))
 }
@@ -113,7 +136,8 @@ export function subscribeCheckinDevice(listener) {
 }
 
 // { did, checkins: { [checkinId]: { times?, window?, remind? } },
-//   later: { '<checkinId>|<YYYY-MM-DD>': trackerUri[] }, keyboardShortcuts }
+//   later: { '<checkinId>|<YYYY-MM-DD>': trackerUri[] },
+//   letGo: '<checkinId>|<YYYY-MM-DD>|<n>'[], keyboardShortcuts }
 export function getCheckinDevice() {
   return snap
 }
@@ -182,9 +206,11 @@ export function forgetCheckinDevice(checkinId) {
   const all = { ...snap.checkins }
   delete all[checkinId]
   const later = Object.fromEntries(Object.entries(snap.later).filter(([k]) => !k.startsWith(`${checkinId}|`)))
+  const letGo = snap.letGo.filter((k) => !k.startsWith(`${checkinId}|`))
   writeJson(CHECKIN_DEVICE_KEYS.settings(did), all)
   writeJson(CHECKIN_DEVICE_KEYS.later(did), later)
-  emit({ ...snap, checkins: all, later })
+  if (letGo.length !== snap.letGo.length) writeLetGo(letGo)
+  emit({ ...snap, checkins: all, later, letGo })
 }
 
 // ---- Later (never stored on the PDS, D-2) ----
@@ -237,6 +263,44 @@ export function clearLater(checkinId, date) {
   delete later[k]
   writeJson(CHECKIN_DEVICE_KEYS.later(did), later)
   emit({ ...snap, later })
+}
+
+// ---- Let go (D1b; never stored on the PDS) ----
+
+function writeLetGo(list) {
+  try {
+    localStorage.setItem(CHECKIN_DEVICE_KEYS.letGo(did), JSON.stringify(list))
+  } catch {
+    // Storage blocked: it is let go for this visit only.
+  }
+}
+
+// The let-go keys as a Set, one per snapshot list (stable between changes, so
+// a memo keyed on it only recomputes when something was let go or taken back).
+const letGoSets = new WeakMap()
+export function letGoSet(device = snap) {
+  const list = Array.isArray(device?.letGo) ? device.letGo : []
+  let set = letGoSets.get(list)
+  if (!set) {
+    set = new Set(list)
+    letGoSets.set(list, set)
+  }
+  return set
+}
+
+// Let last night's unfinished occurrence go (on = true), or take that back
+// (Undo). `key` is '<checkinId>|<YYYY-MM-DD>|<n>' (utils/homeModel.js#letGoKey).
+// Keys older than a few days are pruned on each write.
+export function setLetGo(key, on = true) {
+  if (!did || !LET_GO_RE.test(String(key || ''))) return false
+  const has = snap.letGo.includes(key)
+  if (has === !!on) return true
+  const cutoff = dateDaysAgo(LET_GO_KEEP_DAYS)
+  const kept = snap.letGo.filter((k) => k !== key && (k.split('|')[1] || '') >= cutoff)
+  const letGo = on ? [...kept, key] : kept
+  writeLetGo(letGo)
+  emit({ ...snap, letGo })
+  return true
 }
 
 // ---- keyboard shortcuts (device-wide, D-17; default on) ----

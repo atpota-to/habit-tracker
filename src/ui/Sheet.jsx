@@ -141,12 +141,19 @@ export function Modal({
   // While active: inert the rest of the page, lock scroll, move focus in;
   // on the way out, undo all three and give focus back.
   const activeRef = useRef(false)
+  // The element that had focus before the sheet opened. Kept in a ref so
+  // StrictMode's second run of the effect below cannot replace it: by then
+  // focus is on the panel, or on <body> (the simulated unmount took the host,
+  // and the focused panel with it, out of the page).
+  const openerRef = useRef(null)
   useLayoutEffect(() => {
     if (!active) return
     const me = uid
     activeRef.current = true
     stack.push(me)
-    const previous = document.activeElement
+    const had = document.activeElement
+    if (had && had !== document.body && !(host && host.contains(had))) openerRef.current = had
+    const previous = openerRef.current
     const madeInert = []
     for (const el of document.body.children) {
       if (el === host || el.inert || el.hasAttribute('data-toast-region')) continue

@@ -375,6 +375,14 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
     word. Tapping one logs it and moves on. D2.
   - **Amount:** one big value you drag or type, with quick picks, one of which
     reaches the goal ("5.9 km reaches 20"), and a primary "Log 5.9 km". D2b.
+    On an empty day the card opens on that pick. A 0 is never logged: the
+    real no is the no.
+  - **The day's total, never a delta** (data-map §2.2's sum-goal rule): every
+    path that logs an amount (the check-in, a quick pick on Trackers, a
+    tracker's page, the log sheet: P3.8, P4.3) writes it as the day's total,
+    with or without a sum goal. An empty day is logged with it; a day already
+    logged is rewritten in place with `editDay` (Back, the summary, editing
+    history), never added to. A counter's + stays a step (`stepCounter`).
   - **Workout (dataset):** "Same as Thursday?" with last session's rows,
     "Log the same again" or "Change it first". D2c.
   - **Yes/no, count, note, clock:** not drawn. Build them from the same
@@ -433,6 +441,18 @@ clock, projects, games, lists and journals with images, charts and dashboards,
 auto-tracking setup, folders, spaces, notifications, moderation, achievements,
 composing to Bluesky, supporters and referrals, the leaderboard, export, dark
 mode.
+
+**Amounts outside a check-in** (decided while building P3.8): when a tracker's
+goal adds up (a sum goal, such as 20 km a week), logging an amount adds it to
+the day; every other number sets the day's value and the sheet says "Saving
+changes it". Editing a day from History always sets. The check-in's amount
+card (D2b) follows the same rule.
+
+**New tracker and settings addresses:** `/trackers/new`, `/trackers/new/details`,
+`/trackers/new/goal`, `/trackers/new/who` and `/trackers/new/all` (every
+setting on one page); a tracker's settings at its permalink plus `/edit` and
+`/edit/:section` (`details`, `input`, `goal`, `checkins`, `sharing`,
+`connection`, `more`).
 
 ## 7. Copy
 

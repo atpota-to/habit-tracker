@@ -50,11 +50,12 @@ export const EMPTY_DRAFT = {
   presetId: null,
   name: '',
   description: '',
+  // The question a check-in asks (D-1); blank leaves it off the record.
+  prompt: '',
   icon: '',
   color: '',
   visibility: undefined,
   engagement: '',
-  folderUri: '',
   space: null,
   config: {},
   connection: null,
@@ -215,6 +216,8 @@ export function buildFields(draft, { now = new Date() } = {}) {
   const base = { name: (draft.name || '').trim() }
   if (draft.visibility === 'public' || draft.visibility === 'unlisted') base.visibility = draft.visibility
   if ((draft.description || '').trim()) base.description = draft.description.trim()
+  // The store clamps it to the lexicon's 120 (trackerStore.cleanPrompt).
+  if ((draft.prompt || '').trim()) base.prompt = draft.prompt.trim()
   if (draft.icon) base.icon = draft.icon
   if (draft.color && draft.color !== 'grey') base.color = draft.color
   if (draft.engagement) base.engagement = draft.engagement

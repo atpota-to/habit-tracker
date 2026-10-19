@@ -32,6 +32,12 @@
   }
 }
 
+/* Focus on a done step is the outer ring plus a fill, so it never reads as
+   the current step's inset ring on the surface. */
+:is(a, button).step:focus-visible {
+  background: var(--fill);
+}
+
 .step[data-state='current'] {
   background: var(--surface);
   box-shadow: inset 0 0 0 2px var(--ink);

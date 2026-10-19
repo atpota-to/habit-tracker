@@ -17,6 +17,9 @@ import s from './Inspector.module.css'
  *
  * Props
  *   title, headingLevel (2), titleId    the panel's heading (26px)
+ *   icon         a leading mark before the title (DD3: the tracker's RowIcon)
+ *   titleFocusable  the heading takes focus (tabIndex -1), so a screen can
+ *                move focus into the panel when it opens
  *   actions      buttons beside the title (Edit)
  *   onClose, closeLabel ("Close panel")  a 44px close button
  *   foot         the action row at the bottom, kept in view
@@ -29,6 +32,8 @@ export default function Inspector({
   title,
   headingLevel = 2,
   titleId,
+  icon,
+  titleFocusable = false,
   actions,
   onClose,
   closeLabel = 'Close panel',
@@ -51,8 +56,9 @@ export default function Inspector({
     >
       {(title || actions || onClose) && (
         <div className={s.head}>
+          {icon && <span className={s.icon}>{icon}</span>}
           {title && (
-            <H id={hid} className={s.title}>
+            <H id={hid} className={s.title} tabIndex={titleFocusable ? -1 : undefined}>
               {title}
             </H>
           )}

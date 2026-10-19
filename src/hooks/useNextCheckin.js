@@ -9,10 +9,15 @@
 // progressFor); this hook only reads the store slices and this device's
 // settings, and re-reads once a minute. Home (P3.1) draws the full hero from
 // the same model.
+//
+// Last night's occurrences let go on Home (D1b "Let it go", this device's
+// list in state/checkinDevice.js) read as finished here, as they do on Home,
+// so the sidebar never offers one back.
 import { useMemo } from 'react'
 import { useCheckinConfig, useCheckinOccurrences, useTrackers } from '../state/trackerStore.js'
-import { deviceSettingsFor, laterFor, useCheckinDevice } from '../state/checkinDevice.js'
+import { deviceSettingsFor, laterFor, letGoSet, useCheckinDevice } from '../state/checkinDevice.js'
 import { hhmm, progressFor, soonestCheckin } from '../utils/checkin.js'
+import { withLetGo } from '../utils/homeLetGo.js'
 import { useMinute } from './useMinute.js'
 
 /** The words for the next check-in, pure: null when there is nothing to start. */
@@ -43,7 +48,7 @@ export function useNextCheckin() {
   const device = useCheckinDevice()
   const now = useMinute()
   return useMemo(
-    () => nextCheckinSummary(config, (id) => deviceSettingsFor(id), records, trackers, entriesByTracker, now, laterFor),
+    () => nextCheckinSummary(config, (id) => deviceSettingsFor(id), withLetGo(records, letGoSet(device), now), trackers, entriesByTracker, now, laterFor),
     // `device` is the snapshot deviceSettingsFor and laterFor read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [config, records, trackers, entriesByTracker, device, now],

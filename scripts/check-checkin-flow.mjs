@@ -1,0 +1,488 @@
+#!/usr/bin/env node
+/**
+ * check-checkin-flow — asserts utils/checkinFlow.js, the words and decisions
+ * behind the check-in flow and its summary (plan P3.4 to P3.7; artboards D2,
+ * D2b, D2c, D3, DD2).
+ *
+ * Most groups run against the preview fixture (scripts/preview/fixture.mjs,
+ * Alex Rivera's week) at the artboards' own moment, so the figures they
+ * check are the ones the artboards print: "This week: 14.1 of 20 km",
+ * "5.9 km reaches 20", "Same as Thursday?", "5 × 5 · 80 kg", "Mood is off your
+ * profile. The rest is public.", "24 days".
+ *
+ * It also covers the decisions the review fixes added: a count or anytime
+ * check-in never starts an empty occurrence, a clock answer finds its
+ * session, catch-up cards and sessions keep to their day, a workout changes
+ * in place, and utils/checkinFlowMerge.js (the store's drain merges an
+ * occurrence with the PDS copy, so a stale device can't erase another's).
+ *
+ *   node scripts/check-checkin-flow.mjs     → exits 0, prints a line per group
+ */
+
+// A pinned zone, so every machine reads the same days (as check-checkin.mjs).
+process.env.TZ = 'Europe/London'
+
+import { buildFixture } from './preview/fixture.mjs'
+import { streak } from '../src/utils/checkin.js'
+import { mergeOccurrenceValues, sameOccurrence } from '../src/utils/checkinFlowMerge.js'
+import {
+  CARD_KINDS,
+  amountPicks,
+  amountStart,
+  answerReading,
+  cardKindFor,
+  cardMeta,
+  challengePeriodWords,
+  clockSessionFor,
+  countPicks,
+  gameSessionOn,
+  keysLine,
+  rowChanges,
+  sessionTimesFor,
+  dayWord,
+  footHintFor,
+  hintFor,
+  laterWords,
+  lastNoteBefore,
+  lastSessionBefore,
+  longDate,
+  noLabelFor,
+  noteTitle,
+  numberWord,
+  occurrenceEntries,
+  privacySentence,
+  questionFor,
+  queueTitle,
+  ratingOptions,
+  ratingWeekNote,
+  resolveOccurrence,
+  rowDetail,
+  sameAsTitle,
+  sameRows,
+  sequenceFor,
+  sessionRows,
+  stepFor,
+  streakWords,
+  summaryLine,
+  summaryOccurrence,
+  takesNote,
+  vocabularyOf,
+  weekSeries,
+} from '../src/utils/checkinFlow.js'
+
+let failures = 0
+let checks = 0
+function ok(cond, what) {
+  checks++
+  if (!cond) {
+    failures++
+    console.error(`  ✗ ${what}`)
+  }
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+function eq(actual, expected, what) {
+  ok(same(actual, expected), `${what}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`)
+}
+function group(name, fn) {
+  console.log(name)
+  fn()
+}
+
+const NOW = new Date(2026, 9, 18, 20, 20) // Sunday 18 October 2026, 20:20
+const MON_AM = new Date(2026, 9, 19, 7, 30)
+const TODAY = '2026-10-18'
+const SUNDAY = TODAY
+
+function load(variant, now = NOW) {
+  const fx = buildFixture(undefined, now, { variant })
+  const s = fx.snapshot
+  const byName = (n) => s.trackers.find((t) => t.value.name === n)
+  const checkin = (id) => s.checkins?.value?.checkins.find((c) => c.id === id) || null
+  const laterFor = (id, date) => fx.device.later[`${id}|${date}`] || []
+  const entries = (t) => s.entriesByTracker[t.uri] || []
+  const ctx = (id) => ({
+    device: fx.device.settings[id] || null,
+    records: s.checkinRecords,
+    trackers: s.trackers,
+    entriesByTracker: s.entriesByTracker,
+    laterFor,
+    pausedUntil: s.checkins?.value?.pausedUntil,
+    pauses: s.checkins?.value?.pauses,
+  })
+  return { fx, s, byName, checkin, laterFor, entries, ctx }
+}
+
+const A = load('artboard')
+const run = A.byName('Run')
+const water = A.byName('Water')
+const stretch = A.byName('Stretch')
+const mood = A.byName('Mood')
+const strength = A.byName('Strength')
+const garden = A.byName('Garden log')
+const reading = A.byName('Reading')
+const weight = A.byName('Weight')
+const reno = A.byName('Kitchen reno')
+const meditate = A.byName('Meditate')
+
+group('card kinds', () => {
+  eq(cardKindFor(water), 'count', 'a counter is a count card')
+  eq(cardKindFor(stretch), 'yesno', 'a toggle is a yes/no card')
+  eq(cardKindFor(mood), 'rating', 'a rating')
+  eq(cardKindFor(run), 'amount', 'an amount')
+  eq(cardKindFor(weight), 'amount', 'a measurement is an amount')
+  eq(cardKindFor(strength), 'workout', 'a dataset is a workout card')
+  eq(cardKindFor(garden), 'note', 'a note list')
+  eq(cardKindFor(reading), 'time', 'a time tracker')
+  eq(cardKindFor(reno), 'project', 'a project')
+  const choice = { substrate: 'list', uri: 'at://x/y/z', value: { name: 'Lunch', inputMethod: 'choice', vocabulary: [' Soup ', 'Salad', 'Soup', ''] } }
+  eq(cardKindFor(choice), 'choice', 'a choice list with words')
+  eq(vocabularyOf(choice), ['Soup', 'Salad'], 'vocabulary trimmed, blanks and repeats out')
+  eq(cardKindFor({ substrate: 'list', value: { inputMethod: 'choice' } }), 'note', 'a choice list without words falls back to a note')
+  eq(cardKindFor({ substrate: 'game', value: {} }), 'game', 'a game')
+  ok(CARD_KINDS.length === 10, 'ten kinds')
+  eq(ratingOptions(mood).map((o) => o.label), ['Awful', 'Low', 'Okay', 'Good', 'Great'], 'the rating words, 1 to 5')
+  eq(ratingOptions({ value: {} }).map((o) => o.value), [1, 2, 3, 4, 5], 'no rating config reads 1 to 5')
+  eq(stepFor(run), 0.1, 'scale 1 steps by 0.1')
+  eq(stepFor(water), 1, 'scale 0 steps by 1')
+})
+
+group('the question, the hint, the real no (D2, D2b, D2c, D-21)', () => {
+  eq(questionFor(run), 'How far did you run?', 'the prompt wins')
+  eq(questionFor(mood), 'How was today, overall?', 'Mood asks the artboard question')
+  const plain = (substrate, value) => ({ substrate, value: { name: 'Sleep', ...value } })
+  eq(questionFor(plain('number', { inputMethod: 'rating' })), 'How was sleep today?', 'a rating with no prompt')
+  eq(questionFor(plain('number', { inputMethod: 'value', unit: 'hours' })), 'How many hours today?', 'an amount with a unit')
+  eq(questionFor(plain('number', { inputMethod: 'toggle' })), 'Sleep today?', 'a yes/no with no prompt')
+  eq(questionFor({ substrate: 'project', value: { name: 'Kitchen reno' } }), 'Any progress on kitchen reno?', 'a project')
+  eq(noLabelFor(run), 'No run today', 'D2b')
+  eq(noLabelFor(strength), 'No training today', 'D2c: a workout says training')
+  eq(noLabelFor(garden), 'Nothing today', 'a note')
+  eq(noLabelFor(mood), null, 'a rating has no real no (D2)')
+  eq(noLabelFor(stretch), null, 'a yes/no carries its own no (D-21)')
+  eq(noLabelFor(water), null, 'a count can log 0')
+  eq(noLabelFor(reading), 'No reading today', 'a clock')
+  ok(takesNote('rating') && takesNote('amount') && !takesNote('note') && !takesNote('project'), 'which cards offer Add a note')
+  eq(hintFor('rating', { layout: 'phone' }), 'Tap an answer to log it and move on.', 'D2')
+  eq(hintFor('rating', { layout: 'desktop' }), 'Pick one to log it and move on.', 'DD2')
+  eq(hintFor('yesno', { layout: 'desktop' }), 'Pick one to log it.', 'desktop never says tap (yes/no)')
+  eq(hintFor('choice', { layout: 'desktop' }), 'Pick one to log it.', 'desktop never says tap (choice)')
+  eq(hintFor('yesno'), 'Tap to log it.', 'a phone taps')
+  eq(questionFor(plain('number', { inputMethod: 'rating' }), 'rating', { day: 'yesterday' }), 'How was sleep yesterday?', 'a catch-up card asks about its day')
+  eq(questionFor(plain('list', { inputMethod: 'note' }), 'note', { day: 'Thursday' }), 'Anything for sleep on Thursday?', 'a weekday reads "on Thursday"')
+  eq(questionFor(garden, 'note', { day: 'yesterday' }), 'Anything from the garden yesterday?', 'a tracker’s own prompt follows the day too')
+  eq(questionFor(run, 'amount', { day: 'yesterday' }), run.value.prompt, 'a prompt without "today" stays as written')
+  eq(questionFor({ value: { prompt: 'Today, how did it go?' } }, 'note', { day: 'Thursday' }), 'On Thursday, how did it go?', 'capitals kept')
+  eq(noLabelFor(run, 'amount', { day: 'yesterday' }), 'No run yesterday', 'a catch-up card’s real no says its day')
+  eq(noLabelFor(garden, 'note', { day: 'Thursday' }), 'Nothing on Thursday', 'a weekday')
+  eq(answerReading(run, 'amount', { status: 'skipped', date: '2026-10-17', today: TODAY }).value, 'No run yesterday', 'the summary of last night says it too')
+  eq(questionFor(plain('number', { inputMethod: 'toggle' }), 'yesno', { day: 'today' }), 'Sleep today?', 'today stays today')
+  eq(keysLine({ rating: 5 }), 'Keys: 1 to 5 answers, ← goes back, N adds a note, L saves it for later, Esc leaves. You can turn keys off in Settings.', 'DD2 keys line')
+  eq(keysLine({ note: false }), 'Keys: ← goes back, L saves it for later, Esc leaves. You can turn keys off in Settings.', 'no N where the card takes no note')
+  eq(keysLine({ reviewing: true }), 'Keys: ← goes back, N adds a note, L goes to the next, Esc leaves. You can turn keys off in Settings.', 'a card gone back to: L is Next')
+  eq(hintFor('amount'), null, 'D2b has no hint')
+  eq(hintFor('note', { dayLabel: 'Sunday' }), 'It’s logged for Sunday.', 'a catch-up says its day')
+  eq(footHintFor('amount', run), 'Drag the number, or tap it to type', 'D2b under the card')
+  eq(footHintFor('workout', strength, { rows: 2 }), 'Each lift is saved as its own row', 'D2c under the card')
+  eq(footHintFor('workout', strength, { rows: 1 }), null, 'one row needs no line')
+})
+
+group('the card header (D2b, D2c)', () => {
+  const m = (t) => cardMeta(t, cardKindFor(t), A.entries(t), TODAY)
+  eq(m(run), 'This week: 14.1 of 20 km', 'D2b')
+  eq(m(strength), '2 of 3 this week', 'D2c')
+  eq(m(water), 'Goal 8 a day', 'a count with a daily target')
+  eq(m(stretch), '5-day streak', 'a yes/no with a run of days')
+  eq(m(garden), 'Last note Thursday', 'a note list')
+  eq(m(weight), null, 'an open measurement says nothing')
+  eq(m(reading), null, 'a clock prints its own total')
+  eq(m(reno), '5 of 9 steps', 'a project')
+})
+
+group('quick picks and where an amount starts (D2b)', () => {
+  eq(amountPicks(run, A.entries(run), TODAY), [
+    { value: 5, label: '5 km' },
+    { value: 5.9, label: '5.9 km', sub: 'reaches 20' },
+    { value: 10, label: '10 km' },
+  ], 'the presets and the pick that reaches 20')
+  eq(amountPicks(weight, A.entries(weight), TODAY), [], 'no presets, no goal: no picks')
+  eq(countPicks(water), [
+    { value: 6, label: '6' },
+    { value: 8, label: '8', sub: 'your goal' },
+    { value: 10, label: '10' },
+  ], 'a count: either side of its target, the goal said as such (not "8 reaches 8")')
+  eq(amountStart(run, A.entries(run), TODAY), 5.9, 'D2b: an empty day opens on the pick that reaches the goal')
+  eq(amountStart(weight, A.entries(weight), '2026-10-19'), 71.4, 'a weight starts at the last weigh-in')
+  const fresh = { substrate: 'number', uri: 'at://x/n/new', value: { name: 'Swim', inputMethod: 'value', unit: 'km', scale: 1 } }
+  eq(amountStart(fresh, [], TODAY), 0, 'no history and no goal: 0 (the card won’t log it)')
+  const D = load('evening:done')
+  eq(amountStart(D.byName('Run'), D.entries(D.byName('Run')), TODAY), 5.9, 'a changed answer starts at the answer')
+  eq(amountPicks(D.byName('Run'), D.entries(D.byName('Run')), TODAY)[1], { value: 5.9, label: '5.9 km', sub: 'reaches 20' }, 'the reaching pick leaves today out')
+})
+
+group('the workout card (D2c)', () => {
+  const es = A.entries(strength)
+  const prev = lastSessionBefore(es, TODAY)
+  ok(prev && prev.date === '2026-10-15', 'last session is Thursday')
+  eq(sameAsTitle(prev.date, TODAY), 'Same as Thursday?', 'D2c title')
+  eq(sameAsTitle('2026-10-17', TODAY), 'Same as yesterday?', 'yesterday')
+  eq(sameAsTitle('2026-10-01', TODAY, 'en-GB'), 'Same as 1 October?', 'a date past a week')
+  eq(sessionRows(strength, prev.rows).map(({ name, detail }) => ({ name, detail })), [
+    { name: 'Squat', detail: '5 × 5 · 80 kg' },
+    { name: 'Bench', detail: '5 × 5 · 55 kg' },
+  ], 'the rows as D2c prints them')
+  eq(rowDetail(strength.value.fields, prev.rows[0]), 'Squat · 5 × 5 · 80 kg', 'without skipKey the name leads')
+  ok(sameRows(prev.rows, prev.rows.map((e) => ({ ...e, rkey: 'other' }))), 'same fields, same rows')
+  ok(!sameRows(prev.rows, prev.rows.slice(0, 1)), 'fewer rows are not the same')
+  ok(!sameRows([], []), 'nothing is never "the same"')
+  const without = lastSessionBefore(es, TODAY, { exclude: prev.rows.map((e) => e.rkey) })
+  ok(without && without.date < prev.date, 'excluding a session finds the one before')
+})
+
+group('context: this week and the last note (D2, DD2)', () => {
+  const w = weekSeries(mood, A.entries(mood), TODAY)
+  eq(w.labels, ['M', 'T', 'W', 'T', 'F', 'S', 'Today'], 'Monday to today')
+  eq(w.values, [3, 4, 2, 3, 4, 4, null], 'the artboard week, today still to come')
+  ok(w.todayEmpty && w.todayIndex === 6, 'today is the pending point')
+  eq(ratingWeekNote(mood, w), 'Average 3.3. Yesterday: Good.', 'DD2')
+  const note = lastNoteBefore(A.entries(mood), TODAY)
+  eq(note, { text: 'Long day, good dinner with Sam.', date: '2026-10-17' }, 'Saturday’s note')
+  eq(noteTitle(note.date, TODAY), 'Your note yesterday', 'DD2')
+  eq(noteTitle('2026-10-15', TODAY), 'Your note on Thursday', 'a weekday')
+  eq(noteTitle('2026-09-01', TODAY), 'Your last note', 'long ago')
+  eq(weekSeries(reading, A.entries(reading), TODAY).values, [40, null, 55, 30, null, 80, 66], 'a clock’s week in minutes')
+  const wed = weekSeries(mood, A.entries(mood), '2026-10-14')
+  eq(wed.labels, ['M', 'T', 'Today'], 'midweek: the week so far')
+})
+
+group('days in words', () => {
+  eq(dayWord(TODAY, TODAY), 'today', 'today')
+  eq(dayWord('2026-10-17', TODAY), 'yesterday', 'yesterday')
+  eq(dayWord('2026-10-15', TODAY), 'Thursday', 'this past week')
+  eq(dayWord('2026-10-11', TODAY, 'en-GB'), '11 October', 'a week ago')
+  eq(longDate(TODAY, 'en-GB'), 'Sunday 18 October', 'D3 date line (en-GB)')
+  eq(queueTitle(TODAY, TODAY, NOW), 'Tonight', 'DD2')
+  eq(queueTitle(TODAY, TODAY, new Date(2026, 9, 18, 7, 0)), 'This morning', 'a morning check-in')
+  eq(queueTitle('2026-10-17', TODAY, MON_AM), 'Last night', 'a catch-up')
+})
+
+group('which occurrence opens (P3.4)', () => {
+  const r1 = resolveOccurrence(A.checkin('evening'), NOW, A.ctx('evening'))
+  eq(r1, { action: 'start', date: TODAY, n: 1 }, 'tonight’s evening, not started: start it')
+  const r2 = resolveOccurrence(A.checkin('morning'), NOW, A.ctx('morning'))
+  eq([r2.action, r2.rkey], ['summary', `morning-${TODAY}-1`], 'the morning, done at 07:12: its summary')
+  const r3 = resolveOccurrence(A.checkin('mood-sample'), NOW, A.ctx('mood-sample'))
+  eq(r3.action, 'none', 'a paused check-in has nothing to ask')
+  const B = load('evening:2')
+  eq(resolveOccurrence(B.checkin('evening'), NOW, B.ctx('evening')), { action: 'resume', rkey: `evening-${TODAY}-1`, date: TODAY, n: 1 }, 'under way: resume it')
+  const D = load('evening:done')
+  eq(resolveOccurrence(D.checkin('evening'), NOW, D.ctx('evening')).action, 'resume', 'finished with a card for later: carry on with it')
+  const M = load('evening:done', new Date(2026, 9, 18, 21, 14))
+  const ctxM = { ...M.ctx('evening') }
+  eq(resolveOccurrence(M.checkin('evening'), MON_AM, ctxM), { action: 'resume', rkey: `evening-${SUNDAY}-1`, date: SUNDAY, n: 1 }, 'D1b: last night’s Later, before noon')
+  eq(resolveOccurrence(M.checkin('evening'), new Date(2026, 9, 19, 12, 30), ctxM).action, 'start', 'after noon it’s gone: tonight starts early')
+  eq(summaryOccurrence('evening', D.s.checkinRecords, TODAY)?.rkey, `evening-${TODAY}-1`, 'the summary finds tonight')
+  eq(summaryOccurrence('evening', A.s.checkinRecords, TODAY)?.rkey, `evening-2026-10-17-1`, 'no tonight yet: last night (a catch-up)')
+  eq(summaryOccurrence('nope', A.s.checkinRecords, TODAY), null, 'unknown check-in: nothing')
+
+  // A count check-in whose trackers are all logged today (Weight at 07:05)
+  // never starts one more occurrence per visit.
+  const C = load('count')
+  const wi = C.checkin('weigh-in')
+  eq(resolveOccurrence(wi, NOW, C.ctx('weigh-in')), { action: 'none', next: null, logged: true }, 'count: nothing to ask, nothing started')
+  const opened = {
+    uri: 'at://did:example/to.atpota.tracker.checkin/weigh-in-2026-10-18-1',
+    rkey: `weigh-in-${TODAY}-1`,
+    value: { checkin: 'weigh-in', date: TODAY, n: 1, answered: [C.byName('Weight').uri], skipped: [], startedAt: '2026-10-18T07:06:00.000Z', finishedAt: '2026-10-18T07:07:00.000Z', createdAt: '2026-10-18T07:06:00.000Z' },
+  }
+  const ctxC = { ...C.ctx('weigh-in'), records: [...C.s.checkinRecords, opened] }
+  eq(resolveOccurrence(wi, NOW, ctxC).action, 'summary', 'count: today’s finished one is shown, not a third')
+  const notLogged = { ...C.s.entriesByTracker, [C.byName('Weight').uri]: C.entries(C.byName('Weight')).filter((e) => e.value.date !== TODAY) }
+  eq(resolveOccurrence(wi, NOW, { ...C.ctx('weigh-in'), entriesByTracker: notLogged }).action, 'start', 'count: with something to ask it starts')
+  eq(resolveOccurrence(A.checkin('evening'), NOW, A.ctx('evening')).action, 'start', 'times check-ins are unchanged')
+})
+
+group('clock answers, games, catch-up times (D-19)', () => {
+  const D = load('evening:done')
+  const occ = D.s.checkinRecords.find((r) => r.rkey === `evening-${TODAY}-1`)
+  const r = D.byName('Reading')
+  const clockOcc = { ...occ, value: { ...occ.value, answered: [...occ.value.answered, r.uri] } }
+  const at = (h, m) => new Date(2026, 9, 18, h, m).toISOString()
+  const session = (rkey, start, mins) => ({ rkey, value: { tracker: r.uri, trackerKind: 'time', date: TODAY, value: mins * 60, startedAt: start, endedAt: start, createdAt: start } })
+  const before = session('3before', at(20, 0), 30)
+  const mine = session('3mine', at(20, 40), 25)
+  const later = session('3later', at(22, 0), 10)
+  eq(occurrenceEntries(clockOcc, r, [before, mine, later]).map((e) => e.rkey), ['3mine'], 'a clock answer: the first session after the occurrence began')
+  eq(occurrenceEntries(clockOcc, r, [before]).length, 0, 'none after it: nothing (the clock was put away)')
+  eq(occurrenceEntries(occ, r, [mine]).length, 0, 'not answered: never guessed')
+  const linked = { ...clockOcc, value: { ...clockOcc.value, entries: [...(clockOcc.value.entries || []), `at://did:example/to.atpota.tracker.entry/3later`] } }
+  eq(occurrenceEntries(linked, r, [mine, later]).map((e) => e.rkey), ['3later'], 'once linked, the listed one')
+  eq(answerReading(r, 'time', { status: 'answered', entries: [], running: false }).value, 'Clock stopped', 'a clock answer with no session')
+  eq(answerReading(r, 'time', { status: 'answered', entries: [], running: true }).value, 'Clock running', 'still running')
+  eq(gameSessionOn([{ rkey: 'a', value: { date: '2026-10-17' } }, { rkey: 'b', value: { date: TODAY } }, { rkey: 'c', value: { date: TODAY } }], TODAY)?.rkey, 'c', 'the newest game that day')
+  eq(gameSessionOn([], TODAY), null, 'no game')
+  ok(clockSessionFor({ date: TODAY, startedAt: 'nope', entries: [] }, [mine]) === null, 'no start time: no guess')
+
+  const now = new Date(2026, 9, 18, 21, 30)
+  const t1 = sessionTimesFor(TODAY, 1800, { now })
+  eq([t1.startedAt.getHours(), t1.startedAt.getMinutes(), t1.endedAt.getHours(), t1.endedAt.getMinutes()], [21, 0, 21, 30], 'today: ends now')
+  const mon = new Date(2026, 9, 19, 7, 30)
+  const t2 = sessionTimesFor(TODAY, 1800, { now: mon, startedAt: new Date(2026, 9, 18, 20, 31).toISOString() })
+  eq([t2.startedAt.getDate(), t2.startedAt.getHours(), t2.startedAt.getMinutes()], [18, 20, 1], 'catch-up: ends when last night’s check-in began, on Sunday')
+  const t3 = sessionTimesFor(TODAY, 1800, { now: mon, startedAt: mon.toISOString() })
+  eq([t3.startedAt.getDate(), t3.startedAt.getHours(), t3.endedAt.getHours()], [18, 20, 21], 'catch-up started this morning: 21:00 on Sunday')
+  const t4 = sessionTimesFor(TODAY, 23 * 3600, { now: mon })
+  eq([t4.startedAt.getDate(), t4.startedAt.getHours()], [18, 0], 'never starts before its day')
+  eq(sessionTimesFor(TODAY, 0, { now }), null, 'no time, no session')
+})
+
+group('changing a workout in place (data-map §2.3)', () => {
+  const D = load('evening:done')
+  const occ = D.s.checkinRecords.find((r) => r.rkey === `evening-${TODAY}-1`)
+  const t = D.byName('Strength')
+  const rows = occurrenceEntries(occ, t, D.entries(t))
+  const same = rows.map((e) => e.value.fields)
+  const c1 = rowChanges(rows, same)
+  eq([c1.keep.length, c1.edit.length, c1.add.length, c1.remove.length], [2, 0, 0, 0], 'the same rows: nothing to write')
+  const heavier = [same[0], same[1].map((f) => (f.key === 'weight' ? { ...f, value: 600 } : f))]
+  const c2 = rowChanges(rows, heavier)
+  eq([c2.keep.map((e) => e.rkey), c2.edit.map((x) => x.entry.rkey)], [[rows[0].rkey], [rows[1].rkey]], 'one lift changed: that row is edited, keeping its rkey')
+  const c3 = rowChanges(rows, [same[0]])
+  eq(c3.remove.map((e) => e.rkey), [rows[1].rkey], 'a row taken out is deleted, the first (with the note) kept')
+  const c4 = rowChanges(rows, [...same, same[0]])
+  eq(c4.add.length, 1, 'a row added is a new entry')
+})
+
+group('two devices, one occurrence (D-2, the drain’s merge)', () => {
+  const T = (k) => `at://did:example/to.atpota.tracker.number/${k}`
+  const E = (k) => `at://did:example/to.atpota.tracker.entry/${k}`
+  // The desktop finished tonight; the phone opened it from a stale snapshot.
+  const desktop = { checkin: 'evening', date: TODAY, n: 1, answered: [T('water'), T('run'), T('strength')], skipped: [T('mood')], entries: [E('s1'), E('s2')], startedAt: '2026-10-18T19:30:00.000Z', finishedAt: '2026-10-18T19:34:00.000Z', createdAt: '2026-10-18T19:30:00.000Z' }
+  const phone = { checkin: 'evening', date: TODAY, n: 1, answered: [], skipped: [], startedAt: '2026-10-18T20:20:00.000Z', createdAt: '2026-10-18T20:20:00.000Z' }
+  const m1 = mergeOccurrenceValues(phone, desktop, null)
+  eq([m1.answered, m1.skipped, m1.entries], [desktop.answered, desktop.skipped, desktop.entries], 'nothing of the desktop’s is lost')
+  eq([m1.startedAt, m1.finishedAt], [desktop.startedAt, desktop.finishedAt], 'the earliest start, the desktop’s finish (the streak day)')
+  const phone2 = { ...phone, answered: [T('garden')], entries: [E('g1')] }
+  const m2 = mergeOccurrenceValues(phone2, desktop, null)
+  eq([m2.answered, m2.entries], [[T('garden'), ...desktop.answered], [E('g1'), ...desktop.entries]], 'and the phone’s own answer joins them')
+  // The same device: an undo removes what its last write put there.
+  const base = { ...desktop }
+  const undone = { ...desktop, answered: [T('water'), T('run')], entries: [], updatedAt: 'x' }
+  const m3 = mergeOccurrenceValues(undone, desktop, base)
+  eq([m3.answered, m3.entries], [undone.answered, undefined], 'an undo since the base stays undone')
+  ok(sameOccurrence(mergeOccurrenceValues(undone, base, base), undone), 'nobody else wrote: this device’s copy as it is')
+  // The other side removed something since the base.
+  const remote = { ...desktop, answered: [T('water'), T('run')], entries: [E('s1')] }
+  const m4 = mergeOccurrenceValues({ ...desktop, answered: [...desktop.answered, T('garden')] }, remote, base)
+  eq(m4.answered, [T('water'), T('run'), T('garden')], 'a removal on the other side is kept, an addition here too')
+  eq(m4.entries, [E('s1')], 'entries merge the same way')
+  // Both changed one tracker: this device's own choice wins.
+  const m5 = mergeOccurrenceValues({ ...phone, skipped: [T('run')] }, { ...desktop }, null)
+  ok(m5.skipped.includes(T('run')) && !m5.answered.includes(T('run')), 'answered there, a no here: the no (this device) wins')
+  // A reopen here (undo after the last card) with the PDS unchanged.
+  const reopened = { ...desktop }
+  delete reopened.finishedAt
+  eq(mergeOccurrenceValues(reopened, desktop, desktop).finishedAt, undefined, 'a reopen here stands while the PDS kept the old finish')
+  eq(mergeOccurrenceValues(desktop, null, null), desktop, 'no PDS copy: written as it is')
+  const many = Array.from({ length: 70 }, (_, i) => E(`e${i}`))
+  ok(mergeOccurrenceValues({ ...phone, entries: many.slice(0, 40) }, { ...desktop, entries: many.slice(30) }, null).entries.length === 64, 'capped at the lexicon’s 64')
+})
+
+group('the sequence: progress, queue, summary order', () => {
+  const ev = A.checkin('evening')
+  const s1 = sequenceFor(ev, null, A.s.trackers, A.s.entriesByTracker, [], TODAY)
+  eq(s1.map((x) => [x.tracker.value.name, x.status]), [
+    ['Water', 'ask'],
+    ['Stretch', 'ask'],
+    ['Mood', 'ask'],
+    ['Run', 'ask'],
+    ['Strength', 'ask'],
+    ['Garden log', 'ask'],
+  ], 'not started: six to ask, in order (Water logged earlier still asks: a count)')
+  const B = load('evening:3')
+  const occ3 = B.s.checkinRecords.find((r) => r.rkey === `evening-${TODAY}-1`)
+  const s3 = sequenceFor(B.checkin('evening'), occ3, B.s.trackers, B.s.entriesByTracker, [], TODAY)
+  eq(s3.map((x) => x.status), ['answered', 'answered', 'answered', 'ask', 'ask', 'ask'], 'D2b: three done, Run next')
+  const later = sequenceFor(B.checkin('evening'), occ3, B.s.trackers, B.s.entriesByTracker, [B.byName('Run').uri], TODAY)
+  eq(later.slice(3).map((x) => [x.tracker.value.name, x.later]), [
+    ['Strength', false],
+    ['Garden log', false],
+    ['Run', true],
+  ], 'Later goes to the end')
+  const ordered = sequenceFor(B.checkin('evening'), occ3, B.s.trackers, B.s.entriesByTracker, [B.byName('Run').uri], TODAY, { order: 'checkin' })
+  eq(ordered.map((x) => x.tracker.value.name), ['Water', 'Stretch', 'Mood', 'Run', 'Strength', 'Garden log'], 'the summary keeps the check-in’s order')
+  const skipped = { ...occ3, value: { ...occ3.value, skipped: [B.byName('Run').uri] } }
+  eq(sequenceFor(B.checkin('evening'), skipped, B.s.trackers, B.s.entriesByTracker, [], TODAY)[3].status, 'skipped', 'a real no is done, not asked')
+  const M = load('artboard')
+  const morningOcc = M.s.checkinRecords.find((r) => r.rkey === `morning-${TODAY}-1`)
+  eq(sequenceFor(M.checkin('morning'), morningOcc, M.s.trackers, M.s.entriesByTracker, [], TODAY).map((x) => x.status), ['answered', 'answered'], 'the morning: both answered')
+})
+
+group('answers in words (the undo strip, the queue, D3)', () => {
+  const D = load('evening:done')
+  const occ = D.s.checkinRecords.find((r) => r.rkey === `evening-${TODAY}-1`)
+  const read = (name, status = 'answered') => {
+    const t = D.byName(name)
+    const es = D.entries(t)
+    const mine = occurrenceEntries(occ, t, es)
+    return answerReading(t, cardKindFor(t), {
+      status,
+      entries: mine,
+      allEntries: es,
+      previous: cardKindFor(t) === 'workout' ? lastSessionBefore(es, TODAY, { exclude: mine.map((e) => e.rkey) }) : null,
+      date: TODAY,
+      today: TODAY,
+    })
+  }
+  eq(read('Water'), { strip: '8 of 8', value: '8 of 8', extra: 'goal reached' }, 'D3 Water')
+  eq(read('Stretch'), { strip: 'done', value: 'Done', extra: null }, 'D3 Stretch, DD2 "Stretch: done"')
+  eq(read('Mood'), { strip: 'Good', value: 'Good', extra: null }, 'D3 Mood, D2b "Mood: Good"')
+  eq(read('Run'), { strip: '5.9 km', value: '5.9 km', extra: '20.0 of 20 this week' }, 'D3 Run, D2c "Run: 5.9 km"')
+  eq(read('Strength'), { strip: 'same as Thursday', value: 'Same as Thursday', extra: null }, 'D3 Strength')
+  eq(read('Run', 'skipped'), { strip: 'no run today', value: 'No run today', extra: null }, 'a real no')
+  eq(read('Garden log', 'later').value, 'Later', 'put off')
+  const t = D.byName('Strength')
+  eq(occurrenceEntries(occ, t, D.entries(t)).length, 2, 'the occurrence lists both rows it wrote (D-19)')
+  eq(occurrenceEntries(occ, D.byName('Run'), D.entries(D.byName('Run'))).map((e) => e.value.date), [TODAY], 'a number answer is the day’s entry')
+  eq(occurrenceEntries(null, t, D.entries(t)), [], 'no occurrence, no entries')
+})
+
+group('the summary’s words (D3)', () => {
+  eq(summaryLine({ answered: 5, later: 1 }), 'Five answered, one for later. Tap any to change it.', 'D3')
+  eq(summaryLine({ answered: 2, open: 4 }), 'Two answered, four still to ask. Tap any to change it.', 'left half way')
+  eq(summaryLine({ answered: 4, skipped: 1, later: 1 }), 'Four answered, one said no to, one for later. Tap any to change it.', 'with a real no')
+  eq(summaryLine({}), 'Nothing answered yet.', 'nothing')
+  eq(summaryLine({ answered: 5, later: 1 }, { layout: 'desktop' }), 'Five answered, one for later. Choose any to change it.', 'desktop never says tap')
+  eq(challengePeriodWords('2026-10-01T12:00:00.000Z', '2026-10-31T12:00:00.000Z', 'en-GB'), 'in October', 'D3 "53.5 km in October"')
+  eq(challengePeriodWords('2026-10-20', '2026-11-20'), 'so far', 'across months')
+  eq(challengePeriodWords(null, null), 'so far', 'no dates')
+  eq(numberWord(10), 'ten', 'words to ten')
+  eq(numberWord(12), '12', 'digits after')
+  eq(laterWords(A.checkin('evening')), 'Later, open till noon', 'D3, a times check-in')
+  eq(laterWords({ schedule: { kind: 'anytime' } }), 'Later, open today', 'anytime')
+  const ev = ['Water', 'Stretch', 'Mood', 'Run', 'Strength'].map(A.byName)
+  eq(privacySentence(ev), { kind: 'public', text: 'Mood is off your profile. The rest is public.' }, 'D3')
+  eq(privacySentence([water, stretch]), { kind: 'public', text: 'Your answers are public.' }, 'all public')
+  eq(privacySentence([mood]), { kind: 'off-profile', text: 'Mood is off your profile.' }, 'one, off')
+  const off = { ...weight, value: { ...weight.value, visibility: 'unlisted' } }
+  eq(privacySentence([mood, off, run]).text, 'Mood and Weight are off your profile. The rest is public.', 'two off')
+  eq(privacySentence([]), null, 'nothing answered: no sentence')
+  ok(!JSON.stringify([privacySentence(ev), summaryLine({ answered: 5, later: 1 })]).includes('—'), 'no em dashes')
+})
+
+group('the streak, with its rule (D3, spec §10.11)', () => {
+  const D = load('evening:done')
+  const res = streak(D.checkin('evening'), D.s.checkinRecords, NOW, { device: D.fx.device.settings.evening })
+  eq(res.length, 24, 'tonight done: 24 days (D3)')
+  eq(streakWords(D.checkin('evening'), res), { value: '24 days', rule: 'Days you checked in. One rest day a week is fine.' }, 'D3 words')
+  eq(streakWords({ schedule: { kind: 'count', count: 2, period: 'week' } }, { length: 6, unit: 'week' }), { value: '6 weeks', rule: 'Weeks you checked in twice.' }, 'a weekly count says weeks')
+  eq(streakWords({ schedule: { kind: 'anytime' } }, { length: 1, unit: 'day' }), { value: '1 day', rule: 'Days you checked in.' }, 'anytime has no rest day')
+  eq(streakWords(D.checkin('evening'), { length: 0, unit: 'day' }), null, 'no streak, no card')
+  const res0 = streak(A.checkin('evening'), A.s.checkinRecords, NOW, { device: A.fx.device.settings.evening })
+  eq(res0.length, 23, 'before tonight: 23 (D1)')
+})
+
+if (failures) {
+  console.error(`\n${failures} of ${checks} checks failed`)
+  process.exit(1)
+}
+console.log(`\nAll ${checks} checks passed`)

@@ -1,0 +1,107 @@
+// More (a tracker's settings): Duplicate, Archive or Unarchive, Export, and
+// Delete, which says how many entries go with it and asks first. A delete
+// leaves the page first and then deletes, so the page never shows the gap
+// it leaves; a failure says so.
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button, ResponsiveSheet } from '../../../ui'
+import { TRACKERS_PATH, trackerPath } from '../../../app/nav.js'
+import { copyTracker, deleteTracker, spaceOf, toggleArchive } from '../../../state/trackerStore.js'
+import { pushToast } from '../../../state/toastStore.js'
+import { substrateOf } from '../../../constants/kinds.js'
+import { exportTrackerCsv, exportTrackerJson } from '../../../utils/exportData.js'
+import { plural } from '../../../utils/trackerSettings.js'
+import { copyName } from '../../../utils/trackerForm.js'
+import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
+import s from './Form.module.css'
+
+/**
+ * @param {{ tracker: object, entries?: object[], onLeave?: () => void }} props
+ *   onLeave: called just before Delete leaves the page (nothing is left to
+ *   save, so the page's unsaved-changes question stays out of the way)
+ */
+export default function MoreSection({ tracker, entries = [], onLeave, headingLevel = 2, bare = false }) {
+  const navigate = useNavigate()
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const v = tracker.value || {}
+  const name = v.name || 'this tracker'
+  const archived = !!v.archivedAt
+  const n = entries.length
+
+  const duplicate = async () => {
+    setBusy(true)
+    try {
+      const copy = await copyTracker(substrateOf(tracker), { ...v, name: copyName(v.name) }, undefined, { space: spaceOf(tracker) })
+      if (copy) {
+        pushToast(`Made ${copy.value?.name || 'a copy'}.`)
+        // Unsaved edits here still ask before the page goes (the copy is of the saved tracker).
+        navigate(trackerPath(copy.uri), { replace: true })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+  const archive = async () => {
+    await toggleArchive(tracker)
+    pushToast(archived ? `${name} is back in your trackers.` : `${name} is archived. Its history stays.`)
+  }
+  const remove = () => {
+    // Leave first: the store drops the tracker at once, and this page would
+    // otherwise swap to "not here" under its own dialog.
+    onLeave?.()
+    navigate(TRACKERS_PATH, { replace: true })
+    deleteTracker(tracker).then(
+      () => pushToast(`Deleted ${name}.`),
+      () => pushToast(`Couldn't delete ${name}. Try again.`, 'error'),
+    )
+  }
+
+  return (
+    <SectionWrap bare={bare} title={SECTION_TITLES.more} headingLevel={headingLevel}>
+      <div className={s.stack}>
+        <div className={s.actions}>
+          <Button variant="secondary" size="sm" onClick={duplicate} busy={busy && !confirm} busyLabel="Copying">
+            Duplicate
+          </Button>
+          <Button variant="secondary" size="sm" onClick={archive}>
+            {archived ? 'Unarchive' : 'Archive'}
+          </Button>
+        </div>
+        {archived && <p className={s.note}>Archived: kept with its history, out of your lists and check-ins, and nothing can be logged until it is back.</p>}
+        <div className={s.tight}>
+          <div className={s.actions}>
+            <Button variant="secondary" size="sm" disabled={!n} onClick={() => exportTrackerCsv(tracker, entries)}>
+              Export CSV
+            </Button>
+            <Button variant="secondary" size="sm" disabled={!n} onClick={() => exportTrackerJson(tracker, entries)}>
+              Export JSON
+            </Button>
+          </div>
+          <p className={s.note}>{n ? `A file of its ${plural(n, 'entry', 'entries')}, saved to this device.` : 'Nothing logged yet, so nothing to export.'}</p>
+        </div>
+        <div>
+          <Button variant="secondary" size="sm" onClick={() => setConfirm(true)}>
+            Delete {name}
+          </Button>
+        </div>
+      </div>
+      <ResponsiveSheet
+        open={confirm}
+        onClose={() => !busy && setConfirm(false)}
+        title={`Delete ${name}?`}
+        description={n ? `This deletes ${name} and its ${plural(n, 'entry', 'entries')} from your account. It can't be undone.` : `This deletes ${name} from your account. It can't be undone.`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirm(false)} disabled={busy}>
+              Keep it
+            </Button>
+            <Button full onClick={remove}>
+              Delete
+            </Button>
+          </>
+        }
+      />
+    </SectionWrap>
+  )
+}

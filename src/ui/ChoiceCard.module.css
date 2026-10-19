@@ -160,6 +160,15 @@
   gap: 0;
 }
 
+/* In a grid of three or more on desktop a long description wraps in one
+   tile and not its neighbour; two lines kept for each holds every title in
+   a row on one line (D7's tiles stay as drawn on a phone). */
+@media (min-width: 1000px) {
+  .grid .layoutTile .desc {
+    min-height: calc(2 * var(--lh-caption));
+  }
+}
+
 .layoutWide .main {
   align-items: center;
   min-height: var(--row-h);

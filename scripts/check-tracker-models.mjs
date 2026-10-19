@@ -1779,9 +1779,7 @@ if (esbuild) {
     await groupAsync('hooks · useTrackerDraft', async () => {
       reset()
       const folder = { uri: 'at://did:plc:test/to.atpota.tracker.folder/f1', value: { name: 'Body', members: [] } }
-      // A store record in a space carries `space` (what sameRepo compares).
-      const spaceFolder = { uri: 'at://did:plc:test/space/to.atpota.tracker.personal/self/did:plc:test/to.atpota.tracker.folder/f2', space: 'at://did:plc:test/space/to.atpota.tracker.personal/self', value: { name: 'Hidden' } }
-      G.state = { trackers, entriesByTracker, folders: [folder, spaceFolder] }
+      G.state = { trackers, entriesByTracker, folders: [folder] }
       const made = (substrate, fields) => ({ uri: `at://did:plc:test/to.atpota.tracker.${substrate}/new1`, substrate, value: fields })
       G.returns.createTracker = (substrate, fields) => made(substrate, fields)
       const h = H.renderHook(() => H.useTrackerDraft())
@@ -1789,24 +1787,20 @@ if (esbuild) {
       ok(h.result.blocker === 'Name it to continue' && !h.result.canSubmit, 'a fresh draft is blocked on its name')
       ok((await h.result.submit()) === null && callsOf('createTracker').length === 0, 'a blocked draft writes nothing')
       h.result.pickPreset(draftM.presetFor('number', 'value'))
-      h.result.patch({ name: ' Run ', folderUri: folder.uri })
+      h.result.patch({ name: ' Run ' })
       h.result.patchConfig({ unit: 'km', scale: 1 })
       ok(h.result.canSubmit && h.result.draft.config.unit === 'km', 'a named amount can be created')
       const draftNow = h.result.draft
       const t = await h.result.submit({ type: 'click' })
       const [, sub, fields, opts] = callsOf('createTracker')[0]
       ok(sub === 'number' && deq(fields, draftM.buildFields(draftNow)) && same(opts, { space: null }), `an event submits the current draft through buildFields: ${JSON.stringify(fields)}`)
-      ok(t?.uri && callsOf('toggleFolderMember').length === 1 && callsOf('toggleFolderMember')[0][1] === folder, 'filed in its folder, same repo')
+      // Filing is the caller's (useCreateTracker: its folders, same repo only).
+      ok(t?.uri && callsOf('toggleFolderMember').length === 0 && !('folderUri' in draftM.EMPTY_DRAFT), 'the draft never files the tracker in a folder')
       ok(!h.result.submitting, 'not submitting once done')
       reset()
       G.returns.createTracker = (substrate, fields) => made(substrate, fields)
-      h.result.patch({ folderUri: spaceFolder.uri })
-      await h.result.submit()
-      ok(callsOf('toggleFolderMember').length === 0, 'a public tracker is never filed in a space folder')
-      reset()
-      G.returns.createTracker = (substrate, fields) => made(substrate, fields)
       h.result.startConnect()
-      h.result.patch({ connection: { collection: 'app.bsky.feed.post', metric: 'count', dateField: 'createdAt' }, connectionBackfill: false, folderUri: '' })
+      h.result.patch({ connection: { collection: 'app.bsky.feed.post', metric: 'count', dateField: 'createdAt' }, connectionBackfill: false })
       await h.result.submit()
       ok(callsOf('refreshConnection').length === 1 && callsOf('backfillWithFeedback').length === 0, 'a connection refreshes forward')
       reset()
